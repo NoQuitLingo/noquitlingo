@@ -36,7 +36,9 @@ def _basket_payload(word: str = "pivot") -> dict:
     return {
         "lookup_items": [
             {
-                "key": f"word:{word}",
+                "key": f'["v2","en","word","{word}"]',
+                "learning_language": "en",
+                "canonical_text": word,
                 "kind": "word",
                 "text": word,
                 "sentence": "We need to pivot quickly.",
@@ -154,6 +156,19 @@ async def test_study_basket_save_get_and_replace_flow(db_only_client, monkeypatc
     saved_payload = save_response.json()
     assert saved_payload["lookup_items"][0]["text"] == "pivot"
     assert saved_payload["lookup_items"][0]["count"] == 2
+    assert saved_payload["lookup_items"][0]["learning_language"] == "en"
+    for mismatch in (
+        {"learning_language": "fr"},
+        {"canonical_text": "bad"},
+        {"key": "word:pivot"},
+    ):
+        invalid = _basket_payload()
+        invalid["lookup_items"][0].update(mismatch)
+        assert (
+            await db_only_client.put(
+                "/api/study-basket/podcast/episode-1", json=invalid, headers=headers
+            )
+        ).status_code == 422
     assert saved_payload["bookmarked_sentences"][0]["sentence_index"] == 4
     assert saved_payload["unclear_marks"][0]["jump_count"] == 3
     assert saved_payload["updated_at"] is not None
@@ -174,7 +189,7 @@ async def test_study_basket_save_get_and_replace_flow(db_only_client, monkeypatc
     replaced_payload = replace_response.json()
     assert len(replaced_payload["lookup_items"]) == 1
     assert replaced_payload["lookup_items"][0]["text"] == "strategy"
-    assert replaced_payload["lookup_items"][0]["key"] == "word:strategy"
+    assert replaced_payload["lookup_items"][0]["key"] == '["v2","en","word","strategy"]'
 
 
 @pytest.mark.asyncio
@@ -314,7 +329,9 @@ async def test_audiobook_basket_lookup_retry_does_not_double_count(
     )
     payload["lookup_items"] = [
         {
-            "key": "word:pivot",
+            "key": '["v2","en","word","pivot"]',
+            "learning_language": "en",
+            "canonical_text": "pivot",
             "kind": "word",
             "text": "pivot",
             "sentence": "We pivot.",

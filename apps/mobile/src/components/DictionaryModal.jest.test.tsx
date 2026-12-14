@@ -73,9 +73,22 @@ jest.mock("react-native-gesture-handler", () =>
 
 jest.mock("react-native-reanimated", () => ({
   ...require("react-native-reanimated/mock"),
+  useAnimatedRef: () => require("react").useRef(null),
   useSharedValue: (value: unknown) =>
     require("react").useRef({ value }).current,
 }));
+jest.mock("../lib/activeWordbookSnapshot", () => ({
+  useEffectiveHighlightSets: () => ({
+    learningLanguage: "en",
+    studyWordSet: new Set(),
+    studyPhraseSet: new Set(),
+    wordbookWordSet: new Set(),
+    wordbookPhraseSet: new Set(),
+    masteredWordSet: new Set(),
+    masteredPhraseSet: new Set(),
+  }),
+}));
+
 jest.mock("../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
@@ -116,6 +129,8 @@ jest.mock("lucide-react-native", () => ({
 }));
 
 jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: require("react-native").View,
+  SafeAreaView: require("react-native").View,
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
 }));
 
@@ -222,6 +237,8 @@ it("uses the lookup sheet for contextual sentence help without dictionary contro
   });
   const target = {
     key: "review:one",
+    learningLanguage: "en" as const,
+    contentLanguage: "en-GB",
     text: "Although Alice hesitated, Bob had already made up his mind.",
     sourceId: "epub:book:0",
   };
@@ -254,11 +271,17 @@ it("uses the lookup sheet for contextual sentence help without dictionary contro
     expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
     expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
     expect(mockReviewExplanation.mock.calls.map(([body]) => body)).toEqual([
-      expect.objectContaining({ sentence: target.text, stage: 1 }),
+      expect.objectContaining({
+        sentence: target.text,
+        stage: 1,
+        learning_language: "en",
+        content_language: "en-GB",
+      }),
       expect.objectContaining({
         sentence: target.text,
         stage: 3,
         learning_language: "en",
+        content_language: "en-GB",
       }),
     ]);
     // Revoking phrase assistance withdraws the composer, not the sentence answer.
@@ -278,6 +301,8 @@ it("uses the lookup sheet for contextual sentence help without dictionary contro
 describe("Sentence Study help feedback", () => {
   const studyTarget = {
     key: "study:one",
+    learningLanguage: "en" as const,
+    contentLanguage: "en-US",
     text: "We made a plan to get the ball rolling before noon.",
     sourceId: "epub:study:0",
   };
@@ -328,7 +353,11 @@ describe("Sentence Study help feedback", () => {
     render(<StudyHelpRequest />);
     await waitFor(() =>
       expect(mockReviewExplanation).toHaveBeenCalledWith(
-        expect.objectContaining({ cache_only: true }),
+        expect.objectContaining({
+          cache_only: true,
+          learning_language: "en",
+          content_language: "en-US",
+        }),
         expect.any(Object),
       ),
     );
@@ -1290,9 +1319,10 @@ describe("DictionaryModal contextual conversation", () => {
       />,
     );
 
-    expect(UNSAFE_getByType(KeyboardAvoidingView).props.behavior).toBe(
-      "padding",
-    );
+    // iOS applies native insets to the sheet; only Android wraps it with padding.
+    expect(
+      screen.getByTestId("dictionary-modal-keyboard-avoiding").props.behavior,
+    ).toBeUndefined();
     expect(UNSAFE_getByType(ScrollView).props.keyboardShouldPersistTaps).toBe(
       "handled",
     );
@@ -1814,6 +1844,7 @@ describe("DictionaryModal usages", () => {
         });
         expect(vocabularyApi.getContexts).toHaveBeenCalledTimes(1);
         expect(vocabularyApi.getContexts).toHaveBeenCalledWith("tenacious", {
+          learningLanguage: "en",
           limit: 30,
         });
         expect(screen.getByText("Loading lookup history…")).toBeVisible();
@@ -1824,6 +1855,9 @@ describe("DictionaryModal usages", () => {
                   {
                     id: 1,
                     word: "tenacious",
+                    learning_language: "en",
+                    item_type: "word",
+                    canonical_text: "tenacious",
                     context_sentence: "A tenacious learner kept going.",
                     source_type: "epub",
                     source_title: "Saved history",
@@ -1853,6 +1887,9 @@ describe("DictionaryModal usages", () => {
       {
         id: 1,
         word: "tenacious",
+        learning_language: "en",
+        item_type: "word",
+        canonical_text: "tenacious",
         created_at: "2026-07-14T12:00:00Z",
         source_type: "epub",
         source_title: "Usage book",
@@ -1898,6 +1935,7 @@ describe("DictionaryModal usages", () => {
     expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
     const usagesTab = await screen.findByRole("tab", { name: "Usages (1)" });
     expect(vocabularyApi.getUsages).toHaveBeenCalledWith("tenacious", {
+      learningLanguage: "en",
       limit: 10,
       excludeSentence: "She remained tenacious during practice.",
       sourceType: "epub",

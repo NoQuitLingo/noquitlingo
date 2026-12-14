@@ -27,7 +27,9 @@ Database = Annotated[AsyncSession, Depends(get_db)]
 
 
 async def _page(view: str, query: ReviewWorkspaceQuery, user_id: str, db: AsyncSession):
-    projection = await project_workspace(db, user_id, query.category)
+    projection = await project_workspace(
+        db, user_id, query.category, query.learning_language
+    )
     try:
         return browse_page(
             projection, view=view, **query.model_dump(exclude={"category"})

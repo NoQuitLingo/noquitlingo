@@ -14,12 +14,13 @@ async def fetch_word_contexts(
     db: AsyncSession,
     user_id: str,
     word: str,
+    learning_language: str,
     limit: int = 50,
 ) -> List[VocabularyContext]:
     if not word or limit <= 0:
         return []
 
-    identity = try_canonicalize_lexical_item(word)
+    identity = try_canonicalize_lexical_item(word, learning_language)
     if identity is None:
         return []
     word_lower = identity.canonical_text
@@ -29,7 +30,9 @@ async def fetch_word_contexts(
         select(VocabLearningLog)
         .where(
             VocabLearningLog.user_id == user_id,
-            VocabLearningLog.word == word_lower,
+            VocabLearningLog.learning_language == identity.learning_language,
+            VocabLearningLog.item_type == identity.item_type,
+            VocabLearningLog.canonical_text == word_lower,
         )
         .order_by(desc(VocabLearningLog.last_looked_up_at))
         .limit(fetch_limit)
@@ -43,8 +46,8 @@ async def fetch_word_contexts(
     for log in logs:
         source_type = log.source_type or "unknown"
         source_id = log.source_id
-        context_sentence = (log.context_sentence or "").strip()
-        if not context_sentence:
+        context_sentence = log.context_sentence or ""
+        if not context_sentence.strip():
             continue
 
         normalized_context = " ".join(context_sentence.split()).lower()
@@ -96,6 +99,9 @@ async def fetch_word_contexts(
         unique_contexts.append(
             VocabularyContext(
                 id=log.id,
+                learning_language=identity.learning_language,
+                item_type=identity.item_type,
+                canonical_text=word_lower,
                 source_type=source_type,
                 source_id=source_id,
                 source_title=source_title,
@@ -118,6 +124,7 @@ async def fetch_word_usages(
     db: AsyncSession,
     user_id: str,
     word: str,
+    learning_language: str,
     limit: int = 10,
     exclude_sentence: Optional[str] = None,
     source_type: Optional[str] = None,
@@ -127,7 +134,7 @@ async def fetch_word_usages(
     if not word:
         return []
 
-    identity = try_canonicalize_lexical_item(word)
+    identity = try_canonicalize_lexical_item(word, learning_language)
     if identity is None:
         return []
     word_lower = identity.canonical_text
@@ -137,6 +144,8 @@ async def fetch_word_usages(
         db=db,
         user_id=user_id,
         word=word_lower,
+        learning_language=identity.learning_language,
+        item_type=identity.item_type,
         fetch_limit=fetch_limit,
         excluded_context=excluded_context,
         source_type=source_type,
@@ -155,5 +164,7 @@ async def fetch_word_usages(
     return vocabulary_usage_pipeline.map_usage_rows_to_schema(
         usage_rows=enriched_rows,
         word_lower=word_lower,
+        learning_language=identity.learning_language,
+        item_type=identity.item_type,
         limit=limit,
     )

@@ -16,12 +16,16 @@ class DictionaryQueryService(Protocol):
         self,
         source_id: str,
         word: str,
+        *,
+        learning_language: str = "en",
     ) -> DictionaryLookupResponse: ...
 
     async def lookup_sources(
         self,
         word: str,
         source_ids: list[str] | None = None,
+        *,
+        learning_language: str = "en",
     ) -> list[DictionaryLookupResponse]: ...
 
     async def is_ready(self) -> bool: ...

@@ -12,14 +12,19 @@ import {
 import { createCacheScope } from "../../clientCache/identity";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";
+import { createSqliteLocalDataStorage } from "../sqliteStorage";
 import { LocalDataRuntime } from "../runtime";
-import type { PreparationRecipe } from "../contracts";
+import type {
+  LocalDataStorage,
+  NewLocalOperation,
+  PreparationRecipe,
+} from "../contracts";
 import { projectedRecord } from "../records";
 import {
   createPodcastClipAudioOwner,
   type PodcastClipAudioStorage,
 } from "./podcastClipAudio";
-import { registerPodcastClips } from "./podcastClips";
+import { readPodcastTaskStates, registerPodcastClips } from "./podcastClips";
 
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
@@ -46,6 +51,8 @@ const basis = "sha256:" + "a".repeat(64),
 const scope = createCacheScope("https://clips.test", "a");
 const clip = {
   id: 4,
+  learning_language: "en" as const,
+  transcript_revision: "captured-track",
   episode_id: 3,
   candidate_key: "clip",
   title: "Clip",
@@ -72,7 +79,16 @@ const prepared: PodcastClipPreparation = {
     pending_sync_count: 0,
     upload_failed_count: 0,
   },
-  items: [{ clip_id: clip.id, basis, content_revision: revision, clip }],
+  items: [
+    {
+      clip_id: clip.id,
+      learning_language: "en",
+      transcript_revision: "captured-track",
+      basis,
+      content_revision: revision,
+      clip,
+    },
+  ],
 };
 function receipt(body: unknown): PodcastClipReceipt {
   const value = body as {
@@ -88,15 +104,31 @@ function receipt(body: unknown): PodcastClipReceipt {
 }
 for (const adapter of ["sqlite", "indexeddb"] as const)
   describe(`Podcast Clips on ${adapter}`, () => {
-    async function fixture(now: () => number = Date.now) {
+    async function fixture(
+      now: () => number = Date.now,
+      seedV3?: (storage: LocalDataStorage) => Promise<void>,
+    ) {
       vi.stubGlobal("BroadcastChannel", undefined);
       vi.stubGlobal("IDBKeyRange", IDBKeyRange);
       const sql =
         adapter === "sqlite" ? await createLocalSqliteFixture() : undefined;
       if (sql) cleanup.push(sql.close);
-      const storage =
-        sql?.storage ??
-        (await createIndexedDbLocalDataStorage(new IDBFactory()));
+      const factory = new IDBFactory();
+      if (seedV3 && !sql) {
+        const open = factory.open.bind(factory);
+        vi.spyOn(factory, "open").mockImplementationOnce((name) =>
+          open(name, 3),
+        );
+      }
+      let storage =
+        sql?.storage ?? (await createIndexedDbLocalDataStorage(factory));
+      if (seedV3) {
+        await seedV3(storage);
+        if (sql) await sql.driver.run("PRAGMA user_version = 3");
+        storage = sql
+          ? await createSqliteLocalDataStorage(sql.driver)
+          : await createIndexedDbLocalDataStorage(factory);
+      }
       const files = new Map<string, Uint8Array>();
       const audioStorage: PodcastClipAudioStorage = {
         sha256,
@@ -180,6 +212,161 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         access: getLocalPodcastClipAccess()!,
       };
     }
+    it("holds v3 Clip history and frozen evidence without claiming a new selection", async () => {
+      const {
+        learning_language: _language,
+        transcript_revision: _revision,
+        ...oldClip
+      } = clip;
+      const subject = { clip_id: clip.id, basis, content_revision: revision };
+      const start = "11111111-1111-4111-8111-111111111111";
+      const answer = "22222222-2222-4222-8222-222222222222";
+      const prior = "33333333-3333-4333-8333-333333333333";
+      const id = `local:${start}`;
+      const completed = {
+        selection: [subject],
+        startOperation: start,
+        head: answer,
+        session: {
+          id,
+          queue_kind: "new",
+          scope_key: "global",
+          status: "completed",
+          started_at: prepared.prepared_at,
+          completed_at: prepared.prepared_at,
+          current_position: 1,
+          total_count: 1,
+          items: [
+            { id: clip.id, position: 0, status: "answered", clip: oldClip },
+          ],
+        },
+      };
+      const fact = {
+        ...subject,
+        operation: answer,
+        session_id: id,
+        answered_at: prepared.prepared_at,
+      };
+      const operations: NewLocalOperation[] = [
+        {
+          id: answer,
+          collection: "review-sessions",
+          entityId: id,
+          command: "podcast-clip.evidence",
+          basis,
+          payload: {
+            protocol_version: 1,
+            command: {
+              type: "clip.answer",
+              session: start,
+              subject,
+              outcome: "understood",
+              assistance: {},
+            },
+          },
+        },
+        {
+          id: "44444444-4444-4444-8444-444444444444",
+          collection: "resource-snapshots",
+          entityId: "podcast-episode:3:replay",
+          command: "podcast-clip.practice",
+          basis: null,
+          payload: {
+            episodeId: 3,
+            evidence: {
+              session_key: "podcast-episode:3",
+              evidence_key: "replay",
+              kind: "repeated_replay",
+              sentence_index: 0,
+              occurrence_count: 3,
+              metadata: {},
+            },
+          },
+        },
+      ];
+      const { storage, first, access } = await fixture(
+        Date.now,
+        async (old) => {
+          const generation = await old.admit(scope);
+          await old.apply(scope, generation, {
+            origin: "local",
+            operation: operations[0],
+            upserts: [
+              projectedRecord("review-sessions", id, completed, {
+                parent: "clip:sessions",
+              }),
+              projectedRecord(
+                "review-sessions",
+                `local:${prior}`,
+                {
+                  ...completed,
+                  startOperation: prior,
+                  head: null,
+                  session: { ...completed.session, id: `local:${prior}` },
+                },
+                { parent: "clip:sessions" },
+              ),
+              projectedRecord(
+                "resource-snapshots",
+                "clip:active:new",
+                { id },
+                { parent: "clip:active" },
+              ),
+              projectedRecord("review-items", `clip:answer:${clip.id}`, fact),
+            ],
+          });
+          await old.apply(scope, generation, {
+            origin: "local",
+            operation: operations[1],
+          });
+        },
+      );
+      expect(await storage.operations(scope, 10)).toEqual([]);
+      // Exact duplicate admission only succeeds at the original sequence if
+      // the held operation still exists with its original entity and payload.
+      for (const [index, operation] of operations.entries()) {
+        expect(
+          await storage.apply(scope, await storage.generation(scope), {
+            origin: "local",
+            operation,
+          }),
+        ).toMatchObject({ sequence: index + 1 });
+      }
+      expect(await access.resume("new")).toBeNull();
+      await expect(access.session(id)).rejects.toThrow("conflict");
+      expect(
+        await readPodcastTaskStates(await first.context(), [
+          {
+            key: "podcast_clip:4",
+            kind: "podcast_clip",
+            item_id: 4,
+            queue_kind: "new",
+          },
+        ]),
+      ).toEqual(new Set());
+      const current = await access.start("new", 1);
+      await access.answer(current.id, clip.id, {
+        outcome: "still_unclear",
+        assistance: {},
+      });
+      expect(
+        (await storage.operations(scope, 10)).map((op) => op.entityId),
+      ).toEqual([current.id, current.id]);
+      const sessions = await storage.query(scope, {
+        collection: "review-sessions",
+        ids: [id, `local:${prior}`],
+        limit: 2,
+      });
+      expect(sessions.records).toMatchObject([
+        { id, value: completed, pendingOperation: answer },
+        { id: `local:${prior}`, value: { head: null } },
+      ]);
+      const facts = await storage.query(scope, {
+        collection: "review-items",
+        limit: 10,
+      });
+      expect(facts.records.map((row) => row.value)).toContainEqual(fact);
+    });
     it("restarts offline with the frozen timed Clip and does not invent scheduling facts", async () => {
       const fixtureValue = await fixture();
       const session = await fixtureValue.access.start("new", 20);
@@ -205,7 +392,12 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(operations[1].payload).toMatchObject({
         command: {
           session: operations[0].id,
-          subject: { basis, content_revision: revision },
+          subject: {
+            learning_language: "en",
+            transcript_revision: "captured-track",
+            basis,
+            content_revision: revision,
+          },
         },
       });
       expect(fixtureValue.request).not.toHaveBeenCalled();
@@ -222,7 +414,14 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
             ...prepared,
             items: [
               ...prepared.items,
-              { clip_id: 5, basis, content_revision: revision, clip: second },
+              {
+                clip_id: 5,
+                learning_language: "en",
+                transcript_revision: "captured-track",
+                basis,
+                content_revision: revision,
+                clip: second,
+              },
             ],
           }),
         ],
@@ -522,6 +721,8 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
               ...prepared.items,
               {
                 clip_id: second.id,
+                learning_language: "en",
+                transcript_revision: "captured-track",
                 basis,
                 content_revision: revision,
                 clip: second,
@@ -562,6 +763,8 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
               ...prepared.items,
               {
                 clip_id: second.id,
+                learning_language: "en",
+                transcript_revision: "captured-track",
                 basis,
                 content_revision: revision,
                 clip: second,
@@ -591,6 +794,8 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
               ...prepared.items,
               {
                 clip_id: second.id,
+                learning_language: "en",
+                transcript_revision: "captured-track",
                 basis,
                 content_revision: revision,
                 clip: second,

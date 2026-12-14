@@ -5,12 +5,12 @@ import { File, Paths } from "expo-file-system";
 import {
   claimShortAudio,
   prepareRecentPodcastReplayWav,
-  type PreparedRecentPodcastClip,
+  type RecentPodcastReplay,
   type RecentPodcastReplayAudio,
 } from "@lumoralingo/shared";
 
 export function useRecentClipReplay(
-  clip: PreparedRecentPodcastClip | null,
+  clip: RecentPodcastReplay | null,
   replayAudio?: RecentPodcastReplayAudio,
 ) {
   const player = useRef<AudioPlayer | null>(null);

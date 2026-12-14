@@ -23,7 +23,7 @@ COPY --from=web-pruner /app/out/json/ ./
 RUN --mount=type=cache,target=/pnpm/store pnpm install --frozen-lockfile
 
 COPY turbo.json tsconfig.json ./
-COPY --parents apps/web packages/api packages/i18n packages/shared packages/ui-tokens ./
+COPY --parents apps/web packages/api packages/i18n packages/language-core packages/shared packages/ui-tokens ./
 
 # The frozen install already checked these manifests. Copying the source can
 # refresh manifest metadata, so don't let pnpm reinstall during the build.

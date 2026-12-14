@@ -1,4 +1,5 @@
 from pathlib import Path
+from app.language_core.material import material_language
 
 from app.models.content.content_schemas import (
     BlockType,
@@ -92,6 +93,7 @@ def build_comic_bundle_from_manifest(
             "content_profile": "image_pages",
             "progress_unit": "page",
             "page_count": header.page_count,
+            **material_language(revision, tags=[metadata.language]),
             "document_revision": revision,
             "cover_asset_path": header.cover_asset_path,
             "reading_direction": metadata.reading_direction,

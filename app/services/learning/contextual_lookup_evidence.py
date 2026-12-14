@@ -5,6 +5,8 @@ import logging
 import re
 from typing import Any
 
+from app.language_core import canonicalize_text, resolve_language_context
+from app.models.core.language_schemas import LearningLanguage
 from app.services.dictionary.query_service import dictionary_query_service
 from app.services.dictionary.source_registry_service import dictionary_source_service
 
@@ -30,6 +32,7 @@ class DictionaryEvidenceProvider:
     async def collect(
         self,
         *,
+        learning_language: LearningLanguage,
         target_text: str,
         key_word: str | None,
         requested_source_ids: list[str],
@@ -39,11 +42,15 @@ class DictionaryEvidenceProvider:
             return []
 
         source_list = await self._source_service.list_sources()
-        allowed_ids = self._select_allowed_source_ids(source_list, requested)
+        allowed_ids = self._select_allowed_source_ids(
+            source_list, requested, learning_language
+        )
         if not allowed_ids:
             return []
 
-        results = await self._query_service.lookup_sources(target_text, allowed_ids)
+        results = await self._query_service.lookup_sources(
+            target_text, allowed_ids, learning_language=learning_language
+        )
         evidence = self._compress_results(
             results,
             query=target_text,
@@ -51,11 +58,16 @@ class DictionaryEvidenceProvider:
             key_word_fallback=False,
         )
         fallback = (key_word or "").strip()
-        if evidence or not fallback or fallback.casefold() == target_text.casefold():
+        if (
+            evidence
+            or not fallback
+            or canonicalize_text(fallback, learning_language)
+            == canonicalize_text(target_text, learning_language)
+        ):
             return evidence
 
         fallback_results = await self._query_service.lookup_sources(
-            fallback, allowed_ids
+            fallback, allowed_ids, learning_language=learning_language
         )
         return self._compress_results(
             fallback_results,
@@ -68,25 +80,27 @@ class DictionaryEvidenceProvider:
     def _select_allowed_source_ids(
         source_list: Any,
         requested_source_ids: list[str],
+        learning_language: LearningLanguage,
     ) -> list[str]:
-        requested = set(requested_source_ids)
-        items = _get(source_list, "items", []) or []
-        allowed: list[str] = []
-        for source in items:
+        allowed = set()
+        for source in _get(source_list, "items", []) or []:
             source_id = str(_get(source, "source_id", "") or "").strip()
-            capabilities = _get(source, "capabilities", []) or []
-            license_info = _get(source, "license", None)
+            # Legacy English manifests did not expose a headword language.
+            # Body and translation languages never qualify a source for lookup.
+            headword = resolve_language_context(_get(source, "headword_language", "en"))
             if (
-                source_id not in requested
-                or _get(source, "status", None) != "ready"
-                or "entry" not in capabilities
-                or not bool(_get(license_info, "redistributable", False))
+                source_id in requested_source_ids
+                and headword.content_language != "und"
+                and headword.learning_language == learning_language
+                and _get(source, "status", None) == "ready"
+                and not _get(source, "is_synthetic", False)
+                and "entry" in (_get(source, "capabilities", []) or [])
+                and _get(_get(source, "license", None), "redistributable", False)
             ):
-                continue
-            allowed.append(source_id)
-            if len(allowed) >= 2:
-                break
-        return allowed
+                allowed.add(source_id)
+        return [
+            source_id for source_id in requested_source_ids if source_id in allowed
+        ][:2]
 
     def _compress_results(
         self,
@@ -186,7 +200,9 @@ def _compact_definition(
     example: Any,
     remaining: int,
 ) -> tuple[dict[str, str] | None, int]:
-    definition_text = _get(definition, "text", definition if isinstance(definition, str) else None)
+    definition_text = _get(
+        definition, "text", definition if isinstance(definition, str) else None
+    )
     cleaned_definition, remaining = _take_text(definition_text, remaining, 420)
     if not cleaned_definition:
         return None, remaining

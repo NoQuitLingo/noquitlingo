@@ -212,6 +212,11 @@ export const getLoopedDictionaryTabs = (
   return [...dictionaryTabs, dictionaryTabs[0]];
 };
 
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+
 interface DictionaryModalProps {
   visible: boolean;
   onClose: () => void;
@@ -565,11 +570,13 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
 });
 
 export function DictionaryReviewToggle({
+  learningLanguage = DEFAULT_LEARNING_LANGUAGE,
   term,
   onAddToReview,
   onMarkAsKnown,
   markKnownOnly,
 }: {
+  learningLanguage?: LearningLanguage;
   term: string;
   markKnownOnly?: boolean;
   onAddToReview: LookupReviewAction;
@@ -577,8 +584,9 @@ export function DictionaryReviewToggle({
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
-  const highlights = useEffectiveHighlightSets();
+  const highlights = useEffectiveHighlightSets(learningLanguage);
   const { action, pending, press } = useLookupReviewToggle({
+    learningLanguage,
     term,
     highlights,
     onAddToReview,
@@ -1195,7 +1203,11 @@ export function DictionaryLookupSheet({
   );
 }
 
-export function DictionaryLookupDragHandle({ compact = false }: { compact?: boolean }) {
+export function DictionaryLookupDragHandle({
+  compact = false,
+}: {
+  compact?: boolean;
+}) {
   const { colors } = useMobileTheme();
   return (
     <View
@@ -1246,7 +1258,9 @@ export function DictionaryModal(
 
 // The lexical body is keyed by the lookup (including visibility). Keep
 // keyboard geometry with the native presentation across those resets.
-const DictionaryKeyboard = React.createContext<ReturnType<typeof useIOSKeyboardInset> | null>(null);
+const DictionaryKeyboard = React.createContext<ReturnType<
+  typeof useIOSKeyboardInset
+> | null>(null);
 
 function DictionaryKeyboardBoundary({
   motion,
@@ -1256,8 +1270,16 @@ function DictionaryKeyboardBoundary({
   children: React.ReactNode;
 }) {
   const frame = useModalFrame();
-  const keyboard = useIOSKeyboardInset(motion.presented, frame, !motion.backdropVisible);
-  return <DictionaryKeyboard.Provider value={keyboard}>{children}</DictionaryKeyboard.Provider>;
+  const keyboard = useIOSKeyboardInset(
+    motion.presented,
+    frame,
+    !motion.backdropVisible,
+  );
+  return (
+    <DictionaryKeyboard.Provider value={keyboard}>
+      {children}
+    </DictionaryKeyboard.Provider>
+  );
 }
 
 function DictionaryNativeModal({
@@ -1271,10 +1293,15 @@ function DictionaryNativeModal({
 }) {
   const { height } = useWindowDimensions();
   const ModalBounds = Platform.OS === "ios" ? SafeAreaProvider : View;
-  const sheetMotion = useModalSheetMotion(visible, () => {
-    if (Platform.OS === "ios") Keyboard.dismiss();
-    onClose();
-  }, height, true);
+  const sheetMotion = useModalSheetMotion(
+    visible,
+    () => {
+      if (Platform.OS === "ios") Keyboard.dismiss();
+      onClose();
+    },
+    height,
+    true,
+  );
   return (
     <Modal
       supportedOrientations={modalSupportedOrientations}
@@ -1372,6 +1399,8 @@ function DictionaryModalContent({
   const { t, formatter, locale } = useI18n();
   const { colors } = useMobileTheme();
   const localOnly = inspectorData?.lookupPolicy === "local-only";
+  const learningLanguage: LearningLanguage =
+    inspectorData?.learningLanguage ?? DEFAULT_LEARNING_LANGUAGE;
   const disclosureIdentity = JSON.stringify([
     meaningExposureKey,
     contextualLookupSessionKey,
@@ -1518,9 +1547,10 @@ function DictionaryModalContent({
     // The explanation is the sole sibling above the strip. Measure that
     // untransformed view alongside the UI-thread scroll event; JS onLayout
     // can still describe the other display during rotation.
-    const top = y > 0 && explanationRef()
-      ? measure(explanationRef)?.height ?? fallback
-      : fallback;
+    const top =
+      y > 0 && explanationRef()
+        ? (measure(explanationRef)?.height ?? fallback)
+        : fallback;
     return { transform: [{ translateY: Math.max(0, y - top) }] };
   });
   const [contentHeight, setContentHeight] = useState(0);
@@ -1539,7 +1569,9 @@ function DictionaryModalContent({
     if (ReadingAnchor) setSection(position);
   }, []);
   const definitionMomentum = useRef(false);
-  const latestScrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latestScrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const dictionaryViewport = useRef({ width: 0, height: 0 });
   const dictionaryContentHeight = useRef(0);
   const tabScrollOffsets = useRef(new Map<string, number>());
@@ -1665,8 +1697,12 @@ function DictionaryModalContent({
 
   const lookupSourceKey = useMemo(
     () =>
-      `${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`,
-    [lookupSourceMeta?.sourceId, lookupSourceMeta?.sourceType],
+      `${learningLanguage}::${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`,
+    [
+      learningLanguage,
+      lookupSourceMeta?.sourceId,
+      lookupSourceMeta?.sourceType,
+    ],
   );
 
   const resetToken = useMemo(() => {
@@ -1678,6 +1714,7 @@ function DictionaryModalContent({
     return `${baseToken}::${lookupSourceKey}`;
   }, [visible, selectedWord, currentSentenceContext, lookupSourceKey]);
   const pronunciation = useLookupPronunciation({
+    learningLanguage: inspectorData ? learningLanguage : null,
     automaticOwner: pronunciationOwner,
     text: selectedWord,
     enabled: visible && !localOnly,
@@ -1734,48 +1771,63 @@ function DictionaryModalContent({
     return () => cancelAnimationFrame(frame);
   }, [retainedTabs, restoreTabScroll]);
   const restoreFrame = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (restoreFrame.current !== null) cancelAnimationFrame(restoreFrame.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (restoreFrame.current !== null)
+        cancelAnimationFrame(restoreFrame.current);
+    },
+    [],
+  );
   const restoreDefinition = useCallback(() => {
     const saved = definitionOffset.current;
     if (ReadingAnchor || !saved || pendingTabScroll.current) return;
     // A single fold changes the explanation, viewport and body in separate
     // layout events. Read them together after the mount, not while UIKit
     // can still clamp the old content. A drag or tab change retires saved.
-    if (restoreFrame.current !== null) cancelAnimationFrame(restoreFrame.current);
+    if (restoreFrame.current !== null)
+      cancelAnimationFrame(restoreFrame.current);
     restoreFrame.current = requestAnimationFrame(() => {
       restoreFrame.current = null;
-      if (definitionOffset.current !== saved || pendingTabScroll.current) return;
+      if (definitionOffset.current !== saved || pendingTabScroll.current)
+        return;
       const viewport = dictionaryViewport.current;
       const limit = dictionaryContentHeight.current - viewport.height;
       const body = dictionaryContentHeight.current - explanationHeight.current;
       if (limit <= 0 || body <= 0) return;
-      const scale = viewport.width !== saved.width && saved.body > 0 ? body / saved.body : 1;
+      const scale =
+        viewport.width !== saved.width && saved.body > 0
+          ? body / saved.body
+          : 1;
       const y = Math.min(limit, explanationHeight.current + saved.y * scale);
       scrollViewRef.current?.scrollTo({ y, animated: false });
     });
   }, []);
-  const handleExplanationLayout = useCallback((event: LayoutChangeEvent) => {
-    const next = event.nativeEvent.layout.height;
-    const previous = explanationHeight.current;
-    explanationHeight.current = next;
-    const delta = next - previous;
-    if (previous <= 0 || Math.abs(delta) < 1) return;
-    // Streaming text above the tabs must not pull a reader
-    // back out of the dictionary. Offsets still in the explanation stay put.
-    for (const [tab, y] of tabScrollOffsets.current) {
-      if (y >= previous) tabScrollOffsets.current.set(tab, y + delta);
-    }
-    const pending = pendingTabScroll.current;
-    if (pending && pending.y >= previous) pending.y += delta;
-    if (Platform.OS === "ios") {
-      restoreDefinition();
-    } else if (scrollY.current >= previous) {
-      scrollY.current += delta;
-      scrollViewRef.current?.scrollTo({ y: scrollY.current, animated: false });
-    }
-  }, [restoreDefinition]);
+  const handleExplanationLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      const next = event.nativeEvent.layout.height;
+      const previous = explanationHeight.current;
+      explanationHeight.current = next;
+      const delta = next - previous;
+      if (previous <= 0 || Math.abs(delta) < 1) return;
+      // Streaming text above the tabs must not pull a reader
+      // back out of the dictionary. Offsets still in the explanation stay put.
+      for (const [tab, y] of tabScrollOffsets.current) {
+        if (y >= previous) tabScrollOffsets.current.set(tab, y + delta);
+      }
+      const pending = pendingTabScroll.current;
+      if (pending && pending.y >= previous) pending.y += delta;
+      if (Platform.OS === "ios") {
+        restoreDefinition();
+      } else if (scrollY.current >= previous) {
+        scrollY.current += delta;
+        scrollViewRef.current?.scrollTo({
+          y: scrollY.current,
+          animated: false,
+        });
+      }
+    },
+    [restoreDefinition],
+  );
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       if (event?.nativeEvent?.contentOffset)
@@ -1790,11 +1842,17 @@ function DictionaryModalContent({
       handleScroll(event);
       if (Platform.OS !== "ios" || htmlActive) return;
       const offset = scrollY.current - explanationHeight.current;
-      saveDefinition(offset >= 0 ? {
-        y: offset,
-        width: event.nativeEvent.layoutMeasurement.width,
-        body: event.nativeEvent.contentSize.height - explanationHeight.current,
-      } : null);
+      saveDefinition(
+        offset >= 0
+          ? {
+              y: offset,
+              width: event.nativeEvent.layoutMeasurement.width,
+              body:
+                event.nativeEvent.contentSize.height -
+                explanationHeight.current,
+            }
+          : null,
+      );
     },
     [handleScroll, htmlActive, saveDefinition],
   );
@@ -1823,7 +1881,7 @@ function DictionaryModalContent({
       if (cancelled) return;
 
       vocabularyApi
-        .getContexts(selectedWord, { limit: 30 })
+        .getContexts(selectedWord, { learningLanguage, limit: 30 })
         .then((items) => {
           if (!cancelled && Array.isArray(items)) {
             setHistory(items as VocabularyContextItem[]);
@@ -1850,6 +1908,7 @@ function DictionaryModalContent({
 
       vocabularyApi
         .getUsages(selectedWord, {
+          learningLanguage,
           limit: 10,
           excludeSentence: currentSentenceContext || undefined,
           ...usageScopeOptions,
@@ -1876,6 +1935,7 @@ function DictionaryModalContent({
     };
   }, [
     currentSentenceContext,
+    learningLanguage,
     lookupSourceKey,
     lookupSourceMeta?.sourceId,
     lookupSourceMeta?.sourceType,
@@ -1937,7 +1997,7 @@ function DictionaryModalContent({
         <DictionaryModalHeader
           selectedWord={inspectorData?.word || selectedWord}
           pronunciationText={selectedWord}
-          allowPronunciation={!localOnly}
+          allowPronunciation={!localOnly && pronunciation.hasVoice}
           isPlaying={pronunciation.isPlaying}
           preparationStatus={pronunciation.preparationStatus}
           onPlayAudio={() => pronunciation.play()}
@@ -1953,6 +2013,7 @@ function DictionaryModalContent({
             selectedWord &&
             onAddToReview ? (
               <DictionaryReviewToggle
+                learningLanguage={learningLanguage}
                 term={selectedWord}
                 markKnownOnly={showVocabularyActions === "mark-known"}
                 onAddToReview={onAddToReview}
@@ -1987,7 +2048,9 @@ function DictionaryModalContent({
         onScrollBeginDrag={cancelScrollRestoration}
         onScrollToTop={cancelScrollRestoration}
         onScrollEndDrag={rememberDefinition}
-        onMomentumScrollBegin={() => { definitionMomentum.current = true; }}
+        onMomentumScrollBegin={() => {
+          definitionMomentum.current = true;
+        }}
         onMomentumScrollEnd={(event) => {
           // Fabric also delivers end events for our nonanimated scrollTo.
           if (definitionMomentum.current) rememberDefinition(event);
@@ -2141,7 +2204,8 @@ function DictionaryModalFrame({
   const insets = useModalInsets();
   const frame = useModalFrame();
   const { inset: iosInset, hostStyle } = React.useContext(DictionaryKeyboard)!;
-  const SheetHost = Platform.OS === "ios" ? Reanimated.View : KeyboardAvoidingView;
+  const SheetHost =
+    Platform.OS === "ios" ? Reanimated.View : KeyboardAvoidingView;
   const Sheet = Platform.OS === "ios" ? Reanimated.View : DictionaryLookupSheet;
   const SheetContent = Platform.OS === "ios" ? SafeAreaView : View;
   const [androidKeyboard, setAndroidKeyboard] = useState(false);
@@ -2163,7 +2227,9 @@ function DictionaryModalFrame({
     marginTop: compactKeyboard
       ? sheetTop
       : Math.max(sheetTop, (sheetHeight - iosInset) * 0.15),
-    transitionProperty: ["marginTop", "paddingBottom"] as ("marginTop" | "paddingBottom")[],
+    transitionProperty: ["marginTop", "paddingBottom"] as (
+      "marginTop" | "paddingBottom"
+    )[],
   };
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -2171,8 +2237,12 @@ function DictionaryModalFrame({
       setAndroidKeyboard(false);
       return;
     }
-    const show = Keyboard.addListener("keyboardDidShow", () => setAndroidKeyboard(true));
-    const hide = Keyboard.addListener("keyboardDidHide", () => setAndroidKeyboard(false));
+    const show = Keyboard.addListener("keyboardDidShow", () =>
+      setAndroidKeyboard(true),
+    );
+    const hide = Keyboard.addListener("keyboardDidHide", () =>
+      setAndroidKeyboard(false),
+    );
     return () => {
       show.remove();
       hide.remove();
@@ -2186,10 +2256,12 @@ function DictionaryModalFrame({
       testID="dictionary-modal-keyboard-avoiding"
       accessibilityViewIsModal
       className="flex-1 justify-end"
-      {...(Platform.OS !== "ios" ? {
-        behavior: "padding" as const,
-        enabled: Platform.OS !== "android" || androidKeyboard,
-      } : {})}
+      {...(Platform.OS !== "ios"
+        ? {
+            behavior: "padding" as const,
+            enabled: Platform.OS !== "android" || androidKeyboard,
+          }
+        : {})}
     >
       <Reanimated.View
         style={[StyleSheet.absoluteFill, sheetMotion.backdropStyle]}
@@ -2241,28 +2313,30 @@ function DictionaryModalFrame({
         <SheetContent
           style={{ flex: 1, overflow: "hidden" }}
           {...(Platform.OS === "ios"
-            ? { edges: corner ? [] as const : ["left", "right"] as const }
+            ? { edges: corner ? ([] as const) : (["left", "right"] as const) }
             : {})}
         >
-        <GestureDetector gesture={sheetMotion.gesture}>
-          <View
-            testID="dictionary-modal-drag-area"
-            accessible={false}
-            importantForAccessibility="no"
-            style={{ minHeight: Math.max(44, corner) }}
-          >
-            {/* The heading shares the drag target, so the visual handle slot
+          <GestureDetector gesture={sheetMotion.gesture}>
+            <View
+              testID="dictionary-modal-drag-area"
+              accessible={false}
+              importantForAccessibility="no"
+              style={{ minHeight: Math.max(44, corner) }}
+            >
+              {/* The heading shares the drag target, so the visual handle slot
                 can stay compact without shrinking the gesture hit area. */}
-            <DictionaryLookupDragHandle compact={compactKeyboard} />
-            <View style={corner ? insets.sidePadding : undefined}>{header}</View>
-          </View>
-        </GestureDetector>
-        <CompactLookupKeyboardContext.Provider value={compactKeyboard}>
-          {children}
-        </CompactLookupKeyboardContext.Provider>
-        {Platform.OS !== "ios" && (
-          <View style={{ height: restingBottom, flexShrink: 0 }} />
-        )}
+              <DictionaryLookupDragHandle compact={compactKeyboard} />
+              <View style={corner ? insets.sidePadding : undefined}>
+                {header}
+              </View>
+            </View>
+          </GestureDetector>
+          <CompactLookupKeyboardContext.Provider value={compactKeyboard}>
+            {children}
+          </CompactLookupKeyboardContext.Provider>
+          {Platform.OS !== "ios" && (
+            <View style={{ height: restingBottom, flexShrink: 0 }} />
+          )}
         </SheetContent>
       </Sheet>
       {/* App-root notices are behind this native Modal's presentation layer. */}

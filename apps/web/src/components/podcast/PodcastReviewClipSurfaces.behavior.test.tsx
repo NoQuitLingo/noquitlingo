@@ -38,6 +38,7 @@ const planFixture = {
   id: 17,
   episode_id: 42,
   session_key: "podcast-episode:42",
+  learning_language: "en" as const,
   batch_number: 1,
   revision: 1,
   status: "draft" as const,
@@ -136,6 +137,7 @@ describe("Podcast Review V1 surfaces", () => {
     expect(planApiMocks.createPlan).toHaveBeenCalledOnce();
     expect(planApiMocks.createPlan).toHaveBeenCalledWith(42, {
       session_key: "podcast-episode:42",
+      learning_language: "en" as const,
       coverage: 1,
       observations: [],
     });
@@ -208,12 +210,12 @@ describe("Podcast Review V1 surfaces", () => {
     const onSave = vi.fn();
     render(<ControlledPlan onSave={onSave} />);
 
-    expect(screen.getByText("18 Clips")).toBeInTheDocument();
+    expect(screen.getByText("18 of 34 selected")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("slider", { name: "Coverage" }), {
       target: { value: "3" },
     });
 
-    expect(screen.getByText("34 Clips")).toBeInTheDocument();
+    expect(screen.getByText("34 of 34 selected")).toBeInTheDocument();
     expect(screen.getAllByText("All")).toHaveLength(1);
     expect(screen.getByRole("slider", { name: "Coverage" })).toHaveAttribute(
       "aria-valuetext",

@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 from pydantic import BaseModel, Field, model_validator
+from app.language_core import LearningLanguage
 from app.models.core.performance_schemas import PerformanceResponse
 
 
@@ -84,6 +85,20 @@ class StatisticsDailyFeed(BaseModel):
     intensive_seconds: int
 
 
+class StatisticsLearningSummary(BaseModel):
+    """Current learning facts, not time-window activity or a vocabulary estimate."""
+
+    learning_language: LearningLanguage
+    mastered_words: int = Field(ge=0)
+    mastered_phrases: int = Field(ge=0)
+    looked_up_words: int = Field(ge=0)
+    looked_up_phrases: int = Field(ge=0)
+    proficiency_score: float | None
+    reading_speed_wpm: int | None
+    average_stability_days: float | None
+    due_reviews: int = Field(ge=0)
+
+
 class StatisticsSnapshotResponse(BaseModel):
     snapshot_id: str
     as_of: datetime
@@ -96,6 +111,7 @@ class StatisticsSnapshotResponse(BaseModel):
     coverage_end: date
     daily: list[StatisticsDailyRecord]
     windows: list[StatisticsWindowContract]
+    learning_summaries: list[StatisticsLearningSummary] = Field(default_factory=list)
     # Only candidate matches are frozen, in the same database view as totals.
     # Large candidate sets page those matches; small sets return them inline.
     receipt_rows: int

@@ -5,6 +5,12 @@ import {
   type components,
 } from "@lumoralingo/api";
 import { getPlatformAdapter } from "../platform/adapter";
+import { materialLanguage } from "../language/learningLanguage";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  isLearningLanguage,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import {
   createReadingBookmarkController,
   readingBookmarkIdentity,
@@ -42,16 +48,23 @@ export async function readSentenceStudyProgress(
   signal: AbortSignal,
   contentRevision?: string,
   forcePreparation = false,
+  learningLanguage: LearningLanguage | null = DEFAULT_LEARNING_LANGUAGE,
 ): Promise<SentenceStudyProgress> {
+  if (!isLearningLanguage(learningLanguage))
+    throw new CacheReadError("unavailable");
   try {
     const local = getLocalLearningAccess();
     if (local) {
       if (contentRevision)
         await prepareLearningContent(sourceId, contentRevision, undefined, {
           force: forcePreparation,
+          learningLanguage,
           signal,
         });
-      return await local.read({ type: "study.progress", sourceId }, signal);
+      return await local.read(
+        { type: "study.progress", sourceId, learningLanguage },
+        signal,
+      );
     }
     return await runWithRequestDeadline(
       async (activeSignal) => {
@@ -61,7 +74,7 @@ export async function readSentenceStudyProgress(
           headers: {},
         };
         const response = await request(
-          `/api/sentence-study/${encodeURIComponent(sourceId)}/progress`,
+          `/api/sentence-study/${encodeURIComponent(sourceId)}/progress?learning_language=${learningLanguage}`,
           init,
         );
         if (!response.ok) throw cacheReadErrorForStatus(response.status);
@@ -71,6 +84,7 @@ export async function readSentenceStudyProgress(
           throw new CacheReadError("invalid-response");
         const raw = value as Record<string, unknown>;
         if (
+          raw.learning_language !== learningLanguage ||
           raw.source_id !== sourceId ||
           ![
             "studied_count",
@@ -84,6 +98,7 @@ export async function readSentenceStudyProgress(
           throw new CacheReadError("invalid-response");
         return {
           source_id: sourceId,
+          learning_language: learningLanguage,
           studied_count: raw.studied_count as number,
           clear_count: raw.clear_count as number,
           unclear_count: raw.unclear_count as number,
@@ -192,6 +207,7 @@ export async function loadSentenceStudyContent(
           content.core.core_revision,
       ),
       options.forcePreparation,
+      materialLanguage(content.core.metadata).learningLanguage,
     );
     assertCurrent();
     // Native/shared callers keep the disposed entry bridge by default. Web can

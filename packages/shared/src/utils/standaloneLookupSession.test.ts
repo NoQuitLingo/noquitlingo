@@ -22,7 +22,10 @@ const flush = async () => {
   await Promise.resolve();
   await Promise.resolve();
 };
-function fixture(initial: StandaloneLookupAccess = "online") {
+function fixture(
+  initial: StandaloneLookupAccess = "online",
+  learningLanguage?: string | null,
+) {
   let access = initial;
   let localCurrent = true;
   let remoteCurrent = true;
@@ -44,6 +47,7 @@ function fixture(initial: StandaloneLookupAccess = "online") {
   );
   const session = createStandaloneLookupSession({
     access: () => access,
+    learningLanguage: () => learningLanguage,
     explanationLocale: () => "zh-CN",
     captureLocalGuard: () => () => localCurrent,
     captureRemoteGuard: () => () => remoteCurrent,
@@ -77,6 +81,16 @@ function fixture(initial: StandaloneLookupAccess = "online") {
 }
 
 describe("standalone lookup lifetime", () => {
+  it("does not turn a disabled language preference into an English lookup or explanation", () => {
+    const f = fixture("online", "es");
+    f.session.submit("el pan");
+    f.session.retryExplanation();
+    expect(f.observers).toHaveLength(0);
+    expect(f.explain).not.toHaveBeenCalled();
+    expect(f.session.getSnapshot().dictionary.data?.dictionaryReason).toBe(
+      "unsupported_language",
+    );
+  });
   it("never starts either AI stage for a single word, including retry actions", () => {
     const f = fixture();
     f.session.submit("hello");
@@ -136,6 +150,7 @@ describe("standalone lookup lifetime", () => {
     expect(f.explain).toHaveBeenCalledWith(
       {
         text: "take it for granted",
+        learning_language: "en",
         stage: "brief",
         explanation_locale: "zh-CN",
       },

@@ -19,6 +19,8 @@ async def test_recent_clip_without_transcript_is_idempotent_and_reviewable(
     await db_session.flush()
     payload = {
         "capture_id": "capture-123",
+        "learning_language": "en",
+        "content_language": "en-US",
         "start_seconds": 21.25,
         "end_seconds": 36.25,
         "transcript": "The same frozen segment.",
@@ -126,6 +128,7 @@ async def test_podcast_review_api_first_answer_workflow(client, db_session):
         json={
             "session_key": "session:router",
             "evidence_key": "manual:router",
+            "learning_language": "en",
             "kind": "manual_clip",
             "observed_at": "2026-08-29T18:00:00.000Z",
             "position_seconds": 36,
@@ -139,6 +142,7 @@ async def test_podcast_review_api_first_answer_workflow(client, db_session):
         json={
             "session_key": "session:router",
             "coverage": 1,
+            "learning_language": "en",
             "audio_duration_seconds": 80,
             "observations": [],
         },
@@ -159,6 +163,17 @@ async def test_podcast_review_api_first_answer_workflow(client, db_session):
     assert confirmed.json()["plan"]["status"] == "confirmed"
     saved = confirmed.json()["clips"][0]
     assert saved["status"] == "awaiting_upload"
+    assert (
+        saved["learning_language"]
+        == plan.json()["learning_language"]
+        == evidence.json()["learning_language"]
+        == "en"
+    )
+    assert (
+        saved["transcript_revision"]
+        == plan.json()["transcript_revision"]
+        == evidence.json()["transcript_revision"]
+    )
     assert saved["transcript"] == "🐦 Turn left."
     assert saved["timed_spans"] == [
         {
@@ -179,7 +194,11 @@ async def test_podcast_review_api_first_answer_workflow(client, db_session):
     # An empty next draft still exposes unfinished audio from the saved batch.
     next_plan = await client.post(
         f"/api/podcast-review/episodes/{episode.id}/plans",
-        json={"session_key": "session:router", "coverage": 1},
+        json={
+            "session_key": "session:router",
+            "coverage": 1,
+            "learning_language": "en",
+        },
     )
     assert next_plan.status_code == 200
     assert next_plan.json()["status"] == "draft"
@@ -237,7 +256,11 @@ async def test_podcast_review_api_first_answer_workflow(client, db_session):
     assert answer.json()["session"]["status"] == "completed"
     refreshed = await client.post(
         f"/api/podcast-review/episodes/{episode.id}/plans",
-        json={"session_key": "session:router", "coverage": 3},
+        json={
+            "session_key": "session:router",
+            "coverage": 3,
+            "learning_language": "en",
+        },
     )
     assert refreshed.status_code == 200
     assert refreshed.json()["pending_clips"] == []

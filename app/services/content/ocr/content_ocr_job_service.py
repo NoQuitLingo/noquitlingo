@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from app.language_core import normalize_tag
 from contextlib import AsyncExitStack
 import inspect
 import logging
@@ -47,6 +48,7 @@ logger = logging.getLogger(__name__)
 class ComicJobDocument:
     page_count: int
     document_revision: str | None
+    language_hint: str | None = None
 
 
 PageCountResolver = Callable[
@@ -321,6 +323,11 @@ class ContentOcrJobService:
                             db=db,
                             force=job.force_rescan,
                             **(
+                                {"expected_language_hint": document.language_hint}
+                                if document.language_hint
+                                else {}
+                            ),
+                            **(
                                 {
                                     "expected_document_revision": document.document_revision
                                 }
@@ -532,7 +539,15 @@ class ContentOcrJobService:
                     self._files, read, stack
                 )
                 return ComicJobDocument(
-                    manifest.metadata.page_count, manifest.metadata.revision
+                    manifest.metadata.page_count,
+                    manifest.metadata.revision,
+                    normalize_tag(
+                        getattr(
+                            getattr(manifest.metadata, "comic_metadata", None),
+                            "language",
+                            None,
+                        )
+                    ),
                 )
         await self._close_db_before_work(db)
         provider = self._comic_provider_factory()
@@ -542,7 +557,11 @@ class ContentOcrJobService:
         if manifest is None or manifest.page_count <= 0:
             raise ContentOcrBadRequest("Comic page count is unavailable")
         return ComicJobDocument(
-            manifest.page_count, manifest.fingerprint.document_revision
+            manifest.page_count,
+            manifest.fingerprint.document_revision,
+            normalize_tag(
+                getattr(getattr(manifest, "metadata", None), "language", None)
+            ),
         )
 
     def _validate_comic_source_id(self, source_id: str) -> str:

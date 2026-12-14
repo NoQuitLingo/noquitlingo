@@ -23,7 +23,6 @@ const explanationClient = createMobileFollowUpStreamClient<
 type PanelOptions = SentenceHelpSelection & { onClose: () => void };
 
 export function useMobileSentenceHelp({ onClose, ...selection }: PanelOptions) {
-  const learningLanguage = useSettingsStore((s) => s.learningLanguage);
   const explanationLocale = useSettingsStore(
     (s) => s.explanationLocale ?? DEFAULT_EXPLANATION_LOCALE,
   );
@@ -44,7 +43,6 @@ export function useMobileSentenceHelp({ onClose, ...selection }: PanelOptions) {
     generationPermission,
     explanationClient,
     followUpClient,
-    learningLanguage,
     explanationLocale,
   });
   const open = Boolean(selection.target);

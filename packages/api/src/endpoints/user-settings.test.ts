@@ -26,7 +26,15 @@ class NativeFormData {
     this.parts.push(part);
   }
 }
-const result = { item: { id: 3, name: "Practice" }, imported_count: 3 };
+const result = {
+  item: {
+    id: 3,
+    name: "Practice",
+    lifetime_id: "11111111-1111-4111-8111-111111111111",
+    learning_language: "en",
+  },
+  imported_count: 3,
+};
 
 describe("Wordbook import", () => {
   beforeEach(() => {
@@ -54,7 +62,10 @@ describe("Wordbook import", () => {
       Accept: "application/json",
       "X-Lumora-Wordbook-Filename-Encoding": "percent-utf8",
     });
-    expect(init.body.parts).toEqual([["file", file]]);
+    expect(init.body.parts).toEqual([
+      ["learning_language", "en"],
+      ["file", file],
+    ]);
     expect(transport).toBe(fetchImplementation);
   });
 
@@ -64,6 +75,7 @@ describe("Wordbook import", () => {
       userSettingsApi.importWordbook(file, "Practice.txt"),
     ).resolves.toEqual(result);
     const [, init, transport] = mocks.authFetch.mock.calls[0];
+    expect(init.body.get("learning_language")).toBe("en");
     const part = init.body.get("file") as File;
     expect(await part.text()).toBe(await file.text());
     expect(part.name).toBe("Practice.txt");
@@ -72,6 +84,16 @@ describe("Wordbook import", () => {
     const headers = new Headers(init.headers);
     expect(headers.has("content-type")).toBe(false);
     expect(headers.has("X-Lumora-Wordbook-Filename-Encoding")).toBe(false);
+  });
+
+  it("does not upload recognized unsupported material as an English wordbook", async () => {
+    await expect(
+      userSettingsApi.importWordbook(
+        new Blob(["la casa de mi amigo es el libro"]),
+        "words.txt",
+      ),
+    ).rejects.toThrow("wordbook_language_invalid");
+    expect(mocks.authFetch).not.toHaveBeenCalled();
   });
 
   it("rejects a completed import after its account runtime retires", async () => {

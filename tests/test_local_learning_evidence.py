@@ -96,6 +96,7 @@ async def source(db):
 def command(snapshot, value, *, after=None, operation_id=None):
     return LocalLearningCommand(
         protocol_version=snapshot.protocol_version,
+        learning_language=snapshot.learning_language,
         operation_id=operation_id or uuid4(),
         domain=snapshot.domain,
         target=snapshot.target,
@@ -142,6 +143,7 @@ async def test_study_retry_and_changed_content_preserve_exact_receipt(db):
         {
             "type": "study.record",
             "value": {
+                "learning_language": "en",
                 "source_id": snapshot.target,
                 "source_type": "plain_text",
                 "sentence_index": 1,
@@ -183,6 +185,7 @@ async def test_repeated_study_uses_latest_response_and_retains_historical_lookup
         {
             "type": "study.record",
             "value": {
+                "learning_language": "en",
                 "source_id": snapshot.target,
                 "source_type": "plain_text",
                 "sentence_index": 1,
@@ -200,6 +203,7 @@ async def test_repeated_study_uses_latest_response_and_retains_historical_lookup
         {
             "type": "study.record",
             "value": {
+                "learning_language": "en",
                 "source_id": snapshot.target,
                 "source_type": "plain_text",
                 "sentence_index": 1,
@@ -212,6 +216,7 @@ async def test_repeated_study_uses_latest_response_and_retains_historical_lookup
     )
     saved = await replay(db, second)
     assert saved.result["progress"] == {
+        "learning_language": "en",
         "source_id": snapshot.target,
         "studied_count": 1,
         "clear_count": 1,
@@ -275,6 +280,8 @@ async def test_identity_payload_and_account_cannot_be_rebound(db):
         {
             "type": "reading.lookup",
             "value": {
+                "learning_language": "en",
+                "item_type": "word",
                 "word": "difficult",
                 "source_type": "plain_text",
                 "source_id": snapshot.target,
@@ -283,7 +290,15 @@ async def test_identity_payload_and_account_cannot_be_rebound(db):
             },
         },
     )
-    await replay(db, request)
+    result = await replay(db, request)
+    assert result.protocol_version == 3
+    assert result.learning_language == result.result["learning_language"] == "en"
+    assert result.result["canonical_text"] == "difficult"
+    assert result.result["item_type"] == "word"
+    duplicate_owner = request.model_dump(mode="json")
+    duplicate_owner["command"]["value"]["operation_id"] = str(uuid4())
+    with pytest.raises(ValidationError):
+        LocalLearningCommand.model_validate(duplicate_owner)
     changed = request.model_copy(update={"content_revision": "different"})
     with pytest.raises(HTTPException) as failure:
         await replay(db, changed)
@@ -299,6 +314,7 @@ async def test_sentence_answer_chain_and_cross_device_schedule_conflict(db):
     await source(db)
     enrolled = await sentence.enroll_sentence_review_item(
         db=db,
+        learning_language="en",
         user_id="a",
         source_id="plain_text:text:0",
         sentence_index=1,
@@ -315,7 +331,8 @@ async def test_sentence_answer_chain_and_cross_device_schedule_conflict(db):
     snapshot = await learning.prepare_learning(
         db, user_id="a", domain="reading-target", target=target_id
     )
-    assert snapshot.protocol_version == 2
+    assert snapshot.protocol_version == 3
+    assert snapshot.learning_language == "en"
     assert snapshot.data["eligible"]
     assert snapshot.data["target"]["kind"] == "sentence"
     assert snapshot.data["cycle"] == 0
@@ -444,6 +461,7 @@ async def test_reading_start_help_complete_replay_uses_one_attempt(db, monkeypat
     await source(db)
     target = await reading.record_ordinary_reading_query(
         db=db,
+        learning_language="en",
         user_id="a",
         source_type="plain_text",
         unit_source_id="plain_text:text:0",
@@ -459,7 +477,8 @@ async def test_reading_start_help_complete_replay_uses_one_attempt(db, monkeypat
     snapshot = await learning.prepare_learning(
         db, user_id="a", domain="reading-target", target=target_id
     )
-    assert snapshot.protocol_version == 2
+    assert snapshot.protocol_version == 3
+    assert snapshot.learning_language == "en"
     assert snapshot.data["eligible"]
     assert snapshot.data["target"]["kind"] == "word"
     assert snapshot.data["cycle"] == 0
@@ -599,7 +618,13 @@ async def test_reading_start_help_complete_replay_uses_one_attempt(db, monkeypat
         .one()
     )
     identity = await set_lexical_mastery(
-        db=db, user_id="a", text="difficult", mastered=True, invalidate=False
+        db=db,
+        user_id="a",
+        learning_language="en",
+        item_type="word",
+        text="difficult",
+        mastered=True,
+        invalidate=False,
     )
     assert await is_lexical_item_mastered(db, "a", identity)
 
@@ -646,6 +671,8 @@ async def test_reading_start_help_complete_replay_uses_one_attempt(db, monkeypat
             {
                 "type": "reading.lookup",
                 "value": {
+                    "learning_language": "en",
+                    "item_type": "word",
                     "word": "difficult",
                     "source_type": "plain_text",
                     "source_id": "plain_text:text:0",
@@ -701,7 +728,13 @@ async def test_reading_start_help_complete_replay_uses_one_attempt(db, monkeypat
         .values(status="paused")
     )
     await set_lexical_mastery(
-        db=db, user_id="a", text="difficult", mastered=False, invalidate=False
+        db=db,
+        user_id="a",
+        learning_language="en",
+        item_type="word",
+        text="difficult",
+        mastered=False,
+        invalidate=False,
     )
     paused_schedule = dict(
         (
@@ -714,6 +747,7 @@ async def test_reading_start_help_complete_replay_uses_one_attempt(db, monkeypat
     )
     unchanged = await reading.record_ordinary_reading_query(
         db=db,
+        learning_language="en",
         user_id="a",
         source_type="plain_text",
         unit_source_id="plain_text:text:0",
@@ -756,6 +790,7 @@ async def test_effect_and_receipt_roll_back_together(db, monkeypatch):
         {
             "type": "study.record",
             "value": {
+                "learning_language": "en",
                 "source_id": snapshot.target,
                 "source_type": "plain_text",
                 "sentence_index": 0,
@@ -798,6 +833,7 @@ async def test_effect_and_receipt_roll_back_together(db, monkeypatch):
     "patch",
     [
         {"protocol_version": 2},
+        {"learning_language": "und"},
         {"content_revision": ""},
         {"domain": "reading"},
         {"command": {"type": "sentence.answer", "action": "easy", "rating": "Easy"}},
@@ -807,13 +843,15 @@ async def test_effect_and_receipt_roll_back_together(db, monkeypatch):
 )
 def test_wire_rejects_unsupported_or_incomplete_evidence(patch):
     payload = {
-        "protocol_version": 1,
+        "protocol_version": 3,
+        "learning_language": "en",
         "operation_id": str(uuid4()),
-        "domain": "sentence",
+        "domain": "podcast",
         "target": "1",
         "content_revision": "revision-1",
         "basis": "sha256:" + "a" * 64,
-        "command": {"type": "sentence.answer", "action": "easy"},
+        "command": {"type": "podcast.start"},
     }
+    LocalLearningCommand.model_validate(payload)
     with pytest.raises(ValidationError):
         LocalLearningCommand.model_validate({**payload, **patch})

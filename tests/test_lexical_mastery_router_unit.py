@@ -25,12 +25,19 @@ def _disable_desktop_mutation(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_mastery_put_canonicalizes_and_is_idempotent(db_session):
-    payload = LexicalMasteryRequest(text="  FIGURE\u00a0OUT  ", mastered=True)
+    payload = LexicalMasteryRequest(
+        learning_language="en",
+        item_type="phrase",
+        text="  FIGURE\u00a0OUT  ",
+        mastered=True,
+    )
 
     first = await router.update_lexical_mastery(payload, "u1", db_session)
     second = await router.update_lexical_mastery(payload, "u1", db_session)
 
     assert first.model_dump() == {
+        "operation_id": None,
+        "learning_language": "en",
         "canonical_text": "figure out",
         "item_type": "phrase",
         "mastered": True,
@@ -44,7 +51,12 @@ async def test_mastery_put_canonicalizes_and_is_idempotent(db_session):
     assert row_count == 1
 
     removed = await router.update_lexical_mastery(
-        LexicalMasteryRequest(text="figure out", mastered=False),
+        LexicalMasteryRequest(
+            learning_language="en",
+            item_type="phrase",
+            text="figure out",
+            mastered=False,
+        ),
         "u1",
         db_session,
     )
@@ -54,12 +66,16 @@ async def test_mastery_put_canonicalizes_and_is_idempotent(db_session):
 
 @pytest.mark.asyncio
 async def test_mastery_is_scoped_per_user(db_session):
-    payload = LexicalMasteryRequest(text="Shared", mastered=True)
+    payload = LexicalMasteryRequest(
+        learning_language="en", item_type="word", text="Shared", mastered=True
+    )
 
     await router.update_lexical_mastery(payload, "u1", db_session)
     await router.update_lexical_mastery(payload, "u2", db_session)
     await router.update_lexical_mastery(
-        LexicalMasteryRequest(text="shared", mastered=False),
+        LexicalMasteryRequest(
+            learning_language="en", item_type="word", text="shared", mastered=False
+        ),
         "u1",
         db_session,
     )
@@ -74,7 +90,9 @@ async def test_mastery_is_scoped_per_user(db_session):
 async def test_mastery_put_rejects_empty_canonical_text(db_session):
     with pytest.raises(HTTPException) as exc_info:
         await router.update_lexical_mastery(
-            LexicalMasteryRequest(text=" \u2003 ", mastered=True),
+            LexicalMasteryRequest(
+                learning_language="en", item_type="word", text=" \u2003 ", mastered=True
+            ),
             "u1",
             db_session,
         )
@@ -98,7 +116,12 @@ async def test_mark_known_projects_review_without_deleting_history(db_session):
     review_id = review_item.id
 
     await router.update_lexical_mastery(
-        LexicalMasteryRequest(text="figure\u00a0out", mastered=True),
+        LexicalMasteryRequest(
+            learning_language="en",
+            item_type="phrase",
+            text="figure\u00a0out",
+            mastered=True,
+        ),
         "u1",
         db_session,
     )
@@ -112,7 +135,12 @@ async def test_mark_known_projects_review_without_deleting_history(db_session):
     assert hidden.queue_eligible is False
 
     await router.update_lexical_mastery(
-        LexicalMasteryRequest(text="FIGURE OUT", mastered=False),
+        LexicalMasteryRequest(
+            learning_language="en",
+            item_type="phrase",
+            text="FIGURE OUT",
+            mastered=False,
+        ),
         "u1",
         db_session,
     )

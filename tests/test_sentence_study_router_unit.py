@@ -39,6 +39,9 @@ class _FakeDB:
         self.flushed = 0
         self.refreshed = []
 
+    async def scalar(self, _stmt):
+        return None
+
     async def execute(self, _stmt):
         return self._results.pop(0)
 
@@ -169,7 +172,9 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
     monkeypatch.setattr(asyncio, "create_task", _create_task)
 
     pref = await router.prefetch_collocations(
-        router.PrefetchCollocationsRequest(sentences=["a", "b", "c", "d", "e", "f"])
+        router.PrefetchCollocationsRequest(
+            learning_language="en", sentences=["a", "b", "c", "d", "e", "f"]
+        )
     )
     assert pref == {"status": "prefetching", "count": 5, "dropped": 1}
     assert len(created) == 1
@@ -178,6 +183,7 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
 
     batch = await router.detect_collocations_batch(
         router.DetectCollocationsBatchRequest(
+            learning_language="en",
             sentences=["ok one", "bad one"],
             allow_partial_results=True,
         )
@@ -205,7 +211,9 @@ async def test_collocation_batch_requires_partial_success_capability(monkeypatch
 
     with pytest.raises(router.ApplicationError) as exc:
         await router.detect_collocations_batch(
-            router.DetectCollocationsBatchRequest(sentences=["ok one", "bad one"])
+            router.DetectCollocationsBatchRequest(
+                learning_language="en", sentences=["ok one", "bad one"]
+            )
         )
 
     assert exc.value.status_code == 503
@@ -247,7 +255,9 @@ async def test_prefetch_collocations_logs_background_failures(monkeypatch):
     monkeypatch.setattr(asyncio, "create_task", _create_task)
 
     pref = await router.prefetch_collocations(
-        router.PrefetchCollocationsRequest(sentences=["broken sentence"])
+        router.PrefetchCollocationsRequest(
+            learning_language="en", sentences=["broken sentence"]
+        )
     )
     assert pref == {"status": "prefetching", "count": 1, "dropped": 0}
 
@@ -353,6 +363,7 @@ async def test_study_progress_and_highlights_edge_cases():
 async def test_record_learning_delegates_to_the_recording_command(monkeypatch):
     db = object()
     req = router.RecordRequest(
+        learning_language="en",
         source_type="epub",
         source_id="epub:book:1",
         sentence_index=10,
@@ -365,7 +376,7 @@ async def test_record_learning_delegates_to_the_recording_command(monkeypatch):
         assert (db, user_id, req, diagnosis_service) == expected
         return response
 
-    expected = (db, "u1", req, router.sentence_study_service)
+    expected = (db, "u1", req, router.sentence_study_diagnosis)
     monkeypatch.setattr(
         router.sentence_study_recording_service, "record_learning_command", _record
     )
@@ -383,10 +394,10 @@ async def test_clear_sentence_enrolls_only_after_a_lookup(
         return None
 
     monkeypatch.setattr(
-        router.sentence_study_service, "perform_deep_diagnosis", _diagnose
+        router.sentence_study_diagnosis, "perform_deep_diagnosis", _diagnose
     )
     monkeypatch.setattr(
-        router.sentence_study_service, "update_user_profile_deep", _update_profile
+        router.sentence_study_diagnosis, "update_user_profile_deep", _update_profile
     )
 
     async def _noop_bump(namespace, user_id):
@@ -406,6 +417,7 @@ async def test_clear_sentence_enrolls_only_after_a_lookup(
     monkeypatch.setattr(cache_invalidation.cache_service, "bump_version", _noop_bump)
     db_create = _FakeDB([])
     req_create = router.RecordRequest(
+        learning_language="en",
         source_type="epub",
         source_id="epub:book:2",
         sentence_index=2,
@@ -418,11 +430,13 @@ async def test_clear_sentence_enrolls_only_after_a_lookup(
     assert out_create["review_item_id"] == "80048812-eacf-4ac0-8ae3-69620e392058"
     assert len(db_create.added) == 1
     (enrollment,) = enrollments
+    assert enrollment["learning_language"] == "en"
     assert enrollment["enrollment_reasons"] == ["lookup"]
     assert enrollment["highlighted_items"] == ["broke", "broke down"]
 
     db_skip = _FakeDB([])
     req_skip = router.RecordRequest(
+        learning_language="en",
         source_type="epub",
         source_id="epub:book:3",
         sentence_index=3,
@@ -507,6 +521,8 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
     assert explain_resp.headers["x-accel-buffering"] == "no"
 
     colloc = await router.detect_collocations(
-        router.DetectCollocationsRequest(sentence="They take off at noon.")
+        router.DetectCollocationsRequest(
+            learning_language="en", sentence="They take off at noon."
+        )
     )
     assert colloc.collocations[0].text == "take off"

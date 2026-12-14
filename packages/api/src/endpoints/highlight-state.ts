@@ -1,4 +1,9 @@
-import { authFetch } from "../auth";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  isLearningLanguage,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+import { authFetch, authService } from "../auth";
 
 export interface HighlightEntries {
   words: string[];
@@ -6,7 +11,8 @@ export interface HighlightEntries {
 }
 
 export interface HighlightStateResponse {
-  schema_version: 2;
+  schema_version: 3;
+  learning_language: LearningLanguage;
   revision: string;
   generated_at: string;
   wordbook: HighlightEntries;
@@ -17,7 +23,7 @@ export interface HighlightStateResponse {
 export interface HighlightStateResult {
   notModified: boolean;
   etag: string | null;
-  snapshot?: HighlightStateResponse;
+  snapshot: HighlightStateResponse;
 }
 
 const isHighlightEntries = (value: unknown): value is HighlightEntries => {
@@ -25,24 +31,31 @@ const isHighlightEntries = (value: unknown): value is HighlightEntries => {
   const entries = value as Partial<HighlightEntries>;
   return (
     Array.isArray(entries.words) &&
-    entries.words.every((item) => typeof item === "string") &&
+    entries.words.every(
+      (item) => typeof item === "string" && item.length > 0,
+    ) &&
     Array.isArray(entries.phrases) &&
-    entries.phrases.every((item) => typeof item === "string")
+    entries.phrases.every((item) => typeof item === "string" && item.length > 0)
   );
 };
 
 export function parseHighlightStateResponse(
   value: unknown,
+  expectedLanguage?: LearningLanguage,
 ): HighlightStateResponse {
   if (!value || typeof value !== "object") {
     throw new Error("Highlight state response is invalid.");
   }
   const snapshot = value as Partial<HighlightStateResponse>;
   if (
-    snapshot.schema_version !== 2 ||
+    snapshot.schema_version !== 3 ||
+    !isLearningLanguage(snapshot.learning_language) ||
+    (expectedLanguage !== undefined &&
+      snapshot.learning_language !== expectedLanguage) ||
     typeof snapshot.revision !== "string" ||
-    !snapshot.revision.startsWith("v2:sha256:") ||
+    !/^v3:sha256:[0-9a-f]{64}$/.test(snapshot.revision) ||
     typeof snapshot.generated_at !== "string" ||
+    !Number.isFinite(Date.parse(snapshot.generated_at)) ||
     !isHighlightEntries(snapshot.wordbook) ||
     !isHighlightEntries(snapshot.unfamiliar) ||
     !isHighlightEntries(snapshot.mastered)
@@ -52,7 +65,8 @@ export function parseHighlightStateResponse(
   return snapshot as HighlightStateResponse;
 }
 
-let localHighlights: (() => Promise<HighlightStateResult>) | undefined;
+let localHighlights:
+  ((language: LearningLanguage) => Promise<HighlightStateResult>) | undefined;
 export function bindLocalHighlights(
   reader: NonNullable<typeof localHighlights>,
 ) {
@@ -62,31 +76,82 @@ export function bindLocalHighlights(
   };
 }
 
+// Only a full remote representation from this runtime can authorize a 304.
+// The durable owner may overlay edits; its local revision is never an HTTP ETag.
+const remoteOwners = new WeakMap<HighlightStateResponse, () => boolean>();
+const remoteTag = (snapshot: HighlightStateResponse) =>
+  `W/"highlight-state-v3-${snapshot.revision.slice("v3:sha256:".length)}"`;
+
+function cachedTag(
+  cached: HighlightStateResult | undefined,
+  language: LearningLanguage,
+) {
+  if (
+    !cached?.snapshot ||
+    !cached.etag ||
+    !remoteOwners.get(cached.snapshot)?.()
+  )
+    return null;
+  try {
+    const snapshot = parseHighlightStateResponse(cached.snapshot, language);
+    return cached.etag === remoteTag(snapshot) ? cached.etag : null;
+  } catch {
+    // A caller may have evicted part of a mutable snapshot. Recover by GET.
+    return null;
+  }
+}
+
 export const highlightStateApi = {
-  async get(etag?: string | null): Promise<HighlightStateResult> {
-    if (localHighlights) return localHighlights();
-    return highlightStateApi.fetchRemote(etag);
+  async get(
+    learningLanguage: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+    cached?: HighlightStateResult,
+  ): Promise<HighlightStateResult> {
+    if (!isLearningLanguage(learningLanguage))
+      throw new Error("Unsupported learning language.");
+    if (localHighlights) return localHighlights(learningLanguage);
+    return highlightStateApi.fetchRemote(learningLanguage, undefined, cached);
   },
   async fetchRemote(
-    etag?: string | null,
+    learningLanguage: LearningLanguage,
     signal?: AbortSignal,
+    cached?: HighlightStateResult,
   ): Promise<HighlightStateResult> {
-    const response = await authFetch("/api/learning/highlight-state", {
+    if (!isLearningLanguage(learningLanguage))
+      throw new Error("Unsupported learning language.");
+    const current = authService.captureRuntimeGuard();
+    const url = `/api/learning/highlight-state?learning_language=${encodeURIComponent(learningLanguage)}`;
+    const prior = cached?.snapshot;
+    const etag = cachedTag(cached, learningLanguage);
+    let response = await authFetch(url, {
       signal,
       headers: etag ? { "If-None-Match": etag } : undefined,
     });
-    const responseEtag = response.headers.get("ETag") || etag || null;
+    if (!current()) throw new Error("highlight_runtime_retired");
     if (response.status === 304) {
-      return { notModified: true, etag: responseEtag };
+      const tag = response.headers.get("ETag");
+      if (
+        etag &&
+        prior &&
+        cached?.snapshot === prior &&
+        cachedTag(cached, learningLanguage) === etag &&
+        (!tag || tag === etag)
+      )
+        return { notModified: true, etag, snapshot: prior };
+      response = await authFetch(url, { signal, cache: "no-store" });
     }
     if (!response.ok) {
       throw new Error(`Failed to load highlight state (${response.status})`);
     }
-    return {
-      notModified: false,
-      etag: responseEtag,
-      snapshot: parseHighlightStateResponse(await response.json()),
-    };
+    const snapshot = parseHighlightStateResponse(
+      await response.json(),
+      learningLanguage,
+    );
+    if (!current()) throw new Error("highlight_runtime_retired");
+    const responseEtag = response.headers.get("ETag");
+    if (responseEtag && responseEtag !== remoteTag(snapshot))
+      throw new Error("Invalid highlight state ETag.");
+    remoteOwners.set(snapshot, current);
+    return { notModified: false, etag: responseEtag, snapshot };
   },
 };
 

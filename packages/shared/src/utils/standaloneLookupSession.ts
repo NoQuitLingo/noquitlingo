@@ -1,3 +1,8 @@
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  isLearningLanguage,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import type {
   StandaloneLookupExplainRequest,
   StandaloneLookupExplainResponse,
@@ -33,11 +38,13 @@ export interface StandaloneLookupState {
 export interface StandaloneLookupDependencies {
   access(): StandaloneLookupAccess;
   canExplain?(): boolean;
+  learningLanguage?(): string | null | undefined;
   explanationLocale(): StandaloneLookupExplainRequest["explanation_locale"];
   captureLocalGuard(): () => boolean;
   captureRemoteGuard(): () => boolean;
   observeDictionary(options: {
     text: string;
+    learningLanguage: LearningLanguage;
     remote: boolean;
     onChange(state: DictionaryLookupState): void;
     onRetired(): void;
@@ -76,6 +83,7 @@ export function createStandaloneLookupSession(
   const listeners = new Set<() => void>();
   type Owner = {
     text: string;
+    learningLanguage: LearningLanguage;
     localCurrent: () => boolean;
     remoteCurrent?: () => boolean;
     dictionary?: DictionaryLookupOwner;
@@ -118,6 +126,7 @@ export function createStandaloneLookupSession(
     owner.remoteDictionary = remote;
     const observer = deps.observeDictionary({
       text: owner.text,
+      learningLanguage: owner.learningLanguage,
       remote,
       onChange: (dictionary) => {
         if (current(owner)) publish({ dictionary });
@@ -242,6 +251,7 @@ export function createStandaloneLookupSession(
       .explain(
         {
           text: owner.text,
+          learning_language: owner.learningLanguage,
           stage,
           explanation_locale: deps.explanationLocale(),
         },
@@ -282,9 +292,29 @@ export function createStandaloneLookupSession(
       publish({ validation: selection.code });
       return;
     }
+    const requested = deps.learningLanguage?.();
+    const learningLanguage =
+      requested === undefined ? DEFAULT_LEARNING_LANGUAGE : requested;
+    if (!isLearningLanguage(learningLanguage)) {
+      publish({
+        text: selection.text,
+        dictionary: {
+          data: {
+            word: selection.text,
+            sources: [],
+            found: false,
+            dictionaryState: "unavailable",
+            dictionaryReason: "unsupported_language",
+          },
+          pending: false,
+        },
+      });
+      return;
+    }
     const online = deps.access() === "online";
     const owner: Owner = {
       text: selection.text,
+      learningLanguage,
       localCurrent: localAdmission,
       remoteCurrent: online ? deps.captureRemoteGuard() : undefined,
       remoteDictionary: false,

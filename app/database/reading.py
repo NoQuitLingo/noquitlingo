@@ -5,9 +5,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from contextlib import asynccontextmanager
 
 from app.database.core import AsyncSessionLocal, VocabLearningLog
+from app.language_core import (
+    DEFAULT_LEARNING_LANGUAGE,
+    LANGUAGE_NAMES,
+    LearningLanguage,
+    count_words,
+)
 from app.models.orm import ContentActivityDaily, ContentProgress
 
 logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def _get_session(db: Optional[AsyncSession] = None):
@@ -20,34 +27,36 @@ async def _get_session(db: Optional[AsyncSession] = None):
 
 
 async def get_reading_stats(
-    user_id: str, db: Optional[AsyncSession] = None
+    user_id: str,
+    db: Optional[AsyncSession] = None,
+    *,
+    learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
 ) -> Dict[str, Any]:
-    """
-    Calculate reading statistics.
-    Uses context_sentence word count as proxy for words read.
-    """
+    """Estimate reading volume from one language's explicit lookup contexts."""
+    if learning_language not in LANGUAGE_NAMES:
+        raise ValueError("unsupported_language")
+    scope = (
+        VocabLearningLog.user_id == user_id,
+        VocabLearningLog.learning_language == learning_language,
+    )
     async with _get_session(db) as session:
         try:
-            # Get all learning logs with context sentences
-            stmt = select(VocabLearningLog).where(
-                VocabLearningLog.user_id == user_id,
+            stmt = select(VocabLearningLog.context_sentence).where(
+                *scope,
                 VocabLearningLog.context_sentence.isnot(None),
             )
             result = await session.execute(stmt)
-            logs = result.scalars().all()
-
-            # Calculate total words from context sentences
-            total_words = 0
-            for log in logs:
-                if log.context_sentence:
-                    # Simple word count
-                    total_words += len(log.context_sentence.split())
+            total_words = sum(
+                count_words(sentence, learning_language)
+                for sentence in result.scalars().all()
+                if sentence
+            )
 
             # Count distinct articles (by source_id for epub/rss)
             articles_stmt = select(
                 func.count(func.distinct(VocabLearningLog.source_id))
             ).where(
-                VocabLearningLog.user_id == user_id,
+                *scope,
                 VocabLearningLog.source_type.in_(["epub", "rss"]),
             )
             articles_res = await session.execute(articles_stmt)
@@ -56,9 +65,9 @@ async def get_reading_stats(
             # Sessions count (distinct dates)
             sessions_stmt = select(
                 func.count(func.distinct(func.date(VocabLearningLog.created_at)))
-            ).where(VocabLearningLog.user_id == user_id)
+            ).where(*scope)
             sessions_res = await session.execute(sessions_stmt)
-            sessions_count = sessions_res.scalar() or 1  # Avoid division by zero
+            sessions_count = sessions_res.scalar() or 0
 
             avg_words_per_session = (
                 round(total_words / sessions_count) if sessions_count > 0 else 0
@@ -79,6 +88,8 @@ async def get_reading_stats(
                 "sessions_count": 0,
                 "avg_words_per_session": 0,
             }
+
+
 async def get_reading_stats_v2(
     user_id: str, db: Optional[AsyncSession] = None
 ) -> Dict[str, Any]:

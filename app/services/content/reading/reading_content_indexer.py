@@ -1,4 +1,6 @@
 import hashlib
+from app.language_core import resolve_language_context
+from app.language_core.material import language_fields
 import json
 import logging
 from dataclasses import dataclass
@@ -89,7 +91,7 @@ from app.services.core.source_id import (
 logger = logging.getLogger(__name__)
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
-EPUB_WORD_COUNT_MODEL_VERSION = 1
+EPUB_WORD_COUNT_MODEL_VERSION = 2
 PDF_UNIT_MODEL_VERSION = 4
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
 EPUB_CANDIDATE_REFERENCE_MIGRATION_BLOCKED = "reference_migration_blocked"
@@ -482,6 +484,7 @@ def _build_pdf_unit_index_entries_from_request(
                 "capabilities_json": dict(unit.get("capabilities") or {}),
                 "detail_json": {
                     "filename": request.filename,
+                    **language_fields(unit),
                     "page_count": page_count,
                     "pdf_unit_model_version": PDF_UNIT_MODEL_VERSION,
                     "document_revision": request.document_revision,
@@ -887,6 +890,21 @@ async def _set_index_detail(
     )
     if _source_format(item) != "pdf" and status == "indexed":
         detail["epub_word_count_model_version"] = EPUB_WORD_COUNT_MODEL_VERSION
+        evidence = (epub_parse_report or {}).get("language")
+        if isinstance(evidence, dict):
+            detail.update(language_fields(evidence))
+            # Shelf and open-target reads use the compact item capabilities.
+            # Republish on replacement, including unsupported -> English.
+            modes = dict(item.capabilities_json or {})
+            if "sentence_study" in modes:
+                modes["sentence_study"] = (
+                    "native"
+                    if resolve_language_context(
+                        detail.get("content_language")
+                    ).learning_language
+                    else "unsupported"
+                )
+                item.capabilities_json = modes
     else:
         detail.pop("epub_word_count_model_version", None)
     if error:

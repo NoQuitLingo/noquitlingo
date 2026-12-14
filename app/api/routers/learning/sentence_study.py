@@ -21,12 +21,16 @@ from app.core.db import (
     get_db,
     open_async_session,
 )
+from app.models.core.language_schemas import DEFAULT_LEARNING_LANGUAGE, LearningLanguage
 from app.models.orm import SentenceLearningRecord, UserComprehensionProfile
 from app.services.learning.sentence_study_service import (
     ExplanationCacheIdentity,
     sentence_study_service,
 )
-from app.services.learning import sentence_study_recording_service
+from app.services.learning import (
+    sentence_study_diagnosis,
+    sentence_study_recording_service,
+)
 from app.services.learning.sentence_study_projection import study_projection
 from app.services.learning.sentence_study_prompts import (
     STAGED_EXPLANATION_ACCEPT,
@@ -231,13 +235,18 @@ def _collocation_batch_failure(
 
 @router.get("/last-session", response_model=Optional[LastSessionResponse])
 async def get_last_session(
-    user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+    learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
 ):
     """Get the user's last studied article/session."""
     # Find the most recent learning record
     result = await db.execute(
         select(SentenceLearningRecord)
-        .where(SentenceLearningRecord.user_id == user_id)
+        .where(
+            SentenceLearningRecord.user_id == user_id,
+            SentenceLearningRecord.learning_language == learning_language,
+        )
         .order_by(SentenceLearningRecord.created_at.desc())
         .limit(1)
     )
@@ -247,6 +256,7 @@ async def get_last_session(
         return None
 
     return LastSessionResponse(
+        learning_language=learning_language,
         source_id=record.source_id,
         source_type=record.source_type,
         last_studied_at=record.created_at.isoformat(),
@@ -274,9 +284,12 @@ async def get_study_progress(
     source_id: str,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
 ):
     """Count distinct sentences using their latest observation."""
-    progress, _, _, _ = await study_projection(db, user_id, source_id)
+    progress, _, _, _ = await study_projection(
+        db, user_id, source_id, learning_language
+    )
     return StudyProgressResponse(**progress)
 
 
@@ -288,12 +301,15 @@ async def get_study_highlights(
     total_sentences: int = 0,  # Total sentences in the article (from frontend)
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
 ):
     """Get all words/phrases looked up during study of an article.
 
     Used for the 'COMPLETED' view to highlight all looked-up items in the full article.
     """
-    progress, _, highlights, _ = await study_projection(db, user_id, source_id)
+    progress, _, highlights, _ = await study_projection(
+        db, user_id, source_id, learning_language
+    )
     return StudyHighlightsResponse(
         **highlights,
         is_complete=progress["studied_count"] >= total_sentences > 0,
@@ -311,7 +327,7 @@ async def record_learning(
         db=db,
         user_id=user_id,
         req=req,
-        diagnosis_service=sentence_study_service,
+        diagnosis_service=sentence_study_diagnosis,
     )
     return result
 
@@ -592,7 +608,9 @@ async def detect_collocations_batch(
 
 @router.get("/profile", response_model=ProfileResponse)
 async def get_user_profile(
-    user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+    learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
 ):
     # 1. Get study stats from SentenceLearningRecord
     stats_result = await db.execute(
@@ -624,7 +642,10 @@ async def get_user_profile(
                     else_=0,
                 )
             ).label("collocation"),
-        ).where(SentenceLearningRecord.user_id == user_id)
+        ).where(
+            SentenceLearningRecord.user_id == user_id,
+            SentenceLearningRecord.learning_language == learning_language,
+        )
     )
     stats = stats_result.one()
     total = stats.total or 0
@@ -634,7 +655,8 @@ async def get_user_profile(
     # 2. Generate insights from factual diagnosis patterns
     profile_result = await db.execute(
         select(UserComprehensionProfile).where(
-            UserComprehensionProfile.user_id == user_id
+            UserComprehensionProfile.user_id == user_id,
+            UserComprehensionProfile.learning_language == learning_language,
         )
     )
     profile = profile_result.scalar_one_or_none()
@@ -668,6 +690,7 @@ async def get_user_profile(
 
     return ProfileResponse(
         user_id=user_id,
+        learning_language=learning_language,
         total_sentences_studied=total,
         clear_count=clear,
         unclear_count=unclear,

@@ -42,6 +42,8 @@ def clip_response(
     asset = clip.asset
     return PodcastReviewClipResponse(
         id=clip.id,
+        learning_language=clip.learning_language,
+        transcript_revision=clip.transcript_revision,
         episode_id=clip.episode_id,
         candidate_key=clip.candidate_key,
         title=title,

@@ -26,7 +26,7 @@ import {
   createLocalAudiobookProgressMutation,
   isAudioDownloadRecord,
   isLocalAudiobookProgressRecord,
-  isLocalAudiobookStudyDocument,
+  restoreAudiobookStudyDocument,
   stageAudiobookStudyMutation,
 } from "@lumoralingo/shared";
 import {
@@ -470,9 +470,12 @@ async function updateStoredAudiobookStudyDocument(
   const store = transaction.objectStore(STUDY_STORE);
   const key = studyKey(ownerScope, scopeId);
   const stored = (await requestResult(store.get(key))) as unknown;
-  const current = isLocalAudiobookStudyDocument(stored)
-    ? studyWithoutKey(stored as StoredAudiobookStudyDocument)
-    : null;
+  const current =
+    stored === undefined
+      ? null
+      : studyWithoutKey(
+          restoreAudiobookStudyDocument(stored, ownerScope, scopeId),
+        );
   const next = update(current);
   store.put({ ...next, key } satisfies StoredAudiobookStudyDocument);
   await transactionDone(transaction);
@@ -491,9 +494,11 @@ export async function getLocalAudiobookStudyDocument(
     transaction.objectStore(STUDY_STORE).get(studyKey(ownerScope, scopeId)),
   )) as unknown;
   await transactionDone(transaction);
-  return isLocalAudiobookStudyDocument(stored)
-    ? studyWithoutKey(stored as StoredAudiobookStudyDocument)
-    : null;
+  return stored === undefined
+    ? null
+    : studyWithoutKey(
+        restoreAudiobookStudyDocument(stored, ownerScope, scopeId),
+      );
 }
 
 export async function stageLocalAudiobookStudyDocument(input: {
@@ -931,6 +936,7 @@ export async function downloadAudiobookChapter({
       throw cancellationError();
     }
     let transcriptRevision: string | null = null;
+    let transcriptLanguage: string | null = null;
     let transcript: OfflineTranscriptSegment[] | null = null;
     try {
       const publication = await getRssAudiobookTranscript(
@@ -943,6 +949,7 @@ export async function downloadAudiobookChapter({
         publication.source_revision === access.source_revision
       ) {
         transcriptRevision = publication.transcript_revision;
+        transcriptLanguage = publication.content_language ?? null;
         transcript = publication.segments.map((segment) => ({
           startTime: segment.start_time,
           endTime: segment.end_time,
@@ -982,6 +989,7 @@ export async function downloadAudiobookChapter({
       chapterCount: book.chapters.length,
       ...audiobookDownloadChapterMetadata(book.chapters, chapter),
       transcriptRevision,
+      transcriptLanguage,
       transcript,
       subscribed: book.subscribed,
       completedAt: Date.now(),

@@ -4,7 +4,13 @@ import type { NanoPreparationPhase } from "@lumoralingo/shared/speech/nano/prepa
 export type NanoSpeechRequest =
   | { type: "prepare"; id: number }
   | { type: "warmup" }
-  | { type: "synthesize"; id: number; text: string; voice: NanoVoiceId }
+  | {
+      type: "synthesize";
+      id: number;
+      text: string;
+      voice: NanoVoiceId;
+      learningLanguage: string;
+    }
   | { type: "cancel"; id: number };
 export type NanoSpeechResponse =
   | {

@@ -8,11 +8,12 @@ from pydantic import BaseModel, Field
 from app.models.assistant import ProviderId
 from app.models.core.language_schemas import (
     DEFAULT_LEARNING_LANGUAGE,
+    LearningLanguage,
     SUPPORTED_LOCALE_SET,
 )
 
 
-SUPPORTED_LEARNING_LANGUAGES = frozenset({DEFAULT_LEARNING_LANGUAGE})
+SUPPORTED_LEARNING_LANGUAGES = frozenset(get_args(LearningLanguage))
 DEFAULT_UI_LOCALE_PREFERENCE = "system"
 SUPPORTED_UI_LOCALE_PREFERENCES = frozenset(
     {DEFAULT_UI_LOCALE_PREFERENCE, *SUPPORTED_LOCALE_SET}

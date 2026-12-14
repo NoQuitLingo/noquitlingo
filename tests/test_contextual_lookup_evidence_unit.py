@@ -64,12 +64,35 @@ class FakeQueryService:
         self.responses_by_query = responses_by_query
         self.calls = []
 
-    async def lookup_sources(self, word, source_ids):
+    async def lookup_sources(self, word, source_ids, *, learning_language):
+        assert learning_language == "en"
         self.calls.append((word, list(source_ids)))
         response = self.responses_by_query.get(word, [])
         if isinstance(response, Exception):
             raise response
         return response
+
+
+@pytest.mark.asyncio
+async def test_evidence_uses_headword_not_translation_language_in_requested_order():
+    english = source("english", redistributable=True)
+    english.headword_language = "en-GB"
+    spanish = source("spanish", redistributable=True)
+    spanish.headword_language = "es-MX"
+    spanish.translation_languages = ["en"]
+    legacy = source("legacy", redistributable=True)
+    query = FakeQueryService({})
+    provider = DictionaryEvidenceProvider(
+        source_service=FakeSourceService([legacy, spanish, english]),
+        query_service=query,
+    )
+    await provider.collect(
+        learning_language="en",
+        target_text="pan",
+        key_word=None,
+        requested_source_ids=["spanish", "english", "legacy"],
+    )
+    assert query.calls == [("pan", ["english", "legacy"])]
 
 
 @pytest.mark.asyncio
@@ -98,6 +121,7 @@ async def test_evidence_provider_allows_only_ready_redistributable_entry_sources
     )
 
     evidence = await provider.collect(
+        learning_language="en",
         target_text="bulk up",
         key_word="bulk",
         requested_source_ids=[
@@ -165,6 +189,7 @@ async def test_evidence_provider_uses_one_bounded_key_word_fallback():
     )
 
     evidence = await provider.collect(
+        learning_language="en",
         target_text="bulk up",
         key_word="bulk",
         requested_source_ids=["free_one"],
@@ -202,6 +227,7 @@ async def test_evidence_provider_caps_definitions_examples_and_total_text():
     )
 
     evidence = await provider.collect(
+        learning_language="en",
         target_text="word",
         key_word=None,
         requested_source_ids=["free_one"],

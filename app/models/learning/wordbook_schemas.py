@@ -2,10 +2,18 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+
+from app.models.core.language_schemas import LearningLanguage
 
 
-class WordbookSummary(BaseModel):
+class WordbookScope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    learning_language: LearningLanguage
+
+
+class WordbookSummary(WordbookScope):
     id: int
     lifetime_id: UUID
     name: str
@@ -17,13 +25,13 @@ class WordbookSummary(BaseModel):
     updated_at: datetime
 
 
-class WordbookListResponse(BaseModel):
+class WordbookListResponse(WordbookScope):
     items: list[WordbookSummary] = Field(default_factory=list)
 
 
-class WordbookSetActiveRequest(BaseModel):
+class WordbookSetActiveRequest(WordbookScope):
     book_lifetime_id: UUID
-    is_active: bool
+    is_active: StrictBool
 
 
 class WordbookSetActiveResponse(BaseModel):
@@ -39,17 +47,17 @@ class WordbookImportResponse(BaseModel):
     total_count: int
 
 
-class LocalWordbookCommand(BaseModel):
+class LocalWordbookCommand(WordbookScope):
     operation_id: str = Field(
         min_length=1, max_length=200, pattern=r"^[a-zA-Z0-9:_-]+$"
     )
     book_id: int = Field(ge=1)
     book_lifetime_id: UUID
     action: Literal["active", "delete"]
-    is_active: bool = False
+    is_active: StrictBool = False
 
 
-class LocalWordbookResult(BaseModel):
+class LocalWordbookResult(WordbookScope):
     operation_id: str
     book_id: int
     book_lifetime_id: UUID
@@ -57,13 +65,13 @@ class LocalWordbookResult(BaseModel):
     item: WordbookSummary | None = None
 
 
-class WordbookDeleteResponse(BaseModel):
+class WordbookDeleteResponse(WordbookScope):
     status: Literal["ok"]
     book_id: int
     book_lifetime_id: UUID
 
 
-class WordbookEntriesPage(BaseModel):
+class WordbookEntriesPage(WordbookScope):
     book_id: int
     book_lifetime_id: UUID
     revision: str
@@ -72,7 +80,7 @@ class WordbookEntriesPage(BaseModel):
     next_offset: int | None
 
 
-class WordbookActiveEntriesResponse(BaseModel):
+class WordbookActiveEntriesResponse(WordbookScope):
     words: list[str] = Field(default_factory=list)
     phrases: list[str] = Field(default_factory=list)
     total: int = 0

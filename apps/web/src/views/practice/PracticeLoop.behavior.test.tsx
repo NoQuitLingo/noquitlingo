@@ -15,6 +15,7 @@ const session = (
   overrides: Partial<PracticeSession> = {},
 ): PracticeSession => ({
   id: 2,
+  learning_language: "en",
   day_id: 1,
   origin: "practice_page",
   status: "active",

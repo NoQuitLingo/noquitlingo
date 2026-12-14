@@ -533,7 +533,9 @@ function MobilePdfReaderLifetime({
   const highlightLabel = (highlight: PdfSavedHighlight) => {
     if (typeof highlight.id === "number") return String(highlight.id);
     const excerpt = Array.from(highlight.text.trim().replace(/\s+/g, " "));
-    return excerpt.length > 72 ? excerpt.slice(0, 72).join("") + "…" : excerpt.join("");
+    return excerpt.length > 72
+      ? excerpt.slice(0, 72).join("") + "…"
+      : excerpt.join("");
   };
   const savedHighlightsByPage = useMemo(() => {
     const groups = new Map<number, PdfSavedHighlight[]>();
@@ -580,7 +582,11 @@ function MobilePdfReaderLifetime({
       // Preserve the original unrounded fraction across multiple display
       // changes. Read a fresh line if the reader has actually moved.
       const prior = resizeAnchor.current;
-      if (root && prior?.restoredTop === root.scrollTop && root.contains(prior.page)) {
+      if (
+        root &&
+        prior?.restoredTop === root.scrollTop &&
+        root.contains(prior.page)
+      ) {
         setViewportWidth(width);
         return;
       }
@@ -591,9 +597,12 @@ function MobilePdfReaderLifetime({
           // across a page break, and the gap between pages does not scale.
           const index = pageIndexRef.current;
           const current = pageElementsRef.current.get(index);
-          const page = current && index > 0 && current.getBoundingClientRect().top > bounds.top
-            ? pageElementsRef.current.get(index - 1) ?? current
-            : current;
+          const page =
+            current &&
+            index > 0 &&
+            current.getBoundingClientRect().top > bounds.top
+              ? (pageElementsRef.current.get(index - 1) ?? current)
+              : current;
           const rect = page?.getBoundingClientRect();
           if (page && rect && rect.height > 0)
             resizeAnchor.current = {
@@ -624,7 +633,9 @@ function MobilePdfReaderLifetime({
     if (!anchor || !root?.contains(anchor.page)) return;
     const rect = anchor.page.getBoundingClientRect();
     root.scrollTop +=
-      rect.top - root.getBoundingClientRect().top + anchor.fraction * rect.height;
+      rect.top -
+      root.getBoundingClientRect().top +
+      anchor.fraction * rect.height;
     anchor.restoredTop = root.scrollTop;
   }, [viewportWidth]);
 
@@ -724,6 +735,7 @@ function MobilePdfReaderLifetime({
     if (!sourceId || !activeBundle || pageCount <= 0) return;
     postPdfReaderMessage({
       type: "PDF_READY",
+      contentLanguage: activeBundle.metadata?.content_language,
       sourceId,
       documentRevision: activeBundle.metadata?.document_revision ?? undefined,
       title: activeBundle.title,
@@ -1361,8 +1373,12 @@ function MobilePdfReaderLifetime({
           // old toolbar must not look up or save the previous word meanwhile.
           if (message.action !== "clear" && textSelection.matchesRange) {
             const live = window.getSelection?.();
-            if (live?.rangeCount && !live.isCollapsed &&
-                !textSelection.matchesRange(live.getRangeAt(0))) break;
+            if (
+              live?.rangeCount &&
+              !live.isCollapsed &&
+              !textSelection.matchesRange(live.getRangeAt(0))
+            )
+              break;
           }
           if (message.action === "lookup") handleSelectionLookup();
           else if (message.action === "clear") clearSelection();
@@ -1820,7 +1836,8 @@ function MobilePdfReaderLifetime({
                         // asynchronous text layer. Include them in the first
                         // live frame after the native preview is retired.
                         renderedPageIndexes.has(index) ||
-                        (firstPaint?.document === pdfDocument && firstPaint.index === index)
+                        (firstPaint?.document === pdfDocument &&
+                          firstPaint.index === index)
                           ? savedHighlights
                           : []
                       }
@@ -1839,7 +1856,10 @@ function MobilePdfReaderLifetime({
                           return;
                         // Let the requested page paint before adjacent pages
                         // compete for image decode, worker time, and ranges.
-                        if (index === pageIndexRef.current && firstPaintedDocument !== pdfDocument)
+                        if (
+                          index === pageIndexRef.current &&
+                          firstPaintedDocument !== pdfDocument
+                        )
                           setFirstPaint({ document: pdfDocument, index });
                         if (sourceId)
                           postPdfReaderMessage({
@@ -1856,7 +1876,10 @@ function MobilePdfReaderLifetime({
                           pdfDocumentRef.current !== pdfDocument
                         )
                           return;
-                        if (index === pageIndexRef.current && firstPaintedDocument !== pdfDocument)
+                        if (
+                          index === pageIndexRef.current &&
+                          firstPaintedDocument !== pdfDocument
+                        )
                           setFirstPaint({ document: pdfDocument, index });
                         setRenderedPageIndexes((previous) => {
                           if (previous.has(index)) return previous;

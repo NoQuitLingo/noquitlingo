@@ -449,6 +449,7 @@ function mockRecentClipTranscript(text: string) {
     playbackRate: 1,
   });
   jest.mocked(podcastApi.transcribeRecent).mockResolvedValueOnce({
+    content_language: "en",
     text,
     media_start_seconds: 10,
     media_end_seconds: 25,
@@ -616,8 +617,9 @@ describe("PodcastPlayerScreen", () => {
 
   it("updates the open Clip when shared vocabulary highlights change", async () => {
     const snapshot = {
-      schema_version: 2 as const,
-      revision: "v2:unfamiliar",
+      schema_version: 3 as const,
+      learning_language: "en" as const,
+      revision: `v3:sha256:${"a".repeat(64)}`,
       generated_at: "2026-01-01T00:00:00.000Z",
       unfamiliar: { words: ["resilient"], phrases: [] },
       wordbook: { words: [], phrases: [] },
@@ -651,7 +653,7 @@ describe("PodcastPlayerScreen", () => {
         etag: null,
         snapshot: {
           ...snapshot,
-          revision: "v2:mastered",
+          revision: `v3:sha256:${"b".repeat(64)}`,
           unfamiliar: { words: [], phrases: [] },
           mastered: { words: ["resilient"], phrases: [] },
         },

@@ -62,8 +62,9 @@ async function fixture() {
 }
 const lifetime = "11111111-1111-4111-8111-111111111111";
 const snapshot = () => ({
-  schema_version: 2 as const,
-  revision: "v2:sha256:server",
+  schema_version: 3 as const,
+  learning_language: "en" as const,
+  revision: `v3:sha256:${"1".repeat(64)}`,
   generated_at: "2026-10-04T00:00:00Z",
   wordbook: { words: ["word"], phrases: [] },
   unfamiliar: { words: ["word"], phrases: [] },
@@ -81,7 +82,7 @@ describe("local vocabulary", () => {
         etag: null,
         snapshot: snapshot(),
       });
-    vi.mocked(apiGet).mockResolvedValue({ items: [] });
+    vi.mocked(apiGet).mockResolvedValue({ learning_language: "en", items: [] });
     runtime.setAvailable(true);
     await runtime.synchronize(resource);
     const readWords = async () =>
@@ -92,7 +93,7 @@ describe("local vocabulary", () => {
       etag: null,
       snapshot: {
         ...snapshot(),
-        revision: "v2:sha256:after-lookup",
+        revision: `v3:sha256:${"2".repeat(64)}`,
         unfamiliar: { words: ["word", "resilient"], phrases: [] },
       },
     });
@@ -118,6 +119,7 @@ describe("local vocabulary", () => {
     const { runtime, storage, commands } = await fixture();
     const book = {
       id: 1,
+      learning_language: "en",
       lifetime_id: lifetime,
       name: "Original",
       is_active: false,
@@ -129,7 +131,10 @@ describe("local vocabulary", () => {
     };
     const resource = wordbooksLocalResource(),
       context = await runtime.context();
-    vi.mocked(apiGet).mockResolvedValueOnce({ items: [book] });
+    vi.mocked(apiGet).mockResolvedValueOnce({
+      learning_language: "en",
+      items: [book],
+    });
     await resource.synchronize(context);
     await expect(
       userSettingsApi.deleteWordbook(1, "22222222-2222-4222-8222-222222222222"),
@@ -146,6 +151,7 @@ describe("local vocabulary", () => {
     expect(apiPost).not.toHaveBeenCalled();
     const receipt = {
       operation_id: operation.id,
+      learning_language: "en",
       book_id: 1,
       book_lifetime_id: lifetime,
       deleted: true,
@@ -166,6 +172,7 @@ describe("local vocabulary", () => {
     const { runtime } = await fixture();
     const book = {
       id: 1,
+      learning_language: "en",
       lifetime_id: lifetime,
       name: "Saved",
       is_active: true,
@@ -177,7 +184,10 @@ describe("local vocabulary", () => {
     };
     const resource = wordbooksLocalResource(),
       context = await runtime.context();
-    vi.mocked(apiGet).mockResolvedValueOnce({ items: [book] });
+    vi.mocked(apiGet).mockResolvedValueOnce({
+      learning_language: "en",
+      items: [book],
+    });
     await resource.synchronize(context);
     vi.mocked(apiGet).mockResolvedValueOnce({});
     await expect(resource.synchronize(context)).rejects.toThrow("invalid-data");
@@ -189,6 +199,7 @@ describe("local vocabulary", () => {
       const { runtime, storage } = await fixture();
       const book = {
         id: 1,
+        learning_language: "en",
         lifetime_id: lifetime,
         name: "Imported",
         is_active: true,
@@ -200,7 +211,10 @@ describe("local vocabulary", () => {
       };
       const resource = wordbooksLocalResource();
       const context = await runtime.context();
-      vi.mocked(apiGet).mockResolvedValueOnce({ items: [book] });
+      vi.mocked(apiGet).mockResolvedValueOnce({
+        learning_language: "en",
+        items: [book],
+      });
       await resource.synchronize(context);
       vi.spyOn(highlightStateApi, "fetchRemote").mockResolvedValue({
         notModified: false,
@@ -248,6 +262,7 @@ describe("local vocabulary", () => {
       const { runtime, storage } = await fixture();
       const book = {
         id: 1,
+        learning_language: "en",
         lifetime_id: lifetime,
         name: "Saved",
         is_active: action === "remaining-active",
@@ -261,7 +276,10 @@ describe("local vocabulary", () => {
         action === "remaining-active" ? [book, { ...book, id: 2 }] : [book];
       const resource = wordbooksLocalResource();
       const context = await runtime.context();
-      vi.mocked(apiGet).mockResolvedValueOnce({ items: books });
+      vi.mocked(apiGet).mockResolvedValueOnce({
+        learning_language: "en",
+        items: books,
+      });
       await resource.synchronize(context);
       await expect(
         userSettingsApi.setWordbookActive(
@@ -286,7 +304,12 @@ describe("local vocabulary", () => {
     const resource = highlightsLocalResource(),
       context = await runtime.context();
     await resource.synchronize(context);
-    await lexicalMasteryApi.set({ text: "WORD", mastered: true });
+    await lexicalMasteryApi.set({
+      learning_language: "en",
+      item_type: "word",
+      text: "WORD",
+      mastered: true,
+    });
     const read = await resource.read(context);
     expect(read.data?.mastered.words).toContain("word");
     expect(read.data?.unfamiliar.words).not.toContain("word");
@@ -296,6 +319,57 @@ describe("local vocabulary", () => {
     expect(
       (await resource.read(await runtime.context())).data?.mastered.words,
     ).toContain("word");
+  });
+  it("freezes display text and locator while acknowledging only the same language, type, operation and action", async () => {
+    const { runtime, storage, commands } = await fixture();
+    const context = await runtime.context();
+    const locator = {
+      source_id: "epub:book:1",
+      content_revision: "rev-a",
+      sentence_index: 0,
+      sentence_text: "Look Up!",
+    };
+    const saving = lexicalMasteryApi.set({
+      learning_language: "en",
+      item_type: "phrase",
+      text: "Look  Up",
+      mastered: false,
+      reading_target: locator,
+    });
+    locator.content_revision = "rev-b";
+    const saved = await saving;
+    const [operation] = await storage.operations(context.scope, 10);
+    expect(operation.payload).toMatchObject({
+      learning_language: "en",
+      item_type: "phrase",
+      text: "Look  Up",
+      reading_target: { content_revision: "rev-a" },
+    });
+    expect(saved).toMatchObject({
+      canonical_text: "look up",
+      operation_id: operation.id,
+    });
+    const execute = commands.get("vocabulary.mastery")!.execute;
+    for (const difference of [
+      { learning_language: "es" },
+      { item_type: "word" },
+      { operation_id: "different" },
+      { mastered: true },
+    ]) {
+      vi.mocked(apiPut).mockResolvedValueOnce({ ...saved, ...difference });
+      await expect(execute(operation, context)).rejects.toThrow("invalid-data");
+    }
+    expect(await storage.operations(context.scope, 10)).toEqual([operation]);
+    await expect(
+      execute(
+        { ...operation, payload: { text: "look up", mastered: false } },
+        context,
+      ),
+    ).resolves.toEqual({ status: "conflict" });
+    expect(apiPut).toHaveBeenCalledTimes(4);
+    expect(
+      (await highlightsLocalResource(null).read(context)).data,
+    ).toBeUndefined();
   });
   it("applies bulk mastery overrides without rebuilding the whole mastered set per item", async () => {
     const { runtime } = await fixture();
@@ -324,11 +398,12 @@ describe("local vocabulary", () => {
           "vocabulary",
           `mastery:${String(i).padStart(3, "0")}`,
           {
+            learning_language: "en",
             canonical_text: i < 50 ? words[i] : incoming[i],
             item_type: "word",
             mastered: i >= 50,
           },
-          { parent: "mastery" },
+          { parent: "mastery:en" },
         ),
       ),
     });
@@ -382,8 +457,16 @@ describe("local vocabulary", () => {
       context = await runtime.context();
     const refreshing = resource.synchronize(context);
     await vi.waitFor(() => expect(release).toBeDefined());
-    await lexicalMasteryApi.set({ text: "word", mastered: true });
+    await lexicalMasteryApi.set({
+      learning_language: "en",
+      item_type: "word",
+      text: "word",
+      mastered: true,
+    });
+    const [pending] = await storage.operations(context.scope, 1);
     vi.mocked(apiPut).mockResolvedValue({
+      learning_language: "en",
+      operation_id: pending.id,
       canonical_text: "word",
       item_type: "word",
       mastered: true,
@@ -413,12 +496,12 @@ describe("local vocabulary", () => {
 describe("imperative highlight commit relevance", () => {
   const highlightPage = projectedRecord(
     "vocabulary",
-    "highlights:process:7:mastered:words:0",
+    "highlights:en:process:7:mastered:words:0",
     {},
   );
   const bookPage = projectedRecord(
     "wordbooks",
-    `wordbook:1:${lifetime}:process:7:0`,
+    `wordbook:en:1:${lifetime}:process:7:0`,
     {},
   );
   const change = (batch: Omit<LocalBatch, "origin">): LocalChange => ({
@@ -446,17 +529,17 @@ describe("imperative highlight commit relevance", () => {
   it.each<[string, LocalChange, boolean]>([
     [
       "highlight publication",
-      change({ checkpoint: checkpoint("vocabulary:highlights") }),
+      change({ checkpoint: checkpoint("vocabulary:highlights:v3:en") }),
       true,
     ],
     [
       "book list publication",
-      change({ checkpoint: checkpoint("vocabulary:wordbooks") }),
+      change({ checkpoint: checkpoint("vocabulary:wordbooks:en") }),
       true,
     ],
     [
       "unlearned active-book publication",
-      change({ checkpoint: checkpoint(`wordbook:active:2:${lifetime}`) }),
+      change({ checkpoint: checkpoint(`wordbook:active:en:2:${lifetime}`) }),
       true,
     ],
     [
@@ -466,7 +549,7 @@ describe("imperative highlight commit relevance", () => {
           highlightPage,
           projectedRecord("podcast-feeds", "feed:1", {}),
         ],
-        checkpoint: checkpoint(`wordbook:active:1:${lifetime}`),
+        checkpoint: checkpoint(`wordbook:active:en:1:${lifetime}`),
       }),
       true,
     ],
@@ -475,7 +558,7 @@ describe("imperative highlight commit relevance", () => {
       "private wordbook staging",
       change({
         upserts: [bookPage],
-        checkpoint: checkpoint(`wordbook:pending:1:${lifetime}`),
+        checkpoint: checkpoint(`wordbook:pending:en:1:${lifetime}`),
       }),
       false,
     ],
@@ -486,7 +569,7 @@ describe("imperative highlight commit relevance", () => {
     ],
     [
       "entry scheduling",
-      change({ checkpoint: checkpoint("wordbooks:entries:cursor") }),
+      change({ checkpoint: checkpoint("wordbooks:entries:cursor:en") }),
       false,
     ],
     [
@@ -526,7 +609,7 @@ describe("imperative highlight commit relevance", () => {
     [
       "unrecognized pending form",
       change({
-        checkpoint: checkpoint(`wordbook:pending:1:${lifetime}:future`),
+        checkpoint: checkpoint(`wordbook:pending:en:1:${lifetime}:future`),
       }),
       true,
     ],

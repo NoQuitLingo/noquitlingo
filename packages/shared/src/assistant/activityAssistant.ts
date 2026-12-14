@@ -6,9 +6,15 @@ import {
   studyBasketApi,
   type components,
 } from "@lumoralingo/api";
+import {
+  canonicalizeText,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+import { studyBasketLexicalIdentity } from "../utils/audiobookStudyBasket";
 import { getCurrentActivityContext } from "../currentActivity";
 import { activityContext } from "./activity";
 import {
+  lexicalTools,
   playbackTools,
   type Call,
   type ClientPorts,
@@ -52,6 +58,7 @@ const sameTarget = (a: Target, b: Target) =>
       a.revision === b.revision;
 
 interface AssistantPlayer extends LessonPlayer {
+  learningLanguage?: LearningLanguage | null;
   saveWord?(word: string, segment: Segment): boolean;
 }
 
@@ -89,6 +96,9 @@ export function useAssistantPlayback(
       seek: (position: number) => {
         if (current()) return latest.current.port.seek(position);
       },
+      get learningLanguage() {
+        return latest.current.port.learningLanguage;
+      },
       get saveWord() {
         const save = latest.current.port.saveWord;
         return save
@@ -109,8 +119,9 @@ export async function lookupDictionaryWord(
   source_id: string,
   signal: AbortSignal,
   live: () => boolean,
+  learningLanguage: LearningLanguage,
 ): Promise<Definition | null> {
-  const sources = await dictionaryApi.listSources({ signal });
+  const sources = await dictionaryApi.listSources({ signal, learningLanguage });
   const ids = sources.items
     .filter(
       (s) =>
@@ -118,7 +129,10 @@ export async function lookupDictionaryWord(
     )
     .map((s) => s.source_id);
   if (!live() || !ids.length) return null;
-  const matches = await dictionaryApi.lookupSources(word, ids, { signal });
+  const matches = await dictionaryApi.lookupSources(word, ids, {
+    signal,
+    learningLanguage,
+  });
   if (!live()) return null;
   for (const hit of matches.results) {
     const entry = hit.entry;
@@ -131,6 +145,7 @@ export async function lookupDictionaryWord(
     if (definition)
       return {
         name: "lookup_word",
+        learning_language: learningLanguage,
         source_id,
         word,
         dictionary: hit.source_id,
@@ -189,6 +204,12 @@ export class ActivityAssistant implements ClientPorts {
       snapshot.actions.push("previous_sentence", "next_sentence");
     }
     const player = currentPlayer();
+    if (snapshot.player && player?.learningLanguage !== undefined)
+      snapshot.learning_language = player.learningLanguage;
+    if (!snapshot.learning_language)
+      snapshot.actions = snapshot.actions.filter(
+        (name) => !lexicalTools.includes(name),
+      );
     if (!snapshot.player || !player?.observe().ready) return context;
     snapshot.actions.push(
       ...playbackTools.filter(
@@ -199,6 +220,7 @@ export class ActivityAssistant implements ClientPorts {
       snapshot.actions.push("previous_sentence", "next_sentence");
     if (
       player.saveWord &&
+      snapshot.learning_language &&
       snapshot.player.segment &&
       /^podcast:\d+$/.test(snapshot.player.source_id)
     )
@@ -296,11 +318,14 @@ export class ActivityAssistant implements ClientPorts {
           : undefined;
     if (!source || source !== snapshot.source_id) return stale;
     if (action.name === "lookup_word" || action.name === "save_word") {
-      const word = action.word.trim().toLowerCase();
+      if (!snapshot.learning_language) return unavailable;
+      if (snapshot.learning_language !== action.learning_language) return stale;
+      const word = canonicalizeText(action.word, action.learning_language);
       if (
-        !sentenceWords(snapshot.sentence ?? snapshot.selection ?? "").includes(
-          word,
-        )
+        !sentenceWords(
+          snapshot.sentence ?? snapshot.selection ?? "",
+          action.learning_language,
+        ).includes(word)
       )
         return invalid;
       if (action.name === "lookup_word") {
@@ -309,8 +334,12 @@ export class ActivityAssistant implements ClientPorts {
           source,
           signal,
           live,
+          action.learning_language,
         );
-        return definition && this.readContext().snapshot.source_id === source
+        const current = this.readContext().snapshot;
+        return definition &&
+          current.source_id === source &&
+          current.learning_language === action.learning_language
           ? success(definition)
           : live()
             ? unavailable
@@ -318,18 +347,26 @@ export class ActivityAssistant implements ClientPorts {
       }
       const segment = snapshot.player?.segment;
       const player = currentPlayer();
-      if (!segment || !player?.saveWord || !/^podcast:\d+$/.test(source))
+      if (
+        !segment ||
+        !player?.saveWord ||
+        !player.learningLanguage ||
+        !/^podcast:\d+$/.test(source)
+      )
         return unavailable;
-      if (!sentenceWords(segment.text).includes(word)) return invalid;
+      if (!sentenceWords(segment.text, action.learning_language).includes(word))
+        return invalid;
       const id = source.slice("podcast:".length);
+      const { key } = studyBasketLexicalIdentity(word, player.learningLanguage);
       const readSavedWord = async () => {
         const basket = await studyBasketApi.get("podcast", id, { signal });
-        return basket.lookup_items?.find((item) => item.key === `word:${word}`);
+        return basket.lookup_items?.find((item) => item.key === key);
       };
       let saved = await readSavedWord();
       if (
         !live() ||
         player !== currentPlayer() ||
+        player.learningLanguage !== action.learning_language ||
         !sameSegment(this.readContext().snapshot.player?.segment, segment)
       )
         return stale;
@@ -345,6 +382,7 @@ export class ActivityAssistant implements ClientPorts {
             name: action.name,
             source_id: source,
             word: saved.text,
+            learning_language: action.learning_language,
             sentence_index: saved.sentence_index ?? segment.index,
           })
         : unconfirmed;

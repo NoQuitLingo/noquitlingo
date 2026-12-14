@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.models.core.language_schemas import LearningLanguage
 from app.models.learning.content_review_schemas import (
     ContentReviewSignalUpsert,
     PodcastReviewProgressState,
@@ -19,7 +20,7 @@ from app.models.learning.sentence_study_schemas import (
     RecordRequest,
     SentenceReviewEvidenceRequest,
 )
-from app.models.learning.vocabulary_schemas import VocabularyLogRequest
+from app.models.learning.vocabulary_schemas import VocabularyLookupFields
 
 LearningDomain = Literal["study", "reading-target", "podcast"]
 ContentRevision = Annotated[str, Field(min_length=1, max_length=200)]
@@ -32,6 +33,7 @@ class StrictEvidence(BaseModel):
 
 
 class StudyRecordValue(RecordRequest):
+    learning_language: LearningLanguage
     model_config = ConfigDict(extra="forbid")
     source_type: Literal["epub", "plain_text"]
     sentence_index: int = Field(ge=0)
@@ -52,12 +54,17 @@ class StudyRecord(StrictEvidence):
     value: StudyRecordValue
 
 
+class StudyEnrollmentValue(SentenceReviewEvidenceRequest):
+    model_config = ConfigDict(extra="forbid")
+    learning_language: LearningLanguage
+
+
 class StudyEnrollment(StrictEvidence):
     type: Literal["study.enroll"]
-    value: SentenceReviewEvidenceRequest
+    value: StudyEnrollmentValue
 
 
-class ReadingLookupValue(VocabularyLogRequest):
+class ReadingLookupValue(VocabularyLookupFields):
     model_config = ConfigDict(extra="forbid")
     source_type: Literal["epub", "plain_text"]
     source_id: str = Field(min_length=1, max_length=500)
@@ -104,7 +111,8 @@ LearningEvidence = Annotated[
 
 
 class LocalLearningCommand(StrictEvidence):
-    protocol_version: Literal[1, 2]
+    protocol_version: Literal[3]
+    learning_language: LearningLanguage
     operation_id: UUID
     domain: LearningDomain
     target: str = Field(min_length=1, max_length=500)
@@ -125,9 +133,6 @@ class LocalLearningCommand(StrictEvidence):
                 "podcast.abandon",
             },
         }
-        expected_version = 2 if self.domain == "reading-target" else 1
-        if self.protocol_version != expected_version:
-            raise ValueError("Protocol version does not belong to this domain")
         if self.domain == "reading-target":
             canonical_uuid(self.target)
         if self.command.type not in allowed[self.domain]:
@@ -147,7 +152,8 @@ class LocalLearningCommand(StrictEvidence):
 
 
 class LocalLearningSnapshot(StrictEvidence):
-    protocol_version: Literal[1, 2] = 1
+    protocol_version: Literal[3]
+    learning_language: LearningLanguage
     domain: LearningDomain
     target: str
     basis: EvidenceBasis
@@ -156,7 +162,8 @@ class LocalLearningSnapshot(StrictEvidence):
 
 
 class LocalLearningReceipt(StrictEvidence):
-    protocol_version: Literal[1, 2] = 1
+    protocol_version: Literal[3]
+    learning_language: LearningLanguage
     operation_id: str
     domain: LearningDomain
     target: str

@@ -54,6 +54,7 @@ export type PdfReaderToNativeMessage =
   | { type: "PDF_INTERACTION"; sourceId: string }
   | {
       type: "PDF_READY";
+      contentLanguage?: string;
       sourceId: string;
       documentRevision?: string;
       title?: string;

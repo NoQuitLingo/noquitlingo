@@ -18,13 +18,27 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from app.core.db import Base
 from app.db.types import AppDateTime
+from app.db.learning_language import learning_language_check, learning_language_column
 from app.core.datetime_utils import utc_now
 from app.db.indexes import partial_index
+from app.language_core import canonicalize_text, classify_item
 
 
 def _progress_activity_default(context) -> datetime:
     updated_at = context.get_current_parameters().get("updated_at")
     return updated_at if isinstance(updated_at, datetime) else utc_now()
+
+
+# Keep internal ORM seeders on the same processor as the explicit writer.
+# SQLAlchemy invokes defaults only for fields which were actually omitted.
+def _vocab_item_type(context) -> str:
+    values = context.get_current_parameters()
+    return classify_item(values["word"], values["learning_language"])
+
+
+def _vocab_canonical_text(context) -> str:
+    values = context.get_current_parameters()
+    return canonicalize_text(values["word"], values["learning_language"])
 
 
 class VocabLearningLog(Base):
@@ -35,12 +49,31 @@ class VocabLearningLog(Base):
 
     __tablename__ = "vocab_learning_logs"
     __table_args__ = (
+        learning_language_check(),
         UniqueConstraint(
             "user_id",
             "lookup_key",
             name="uq_vocab_log_user_lookup_key",
         ),
         CheckConstraint("lookup_count >= 1", name="ck_vocab_log_lookup_count_positive"),
+        CheckConstraint(
+            "item_type IN ('word', 'phrase')", name="ck_vocab_log_item_type"
+        ),
+        CheckConstraint("canonical_text <> ''", name="ck_vocab_log_canonical_text"),
+        Index(
+            "idx_vocab_log_user_lexical",
+            "user_id",
+            "learning_language",
+            "item_type",
+            "canonical_text",
+        ),
+        Index(
+            "idx_vocab_log_language_lookup",
+            "user_id",
+            "learning_language",
+            "last_looked_up_at",
+            "id",
+        ),
         Index("idx_vocab_log_user_word", "user_id", "word"),
         Index("idx_vocab_log_user_word_created", "user_id", "word", "created_at"),
         Index(
@@ -60,7 +93,14 @@ class VocabLearningLog(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, default="default_user", index=True)
+    learning_language: Mapped[str] = learning_language_column()
     word: Mapped[str] = mapped_column(Text, index=True)
+    item_type: Mapped[str] = mapped_column(
+        Text().evaluates_none(), default=_vocab_item_type
+    )
+    canonical_text: Mapped[str] = mapped_column(
+        Text().evaluates_none(), default=_vocab_canonical_text
+    )
     lookup_key: Mapped[str] = mapped_column(Text)
     lookup_count: Mapped[int] = mapped_column(
         Integer,
@@ -102,10 +142,15 @@ class UserComprehensionProfile(Base):
     """
 
     __tablename__ = "user_comprehension_profiles"
-    __table_args__ = (Index("idx_comprehension_user", "user_id", unique=True),)
+    __table_args__ = (
+        learning_language_check(),
+        Index("idx_comprehension_user", "user_id", "learning_language", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, default="default_user")
+
+    learning_language: Mapped[str] = learning_language_column()
 
     # Overall proficiency scores (e.g., CEFR level, internal score)
     overall_score: Mapped[float] = mapped_column(Float, default=0.0)
@@ -279,14 +324,17 @@ class SentenceLearningRecord(Base):
 
     __tablename__ = "sentence_learning_records"
     __table_args__ = (
+        learning_language_check(),
         Index("idx_slr_user_source", "user_id", "source_type", "source_id"),
         Index("idx_slr_user_updated", "user_id", "updated_at"),
+        Index("idx_slr_language_updated", "user_id", "learning_language", "updated_at"),
         Index("idx_slr_source_sentence", "source_id", "sentence_index"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, default="default_user")
 
+    learning_language: Mapped[str] = learning_language_column()
     # Sentence location (reference only, not storing full text)
     source_type: Mapped[str] = mapped_column(Text)  # epub, rss
     source_id: Mapped[str] = mapped_column(Text)  # e.g., "epub:file.epub:3"
@@ -469,12 +517,19 @@ class UserWordbook(Base):
 
     __tablename__ = "user_wordbooks"
     __table_args__ = (
+        learning_language_check(),
         UniqueConstraint(
             "user_id",
+            "learning_language",
             "comparison_name",
             name="uq_user_wordbooks_user_comparison_name",
         ),
-        Index("idx_user_wordbooks_user_active", "user_id", "is_active"),
+        Index(
+            "idx_user_wordbooks_user_active",
+            "user_id",
+            "learning_language",
+            "is_active",
+        ),
         Index("uq_user_wordbooks_lifetime", "lifetime_id", unique=True),
     )
 
@@ -482,6 +537,7 @@ class UserWordbook(Base):
     lifetime_id: Mapped[str] = mapped_column(Text, default=lambda: str(uuid4()))
     user_id: Mapped[str] = mapped_column(Text, index=True)
     name: Mapped[str] = mapped_column(Text)
+    learning_language: Mapped[str] = learning_language_column()
     comparison_name: Mapped[str] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
@@ -498,6 +554,7 @@ class UserWordbookEntry(Base):
     __table_args__ = (
         UniqueConstraint(
             "book_id",
+            "kind",
             "comparison_value",
             name="uq_user_wordbook_entries_book_comparison_value",
         ),
@@ -524,13 +581,17 @@ class PracticeDay(Base):
 
     __tablename__ = "practice_days"
     __table_args__ = (
+        learning_language_check(),
         UniqueConstraint(
             "user_id",
+            "learning_language",
             "local_date",
             "timezone",
             name="uq_practice_days_user_date_timezone",
         ),
-        Index("idx_practice_days_user_date", "user_id", "local_date"),
+        Index(
+            "idx_practice_days_user_date", "user_id", "learning_language", "local_date"
+        ),
         CheckConstraint(
             "status IN ('active', 'completed')",
             name="ck_practice_days_status",
@@ -539,6 +600,7 @@ class PracticeDay(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    learning_language: Mapped[str] = learning_language_column()
     local_date: Mapped[date] = mapped_column(Date, nullable=False)
     timezone: Mapped[str] = mapped_column(Text, nullable=False, default="UTC")
     status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
@@ -557,7 +619,13 @@ class PracticeSession(Base):
 
     __tablename__ = "practice_sessions"
     __table_args__ = (
-        Index("idx_practice_sessions_user_started", "user_id", "started_at"),
+        learning_language_check(),
+        Index(
+            "idx_practice_sessions_user_started",
+            "user_id",
+            "learning_language",
+            "started_at",
+        ),
         Index("idx_practice_sessions_day_started", "day_id", "started_at"),
         Index("idx_practice_sessions_source_session", "user_id", "source_session_id"),
         partial_index(
@@ -579,6 +647,7 @@ class PracticeSession(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    learning_language: Mapped[str] = learning_language_column()
     day_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("practice_days.id", ondelete="CASCADE"),
@@ -642,8 +711,16 @@ class PracticeMemory(Base):
 
     __tablename__ = "practice_memories"
     __table_args__ = (
-        Index("idx_practice_memories_user_status", "user_id", "status"),
-        Index("idx_practice_memories_user_kind", "user_id", "kind"),
+        learning_language_check(),
+        Index(
+            "idx_practice_memories_user_status",
+            "user_id",
+            "learning_language",
+            "status",
+        ),
+        Index(
+            "idx_practice_memories_user_kind", "user_id", "learning_language", "kind"
+        ),
         CheckConstraint(
             "status IN ('active', 'archived')",
             name="ck_practice_memories_status",
@@ -652,6 +729,7 @@ class PracticeMemory(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    learning_language: Mapped[str] = learning_language_column()
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     evidence_session_ids: Mapped[List[int]] = mapped_column(JSON, default=list)

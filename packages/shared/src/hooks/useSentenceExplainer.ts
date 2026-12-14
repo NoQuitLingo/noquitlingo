@@ -11,6 +11,7 @@ import {
   authService,
   apiErrorFromResponse,
   usageFailureFromPayload,
+  type SentenceSimplifyInput,
 } from "@lumoralingo/api";
 
 import { openSavedTextResult } from "../localData/features/savedResults";
@@ -22,7 +23,7 @@ import {
 } from "../language/explanationLanguage";
 import {
   DEFAULT_LEARNING_LANGUAGE,
-  normalizeLearningLanguage,
+  resolveTeachingLanguage,
 } from "../language/learningLanguage";
 import {
   getActionFailureFeedback,
@@ -37,7 +38,8 @@ export interface SentenceExplainerOptions {
   type?: string;
   workflow?: "reading";
   generationPermission?: AiFeaturePermission;
-  learningLanguage?: string;
+  learningLanguage?: string | null;
+  contentLanguage?: string | null;
   explanationLocale?: ExplanationLocale;
 }
 
@@ -48,10 +50,14 @@ export function useSentenceExplainer(
     workflow = "reading",
     generationPermission,
     learningLanguage: requestedLearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+    contentLanguage: sourceLanguage,
     explanationLocale: requestedExplanationLocale = DEFAULT_EXPLANATION_LOCALE,
   }: SentenceExplainerOptions = {},
 ) {
-  const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
+  const { learningLanguage, contentLanguage } = resolveTeachingLanguage(
+    sourceLanguage,
+    requestedLearningLanguage,
+  );
   const explanationLocale = normalizeExplanationLocale(
     requestedExplanationLocale,
   );
@@ -75,7 +81,8 @@ export function useSentenceExplainer(
 
   const fetchExplanation = useCallback(
     async (stage: number) => {
-      if (!sentence) return;
+      if (!sentence || !learningLanguage || requestedLearningLanguage === null)
+        return;
       if (completedStages.current.has(stage)) return;
 
       setIsLoading(true);
@@ -97,14 +104,18 @@ export function useSentenceExplainer(
         runtimeCurrent();
 
       try {
-        const saved = await openSavedTextResult({
-          kind: "sentence-simplification",
+        const payload: SentenceSimplifyInput = {
           sentence,
           simplify_type: type,
           workflow,
           stage,
           learning_language: learningLanguage,
+          content_language: contentLanguage,
           explanation_locale: explanationLocale,
+        };
+        const saved = await openSavedTextResult({
+          kind: "sentence-simplification",
+          ...payload,
         }).catch(() => null);
         const restored = await saved?.read().catch(() => null);
         if (!current()) return;
@@ -120,12 +131,7 @@ export function useSentenceExplainer(
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            sentence: sentence,
-            simplify_type: type,
-            workflow,
-            stage,
-            learning_language: learningLanguage,
-            explanation_locale: explanationLocale,
+            ...payload,
             ...(cacheOnly && { cache_only: true }),
           }),
           signal: controller.signal,
@@ -216,7 +222,9 @@ export function useSentenceExplainer(
       sentence,
       type,
       workflow,
+      requestedLearningLanguage,
       learningLanguage,
+      contentLanguage,
       explanationLocale,
       canGenerate,
     ],
@@ -227,10 +235,18 @@ export function useSentenceExplainer(
     completedStages.current.clear();
     setExplanations({});
     setCurrentStage(1);
+    setIsLoading(false);
     setError(null);
     setErrorDescriptor(null);
     return () => abortControllerRef.current?.abort();
-  }, [sentence, type, workflow, learningLanguage, explanationLocale]);
+  }, [
+    sentence,
+    type,
+    workflow,
+    learningLanguage,
+    contentLanguage,
+    explanationLocale,
+  ]);
 
   return {
     currentStage,

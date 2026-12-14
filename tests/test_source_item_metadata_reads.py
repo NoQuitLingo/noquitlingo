@@ -22,6 +22,7 @@ from app.services.content.reading.instance_library_access import (
 )
 from app.services.content.subscription import (
     library_collection_intent_service,
+    source_subscription_service,
     source_summary_service,
 )
 from app.services.content.core.source_item_reads import (
@@ -406,6 +407,42 @@ async def test_sentence_and_reading_queue_metadata_stays_payload_free(
         "detail_json" not in sql and "resources_json" not in sql
         for sql, _raw in metadata_sql
     )
+
+
+@pytest.mark.asyncio
+async def test_book_navigation_restricts_stale_study_mode_for_unsupported_language(
+    db_session,
+):
+    source, book, _ = await readable_review_source(
+        db_session, source_id="epub:viaje:0", user_id="u1"
+    )
+    source.detail_json = {"provider": "builtin_local"}
+    book.detail_json = {
+        "source_format": "epub",
+        "local_book_id": "viaje",
+        "index_status": "indexed",
+        "content_language": "es-MX",
+    }
+    book.capabilities_json = {"reading": "native", "sentence_study": "native"}
+    await db_session.flush()
+
+    shelf = await get_local_source_library(
+        db_session, user_id="u1", source_id=source.source_id, include_collections=False
+    )
+    [item] = shelf.sources[0].items
+    assert item.mode_capabilities == {
+        "reading": "native",
+        "sentence_study": "unsupported",
+    }
+    assert set(item.open_targets) == {"reading"}
+
+    target = await source_subscription_service.get_source_item_for_user_or_raise(
+        db_session, "u1", book.id
+    )
+    with pytest.raises(ValueError, match="Unsupported mode"):
+        source_subscription_service.build_open_payload(
+            target, source_subscription_service.LearningMode.SENTENCE_STUDY
+        )
 
 
 @pytest.mark.asyncio

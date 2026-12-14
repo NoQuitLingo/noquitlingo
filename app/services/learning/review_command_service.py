@@ -101,6 +101,7 @@ async def enroll_sentence_review_item(
     *,
     db: AsyncSession,
     user_id: str,
+    learning_language: str,
     source_id: str,
     sentence_index: int,
     sentence_text: str,
@@ -115,7 +116,7 @@ async def enroll_sentence_review_item(
     reasons = normalize_enrollment_reasons(enrollment_reasons)
     if not reasons:
         raise ValueError("At least one valid enrollment reason is required")
-    identities = canonicalize_unique_lexical_items(highlighted_items)
+    identities = canonicalize_unique_lexical_items(highlighted_items, learning_language)
     candidates = [
         (identity.item_type, identity.canonical_text) for identity in identities
     ]
@@ -129,6 +130,7 @@ async def enroll_sentence_review_item(
             await enroll_target(
                 db=db,
                 user_id=user_id,
+                learning_language=learning_language,
                 source_id=source_id,
                 sentence_index=sentence_index,
                 sentence_text=sentence_text,
@@ -153,6 +155,7 @@ async def create_sentence_review_item_command(
         item = await enroll_sentence_review_item(
             db=db,
             user_id=user_id,
+            learning_language=req.learning_language,
             source_id=req.source_id,
             sentence_index=req.sentence_index,
             sentence_text=req.sentence_text,
@@ -167,7 +170,11 @@ async def create_sentence_review_item_command(
             item_id=item.id,
             operation="enroll",
             request_payload=req.model_dump(mode="json"),
-            response_payload={"id": item.id, "due_at": item.schedule.due_at},
+            response_payload={
+                "id": item.id,
+                "due_at": item.schedule.due_at,
+                "learning_language": req.learning_language,
+            },
         )
         await db.commit()
     except Exception:

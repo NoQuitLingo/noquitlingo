@@ -3,7 +3,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.language_core import LearningLanguage, normalize_tag, resolve_language_context
 
 from app.models.content.podcast_recent_schemas import PodcastRecentSegment
 from app.models.content.transcript_timing import TranscriptTimedSpan, read_timed_spans
@@ -29,6 +31,9 @@ class PodcastReviewScopeOwner(BaseModel):
 
 
 class PodcastReviewEvidenceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    learning_language: LearningLanguage
+    transcript_revision: str | None = Field(default=None, min_length=1, max_length=160)
     session_key: str = Field(min_length=1, max_length=200)
     evidence_key: str = Field(min_length=1, max_length=300)
     kind: PodcastEvidenceKind
@@ -71,6 +76,9 @@ class PodcastReviewEvidenceResponse(PodcastReviewEvidenceInput):
 
 
 class PodcastClipPlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    learning_language: LearningLanguage
+    transcript_revision: str | None = Field(default=None, min_length=1, max_length=160)
     session_key: str = Field(min_length=1, max_length=200)
     coverage: int = Field(default=1, ge=0, le=3)
     audio_duration_seconds: float | None = Field(default=None, gt=0)
@@ -91,6 +99,8 @@ class PodcastClipCandidateResponse(BaseModel):
 
 
 class PodcastClipPlanResponse(BaseModel):
+    learning_language: LearningLanguage
+    transcript_revision: str | None = None
     id: int
     episode_id: int
     session_key: str
@@ -118,11 +128,19 @@ class PodcastClipPlanConfirmRequest(BaseModel):
 
 
 class PodcastRecentClipRequest(PodcastRecentSegment):
+    learning_language: LearningLanguage
+    content_language: str = Field(min_length=2, max_length=63)
     source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     timed_spans: list[TranscriptTimedSpan] | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
     def validate_clip_timing(self) -> "PodcastRecentClipRequest":
+        if (
+            normalize_tag(self.content_language) != self.content_language
+            or resolve_language_context(self.content_language).learning_language
+            != self.learning_language
+        ):
+            raise ValueError("Invalid Podcast Clip language")
         if (
             self.timed_spans is not None
             and read_timed_spans(
@@ -139,6 +157,8 @@ class PodcastRecentClipRequest(PodcastRecentSegment):
 
 
 class PodcastReviewClipResponse(BaseModel):
+    learning_language: LearningLanguage
+    transcript_revision: str | None = None
     id: int
     episode_id: int
     candidate_key: str

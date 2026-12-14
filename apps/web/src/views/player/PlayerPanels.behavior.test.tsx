@@ -39,6 +39,8 @@ describe("StudyBasketPanel", () => {
       {
         key: "lookup-1",
         kind: "word" as const,
+        learningLanguage: "en" as const,
+        canonicalText: "saved lookup",
         get text() {
           return readText();
         },
@@ -87,6 +89,8 @@ describe("StudyBasketPanel", () => {
           {
             key: "lookup-1",
             kind: "word",
+            learningLanguage: "en" as const,
+            canonicalText: "lookup item",
             text: "lookup item",
             sentence: "Unique lookup context.",
             sentenceIndex: 1,
@@ -128,19 +132,17 @@ describe("StudyBasketPanel", () => {
     for (const section of sections) {
       const toggle = screen.getByRole("button", { name: section.name });
       expect(toggle).toHaveAttribute("aria-expanded", "true");
-      expect(toggle).toHaveClass("mb-2");
+      expect(toggle).toHaveClass("lg:sticky");
       expect(screen.getByText(section.content)).toBeInTheDocument();
 
       await user.click(toggle);
 
       expect(toggle).toHaveAttribute("aria-expanded", "false");
-      expect(toggle).not.toHaveClass("mb-2");
       expect(screen.queryByText(section.content)).not.toBeInTheDocument();
 
       await user.click(toggle);
 
       expect(toggle).toHaveAttribute("aria-expanded", "true");
-      expect(toggle).toHaveClass("mb-2");
       expect(screen.getByText(section.content)).toBeInTheDocument();
     }
   });
@@ -215,6 +217,8 @@ describe("StudyBasketPanel", () => {
       {
         key: "lookup-1",
         kind: "word" as const,
+        learningLanguage: "en" as const,
+        canonicalText: "keyboard lookup",
         text: "keyboard lookup",
         sentence: "Keyboard-selected lookup context.",
         sentenceIndex: 1,
@@ -251,6 +255,8 @@ describe("StudyBasketPanel", () => {
       {
         key: "lookup-keyboard",
         kind: "word" as const,
+        learningLanguage: "en" as const,
+        canonicalText: "keyboard target",
         text: "keyboard target",
         sentence: "The keyboard selected this item.",
         sentenceIndex: 2,

@@ -1,5 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { onlineManager } from "@tanstack/react-query";
 import { useLookupPronunciation } from "./useLookupPronunciation";
 
 const server = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn() }));
@@ -41,6 +42,23 @@ afterEach(() => {
 });
 
 describe("lookup pronunciation", () => {
+  it("checks connectivity on each attempt, not for installed Nano", async () => {
+    const online = vi.spyOn(onlineManager, "isOnline").mockReturnValue(false);
+    const remote = renderHook(() =>
+      useLookupPronunciation({ ...options, source: "server" }),
+    );
+    await act(async () => remote.result.current.play());
+    expect(server.play).not.toHaveBeenCalled();
+    expect(remote.result.current.failureDescriptor?.id).toBe(
+      "errors:connection.message",
+    );
+    const local = renderHook(() => useLookupPronunciation(options));
+    await act(async () => local.result.current.play());
+    expect(client.play).toHaveBeenCalledOnce();
+    online.mockReturnValue(true);
+    await act(async () => remote.result.current.play());
+    expect(server.play).toHaveBeenCalledOnce();
+  });
   it.each(["default", "edge", "deepgram", "worker"] as const)(
     "requests server provider %s without Nano",
     async (serverProvider) => {
@@ -57,7 +75,9 @@ describe("lookup pronunciation", () => {
       expect(server.play).toHaveBeenCalledWith(
         "take care",
         undefined,
-        serverProvider === "default" ? {} : { provider: serverProvider },
+        serverProvider === "default"
+          ? { language: "en" }
+          : { provider: serverProvider, language: "en" },
       );
       expect(client.play).not.toHaveBeenCalled();
       expect(onStarted).toHaveBeenCalledWith("take care", "explicit");

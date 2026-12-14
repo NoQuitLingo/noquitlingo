@@ -119,6 +119,18 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       expect(
         await (await openSavedTextResult({
           ...request,
+          content_language: "und",
+        }))!.read(),
+      ).toBe("Saved completed explanation");
+      expect(
+        await (await openSavedTextResult({
+          ...request,
+          content_language: "en-GB",
+        }))!.read(),
+      ).toBeNull();
+      expect(
+        await (await openSavedTextResult({
+          ...request,
           explanation_locale: "ja-JP",
         }))!.read(),
       ).toBeNull();

@@ -165,6 +165,8 @@ const studyBasketItems = {
     {
       key: "lookup-predict",
       kind: "phrase" as const,
+      learningLanguage: "en" as const,
+      canonicalText: "predict the reduced sounds",
       text: "predict the reduced sounds",
       sentence:
         "The meaning survives because listeners predict the reduced sounds from rhythm and context.",
@@ -175,6 +177,8 @@ const studyBasketItems = {
     {
       key: "lookup-equal-weight",
       kind: "phrase" as const,
+      learningLanguage: "en" as const,
+      canonicalText: "equal weight",
       text: "equal weight",
       sentence:
         "Native speakers do not pronounce every word with equal weight.",

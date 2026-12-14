@@ -29,7 +29,7 @@ import {
   createLocalAudiobookProgressMutation,
   isAudioDownloadRecord,
   isLocalAudiobookProgressRecord,
-  isLocalAudiobookStudyDocument,
+  restoreAudiobookStudyDocument,
   stageAudiobookStudyMutation,
   type AudioDownloadRecord,
   type AudioDownloadTaskState,
@@ -334,17 +334,14 @@ async function updateProgressIndex(
 async function readLearningIndex(
   scopeId: string,
 ): Promise<LocalAudiobookStudyDocument[]> {
-  try {
-    const raw = await readAsStringAsync(learningPath(scopeId), {
-      encoding: EncodingType.UTF8,
-    });
-    const value: unknown = JSON.parse(raw);
-    return Array.isArray(value)
-      ? value.filter(isLocalAudiobookStudyDocument)
-      : [];
-  } catch {
-    return [];
-  }
+  const path = learningPath(scopeId);
+  if (!(await getInfoAsync(path)).exists) return [];
+  const raw = await readAsStringAsync(path, { encoding: EncodingType.UTF8 });
+  const value: unknown = JSON.parse(raw);
+  if (!Array.isArray(value)) throw new Error("Invalid Study Basket storage");
+  return value.map((document) =>
+    restoreAudiobookStudyDocument(document, scopeId),
+  );
 }
 
 async function updateLearningIndex(
@@ -988,6 +985,7 @@ class AudiobookDownloadService {
 
         let transcript: AudioDownloadRecord["transcript"] = null;
         let transcriptRevision: string | null = null;
+        let transcriptLanguage: string | null = null;
         try {
           const publication = await audiobookApi.getTrackTranscript(
             book.id,
@@ -999,6 +997,7 @@ class AudiobookDownloadService {
             publication.source_revision === access.source_revision
           ) {
             transcriptRevision = publication.transcript_revision;
+            transcriptLanguage = publication.content_language ?? null;
             transcript = publication.segments.map((segment) => ({
               startTime: segment.start_time,
               endTime: segment.end_time,
@@ -1037,6 +1036,7 @@ class AudiobookDownloadService {
           chapterCount: book.chapters.length,
           ...audiobookDownloadChapterMetadata(book.chapters, chapter),
           transcriptRevision,
+          transcriptLanguage,
           transcript,
           subscribed: book.subscribed,
           completedAt: Date.now(),

@@ -51,13 +51,27 @@ async def test_stale_command_cannot_target_recycled_id_and_exact_receipt_survive
                         tx,
                         "owner",
                         name,
-                        parse_wordbook_upload("words.txt", b"alpha\nbeta"),
+                        parse_wordbook_upload(
+                            "words.txt", b"alpha\nbeta", learning_language="en"
+                        ),
                     ),
                 )
 
             original = (await create("Original")).book
+            with pytest.raises(HTTPException) as wrong_language:
+                await service.get_entries_page(
+                    db,
+                    "owner",
+                    original.id,
+                    original.lifetime_id,
+                    0,
+                    1,
+                    learning_language="es",
+                )
+            assert wrong_language.value.status_code == 409
             delete = LocalWordbookCommand(
                 operation_id="delete-original",
+                learning_language="en",
                 book_id=original.id,
                 book_lifetime_id=original.lifetime_id,
                 action="delete",
@@ -108,7 +122,13 @@ async def test_stale_command_cannot_target_recycled_id_and_exact_receipt_survive
                 assert receipts[0].result == ack
             with pytest.raises(HTTPException) as error:
                 await service.get_entries_page(
-                    db, "owner", original.id, original.lifetime_id, 0, 200
+                    db,
+                    "owner",
+                    original.id,
+                    original.lifetime_id,
+                    0,
+                    200,
+                    learning_language="en",
                 )
             assert error.value.status_code == 409
     finally:

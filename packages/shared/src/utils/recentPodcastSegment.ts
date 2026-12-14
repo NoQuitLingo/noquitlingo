@@ -7,28 +7,53 @@ import type {
 } from "../hooks/usePodcastRecentTranscription";
 import type { OpenLookupInput } from "../contextualLookup/contracts";
 import type { EffectiveHighlightSets } from "./highlightState";
-import { canonicalizeLexicalText } from "./lexicalIdentity";
+import { tokenize } from "@lumoralingo/language-core";
+import { subtitleLanguage, subtitleLookupSource } from "./mediaLanguage";
+
+export function recentPodcastLanguage(segment: RecentPodcastSegment | null) {
+  return subtitleLanguage({ content_language: segment?.contentLanguage }, [
+    { text: segment?.transcript },
+  ]);
+}
 
 export function recentPodcastWords(
   transcript: string,
   highlights?: Pick<EffectiveHighlightSets, "studyWordSet" | "wordbookWordSet">,
 ) {
-  return Array.from(
-    transcript.matchAll(
-      /[\p{L}\p{M}]+(?:['’\-][\p{L}\p{M}]+)*|[^\p{L}\p{M}]+/gu,
-    ),
-    (match) => {
-      const text = match[0];
-      const isWord = /\p{L}/u.test(text);
-      let highlight: "study" | "wordbook" | undefined;
-      if (isWord && highlights) {
-        const term = canonicalizeLexicalText(text);
-        if (highlights.studyWordSet.has(term)) highlight = "study";
-        else if (highlights.wordbookWordSet.has(term)) highlight = "wordbook";
-      }
-      return { text, offset: match.index, isWord, highlight };
-    },
-  );
+  const output: {
+    text: string;
+    offset: number;
+    isWord: boolean;
+    highlight?: "study" | "wordbook";
+  }[] = [];
+  let cursor = 0;
+  for (const token of tokenize(transcript)) {
+    if (token.start > cursor)
+      output.push({
+        text: transcript.slice(cursor, token.start),
+        offset: cursor,
+        isWord: false,
+      });
+    const term = token.canonicalText;
+    output.push({
+      text: token.text,
+      offset: token.start,
+      isWord: true,
+      highlight: highlights?.studyWordSet.has(term)
+        ? "study"
+        : highlights?.wordbookWordSet.has(term)
+          ? "wordbook"
+          : undefined,
+    });
+    cursor = token.end;
+  }
+  if (cursor < transcript.length)
+    output.push({
+      text: transcript.slice(cursor),
+      offset: cursor,
+      isWord: false,
+    });
+  return output;
 }
 
 export function buildRecentPodcastLookup(
@@ -37,6 +62,8 @@ export function buildRecentPodcastLookup(
   offset: number,
   title: string,
 ): OpenLookupInput {
+  const { contentLanguage, learningLanguage } = recentPodcastLanguage(segment);
+  if (!learningLanguage) throw new Error("unsupported_language");
   // A local text window, not invented episode segments or word timestamps.
   const start = Math.max(
     0,
@@ -48,6 +75,11 @@ export function buildRecentPodcastLookup(
     sentence,
     sceneKind: "podcast",
     source: {
+      ...subtitleLookupSource(
+        contentLanguage,
+        learningLanguage,
+        segment.captureId,
+      ),
       sourceType: "podcast",
       resourceId: String(segment.episodeId),
       sourceId: `podcast:${segment.episodeId}:recent:${segment.captureId}`,
@@ -70,6 +102,13 @@ export function buildRecentPodcastLookup(
 export type PreparedRecentPodcastClip = Readonly<{
   episodeId: number;
   request: PodcastRecentClipRequest;
+  wav: Uint8Array<ArrayBuffer>;
+}>;
+export type RecentPodcastReplay = Readonly<{
+  request: Pick<
+    PodcastRecentClipRequest,
+    "capture_id" | "start_seconds" | "end_seconds"
+  >;
   wav: Uint8Array<ArrayBuffer>;
 }>;
 export type RecentPodcastClipSaveResult = { status: "saved" | "pending" };
@@ -136,6 +175,15 @@ export function prepareRecentPodcastReplayWav(
 export function prepareRecentPodcastClip(
   segment: RecentPodcastSegment,
 ): PreparedRecentPodcastClip {
+  const { prepared } = prepareRecentPodcastMedia(segment);
+  if (!prepared) throw new Error("unsupported_language");
+  return prepared;
+}
+
+export function prepareRecentPodcastMedia(segment: RecentPodcastSegment): {
+  replay: RecentPodcastReplay;
+  prepared: PreparedRecentPodcastClip | null;
+} {
   const audio = segment.audio;
   if (
     audio.encoding !== "pcm_s16le" ||
@@ -153,18 +201,29 @@ export function prepareRecentPodcastClip(
   )
     throw new Error("Invalid prepared audio duration");
   const wav = encodePcm16Wav(pcm, 16000, 1);
+  const request = {
+    capture_id: segment.captureId,
+    start_seconds: segment.startSeconds,
+    end_seconds: segment.endSeconds,
+  };
+  const { contentLanguage, learningLanguage } = recentPodcastLanguage(segment);
   return {
-    episodeId: segment.episodeId,
-    wav,
-    request: {
-      capture_id: segment.captureId,
-      start_seconds: segment.startSeconds,
-      end_seconds: segment.endSeconds,
-      transcript: segment.transcript,
-      ...(segment.timedSpans?.length
-        ? { timed_spans: segment.timedSpans }
-        : {}),
-      source_sha256: bytesToHex(sha256(wav)),
-    },
+    replay: { request, wav },
+    prepared: learningLanguage
+      ? {
+          episodeId: segment.episodeId,
+          wav,
+          request: {
+            ...request,
+            learning_language: learningLanguage,
+            content_language: contentLanguage,
+            transcript: segment.transcript,
+            ...(segment.timedSpans?.length
+              ? { timed_spans: segment.timedSpans }
+              : {}),
+            source_sha256: bytesToHex(sha256(wav)),
+          },
+        }
+      : null,
   };
 }

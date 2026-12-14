@@ -43,6 +43,7 @@ from app.services.content.reading.pdf_import_summary import PdfImportSummary
 from app.services.content.reading.reading_content_indexer import PDF_UNIT_MODEL_VERSION
 from app.services.content_providers.epub.artifact_codec import canonical_json_bytes
 from app.services.content_providers.pdf.delivery_manifest import PdfDeliveryManifest
+from app.services.content_providers.pdf.provider import pdf_language
 from app.services.content_providers.pdf.page_tree_policy import (
     inspect_verified_pdf_page_tree,
 )
@@ -272,7 +273,9 @@ async def activate_managed_pdf_index(
         raise ContentPublicationError("content.revision_changed")
     metadata = manifest.metadata
     policy = manifest.pdf_load_policy.as_dict() if manifest.pdf_load_policy else None
+    evidence = pdf_language(metadata, manifest.revision)
     unit_detail = {
+        **evidence,
         "filename": metadata.filename,
         "page_count": metadata.page_count,
         "pdf_unit_model_version": PDF_UNIT_MODEL_VERSION,
@@ -323,6 +326,7 @@ async def activate_managed_pdf_index(
             "filename": metadata.filename,
             "index_status": "indexed",
             "indexed_at": utc_now().isoformat(),
+            **evidence,
             "indexed_pdf_item_id": metadata.item_id,
             "indexed_pdf_revision": manifest.revision,
             "page_count": metadata.page_count,

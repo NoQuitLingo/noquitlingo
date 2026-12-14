@@ -1,4 +1,5 @@
 /** Kitten TTS 2 Nano English catalog, pinned to the model's own voice pack. */
+export const NANO_LANGUAGE = "en";
 export const NANO_VOICES = [
   { id: "eleanor", name: "Eleanor" },
   { id: "martha", name: "Martha" },

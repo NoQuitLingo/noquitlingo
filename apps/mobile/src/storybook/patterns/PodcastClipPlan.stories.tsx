@@ -59,6 +59,7 @@ function makePlan(
   return {
     id: 17,
     episode_id: 42,
+    learning_language: "en",
     session_key: "podcast-episode:42",
     batch_number: 1,
     revision: 1,

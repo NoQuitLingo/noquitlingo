@@ -68,9 +68,10 @@ async def test_authenticated_hints_release_auth_connection_and_do_not_write_lear
     app.include_router(reading.router)
     app.dependency_overrides[get_async_session_factory] = lambda: factory
     body = {
+        "learning_language": "en",
         "items": [
             {"id": "one", "term": "fragile", "context": "The package is not fragile."}
-        ]
+        ],
     }
     request = None
     try:
@@ -83,7 +84,7 @@ async def test_authenticated_hints_release_auth_connection_and_do_not_write_lear
             invalid = await client.post(
                 "/api/reading/wordwise",
                 headers=headers,
-                json={"items": body["items"] * 9},
+                json={**body, "items": body["items"] * 9},
             )
             assert invalid.status_code == 422
             request = asyncio.create_task(

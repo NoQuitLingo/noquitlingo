@@ -79,6 +79,7 @@ function makeSession(
         clip: {
           id: 4,
           episode_id: 3,
+          learning_language: "en",
           candidate_key: "clip",
           title: "Saved Clip",
           start_seconds: 0,

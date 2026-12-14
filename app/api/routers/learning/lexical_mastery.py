@@ -1,3 +1,5 @@
+import hashlib
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,14 +34,15 @@ async def update_lexical_mastery(
                 user_id=user_id,
                 operation_id=payload.operation_id,
                 domain="lexical-mastery",
-                # Preserve receipt identity for older term-only commands.
-                payload=payload.model_dump(mode="json", exclude_none=True),
+                payload=payload.model_dump(mode="json"),
             )
             if not fresh:
                 return LexicalMasteryResponse.model_validate(receipt.result)
         identity = await set_lexical_mastery(
             db=db,
             user_id=user_id,
+            learning_language=payload.learning_language,
+            item_type=payload.item_type,
             text=payload.text,
             mastered=payload.mastered,
             reading_target=payload.reading_target,
@@ -47,17 +50,23 @@ async def update_lexical_mastery(
             invalidate=False,
         )
         response = LexicalMasteryResponse(
+            operation_id=payload.operation_id,
+            learning_language=identity.learning_language,
             canonical_text=identity.canonical_text,
             item_type=identity.item_type,
             mastered=payload.mastered,
         )
+        # The outbox entity ID has a 256-character limit; never truncate a key.
+        entity_id = f"{identity.learning_language}:{identity.item_type}:{identity.canonical_text}"
+        if len(entity_id) > 256:
+            entity_id = f"sha256:{hashlib.sha256(entity_id.encode()).hexdigest()}"
         await record_desktop_local_mutation_if_enabled(
             db,
             user_id=user_id,
             mutation_class="versioned_user_authored_record",
             domain="learning",
             entity_type="lexical_mastery",
-            entity_id=f"{identity.item_type}:{identity.canonical_text}",
+            entity_id=entity_id,
             operation="set" if payload.mastered else "delete",
             payload=response.model_dump(mode="json"),
             commit=False,

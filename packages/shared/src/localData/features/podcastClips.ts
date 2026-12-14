@@ -17,7 +17,9 @@ import {
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
 import type { ClipTimedSpans } from "../../utils/clipTranscriptTiming";
 import { getPodcastClipPlanScopeKey } from "../../utils/podcastClipPlan";
+import { isLearningLanguage } from "@lumoralingo/language-core";
 import { newLocalEvidenceId } from "../identity";
+import { HELD_CLIP_SESSION_REVISION } from "../languageUpgrade";
 import {
   LocalDataError,
   type LocalReadContext,
@@ -217,6 +219,8 @@ const sessionRecord = (value: Session) =>
     parent: "clip:sessions",
   });
 const token = (value: PodcastClipBasis): PodcastClipBasis => ({
+  learning_language: value.learning_language,
+  transcript_revision: value.transcript_revision ?? null,
   clip_id: value.clip_id,
   basis: value.basis,
   content_revision: value.content_revision,
@@ -260,6 +264,7 @@ function restoreSession(value: unknown): Session {
     row.selection.some(
       (item) =>
         !item ||
+        !isLearningLanguage(item.learning_language) ||
         !Number.isSafeInteger(item.clip_id) ||
         item.clip_id < 1 ||
         !/^sha256:[a-f0-9]{64}$/.test(item.basis) ||
@@ -389,6 +394,10 @@ function projectPreparation(
     const assetId = clip.asset_id;
     const assetSha256 = clip.asset_sha256;
     if (
+      !isLearningLanguage(item.learning_language) ||
+      clip.learning_language !== item.learning_language ||
+      (clip.transcript_revision ?? null) !==
+        (item.transcript_revision ?? null) ||
       clip.id !== item.clip_id ||
       !Number.isSafeInteger(clip.id) ||
       clip.id < 1 ||
@@ -432,6 +441,8 @@ function projectPreparation(
       ...token(item),
       clip: {
         id: clip.id,
+        learning_language: clip.learning_language,
+        transcript_revision: clip.transcript_revision ?? null,
         episode_id: clip.episode_id,
         candidate_key: clip.candidate_key,
         title: clip.title,
@@ -578,6 +589,7 @@ export async function savePodcastClipPractice(
   const runtime = getLocalDataRuntime();
   if (
     !runtime ||
+    !isLearningLanguage(evidence.learning_language) ||
     evidence.session_key !== getPodcastClipPlanScopeKey(episodeId)
   ) {
     throw new LocalDataError("invalid-data");
@@ -588,7 +600,12 @@ export async function savePodcastClipPractice(
       id: newLocalEvidenceId(),
       command: "podcast-clip.practice",
       collection: "resource-snapshots",
-      entityId: `${evidence.session_key}:${evidence.evidence_key}`,
+      entityId: JSON.stringify([
+        evidence.learning_language,
+        evidence.transcript_revision,
+        evidence.session_key,
+        evidence.evidence_key,
+      ]),
       payload: { episodeId, evidence },
       basis: null,
     },
@@ -614,6 +631,9 @@ export function registerPodcastClips(
         });
         if (
           saved.episode_id !== episodeId ||
+          saved.learning_language !== evidence.learning_language ||
+          (evidence.transcript_revision != null &&
+            saved.transcript_revision !== evidence.transcript_revision) ||
           saved.session_key !== evidence.session_key ||
           saved.evidence_key !== evidence.evidence_key
         )
@@ -623,7 +643,7 @@ export function registerPodcastClips(
         if (error instanceof ApiError) {
           if ([403, 404, 410].includes(error.status))
             return { status: "restricted" };
-          if ([400, 413, 422].includes(error.status))
+          if ([400, 409, 413, 422].includes(error.status))
             return { status: "conflict" };
         }
         throw error;
@@ -650,11 +670,19 @@ export function registerPodcastClips(
     flights.set(key, next);
     return next;
   };
+  async function resumableSession(
+    context: LocalReadContext,
+    id: string | number,
+  ) {
+    const row = await readRecord(context, "review-sessions", String(id));
+    if (!row) throw new LocalDataError("missing");
+    if (row.revision === HELD_CLIP_SESSION_REVISION) return null;
+    return restoreSession(row.value);
+  }
   async function readSession(context: LocalReadContext, id: string | number) {
-    const value = (await readRecord(context, "review-sessions", String(id)))
-      ?.value;
-    if (!value) throw new LocalDataError("missing");
-    return restoreSession(value);
+    const session = await resumableSession(context, id);
+    if (!session) throw new LocalDataError("conflict");
+    return session;
   }
   async function getSession(context: LocalReadContext, id: string | number) {
     const restored = await readSession(context, id);
@@ -687,7 +715,8 @@ export function registerPodcastClips(
       if (!pointer) continue;
       const id = (pointer.value as { id?: unknown } | null)?.id;
       if (typeof id !== "string") throw new LocalDataError("invalid-data");
-      const value = await readSession(context, id);
+      const value = await resumableSession(context, id);
+      if (!value) continue;
       if (value.session.queue_kind !== queue)
         throw new LocalDataError("invalid-data");
       if (matches(value)) {
@@ -705,6 +734,7 @@ export function registerPodcastClips(
         after,
       });
       for (const row of page.records) {
+        if (row.revision === HELD_CLIP_SESSION_REVISION) continue;
         const candidate = restoreSession(row.value);
         if (
           matches(candidate) &&

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import ctypes
+from app.language_core import RULES, normalize_tag, resolve_content_language
+from app.language_core.material import material_language
 import math
 import re
 from pathlib import Path
@@ -64,6 +67,31 @@ def _pdf_capabilities() -> dict[str, bool]:
         "supports_highlight": True,
         "supports_sentence_study": False,
     }
+
+
+def _catalog_tag(document) -> str | None:
+    """Read the PDF catalog /Lang string, not editor or UI locale metadata."""
+    import pypdfium2 as pdfium
+
+    if not isinstance(document, pdfium.PdfDocument):
+        return None
+    get_language = pdfium.raw.FPDFCatalog_GetLanguage
+    size = get_language(document, None, 0)
+    if not 2 < size <= 130 or size % 2:
+        return None
+    buffer = (ctypes.c_ushort * (size // 2))()
+    if get_language(document, buffer, size) != size:
+        return None
+    return bytes(buffer)[:-2].decode("utf-16le", errors="replace") or None
+
+
+def pdf_language(metadata: PdfMetadata, revision: str | None) -> dict[str, Any]:
+    detected = metadata.detected_language
+    return material_language(
+        revision,
+        tags=[metadata.raw_language_tag],
+        weights={detected: 1} if detected and detected != "und" else None,
+    )
 
 
 class PdfProvider(BaseContentProvider):
@@ -177,6 +205,7 @@ class PdfProvider(BaseContentProvider):
                     "index": 0,
                     "title": metadata.title,
                     "preview": f"{metadata.page_count} pages",
+                    **pdf_language(metadata, expected_document_revision),
                     "source_id": source_id,
                     "sentence_count": 0,
                     "progress_total": metadata.page_count,
@@ -501,14 +530,17 @@ class PdfProvider(BaseContentProvider):
             )
             for page in metadata.pages
         ]
+        evidence = pdf_language(metadata, document_revision)
         return ContentBundle(
             id=source_id,
+            language=evidence["content_language"],
             source_type=SourceType.PDF,
             title=metadata.title,
             blocks=blocks,
             sentences=[],
             full_text="",
             metadata={
+                **evidence,
                 "filename": metadata.filename,
                 "content_profile": content_profile,
                 "progress_unit": "page",
@@ -824,7 +856,7 @@ class PdfProvider(BaseContentProvider):
     ) -> PdfMetadata:
         source_path = self._resolve_pdf_path(filename)
         pdf_path = inspection_path or source_path
-        page_count, pages = pdf_runtime.run_serialized_pdfium(
+        page_count, pages, tag, _ = pdf_runtime.run_serialized_pdfium(
             self._read_page_manifest,
             pdf_path,
         )
@@ -838,6 +870,7 @@ class PdfProvider(BaseContentProvider):
             item_id=item_id,
             filename=self._filename_for_path(source_path),
             title=source_path.stem,
+            raw_language_tag=tag,
             page_count=page_count,
             pages=pages,
         )
@@ -862,13 +895,15 @@ class PdfProvider(BaseContentProvider):
         hold its already-admitted immutable materialization lease. This helper is
         not a public path API and does not establish permission or byte identity.
         """
-        page_count, pages = pdf_runtime.run_serialized_pdfium(
-            self._read_page_manifest, pdf_path
+        page_count, pages, tag, detected = pdf_runtime.run_serialized_pdfium(
+            self._read_page_manifest, pdf_path, True
         )
         return PdfMetadata(
             item_id=item_id,
             filename=filename,
             title=title,
+            raw_language_tag=tag,
+            detected_language=detected,
             page_count=page_count,
             pages=pages,
         )
@@ -876,7 +911,8 @@ class PdfProvider(BaseContentProvider):
     def _read_page_manifest(
         self,
         pdf_path: Path,
-    ) -> tuple[int, tuple[PdfPageRef, ...]]:
+        sample: bool = False,
+    ) -> tuple[int, tuple[PdfPageRef, ...], str | None, str | None]:
         document = self._open_pdf_document(pdf_path)
         try:
             page_count = len(document)
@@ -908,7 +944,32 @@ class PdfProvider(BaseContentProvider):
                         error_code="pdf_page_metadata_unavailable",
                     )
                 pages.append(page_ref)
-            return page_count, tuple(pages)
+            tag = _catalog_tag(document)
+            detected = None
+            # Page content may be opened only by the isolated import worker.
+            # Listing a directory (including old path-backed sources) stays geometry-only.
+            if sample and normalize_tag(tag) == "und":
+                samples = []
+                count = min(5, page_count)
+                width = RULES["detector"]["budget"] // count
+                for i in range(count):
+                    page = layer = None
+                    try:
+                        page = document[i * (page_count - 1) // max(1, count - 1)]
+                        layer = page.get_textpage()
+                        length = min(layer.count_chars(), width)
+                        if length:
+                            samples.append(layer.get_text_range(0, length))
+                    except Exception:
+                        # Broken or missing native text must not prevent playback.
+                        continue
+                    finally:
+                        self._close_quietly(layer)
+                        self._close_quietly(page)
+                detected = resolve_content_language(
+                    text="\n".join(samples)
+                ).content_language
+            return page_count, tuple(pages), tag, detected
         finally:
             self._close_quietly(document)
 

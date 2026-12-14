@@ -1,11 +1,19 @@
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.models.learning.reading_target_review_orm import ReadingReviewTarget
 from app.models.learning.sentence_study_schemas import RecordRequest
 from app.models.orm import SentenceLearningRecord
 from app.services.core import cache_invalidation
-from app.services.learning import sentence_study_recording_service
+from app.services.learning import (
+    sentence_study_diagnosis,
+    sentence_study_recording_service,
+)
+from app.services.learning.sentence_study_projection import (
+    latest_study_observation_clause,
+    study_projection,
+)
 from tests.review_test_factory import readable_review_source
 
 
@@ -28,6 +36,9 @@ class _FakeDB:
         self.added = []
         self.flushed = 0
         self.refreshed = []
+
+    async def scalar(self, _stmt):
+        return None
 
     async def execute(self, _stmt):
         return self._results.pop(0)
@@ -66,6 +77,60 @@ class _FakeDB:
 
 
 @pytest.mark.asyncio
+async def test_record_refuses_stale_language_even_when_no_review_is_needed(db_session):
+    _, item, _ = await readable_review_source(
+        db_session, source_id="epub:book:1", user_id="u1"
+    )
+    item.detail_json = {**item.detail_json, "content_language": "es-MX"}
+    await db_session.commit()
+    with pytest.raises(HTTPException) as conflict:
+        await sentence_study_recording_service.record_learning_command(
+            db=db_session,
+            user_id="u1",
+            diagnosis_service=sentence_study_diagnosis,
+            req=RecordRequest(
+                learning_language="en",
+                source_type="epub",
+                source_id="epub:book:1",
+                sentence_index=0,
+                initial_response="clear",
+            ),
+        )
+    assert conflict.value.status_code == 409
+    assert await db_session.scalar(select(SentenceLearningRecord)) is None
+
+
+@pytest.mark.asyncio
+async def test_study_history_and_latest_observations_are_language_scoped(db_session):
+    for language, clicked in [("en", "pan"), ("es", "compra")]:
+        db_session.add(
+            SentenceLearningRecord(
+                user_id="u1",
+                source_type="epub",
+                source_id="book",
+                sentence_index=0,
+                learning_language=language,
+                initial_response="unclear",
+                word_clicks=[clicked],
+                diagnosed_gap_type="vocabulary" if language == "en" else "structure",
+            )
+        )
+    await db_session.flush()
+    latest = await db_session.scalars(
+        select(SentenceLearningRecord.learning_language).where(
+            latest_study_observation_clause()
+        )
+    )
+    assert set(latest) == {"en", "es"}
+    _, _, highlights, _ = await study_projection(db_session, "u1", "book", "en")
+    assert highlights["word_clicks"] == ["pan"]
+    history = await sentence_study_diagnosis.analyze_user_history(
+        db_session, "u1", "en"
+    )
+    assert history["common_gap"] == "vocabulary"
+
+
+@pytest.mark.asyncio
 async def test_record_learning_persists_study_and_independent_review_targets(
     monkeypatch,
     db_session,
@@ -88,6 +153,7 @@ async def test_record_learning_persists_study_and_independent_review_targets(
     monkeypatch.setattr(cache_invalidation.cache_service, "bump_version", _noop_bump)
     await readable_review_source(db_session, source_id="epub:book:1", user_id="u1")
     req = RecordRequest(
+        learning_language="en",
         source_type="epub",
         source_id="epub:book:1",
         sentence_index=10,
@@ -113,6 +179,7 @@ async def test_record_learning_persists_study_and_independent_review_targets(
     assert out["status"] == "ok"
     record = (await db_session.scalars(select(SentenceLearningRecord))).one()
     assert record.id == out["record_id"]
+    assert record.learning_language == out["learning_language"] == "en"
     assert record.word_clicks == ["take"]
     assert record.phrase_clicks == ["take off"]
     assert record.diagnosed_gap_type == "vocabulary"
@@ -124,6 +191,7 @@ async def test_record_learning_persists_study_and_independent_review_targets(
     }
     assert out["review_item_id"] in {target.id for target in targets}
     assert {target.sentence_index for target in targets} == {10}
+    assert {target.learning_language for target in targets} == {"en"}
 
 
 @pytest.mark.asyncio
@@ -175,6 +243,7 @@ async def test_record_learning_does_not_write_progress_for_epub(monkeypatch):
 
     db = _FakeDB([])
     req = RecordRequest(
+        learning_language="en",
         source_type="epub",
         source_id="epub:book:2",
         sentence_index=4,
@@ -239,6 +308,7 @@ async def test_record_learning_bumps_vocab_review_content_highlight_versions(
 
     db = _FakeDB([])
     req = RecordRequest(
+        learning_language="en",
         source_type="podcast",
         source_id="podcast:1",
         sentence_index=1,

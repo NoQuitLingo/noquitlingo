@@ -25,15 +25,18 @@ def test_rss_provider_source_type_and_capabilities():
     assert caps["has_audio"] is False
 
 
-def test_extract_sentences_filters_by_shape():
+def test_extract_sentences_retains_short_and_lowercase_text():
     provider = RssProvider()
     text = "<p>Hello world.</p> short. lowercase sentence. This Is Valid Enough!"
 
     sentences = provider._extract_sentences(text)
 
-    assert "This Is Valid Enough!" in sentences
-    assert all(s[0].isupper() for s in sentences)
-    assert all(20 <= len(s) <= 400 for s in sentences)
+    assert sentences == [
+        "Hello world.",
+        "short.",
+        "lowercase sentence.",
+        "This Is Valid Enough!",
+    ]
 
 
 @pytest.mark.asyncio

@@ -1,3 +1,4 @@
+import { visualLanguageMetadata } from "./visualLanguage";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { CacheReadError } from "../errors";
 import { projectOriginalImageDeliveryUrls } from "../media/originalImageDelivery";
@@ -11,6 +12,10 @@ export interface ComicManifest {
   title: string;
   metadata: {
     document_revision: string;
+    content_language?: string;
+    language_revision?: string;
+    language_source?: string;
+    language_rule_version?: number;
     page_count: number;
     image_delivery_urls?: Record<string, string>;
     reading_direction: "ltr" | "rtl" | "unknown";
@@ -66,6 +71,7 @@ export function projectComicManifest(
     title: value.title as string,
     metadata: {
       document_revision: metadata.document_revision as string,
+      ...visualLanguageMetadata(metadata),
       page_count: count as number,
       reading_direction:
         direction as ComicManifest["metadata"]["reading_direction"],

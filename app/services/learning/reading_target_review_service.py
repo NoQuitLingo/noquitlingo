@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import datetime
+from typing import get_args
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -19,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.db.upsert import with_for_update_if_supported
+from app.models.core.language_schemas import LearningLanguage
 from app.models.learning.lexical_mastery_schemas import ReadingMasteryTarget
 from app.models.learning.local_learning_schemas import LocalLearningSnapshot
 from app.models.learning.reading_target_review_orm import (
@@ -56,6 +58,8 @@ from app.services.learning.review_scheduling_service import (
 )
 from app.services.learning.source_admission import (
     accessible_learning_source_clauses,
+    check_source_language,
+    learning_source_language,
     learning_source_revision,
     prepared_learning_source_clauses,
 )
@@ -134,6 +138,7 @@ async def _source(db: AsyncSession, user_id: str, source_id: str):
                         SourceItemUnit.progress_total,
                         SourceItemUnit.indexed_generation,
                         learning_source_revision().label("revision"),
+                        learning_source_language().label("content_language"),
                     )
                     .select_from(SourceItemUnit)
                     .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
@@ -157,13 +162,16 @@ async def _source(db: AsyncSession, user_id: str, source_id: str):
     return row
 
 
-async def _known(db, user_id: str, kind: str, lexical_key: str) -> bool:
+async def _known(
+    db, user_id: str, learning_language: str, kind: str, lexical_key: str
+) -> bool:
     if kind == "sentence":
         return False
     return (
         await db.scalar(
             select(UserMasteredLexicalItem.id).where(
                 UserMasteredLexicalItem.user_id == user_id,
+                UserMasteredLexicalItem.learning_language == learning_language,
                 UserMasteredLexicalItem.item_type == kind,
                 UserMasteredLexicalItem.canonical_text == lexical_key,
             )
@@ -176,6 +184,7 @@ async def enroll_target(
     *,
     db: AsyncSession,
     user_id: str,
+    learning_language: str,
     source_id: str,
     sentence_index: int,
     sentence_text: str,
@@ -188,12 +197,13 @@ async def enroll_target(
     if kind == "sentence":
         lexical_key = ""
     else:
-        identity = canonicalize_lexical_item(text)
+        identity = canonicalize_lexical_item(text, learning_language)
         if identity.item_type != kind:
             raise ValueError("Target kind does not match lexical identity")
         lexical_key = identity.canonical_text
     identity_filters = (
         ReadingReviewTarget.user_id == user_id,
+        ReadingReviewTarget.learning_language == learning_language,
         ReadingReviewTarget.source_id == source_id,
         ReadingReviewTarget.sentence_index == sentence_index,
         ReadingReviewTarget.kind == kind,
@@ -210,6 +220,7 @@ async def enroll_target(
         # this transaction must still lock its source before account/target.
         return unresolved
     source = await _source(db, user_id, source_id)
+    check_source_language(source["content_language"], learning_language)
     await lock_target_account(db, user_id)
     statement = with_for_update_if_supported(
         select(ReadingReviewTarget).where(*identity_filters), db
@@ -224,7 +235,7 @@ async def enroll_target(
         or (source_type is not None and source_type != source["source_type"])
     ):
         raise conflict()
-    known = await _known(db, user_id, kind, lexical_key)
+    known = await _known(db, user_id, learning_language, kind, lexical_key)
     if target is not None:
         # Rebinding text/locators belongs to proven publication migration, not a lookup.
         if (
@@ -244,6 +255,7 @@ async def enroll_target(
         target = ReadingReviewTarget(
             id=str(uuid4()),
             user_id=user_id,
+            learning_language=learning_language,
             schedule_id=schedule.id,
             source_id=source_id,
             source_type=source["source_type"],
@@ -331,7 +343,11 @@ async def prepare_target(db: AsyncSession, *, user_id: str, target_id: str):
             db,
         ).execution_options(populate_existing=True)
     )
-    known = await _known(db, user_id, target.kind, target.lexical_key)
+    if target.learning_language not in get_args(LearningLanguage):
+        raise HTTPException(422, "learning_language_unsupported")
+    known = await _known(
+        db, user_id, target.learning_language, target.kind, target.lexical_key
+    )
     eligible = (
         schedule.status == "active"
         and ensure_utc_datetime(schedule.due_at) <= utc_now()
@@ -340,6 +356,7 @@ async def prepare_target(db: AsyncSession, *, user_id: str, target_id: str):
     data = ReadingTargetSnapshotData(
         target={
             "id": target.id,
+            "learning_language": target.learning_language,
             "source_id": target.source_id,
             "source_type": target.source_type,
             "sentence_index": target.sentence_index,
@@ -359,11 +376,12 @@ async def prepare_target(db: AsyncSession, *, user_id: str, target_id: str):
     )
     # Due eligibility is time-dependent, not a state mutation. Hash durable facts only.
     state = [
-        "reading-target-v2",
+        "reading-target-v3",
         user_id,
         target.id,
         target.material_status,
-        dict(source),
+        # A new decision changes subsequent lookups, not an existing target.
+        {key: value for key, value in source.items() if key != "content_language"},
         SCHEDULER_VERSION,
         RATING_MAPPER_VERSION,
         data.target.model_dump(mode="json"),
@@ -407,7 +425,8 @@ async def prepare_target(db: AsyncSession, *, user_id: str, target_id: str):
         ).hexdigest()
     )
     return LocalLearningSnapshot(
-        protocol_version=2,
+        protocol_version=3,
+        learning_language=target.learning_language,
         domain="reading-target",
         target=target_id,
         basis=basis,
@@ -428,7 +447,10 @@ async def apply_target(db: AsyncSession, *, user_id: str, request, snapshot):
     """Apply after exact revision/basis validation under prepare_target's locks."""
     command = request.command
     target = await _locked_target(db, user_id, request.target)
-    if target.material_status != "canonical":
+    if (
+        target.material_status != "canonical"
+        or target.learning_language != request.learning_language
+    ):
         raise conflict()
     schedule = await lock_schedule(db, target.schedule_id)
     attempt = await db.scalar(
@@ -569,6 +591,7 @@ async def reactivate_existing_lexical_target(
         with_for_update_if_supported(
             select(ReadingReviewTarget).where(
                 ReadingReviewTarget.user_id == user_id,
+                ReadingReviewTarget.learning_language == identity.learning_language,
                 ReadingReviewTarget.source_id == selection.source_id,
                 ReadingReviewTarget.source_type == source["source_type"],
                 ReadingReviewTarget.sentence_index == selection.sentence_index,
@@ -587,7 +610,7 @@ async def reactivate_existing_lexical_target(
 
 
 async def reconcile_target_mastery(
-    *, db: AsyncSession, user_id: str, kind: str, text: str
+    *, db: AsyncSession, user_id: str, learning_language: str, kind: str, text: str
 ) -> None:
     """Pause canonical schedules, never rewrite unresolved history or attempts."""
     targets = list(
@@ -598,6 +621,7 @@ async def reconcile_target_mastery(
                     .where(
                         ReadingReviewTarget.user_id == user_id,
                         ReadingReviewTarget.material_status == "canonical",
+                        ReadingReviewTarget.learning_language == learning_language,
                         ReadingReviewTarget.kind == kind,
                         ReadingReviewTarget.lexical_key == text,
                     )
@@ -608,5 +632,7 @@ async def reconcile_target_mastery(
         ).all()
     )
     for target in targets:
-        pause_schedule(await lock_schedule(db, target.schedule_id))
+        schedule = await lock_schedule(db, target.schedule_id)
+        if schedule.status == "active":
+            pause_schedule(schedule)
     await db.flush()

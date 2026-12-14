@@ -4,6 +4,7 @@ import type {
 } from "@lumoralingo/api";
 import {
   normalizeVisualPages,
+  splitVisualTextSegments,
   type VisualPageBundleLike,
 } from "@lumoralingo/shared";
 
@@ -60,7 +61,6 @@ export interface ComicOcrOverlayResult {
   regions: ComicOcrOverlayRegion[];
 }
 
-const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
 const OCR_TRAILING_HASH_ARTIFACT_PATTERN = /\s*#{3,}\s*$/;
 const OCR_WHITESPACE_PATTERN = /\s+/g;
 
@@ -71,7 +71,9 @@ export const normalizeComicOcrDisplayText = (text: string) =>
     .trim();
 
 export const getComicOcrTokens = (text: string) =>
-  text.match(OCR_TOKEN_PATTERN) ?? [];
+  splitVisualTextSegments(text).flatMap((segment) =>
+    segment.token ? [segment.token] : [],
+  );
 
 export const mapContentOcrResultToComicOverlay = (
   result?: ContentOcrResult | null,

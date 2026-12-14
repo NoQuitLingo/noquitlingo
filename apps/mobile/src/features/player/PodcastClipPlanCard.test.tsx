@@ -34,6 +34,7 @@ const PLAN = {
   id: 17,
   episode_id: 42,
   session_key: "podcast-episode:42",
+  learning_language: "en" as const,
   batch_number: 1,
   revision: 1,
   status: "draft",
@@ -128,9 +129,7 @@ describe("PodcastClipPlanCard", () => {
     render(<PodcastClipPlanCard episodeId={42} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByText("4 useful moments · repeats merged"),
-      ).toBeTruthy();
+      expect(screen.getByText("2 of 4 selected")).toBeTruthy();
     });
     expect(screen.getByText("Save 2 Clips")).toBeTruthy();
     expect(screen.queryByText(/^coverage$/i)).toBeNull();
@@ -139,6 +138,7 @@ describe("PodcastClipPlanCard", () => {
     ).toBeNull();
     expect(planMocks.createPlan).toHaveBeenCalledWith(42, {
       session_key: "podcast-episode:42",
+      learning_language: "en" as const,
       coverage: 1,
       observations: [],
     });

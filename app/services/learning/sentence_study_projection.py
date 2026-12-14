@@ -8,6 +8,7 @@ from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.models.core.language_schemas import LearningLanguage
 from app.models.orm import SentenceLearningRecord
 
 
@@ -22,6 +23,7 @@ def latest_study_observation_clause():
         select(newer.id)
         .where(
             newer.user_id == SentenceLearningRecord.user_id,
+            newer.learning_language == SentenceLearningRecord.learning_language,
             newer.source_id == SentenceLearningRecord.source_id,
             newer.sentence_index == SentenceLearningRecord.sentence_index,
             newer.id > SentenceLearningRecord.id,
@@ -30,13 +32,19 @@ def latest_study_observation_clause():
     )
 
 
-async def study_projection(db: AsyncSession, user_id: str, source_id: str):
+async def study_projection(
+    db: AsyncSession,
+    user_id: str,
+    source_id: str,
+    learning_language: LearningLanguage,
+):
     rows = list(
         (
             await db.scalars(
                 select(SentenceLearningRecord)
                 .where(
                     SentenceLearningRecord.user_id == user_id,
+                    SentenceLearningRecord.learning_language == learning_language,
                     SentenceLearningRecord.source_id == source_id,
                 )
                 .order_by(
@@ -50,6 +58,7 @@ async def study_projection(db: AsyncSession, user_id: str, source_id: str):
     responses = {str(index): latest[index].initial_response for index in indexes}
     clear = sum(value == "clear" for value in responses.values())
     progress = {
+        "learning_language": learning_language,
         "source_id": source_id,
         "studied_count": len(indexes),
         "clear_count": clear,
@@ -57,6 +66,7 @@ async def study_projection(db: AsyncSession, user_id: str, source_id: str):
         "current_index": max(indexes, default=-1) + 1,
     }
     highlights = {
+        "learning_language": learning_language,
         "source_id": source_id,
         "studied_count": len(indexes),
         "clear_count": clear,

@@ -65,7 +65,7 @@ class _FakeSourceService:
             )
         raise DictionarySourceNotFoundError(source_id)
 
-    async def lookup(self, source_id: str, word: str):
+    async def lookup(self, source_id: str, word: str, *, learning_language: str):
         if source_id != "free_ecdict":
             raise DictionarySourceNotFoundError(source_id)
         if word == "missing":
@@ -89,7 +89,7 @@ class _FakeSourceService:
             ),
         )
 
-    async def lookup_html(self, source_id: str, word: str):
+    async def lookup_html(self, source_id: str, word: str, *, learning_language: str):
         if source_id != "local_html":
             raise DictionarySourceNotFoundError(source_id)
         if word == "missing":
@@ -143,11 +143,15 @@ async def test_main_dictionary_source_api_routes(client, monkeypatch):
     miss_response = await client.get(
         "/api/dictionary/sources/free_ecdict/lookup/missing"
     )
-    local_html_response = await client.get("/api/dictionary/sources/local_html/html/run")
+    local_html_response = await client.get(
+        "/api/dictionary/sources/local_html/html/run"
+    )
     local_html_miss_response = await client.get(
         "/api/dictionary/sources/local_html/html/missing"
     )
-    free_html_response = await client.get("/api/dictionary/sources/free_ecdict/html/run")
+    free_html_response = await client.get(
+        "/api/dictionary/sources/free_ecdict/html/run"
+    )
     local_asset_response = await client.get(
         "/api/dictionary/sources/local_html/assets/audio/run.mp3"
     )
@@ -262,7 +266,9 @@ def test_dictionary_microservice_source_lookup_uses_fast_json_path(monkeypatch):
         def __init__(self):
             self.fast_path_used = False
 
-        async def lookup_response_json_bytes(self, source_id: str, word: str) -> bytes:
+        async def lookup_response_json_bytes(
+            self, source_id: str, word: str, *, learning_language: str
+        ) -> bytes:
             self.fast_path_used = True
             return json.dumps(
                 {
@@ -314,9 +320,7 @@ async def test_remote_dictionary_source_asset_proxy_normalizes_paths(monkeypatch
 
     monkeypatch.setattr(service, "_fetch_resource", fake_fetch_resource)
 
-    response = await service.lookup_resource(
-        "local_html", "\\audio\\run file.mp3"
-    )
+    response = await service.lookup_resource("local_html", "\\audio\\run file.mp3")
 
     assert seen["path"] == (
         "/api/dictionary/sources/local_html/assets/audio/run%20file.mp3"

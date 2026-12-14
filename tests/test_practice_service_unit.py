@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from sqlalchemy.exc import IntegrityError
 
+from app.models.learning.learning_orm import PracticeDay, PracticeMemory
 from app.services.learning.practice_service import PracticeService
 
 
@@ -90,13 +91,17 @@ def test_session_card_extracts_original_revision_and_feedback():
     session = SimpleNamespace(
         id=7,
         steps=[
-            SimpleNamespace(step_type="user_output", user_input="I tired today.", ai_response={}),
+            SimpleNamespace(
+                step_type="user_output", user_input="I tired today.", ai_response={}
+            ),
             SimpleNamespace(
                 step_type="ai_feedback",
                 user_input=None,
                 ai_response={"one_priority_fix": "Use be before tired."},
             ),
-            SimpleNamespace(step_type="revision", user_input="I am tired today.", ai_response={}),
+            SimpleNamespace(
+                step_type="revision", user_input="I am tired today.", ai_response={}
+            ),
         ],
     )
 
@@ -111,7 +116,9 @@ async def test_list_days_filters_to_days_with_written_steps():
     service = PracticeService()
     session = _CaptureSession(_ExecResult(rows=[]))
 
-    await service.list_days(session, user_id="u1", limit=20, offset=0)
+    await service.list_days(
+        session, user_id="u1", learning_language="en", limit=20, offset=0
+    )
 
     statement = str(session.statement)
     assert "practice_sessions" in statement
@@ -124,7 +131,7 @@ async def test_count_days_filters_to_days_with_written_steps():
     service = PracticeService()
     session = _CaptureSession(_ExecResult(scalar_value=0))
 
-    await service.count_days(session, user_id="u1")
+    await service.count_days(session, user_id="u1", learning_language="en")
 
     statement = str(session.statement)
     assert "practice_sessions" in statement
@@ -154,11 +161,42 @@ async def test_get_or_create_day_recovers_from_unique_race():
     )
     session = _UniqueRaceSession(existing)
 
-    day = await service.get_or_create_day(session, "u1", "UTC")
+    day = await service.get_or_create_day(session, "u1", "UTC", learning_language="en")
 
     assert day is existing
     assert session.rollback_called is True
     assert session.execute_count == 2
+
+
+async def test_day_and_memory_partition_do_not_follow_another_language(db_session):
+    service = PracticeService()
+    local_date, timezone = service.resolve_local_day("UTC")
+    spanish = PracticeDay(
+        user_id="u1", learning_language="es", local_date=local_date, timezone=timezone
+    )
+    db_session.add(spanish)
+    await db_session.flush()
+    english = await service.get_or_create_day(
+        db_session, "u1", "UTC", learning_language="en"
+    )
+    assert english.id != spanish.id
+    assert (english.learning_language, spanish.learning_language) == ("en", "es")
+    db_session.add(
+        PracticeMemory(
+            user_id="u1", learning_language="es", kind="grammar", content="otro"
+        )
+    )
+    await service.save_memory_candidates(
+        db_session,
+        user_id="u1",
+        session_id=9,
+        learning_language="en",
+        candidates=["example"],
+    )
+    memories = await service.list_active_memories(
+        db_session, user_id="u1", learning_language="en"
+    )
+    assert [memory.content for memory in memories] == ["example"]
 
 
 async def test_save_memory_candidates_accepts_string_candidates_from_ai_output():
@@ -169,9 +207,14 @@ async def test_save_memory_candidates_accepts_string_candidates_from_ai_output()
         session,
         user_id="u1",
         session_id=9,
+        learning_language="en",
         candidates=[
             "Remember to use be before tired.",
-            {"kind": "grammar", "content": "Use I am tired, not I tired.", "confidence": "0.8"},
+            {
+                "kind": "grammar",
+                "content": "Use I am tired, not I tired.",
+                "confidence": "0.8",
+            },
         ],
     )
 

@@ -413,6 +413,11 @@ export interface components {
         /** DueReviewWords */
         DueReviewWords: {
             /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
              * Name
              * @constant
              */
@@ -450,6 +455,11 @@ export interface components {
         /** DueWords */
         DueWords: {
             /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
              * Name
              * @constant
              */
@@ -485,6 +495,11 @@ export interface components {
         };
         /** FindHighlight */
         FindHighlight: {
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
             /**
              * Name
              * @constant
@@ -562,6 +577,11 @@ export interface components {
         /** Highlights */
         Highlights: {
             /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
              * Name
              * @constant
              */
@@ -628,6 +648,11 @@ export interface components {
         };
         /** ListHighlights */
         ListHighlights: {
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
             /**
              * Name
              * @constant
@@ -986,6 +1011,11 @@ export interface components {
         /** SavedWord */
         SavedWord: {
             /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
              * Name
              * @constant
              */
@@ -999,6 +1029,11 @@ export interface components {
         };
         /** SearchResult */
         SearchResult: {
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
             /**
              * Name
              * @constant
@@ -1087,6 +1122,11 @@ export interface components {
         };
         /** Snapshot */
         Snapshot: {
+            /**
+             * Learning Language
+             * @default null
+             */
+            learning_language?: "en" | null;
             /** Revision */
             revision: number;
             /** Observed Ms */
@@ -1356,6 +1396,16 @@ export interface components {
         };
         /** VocabularyLookup */
         VocabularyLookup: {
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
+             * Item Type
+             * @enum {string}
+             */
+            item_type: "word" | "phrase";
             /** Word */
             word: string;
             /** Last Looked Up At */
@@ -1391,6 +1441,11 @@ export interface components {
         /** WordActivity */
         WordActivity: {
             /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
              * Name
              * @constant
              */
@@ -1420,6 +1475,11 @@ export interface components {
         /** WordCommand */
         WordCommand: {
             /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
              * Name
              * @enum {string}
              */
@@ -1431,6 +1491,11 @@ export interface components {
         };
         /** WordDefinition */
         WordDefinition: {
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
             /**
              * Name
              * @constant
@@ -1447,6 +1512,11 @@ export interface components {
         };
         /** WordsObserved */
         WordsObserved: {
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
             /**
              * Name
              * @constant

@@ -72,6 +72,8 @@ describe("StudyBasketPanel desktop drawer", () => {
           {
             key: "lookup-closed",
             kind: "word",
+            learningLanguage: "en" as const,
+            canonicalText: "closed",
             text: "closed",
             sentence: "The drawer is closed.",
             sentenceIndex: 1,
@@ -110,6 +112,8 @@ describe("StudyBasketPanel desktop drawer", () => {
           {
             key: "lookup-1",
             kind: "phrase",
+            learningLanguage: "en" as const,
+            canonicalText: "pick up on",
             text: "pick up on",
             sentence: "I started to pick up on the pattern.",
             sentenceIndex: 3,
@@ -168,6 +172,8 @@ describe("StudyBasketPanel desktop drawer", () => {
           {
             key: "lookup-1",
             kind: "word",
+            learningLanguage: "en" as const,
+            canonicalText: "single tree",
             text: "single tree",
             sentence: "Only the open drawer owns this row.",
             sentenceIndex: 3,
@@ -191,6 +197,8 @@ describe("StudyBasketPanel desktop drawer", () => {
           {
             key: "lookup-1",
             kind: "phrase",
+            learningLanguage: "en" as const,
+            canonicalText: "pick up on",
             text: "pick up on",
             sentence: "I started to pick up on the pattern.",
             sentenceIndex: 3,
@@ -203,7 +211,7 @@ describe("StudyBasketPanel desktop drawer", () => {
     );
 
     expect(html).toContain('data-selected-study-basket-item="true"');
-    expect(html).toContain("border-action-primary-bg/60");
+    expect(html).toContain("bg-action-primary-bg/10");
   });
 
   it("chooses the study basket item nearest to the resumed playback position", () => {
@@ -214,6 +222,8 @@ describe("StudyBasketPanel desktop drawer", () => {
         {
           key: "lookup-early",
           kind: "word",
+          learningLanguage: "en" as const,
+          canonicalText: "early",
           text: "early",
           sentence: "An earlier note.",
           sentenceIndex: 12,
@@ -343,6 +353,8 @@ describe("StudyBasketPanel desktop drawer", () => {
       {
         key: "lookup-current",
         kind: "word" as const,
+        learningLanguage: "en" as const,
+        canonicalText: "current",
         text: "current",
         sentence: "A lookup near the active sentence.",
         sentenceIndex: 30,

@@ -8,7 +8,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { authService, type ReadingTargetHelpKind } from "@lumoralingo/api";
+import {
+  authService,
+  type ReadingTargetHelpKind,
+  type SentenceSimplifyInput,
+} from "@lumoralingo/api";
+import type { LearningLanguage } from "@lumoralingo/language-core";
+import { resolveTeachingLanguage } from "../language/learningLanguage";
 import type { ExplanationLocale } from "../language/explanationLanguage";
 import type {
   ContextualLookupStreamClient,
@@ -26,6 +32,8 @@ import { disclosureEventId } from "./useHelpDisclosure";
 export interface SentenceHelpTarget {
   /** Identifies the selected sentence in its current study session or review attempt. */
   key: string;
+  learningLanguage: LearningLanguage;
+  contentLanguage: string;
   text: string;
   sourceId: string;
   sourceType?: string;
@@ -45,7 +53,7 @@ function boundedNeighbor(text?: string | null) {
 
 export interface SentenceHelpExplanationClient {
   streamTurn(
-    request: Record<string, unknown>,
+    request: SentenceSimplifyInput,
     handlers: ContextualLookupStreamHandlers,
   ): () => void;
 }
@@ -167,7 +175,6 @@ export type SentenceHelpSelection = {
 );
 
 type SentenceHelpOptions = SentenceHelpSelection & {
-  learningLanguage: string;
   explanationLocale: ExplanationLocale;
   explanationClient: SentenceHelpExplanationClient;
   generationPermission?: AiFeaturePermission;
@@ -178,7 +185,6 @@ type SentenceHelpOptions = SentenceHelpSelection & {
 export function useSentenceHelp({
   target,
   sceneKind = "review",
-  learningLanguage,
   explanationLocale,
   explanationClient,
   generationPermission,
@@ -189,6 +195,12 @@ export function useSentenceHelp({
   onHelpExposure,
   reviewTargetKind,
 }: SentenceHelpOptions) {
+  const { learningLanguage, contentLanguage } = resolveTeachingLanguage(
+    target?.contentLanguage,
+    target?.learningLanguage,
+  );
+  const supported =
+    learningLanguage && learningLanguage === target?.learningLanguage;
   const identity = JSON.stringify([
     target?.key,
     target?.sourceId,
@@ -198,6 +210,7 @@ export function useSentenceHelp({
     sceneKind,
     reviewTargetKind,
     learningLanguage,
+    contentLanguage,
     explanationLocale,
   ]);
   const currentIdentity = useRef(identity);
@@ -350,7 +363,8 @@ export function useSentenceHelp({
   }, [identity, reportedUnclear, reviewTargetKind, target]);
   const requestMode = useCallback(
     async (requested: SentenceHelpMode) => {
-      if (!target || gateBusy.current || !selectionIsCurrent()) return false;
+      if (!supported || !target || gateBusy.current || !selectionIsCurrent())
+        return false;
       cancelExplanation();
       const allowedAtStart = canGenerate?.() ?? true;
       const epoch = generation.current;
@@ -378,13 +392,14 @@ export function useSentenceHelp({
       // attempt. Sentence Study never records a Review disclosure.
       const kind = "full_meaning";
       const stage = SENTENCE_HELP_STAGES[requested];
-      const payload = {
+      const payload: SentenceSimplifyInput = {
         sentence: target.text,
         // A separate cache identity from the legacy stage 1 vocabulary hints.
         simplify_type: requested === "default" ? "contextual" : "meaning",
         workflow: "review" as const,
         stage,
         learning_language: learningLanguage,
+        content_language: contentLanguage,
         explanation_locale: explanationLocale,
         prev_sentence: previousSentence,
         next_sentence: nextSentence,
@@ -481,6 +496,8 @@ export function useSentenceHelp({
       identity,
       selectionIsCurrent,
       learningLanguage,
+      contentLanguage,
+      supported,
       explanationLocale,
       explanationClient,
       previousSentence,
@@ -518,7 +535,7 @@ export function useSentenceHelp({
   );
   const conversationClient = useMemo(
     () =>
-      context && followUpClient
+      supported && context && followUpClient
         ? {
             streamTurn(
               turn: FollowUpTurn,
@@ -540,7 +557,8 @@ export function useSentenceHelp({
                   followUpClient.streamTurn(
                     {
                       context,
-                      learning_language: learningLanguage as "en",
+                      learning_language: learningLanguage,
+                      content_language: contentLanguage,
                       explanation_locale: explanationLocale,
                       dictionary_source_ids: [],
                       initial_explanation: explanationRef.current.slice(
@@ -566,6 +584,8 @@ export function useSentenceHelp({
       selectionIsCurrent,
       followUpClient,
       learningLanguage,
+      contentLanguage,
+      supported,
       explanationLocale,
     ],
   );

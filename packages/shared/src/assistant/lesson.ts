@@ -6,9 +6,19 @@ import {
   readingApi,
   studyBasketApi,
 } from "@lumoralingo/api";
+import {
+  tokenize,
+  materialLanguage,
+  DEFAULT_LEARNING_LANGUAGE,
+  canonicalizeText,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+import { studyBasketLexicalIdentity } from "../utils/audiobookStudyBasket";
+import { subtitleLanguage } from "../utils/mediaLanguage";
 import { learningContentRevision } from "../localData/features/learning";
 import {
   serverTools,
+  lexicalTools,
   type Call,
   type ClientPorts,
   type ContextWindow,
@@ -63,6 +73,7 @@ export interface LessonPlayer {
   rate(speed: number): void | Promise<void>;
 }
 interface Lesson {
+  learningLanguage: LearningLanguage | null;
   id: number;
   source: string;
   title: string;
@@ -72,6 +83,7 @@ interface Lesson {
   resume: number;
 }
 interface Reader {
+  learningLanguage: LearningLanguage | null;
   title: string;
   source: string;
   revision: string;
@@ -104,10 +116,14 @@ const stale: Outcome = { status: "stale", code: "target_changed" };
 const unconfirmed: Outcome = { status: "outcome_unknown", code: "unconfirmed" };
 const timezone = () =>
   Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-export const sentenceWords = (sentence: string) => [
+export const sentenceWords = (
+  sentence: string,
+  learningLanguage: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+) => [
   ...new Set(
-    sentence.toLowerCase().match(/[\p{L}\p{M}]+(?:[\x27’-][\p{L}\p{M}]+)*/gu) ??
-      [],
+    tokenize(sentence, { learningLanguage }).map(
+      (token) => token.canonicalText,
+    ),
   ),
 ];
 export function isLabAudioUrl(value: unknown): value is string {
@@ -221,6 +237,8 @@ export class AssistantLesson implements ClientPorts {
       destinations: this.state.destinations,
       index,
       lesson: {
+        learningLanguage: subtitleLanguage(b.metadata, segments)
+          .learningLanguage,
         id,
         source,
         title: b.title,
@@ -295,6 +313,11 @@ export class AssistantLesson implements ClientPorts {
               ) ?? null,
           }
         : null;
+    const learningLanguage = reader
+      ? reader.learningLanguage
+      : active
+        ? lesson.learningLanguage
+        : DEFAULT_LEARNING_LANGUAGE;
     const actions: Name[] = [
       "device_context",
       "read_context",
@@ -311,6 +334,7 @@ export class AssistantLesson implements ClientPorts {
         ? lesson.segments.slice(Math.max(0, index - 2), index + 3)
         : [],
       snapshot: {
+        learning_language: learningLanguage,
         revision: 0,
         observed_ms: Date.now(),
         timezone: timezone(),
@@ -325,7 +349,9 @@ export class AssistantLesson implements ClientPorts {
         sentence: passage?.quote ?? null,
         selection: null,
         player: p,
-        actions,
+        actions: learningLanguage
+          ? actions
+          : actions.filter((name) => !lexicalTools.includes(name)),
       },
     };
   };
@@ -435,6 +461,7 @@ export class AssistantLesson implements ClientPorts {
           p?.pause();
           this.publish({
             reader: {
+              learningLanguage: materialLanguage(b.metadata).learningLanguage,
               title: b.title ?? "Passage",
               source: t.source_id,
               revision,
@@ -459,12 +486,20 @@ export class AssistantLesson implements ClientPorts {
     )
       return stale;
     if (action.name === "lookup_word" || action.name === "save_word") {
-      const word = action.word.trim().toLowerCase();
-      const words = sentenceWords(passage.quote);
+      const captured = reader
+        ? reader.learningLanguage
+        : lesson?.learningLanguage;
+      if (!captured) return unavailable;
+      if (captured !== action.learning_language) return stale;
+      const word = canonicalizeText(action.word, captured);
+      const words = sentenceWords(passage.quote, captured);
       if (!words.includes(word))
         return { status: "failed", code: "invalid_arguments" };
       if (action.name === "lookup_word") {
-        const sources = await dictionaryApi.listSources({ signal });
+        const sources = await dictionaryApi.listSources({
+          signal,
+          learningLanguage: captured,
+        });
         const ids = sources.items
           .filter(
             (s) =>
@@ -476,6 +511,7 @@ export class AssistantLesson implements ClientPorts {
         if (!live() || !ids.length) return unavailable;
         const matches = await dictionaryApi.lookupSources(word, ids, {
           signal,
+          learningLanguage: captured,
         });
         for (const hit of matches.results) {
           const entry = hit.entry;
@@ -490,6 +526,7 @@ export class AssistantLesson implements ClientPorts {
           if (!live()) return stale;
           const data: Definition = {
             name: "lookup_word",
+            learning_language: captured,
             source_id: passage.source_id,
             word,
             dictionary: hit.source_id,
@@ -500,9 +537,10 @@ export class AssistantLesson implements ClientPorts {
         }
         return unavailable;
       }
-      if (!lesson || reader) return unavailable;
+      if (!lesson?.learningLanguage || reader) return unavailable;
       const id = String(lesson.id),
-        key = `word:${word}`,
+        { key, learningLanguage, canonicalText, kind } =
+          studyBasketLexicalIdentity(word, lesson.learningLanguage),
         basket = await studyBasketApi.get("podcast", id);
       if (!live()) return stale;
       let saved = basket.lookup_items?.find((item) => item.key === key);
@@ -513,7 +551,10 @@ export class AssistantLesson implements ClientPorts {
             ...(basket.lookup_items ?? []),
             {
               key,
-              kind: "word",
+              kind,
+              learning_language: learningLanguage,
+              canonical_text: canonicalText,
+              transcript_revision: lesson.revision,
               text: word,
               source_id: `${lesson.source}:${s.index}`,
               sentence: s.text,
@@ -532,6 +573,7 @@ export class AssistantLesson implements ClientPorts {
       this.publish({ vocabulary: null });
       return success({
         name: "save_word",
+        learning_language: captured,
         source_id: lesson.source,
         word: saved.text,
         sentence_index: saved.sentence_index ?? 0,

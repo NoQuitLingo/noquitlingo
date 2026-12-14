@@ -72,6 +72,7 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
         Returns:
             TranscriptionResult from remote server
         """
+        self.recognition_language(audio)
         source_url = audio.source_url
         if source_url:
             log_event(

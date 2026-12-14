@@ -202,6 +202,7 @@ export function usePerformanceStats(
   );
   return {
     stats: model.data.value?.totals,
+    learningSummaries: model.data.value?.learningSummaries,
     activeDays: model.data.value?.activeDays ?? null,
     asOf: model.data.value?.asOf,
     coverage: model.data.coverage,

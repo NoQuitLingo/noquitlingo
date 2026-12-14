@@ -34,6 +34,10 @@ import {
   useLocalSearchParams,
   useRouter,
 } from "expo-router";
+import {
+  lexicalFields,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import { useAssistantPlayback } from "@lumoralingo/shared/assistant";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -53,7 +57,9 @@ import {
   type CollocationDisplayLevel,
   type CollocationStore,
   filterCollocationsByLevel,
-  buildEffectiveHighlightSets,
+  studyBasketLexicalIdentity,
+  subtitleLanguage,
+  subtitleLookupSource,
   getPodcastABLoopPointProblem,
   getPodcastClipPlanScopeKey,
   MIN_PODCAST_AB_LOOP_SECONDS,
@@ -185,9 +191,8 @@ import {
 } from "../../../src/features/reading/native/NativeSentence";
 import { mobileRoutes } from "../../../src/navigation/routes";
 import {
-  getHighlightStateSnapshot,
+  useEffectiveHighlightSets,
   refreshActiveWordbookSnapshot,
-  subscribeHighlightState,
 } from "../../../src/lib/activeWordbookSnapshot";
 import { useActiveMobilePersistenceScopeKey } from "../../../src/lib/useActiveMobilePersistenceScopeKey";
 import { usePodcastSubtitleOffsetSession } from "../../../src/features/player/podcastSubtitleOffsetSessionStore";
@@ -323,6 +328,7 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
 }));
 
 function InteractiveSegmentText({
+  learningLanguage,
   segment,
   selected,
   playbackActive,
@@ -342,6 +348,7 @@ function InteractiveSegmentText({
   trackLookupItem,
   handleWordClick,
 }: {
+  learningLanguage: LearningLanguage | null;
   segment: SegmentItem;
   selected: boolean;
   playbackActive: boolean;
@@ -367,7 +374,10 @@ function InteractiveSegmentText({
   ) => void;
 }) {
   const { themeId } = useMobileTheme();
-  const showCollocations = collocationPreviewActive && !transcriptTextHidden;
+  const showCollocations =
+    learningLanguage != null &&
+    collocationPreviewActive &&
+    !transcriptTextHidden;
   const subscribeCollocations = useCallback(
     (listener: () => void) =>
       showCollocations
@@ -388,7 +398,7 @@ function InteractiveSegmentText({
     getCollocationSnapshot,
   );
 
-  if (transcriptTextHidden) {
+  if (transcriptTextHidden || !learningLanguage) {
     // Keep real wrapping text under the veil, but don't mount a control per
     // word (or subscribe to its decorations) until the user can see it.
     return (
@@ -453,7 +463,8 @@ function InteractiveSegmentText({
         pointerEvents={lookupEnabled ? "auto" : "none"}
         onPress={(event) => {
           event?.stopPropagation?.();
-          const lookupText = span.lookupText!.toLowerCase().trim();
+          const { canonicalText: lookupText, kind } =
+            studyBasketLexicalIdentity(span.lookupText!, learningLanguage);
           if (
             shouldSelectMobileUnifiedSegmentForLookup({
               segmentSelected: selected,
@@ -463,7 +474,7 @@ function InteractiveSegmentText({
           }
           handleWordClick(lookupText, segment.text, span.keyWord, segment);
           startTransition(() => {
-            if (lookupText.includes(" ")) {
+            if (kind === "phrase") {
               setGlobalStudyPhraseSet((prev) => {
                 if (prev.has(lookupText)) return prev;
                 const next = new Set(prev);
@@ -478,7 +489,7 @@ function InteractiveSegmentText({
                 return next;
               });
             }
-            trackLookupItem(lookupText, segment);
+            trackLookupItem(span.lookupText!, segment);
           });
         }}
         style={[
@@ -549,6 +560,7 @@ export default function UnifiedPlayerRoute() {
   const [loopStart, setLoopStart] = useState<number | null>(null);
   const [loopEnd, setLoopEnd] = useState<number | null>(null);
   const [loopSegmentId, setLoopSegmentId] = useState<string | null>(null);
+  const markerGuard = useRef<() => boolean>(() => false);
   const [manualClipEvidenceBySegment, setManualClipEvidenceBySegment] =
     useState<Map<number, { evidenceKey: string; positionSeconds: number }>>(
       new Map(),
@@ -624,17 +636,7 @@ export default function UnifiedPlayerRoute() {
   const setAudiobookSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.setAudiobookSubtitleOffsetSeconds,
   );
-  const highlightSnapshot = useSyncExternalStore(
-    subscribeHighlightState,
-    getHighlightStateSnapshot,
-    getHighlightStateSnapshot,
-  );
-  const effectiveHighlightSets = useMemo(
-    () => buildEffectiveHighlightSets(highlightSnapshot),
-    [highlightSnapshot],
-  );
-  const activeWordbookSet = effectiveHighlightSets.wordbookWordSet;
-  const activeWordbookPhraseSet = effectiveHighlightSets.wordbookPhraseSet;
+  const accountLanguage = useSettingsStore((state) => state.learningLanguage);
   const [globalStudyWordSet, setGlobalStudyWordSet] = useState<Set<string>>(
     new Set(),
   );
@@ -644,14 +646,6 @@ export default function UnifiedPlayerRoute() {
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
   );
-
-  const phrasePermission = useAiFeaturePermission("phrase");
-  const collocationLoaderOptions = getMobileUnifiedCollocationLoaderOptions();
-  const { collocationStore, loadCollocations, prefetchCollocations } =
-    useCollocationLoader({
-      ...collocationLoaderOptions,
-      generationPermission: phrasePermission,
-    });
 
   const manualSubtitleOffsetSeconds =
     sourceType === "podcast"
@@ -665,6 +659,7 @@ export default function UnifiedPlayerRoute() {
     restrictionError,
     retry: retryContentLoad,
     title,
+    trackMetadata,
     segments: unshiftedSegments,
     adjustedSegments: manuallyAdjustedSegments,
     podcastTranscriptRevision,
@@ -688,6 +683,34 @@ export default function UnifiedPlayerRoute() {
     podcastScopeKey: podcastAccountScopeKey,
     audiobookTrackIndex,
   });
+  const { contentLanguage, learningLanguage } = useMemo(
+    () => subtitleLanguage(trackMetadata, unshiftedSegments, accountLanguage),
+    [trackMetadata, unshiftedSegments, accountLanguage],
+  );
+  const selectedRevision =
+    (normalizedSourceType === "audiobook"
+      ? audiobookTranscriptRevision
+      : podcastTranscriptRevision) ?? undefined;
+  const trackKey = JSON.stringify([
+    playbackSessionKey,
+    audiobookTrackId,
+    contentLanguage,
+    selectedRevision,
+  ]);
+  const latestTrack = useRef(trackKey);
+  latestTrack.current = trackKey;
+  const effectiveHighlightSets = useEffectiveHighlightSets(learningLanguage);
+  const activeWordbookSet = effectiveHighlightSets.wordbookWordSet;
+  const activeWordbookPhraseSet = effectiveHighlightSets.wordbookPhraseSet;
+  const phrasePermission = useAiFeaturePermission("phrase");
+  const collocationLoaderOptions = getMobileUnifiedCollocationLoaderOptions();
+  const { collocationStore, loadCollocations, prefetchCollocations } =
+    useCollocationLoader({
+      ...collocationLoaderOptions,
+      learningLanguage,
+      enabled: Boolean(learningLanguage),
+      generationPermission: phrasePermission,
+    });
   const {
     selectedWord,
     inspectorData,
@@ -706,11 +729,19 @@ export default function UnifiedPlayerRoute() {
     changeExplainStyle,
     recordLookupInteraction,
   } = useWordExplainer({
-    contentRevision:
-      (normalizedSourceType === "audiobook"
-        ? audiobookTranscriptRevision
-        : podcastTranscriptRevision) ?? undefined,
+    learningLanguage: learningLanguage ?? undefined,
+    contentLanguage,
+    contentRevision: selectedRevision,
   });
+  const displayedTrack = useRef(trackKey);
+  useEffect(() => {
+    if (displayedTrack.current === trackKey) return;
+    displayedTrack.current = trackKey;
+    closeInspector();
+    setSessionKnownWords(new Set());
+    setGlobalStudyWordSet(new Set());
+    setGlobalStudyPhraseSet(new Set());
+  }, [trackKey, closeInspector]);
   const retryPending = useRef(false);
   const [contentRetrying, setContentRetrying] = useState(false);
   const retryUnavailableContent = async () => {
@@ -887,7 +918,9 @@ export default function UnifiedPlayerRoute() {
   const mergedStudyHighlights = useMemo(
     () =>
       mergeLookupItemsIntoStudyHighlights(
-        lookupItems,
+        lookupItems.filter(
+          (item) => item.learningLanguage === learningLanguage,
+        ),
         new Set([
           ...effectiveHighlightSets.studyWordSet,
           ...globalStudyWordSet,
@@ -898,6 +931,7 @@ export default function UnifiedPlayerRoute() {
         ]),
       ),
     [
+      learningLanguage,
       effectiveHighlightSets.studyPhraseSet,
       effectiveHighlightSets.studyWordSet,
       globalStudyPhraseSet,
@@ -1185,12 +1219,14 @@ export default function UnifiedPlayerRoute() {
       ? podcastEpisodeId
       : null,
     podcastTranscriptRevision,
+    learningLanguage,
   );
   const practiceSegmentLookup = useMemo(
     () => buildActiveSegmentLookup(adjustedSegments),
     [adjustedSegments],
   );
   const podcastClipAvailable =
+    Boolean(learningLanguage) &&
     isPodcastClipExportAvailable() &&
     normalizedSourceType === "podcast" &&
     Number.isInteger(podcastEpisodeId) &&
@@ -1206,19 +1242,27 @@ export default function UnifiedPlayerRoute() {
 
   useEffect(() => {
     setManualClipEvidenceBySegment(new Map());
-    if (!podcastClipAvailable || !podcastClipScopeKey) return;
-    const current = authService.captureRuntimeGuard();
+    if (!learningLanguage || !podcastClipAvailable || !podcastClipScopeKey)
+      return;
+    const admitted = authService.captureRuntimeGuard();
     let cancelled = false;
+    // A callback belongs to this visit, even if we switch A → B → A.
+    const current = () =>
+      !cancelled && latestTrack.current === trackKey && admitted();
+    markerGuard.current = current;
     void podcastReviewApi
-      .getEvidence(podcastEpisodeId, podcastClipScopeKey)
+      .getEvidence(podcastEpisodeId, podcastClipScopeKey, learningLanguage)
       .then((evidence) => {
-        if (cancelled || !current()) return;
+        if (!current()) return;
         setManualClipEvidenceBySegment(
           new Map(
             evidence
               .filter(
                 (item) =>
                   item.kind === "manual_clip" &&
+                  item.learning_language === learningLanguage &&
+                  (item.transcript_revision ?? null) ===
+                    (podcastTranscriptRevision ?? null) &&
                   item.session_key === podcastClipScopeKey &&
                   item.sentence_index != null,
               )
@@ -1233,7 +1277,7 @@ export default function UnifiedPlayerRoute() {
         );
       })
       .catch((clipError: unknown) => {
-        if (!cancelled && current()) {
+        if (current()) {
           reportMobileActionFailure(clipError, {
             operation: "podcast.clip_markers.load",
             severity: "warning",
@@ -1245,12 +1289,17 @@ export default function UnifiedPlayerRoute() {
     };
   }, [
     podcastAccountScopeKey,
+    trackKey,
+    learningLanguage,
+    podcastTranscriptRevision,
     podcastClipAvailable,
     podcastClipScopeKey,
     podcastEpisodeId,
   ]);
 
   const podcastClipPlanController = usePodcastClipPlan({
+    learningLanguage,
+    transcriptRevision: podcastTranscriptRevision,
     episodeId: podcastEpisodeId,
     audioDurationSeconds: totalAudioSeconds,
     enabled: podcastClipAvailable,
@@ -1957,14 +2006,21 @@ export default function UnifiedPlayerRoute() {
 
   const trackLookupItem = useCallback(
     (lookupText: string, segment: SegmentItem, onlyIfMissing = false) => {
-      if (!normalizedSourceType || !contentId) return;
-      const normalized = lookupText.toLowerCase().trim();
-      if (!normalized) return;
-
-      const kind: LookupItem["kind"] = normalized.includes(" ")
-        ? "phrase"
-        : "word";
-      const key = `${kind}:${normalized}`;
+      if (
+        !normalizedSourceType ||
+        !contentId ||
+        !learningLanguage ||
+        !lookupText.trim()
+      )
+        return;
+      const identity = studyBasketLexicalIdentity(lookupText, learningLanguage);
+      const { key } = identity;
+      const track = {
+        transcriptRevision: selectedRevision,
+        mediaRevision: audiobookMediaRevision,
+        startTime: segment.startTime,
+        endTime: segment.endTime,
+      };
       const sourceId = buildLearningSourceId(segment.segmentIndex);
 
       setLookupItems((prev) => {
@@ -1975,6 +2031,7 @@ export default function UnifiedPlayerRoute() {
           const existing = next[existingIndex];
           next[existingIndex] = {
             ...existing,
+            ...track,
             sentence: segment.text || existing.sentence,
             sentenceIndex: segment.segmentIndex,
             sourceId,
@@ -1985,9 +2042,9 @@ export default function UnifiedPlayerRoute() {
 
         return [
           {
-            key,
-            kind,
-            text: normalized,
+            ...identity,
+            ...track,
+            text: lookupText.trim(),
             sentence: segment.text || "",
             sentenceIndex: segment.segmentIndex,
             sourceId,
@@ -1997,7 +2054,15 @@ export default function UnifiedPlayerRoute() {
         ];
       });
     },
-    [buildLearningSourceId, contentId, normalizedSourceType],
+    [
+      buildLearningSourceId,
+      contentId,
+      normalizedSourceType,
+      learningLanguage,
+      selectedRevision,
+      audiobookMediaRevision,
+      setLookupItems,
+    ],
   );
 
   const changePlaybackRate = (rate: number) => {
@@ -2008,8 +2073,9 @@ export default function UnifiedPlayerRoute() {
 
   useAssistantPlayback(
     "mobile:unified-player",
-    isPlayerFocused && isAudioReady ? playbackSessionKey : null,
+    isPlayerFocused && isAudioReady && playbackSessionKey ? trackKey : null,
     {
+      learningLanguage,
       observe: observeAudio,
       play: async () => {
         await resumeAudio("play");
@@ -2022,7 +2088,9 @@ export default function UnifiedPlayerRoute() {
       },
       rate: changePlaybackRate,
       saveWord:
-        normalizedSourceType === "podcast" && studyBasketServerReady
+        normalizedSourceType === "podcast" &&
+        learningLanguage &&
+        studyBasketServerReady
           ? (word, segment) => {
               const current = adjustedSegments.find(
                 (row) => row.segmentIndex === segment.index,
@@ -2044,7 +2112,7 @@ export default function UnifiedPlayerRoute() {
       directSegment?: SegmentItem,
       lookupOrigin?: LookupOrigin,
     ) => {
-      if (!normalizedSourceType || !contentId) return;
+      if (!normalizedSourceType || !contentId || !learningLanguage) return;
       const segment = directSegment || selectedSegment || activeSegment;
       const segmentIndex = segment?.segmentIndex ?? 0;
       const segmentPosition = Math.max(
@@ -2069,6 +2137,11 @@ export default function UnifiedPlayerRoute() {
         keyWord,
         sceneKind: normalizedSourceType,
         source: {
+          ...subtitleLookupSource(
+            contentLanguage,
+            learningLanguage,
+            selectedRevision,
+          ),
           sourceType: normalizedSourceType,
           resourceId: mediaActivityResource?.id || contentId,
           sourceId: buildLearningSourceId(segmentIndex),
@@ -2119,6 +2192,7 @@ export default function UnifiedPlayerRoute() {
     ) => {
       return (
         <InteractiveSegmentText
+          learningLanguage={learningLanguage}
           segment={segment}
           selected={selected}
           playbackActive={state.playbackActive}
@@ -2146,6 +2220,7 @@ export default function UnifiedPlayerRoute() {
       collocationStore,
       collocationDisplayLevel,
       handleContextualWordClick,
+      learningLanguage,
       mergedStudyHighlights,
       sessionKnownWords,
       trackLookupItem,
@@ -2153,14 +2228,18 @@ export default function UnifiedPlayerRoute() {
   );
 
   const buildReviewPayload = useCallback(
-    (item: { text: string; segmentIndex: number }) => ({
-      source_id: buildLearningSourceId(item.segmentIndex),
-      sentence_index: Math.max(0, item.segmentIndex),
-      sentence_text: item.text.trim(),
-      difficulty_type: "vocabulary",
-      enrollment_reason: "explicit_sentence" as const,
-    }),
-    [buildLearningSourceId],
+    (item: { text: string; segmentIndex: number }) => {
+      if (!learningLanguage) throw new Error("unsupported_language");
+      return {
+        learning_language: learningLanguage,
+        source_id: buildLearningSourceId(item.segmentIndex),
+        sentence_index: Math.max(0, item.segmentIndex),
+        sentence_text: item.text.trim(),
+        difficulty_type: "vocabulary",
+        enrollment_reason: "explicit_sentence" as const,
+      };
+    },
+    [buildLearningSourceId, learningLanguage],
   );
 
   const addToReviewMutation = useMutation({
@@ -2372,6 +2451,8 @@ export default function UnifiedPlayerRoute() {
           ...prev,
           {
             id: markId,
+            mediaRevision: audiobookStudyIdentity?.mediaRevision,
+            transcriptRevision: selectedRevision,
             text: targetSegment.text,
             markTime: targetSegment.startTime,
             sentenceIndex: targetSegment.segmentIndex,
@@ -2737,6 +2818,8 @@ export default function UnifiedPlayerRoute() {
         ...prev,
         {
           id: targetSegment.id,
+          mediaRevision: audiobookStudyIdentity?.mediaRevision,
+          transcriptRevision: selectedRevision,
           text: targetSegment.text,
           startTime: targetSegment.startTime,
           endTime: targetSegment.endTime,
@@ -2776,6 +2859,8 @@ export default function UnifiedPlayerRoute() {
       return [
         {
           id: targetSegment.id,
+          mediaRevision: audiobookStudyIdentity?.mediaRevision,
+          transcriptRevision: selectedRevision,
           text: targetSegment.text,
           startTime: targetSegment.startTime,
           endTime: targetSegment.endTime,
@@ -2824,6 +2909,8 @@ export default function UnifiedPlayerRoute() {
         return [
           {
             id: targetSegment.id,
+            mediaRevision: audiobookStudyIdentity?.mediaRevision,
+            transcriptRevision: selectedRevision,
             text: targetSegment.text,
             startTime: targetSegment.startTime,
             endTime: targetSegment.endTime,
@@ -2859,6 +2946,8 @@ export default function UnifiedPlayerRoute() {
       });
     },
     [
+      audiobookStudyIdentity,
+      selectedRevision,
       bookmarkedSentences,
       contentId,
       mediaActivityResource,
@@ -2871,6 +2960,7 @@ export default function UnifiedPlayerRoute() {
   const togglePodcastClip = useCallback(
     (targetSegment: SegmentItem) => {
       if (
+        !learningLanguage ||
         !podcastClipAvailable ||
         !podcastClipScopeKey ||
         !Number.isInteger(podcastEpisodeId) ||
@@ -2879,10 +2969,12 @@ export default function UnifiedPlayerRoute() {
         return;
       }
       const segmentIndex = targetSegment.segmentIndex;
+      const current = markerGuard.current;
+      if (!current()) return;
       const existing = manualClipEvidenceBySegment.get(segmentIndex);
       const evidenceKey =
         existing?.evidenceKey ??
-        `manual:${podcastClipScopeKey}:segment:${segmentIndex}`;
+        `manual:${podcastClipScopeKey}:${podcastTranscriptRevision ?? "und"}:segment:${segmentIndex}`;
       const positionSeconds = Math.max(0, currentAudioSeconds || 0);
       setManualClipEvidenceBySegment((current) => {
         const next = new Map(current);
@@ -2890,14 +2982,16 @@ export default function UnifiedPlayerRoute() {
         else next.set(segmentIndex, { evidenceKey, positionSeconds });
         return next;
       });
-      const current = authService.captureRuntimeGuard();
       const request = existing
         ? podcastReviewApi.removeEvidence(
             podcastEpisodeId,
             podcastClipScopeKey,
             evidenceKey,
+            learningLanguage,
           )
         : podcastReviewApi.putEvidence(podcastEpisodeId, {
+            learning_language: learningLanguage,
+            transcript_revision: podcastTranscriptRevision,
             session_key: podcastClipScopeKey,
             evidence_key: evidenceKey,
             kind: "manual_clip",
@@ -2948,6 +3042,8 @@ export default function UnifiedPlayerRoute() {
     [
       currentAudioSeconds,
       manualClipEvidenceBySegment,
+      learningLanguage,
+      podcastTranscriptRevision,
       podcastClipAvailable,
       podcastClipScopeKey,
       podcastEpisodeId,
@@ -2957,11 +3053,13 @@ export default function UnifiedPlayerRoute() {
   const onMarkAsKnown = useCallback(
     async (word: string) => {
       const current = authService.captureLocalAdmissionGuard();
+      if (!learningLanguage) return false;
       const mastery = await lexicalMasteryApi.set({
+        ...lexicalFields(word, learningLanguage),
         text: word,
         mastered: true,
       });
-      if (!current()) return false;
+      if (!current() || latestTrack.current !== trackKey) return false;
       playMobileHaptic("confirm", current);
       const canonicalText = mastery.canonical_text;
       recordLookupInteraction({
@@ -2989,17 +3087,19 @@ export default function UnifiedPlayerRoute() {
       });
       return true;
     },
-    [recordLookupInteraction],
+    [recordLookupInteraction, learningLanguage, trackKey],
   );
 
   const onAddWordToReview = useCallback(
     async (word: string) => {
       const current = authService.captureLocalAdmissionGuard();
+      if (!learningLanguage) return false;
       const mastery = await lexicalMasteryApi.set({
+        ...lexicalFields(word, learningLanguage),
         text: word,
         mastered: false,
       });
-      if (!current()) return false;
+      if (!current() || latestTrack.current !== trackKey) return false;
       playMobileHaptic("confirm", current);
       recordLookupInteraction({ type: "vocabulary_review_enrolled" });
       setSessionKnownWords((prev) => {
@@ -3015,7 +3115,7 @@ export default function UnifiedPlayerRoute() {
       });
       return true;
     },
-    [recordLookupInteraction],
+    [recordLookupInteraction, learningLanguage, trackKey],
   );
 
   const bookmarkedSegmentIds = useMemo(

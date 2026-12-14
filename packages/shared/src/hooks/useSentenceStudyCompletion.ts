@@ -10,6 +10,8 @@ export type SentenceStudyCompletionState =
   | { status: "idle" | "loading" | "error"; data: null }
   | { status: "ready"; data: SentenceStudyHighlights };
 type Target = {
+  learningLanguage:
+    import("@lumoralingo/language-core").LearningLanguage | null;
   sourceId: string;
   totalSentences: number;
   isCurrent: () => boolean;
@@ -55,11 +57,13 @@ export function useSentenceStudyCompletion(load: StudyHighlightsLoader) {
         next.isCurrent();
       setState({ status: "loading", data: null });
       try {
+        if (!next.learningLanguage) throw new CacheReadError("unavailable");
         const data = await readSentenceStudyHighlights(
           load,
           next.sourceId,
           next.totalSentences,
           controller.signal,
+          next.learningLanguage,
         );
         if (current()) setState({ status: "ready", data });
       } catch (error) {

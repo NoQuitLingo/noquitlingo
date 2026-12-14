@@ -1,4 +1,36 @@
-export const DEFAULT_LEARNING_LANGUAGE = "en";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  isLearningLanguage,
+  resolveLanguageContext,
+  type LanguageContext,
+} from "@lumoralingo/language-core";
+export { DEFAULT_LEARNING_LANGUAGE };
+
+export { materialLanguage } from "@lumoralingo/language-core";
+
+/** Only absent/undetermined material can use the learner's default. */
+export function resolveTeachingLanguage(
+  contentLanguage?: string | null,
+  defaultLanguage: string | null = DEFAULT_LEARNING_LANGUAGE,
+): LanguageContext {
+  const context = resolveLanguageContext({
+    contentLanguage,
+    defaultLanguage: isLearningLanguage(defaultLanguage)
+      ? defaultLanguage
+      : undefined,
+  });
+  if (
+    context.contentLanguage === "und" &&
+    !isLearningLanguage(defaultLanguage)
+  ) {
+    return {
+      contentLanguage: "und",
+      learningLanguage: null,
+      reason: "unsupported_language",
+    };
+  }
+  return context;
+}
 
 export interface VocabularyHighlightOption {
   label: string;
@@ -32,10 +64,12 @@ export function getLearningLanguageProfile(
   language?: string | null,
 ): LearningLanguageProfile {
   const normalized = normalizeLearningLanguage(language);
-  const baseLanguage = normalized.split("-")[0];
+  const profile = resolveLanguageContext({
+    contentLanguage: normalized,
+  }).learningLanguage;
   return (
     LANGUAGE_PROFILES[normalized] ||
-    LANGUAGE_PROFILES[baseLanguage] || {
+    (profile && LANGUAGE_PROFILES[profile]) || {
       code: normalized,
       vocabularyHighlightOptions: [],
       readingVocabularyHighlightOptions: [],

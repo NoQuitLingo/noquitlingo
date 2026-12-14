@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authService } from "@lumoralingo/api";
 import {
-  prepareRecentPodcastClip,
+  prepareRecentPodcastMedia,
   type PreparedRecentPodcastClip,
   type RecentPodcastClipSaveResult,
 } from "../utils/recentPodcastSegment";
@@ -14,14 +14,15 @@ export function useRecentPodcastClipSave(
     clip: PreparedRecentPodcastClip,
   ) => Promise<RecentPodcastClipSaveResult>,
 ) {
-  const prepared = useMemo(() => {
+  const media = useMemo(() => {
     if (!segment) return null;
     try {
-      return prepareRecentPodcastClip(segment);
+      return prepareRecentPodcastMedia(segment);
     } catch {
       return null;
     }
   }, [segment]);
+  const prepared = media?.prepared ?? null;
   const [status, setStatus] = useState<
     "idle" | "saving" | "saved" | "pending" | "error"
   >("idle");
@@ -53,5 +54,5 @@ export function useRecentPodcastClipSave(
       if (current()) saving.current = false;
     }
   }, [enqueue, prepared, status]);
-  return { prepared, status, save };
+  return { prepared, replay: media?.replay ?? null, status, save };
 }

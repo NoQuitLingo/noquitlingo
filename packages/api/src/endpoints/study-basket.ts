@@ -25,10 +25,7 @@ export const studyBasketApi = {
     contentId: string,
     options?: { signal?: AbortSignal },
   ): Promise<StudyBasketResponse> {
-    return apiGet(
-      studyBasketPath(sourceType, contentId),
-      options,
-    ) as Promise<StudyBasketResponse>;
+    return apiGet(studyBasketPath(sourceType, contentId), options);
   },
 
   save(
@@ -36,9 +33,6 @@ export const studyBasketApi = {
     contentId: string,
     payload: StudyBasketPayload,
   ): Promise<StudyBasketResponse> {
-    return apiPut(
-      studyBasketPath(sourceType, contentId),
-      payload,
-    ) as Promise<StudyBasketResponse>;
+    return apiPut(studyBasketPath(sourceType, contentId), payload);
   },
 };

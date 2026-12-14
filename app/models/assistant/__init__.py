@@ -4,6 +4,8 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import Field, TypeAdapter
 
+from app.models.core.language_schemas import LearningLanguage
+
 from .learning import ActivePage, LearningAction, LearningResult
 from .wire import Counter, Day, Id, Quote, Rate, Seconds, Wire
 
@@ -66,6 +68,7 @@ class ReadContext(Wire):
 
 
 class FindHighlight(Wire):
+    learning_language: LearningLanguage
     name: Literal["find_highlight"]
     query: Annotated[str, Field(max_length=96)]
 
@@ -87,6 +90,7 @@ class LessonCommand(Wire):
 
 
 class WordCommand(Wire):
+    learning_language: LearningLanguage
     name: Literal["lookup_word", "save_word"]
     source_id: Id
     word: Annotated[str, Field(min_length=1, max_length=96)]
@@ -146,6 +150,7 @@ class Player(Wire):
 
 
 class Snapshot(Wire):
+    learning_language: LearningLanguage | None = None
     revision: Counter
     observed_ms: Counter
     scene: Id
@@ -204,6 +209,7 @@ class Evidence(Wire):
 
 
 class SearchResult(Wire):
+    learning_language: LearningLanguage
     name: Literal["find_highlight"]
     coverage: Literal["complete", "partial"]
     entries: Annotated[list[Evidence], Field(max_length=8)]
@@ -237,6 +243,7 @@ class SentencePosition(Wire):
 
 
 class WordDefinition(Wire):
+    learning_language: LearningLanguage
     name: Literal["lookup_word"]
     source_id: Id
     word: Id
@@ -245,6 +252,7 @@ class WordDefinition(Wire):
 
 
 class SavedWord(Wire):
+    learning_language: LearningLanguage
     name: Literal["save_word"]
     source_id: Id
     word: Id

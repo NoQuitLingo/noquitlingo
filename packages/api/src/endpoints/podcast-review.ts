@@ -54,9 +54,10 @@ export const podcastReviewApi = {
   getEvidence(
     episodeId: string | number,
     sessionKey: string,
+    learningLanguage: PodcastReviewEvidenceInput["learning_language"],
   ): Promise<PodcastReviewEvidenceResponse[]> {
     return apiGet(
-      `/api/podcast-review/episodes/${encoded(episodeId)}/evidence?session_key=${encoded(sessionKey)}`,
+      `/api/podcast-review/episodes/${encoded(episodeId)}/evidence?session_key=${encoded(sessionKey)}&learning_language=${encoded(learningLanguage)}`,
     );
   },
 
@@ -76,9 +77,10 @@ export const podcastReviewApi = {
     episodeId: string | number,
     sessionKey: string,
     evidenceKey: string,
+    learningLanguage: PodcastReviewEvidenceInput["learning_language"],
   ) {
     return apiDelete(
-      `/api/podcast-review/episodes/${encoded(episodeId)}/evidence/${encoded(evidenceKey)}?session_key=${encoded(sessionKey)}`,
+      `/api/podcast-review/episodes/${encoded(episodeId)}/evidence/${encoded(evidenceKey)}?session_key=${encoded(sessionKey)}&learning_language=${encoded(learningLanguage)}`,
     );
   },
 

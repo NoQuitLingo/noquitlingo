@@ -174,9 +174,23 @@ export function useReadingContentReadModel({
               core.data.metadata.document_revision ??
               core.data.core_revision,
           ),
+          undefined,
+          {
+            contentLanguage:
+              typeof core.data.metadata.content_language === "string"
+                ? core.data.metadata.content_language
+                : undefined,
+          },
         ).catch(() => undefined);
     }
-  }, [active, prepareOnOpen, scope, core.data?.id, core.data?.core_revision]);
+  }, [
+    active,
+    prepareOnOpen,
+    scope,
+    core.data?.id,
+    core.data?.core_revision,
+    core.data?.metadata.content_language,
+  ]);
   const pendingSource: Source = {
     source_id: core.data?.id ?? sourceId,
     source_type: sourceId.startsWith("plain_text:") ? "plain_text" : "epub",

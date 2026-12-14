@@ -15,6 +15,7 @@ class InMemoryContentOcrCacheStore:
         document_revision: str | None,
         target_kind: str,
         target_id: str,
+        language_hint: str | None = None,
     ) -> str:
         return "|".join(
             [
@@ -23,6 +24,7 @@ class InMemoryContentOcrCacheStore:
                 document_revision or "unversioned",
                 target_kind,
                 target_id,
+                language_hint or "und",
             ]
         )
 

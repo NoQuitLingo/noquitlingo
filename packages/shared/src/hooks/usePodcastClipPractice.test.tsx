@@ -29,7 +29,7 @@ afterEach(() => {
 it("records one reveal, one effective loop per target and one short burst of returns", () => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
-  const { result } = renderHook(() => usePodcastClipPractice(7, "rev-a"));
+  const { result } = renderHook(() => usePodcastClipPractice(7, "rev-a", "en"));
   const first = { sentenceIndex: 1, startTime: 4, endTime: 8 };
   const second = { sentenceIndex: 2, startTime: 8, endTime: 12 };
   const practice = result.current;
@@ -59,6 +59,8 @@ it("records one reveal, one effective loop per target and one short burst of ret
     sentence_index: 1,
     occurrence_count: 3,
     session_key: "podcast-episode:7",
+    learning_language: "en",
+    transcript_revision: "rev-a",
     metadata: { transcript_revision: "rev-a" },
   });
   expect(practice.getObservations()[2]).toMatchObject({
@@ -70,7 +72,7 @@ it("records one reveal, one effective loop per target and one short burst of ret
 });
 
 it("drops inline evidence and short-window returns after the account changes", () => {
-  const { result } = renderHook(() => usePodcastClipPractice(7, "rev-a"));
+  const { result } = renderHook(() => usePodcastClipPractice(7, "rev-a", "en"));
   const sentence = { sentenceIndex: 1, startTime: 4, endTime: 8 };
   const practice = result.current;
   practice.reveal(sentence);

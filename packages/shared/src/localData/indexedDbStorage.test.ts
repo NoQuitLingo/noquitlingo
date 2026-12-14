@@ -16,6 +16,7 @@ import type {
 } from "./contracts";
 import { createIndexedDbLocalDataStorage } from "./indexedDbStorage";
 import { projectedRecord } from "./records";
+import { localInputDigest } from "./identity";
 
 const scope = createCacheScope("https://point-reads.test", "a");
 const cleanup: Array<() => void> = [];
@@ -85,7 +86,7 @@ it("bounds exact-ID reads to unique requested keys while preserving filters and 
   expect(cursors).not.toHaveBeenCalled();
 });
 
-it.each([1, 2])("upgrades v%i to v3", async (version) => {
+it.each([1, 2, 3])("upgrades v%i to v4", async (version) => {
   vi.stubGlobal("BroadcastChannel", undefined);
   vi.stubGlobal("IDBKeyRange", IDBKeyRange);
   const activeCheckpoint: LocalCheckpoint = {
@@ -106,7 +107,7 @@ it.each([1, 2])("upgrades v%i to v3", async (version) => {
       db.createObjectStore("scopes", { keyPath: "scope" }).put({
         scope,
         generation: 7,
-        sequence: 50,
+        sequence: version === 3 ? 51 : 50,
       });
       const records = db.createObjectStore("records", {
         keyPath: ["scope", "collection", "id"],
@@ -124,7 +125,7 @@ it.each([1, 2])("upgrades v%i to v3", async (version) => {
           "statistics-inclusions",
           "snapshot:event",
           { eventId: "event" },
-          { parent: "snapshot", order: "snapshot:event" },
+          { parent: "snapshot", order: version === 3 ? "" : "snapshot:event" },
         ),
         scope,
         pendingOperation: null,
@@ -152,7 +153,7 @@ it.each([1, 2])("upgrades v%i to v3", async (version) => {
       });
       operations.createIndex("pending", ["scope", "state", "sequence"]);
       operations.createIndex("entity", ["scope", "collection", "entityId"]);
-      if (version === 2)
+      if (version >= 2)
         operations.createIndex("entity-state", [
           "scope",
           "collection",
@@ -160,6 +161,45 @@ it.each([1, 2])("upgrades v%i to v3", async (version) => {
           "state",
           "sequence",
         ]);
+      if (version === 3) {
+        const target = "epub:study:2";
+        const entityId = `study:${localInputDigest(target)}`;
+        records.put({
+          ...projectedRecord(
+            "review-items",
+            entityId,
+            {
+              snapshot: {
+                protocol_version: 1,
+                domain: "study",
+                target,
+                basis: "sha256:" + "1".repeat(64),
+              },
+              data: { progress: { current_index: 8 } },
+              head: "old-study",
+            },
+            { parent: "study" },
+          ),
+          scope,
+          pendingOperation: "old-study",
+        });
+        operations.put({
+          scope,
+          id: "old-study",
+          entityId,
+          collection: "review-items",
+          command: "learning.evidence",
+          payload: {
+            protocol_version: 1,
+            domain: "study",
+            target,
+            command: { type: "reading.lookup", value: { word: "Pan" } },
+          },
+          basis: "sha256:" + "1".repeat(64),
+          sequence: 51,
+          state: "pending",
+        });
+      }
       for (let i = 0; i < 50; i++) {
         const operation: LocalOperation = {
           id: `op:${i}`,
@@ -188,7 +228,7 @@ it.each([1, 2])("upgrades v%i to v3", async (version) => {
   });
   const storage = await createIndexedDbLocalDataStorage(factory);
   cleanup.push(() => database.close());
-  expect(database.version).toBe(3);
+  expect(database.version).toBe(4);
   expect(await storage.generation(scope)).toBe(7);
   expect(
     await storage.query(scope, {
@@ -256,7 +296,46 @@ it.each([1, 2])("upgrades v%i to v3", async (version) => {
       count.onsuccess = () => resolve(count.result);
       count.onerror = () => reject(count.error);
     }),
-  ).toBe(50);
+  ).toBe(version === 3 ? 51 : 50);
+  if (version === 3) {
+    const target = "epub:study:2",
+      entityId = `study:v3:en:${localInputDigest(target)}`;
+    expect(
+      (
+        await storage.query(scope, {
+          collection: "review-items",
+          parent: "study:en",
+          limit: 5,
+        })
+      ).records,
+    ).toMatchObject([
+      {
+        id: entityId,
+        order: entityId,
+        pendingOperation: "old-study",
+        value: {
+          failure: "conflict",
+          requiresPreparation: true,
+          data: { progress: { current_index: 8 } },
+        },
+      },
+    ]);
+    const raw = database
+      .transaction("operations", "readonly")
+      .objectStore("operations")
+      .get([scope, "old-study"]);
+    const op = await new Promise<LocalOperation>((resolve, reject) => {
+      raw.onsuccess = () => resolve(raw.result);
+      raw.onerror = () => reject(raw.error);
+    });
+    expect(op).toMatchObject({ entityId, sequence: 51, state: "conflict" });
+    expect(op.payload).toEqual({
+      protocol_version: 1,
+      domain: "study",
+      target,
+      command: { type: "reading.lookup", value: { word: "Pan" } },
+    });
+  }
 });
 
 async function fixture() {

@@ -1,4 +1,9 @@
 import { runWithRequestDeadline } from "@lumoralingo/api";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  isLearningLanguage,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
@@ -28,6 +33,7 @@ export interface DictionarySnapshot<T> {
   refreshFailed?: boolean;
 }
 export interface DictionaryReadOptions<T> {
+  learningLanguage?: LearningLanguage;
   signal: AbortSignal;
   force: boolean;
   onCached: (snapshot: DictionarySnapshot<T>) => void;
@@ -57,16 +63,22 @@ export function createDictionaryReader(
   client: DictionaryLookupClient,
 ): DictionaryReader {
   return {
-    sources: async ({ signal }) => ({
+    sources: async ({ signal, learningLanguage }) => ({
       data: await runWithRequestDeadline(
-        () => client.listSources(),
+        () =>
+          learningLanguage && learningLanguage !== "en"
+            ? client.listSources({ learningLanguage })
+            : client.listSources(),
         15_000,
         signal,
       ),
     }),
-    lookup: async (word, ids, { signal }) => ({
+    lookup: async (word, ids, { signal, learningLanguage }) => ({
       data: await runWithRequestDeadline(
-        () => client.lookupSources(word, ids),
+        () =>
+          learningLanguage && learningLanguage !== "en"
+            ? client.lookupSources(word, ids, { learningLanguage })
+            : client.lookupSources(word, ids),
         15_000,
         signal,
       ),
@@ -103,7 +115,7 @@ export function createCachedDictionaryReader(
           runtime,
           snapshotLocalResource(
             "saved-results",
-            dictionarySourcesResource(request),
+            dictionarySourcesResource(request, options.learningLanguage),
           ),
           { signal: options.signal, refresh: options.force },
         );
@@ -112,18 +124,29 @@ export function createCachedDictionaryReader(
         return saved;
       }
       return snapshot(
-        await cache.read(dictionarySourcesResource(request), {
-          ...options,
-          onCached: (result) => options.onCached(snapshot(result)),
-        }),
+        await cache.read(
+          dictionarySourcesResource(request, options.learningLanguage),
+          {
+            ...options,
+            onCached: (result) => options.onCached(snapshot(result)),
+          },
+        ),
       );
     },
     lookup: async (word, ids, options) =>
       snapshot(
-        await cache.read(dictionaryLookupResource(request, word, ids), {
-          ...options,
-          onCached: (result) => options.onCached(snapshot(result)),
-        }),
+        await cache.read(
+          dictionaryLookupResource(
+            request,
+            word,
+            ids,
+            options.learningLanguage,
+          ),
+          {
+            ...options,
+            onCached: (result) => options.onCached(snapshot(result)),
+          },
+        ),
       ),
   };
 }
@@ -136,6 +159,8 @@ export interface DictionaryLookupState {
 /** One visible lookup owner. The cache owns persistence, this owner only joins
  * source configuration + phrase/keyword reads. Logging and AI stay outside it. */
 export interface DictionaryLookupOptions {
+  /** Omitted for context-free English lookups; null is an unsupported material. */
+  learningLanguage?: string | null;
   reader: DictionaryReader;
   word: string;
   keyWord?: string;
@@ -155,9 +180,29 @@ export interface DictionaryLookupOwner {
   retry(): void;
   dispose(): void;
 }
+export function unsupportedDictionaryLookup(
+  options: DictionaryLookupOptions,
+): DictionaryLookupOwner {
+  options.onChange({
+    data: {
+      word: options.word,
+      found: false,
+      sources: [],
+      dictionaryState: "unavailable",
+      dictionaryReason: "unsupported_language",
+    },
+    pending: false,
+  });
+  return { retry() {}, dispose() {} };
+}
+
 export function observeDictionaryLookup(
   options: DictionaryLookupOptions,
 ): DictionaryLookupOwner {
+  const { learningLanguage: requested = DEFAULT_LEARNING_LANGUAGE } = options;
+  if (!isLearningLanguage(requested))
+    return unsupportedDictionaryLookup(options);
+  const learningLanguage = requested;
   if (options.reader.observe) return options.reader.observe(options);
   const { reader, word } = options;
   const scope = reader.getScope?.();
@@ -178,6 +223,7 @@ export function observeDictionaryLookup(
     sources: [],
     found: false,
     dictionaryState: "unavailable",
+    dictionaryReason: "temporarily_unavailable",
   });
   const emit = (data: InspectorData | null, pending: boolean) => {
     if (!alive || retired) return;
@@ -238,6 +284,7 @@ export function observeDictionaryLookup(
       const config = resolveDictionaryLookupConfig(
         snapshot.data,
         options.sourceIds,
+        learningLanguage,
       );
       const identity = JSON.stringify([snapshot.data, config.sourceIds]);
       if (configIdentity === identity) {
@@ -261,6 +308,7 @@ export function observeDictionaryLookup(
               word,
               sources: [],
               found: false,
+              dictionaryReason: config.dictionaryReason,
               ...(config.dictionaryState !== "ready"
                 ? { dictionaryState: config.dictionaryState }
                 : {}),
@@ -319,6 +367,7 @@ export function observeDictionaryLookup(
           // Cache identity is an unordered source set. Apply the user's order
           // to this display projection, never to the shared retained response.
           const sources = (snapshot.data.results ?? [])
+            .filter((lookup: any) => sourceOrder.has(lookup?.source_id))
             .map((lookup: any) =>
               toInspectorSourceData(
                 lookup,
@@ -343,6 +392,7 @@ export function observeDictionaryLookup(
             term === word &&
             !keyWord &&
             !slot.snapshot.data.found &&
+            learningLanguage === "en" &&
             word.includes(" ") &&
             !options.exactQuery &&
             !fallback
@@ -356,6 +406,7 @@ export function observeDictionaryLookup(
         void reader
           .lookup(term, config.sourceIds, {
             signal: terms.signal,
+            learningLanguage,
             force,
             onCached: accept,
           })
@@ -383,7 +434,12 @@ export function observeDictionaryLookup(
       if (keyWord) startTerm(keyWord);
     };
     void reader
-      .sources({ signal: active.signal, force, onCached: acceptSources })
+      .sources({
+        signal: active.signal,
+        learningLanguage,
+        force,
+        onCached: acceptSources,
+      })
       .then((snapshot) => {
         if (!valid()) return;
         sourcesPending = false;

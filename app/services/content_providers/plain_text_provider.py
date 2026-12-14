@@ -1,7 +1,12 @@
-import re
+from app.language_core import segment_sentences
+from app.language_core.material import material_language, restrict_learning
 import hashlib
 from typing import Any, List
-from app.models.content.content_schemas import ContentBundle, ContentSentence, SourceType
+from app.models.content.content_schemas import (
+    ContentBundle,
+    ContentSentence,
+    SourceType,
+)
 from app.services.content_providers.base import BaseContentProvider
 
 
@@ -30,9 +35,7 @@ class PlainTextProvider(BaseContentProvider):
         }
 
     def _extract_sentences(self, text: str) -> List[str]:
-        text = re.sub(r"\s+", " ", text)
-        raw_sentences = re.split(r"(?<=[.!?])\s+", text)
-        return [s.strip() for s in raw_sentences if s.strip()]
+        return [" ".join(span.text.split()) for span in segment_sentences(text)]
 
     async def fetch(self, **kwargs: Any) -> ContentBundle:
         """
@@ -47,11 +50,15 @@ class PlainTextProvider(BaseContentProvider):
         # Hash text for ID
         text_hash = hashlib.md5(text.encode("utf-8")).hexdigest()
 
+        language = material_language(text_hash, text=text)
         return ContentBundle(
+            language=language["content_language"],
             id=f"text:{text_hash[:10]}",
             source_type=SourceType.PLAIN_TEXT,
             title=title,
             sentences=content_sentences,
             full_text=text,
-            metadata={"capabilities": self.get_capabilities()},
+            metadata=restrict_learning(
+                {**language, "capabilities": self.get_capabilities()}
+            ),
         )

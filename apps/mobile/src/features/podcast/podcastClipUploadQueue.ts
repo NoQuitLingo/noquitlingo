@@ -5,6 +5,10 @@ import {
   type PodcastClipPlanConfirmResponse,
   type PodcastRecentClipRequest,
 } from "@lumoralingo/api";
+import {
+  isLearningLanguage,
+  resolveLanguageContext,
+} from "@lumoralingo/language-core";
 import type {
   PreparedRecentPodcastClip,
   RecentPodcastClipSaveResult,
@@ -78,6 +82,26 @@ function readQueue(scopeKey: string): PendingPodcastClipUpload[] {
     return [];
   }
 }
+// Hold unscoped creates in the original outbox with their WAV and capture ID.
+// Never infer a language for a possibly submitted request. A confirmed clip ID
+// needs only the unchanged asset upload, not another create.
+function canUpload(entry: PendingPodcastClipUpload) {
+  if (!entry.recent || entry.clipId != null) return true;
+  const { content_language, learning_language } = entry.recent.request;
+  if (
+    typeof content_language !== "string" ||
+    !isLearningLanguage(learning_language)
+  )
+    return false;
+  const context = resolveLanguageContext({
+    contentLanguage: content_language,
+    defaultLanguage: learning_language,
+  });
+  return (
+    context.contentLanguage === content_language &&
+    context.learningLanguage === learning_language
+  );
+}
 function writeQueue(scopeKey: string, entries: PendingPodcastClipUpload[]) {
   if (erasedScopes.has(scopeKey)) {
     eraseOutputs(entries);
@@ -132,7 +156,7 @@ async function flushNow(
   scopeKey: string,
 ): Promise<PodcastClipUploadSyncResult> {
   const runtimeCurrent = authService.captureRuntimeGuard();
-  const initial = readQueue(scopeKey);
+  const initial = readQueue(scopeKey).filter(canUpload);
   let uploaded = 0;
   for (const entry of initial) {
     let prepared = entry;
@@ -178,7 +202,7 @@ async function flushNow(
   }
   return {
     created: initial.length,
-    pending: readQueue(scopeKey).length,
+    pending: getPendingPodcastClipUploadCount(scopeKey),
     uploaded,
   };
 }
@@ -299,7 +323,7 @@ export function saveRecentPodcastClip(
   return operation;
 }
 export function getPendingPodcastClipUploadCount(scopeKey: string) {
-  return readQueue(scopeKey).length;
+  return readQueue(scopeKey).filter(canUpload).length;
 }
 
 export function getPodcastClipUploadStatus(scopeKey: string) {

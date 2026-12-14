@@ -1,4 +1,8 @@
 import { apiGet, apiPost } from "./auth";
+import {
+  dictionaryLanguagePath,
+  type DictionarySourceSummary,
+} from "@lumoralingo/api";
 import type {
   DictionaryRuntimeStatus,
   LocalDictionaryImportCapabilitiesResponse,
@@ -14,21 +18,7 @@ export type {
   LocalDictionaryImportPlanSource,
 } from "@lumoralingo/api";
 
-export interface DictionarySourceSummary {
-  source_id: string;
-  display_name: string;
-  kind: "free" | "local" | "custom" | "internal";
-  format: string;
-  capabilities: string[];
-  status: "ready" | "missing" | "error";
-  entry_count?: number | null;
-  artifact_version: number;
-  license?: {
-    name?: string | null;
-    url?: string | null;
-    redistributable: boolean;
-  } | null;
-}
+export type { DictionarySourceSummary };
 
 export interface DictionarySourceListResponse {
   items: DictionarySourceSummary[];
@@ -56,8 +46,7 @@ export interface LocalDictionaryImportPlanRequest {
   roots?: string[] | null;
 }
 
-export interface LocalDictionaryImportJobRequest
-  extends LocalDictionaryImportPlanRequest {
+export interface LocalDictionaryImportJobRequest extends LocalDictionaryImportPlanRequest {
   source_ids?: string[] | null;
   words?: string[] | null;
   limit?: number | null;
@@ -70,13 +59,21 @@ export interface LocalDictionaryImportJobRequest
 }
 
 export const dictionaryApi = {
-  async listSources(): Promise<DictionarySourceListResponse> {
-    return apiGet("/api/dictionary/sources") as Promise<DictionarySourceListResponse>;
+  async listSources(options?: {
+    learningLanguage?: string | null;
+  }): Promise<DictionarySourceListResponse> {
+    return apiGet(
+      dictionaryLanguagePath(
+        "/api/dictionary/sources",
+        options?.learningLanguage,
+      ),
+    ) as Promise<DictionarySourceListResponse>;
   },
 
   async lookupSources(
     word: string,
     sourceIds?: string[],
+    options?: { learningLanguage?: string | null },
   ): Promise<DictionaryMultiLookupResponse> {
     const query =
       sourceIds && sourceIds.length > 0
@@ -85,7 +82,10 @@ export const dictionaryApi = {
             .join("&")}`
         : "";
     return apiGet(
-      `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}`,
+      dictionaryLanguagePath(
+        `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}`,
+        options?.learningLanguage,
+      ),
     ) as Promise<DictionaryMultiLookupResponse>;
   },
 
@@ -114,9 +114,9 @@ export const dictionaryApi = {
   },
 
   async listLocalImportJobs(): Promise<LocalDictionaryImportJobResponse[]> {
-    return apiGet(
-      "/api/dictionary/local-imports/jobs",
-    ) as Promise<LocalDictionaryImportJobResponse[]>;
+    return apiGet("/api/dictionary/local-imports/jobs") as Promise<
+      LocalDictionaryImportJobResponse[]
+    >;
   },
 
   async getLocalImportJob(

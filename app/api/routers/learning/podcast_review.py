@@ -24,6 +24,7 @@ from app.api.deps.auth import (
 )
 from app.api.deps.content_runtime import get_managed_podcast_review_assets
 from app.core.db import get_db
+from app.language_core import LearningLanguage
 from app.models.learning.podcast_review_orm import (
     PodcastClipPlan,
     PodcastReviewClip,
@@ -101,6 +102,8 @@ def _translate_error(exc: Exception) -> HTTPException:
 def _evidence_response(row: PodcastReviewEvidence) -> PodcastReviewEvidenceResponse:
     return PodcastReviewEvidenceResponse(
         id=row.id,
+        learning_language=row.learning_language,
+        transcript_revision=row.transcript_revision,
         episode_id=row.episode_id,
         session_key=row.session_key,
         evidence_key=row.evidence_key,
@@ -126,6 +129,8 @@ def _plan_response(plan: PodcastClipPlan) -> PodcastClipPlanResponse:
     )
     return PodcastClipPlanResponse(
         id=plan.id,
+        learning_language=plan.learning_language,
+        transcript_revision=plan.transcript_revision,
         episode_id=plan.episode_id,
         session_key=plan.session_key,
         batch_number=plan.batch_number,
@@ -177,6 +182,7 @@ async def put_podcast_review_evidence(
 )
 async def get_podcast_review_evidence(
     episode_id: int,
+    learning_language: LearningLanguage,
     session_key: str = Query(min_length=1, max_length=200),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
@@ -184,6 +190,7 @@ async def get_podcast_review_evidence(
     try:
         rows = await list_evidence(
             db,
+            learning_language=learning_language,
             user_id=user_id,
             episode_id=episode_id,
             session_key=session_key,
@@ -197,12 +204,14 @@ async def get_podcast_review_evidence(
 async def delete_podcast_review_evidence(
     episode_id: int,
     evidence_key: str,
+    learning_language: LearningLanguage,
     session_key: str = Query(min_length=1, max_length=200),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
     await remove_evidence(
         db,
+        learning_language=learning_language,
         user_id=user_id,
         episode_id=episode_id,
         session_key=session_key,
@@ -251,6 +260,8 @@ async def create_podcast_clip_plan(
             coverage=payload.coverage,
             audio_duration_seconds=payload.audio_duration_seconds,
             observations=payload.observations,
+            learning_language=payload.learning_language,
+            transcript_revision=payload.transcript_revision,
         )
         await db.commit()
         await db.refresh(plan)
@@ -266,6 +277,7 @@ async def create_podcast_clip_plan(
                         PodcastReviewClip.user_id == user_id,
                         PodcastReviewClip.episode_id == episode_id,
                         PodcastReviewClip.origin == "plan",
+                        PodcastReviewClip.learning_language == plan.learning_language,
                         PodcastReviewClip.status.in_(
                             ("awaiting_upload", "upload_failed")
                         ),

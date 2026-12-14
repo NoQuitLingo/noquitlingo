@@ -1,0 +1,47 @@
+{
+  "name": "@lumoralingo/language-core",
+  "version": "0.1.0",
+  "description": "Offline language decisions, lexical identity and source ranges",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./contracts": {
+      "types": "./src/contracts.d.ts",
+      "default": "./src/contracts.js"
+    },
+    "./fixtures": "./fixtures/cases.json"
+  },
+  "files": [
+    "dist",
+    "fixtures/cases.json"
+  ],
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./contracts": {
+        "types": "./dist/contracts.d.ts",
+        "default": "./dist/contracts.js"
+      },
+      "./fixtures": "./fixtures/cases.json"
+    }
+  },
+  "scripts": {
+    "build": "tsc && node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm run build && node --test test/*.test.mjs",
+    "prepack": "pnpm run build",
+    "check:generated": "python ../../scripts/generate-language-core.py --check"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

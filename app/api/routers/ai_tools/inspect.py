@@ -13,11 +13,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
+from app.models.core.language_schemas import LearningLanguage
 from app.models.orm import VocabLearningLog
 from app.services.core.cache_invalidation import invalidate_lookup_log_write
 from app.services.dictionary.query_service import dictionary_query_service
-from app.services.learning.lexical_item import LexicalItemValidationError
-from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
+from app.services.learning.lexical_item import (
+    LexicalItemType,
+    LexicalItemValidationError,
+    canonicalize_lexical_item,
+)
+from app.services.learning.vocabulary_lookup_service import (
+    record_vocabulary_lookup,
+    verify_lookup_source,
+)
 
 router = APIRouter(prefix="/api", tags=["inspect"])
 
@@ -25,6 +33,9 @@ router = APIRouter(prefix="/api", tags=["inspect"])
 @router.get("/inspect")
 async def inspect_word(
     word: str,
+    learning_language: LearningLanguage,
+    item_type: LexicalItemType,
+    content_revision: str | None = None,
     source_type: Optional[str] = Query(
         "dictionary",
         description="Source type: epub, rss, podcast, plain_text, dictionary",
@@ -49,13 +60,23 @@ async def inspect_word(
     2. Records the source context in VocabLearningLog for later review
 
     Example:
-        GET /api/inspect?word=pivot&source_id=epub:economist&context=Let's+pivot
+        GET /api/inspect?word=pivot&learning_language=en&item_type=word&context=Let's+pivot
     """
     source_results = await dictionary_query_service.lookup_sources(word)
 
     # 2. Record learning context (async DB operation)
     try:
+        await verify_lookup_source(
+            db,
+            user_id=user_id,
+            learning_language=learning_language,
+            source_type=source_type or "dictionary",
+            source_id=source_id,
+            content_revision=content_revision,
+        )
         lookup_result = await record_vocabulary_lookup(
+            learning_language=learning_language,
+            item_type=item_type,
             db=db,
             user_id=user_id,
             word=word,
@@ -73,6 +94,9 @@ async def inspect_word(
     # Sentence Review item because SentenceReview owns that product decision.
     return {
         "word": word,
+        "learning_language": learning_language,
+        "item_type": item_type,
+        "canonical_text": lookup_result.identity.canonical_text,
         "logged": True,
         "log_id": lookup_result.record_id,
         "lookup_count": lookup_result.lookup_count,
@@ -99,6 +123,8 @@ def _dump_dictionary_result(result):
 @router.get("/inspect/history")
 async def get_word_history(
     word: str,
+    learning_language: LearningLanguage,
+    item_type: LexicalItemType,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -107,11 +133,19 @@ async def get_word_history(
 
     Enables "Where did I learn this word?" feature during review.
     """
+    try:
+        identity = canonicalize_lexical_item(
+            word, learning_language, item_type=item_type
+        )
+    except LexicalItemValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     stmt = (
         select(VocabLearningLog)
         .where(
             VocabLearningLog.user_id == user_id,
-            VocabLearningLog.word == word.lower().strip(),
+            VocabLearningLog.learning_language == learning_language,
+            VocabLearningLog.item_type == identity.item_type,
+            VocabLearningLog.canonical_text == identity.canonical_text,
         )
         .order_by(VocabLearningLog.last_looked_up_at.desc())
     )
@@ -121,6 +155,9 @@ async def get_word_history(
 
     return {
         "word": word,
+        "learning_language": learning_language,
+        "item_type": identity.item_type,
+        "canonical_text": identity.canonical_text,
         "total_encounters": sum(max(1, int(log.lookup_count or 1)) for log in logs),
         "history": [
             {

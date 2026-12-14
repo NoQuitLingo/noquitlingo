@@ -1261,6 +1261,7 @@ const book = (
   count: number,
   active: boolean,
 ): WordbookSummary => ({
+  learning_language: "en",
   id,
   lifetime_id: `11111111-1111-4111-8111-${String(id).padStart(12, "0")}`,
   name,

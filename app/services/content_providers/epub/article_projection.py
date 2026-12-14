@@ -14,6 +14,8 @@ from contextlib import closing
 from dataclasses import dataclass
 import json
 from typing import Any
+from app.language_core.material import restrict_learning
+from app.language_core import resolve_language_context
 
 from app.services.content.core.bundle_decorations import (
     BUNDLE_DECORATION_FIELDS,
@@ -147,6 +149,7 @@ class ArticleFacts:
     progress_total: int
     page_progress: bool
     collocation_eligible: bool
+    content_language: str = "und"
 
 
 def _normalized_control(value):
@@ -182,6 +185,7 @@ class _ArticleInput:
     source_id: str
     profile: str | Ref
     progress: str | Ref
+    content_language: str
 
     @property
     def page_progress(self):
@@ -199,9 +203,12 @@ class _ArticleInput:
                 else "other",
             ),
             self.page_progress,
-            _normalized_control(self.progress) not in {"page", "region"}
+            resolve_language_context(self.content_language).learning_language
+            is not None
+            and _normalized_control(self.progress) not in {"page", "region"}
             and _normalized_control(self.profile)
             not in {"image_pages", "fixed_layout"},
+            self.content_language,
         )
 
 
@@ -253,8 +260,12 @@ def _admit_article(
             else "sentence"
         )
     )
+    span = article.field(article.root, "content_language")
+    language = _small(article, span) if span is not None else "und"
+    if not isinstance(language, str):
+        raise _invalid()
     return _ArticleInput(
-        manifest, context, title, full_text, canonical_id, profile, progress
+        manifest, context, title, full_text, canonical_id, profile, progress, language
     )
 
 
@@ -369,6 +380,9 @@ def project_article(
     )
     capabilities = epub_capabilities()
     capabilities["supports_sentence_study"] = _equals(profile, "prose")
+    capabilities = restrict_learning(
+        {"content_language": admitted.content_language, "capabilities": capabilities}
+    )["capabilities"]
     image_urls = (
         project_image_url_spans(directory, manifest, article, item_id=managed_item_id)
         if managed_item_id is not None

@@ -199,7 +199,11 @@ async def test_phrase_stays_enabled_after_model_change_until_turned_off(
     selection = await client.post(
         "/api/dictionary/explain-selection",
         headers=first,
-        json={"text": "spill the beans", "explanation_locale": "en-US"},
+        json={
+            "learning_language": "en",
+            "text": "spill the beans",
+            "explanation_locale": "en-US",
+        },
     )
     assert (
         selection.status_code == 403
@@ -320,7 +324,11 @@ async def test_extension_can_request_explanations_only_with_ai_consent(
     selection = "/api/dictionary/explain-selection"
     requests = {
         WORD: {**word_request(), "explanation_locale": "zh-CN"},
-        selection: {"text": "spill the beans", "explanation_locale": "zh-CN"},
+        selection: {
+            "learning_language": "en",
+            "text": "spill the beans",
+            "explanation_locale": "zh-CN",
+        },
     }
     staged_headers = {
         **extension_headers,
@@ -381,7 +389,7 @@ async def test_extension_wordwise_checks_phrase_permission_before_provider_send(
     extension_headers = await extension_account(client, monkeypatch, web_headers)
     path = "/api/reading/wordwise/extension"
     item = {"id": "one", "term": "fragile", "context": "This box is not fragile."}
-    payload = {"items": [item]}
+    payload = {"learning_language": "en", "items": [item]}
     service = ReadingWordWiseService()
     monkeypatch.setattr(reading, "reading_wordwise_service", service)
 
@@ -402,7 +410,7 @@ async def test_extension_wordwise_checks_phrase_permission_before_provider_send(
     assert (
         await client.post(
             path,
-            json={"items": [{**item, "lookupKind": "word"}]},
+            json={**payload, "items": [{**item, "lookupKind": "word"}]},
             headers=extension_headers,
         )
     ).status_code == 422
@@ -419,16 +427,18 @@ async def test_extension_wordwise_checks_phrase_permission_before_provider_send(
         "items": [{"id": "one", "status": "ready", "gloss": "easily broken"}]
     }
     primary.assert_awaited_once()
-    assert json.loads(primary.await_args.kwargs["messages"][-1]["content"]) == payload
+    assert json.loads(primary.await_args.kwargs["messages"][-1]["content"]) == {
+        "items": [item]
+    }
 
     generate = service.generate
 
-    async def withdraw_before_provider_send(user_id, items):
+    async def withdraw_before_provider_send(user_id, items, *, learning_language):
         assert (await change(client, web_headers, "phrase", False)).status_code == 200
-        return await generate(user_id, items)
+        return await generate(user_id, items, learning_language=learning_language)
 
     monkeypatch.setattr(service, "generate", withdraw_before_provider_send)
-    missed = {"items": [{**item, "context": "The fragile display broke."}]}
+    missed = {**payload, "items": [{**item, "context": "The fragile display broke."}]}
     withdrawn = await client.post(path, json=missed, headers=extension_headers)
     assert withdrawn.status_code == 403
     assert withdrawn.json()["error"] == "ai.consent.required"
@@ -456,11 +466,17 @@ async def test_sentence_help_and_collocations_reuse_cache_without_permission(
         "learning_language": "en",
         "explanation_locale": "en-US",
     }
-    batch = {"sentences": [cached, missed], "allow_partial_results": True}
+    batch = {
+        "learning_language": "en",
+        "sentences": [cached, missed],
+        "allow_partial_results": True,
+    }
     first = await client.post(f"{path}/simplify", json=help_request, headers=headers)
     assert '"code": "ai.consent.required"' in first.text
     prefetch = await client.post(
-        f"{path}/prefetch-collocations", headers=headers, json={"sentences": [missed]}
+        f"{path}/prefetch-collocations",
+        headers=headers,
+        json={"learning_language": "en", "sentences": [missed]},
     )
     assert prefetch.status_code == 403
     primary.assert_not_awaited()
@@ -474,7 +490,9 @@ async def test_sentence_help_and_collocations_reuse_cache_without_permission(
     primary.return_value = NS(choices=[NS(message=NS(content="-"))])
     primary.side_effect = None
     generated = await client.post(
-        f"{path}/detect-collocations", headers=headers, json={"sentence": cached}
+        f"{path}/detect-collocations",
+        headers=headers,
+        json={"learning_language": "en", "sentence": cached},
     )
     assert generated.json() == {"collocations": []}
     cache_only = await client.post(
@@ -534,7 +552,9 @@ async def test_collocation_work_cannot_use_replacement_grant(
 
         monkeypatch.setattr(sentence_study, "_prefetch_collocation_batch", gated)
         reply = await client.post(
-            f"{path}/prefetch-collocations", headers=headers, json={"sentences": [text]}
+            f"{path}/prefetch-collocations",
+            headers=headers,
+            json={"learning_language": "en", "sentences": [text]},
         )
         assert reply.json()["count"] == 1
         task = sentence_study._collocation_prefetch_running[-1]
@@ -552,7 +572,9 @@ async def test_collocation_work_cannot_use_replacement_grant(
 
         primary.side_effect = invalid_output
         reply = await client.post(
-            f"{path}/detect-collocations", headers=headers, json={"sentence": text}
+            f"{path}/detect-collocations",
+            headers=headers,
+            json={"learning_language": "en", "sentence": text},
         )
         assert reply.status_code == 403
         assert reply.json()["error"] == "ai.consent.required"

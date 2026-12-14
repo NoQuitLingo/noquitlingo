@@ -85,22 +85,22 @@ class DictionarySourceRegistry:
             if int(limit) > 0
         }
         self._sources: dict[str, _SourceState] = {}
-        self._cache: BoundedResultCache[tuple[str, str], DictionaryLookupResponse] = (
-            BoundedResultCache(max_size=cache_max_size)
-        )
-        self._html_cache: BoundedResultCache[
-            tuple[str, str], DictionaryHtmlLookupResponse
+        self._cache: BoundedResultCache[
+            tuple[str, str, str], DictionaryLookupResponse
         ] = BoundedResultCache(max_size=cache_max_size)
-        self._json_cache: BoundedResultCache[tuple[str, str], bytes] = (
+        self._html_cache: BoundedResultCache[
+            tuple[str, str, str], DictionaryHtmlLookupResponse
+        ] = BoundedResultCache(max_size=cache_max_size)
+        self._json_cache: BoundedResultCache[tuple[str, str, str], bytes] = (
             BoundedResultCache(max_size=cache_max_size)
         )
         self._inflight: dict[
-            tuple[str, str], asyncio.Task[DictionaryLookupResponse]
+            tuple[str, str, str], asyncio.Task[DictionaryLookupResponse]
         ] = {}
         self._html_inflight: dict[
-            tuple[str, str], asyncio.Task[DictionaryHtmlLookupResponse]
+            tuple[str, str, str], asyncio.Task[DictionaryHtmlLookupResponse]
         ] = {}
-        self._json_inflight: dict[tuple[str, str], asyncio.Task[bytes]] = {}
+        self._json_inflight: dict[tuple[str, str, str], asyncio.Task[bytes]] = {}
         self._source_semaphores: dict[str, asyncio.Semaphore] = {}
         self._load_lock = asyncio.Lock()
         self._loaded = False
@@ -167,9 +167,17 @@ class DictionarySourceRegistry:
         await self.load()
         return self._get_state(source_id).db_path
 
-    async def lookup(self, source_id: str, word: str) -> DictionaryLookupResponse:
-        await self.load()
+    def _lookup_state(self, source_id: str, learning_language: str) -> _SourceState:
         state = self._get_state(source_id)
+        if state.manifest.headword_language != learning_language:
+            raise DictionarySourceNotFoundError(source_id)
+        return state
+
+    async def lookup(
+        self, source_id: str, word: str, *, learning_language: str = "en"
+    ) -> DictionaryLookupResponse:
+        await self.load()
+        state = self._lookup_state(source_id, learning_language)
         reader = state.reader
         if reader is None:
             return DictionaryLookupResponse(
@@ -179,7 +187,7 @@ class DictionarySourceRegistry:
                 artifact_version=state.manifest.artifact_version,
             )
 
-        key = (source_id, _lookup_cache_word(word))
+        key = (learning_language, source_id, _lookup_cache_word(word))
         cached = self._cache.get(key)
         if cached is not None:
             return cached
@@ -197,9 +205,11 @@ class DictionarySourceRegistry:
         self._cache.set(key, result)
         return result
 
-    async def lookup_response_json_bytes(self, source_id: str, word: str) -> bytes:
+    async def lookup_response_json_bytes(
+        self, source_id: str, word: str, *, learning_language: str = "en"
+    ) -> bytes:
         await self.load()
-        state = self._get_state(source_id)
+        state = self._lookup_state(source_id, learning_language)
         reader = state.reader
         if reader is None:
             return (
@@ -213,7 +223,7 @@ class DictionarySourceRegistry:
                 .encode("utf-8")
             )
 
-        key = (source_id, _lookup_cache_word(word))
+        key = (learning_language, source_id, _lookup_cache_word(word))
         cached = self._json_cache.get(key)
         if cached is not None:
             return cached
@@ -241,7 +251,15 @@ class DictionarySourceRegistry:
         )
         if _lookup_response_needs_cross_reference_resolution(payload):
             return (
-                (await self.lookup(source_id, word)).model_dump_json().encode("utf-8")
+                (
+                    await self.lookup(
+                        source_id,
+                        word,
+                        learning_language=reader.manifest.headword_language,
+                    )
+                )
+                .model_dump_json()
+                .encode("utf-8")
             )
         return payload
 
@@ -283,7 +301,13 @@ class DictionarySourceRegistry:
         async def _warm_one(source_id: str, word: str) -> dict[str, Any]:
             async with semaphore:
                 try:
-                    payload = await self.lookup_response_json_bytes(source_id, word)
+                    payload = await self.lookup_response_json_bytes(
+                        source_id,
+                        word,
+                        learning_language=self._get_state(
+                            source_id
+                        ).manifest.headword_language,
+                    )
                     data = json.loads(payload)
                     return {
                         "source_id": source_id,
@@ -326,10 +350,10 @@ class DictionarySourceRegistry:
         return result
 
     async def lookup_html(
-        self, source_id: str, word: str
+        self, source_id: str, word: str, *, learning_language: str = "en"
     ) -> DictionaryHtmlLookupResponse:
         await self.load()
-        state = self._get_state(source_id)
+        state = self._lookup_state(source_id, learning_language)
         if not self._allows_local_html_lookup(state.manifest):
             raise DictionarySourceCapabilityError(source_id)
         if state.status != "ready" or state.reader is None:
@@ -340,7 +364,7 @@ class DictionarySourceRegistry:
                 artifact_version=state.manifest.artifact_version,
             )
 
-        key = (source_id, _lookup_cache_word(word))
+        key = (learning_language, source_id, _lookup_cache_word(word))
         cached = self._html_cache.get(key)
         if cached is not None:
             return cached
@@ -619,6 +643,9 @@ class DictionarySourceRegistry:
             entry_count=state.manifest.entry_count,
             artifact_version=state.manifest.artifact_version,
             license=state.manifest.license,
+            headword_language=state.manifest.headword_language,
+            entry_languages=state.manifest.entry_languages,
+            pronunciation_languages=state.manifest.pronunciation_languages,
             translation_languages=state.manifest.translation_languages,
             is_synthetic=state.manifest.is_synthetic,
         )

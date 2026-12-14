@@ -760,7 +760,7 @@ def _words_to_segments(words: list[_AlignedWord]) -> list[TranscriptionSegment]:
                 start_time=current[0].start_time,
                 end_time=current[-1].end_time,
                 text=text,
-                language="en",
+                # The fixed English decoding policy is not detection evidence.
                 timed_spans=timed_spans_from_words(
                     text,
                     (
@@ -868,6 +868,9 @@ def _is_out_of_memory(exc: Exception) -> bool:
 class AlignedAsrEngine(BaseTranscriptionEngine):
     """Timed transcription with optional bounded GPU residency."""
 
+    default_recognition_language = "en"
+    word_alignment_languages = frozenset({"en"})
+
     def __init__(self, engine_id: str) -> None:
         normalized = engine_id.strip().lower()
         if normalized not in _RECOGNIZER_SPECS:
@@ -939,7 +942,8 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
             else (_ALIGNER_REPOSITORY, _ALIGNER_REVISION)
         )
         return transcription_reuse_fingerprint(
-            "aligned-english-timed-text-v1",
+            "aligned-english-timed-text-v2",
+            self.default_recognition_language,
             self._spec.engine_id,
             self._spec.repository,
             self._spec.revision,
@@ -1126,6 +1130,7 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
         return segments
 
     def transcribe(self, audio: AudioInput) -> TranscriptionResult:
+        self.recognition_language(audio)
         with _TRANSCRIBE_LOCK, self._model_session():
             if not self.is_available():
                 raise self._runtime_unavailable()
@@ -1188,7 +1193,6 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
                             transcript for transcript in transcripts if transcript
                         ).strip(),
                         duration=duration,
-                        language="en",
                     )
                     try:
                         _validate_result(result)

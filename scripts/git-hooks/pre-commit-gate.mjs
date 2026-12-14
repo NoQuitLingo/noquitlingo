@@ -347,7 +347,10 @@ function isScopeFile(scope, filePath) {
     case "python":
       return isPythonScopeFile(filePath);
     case "shared":
-      return filePath.startsWith("packages/shared/");
+      return (
+        filePath.startsWith("packages/shared/") ||
+        filePath.startsWith("packages/language-core/")
+      );
     case "store":
       return filePath.startsWith("packages/store/");
     case "tokens":
@@ -572,6 +575,28 @@ export function planPreCommitCommands(
       ),
     );
 
+  if (
+    stagedFiles.some(
+      (file) =>
+        file.startsWith("packages/language-core/") ||
+        file === "scripts/generate-language-core.py",
+    )
+  ) {
+    add(
+      command(
+        "language-core:generated",
+        ["uv", "run", "python", "scripts/generate-language-core.py", "--check"],
+        ["shared"],
+      ),
+    );
+    add(
+      command(
+        "language-core:test",
+        ["pnpm", "--filter", "@lumoralingo/language-core", "test"],
+        ["shared"],
+      ),
+    );
+  }
   for (const owner of ["api", "shared", "i18n"]) {
     const sources = activeFiles.filter(
       (file) =>

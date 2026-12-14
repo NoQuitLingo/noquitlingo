@@ -1,16 +1,23 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict
+
+from app.models.core.language_schemas import LearningLanguage
 
 
 class HighlightEntries(BaseModel):
-    words: list[str] = Field(default_factory=list)
-    phrases: list[str] = Field(default_factory=list)
+    model_config = ConfigDict(extra="forbid")
+
+    words: list[str]
+    phrases: list[str]
 
 
 class HighlightStateResponse(BaseModel):
-    schema_version: Literal[2] = 2
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[3]
+    learning_language: LearningLanguage
     revision: str
     generated_at: datetime
     wordbook: HighlightEntries

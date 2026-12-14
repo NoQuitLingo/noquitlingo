@@ -14,6 +14,7 @@ from sqlalchemy import (
 )
 from app.core.datetime_utils import utc_now
 from app.core.db import AsyncSessionFactory
+from app.database.learning_statistics import fetch_learning_summaries
 from app.database.performance import get_performance_data
 from app.database.performance_aggregations import (
     fetch_daily_study_data,
@@ -369,6 +370,7 @@ async def create_statistics_snapshot(
             coverage_end=today,
             daily=daily,
             windows=windows,
+            learning_summaries=await fetch_learning_summaries(db, user_id, as_of),
             receipt_rows=receipt_rows,
             feed_rows=feed_rows,
             included_event_ids=included_event_ids,

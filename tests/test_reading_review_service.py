@@ -69,6 +69,7 @@ async def test_ordinary_query_enrolls_once_without_moving_active_due(db_session)
     await _add_reading_unit(db_session)
     observed_at = _now()
     first = await record_ordinary_reading_query(
+        learning_language="en",
         db=db_session,
         user_id="u1",
         source_type="epub",
@@ -87,6 +88,7 @@ async def test_ordinary_query_enrolls_once_without_moving_active_due(db_session)
     first_due = schedule.due_at
 
     second = await record_ordinary_reading_query(
+        learning_language="en",
         db=db_session,
         user_id="u1",
         source_type="epub",
@@ -136,6 +138,7 @@ async def test_mastery_pauses_and_a_new_effective_query_reactivates(db_session):
 
     await _add_reading_unit(db_session)
     query = {
+        "learning_language": "en",
         "db": db_session,
         "user_id": "u1",
         "source_type": "epub",
@@ -157,8 +160,33 @@ async def test_mastery_pauses_and_a_new_effective_query_reactivates(db_session):
     schedule.last_review_at = _now() - timedelta(days=1)
     await db_session.flush()
 
+    # Imported history can include a language that is currently disabled.
+    from app.models.learning.reading_target_review_orm import ReadingReviewTarget
+    from app.services.learning.review_scheduling_service import create_schedule
+
+    other_schedule = await create_schedule(
+        db=db_session, enrolled_at=_now(), status="active"
+    )
+    db_session.add(
+        ReadingReviewTarget(
+            user_id="u1",
+            learning_language="es",
+            schedule_id=other_schedule.id,
+            source_id=first.source_id,
+            source_type=first.source_type,
+            sentence_index=first.sentence_index,
+            sentence_text=first.sentence_text,
+            kind="word",
+            lexical_key="clarity",
+            enrolled_at=_now(),
+        )
+    )
+    await db_session.flush()
+
     # Known reconciles the target owner, not historical aggregate schedules.
     await set_lexical_mastery(
+        learning_language="en",
+        item_type="word",
         db=db_session,
         user_id="u1",
         text="clarity",
@@ -169,6 +197,8 @@ async def test_mastery_pauses_and_a_new_effective_query_reactivates(db_session):
     await db_session.refresh(schedule)
     assert schedule.status == "paused"
     assert schedule.due_at == original_due
+    await db_session.refresh(other_schedule)
+    assert other_schedule.status == "active"
 
     still_known = await record_ordinary_reading_query(
         **query, observed_at=_now() + timedelta(days=2)
@@ -179,6 +209,8 @@ async def test_mastery_pauses_and_a_new_effective_query_reactivates(db_session):
     assert schedule.due_at == original_due
 
     await set_lexical_mastery(
+        learning_language="en",
+        item_type="word",
         db=db_session,
         user_id="u1",
         text="clarity",
@@ -218,6 +250,7 @@ async def test_reading_queue_uses_schedule_and_canonical_unit_availability(
     monkeypatch.setattr(workspace, "utc_now", _now)
     await _add_reading_unit(db_session)
     enrolled = await record_ordinary_reading_query(
+        learning_language="en",
         db=db_session,
         user_id="u1",
         source_type="epub",

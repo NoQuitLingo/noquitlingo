@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints
 
+from app.models.core.language_schemas import LearningLanguage
 from .wire import Counter, Id, Quote, Seconds, Wire
 
 Cursor = Annotated[str, StringConstraints(min_length=1, max_length=512)]
@@ -13,6 +14,7 @@ LongText = Annotated[str, StringConstraints(min_length=1, max_length=3000)]
 
 
 class ListHighlights(Wire):
+    learning_language: LearningLanguage
     name: Literal["list_highlights"]
     query: Annotated[str, StringConstraints(max_length=96)] = ""
     source_id: Id | None = None
@@ -32,6 +34,7 @@ class ReadChapter(Wire):
 
 
 class WordActivity(Wire):
+    learning_language: LearningLanguage
     name: Literal["word_activity"]
     order: WordActivityOrder = "recent"
     source_id: Id | None = None
@@ -40,6 +43,7 @@ class WordActivity(Wire):
 
 
 class DueReviewWords(Wire):
+    learning_language: LearningLanguage
     name: Literal["due_review_words"]
     source_id: Id | None = None
     cursor: Cursor | None = None
@@ -61,7 +65,14 @@ class PodcastTranscript(Wire):
     limit: PageSize = 8
 
 
-LearningAction = ListHighlights | ReadChapter | WordActivity | DueReviewWords | PodcastHistory | PodcastTranscript
+LearningAction = (
+    ListHighlights
+    | ReadChapter
+    | WordActivity
+    | DueReviewWords
+    | PodcastHistory
+    | PodcastTranscript
+)
 
 
 class ChapterLocation(Wire):
@@ -87,6 +98,7 @@ class Highlight(Wire):
 
 
 class Highlights(Wire):
+    learning_language: LearningLanguage
     name: Literal["list_highlights"]
     entries: Annotated[list[Highlight], Field(max_length=20)]
     next_cursor: Cursor | None
@@ -112,6 +124,8 @@ class ChapterRead(Wire):
 
 
 class VocabularyLookup(Wire):
+    learning_language: LearningLanguage
+    item_type: Literal["word", "phrase"]
     word: Quote
     last_looked_up_at: Id
     lookup_count: Counter
@@ -123,6 +137,7 @@ class VocabularyLookup(Wire):
 
 
 class WordsObserved(Wire):
+    learning_language: LearningLanguage
     name: Literal["word_activity"]
     order: WordActivityOrder
     entries: Annotated[list[VocabularyLookup], Field(max_length=20)]
@@ -140,6 +155,7 @@ class DueWord(Wire):
 
 
 class DueWords(Wire):
+    learning_language: LearningLanguage
     name: Literal["due_review_words"]
     entries: Annotated[list[DueWord], Field(max_length=20)]
     next_cursor: Cursor | None
@@ -182,7 +198,14 @@ class TranscriptRead(Wire):
     next_cursor: Cursor | None
 
 
-LearningResult = Highlights | ChapterRead | WordsObserved | DueWords | ListeningHistory | TranscriptRead
+LearningResult = (
+    Highlights
+    | ChapterRead
+    | WordsObserved
+    | DueWords
+    | ListeningHistory
+    | TranscriptRead
+)
 
 
 class ActivityCompanion(Wire):
@@ -215,7 +238,9 @@ class ActivePage(Wire):
     source_title: Quote | None = None
     source_revision: Id | None = None
     sentence_index: Counter | None = None
-    visible_sentences: Annotated[list[VisibleSentence], Field(max_length=5)] = Field(default_factory=list)
+    visible_sentences: Annotated[list[VisibleSentence], Field(max_length=5)] = Field(
+        default_factory=list
+    )
     page_index: Counter | None = None
     item_index: Counter | None = None
     position_sec: Seconds | None = None
@@ -223,5 +248,9 @@ class ActivePage(Wire):
     transcript_visible: bool | None = None
     looping: bool | None = None
     study_basket_count: Counter | None = None
-    companions: Annotated[list[ActivityCompanion], Field(max_length=3)] = Field(default_factory=list)
-    recent: Annotated[list[ActivityEvent], Field(max_length=4)] = Field(default_factory=list)
+    companions: Annotated[list[ActivityCompanion], Field(max_length=3)] = Field(
+        default_factory=list
+    )
+    recent: Annotated[list[ActivityEvent], Field(max_length=4)] = Field(
+        default_factory=list
+    )

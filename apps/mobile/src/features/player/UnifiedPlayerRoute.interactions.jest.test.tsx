@@ -59,6 +59,7 @@ const segments = [
   endTime: (segmentIndex + 1) * 10,
 }));
 const mockOpenLookup = jest.fn();
+const mockCloseInspector = jest.fn();
 const mockScrollToTranscriptIndex = jest.fn(async () => undefined);
 const mockTranscriptLayout = {
   scrollLength: 400,
@@ -161,6 +162,7 @@ const mockContent = {
   loading: false,
   error: null,
   title: "Mobile intensive interactions",
+  trackMetadata: { audio_language: "fr", content_language: "en-US" },
   segments,
   adjustedSegments: segments,
   podcastTranscriptRevision: "r1",
@@ -240,6 +242,7 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@lumoralingo/shared", () => ({
   ...jest.requireActual("@lumoralingo/shared"),
+  useLocalHighlights: () => ({ data: undefined }),
   useCollocationLoader: () => ({
     collocationStore: mockCollocationStore,
     loadCollocations: mockLoadCollocations,
@@ -348,6 +351,7 @@ jest.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
     selectedWord: null,
     openLookup: mockOpenLookup,
+    closeInspector: mockCloseInspector,
     setExtraContext: jest.fn(),
   }),
 }));
@@ -543,6 +547,7 @@ beforeEach(() => {
   mockAudiobookProgress.record = null;
   Object.assign(mockContent, {
     normalizedSourceType: "podcast",
+    trackMetadata: { audio_language: "fr", content_language: "en-US" },
     segments,
     adjustedSegments: segments,
     podcastTranscriptRevision: "r1",
@@ -726,6 +731,45 @@ it("marks a podcast Clip on iOS only with a download and a native exporter", asy
       metadata: { input_mode: "intensive_listening", client: "ios" },
     }),
   );
+  expect(
+    screen.getByRole("button", { name: "Remove current Clip" }),
+  ).toBeVisible();
+});
+
+it("ignores a late marker rollback after leaving and returning to a subtitle track", async () => {
+  mockPersistenceScope = "account-a";
+  mockContent.downloadedPodcastAudioPath = fixtureDownloadPath;
+  jest
+    .spyOn(podcastAudio, "isPodcastClipExportAvailable")
+    .mockReturnValue(true);
+  jest.spyOn(podcastReviewApi, "getEvidence").mockResolvedValue([]);
+  let rejectFirst!: (reason: Error) => void;
+  const put = jest
+    .spyOn(podcastReviewApi, "putEvidence")
+    .mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectFirst = reject;
+        }),
+    )
+    .mockImplementation(async (_, input) => ({
+      ...input,
+      id: 2,
+      episode_id: 810,
+    }));
+  const player = await renderPlayer();
+  const add = () =>
+    fireEvent.press(
+      screen.getByRole("button", { name: "Clip current moment" }),
+    );
+  await act(async () => add());
+  mockContent.podcastTranscriptRevision = "r2";
+  await player.tick(4);
+  mockContent.podcastTranscriptRevision = "r1";
+  await player.tick(5);
+  await act(async () => add());
+  expect(put).toHaveBeenCalledTimes(2);
+  await act(async () => rejectFirst(new Error("stale write")));
   expect(
     screen.getByRole("button", { name: "Remove current Clip" }),
   ).toBeVisible();
@@ -1278,6 +1322,21 @@ it("underlines collocations in the visible downloaded transcript without startin
   }
 });
 
+it("retires old subtitle lookups on an unsupported track without seeking or pausing playback", async () => {
+  const player = await renderPlayer();
+  showTranscript();
+  expect(screen.getByText("Take")).toBeVisible();
+  mockContent.trackMetadata = { audio_language: "fr", content_language: "fr" };
+  mockContent.podcastTranscriptRevision = "r2";
+  await player.tick(4);
+  expect(mockCloseInspector).toHaveBeenCalled();
+  expect(screen.queryByText("Take")).toBeNull();
+  expect(screen.getByText(segments[0].text)).toBeVisible();
+  expect(getUnderlinedTokens()).toHaveLength(0);
+  expect(mockAudio.toggleAudioPlay).not.toHaveBeenCalled();
+  expect(mockSeek).not.toHaveBeenCalled();
+});
+
 it("joins collocation underline edges across words and spaces in the real transcript renderer", async () => {
   await renderPlayer();
   showTranscript();
@@ -1324,6 +1383,11 @@ it("allows word/collocation lookup in inactive revealed rows, including outside 
     1,
     expect.objectContaining({
       text: "listening",
+      source: expect.objectContaining({
+        content_language: "en-US",
+        learning_language: "en",
+        contentRevision: "r1",
+      }),
       location: expect.objectContaining({ segmentIndex: 0 }),
     }),
   );
@@ -1572,7 +1636,9 @@ it("dispatches only the latest distant basket jump when the transcript lays out"
   mockAudio.totalAudioSeconds = 1800;
   mockSeededLookups = [156, 172].map((sentenceIndex) => ({
     key: `lookup-${sentenceIndex}`,
-    kind: "word",
+    kind: "phrase",
+    learningLanguage: "en",
+    canonicalText: `lookup ${sentenceIndex}`,
     text: `lookup ${sentenceIndex}`,
     sentence: longTranscript[sentenceIndex].text,
     sentenceIndex,

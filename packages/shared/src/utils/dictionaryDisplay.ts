@@ -659,6 +659,7 @@ const toTopLevelAudio = (
 export const toDictionaryDisplayEntry = (
   rawEntry: unknown,
   explanationLocale = "en-US",
+  allowPronunciation = true,
 ): DictionaryDisplayEntry | null => {
   if (!rawEntry) return null;
 
@@ -694,7 +695,7 @@ export const toDictionaryDisplayEntry = (
   ];
   const audio = toTopLevelAudio(entry);
 
-  return {
+  const display: DictionaryDisplayEntry = {
     source_id: nonEmptyString(entry.source_id),
     word: nonEmptyString(entry.word),
     headword: nonEmptyString(entry.headword) || nonEmptyString(entry.word),
@@ -748,4 +749,37 @@ export const toDictionaryDisplayEntry = (
     ),
     metadata: asRecord(entry.metadata),
   };
+  if (!allowPronunciation) {
+    // Edit only the fresh display projection; cached source data is immutable.
+    display.audio = [];
+    display.audio_uk = display.audio_us = undefined;
+    display.pronunciation =
+      display.pronunciation_uk =
+      display.pronunciation_us =
+        undefined;
+    display.assets = display.assets.filter(
+      (asset) =>
+        asset.type !== "audio" && !asset.media_type?.startsWith("audio/"),
+    );
+    if (Array.isArray(display.inflections)) {
+      display.inflections = display.inflections.map((form) => ({
+        ...form,
+        audio: undefined,
+      }));
+    }
+    for (const example of display.extra_examples) example.audio = undefined;
+    for (const sense of display.senses) {
+      for (const example of [...sense.examples, ...sense.note_examples])
+        example.audio = undefined;
+    }
+    for (const phrase of [
+      ...phrases,
+      ...phrasalVerbs,
+      ...display.idioms,
+      ...collocations,
+    ]) {
+      for (const example of phrase.examples) example.audio = undefined;
+    }
+  }
+  return display;
 };

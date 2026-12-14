@@ -103,15 +103,18 @@ it("decreases the unopened Lookups badge after Quick Note mastery and keeps it d
   function Reader({
     terms,
     historicalCount,
+    language = "en",
   }: {
     terms: string[];
     historicalCount: number;
+    language?: string;
   }) {
     const badge = useReadingLookupCount(
       "epub:book:0",
       terms,
       knownTerms,
       historicalCount,
+      language,
     );
     return (
       <ReadingLexicalGestureContext.Provider
@@ -157,6 +160,12 @@ it("decreases the unopened Lookups badge after Quick Note mastery and keeps it d
   // Once the server also excludes the term, it must not be subtracted again.
   view.rerender(<Reader terms={["other"]} historicalCount={3} />);
   expect(screen.getByText("1")).toBeTruthy();
+
+  // Reclassifying the same source must not carry over local known overrides.
+  view.rerender(
+    <Reader language="es" terms={["fragile", "other"]} historicalCount={3} />,
+  );
+  expect(screen.getByText("2")).toBeTruthy();
 });
 
 it("keeps a pending Review tap from opening help or mastering the next target", () => {

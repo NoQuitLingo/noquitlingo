@@ -194,7 +194,12 @@ class PodcastAlignmentService:
                 result = await recognize_clip(route, pcm)
         except TimeoutError as exc:
             raise VoiceError("provider_timeout") from exc
+        from app.language_core import resolve_content_language
+
         return PodcastRecentTranscriptionResponse(
+            content_language=resolve_content_language(
+                getattr(result, "language", None), text=result.text
+            ).content_language,
             text=result.text,
             timed_spans=result.timed_spans if request.prepare_audio else None,
             media_start_seconds=request.media_start_seconds,

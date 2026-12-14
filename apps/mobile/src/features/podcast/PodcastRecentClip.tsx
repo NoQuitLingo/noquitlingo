@@ -23,10 +23,12 @@ import {
   type PodcastRecentQuestionRequest,
 } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
+import { lexicalFields } from "@lumoralingo/language-core";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
 import {
   buildRecentPodcastLookup,
+  recentPodcastLanguage,
   getActionFailureFeedback,
   recentPodcastWords,
   usePodcastRecentTranscription,
@@ -329,7 +331,8 @@ function RecentClipSheet({
   const { height } = useWindowDimensions();
   const { state } = controller;
   const segment = state.segment ?? null;
-  const highlights = useEffectiveHighlightSets();
+  const { contentLanguage, learningLanguage } = recentPodcastLanguage(segment);
+  const highlights = useEffectiveHighlightSets(learningLanguage);
   const transcript = segment?.transcript ?? "";
   const words = useMemo(
     () => recentPodcastWords(transcript, highlights),
@@ -345,7 +348,7 @@ function RecentClipSheet({
       ? "player:recentTranscription.saved"
       : "player:recentTranscription.saveClip",
   );
-  const replay = useRecentClipReplay(save.prepared, segment?.replayAudio);
+  const replay = useRecentClipReplay(save.replay, segment?.replayAudio);
   const [closing, setClosing] = useState(false);
   const [resumeNotice, setResumeNotice] = useState<NativeNoticeRequest | null>(
     null,
@@ -379,12 +382,12 @@ function RecentClipSheet({
   useEffect(() => {
     if (closing && !motion.presented) onDismiss();
   }, [closing, motion.presented, onDismiss]);
-  const learningLanguage = useSettingsStore((s) => s.learningLanguage);
   const explanationLocale = useSettingsStore((s) => s.explanationLocale);
-  const { allowed: phraseAllowed, canUse: canExplain } = useAiFeaturePermission(
+  const { allowed, canUse: canExplain } = useAiFeaturePermission(
     "phrase",
-    Boolean(segment),
+    Boolean(segment && learningLanguage),
   );
+  const phraseAllowed = allowed && Boolean(learningLanguage);
   const client = useMemo(
     () =>
       createMobileFollowUpStreamClient<PodcastRecentQuestionRequest>(
@@ -399,13 +402,17 @@ function RecentClipSheet({
     learningLanguage,
     explanationLocale,
   });
-  const dictionary = useWordExplainer();
+  const dictionary = useWordExplainer({
+    contentLanguage,
+    learningLanguage: learningLanguage ?? undefined,
+    contentRevision: segment?.captureId,
+  });
   const wordPressOrigin = useRef<{ pageX: number; pageY: number } | null>(null);
   const lookup = (
     word: string,
     offset = segment?.transcript.indexOf(word) ?? 0,
   ) => {
-    if (!segment) return;
+    if (!segment || !learningLanguage) return;
     replay.pause();
     dictionary.openLookup(
       buildRecentPodcastLookup(segment, word, Math.max(0, offset), title),
@@ -414,7 +421,12 @@ function RecentClipSheet({
   const markKnown = async (word: string) => {
     const current = authService.captureLocalAdmissionGuard();
     try {
-      await lexicalMasteryApi.set({ text: word, mastered: true });
+      if (!learningLanguage) return false;
+      await lexicalMasteryApi.set({
+        ...lexicalFields(word, learningLanguage),
+        text: word,
+        mastered: true,
+      });
       if (!current()) return false;
       dictionary.recordLookupInteraction({
         type: "vocabulary_mastery_changed",
@@ -576,7 +588,7 @@ function RecentClipSheet({
                 style={styles.transcript}
               >
                 {words.map((token) =>
-                  token.isWord ? (
+                  token.isWord && learningLanguage ? (
                     <Text
                       key={token.offset}
                       accessibilityRole="button"

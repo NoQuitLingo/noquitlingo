@@ -64,8 +64,8 @@ from app.services.content.audiobook.transcription_tasks import (
 
 
 def managed_transcription_resource_key(read):
-    # Existing engine contract is automatic language, hence 'und'; neither UI
-    # locale nor a title/URL/client digest may broaden exact recording identity.
+    # This is a recording-level concurrency lock, not reuse evidence. Engines
+    # with different recognition policies must still serialize their work.
     resource = read.media.media
     return hashlib.sha256(
         f"managed-audiobook-asr-v1\0{resource.object_sha256}\0{resource.object_size}\0whole\0und".encode()
@@ -83,7 +83,7 @@ def managed_generation_identity(read, engine, *, allow_reuse=True):
     return GeneratedTranscriptIdentity(
         resource.object_sha256,
         resource.object_size,
-        "und",  # Existing request contract: automatic/unspecified, not UI locale.
+        getattr(engine, "default_recognition_language", "und"),
         hashlib.sha256(
             f"audiobook-canonical-timed-text-v1\0{fingerprint}".encode()
         ).hexdigest(),

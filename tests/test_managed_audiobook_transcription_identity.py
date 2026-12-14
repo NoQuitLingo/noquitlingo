@@ -40,6 +40,17 @@ def test_unknown_or_request_overridden_engines_opt_out():
     )
 
 
+def test_recognition_policy_is_not_unknown_content_or_an_interchangeable_profile():
+    engine = SimpleNamespace(
+        reuse_fingerprint="b" * 64, default_recognition_language="auto"
+    )
+    automatic = managed_generation_identity(read(), engine)
+    engine.default_recognition_language = "en"
+    targeted = managed_generation_identity(read(), engine)
+    assert automatic.language == "auto" and targeted.language == "en"
+    assert automatic != targeted
+
+
 def test_whole_recording_coverage_shares_text_not_edition_or_clipping_identity():
     engine = SimpleNamespace(reuse_fingerprint="b" * 64)
     first = managed_generation_identity(read(), engine)

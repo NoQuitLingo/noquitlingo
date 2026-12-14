@@ -1,3 +1,4 @@
+import { lexicalFields } from "@lumoralingo/language-core";
 import { useCallback, useMemo } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -163,12 +164,16 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     async (word: string) => {
       const term = word.trim();
       if (!term) return;
-      await setLexicalMastery({ text: term, mastered: false });
+      await setLexicalMastery({
+        ...lexicalFields(term, explainer.learningLanguage),
+        text: term,
+        mastered: false,
+      });
       recordLookupInteraction({
         type: "vocabulary_review_enrolled",
       });
     },
-    [recordLookupInteraction],
+    [recordLookupInteraction, explainer.learningLanguage],
   );
 
   const lookupContribution = useMemo<ActivityContributionV1 | null>(() => {

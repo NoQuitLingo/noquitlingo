@@ -27,15 +27,18 @@ from sqlalchemy.sql import func
 
 from app.core.db import Base
 from app.db.types import AppDateTime
+from app.db.learning_language import learning_language_check, learning_language_column
 
 
 class ReadingReviewTarget(Base):
     __tablename__ = "reading_review_targets"
     __table_args__ = (
+        learning_language_check(),
         UniqueConstraint("id", "user_id", name="uq_reading_target_account"),
         UniqueConstraint("schedule_id", name="uq_reading_target_schedule"),
         UniqueConstraint(
             "user_id",
+            "learning_language",
             "source_id",
             "sentence_index",
             "kind",
@@ -56,12 +59,20 @@ class ReadingReviewTarget(Base):
             name="ck_reading_target_lexical_key",
         ),
         Index("idx_reading_target_user_source", "user_id", "source_id"),
+        Index(
+            "idx_reading_target_user_lexical",
+            "user_id",
+            "learning_language",
+            "kind",
+            "lexical_key",
+        ),
     )
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid4())
     )
     user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    learning_language: Mapped[str] = learning_language_column()
     schedule_id: Mapped[int] = mapped_column(
         ForeignKey("review_schedules.id", ondelete="CASCADE"), nullable=False
     )

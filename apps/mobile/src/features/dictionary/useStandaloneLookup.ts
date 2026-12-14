@@ -65,6 +65,7 @@ export function createMobileStandaloneLookup(
   return createStandaloneLookupSession({
     access: sessionAccess,
     canExplain,
+    learningLanguage: () => useSettingsStore.getState().learningLanguage,
     explanationLocale: () =>
       useSettingsStore.getState().explanationLocale ?? "en-US",
     captureLocalGuard: () => {
@@ -83,6 +84,7 @@ export function createMobileStandaloneLookup(
     },
     observeDictionary: ({
       text,
+      learningLanguage,
       remote: requestedRemote,
       onChange,
       onRetired,
@@ -116,6 +118,7 @@ export function createMobileStandaloneLookup(
             sources: ({ signal }) =>
               readRemote(signal, (requestSignal) =>
                 dictionaryApi.listSources({
+                  learningLanguage,
                   signal: requestSignal,
                   cache: "no-store",
                   isCurrent: canReadRemote,
@@ -129,6 +132,7 @@ export function createMobileStandaloneLookup(
                 const results = await Promise.all(
                   ids.map((id) =>
                     dictionaryApi.lookupSource(id, word, {
+                      learningLanguage,
                       signal: requestSignal,
                       cache: "no-store",
                       isCurrent: canReadRemote,
@@ -146,11 +150,13 @@ export function createMobileStandaloneLookup(
       return observeDictionaryLookup({
         reader,
         word: text,
+        learningLanguage,
         exactQuery: true,
         refreshOnLifecycle: false,
         sourceIds: !online
           ? []
-          : settings.enabledDictionarySourceSelectionExplicit
+          : learningLanguage === "en" &&
+              settings.enabledDictionarySourceSelectionExplicit
             ? settings.enabledDictionarySourceIds
             : undefined,
         explanationLocale: settings.explanationLocale ?? "en-US",

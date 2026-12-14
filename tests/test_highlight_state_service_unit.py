@@ -31,11 +31,11 @@ async def test_highlight_snapshot_is_cached_by_highlight_version(monkeypatch):
         async def set(self, key, value, ttl_seconds):
             calls.append(("set", key, ttl_seconds, value["revision"]))
 
-    async def active_entries(_db, _user_id):
+    async def active_entries(_db, _user_id, _learning_language):
         calls.append(("wordbook",))
         return ["book"], ["take care"]
 
-    async def collect(_db, _user_id):
+    async def collect(_db, _user_id, _learning_language):
         calls.append(("collect",))
         return {"learn"}, {"figure out"}, {"known"}, set()
 
@@ -48,10 +48,11 @@ async def test_highlight_snapshot_is_cached_by_highlight_version(monkeypatch):
         module, "utc_now", lambda: datetime(2026, 7, 14, tzinfo=timezone.utc)
     )
 
-    snapshot = await module.HighlightStateService().get_snapshot(object(), "u1")
+    snapshot = await module.HighlightStateService().get_snapshot(object(), "u1", "en")
 
-    assert snapshot.schema_version == 2
-    assert snapshot.revision.startswith("v2:sha256:")
+    assert snapshot.schema_version == 3
+    assert snapshot.learning_language == "en"
+    assert snapshot.revision.startswith("v3:sha256:")
     assert snapshot.wordbook == HighlightEntries(words=["book"], phrases=["take care"])
     assert snapshot.unfamiliar == HighlightEntries(
         words=["learn"], phrases=["figure out"]
@@ -79,13 +80,13 @@ async def test_highlight_snapshot_projects_mastered_and_unfamiliar_out_of_wordbo
             _ = ttl_seconds
             return None
 
-    async def active_entries(_db, _user_id):
+    async def active_entries(_db, _user_id, _learning_language):
         return (
             ["BookOnly", "MasteredWord", "UnfamiliarWord"],
             ["Book Phrase", "Mastered Phrase", "Unfamiliar Phrase"],
         )
 
-    async def collect(_db, _user_id):
+    async def collect(_db, _user_id, _learning_language):
         return (
             {"unfamiliarword"},
             {"unfamiliar phrase"},
@@ -99,7 +100,7 @@ async def test_highlight_snapshot_projects_mastered_and_unfamiliar_out_of_wordbo
     )
     monkeypatch.setattr(module, "_collect_unfamiliar_and_mastered", collect)
 
-    snapshot = await module.HighlightStateService().get_snapshot(object(), "u1")
+    snapshot = await module.HighlightStateService().get_snapshot(object(), "u1", "en")
 
     assert snapshot.wordbook == HighlightEntries(
         words=["bookonly"],
@@ -115,8 +116,16 @@ async def test_highlight_snapshot_projects_mastered_and_unfamiliar_out_of_wordbo
     )
 
 
-def test_highlight_state_etag_uses_v2_namespace():
-    assert module.highlight_state_etag("v2:sha256:abc") == 'W/"highlight-state-v2-abc"'
+def test_empty_highlight_revisions_are_language_scoped():
+    empty = HighlightEntries(words=[], phrases=[])
+    groups = dict(wordbook=empty, unfamiliar=empty, mastered=empty)
+    assert module._revision_payload(
+        learning_language="es", **groups
+    ) != module._revision_payload(learning_language="en", **groups)
+
+
+def test_highlight_state_etag_uses_v3_namespace():
+    assert module.highlight_state_etag("v3:sha256:abc") == 'W/"highlight-state-v3-abc"'
 
 
 @pytest.mark.asyncio
@@ -155,6 +164,15 @@ async def test_highlight_collector_reads_all_batches_and_isolates_user(
             ),
             VocabLearningLog(
                 user_id="u1",
+                learning_language="es",
+                word="otro",
+                item_type="word",
+                canonical_text="otro",
+                lookup_key="otra",
+                source_type="podcast",
+            ),
+            VocabLearningLog(
+                user_id="u1",
                 word="Lookup",
                 lookup_key="highlight-lookup",
                 source_type="podcast",
@@ -181,7 +199,7 @@ async def test_highlight_collector_reads_all_batches_and_isolates_user(
         phrases,
         mastered_words,
         mastered_phrases,
-    ) = await module._collect_unfamiliar_and_mastered(db_session, "u1")
+    ) = await module._collect_unfamiliar_and_mastered(db_session, "u1", "en")
 
     assert words == {"apple", "second", "lookup"}
     assert phrases == {"take care", "figure out"}

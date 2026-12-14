@@ -45,6 +45,14 @@ export const serverTools: Name[] = [
   "podcast_transcript",
 ];
 
+export const lexicalTools: readonly Name[] = [
+  "lookup_word",
+  "save_word",
+  "word_activity",
+  "find_highlight",
+  "list_highlights",
+  "due_review_words",
+];
 export const playbackTools: readonly Name[] = [
   "play",
   "pause",
@@ -75,6 +83,10 @@ export function shareContext(
     segments: read ? context.segments : [],
     snapshot: {
       revision: snapshot.revision,
+      learning_language:
+        read || actions.some((name) => lexicalTools.includes(name))
+          ? snapshot.learning_language
+          : null,
       observed_ms: snapshot.observed_ms,
       actions,
       scene: read ? snapshot.scene : "lobby",

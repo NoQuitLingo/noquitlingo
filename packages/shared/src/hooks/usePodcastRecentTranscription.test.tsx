@@ -9,6 +9,7 @@ import {
 import { usePodcastRecentTranscription } from "./usePodcastRecentTranscription";
 
 const response: PodcastRecentTranscriptionResponse = {
+  content_language: "en-US",
   text: "I'd listen again.",
   media_start_seconds: 100,
   media_end_seconds: 115,

@@ -69,6 +69,7 @@ export type PdfReaderBridgeMessage =
     }
   | {
       type: "PDF_READY";
+      contentLanguage?: string;
       sourceId: string;
       documentRevision?: string;
       title?: string;
@@ -284,6 +285,9 @@ export const parsePdfReaderBridgeMessage = (
         return null;
       return {
         type: "PDF_READY",
+        ...(typeof parsed.contentLanguage === "string"
+          ? { contentLanguage: parsed.contentLanguage }
+          : {}),
         sourceId: expectedSourceId,
         ...(isExactDocumentRevision(parsed.documentRevision)
           ? { documentRevision: parsed.documentRevision }

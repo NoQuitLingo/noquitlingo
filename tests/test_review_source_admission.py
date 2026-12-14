@@ -101,6 +101,7 @@ async def test_queue_admission_matches_prepare_and_preserves_learning(
     db_session.add_all([sentence, reading])
     await db_session.flush()
     target = await enroll_target(
+        learning_language="en",
         db=db_session,
         user_id="u1",
         source_id=source_id,

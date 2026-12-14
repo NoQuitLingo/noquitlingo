@@ -209,6 +209,9 @@ export interface CacheResource<T> {
   /** Optional stricter persistence rule. Live transient states may be valid
    * network data without being safe to store or restore (for example OCR jobs). */
   validateStored?: (value: unknown) => boolean;
+  /** Derive live fields from a validated retained value without rewriting its
+   * original payload, validators or retention identity. */
+  restore?(value: T): T;
   fetch: (context: {
     signal: AbortSignal;
     validators: CacheValidators;

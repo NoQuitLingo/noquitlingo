@@ -25,6 +25,8 @@ interface ReadingArticleInput {
 }
 export interface BuildReadingActivityContributionInput {
   article: ReadingArticleInput | null | undefined;
+  learningLanguage?:
+    import("@lumoralingo/language-core").LearningLanguage | null;
   visibleRange?: { start: number; end: number } | null;
   selectedLookup?: LookupSelectionActivityState;
   recentLookups?: LookupSelectionActivityState[];
@@ -97,6 +99,7 @@ export function buildReadingActivityContribution(
       title: article.title,
       sourceId: article.metadata?.source_item_id || article.metadata?.filename,
       sourceTitle: article.metadata?.filename,
+      learningLanguage: input.learningLanguage,
       revision: article.core_revision,
     },
     sentences,

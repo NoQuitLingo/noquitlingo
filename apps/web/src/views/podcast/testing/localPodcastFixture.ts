@@ -95,7 +95,8 @@ export function preparedPodcastReview({
   progressState?: Record<string, unknown>;
 }): LearningSnapshot {
   return {
-    protocol_version: 1,
+    protocol_version: 3,
+    learning_language: "en",
     domain: "podcast",
     target: "42",
     content_revision: "podcast:8:legacy",

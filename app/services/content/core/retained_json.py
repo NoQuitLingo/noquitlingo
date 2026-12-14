@@ -107,6 +107,13 @@ def audio_core(payload: dict) -> dict:
         "metadata": {
             key: metadata[key]
             for key in (
+                "audio_language",
+                "content_language",
+                "raw_language_tag",
+                "language_source",
+                "language_revision",
+                "language_rule_version",
+                "processor_version",
                 "episode_id",
                 "feed_id",
                 "feed_title",

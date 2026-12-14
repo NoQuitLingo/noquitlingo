@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import datetime
+from typing import get_args
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -17,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.db.upsert import with_for_update_if_supported
+from app.models.core.language_schemas import LearningLanguage
 from app.models.core.local_command_orm import LocalCommandReceipt
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.learning.local_learning_schemas import (
@@ -55,7 +57,10 @@ from app.services.learning import sentence_study_recording_service as study
 from app.services.learning import sentence_study_diagnosis
 from app.services.learning.source_admission import (
     accessible_learning_source_clauses,
+    learning_source_language,
     learning_source_revision,
+    prepare_study_language,
+    check_source_language,
 )
 from app.services.learning.sentence_study_projection import study_projection
 from app.services.core.source_id import parse_podcast_episode_source_id
@@ -92,6 +97,7 @@ async def _source(db, user_id, source_id, *, lock=False):
         select(
             *source_unit_summary_columns(),
             learning_source_revision().label("learning_revision"),
+            learning_source_language().label("content_language"),
         )
         .select_from(SourceItemUnit)
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
@@ -121,6 +127,7 @@ async def _source(db, user_id, source_id, *, lock=False):
         unit,
         str(revision),
         [unit.source_id, revision, unit.indexed_generation, unit.progress_total],
+        row["content_language"],
     )
 
 
@@ -135,7 +142,14 @@ def _session_state(session):
     }
 
 
-async def prepare_learning(db: AsyncSession, *, user_id: str, domain: str, target: str):
+async def prepare_learning(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    domain: str,
+    target: str,
+    captured_language: str | None = None,
+):
     # Snapshot and replay use the same source -> item -> schedule -> session order.
     # Locks end with the request transaction; no provider or filesystem work runs here.
     if domain == "reading-target":
@@ -143,9 +157,19 @@ async def prepare_learning(db: AsyncSession, *, user_id: str, domain: str, targe
             db, user_id=user_id, target_id=target
         )
     if domain == "study":
-        unit, revision, state = await _source(db, user_id, target, lock=True)
+        unit, revision, state, content_language = await _source(
+            db, user_id, target, lock=True
+        )
+        if captured_language is not None:
+            check_source_language(content_language, captured_language)
+            learning_language = captured_language
+        else:
+            learning_language = await prepare_study_language(
+                db, user_id, content_language
+            )
+        state.append(content_language)
         progress, indexes, highlights, responses = await study_projection(
-            db, user_id, target
+            db, user_id, target, learning_language
         )
         data = {
             "progress": progress,
@@ -194,6 +218,10 @@ async def prepare_learning(db: AsyncSession, *, user_id: str, domain: str, targe
         )
         if item is None or item.content_scope_id != content_scope_id:
             raise _conflict()
+        # Resume the episode's enrollment, even after a track is reclassified.
+        learning_language = item.learning_language
+        if learning_language not in get_args(LearningLanguage):
+            raise HTTPException(422, "learning_language_unsupported")
         signals = [
             ContentReviewSignalResponse.model_validate(row).model_dump(mode="json")
             for row in await podcast.get_content_review_signals(
@@ -256,9 +284,13 @@ async def prepare_learning(db: AsyncSession, *, user_id: str, domain: str, targe
     else:
         raise HTTPException(status_code=422, detail="learning_domain_invalid")
     return LocalLearningSnapshot(
+        protocol_version=3,
+        learning_language=learning_language,
         domain=domain,
         target=target,
-        basis=_digest(["learning-evidence-v1", user_id, domain, target, state]),
+        basis=_digest(
+            ["learning-evidence-v3", user_id, learning_language, domain, target, state]
+        ),
         content_revision=revision,
         data=_plain(data),
     )
@@ -270,6 +302,7 @@ async def _prior(db, user_id, reference, request):
         receipt is None
         or receipt.domain != "learning"
         or receipt.result.get("protocol_version") != request.protocol_version
+        or receipt.result.get("learning_language") != request.learning_language
         or receipt.result.get("domain") != request.domain
         or receipt.result.get("target") != request.target
         or receipt.result.get("content_revision") != request.content_revision
@@ -302,7 +335,10 @@ async def _apply(db, user_id, request, snapshot):
         )
     if domain == "study":
         value = command.value
-        if value.source_id != target:
+        if (
+            value.source_id != target
+            or value.learning_language != request.learning_language
+        ):
             raise _conflict()
         index = value.sentence_index
         if index is not None and (
@@ -336,6 +372,8 @@ async def _apply(db, user_id, request, snapshot):
             logged = await record_vocabulary_lookup(
                 db=db,
                 user_id=user_id,
+                learning_language=request.learning_language,
+                item_type=value.item_type,
                 word=value.word,
                 source_type=value.source_type,
                 source_id=target,
@@ -352,16 +390,23 @@ async def _apply(db, user_id, request, snapshot):
                     unit_source_id=target,
                     sentence_index=value.sentence_index,
                     sentence_text=value.context_sentence or value.word,
+                    learning_language=request.learning_language,
                     query=value.word,
                     observed_at=logged.last_looked_up_at,
                     increment_occurrence=logged.status != "duplicate_skipped",
                     commit=False,
                 )
-            result = {"id": logged.record_id, "status": logged.status}
+            result = {
+                "id": logged.record_id,
+                "status": logged.status,
+                "learning_language": logged.identity.learning_language,
+                "item_type": logged.identity.item_type,
+                "canonical_text": logged.identity.canonical_text,
+            }
         else:
             raise HTTPException(status_code=422, detail="learning_command_invalid")
         progress, indexes, highlights, responses = await study_projection(
-            db, user_id, target
+            db, user_id, target, request.learning_language
         )
         return {
             **result,
@@ -475,23 +520,33 @@ async def replay_learning(
             await db.rollback()
             return response
         snapshot = await prepare_learning(
-            db, user_id=user_id, domain=request.domain, target=request.target
+            db,
+            user_id=user_id,
+            domain=request.domain,
+            target=request.target,
+            captured_language=request.learning_language,
         )
         basis = request.basis
         if basis.startswith("after:"):
             basis = (await _prior(db, user_id, basis[6:], request))["basis"]
         if (
-            request.content_revision != snapshot.content_revision
+            request.learning_language != snapshot.learning_language
+            or request.content_revision != snapshot.content_revision
             or basis != snapshot.basis
         ):
             raise _conflict()
         result = await _apply(db, user_id, request, snapshot)
         await db.flush()
         updated = await prepare_learning(
-            db, user_id=user_id, domain=request.domain, target=request.target
+            db,
+            user_id=user_id,
+            domain=request.domain,
+            target=request.target,
+            captured_language=request.learning_language,
         )
         response = LocalLearningReceipt(
             protocol_version=request.protocol_version,
+            learning_language=updated.learning_language,
             operation_id=str(request.operation_id),
             domain=request.domain,
             target=request.target,

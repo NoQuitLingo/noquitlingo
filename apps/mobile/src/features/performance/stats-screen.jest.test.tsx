@@ -60,7 +60,9 @@ const mockWithSpring = jest.fn(
 );
 jest.mock("react-native-reanimated", () => ({
   ...require("react-native-reanimated/mock"),
-  useReducedMotion: () => false,
+  // Reanimated's Jest mock never runs the reactions that advance KPI text.
+  // Assert settled values here; StatsWidgetAnimations drives the count-up frames.
+  useReducedMotion: () => true,
   useAnimatedRef: () => {
     const holder = require("react").useRef(null);
     if (!holder.current) {

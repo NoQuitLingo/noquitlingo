@@ -8,6 +8,7 @@ import {
 } from "@lumoralingo/shared/speech/nano/preparation";
 import {
   NANO_ARTIFACTS,
+  NANO_LANGUAGE,
   NANO_ENGLISH_FRONTEND,
   type NanoModelId,
 } from "@lumoralingo/shared/speech/nano/catalog";
@@ -293,6 +294,8 @@ scope.addEventListener("message", ({ data }) => {
   controllers.set(data.id, controller);
   void (async () => {
     try {
+      if (data.learningLanguage !== NANO_LANGUAGE)
+        throw new Error("Unsupported Nano language");
       const engine = await getPreparedEngine();
       const result = await engine.synthesize(
         data.text,

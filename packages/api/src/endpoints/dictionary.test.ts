@@ -9,6 +9,17 @@ vi.mock("../auth", () => ({
 afterEach(() => vi.clearAllMocks());
 
 describe("standalone dictionary transport", () => {
+  it("rejects explicitly unsupported languages before using any English endpoint", async () => {
+    await expect(
+      dictionaryApi.lookupSource("free_dictionary", "pan", {
+        learningLanguage: null,
+      }),
+    ).rejects.toThrow("unsupported_language");
+    await expect(
+      dictionaryApi.lookupSources("pan", undefined, { learningLanguage: "es" }),
+    ).rejects.toThrow("unsupported_language");
+    expect(apiGet).not.toHaveBeenCalled();
+  });
   it("opts out of HTTP storage only when requested and preserves the whole expression", async () => {
     const signal = new AbortController().signal;
     const isCurrent = () => true;
@@ -52,6 +63,7 @@ describe("standalone dictionary transport", () => {
     const payload = {
       text: "in spite of",
       stage: "brief" as const,
+      learning_language: "en" as const,
       explanation_locale: "en-US" as const,
     };
     const isCurrent = () => true;

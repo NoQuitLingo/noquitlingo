@@ -107,12 +107,15 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
 
     title = None
     layout = None
+    language_tags: list[str] = []
     epub2_cover_id = None
     manifest: dict[str, EpubManifestResource] = {}
 
     metadata = _first_child(root, "metadata")
     if metadata is not None:
         for element in metadata.iter():
+            if _local_name(element.tag) == "language" and (value := _xml_text(element)):
+                language_tags.append(value)
             if title is None and _local_name(element.tag) == "title":
                 title = _xml_text(element)
             if layout is None and _local_name(element.tag) == "meta":
@@ -194,6 +197,10 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
         spine=spine,
         cover_resource_id=cover_resource_id,
         toc=toc,
+        language_tags=tuple(language_tags),
+        page_progression_direction=spine_element.get("page-progression-direction")
+        if spine_element is not None
+        else None,
         author=_metadata_author(metadata) if metadata is not None else None,
     )
 

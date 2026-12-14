@@ -114,7 +114,8 @@ async def test_dictionary_source_lookup_preserves_selected_source_ids(monkeypatc
     calls: list[tuple[str, list[str] | None]] = []
 
     class _Service:
-        async def lookup_sources(self, word, source_ids=None):
+        async def lookup_sources(self, word, source_ids=None, *, learning_language):
+            assert learning_language == "en"
             calls.append((word, source_ids))
             return [
                 DictionaryLookupResponse(

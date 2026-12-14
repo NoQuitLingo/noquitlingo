@@ -40,13 +40,18 @@ afterEach(() => {
 });
 const basis = "sha256:" + "a".repeat(64),
   revision = "revision-1";
-const version = { content_revision: revision, basis };
+const version = {
+  learning_language: "en" as const,
+  content_revision: revision,
+  basis,
+};
 const scopeA = createCacheScope("https://learning.test", "a");
 const targetId = "00000000-0000-4000-8000-000000000001";
 const attemptId = "10000000-0000-4000-8000-000000000001";
 const eventId = "20000000-0000-4000-8000-000000000001";
 const targetData: ReadingTargetPrepared = {
   target: {
+    learning_language: "en",
     id: targetId,
     source_id: "plain_text:text:0",
     source_type: "plain_text",
@@ -64,7 +69,8 @@ const snapshot = (
   domain:
     "sentence" | "reading" | "podcast" | "reading-target" = "reading-target",
 ) => ({
-  protocol_version: domain === "reading-target" ? 2 : 1,
+  protocol_version: 3,
+  learning_language: "en",
   domain,
   target: domain === "reading-target" ? targetId : "1",
   content_revision: revision,
@@ -97,7 +103,8 @@ function receipt(body: unknown): LearningReceipt {
     };
   };
   return {
-    protocol_version: 2,
+    protocol_version: 3,
+    learning_language: "en",
     operation_id: request.operation_id,
     domain: request.domain,
     target: request.target,
@@ -602,6 +609,107 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         conflicts: 0,
       });
       expect(apiGet).not.toHaveBeenCalled();
+    });
+    it("freezes the reading lookup and verifies the echoed language and lexical identity before retiring it", async () => {
+      let now = 0;
+      const { runtime, storage, access } = await fixture(
+        "reading-target",
+        () => now,
+      );
+      const target = "plain_text:sample:0";
+      const prepared = learningSubjectResource("study", target, "en");
+      const context = await runtime.context();
+      const study = {
+        ...snapshot("podcast"),
+        domain: "study",
+        target,
+        data: { sentence_total: 2, source_type: "plain_text" },
+      };
+      vi.mocked(apiGet).mockResolvedValueOnce({
+        ...study,
+        learning_language: "es",
+      });
+      await expect(prepared.synchronize(context)).rejects.toThrow(
+        "invalid-data",
+      );
+      expect((await prepared.read(context)).data).toBeUndefined();
+      vi.mocked(apiGet).mockResolvedValueOnce(study);
+      await prepared.synchronize(context);
+      const value = {
+        word: "Look  Up",
+        item_type: "phrase" as const,
+        learning_language: "en" as const,
+        source_type: "plain_text" as const,
+        source_id: target,
+        sentence_index: 1,
+        context_sentence: "Look  Up!",
+      };
+      const lookup = { type: "reading.lookup" as const, value };
+      await expect(
+        access.save(
+          "study",
+          target,
+          { ...lookup, value: { ...value, content_language: "es" } },
+          version,
+        ),
+      ).rejects.toThrow("invalid-data");
+      const binding = { ...version };
+      const saving = access.save("study", target, lookup, binding);
+      value.word = "changed";
+      binding.content_revision = "other";
+      const saved = await saving;
+      const [pending] = await storage.operations(scopeA, 5);
+      expect(pending.payload).toMatchObject({
+        protocol_version: 3,
+        learning_language: "en",
+        content_revision: revision,
+        command: {
+          type: "reading.lookup",
+          value: {
+            word: "Look  Up",
+            item_type: "phrase",
+            learning_language: "en",
+          },
+        },
+      });
+      const result = {
+        id: 1,
+        status: "logged",
+        learning_language: "en",
+        item_type: "phrase",
+        canonical_text: "look up",
+      };
+      const accepted = {
+        protocol_version: 3,
+        operation_id: saved.operation_id,
+        learning_language: "en",
+        domain: "study",
+        target,
+        content_revision: revision,
+        basis: "sha256:" + "f".repeat(64),
+        command_type: "reading.lookup",
+        result,
+      };
+      vi.mocked(apiPost)
+        .mockResolvedValueOnce({
+          ...accepted,
+          result: { ...result, canonical_text: "other" },
+        })
+        .mockResolvedValueOnce(accepted);
+      vi.spyOn(runtime, "wake").mockImplementation(() => undefined);
+      runtime.setAvailable(true);
+      await runtime.flush();
+      expect(await storage.operations(scopeA, 5)).toEqual([pending]);
+      now = 3000;
+      await runtime.flush();
+      runtime.setAvailable(false);
+      expect(await storage.operations(scopeA, 5)).toEqual([]);
+      expect(vi.mocked(apiPost).mock.calls.map(([, body]) => body)).toEqual(
+        [0, 1].map(() => ({
+          ...(pending.payload as object),
+          operation_id: saved.operation_id,
+        })),
+      );
     });
     it("never starts a target attempt against a newly acquired content revision", async () => {
       const { storage, access } = await fixture();

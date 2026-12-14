@@ -151,6 +151,38 @@ const event = (id: string, delivered = false) =>
   });
 
 describe("statistics snapshot publication", () => {
+  it("publishes one validated learning summary per language without changing activity totals", async () => {
+    const ctx = await context();
+    const summary = {
+      learning_language: "en",
+      mastered_words: 4,
+      mastered_phrases: 2,
+      looked_up_words: 8,
+      looked_up_phrases: 1,
+      proficiency_score: 0.8,
+      reading_speed_wpm: null,
+      average_stability_days: 1.7,
+      due_reviews: 5,
+    };
+    const report = {
+      ...snapshot(undefined, 60),
+      learning_summaries: [{ ...summary, private: "not persisted" }],
+    };
+    vi.mocked(apiPost).mockResolvedValue(report);
+    await finish(ctx);
+    const { data } = await resource().read(ctx);
+    expect(data?.learningSummaries).toEqual([summary]);
+    expect(data?.totals.study_time.total_seconds).toBe(60);
+    for (const invalid of [
+      [summary, summary],
+      [{ ...summary, learning_language: "und" }],
+      [{ ...summary, due_reviews: -1 }],
+    ])
+      expect(() =>
+        projectStatisticsSnapshot({ ...report, learning_summaries: invalid }),
+      ).toThrow();
+  });
+
   it("counts distinct active dates within each window before grouping weeks or months", async () => {
     const ctx = await context();
     const report = snapshot();

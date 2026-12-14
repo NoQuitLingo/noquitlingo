@@ -409,6 +409,9 @@ class WiktextractCompiler:
             source_hash=_file_fingerprint(self.jsonl_path),
             compiler_version=self.compiler_version,
             parser_version="wiktextract.v4",
+            headword_language=self.lang_code,
+            entry_languages=["en"],  # Glosses come from the English edition.
+            pronunciation_languages=[self.lang_code],
             translation_languages=sorted(
                 {translation_language(code) for code in self.translation_lang_codes}
                 | (

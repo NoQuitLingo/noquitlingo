@@ -152,6 +152,9 @@ def metered_transcribe_sync(engine, audio):
         return provider, endpoint, model, limits
 
     provider, endpoint, model, limits = on_loop(configuration())
+    if audio.requested_language is not None:
+        # Reject before downloading/staging an input or opening a paid attempt.
+        engine.recognition_language(audio)
     from app.services.transcription import AudioInput
 
     with tempfile.TemporaryDirectory(prefix="usage-audio-") as directory:
@@ -172,7 +175,9 @@ def metered_transcribe_sync(engine, audio):
         )
         quantities = {"audio_seconds": str(Decimal(milliseconds) / 1000)}
         staged = None
-        submitted_audio = AudioInput.from_file(path)
+        submitted_audio = AudioInput.from_file(
+            path, requested_language=audio.requested_language
+        )
         if provider == "aliyun_official":
             from fastapi import UploadFile
             from app.services.content.podcast.podcast_transcription_service import (
@@ -189,7 +194,9 @@ def metered_transcribe_sync(engine, audio):
                         base_url=runtime.settings.TRANSCRIPTION_STAGING_PUBLIC_BASE_URL,
                     )
                 )
-            submitted_audio = AudioInput.from_url(staged.audio_url)
+            submitted_audio = AudioInput.from_url(
+                staged.audio_url, requested_language=audio.requested_language
+            )
         manager = admitted_attempt(
             "audio_transcription",
             provider=provider,

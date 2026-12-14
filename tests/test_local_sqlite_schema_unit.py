@@ -44,8 +44,13 @@ async def _create_legacy_baseline(engine):
     from app.core.db import Base
     import app.models.orm  # noqa: F401
 
-    async with engine.begin() as conn:
+    from app.db.learning_language_v1 import downgrade_empty_learning_language_v1
+    from app.db.sqlite_schema_transaction import sqlite_schema_transaction
+
+    # Frozen legacy writers cannot insert into current language-required tables.
+    async with sqlite_schema_transaction(engine) as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(downgrade_empty_learning_language_v1)
         await conn.execute(
             text(
                 f"CREATE TABLE {LOCAL_SCHEMA_MARKER_TABLE} "

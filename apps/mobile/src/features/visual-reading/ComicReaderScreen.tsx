@@ -88,6 +88,7 @@ import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { ToolsToggleButton } from "../../components/ui/ToolsToggleButton";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import {
@@ -762,10 +763,15 @@ function VisualPageReaderScreen({
   const safeCanvas = Platform.OS === "ios";
   const insets = safeCanvas ? windowInsets : localInsets;
   const scrollsToTop = useToolbarScrollsToTop();
-  const { width: viewportWidth, height: viewportHeight } = useMobileWindowFrame();
+  const { width: viewportWidth, height: viewportHeight } =
+    useMobileWindowFrame();
   const { accessToken: imageAuthToken } = useComicImageAuthToken();
   const sourceId = config.sourceId;
   const readerModeStorageKey = config.readerModeStorageKey;
+  const bundle = model.data.manifest;
+  const { contentLanguage, learningLanguage } = materialLanguage(
+    bundle?.metadata,
+  );
   const {
     selectedWord,
     inspectorData,
@@ -783,9 +789,11 @@ function VisualPageReaderScreen({
     changeExplainStyle,
     recordLookupInteraction,
     addToReview,
-  } = useWordExplainer();
-
-  const bundle = model.data.manifest;
+    learningLanguage: lookupLanguage,
+  } = useWordExplainer({
+    contentLanguage,
+    contentRevision: bundle?.metadata?.document_revision ?? undefined,
+  });
   const pages = useMemo(
     () => (bundle ? normalizeComicPages(bundle) : []),
     [bundle],
@@ -843,7 +851,7 @@ function VisualPageReaderScreen({
   );
   const [activeOcrRegion, setActiveOcrRegion] =
     useState<ComicOcrOverlayRegion | null>(null);
-  const highlightState = useEffectiveHighlightSets();
+  const highlightState = useEffectiveHighlightSets(learningLanguage);
   const [sessionStudyWordSet, setSessionStudyWordSet] = useState<Set<string>>(
     new Set(),
   );
@@ -927,7 +935,8 @@ function VisualPageReaderScreen({
   const floatingComicControls = bounded && config.sourceType === "comic";
   // Comic chrome overlays the page. Compute both extents from one frame
   // instead of restoring the new width against the previous pane's height.
-  const fullPane = floatingComicControls && !readerNotice && !model.data.progressConflict;
+  const fullPane =
+    floatingComicControls && !readerNotice && !model.data.progressConflict;
   const canvasHeight = fullPane
     ? Math.max(1, viewportHeight - insets.top - insets.bottom)
     : measuredHeight;
@@ -954,16 +963,21 @@ function VisualPageReaderScreen({
   }, [fitMode]);
   const currentPageData = pages[currentPage];
   const pageImageHeight = currentPageData
-    ? getPageDisplayHeight(currentPageData, canvasWidth, measuredPageShapes[currentPageData.assetPath])
+    ? getPageDisplayHeight(
+        currentPageData,
+        canvasWidth,
+        measuredPageShapes[currentPageData.assetPath],
+      )
     : fitPageHeight;
-  const fittedPage = safeCanvas && readerMode === "paged" && fitMode === "page"
-    ? getContainedImageLayout({
-        containerWidth: canvasWidth,
-        containerHeight: fitPageHeight,
-        imageWidth: canvasWidth,
-        imageHeight: pageImageHeight,
-      })
-    : null;
+  const fittedPage =
+    safeCanvas && readerMode === "paged" && fitMode === "page"
+      ? getContainedImageLayout({
+          containerWidth: canvasWidth,
+          containerHeight: fitPageHeight,
+          imageWidth: canvasWidth,
+          imageHeight: pageImageHeight,
+        })
+      : null;
   const reloadReaderLabel = t(
     config.sourceType === "pdf"
       ? "content:pdf.reloadReader"
@@ -1028,6 +1042,7 @@ function VisualPageReaderScreen({
             title: bundle?.title || t(config.fallbackTitleKey),
             priority: 50,
             resource: {
+              learningLanguage,
               type: config.sourceType,
               id: sourceId,
               title: bundle?.title || t(config.fallbackTitleKey),
@@ -1052,6 +1067,7 @@ function VisualPageReaderScreen({
           })
         : null,
     [
+      learningLanguage,
       activeOcrRegion,
       bundle?.title,
       config.contentId,
@@ -1506,6 +1522,7 @@ function VisualPageReaderScreen({
     async (word: string) => {
       const current = authService.captureLocalAdmissionGuard();
       const mastery = await lexicalMasteryApi.set({
+        ...lexicalFields(word, lookupLanguage),
         text: word,
         mastered: true,
       });
@@ -1527,7 +1544,7 @@ function VisualPageReaderScreen({
       });
       return true;
     },
-    [recordLookupInteraction],
+    [recordLookupInteraction, lookupLanguage],
   );
 
   const addLookupTermToReview = useCallback(
@@ -1887,7 +1904,11 @@ function VisualPageReaderScreen({
     completedTrackedRef.current = model.data.completed === true;
     // A save clears dirty before the model publishes its new resume. It
     // must not be mistaken for an initial bookmark and reset a partial page.
-    if (!userPositioned.current && !dirtyProgressRef.current && model.data.resume) {
+    if (
+      !userPositioned.current &&
+      !dirtyProgressRef.current &&
+      model.data.resume
+    ) {
       const index = getBoundedComicPageIndex(
         model.data.resume.pageIndex,
         pages.length,
@@ -2128,12 +2149,17 @@ function VisualPageReaderScreen({
     commitPage = true,
   ) => {
     const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
-    if (Math.abs(layoutMeasurement.width - canvasWidth) > 1 ||
-        Math.abs(layoutMeasurement.height - canvasHeight) > 1 ||
-        !scrollLayouts.length || contentSize.height <= 0) return;
+    if (
+      Math.abs(layoutMeasurement.width - canvasWidth) > 1 ||
+      Math.abs(layoutMeasurement.height - canvasHeight) > 1 ||
+      !scrollLayouts.length ||
+      contentSize.height <= 0
+    )
+      return;
     const y = Math.max(0, contentOffset.y);
     const height = layoutMeasurement.height;
-    const end = contentSize.height > height + 1 && y + height >= contentSize.height - 2;
+    const end =
+      contentSize.height > height + 1 && y + height >= contentSize.height - 2;
     if (readerMode === "paged") {
       scrollAnchor.current = {
         index: currentPageRef.current,
@@ -2165,7 +2191,10 @@ function VisualPageReaderScreen({
     scheduleProgressSave(next);
   };
   const onPageScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (safeCanvas && (scrollGesture.current === "drag" || scrollGesture.current === "momentum")) {
+    if (
+      safeCanvas &&
+      (scrollGesture.current === "drag" || scrollGesture.current === "momentum")
+    ) {
       rememberScroll(event, false);
     }
     pdfChrome.actions.scrollTo(
@@ -2177,23 +2206,31 @@ function VisualPageReaderScreen({
     userPositioned.current = true;
     scrollGesture.current = "drag";
   };
-  const scrollEvents = safeCanvas ? {
-    onScrollEndDrag(event: NativeSyntheticEvent<NativeScrollEvent>) {
-      if (scrollGesture.current !== "drag") return;
-      scrollGesture.current = "released";
-      rememberScroll(event);
-    },
-    onMomentumScrollBegin() {
-      if (scrollGesture.current === "released") scrollGesture.current = "momentum";
-    },
-    onMomentumScrollEnd(event: NativeSyntheticEvent<NativeScrollEvent>) {
-      if (scrollGesture.current !== "momentum") return;
-      scrollGesture.current = null;
-      rememberScroll(event);
-    },
-  } : undefined;
+  const scrollEvents = safeCanvas
+    ? {
+        onScrollEndDrag(event: NativeSyntheticEvent<NativeScrollEvent>) {
+          if (scrollGesture.current !== "drag") return;
+          scrollGesture.current = "released";
+          rememberScroll(event);
+        },
+        onMomentumScrollBegin() {
+          if (scrollGesture.current === "released")
+            scrollGesture.current = "momentum";
+        },
+        onMomentumScrollEnd(event: NativeSyntheticEvent<NativeScrollEvent>) {
+          if (scrollGesture.current !== "momentum") return;
+          scrollGesture.current = null;
+          rememberScroll(event);
+        },
+      }
+    : undefined;
   const pagedIndex = readerMode === "paged" ? currentPage : null;
-  useLayoutEffect(resetScrollAnchor, [fitMode, pagedIndex, resetScrollAnchor, ocrResourceKey]);
+  useLayoutEffect(resetScrollAnchor, [
+    fitMode,
+    pagedIndex,
+    resetScrollAnchor,
+    ocrResourceKey,
+  ]);
   useLayoutEffect(() => {
     // UIKit may cancel a drag or deceleration without an end event during
     // transfer. Restore the last matching sample, never the old fling.
@@ -2203,8 +2240,13 @@ function VisualPageReaderScreen({
   // measurements from the previous panel. Reapply when missing image
   // dimensions arrive, but never interrupt an active drag or fling.
   const restoreScroll = useCallback(() => {
-    if (!safeCanvas || !canvasHeight ||
-        scrollGesture.current === "drag" || scrollGesture.current === "momentum") return;
+    if (
+      !safeCanvas ||
+      !canvasHeight ||
+      scrollGesture.current === "drag" ||
+      scrollGesture.current === "momentum"
+    )
+      return;
     const saved = scrollAnchor.current;
     const layout = scrollLayouts[saved?.index ?? currentPageRef.current];
     if (!layout) return;
@@ -2212,7 +2254,9 @@ function VisualPageReaderScreen({
       if (fitMode !== "width") return;
       const y = saved?.end
         ? Math.max(0, layout.length + 24 - canvasHeight)
-        : saved?.fraction ? 12 + saved.fraction * layout.length : 0;
+        : saved?.fraction
+          ? 12 + saved.fraction * layout.length
+          : 0;
       pagedScrollRef.current?.scrollTo({ y, animated: false });
     } else {
       const last = scrollLayouts[scrollLayouts.length - 1];
@@ -2293,11 +2337,13 @@ function VisualPageReaderScreen({
             className="w-full"
             scrollsToTop={scrollsToTop}
             scrollEnabled={fitsWidth}
-            {...(fitsWidth && safeCanvas ? {
-              ...scrollEvents,
-              onScrollBeginDrag: beginPageDrag,
-              onContentSizeChange: restoreScroll,
-            } : {})}
+            {...(fitsWidth && safeCanvas
+              ? {
+                  ...scrollEvents,
+                  onScrollBeginDrag: beginPageDrag,
+                  onContentSizeChange: restoreScroll,
+                }
+              : {})}
             showsVerticalScrollIndicator={false}
             scrollEventThrottle={16}
             onScroll={fitsWidth ? onPageScroll : undefined}
@@ -2350,7 +2396,9 @@ function VisualPageReaderScreen({
   // Keep the artwork and OCR hit targets fixed. Space between floating
   // controls belongs to the reader, not to a full-width opaque toolbar.
   const showAndroidToolsPopover = isAndroidComicReader && showReaderTools;
-  const floatingButton = floatingComicControls ? themedStyles.readerFloatingButton : undefined;
+  const floatingButton = floatingComicControls
+    ? themedStyles.readerFloatingButton
+    : undefined;
   const title = (
     <Text className="text-text-primary text-sm font-bold" numberOfLines={1}>
       {bundle?.title || t(config.fallbackTitleKey)}
@@ -2387,8 +2435,14 @@ function VisualPageReaderScreen({
         </View>
       ) : controlsVisible ? (
         <View
-          className={showAndroidToolsPopover || floatingComicControls ? undefined : headerSurfaceClass}
-          pointerEvents={showReaderTools || floatingComicControls ? "box-none" : "auto"}
+          className={
+            showAndroidToolsPopover || floatingComicControls
+              ? undefined
+              : headerSurfaceClass
+          }
+          pointerEvents={
+            showReaderTools || floatingComicControls ? "box-none" : "auto"
+          }
           style={[
             themedStyles.readerHeader,
             floatingComicControls
@@ -2410,7 +2464,9 @@ function VisualPageReaderScreen({
                 ? `flex-row items-center justify-between gap-3 ${headerSurfaceClass}`
                 : "flex-row items-center justify-between gap-3"
             }
-            pointerEvents={showReaderTools || floatingComicControls ? "box-none" : "auto"}
+            pointerEvents={
+              showReaderTools || floatingComicControls ? "box-none" : "auto"
+            }
             style={showAndroidToolsPopover ? headerSurfaceStyle : undefined}
           >
             <View style={floatingButton}>
@@ -2530,11 +2586,15 @@ function VisualPageReaderScreen({
       ) : null}
       <View
         className="relative min-h-0 flex-1"
-        style={bounded ? {
-          ...getSafeSidePadding(insets),
-          paddingTop: insets.top,
-          paddingBottom: insets.bottom,
-        } : undefined}
+        style={
+          bounded
+            ? {
+                ...getSafeSidePadding(insets),
+                paddingTop: insets.top,
+                paddingBottom: insets.bottom,
+              }
+            : undefined
+        }
       >
         <View
           className="min-h-0 flex-1 overflow-hidden"
@@ -2542,7 +2602,11 @@ function VisualPageReaderScreen({
             themedStyles.canvas,
             { alignSelf: "center", width: canvasWidth },
           ]}
-          onLayout={fullPane ? undefined : (event) => setMeasuredHeight(event.nativeEvent.layout.height)}
+          onLayout={
+            fullPane
+              ? undefined
+              : (event) => setMeasuredHeight(event.nativeEvent.layout.height)
+          }
           testID="visual-page-reader-canvas"
         >
           {loading ? (
@@ -2661,9 +2725,11 @@ function VisualPageReaderScreen({
                       recordInteraction();
                       scheduleProgressSave(nextPage);
                     }}
-                    viewabilityConfig={safeCanvas
-                      ? { viewAreaCoveragePercentThreshold: 1 }
-                      : { itemVisiblePercentThreshold: 55 }}
+                    viewabilityConfig={
+                      safeCanvas
+                        ? { viewAreaCoveragePercentThreshold: 1 }
+                        : { itemVisiblePercentThreshold: 55 }
+                    }
                     showsVerticalScrollIndicator={false}
                     removeClippedSubviews={!safeCanvas}
                     windowSize={7}

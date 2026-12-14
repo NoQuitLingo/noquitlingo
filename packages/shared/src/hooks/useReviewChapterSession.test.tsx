@@ -53,6 +53,7 @@ const entry = (id: number): ReviewWorkspaceEntry => ({
   task: {
     key: `reading_target:${targetId(id)}`,
     kind: "reading_target",
+    learning_language: "en",
     item_id: targetId(id),
     source_id: "book:1",
     unit_id: "epub:book:0",
@@ -155,6 +156,12 @@ it("holds the accepted task through an advance failure and retries without leavi
           "review-items",
           `reading-target:${localInputDigest(targetId(2))}`,
           {
+            snapshot: {
+              protocol_version: 3,
+              learning_language: "en",
+              domain: "reading-target",
+              target: targetId(2),
+            },
             completed: true,
             head: "10000000-0000-4000-8000-000000000002",
             data: { cycle: 0 },
@@ -199,6 +206,8 @@ it("removes only matching words across contexts and keeps mastery on offline reo
     await act(async () => {
       const saved = await lexicalMasteryApi.set({
         text: word.text,
+        learning_language: "en",
+        item_type: "word",
         mastered: true,
       });
       await session.actions.removeKnown(saved.canonical_text);
@@ -260,7 +269,8 @@ it("retries navigation after mastering the last term without grading stale occur
 });
 
 const preparedTarget = (row: ReviewWorkspaceEntry) => ({
-  protocol_version: 2,
+  protocol_version: 3,
+  learning_language: "en",
   domain: "reading-target",
   target: row.task.item_id,
   content_revision: "version",
@@ -268,6 +278,7 @@ const preparedTarget = (row: ReviewWorkspaceEntry) => ({
   data: {
     target: {
       id: row.task.item_id,
+      learning_language: "en",
       source_type: "epub",
       source_id: row.task.unit_id,
       kind: row.kind,
@@ -352,6 +363,12 @@ it.each([false, true])(
               "review-items",
               `reading-target:${localInputDigest(targetId(3))}`,
               {
+                snapshot: {
+                  protocol_version: 3,
+                  learning_language: "en",
+                  domain: "reading-target",
+                  target: targetId(3),
+                },
                 completed: true,
                 head: "10000000-0000-4000-8000-000000000003",
                 data: { cycle: 0 },

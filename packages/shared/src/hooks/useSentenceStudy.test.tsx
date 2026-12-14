@@ -188,9 +188,16 @@ function setContentProgress(value: {
     value.anchor as SentenceStudyReadyContent["article"]["metadata"]["resume_anchor"];
 }
 function setProgress(
-  value: Omit<SentenceStudyReadyContent["progress"], "source_id">,
+  value: Omit<
+    SentenceStudyReadyContent["progress"],
+    "source_id" | "learning_language"
+  >,
 ) {
-  initialContent.progress = { ...value, source_id: initialContent.core.id };
+  initialContent.progress = {
+    ...value,
+    learning_language: "en",
+    source_id: initialContent.core.id,
+  };
 }
 function setArticle(value: typeof article) {
   initialContent.core = {
@@ -217,6 +224,7 @@ const article = {
   full_text: "One. Two. Three.",
   sentence_count: 3,
   metadata: {
+    content_language: "en-GB",
     artifact_key: "a".repeat(64),
     capabilities: { supports_sentence_study: true },
   },
@@ -263,6 +271,7 @@ describe("useSentenceStudy content progress", () => {
         },
       }),
       progress: {
+        learning_language: "en",
         source_id: core.id,
         studied_count: 0,
         clear_count: 0,
@@ -337,7 +346,8 @@ describe("useSentenceStudy content progress", () => {
         throw new Error("Unexpected preparation");
       const target = decodeURIComponent(path.split("/").at(-1)!);
       return {
-        protocol_version: 1,
+        protocol_version: 3,
+        learning_language: "en",
         domain: "study",
         target,
         basis: `sha256:${"b".repeat(64)}`,
@@ -872,6 +882,8 @@ describe("useSentenceStudy content progress", () => {
 
     expect(sentenceStudyApi.recordLearning).toHaveBeenCalledWith(
       expect.objectContaining({
+        learning_language: "en",
+        content_language: "en-GB",
         source_id: "epub:book:1",
         sentence_index: 1,
         dwell_time_ms: 4000,
@@ -915,6 +927,8 @@ describe("useSentenceStudy content progress", () => {
     });
 
     expect(sentenceStudyApi.recordReviewEvidence).toHaveBeenCalledWith({
+      learning_language: "en",
+      content_language: "en-GB",
       source_id: "epub:book:1",
       content_revision: "a".repeat(64),
       sentence_index: 1,
@@ -961,6 +975,7 @@ describe("useSentenceStudy content progress", () => {
 
     const item = {
       key: "visit:1",
+      contentLanguage: study.contentLanguage,
       sourceId: "epub:book:1",
       revision: "a".repeat(64),
       sentenceIndex: 1,
@@ -987,6 +1002,8 @@ describe("useSentenceStudy content progress", () => {
     });
     expect(sentenceStudyApi.recordReviewEvidence).toHaveBeenCalledTimes(2);
     expect(sentenceStudyApi.recordReviewEvidence).toHaveBeenLastCalledWith({
+      learning_language: "en",
+      content_language: "en-GB",
       source_id: item.sourceId,
       content_revision: item.revision,
       sentence_index: 1,

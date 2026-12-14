@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@lumoralingo/api", () => ({
   lexicalMasteryApi: { set: vi.fn() },
+  vocabularyApi: { getContexts: vi.fn(), getUsages: vi.fn() },
 }));
 
 vi.mock("./auth", () => ({
@@ -11,7 +12,7 @@ vi.mock("./auth", () => ({
   apiPut: vi.fn(),
 }));
 
-import { lexicalMasteryApi } from "@lumoralingo/api";
+import { lexicalMasteryApi, vocabularyApi } from "@lumoralingo/api";
 import { apiDelete, apiGet } from "./auth";
 import {
   deleteVocabularyLookup,
@@ -30,26 +31,18 @@ describe("vocabulary API client", () => {
   });
 
   it("loads word contexts and usages through vocabulary endpoints", async () => {
-    mockedApiGet.mockResolvedValue([]);
-
-    await getWordContexts("focus", {
+    const query = {
+      learningLanguage: "en",
       limit: 5,
       excludeSentence: "Skip this focus sentence.",
       sourceType: "epub",
       sourceId: "epub:book-a:1",
       scope: "current_book",
-    });
-    await getWordUsages("focus", {
-      limit: 10,
-      sourceType: "podcast",
-    });
-
-    expect(mockedApiGet).toHaveBeenCalledWith(
-      "/api/vocabulary/contexts?word=focus&limit=5&exclude_sentence=Skip+this+focus+sentence.&source_type=epub&source_id=epub%3Abook-a%3A1&scope=current_book",
-    );
-    expect(mockedApiGet).toHaveBeenCalledWith(
-      "/api/vocabulary/usages?word=focus&limit=10&source_type=podcast",
-    );
+    } as const;
+    await getWordContexts("focus", query);
+    await getWordUsages("focus", query);
+    expect(vocabularyApi.getContexts).toHaveBeenCalledWith("focus", query);
+    expect(vocabularyApi.getUsages).toHaveBeenCalledWith("focus", query);
   });
 
   it("sends the canonical source when deleting hydrated lookup history", async () => {
@@ -60,10 +53,10 @@ describe("vocabulary API client", () => {
       review_item_deleted: false,
     });
 
-    await deleteVocabularyLookup(42, " epub:0123456789abcdef@u4:7 ", 4);
+    await deleteVocabularyLookup(42, "en", " epub:0123456789abcdef@u4:7 ", 4);
 
     expect(mockedApiDelete).toHaveBeenCalledWith(
-      "/api/vocabulary/logs/42?current_source_id=epub%3A0123456789abcdef%40u4%3A7&current_sentence_index=4",
+      "/api/vocabulary/logs/42?learning_language=en&current_source_id=epub%3A0123456789abcdef%40u4%3A7&current_sentence_index=4",
     );
   });
 
@@ -71,6 +64,7 @@ describe("vocabulary API client", () => {
     mockedApiGet.mockResolvedValueOnce([]);
 
     await getVocabularyLookupLogs(
+      "en",
       "epub:0123456789abcdef@u4:7",
       500,
       0,
@@ -78,12 +72,14 @@ describe("vocabulary API client", () => {
     );
 
     expect(mockedApiGet).toHaveBeenCalledWith(
-      "/api/vocabulary/logs?limit=500&offset=0&source_id=epub%3A0123456789abcdef%40u4%3A7&scope=current_book",
+      "/api/vocabulary/logs?learning_language=en&limit=500&offset=0&source_id=epub%3A0123456789abcdef%40u4%3A7&scope=current_book",
     );
   });
 
   it("sets an explicit lexical mastery override", async () => {
     const result = {
+      learning_language: "en",
+      operation_id: null,
       canonical_text: "focus",
       item_type: "word",
       mastered: true,
@@ -91,9 +87,16 @@ describe("vocabulary API client", () => {
     vi.mocked(lexicalMasteryApi.set).mockResolvedValueOnce(result);
 
     await expect(
-      setLexicalMastery({ text: "Focus", mastered: true }),
+      setLexicalMastery({
+        learning_language: "en",
+        item_type: "word",
+        text: "Focus",
+        mastered: true,
+      }),
     ).resolves.toEqual(result);
     expect(lexicalMasteryApi.set).toHaveBeenCalledWith({
+      learning_language: "en",
+      item_type: "word",
       text: "Focus",
       mastered: true,
     });

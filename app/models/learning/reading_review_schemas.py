@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.core.language_schemas import LearningLanguage
+
 
 READING_REVIEW_PROGRESS_SOURCE_REQUIRED = "progress_source_id_required"
 
@@ -13,6 +15,7 @@ class ReadingReviewItemResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    learning_language: LearningLanguage
     unit_source_id: str
     source_type: str
     title: str

@@ -26,8 +26,32 @@ import { projectedRecord, readRecord, readRecords } from "../records";
 import { readLearningTaskStates } from "./learning";
 import { readPodcastTaskStates } from "./podcastClips";
 import { reviewCountCandidates } from "./reviewEligibility";
-import { readMasteredTerms } from "./vocabulary";
-import { reviewLexicalTerm } from "../../utils/reviewWorkspaceNavigation";
+import { masteryKey, readMasteredTerms } from "./vocabulary";
+import {
+  canonicalizeText,
+  isLearningLanguage,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+
+// Keep the server's target kind, even if an older item's display text
+// would be classified differently by the current processor.
+export function reviewMasteryKey(
+  entry: ReviewWorkspaceRows["entries"],
+): string {
+  const language = entry.task.learning_language;
+  if (
+    !isLearningLanguage(language) ||
+    entry.task.kind !== "reading_target" ||
+    entry.material_status === "unresolved" ||
+    (entry.kind !== "word" && entry.kind !== "phrase")
+  )
+    return "";
+  return masteryKey({
+    learningLanguage: language,
+    itemType: entry.kind,
+    canonicalText: canonicalizeText(entry.text, language),
+  });
+}
 
 type Row = Record<string, unknown>;
 const invalid = (): never => {
@@ -53,14 +77,25 @@ const seconds = (value: unknown): number =>
 const oneOf = <T extends string>(value: unknown, values: readonly T[]): T =>
   values.includes(value as T) ? (value as T) : invalid();
 
-function clip(value: unknown): PodcastReviewClipResponse {
+function clip(
+  value: unknown,
+  owner: ReviewWorkspaceTask,
+): PodcastReviewClipResponse {
   const row = object(value);
+  if (
+    owner.kind !== "podcast_clip" ||
+    row.id !== owner.item_id ||
+    row.learning_language !== owner.learning_language
+  )
+    return invalid();
   const asset = row.asset_id == null ? null : count(row.asset_id);
   const sha = optionalText(row.asset_sha256);
   if (sha && !/^[a-f0-9]{64}$/.test(sha)) invalid();
   if (!Array.isArray(row.reasons) || row.reasons.length > 50) invalid();
   return {
     id: count(row.id),
+    learning_language: owner.learning_language,
+    transcript_revision: optionalText(row.transcript_revision),
     episode_id: count(row.episode_id),
     candidate_key: text(row.candidate_key),
     title: text(row.title),
@@ -86,7 +121,10 @@ function clip(value: unknown): PodcastReviewClipResponse {
     upload_error: optionalText(row.upload_error),
   };
 }
-function task(value: unknown): ReviewWorkspaceTask {
+function task(
+  value: unknown,
+  language?: LearningLanguage,
+): ReviewWorkspaceTask {
   const row = object(value);
   const kind = oneOf(row.kind, ["reading_target", "podcast_clip"]);
   const itemId =
@@ -96,8 +134,14 @@ function task(value: unknown): ReviewWorkspaceTask {
         : invalid()
       : count(row.item_id);
   const key = text(row.key);
-  if (key !== `${kind}:${itemId}`) invalid();
+  if (
+    key !== `${kind}:${itemId}` ||
+    !isLearningLanguage(row.learning_language) ||
+    (language != null && language !== row.learning_language)
+  )
+    return invalid();
   return {
+    learning_language: row.learning_language,
     key,
     kind,
     item_id: itemId,
@@ -141,12 +185,13 @@ function unit(value: unknown): ReviewWorkspaceRows["units"] {
 export function projectReviewWorkspacePage<V extends ReviewWorkspaceView>(
   view: V,
   input: unknown,
+  language?: LearningLanguage,
 ): ReviewWorkspacePage<ReviewWorkspaceRows[V]> {
   const page = object(input);
   if (!Array.isArray(page.items) || page.items.length > 100) invalid();
   const items = (page.items as unknown[]).map((value) => {
     const row = object(value);
-    if (view === "tasks") return task(row);
+    if (view === "tasks") return task(row, language);
     if (view === "units") return unit(row);
     const base = {
       id: text(row.id),
@@ -155,10 +200,11 @@ export function projectReviewWorkspacePage<V extends ReviewWorkspaceView>(
         ["canonical", "unresolved"],
       ),
     };
-    if (view === "entries")
+    if (view === "entries") {
+      const owner = task(row.task, language);
       return {
         ...base,
-        task: task(row.task),
+        task: owner,
         kind: oneOf(row.kind, ["word", "phrase", "sentence", "clip"]),
         text: text(row.text),
         context: text(row.context),
@@ -168,8 +214,9 @@ export function projectReviewWorkspacePage<V extends ReviewWorkspaceView>(
         start_seconds:
           row.start_seconds == null ? null : seconds(row.start_seconds),
         end_seconds: row.end_seconds == null ? null : seconds(row.end_seconds),
-        clip: row.clip == null ? null : clip(row.clip),
+        clip: row.clip == null ? null : clip(row.clip, owner),
       };
+    }
     const summary = {
       ...base,
       title: text(row.title),
@@ -224,7 +271,7 @@ export function projectReviewWorkspacePage<V extends ReviewWorkspaceView>(
       const row = object(value);
       const key = text(row.key);
       const counted = bool(row.counted);
-      const owner = row.task == null ? null : task(row.task);
+      const owner = row.task == null ? null : task(row.task, language);
       if (
         (counted && (!owner || !owner.eligible || owner.key !== key)) ||
         (!counted && owner)
@@ -258,7 +305,7 @@ export function loadedReviewRows(page: ReviewWorkspaceWindow<unknown>) {
 export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
   request: NavigationRequest = authFetch,
   view: V,
-  scope: ReviewWorkspaceScope,
+  scope: ReviewWorkspaceScope & { learning_language?: LearningLanguage },
   windowSize: number,
   pageSize = view === "sources"
     ? 8
@@ -266,6 +313,11 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
       ? 6
       : 40,
 ): LocalResource<ReviewWorkspaceWindow<ReviewWorkspaceRows[V]>> {
+  if (
+    scope.learning_language !== undefined &&
+    !isLearningLanguage(scope.learning_language)
+  )
+    invalid();
   const identity = reviewWorkspacePath(view, scope, null, pageSize);
   // Reading navigation only consumes the per-row eligibility. Reconcile the
   // full scope count where it is displayed or gates the toolbar, not on each
@@ -273,7 +325,7 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
   const readingEntries = scope.category === "reading" && view === "entries";
   const reconcileCount =
     scope.category !== "reading" || (view !== "entries" && view !== "tasks");
-  const id = `learning:workspace:v3:${localInputDigest(identity)}`;
+  const id = `learning:workspace:v4:${localInputDigest(identity)}`;
   const admissionId = `${id}:admission`;
   const rowId = (key: string) => `${id}:row:${localInputDigest(key)}`;
   let transient:
@@ -300,7 +352,8 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
         maxResponseBytes: 1_500_000,
         request: (init) =>
           request(reviewWorkspacePath(view, scope, cursor, limit, keys), init),
-        project: (value) => projectReviewWorkspacePage(view, value),
+        project: (value) =>
+          projectReviewWorkspacePage(view, value, scope.learning_language),
       });
     } catch (error) {
       if (
@@ -421,7 +474,7 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
       // The mastery outbox can be ahead of a cached (or freshly fetched)
       // directory. Hide the exact lexical entries, not their sentence siblings.
       const terms = readingEntries
-        ? (items as ReviewWorkspaceRows["entries"][]).map(reviewLexicalTerm)
+        ? (items as ReviewWorkspaceRows["entries"][]).map(reviewMasteryKey)
         : [];
       const [learning, podcast, mastered] = await Promise.all([
         readLearningTaskStates(context, tasks),

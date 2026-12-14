@@ -114,12 +114,8 @@ async def test_chat_captures_cache_and_reasoning_before_return_and_replay_never_
     assert create.await_count == 1
 
 
-async def test_revocation_during_hosted_admission_cannot_submit_or_charge(
-    ledger, monkeypatch
-):
-    service, sessions, engine = ledger
-    runtime = runtime_for(service)
-    client, create = fake_client()
+async def grant_phrase_consent(ledger, monkeypatch):
+    _, sessions, engine = ledger
     monkeypatch.setattr(
         ai_consent,
         "current_disclosures",
@@ -139,7 +135,16 @@ async def test_revocation_during_hosted_admission_cannot_submit_or_charge(
                 feature="phrase", enabled=True, disclosure_version="reviewed"
             ),
         )
-    decision = await ai_consent.capture_consent("phrase", "1", sessions)
+    return await ai_consent.capture_consent("phrase", "1", sessions)
+
+
+async def test_revocation_during_hosted_admission_cannot_submit_or_charge(
+    ledger, monkeypatch
+):
+    service, sessions, _ = ledger
+    runtime = runtime_for(service)
+    client, create = fake_client()
+    decision = await grant_phrase_consent(ledger, monkeypatch)
     start = service.start
 
     async def start_then_revoke(attempt_id):
@@ -175,6 +180,7 @@ async def test_prefetch_owns_and_releases_usage_after_http_response(
     from tests.helpers.usage import usage_config
 
     service, sessions, _ = ledger
+    await grant_phrase_consent(ledger, monkeypatch)
     service.configuration = usage_config(budget="0.01")
     runtime = runtime_for(service)
     monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
@@ -211,7 +217,10 @@ async def test_prefetch_owns_and_releases_usage_after_http_response(
         ) as http:
             response = await http.post(
                 "/api/sentence-study/prefetch-collocations",
-                json={"sentences": ["first sentence", "second sentence"]},
+                json={
+                    "learning_language": "en",
+                    "sentences": ["first sentence", "second sentence"],
+                },
                 headers=headers,
             )
         tasks = list(routes._collocation_prefetch_running)
@@ -260,6 +269,7 @@ async def test_failed_batch_releases_usage_when_surviving_shared_flight_settles(
     service, sessions, _ = ledger
     runtime = runtime_for(service)
     monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
+    await grant_phrase_consent(ledger, monkeypatch)
     client, create = fake_client()
     submitted = asyncio.Event()
     release = asyncio.Event()
@@ -312,7 +322,10 @@ async def test_failed_batch_releases_usage_when_surviving_shared_flight_settles(
             response = await asyncio.wait_for(
                 http.post(
                     "/api/sentence-study/detect-collocations-batch",
-                    json={"sentences": ["held sentence", "denied sentence"]},
+                    json={
+                        "learning_language": "en",
+                        "sentences": ["held sentence", "denied sentence"],
+                    },
                     headers=headers,
                 ),
                 timeout=5,

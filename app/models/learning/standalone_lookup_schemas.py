@@ -2,17 +2,16 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.core.language_schemas import ExplanationLocale
+from app.models.learning.teaching_schemas import TeachingRequest
 
 STANDALONE_LOOKUP_MAX_CHARACTERS = 2_000
 StandaloneLookupStage = Literal["brief", "detail"]
 
 
-class StandaloneLookupExplainRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class StandaloneLookupExplainRequest(TeachingRequest):
     text: str = Field(min_length=1, max_length=STANDALONE_LOOKUP_MAX_CHARACTERS)
     stage: StandaloneLookupStage = "brief"
     explanation_locale: ExplanationLocale

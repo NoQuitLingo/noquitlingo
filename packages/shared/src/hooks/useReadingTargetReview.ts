@@ -13,6 +13,7 @@ import {
   type ReadingTargetHelpKind,
   type ReadingTargetReviewState,
 } from "@lumoralingo/api";
+import type { LearningLanguage } from "@lumoralingo/language-core";
 import { LocalDataError } from "../localData/contracts";
 import { newLocalEvidenceId } from "../localData/identity";
 import { getLocalDataRuntime } from "../localData/runtime";
@@ -60,6 +61,7 @@ interface Owner {
 const bindingOf = (model?: ReadingTargetReviewState) =>
   JSON.stringify([
     model?.target.id,
+    model?.target.learning_language,
     model?.target.source_id,
     model?.learning_version.content_revision,
     model?.cycle,
@@ -82,8 +84,10 @@ const preparing = { ...empty, busy: true };
 /** Durable assistance facts and completion only. The server owns every grade/date. */
 export function useReadingTargetReview({
   targetId,
+  learningLanguage,
   enabled,
 }: {
+  learningLanguage?: LearningLanguage;
   targetId: string | null;
   enabled: boolean;
 }) {
@@ -112,7 +116,7 @@ export function useReadingTargetReview({
       error: null,
       completionError: null,
     }),
-    [runtime, admission, targetId, enabled],
+    [runtime, admission, targetId, enabled, learningLanguage],
   );
   const [state, setState] = useState<{
     owner: Owner;
@@ -189,6 +193,7 @@ export function useReadingTargetReview({
         let model = await owner.access.read<ReadingTargetReviewState>({
           type: "target.item",
           targetId,
+          learningLanguage,
           refresh,
           localOnly,
         });
@@ -235,7 +240,7 @@ export function useReadingTargetReview({
         }
       }
     },
-    [owner, targetId, publish, acceptModel],
+    [owner, targetId, learningLanguage, publish, acceptModel],
   );
   useLayoutEffect(() => {
     if (!enabled || !targetId) return;
@@ -259,7 +264,11 @@ export function useReadingTargetReview({
         owner.active = false;
       };
     }
-    const resource = learningSubjectResource("reading-target", targetId);
+    const resource = learningSubjectResource(
+      "reading-target",
+      targetId,
+      learningLanguage,
+    );
     const unsubscribe = runtime.subscribe((change) => {
       if (
         !owner.current() ||
@@ -278,7 +287,7 @@ export function useReadingTargetReview({
       owner.active = false;
       unsubscribe();
     };
-  }, [owner, runtime, targetId, enabled, load, publish]);
+  }, [owner, runtime, targetId, learningLanguage, enabled, load, publish]);
 
   const binding = state?.owner === owner ? state.binding : bindingOf();
   const recordHelp = useCallback(

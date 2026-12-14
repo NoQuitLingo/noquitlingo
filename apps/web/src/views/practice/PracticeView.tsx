@@ -14,6 +14,7 @@ import {
   updatePracticeSettings,
 } from "../../api/practice";
 import AppTopNav from "../../components/layout/AppTopNav";
+import { useGlobalState } from "../../context/GlobalContext";
 import PracticeHistoryTimeline from "./PracticeHistoryTimeline";
 import PracticeSettingsPanel from "./PracticeSettingsPanel";
 import PracticeToday from "./PracticeToday";
@@ -36,6 +37,11 @@ const resolveTimezone = () =>
 
 export default function PracticeView() {
   const { formatMessage, t } = useI18n();
+  const {
+    state: {
+      settings: { learningLanguage },
+    },
+  } = useGlobalState();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<PracticeTab>("today");
   const [today, setToday] = useState<PracticeTodayResponse | null>(null);
@@ -58,13 +64,18 @@ export default function PracticeView() {
   const [contextRetryKey, setContextRetryKey] = useState(0);
   const initialQuickAction = searchParams.get("quick");
   const sessionIdParam = searchParams.get("session_id");
+  const requestedSessionId = Number.parseInt(sessionIdParam ?? "", 10);
+  const awaitingRestore =
+    Number.isFinite(requestedSessionId) &&
+    restoredSession?.id !== requestedSessionId;
+  const canDismissError = today && !awaitingRestore;
   const tabParam = searchParams.get("tab");
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    getPracticeToday(resolveTimezone())
+    getPracticeToday(resolveTimezone(), learningLanguage)
       .then((data) => {
         if (!cancelled) {
           setToday(data);
@@ -92,7 +103,7 @@ export default function PracticeView() {
     return () => {
       cancelled = true;
     };
-  }, [loadRetryKey]);
+  }, [loadRetryKey, learningLanguage]);
 
   useEffect(() => {
     if (
@@ -107,16 +118,14 @@ export default function PracticeView() {
   }, [sessionIdParam, tabParam]);
 
   useEffect(() => {
-    if (!sessionIdParam) {
+    if (!Number.isFinite(requestedSessionId)) {
       setRestoredSession(null);
       return;
     }
-    const sessionId = Number.parseInt(sessionIdParam, 10);
-    if (!Number.isFinite(sessionId)) return;
     let cancelled = false;
     setActiveTab("today");
     setRestoreLoading(true);
-    getPracticeSession(sessionId)
+    getPracticeSession(requestedSessionId)
       .then((session) => {
         if (!cancelled) setRestoredSession(session);
       })
@@ -141,7 +150,7 @@ export default function PracticeView() {
     return () => {
       cancelled = true;
     };
-  }, [sessionIdParam]);
+  }, [requestedSessionId, loadRetryKey]);
 
   const restoreSession = (sessionId: number) => {
     setActivePractice(null);
@@ -149,9 +158,10 @@ export default function PracticeView() {
     setSearchParams({ session_id: String(sessionId) });
   };
 
-  const continueVariation = async (sessionId: number) => {
+  const continueVariation = async (session: PracticeSession) => {
     try {
-      const response = await continuePracticeSession(sessionId, {
+      const response = await continuePracticeSession(session.id, {
+        learning_language: session.learning_language,
         timezone: resolveTimezone(),
       });
       setActivePractice(response);
@@ -271,8 +281,12 @@ export default function PracticeView() {
     restoredSession && today
       ? { ...today, active_session: restoredSession }
       : today;
-  const currentSession =
-    restoredSession || activePractice?.session || today?.active_session || null;
+  const currentSession = awaitingRestore
+    ? null
+    : restoredSession ||
+      activePractice?.session ||
+      today?.active_session ||
+      null;
   const currentSessionId = currentSession?.id ?? null;
   const currentSessionStepCount = currentSession?.steps.length ?? 0;
 
@@ -442,7 +456,7 @@ export default function PracticeView() {
               <button
                 type="button"
                 onClick={() => {
-                  if (today) {
+                  if (canDismissError) {
                     setError(null);
                     return;
                   }
@@ -451,7 +465,7 @@ export default function PracticeView() {
                 className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold text-text-primary hover:bg-surface-raisedHover"
               >
                 {t(
-                  today
+                  canDismissError
                     ? "learning:practice.actions.dismiss"
                     : "learning:practice.actions.retry",
                 )}
@@ -465,7 +479,7 @@ export default function PracticeView() {
                   {t("learning:practice.restoring")}
                 </div>
               ) : null}
-              {!restoreLoading ? (
+              {!restoreLoading && !awaitingRestore ? (
                 <PracticeToday
                   today={todayForPractice}
                   activePractice={restoredSession ? null : activePractice}
@@ -481,10 +495,9 @@ export default function PracticeView() {
           ) : null}
           {!loading && (!error || today) && activeTab === "history" ? (
             <PracticeHistoryTimeline
+              learningLanguage={learningLanguage}
               onRestoreSession={restoreSession}
-              onContinueSession={(sessionId) =>
-                void continueVariation(sessionId)
-              }
+              onContinueSession={continueVariation}
             />
           ) : null}
           {!loading && (!error || today) && activeTab === "settings" ? (

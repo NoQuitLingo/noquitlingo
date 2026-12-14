@@ -5,7 +5,11 @@ export default defineConfig({
     build: {
       outDir: "out/main",
       externalizeDeps: {
-        exclude: ["@lumoralingo/i18n", "@lumoralingo/shared"],
+        exclude: [
+          "@lumoralingo/i18n",
+          "@lumoralingo/shared",
+          "@lumoralingo/language-core",
+        ],
       },
       rollupOptions: {
         input: {

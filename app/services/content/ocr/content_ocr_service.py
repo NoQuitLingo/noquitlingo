@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from app.language_core import normalize_tag
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 import inspect
@@ -115,6 +116,7 @@ class ResolvedContentOcrTarget:
     source_size_bytes: int | None = None
     source_mtime_ns: int | None = None
     managed_item_id: int | None = None
+    language_hint: str | None = None
     managed_page_count: int | None = None
 
     @property
@@ -126,6 +128,11 @@ content_ocr_scan_limiter = BoundedJobLimiter(
     max_concurrent=settings.CONTENT_OCR_MAX_CONCURRENT_SCANS,
     max_queued=settings.CONTENT_OCR_MAX_QUEUED_SCANS,
 )
+
+
+def ocr_language_hint(tag: str | None) -> str | None:
+    code = normalize_tag(tag)
+    return code if code != "und" else None
 
 
 class ContentOcrService:
@@ -234,6 +241,7 @@ class ContentOcrService:
     async def scan_page_for_job(
         self,
         *,
+        expected_language_hint: str | None = None,
         source_id: str,
         page_index: int,
         user_id: str,
@@ -246,6 +254,12 @@ class ContentOcrService:
             source_id, target, db, user_id=user_id
         )
         self._require_expected_document_revision(resolved, expected_document_revision)
+        if expected_language_hint and expected_language_hint != (
+            resolved.language_hint or "und"
+        ):
+            raise ContentOcrRevisionChanged(
+                resolved.document_revision or "", source_type="comic"
+            )
         return await self._scan_resolved_target(
             resolved,
             user_id=user_id,
@@ -404,7 +418,10 @@ class ContentOcrService:
             from app.services.usage.media import scan_with_usage
 
             provider_result = await scan_with_usage(
-                self._get_ocr_provider(), *image, language_hint=None, mode="ocr"
+                self._get_ocr_provider(),
+                *image,
+                language_hint=resolved.language_hint,
+                mode="ocr",
             )
         del image
         if (
@@ -478,10 +495,16 @@ class ContentOcrService:
             image_width=provider_result.image_width,
             image_height=provider_result.image_height,
             engine_signature=provider_result.engine_signature,
-            normalization_signature="content-ocr-normalizer:v1",
+            normalization_signature="content-ocr-normalizer:v1"
+            + (f":lang={resolved.language_hint}" if resolved.language_hint else ""),
             generated_at=utc_now(),
             trigger_policy=trigger_policy,
             source_context={
+                **(
+                    {"language_hint": resolved.language_hint}
+                    if resolved.language_hint
+                    else {}
+                ),
                 "source_type": resolved.source_type,
                 "source_id": resolved.source_id,
                 "anchor": {"kind": "page", "index": resolved.page_index},
@@ -605,6 +628,11 @@ class ContentOcrService:
                     provider_item_id=provider_item_id,
                     page_index=page_index,
                     target=normalized_target,
+                    language_hint=ocr_language_hint(
+                        getattr(
+                            getattr(metadata, "comic_metadata", None), "language", None
+                        )
+                    ),
                     document_revision=metadata.revision,
                     source_size_bytes=metadata.source_size,
                     managed_item_id=managed_id,
@@ -638,6 +666,9 @@ class ContentOcrService:
             provider_item_id=provider_item_id,
             page_index=page_index,
             target=normalized_target,
+            language_hint=ocr_language_hint(
+                getattr(getattr(manifest, "metadata", None), "language", None)
+            ),
             document_revision=manifest.fingerprint.document_revision,
             source_size_bytes=manifest.fingerprint.size_bytes,
             source_mtime_ns=manifest.fingerprint.modified_ns,
@@ -708,6 +739,9 @@ class ContentOcrService:
             provider_item_id=provider_item_id,
             page_index=page_index,
             target=normalized_target,
+            language_hint=ocr_language_hint(
+                getattr(resource, "content_language", None)
+            ),
             document_revision=(
                 resource.document_revision if resource is not None else None
             ),
@@ -764,6 +798,7 @@ class ContentOcrService:
             document_revision=resolved.document_revision,
             target_kind=resolved.target.kind,
             target_id=resolved.target.id,
+            language_hint=resolved.language_hint,
         )
 
     async def _close_db_before_provider_work(self, db) -> None:

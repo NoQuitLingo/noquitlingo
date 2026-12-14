@@ -92,7 +92,13 @@ def start_request(prepared, selection=None):
             "selection": [
                 {
                     key: getattr(item, key)
-                    for key in ("clip_id", "basis", "content_revision")
+                    for key in (
+                        "clip_id",
+                        "learning_language",
+                        "transcript_revision",
+                        "basis",
+                        "content_revision",
+                    )
                 }
                 for item in items
             ],

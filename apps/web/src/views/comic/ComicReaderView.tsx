@@ -71,6 +71,7 @@ import OriginalReaderImage from "../../components/OriginalReaderImage";
 import { navigateBackOr } from "../../utils/navigation";
 import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { useActivitySource } from "../../utils/currentActivity";
 import { getActivityPlatform } from "../../currentActivity/platform";
@@ -797,7 +798,10 @@ function ComicReaderContent({
   const [ocrStatus, setOcrStatus] = useState<ComicOcrUiStatus>("idle");
   const [ocrStatusMessage, setOcrStatusMessage] =
     useState<MessageDescriptor | null>(null);
-  const highlightState = useHighlightState();
+  const { learningLanguage, contentLanguage } = materialLanguage(
+    bundle?.metadata,
+  );
+  const highlightState = useHighlightState(learningLanguage);
   const [sessionStudyWordSet, setSessionStudyWordSet] = useState<Set<string>>(
     new Set(),
   );
@@ -829,7 +833,8 @@ function ComicReaderContent({
     changeExplainStyle,
     recordLookupInteraction,
     addToReview,
-  } = useWordExplainer({ contentRevision: documentRevision });
+    learningLanguage: lookupLanguage,
+  } = useWordExplainer({ contentLanguage, contentRevision: documentRevision });
   const lookupPage = contextualLookupSession?.context.selection.page_index;
   const lookupOnPage = Boolean(selectedWord && lookupPage === currentPage);
   const comicActivityContribution = useMemo(
@@ -842,6 +847,7 @@ function ComicReaderContent({
             title: bundle?.title || t("content:comic.defaultFormat"),
             priority: 50,
             resource: {
+              learningLanguage,
               type: "comic",
               id: sourceId,
               title: bundle?.title,
@@ -860,6 +866,7 @@ function ComicReaderContent({
           })
         : null,
     [
+      learningLanguage,
       bundle?.title,
       currentPage,
       currentSentenceContext,
@@ -1724,7 +1731,11 @@ function ComicReaderContent({
       const normalized = normalizeOcrStudyToken(word);
       if (!normalized) return false;
       const current = authService.captureLocalAdmissionGuard();
-      await setLexicalMastery({ text: word, mastered: true });
+      await setLexicalMastery({
+        ...lexicalFields(word, lookupLanguage),
+        text: word,
+        mastered: true,
+      });
       if (!current()) return false;
       setSessionStudyWordSet((previous) => {
         if (!previous.has(normalized)) return previous;
@@ -1739,7 +1750,7 @@ function ComicReaderContent({
       });
       return true;
     },
-    [recordLookupInteraction],
+    [recordLookupInteraction, lookupLanguage],
   );
 
   const addLookupTermToReview = useCallback(

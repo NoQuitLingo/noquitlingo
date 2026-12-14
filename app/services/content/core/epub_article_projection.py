@@ -1,7 +1,8 @@
 """Pure canonical EPUB-to-index projection shared by workers and read routes."""
 
 from collections.abc import Sequence
-import re
+from app.language_core import count_words
+from app.language_core.material import LANGUAGE_FIELDS, restrict_learning
 from app.services.content_providers.epub.scratch import DiskText
 from app.services.core.source_id import (
     EPUB_UNIT_MODEL_VERSION,
@@ -9,6 +10,7 @@ from app.services.core.source_id import (
 )
 
 EPUB_UNIT_METADATA_FIELDS = (
+    *LANGUAGE_FIELDS,
     "unit_model_version",
     "href",
     "document_path",
@@ -54,15 +56,12 @@ _EPUB_INTERNAL_SPAN_FIELDS = {
 }
 
 
-_WORD_RE = re.compile(r"[A-Za-z]+(?:['-][A-Za-z]+)?")
-
-
 def count_article_words(article: dict, full_text: str | DiskText | None = None) -> int:
     value = full_text if full_text is not None else article.get("full_text") or ""
     if isinstance(value, DiskText) and any(part.strip() for part in value.value):
         # Scratch text parts are complete blocks joined by spaces, never
         # arbitrary byte chunks, so word boundaries cannot cross records.
-        return sum(1 for part in value.value for _ in _WORD_RE.finditer(part))
+        return sum(count_words(part) for part in value.value)
     text = str(value)
     if not text.strip():
         sentences: list[str] = []
@@ -70,7 +69,7 @@ def count_article_words(article: dict, full_text: str | DiskText | None = None) 
             if isinstance(block, dict):
                 sentences.extend(str(item) for item in block.get("sentences") or [])
         text = " ".join(sentences)
-    return sum(1 for _ in _WORD_RE.finditer(text))
+    return count_words(text)
 
 
 def get_article_content_profile(article: dict, sentence_count: int) -> str:
@@ -242,7 +241,12 @@ def _build_valid_epub_articles(
             "progress_total": progress_total,
             "content_profile": content_profile,
             "progress_unit": progress_unit,
-            "capabilities": build_article_capabilities(content_profile),
+            "capabilities": restrict_learning(
+                {
+                    "content_language": article.get("content_language"),
+                    "capabilities": build_article_capabilities(content_profile),
+                }
+            )["capabilities"],
         }
         parse_report = article.get("parse_report")
         parse_quality_status = article.get("parse_quality_status")

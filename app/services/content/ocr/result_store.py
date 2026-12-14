@@ -46,6 +46,10 @@ class ContentOcrResultStore:
         if record is None:
             return None
         payload = ContentOcrResult.model_validate(record.result_json)
+        if (payload.source_context or {}).get("language_hint") != getattr(
+            resolved, "language_hint", None
+        ):
+            return None
         if (
             record.document_revision != _UNVERSIONED_DOCUMENT_REVISION
             and _result_document_revision(payload) != record.document_revision

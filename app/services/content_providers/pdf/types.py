@@ -18,3 +18,5 @@ class PdfMetadata:
     title: str
     page_count: int
     pages: tuple[PdfPageRef, ...]
+    raw_language_tag: str | None = None
+    detected_language: str | None = None

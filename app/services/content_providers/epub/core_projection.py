@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from typing import Any
+from app.language_core.material import restrict_learning
 
 from app.models.content.content_schemas import (
     BlockType,
@@ -125,5 +126,6 @@ def project_epub_bundle(
         title=article["title"],
         full_text=article["full_text"],
         blocks=blocks,
-        metadata=metadata,
+        language=metadata.get("content_language") or "und",
+        metadata=restrict_learning(metadata),
     )

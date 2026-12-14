@@ -62,6 +62,7 @@ class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
     def transcribe(
         self, audio: AudioInput, *, on_submitted=None
     ) -> TranscriptionResult:
+        self.recognition_language(audio)
         if not self.api_key:
             raise TranscriptionError("Aliyun API key is required", engine=self.name)
 

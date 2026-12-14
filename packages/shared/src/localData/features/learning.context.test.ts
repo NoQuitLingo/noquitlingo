@@ -89,7 +89,8 @@ async function fixture(adapter: "sqlite" | "indexeddb") {
   });
   // Historical numeric context is restored from disk, never newly admitted.
   const snapshot = {
-    protocol_version: 1,
+    protocol_version: 3,
+    learning_language: "en",
     domain: "sentence",
     target: "501",
     basis: `sha256:${"b".repeat(64)}`,
@@ -368,7 +369,8 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       await f.acquire();
       const targetId = "00000000-0000-4000-8000-000000000501";
       vi.mocked(apiGet).mockResolvedValueOnce({
-        protocol_version: 2,
+        protocol_version: 3,
+        learning_language: "en",
         domain: "reading-target",
         target: targetId,
         basis: `sha256:${"b".repeat(64)}`,
@@ -378,6 +380,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           eligible: true,
           attempt: null,
           target: {
+            learning_language: "en",
             id: targetId,
             source_id: sourceId,
             source_type: "epub",

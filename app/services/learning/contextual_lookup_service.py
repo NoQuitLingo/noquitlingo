@@ -49,6 +49,7 @@ class ContextualLookupService:
                     []
                     if request.context.target.kind == "sentence"
                     else await self.evidence_provider.collect(
+                        learning_language=request.learning_language,
                         target_text=request.context.target.text,
                         key_word=request.context.target.key_word,
                         requested_source_ids=request.dictionary_source_ids,

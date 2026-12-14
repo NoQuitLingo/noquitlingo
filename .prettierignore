@@ -23,6 +23,10 @@ packages/native/mdict-reader/THIRD_PARTY_NOTICES.md
 packages/native/mdict-reader/android-p0/app/src/main/assets/THIRD_PARTY_NOTICES.md
 packages/ui-tokens/generated/
 packages/api/src/schema.d.ts
+packages/api/src/assistant-v2.js
+packages/api/src/assistant-v2.d.ts
+packages/language-core/src/generated.ts
+packages/language-core/src/contracts.*
 apps/web/src/types/schema.d.ts
 apps/web/storybook-static/
 apps/web/openapi.json

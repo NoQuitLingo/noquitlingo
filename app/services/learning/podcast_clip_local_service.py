@@ -145,6 +145,8 @@ async def _subject(db, user_id, clip_id, queue_kind):
             tuple(transition) if transition else None,
         ]
     return clip, PodcastClipBasis(
+        learning_language=clip.learning_language,
+        transcript_revision=clip.transcript_revision,
         clip_id=clip.id,
         content_revision=revision,
         basis=_digest(

@@ -12,6 +12,7 @@ import pytest
 
 from lumoralingo_dictionary.artifacts import (
     DictionarySourceCapabilityError,
+    DictionarySourceNotFoundError,
     DictionarySourceRegistry,
     parse_source_concurrency_limits,
 )
@@ -400,6 +401,22 @@ async def test_dictionary_source_registry_loads_manifest_and_looks_up(tmp_path: 
     assert lookup.found is True
     assert lookup.entry is not None
     assert lookup.entry.senses[0].definitions[0].text == "to move quickly on foot"
+
+
+@pytest.mark.asyncio
+async def test_dictionary_language_checks_precede_cached_hits(tmp_path: Path):
+    manifest_path = _write_fixture_artifact(tmp_path) / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.update(entry_languages=["zh"], translation_languages=["zh"])
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    registry = DictionarySourceRegistry(tmp_path)
+    sources = await registry.list_sources()
+    assert sources.for_language("zh").items == []
+    assert sources.for_language("en").items[0].entry_languages == ["zh"]
+    for lookup in (registry.lookup, registry.lookup_response_json_bytes):
+        assert await lookup("free_ecdict", "run", learning_language="en")
+        with pytest.raises(DictionarySourceNotFoundError):
+            await lookup("free_ecdict", "run", learning_language="zh")
 
 
 @pytest.mark.asyncio

@@ -21,6 +21,11 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { Loader2, AlertCircle } from "lucide-react";
+import {
+  lexicalFields,
+  canonicalizeText,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import { authService, podcastReviewApi } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -39,6 +44,9 @@ import { usePodcast } from "../../context/PodcastContext";
 import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
 import {
   buildActiveSegmentLookup,
+  studyBasketLexicalIdentity,
+  subtitleLanguage,
+  subtitleLookupSource,
   buildAudiobookStudySourceId,
   findActiveSegmentIndex,
   getPodcastClipPlanScopeKey,
@@ -278,12 +286,19 @@ export function buildPlayerLookupSourceMeta({
   sourceType,
   sourceId,
   sourceTitle,
+  contentLanguage,
+  learningLanguage,
+  revision,
 }: {
   sourceType: string | undefined;
   sourceId: string;
   sourceTitle?: string | null;
+  contentLanguage: string;
+  learningLanguage: LearningLanguage;
+  revision?: string | null;
 }) {
   return {
+    ...subtitleLookupSource(contentLanguage, learningLanguage, revision),
     sourceType: sourceType === "podcast" ? "podcast" : "audiobook",
     sourceId,
     sourceTitle: sourceTitle?.trim() || null,
@@ -523,9 +538,20 @@ function UnifiedPlayerSession({
     ((intent: "play" | "seek") => void) | null
   >(null);
 
+  const { contentLanguage, learningLanguage } = useMemo(
+    () =>
+      subtitleLanguage(
+        player.bundle?.metadata,
+        player.bundle?.blocks,
+        settings.learningLanguage,
+      ),
+    [player.bundle, settings.learningLanguage],
+  );
   const phrasePermission = useAiFeaturePermission("phrase");
   const { getCollocations, loadCollocations, prefetchCollocations } =
     useCollocationLoader({
+      learningLanguage,
+      enabled: Boolean(learningLanguage),
       generationPermission: phrasePermission,
       prefetchAhead: 5,
       publishLoading: false,
@@ -536,6 +562,23 @@ function UnifiedPlayerSession({
       ? player.bundle.metadata.transcript_revision
       : null;
   const transcriptRevision = player.bundle?.metadata?.subtitle_revision;
+  const selectedRevision =
+    sourceType === "audiobook"
+      ? typeof transcriptRevision === "string"
+        ? transcriptRevision
+        : undefined
+      : (podcastTranscriptRevision ?? undefined);
+  const trackKey = JSON.stringify([
+    sourceType,
+    contentId,
+    player.bundle?.metadata?.track_id,
+    contentLanguage,
+    selectedRevision,
+  ]);
+  const latestTrack = useRef(trackKey);
+  useLayoutEffect(() => {
+    latestTrack.current = trackKey;
+  }, [trackKey]);
 
   // Word explanation
   const {
@@ -557,12 +600,9 @@ function UnifiedPlayerSession({
     recordLookupInteraction,
     addToReview,
   } = useWordExplainer({
-    contentRevision:
-      sourceType === "audiobook"
-        ? typeof transcriptRevision === "string"
-          ? transcriptRevision
-          : undefined
-        : (podcastTranscriptRevision ?? undefined),
+    contentLanguage,
+    learningLanguage: learningLanguage ?? undefined,
+    contentRevision: selectedRevision,
   });
   const { addToast, dismissToast } = useToast();
   const {
@@ -624,7 +664,22 @@ function UnifiedPlayerSession({
     globalWordbookPhraseSet,
     setGlobalStudyWordSet,
     setGlobalStudyPhraseSet,
-  } = useStudyHighlightSets(sourceType, studyHighlightScope);
+  } = useStudyHighlightSets(sourceType, studyHighlightScope, learningLanguage);
+  const displayedTrack = useRef(trackKey);
+  useEffect(() => {
+    if (displayedTrack.current === trackKey) return;
+    displayedTrack.current = trackKey;
+    closeInspector();
+    setActivitySelectedLookup(undefined);
+    setSessionKnownWords(new Set());
+    setGlobalStudyWordSet(new Set());
+    setGlobalStudyPhraseSet(new Set());
+  }, [
+    trackKey,
+    closeInspector,
+    setGlobalStudyWordSet,
+    setGlobalStudyPhraseSet,
+  ]);
   const {
     studyBasketScope,
     studyBasketHydrated,
@@ -642,6 +697,7 @@ function UnifiedPlayerSession({
     sourceType,
     contentId: scopedContentId,
     audiobookIdentity: audiobookStudyIdentity,
+    transcriptRevision: selectedRevision,
   });
   const studyBasketViewKey = studyBasketPresentationKey(
     desktopRuntime?.isDesktop ? authService.getSessionScope() : null,
@@ -676,6 +732,7 @@ function UnifiedPlayerSession({
   const [focusReplayTask, setFocusReplayTask] = useState<ReplayTask | null>(
     null,
   );
+  const markerGuard = useRef<() => boolean>(() => false);
   const [manualClipEvidenceBySegment, setManualClipEvidenceBySegment] =
     useState<Map<number, { evidenceKey: string; positionSeconds: number }>>(
       new Map(),
@@ -783,11 +840,13 @@ function UnifiedPlayerSession({
   const mergedStudyHighlights = useMemo(
     () =>
       mergeLookupItemsIntoStudyHighlights(
-        lookupItems,
+        lookupItems.filter(
+          (item) => item.learningLanguage === learningLanguage,
+        ),
         globalStudyWordSet,
         globalStudyPhraseSet,
       ),
-    [lookupItems, globalStudyWordSet, globalStudyPhraseSet],
+    [lookupItems, learningLanguage, globalStudyWordSet, globalStudyPhraseSet],
   );
 
   const clearPendingFocusReplayStart = useCallback(() => {
@@ -921,7 +980,6 @@ function UnifiedPlayerSession({
     setManuallyRevealedSegmentIndexes(new Set());
     cancelFocusReplayFlow();
     setRevealedUnclearKeys(new Set());
-    setManualClipEvidenceBySegment(new Map());
     setClipPlanOpenEpisodeId(null);
   }, [sourceType, contentId, cancelFocusReplayFlow]);
 
@@ -1005,12 +1063,15 @@ function UnifiedPlayerSession({
       : undefined;
   const numericEpisodeId = Number(podcastTrackingContentId);
   const podcastReviewEpisodeId =
-    Number.isInteger(numericEpisodeId) && numericEpisodeId > 0
+    learningLanguage &&
+    Number.isInteger(numericEpisodeId) &&
+    numericEpisodeId > 0
       ? numericEpisodeId
       : null;
   const clipPractice = usePodcastClipPractice(
     podcastReviewEpisodeId,
     podcastTranscriptRevision,
+    learningLanguage,
   );
   const practiceSegmentLookup = useMemo(
     () => buildActiveSegmentLookup(subtitleSyncedSegments),
@@ -1347,6 +1408,8 @@ function UnifiedPlayerSession({
     podcastReviewEpisodeId != null &&
     clipPlanOpenEpisodeId === podcastReviewEpisodeId;
   const podcastClipPlanController = usePodcastClipPlan({
+    learningLanguage,
+    transcriptRevision: podcastTranscriptRevision,
     episodeId: podcastReviewEpisodeId,
     audioDurationSeconds: audioState.duration,
     enabled: podcastClipAvailable,
@@ -1463,23 +1526,37 @@ function UnifiedPlayerSession({
     return () => window.removeEventListener("online", flush);
   }, []);
   useEffect(() => {
+    setManualClipEvidenceBySegment(new Map());
     if (
       sourceType !== "podcast" ||
+      !learningLanguage ||
       podcastReviewEpisodeId == null ||
       podcastClipScopeKey == null
     )
       return;
+    const admitted = authService.captureRuntimeGuard();
     let cancelled = false;
+    // A callback belongs to this visit, even if we switch A → B → A.
+    const current = () =>
+      !cancelled && latestTrack.current === trackKey && admitted();
+    markerGuard.current = current;
     void podcastReviewApi
-      .getEvidence(podcastReviewEpisodeId, podcastClipScopeKey)
+      .getEvidence(
+        podcastReviewEpisodeId,
+        podcastClipScopeKey,
+        learningLanguage,
+      )
       .then((evidence) => {
-        if (cancelled) return;
+        if (!current()) return;
         setManualClipEvidenceBySegment(
           new Map(
             evidence
               .filter(
                 (item) =>
                   item.kind === "manual_clip" &&
+                  item.learning_language === learningLanguage &&
+                  (item.transcript_revision ?? null) ===
+                    (podcastTranscriptRevision ?? null) &&
                   item.session_key === podcastClipScopeKey &&
                   item.sentence_index != null,
               )
@@ -1494,7 +1571,7 @@ function UnifiedPlayerSession({
         );
       })
       .catch((clipError: unknown) => {
-        if (!cancelled) {
+        if (current()) {
           reportWebActionFailure(clipError, {
             operation: "podcast.clip_markers.restore",
             severity: "warning",
@@ -1504,7 +1581,14 @@ function UnifiedPlayerSession({
     return () => {
       cancelled = true;
     };
-  }, [podcastClipScopeKey, podcastReviewEpisodeId, sourceType]);
+  }, [
+    trackKey,
+    learningLanguage,
+    podcastTranscriptRevision,
+    podcastClipScopeKey,
+    podcastReviewEpisodeId,
+    sourceType,
+  ]);
   const clippedSegmentIndexes = useMemo(
     () => new Set(manualClipEvidenceBySegment.keys()),
     [manualClipEvidenceBySegment],
@@ -1517,6 +1601,7 @@ function UnifiedPlayerSession({
     const positionSeconds = Math.max(0, audioState.currentTime || 0);
     if (
       sourceType !== "podcast" ||
+      !learningLanguage ||
       !podcastClipAvailable ||
       podcastClipScopeKey == null ||
       podcastReviewEpisodeId == null ||
@@ -1525,10 +1610,12 @@ function UnifiedPlayerSession({
     ) {
       return;
     }
+    const current = markerGuard.current;
+    if (!current()) return;
     const existing = manualClipEvidenceBySegment.get(segmentIndex);
     const evidenceKey =
       existing?.evidenceKey ??
-      `manual:${podcastClipScopeKey}:segment:${segmentIndex}`;
+      `manual:${podcastClipScopeKey}:${podcastTranscriptRevision ?? "und"}:segment:${segmentIndex}`;
     setManualClipEvidenceBySegment((current) => {
       const next = new Map(current);
       if (existing) next.delete(segmentIndex);
@@ -1540,8 +1627,11 @@ function UnifiedPlayerSession({
           podcastReviewEpisodeId,
           podcastClipScopeKey,
           evidenceKey,
+          learningLanguage,
         )
       : podcastReviewApi.putEvidence(podcastReviewEpisodeId, {
+          learning_language: learningLanguage,
+          transcript_revision: podcastTranscriptRevision,
           session_key: podcastClipScopeKey,
           evidence_key: evidenceKey,
           kind: "manual_clip",
@@ -1557,6 +1647,7 @@ function UnifiedPlayerSession({
         });
     void request
       .then(() => {
+        if (!current()) return;
         addToast(
           t(
             existing
@@ -1568,6 +1659,7 @@ function UnifiedPlayerSession({
         void podcastClipPlanController.actions.load();
       })
       .catch((clipError: unknown) => {
+        if (!current()) return;
         setManualClipEvidenceBySegment((current) => {
           const next = new Map(current);
           if (existing) next.set(segmentIndex, existing);
@@ -1591,6 +1683,8 @@ function UnifiedPlayerSession({
     audioState.activeSegmentIndex,
     audioState.currentTime,
     manualClipEvidenceBySegment,
+    learningLanguage,
+    podcastTranscriptRevision,
     podcastClipAvailable,
     podcastClipScopeKey,
     podcastClipPlanController.actions,
@@ -1975,7 +2069,8 @@ function UnifiedPlayerSession({
       lookupOrigin?: LookupOrigin,
     ) => {
       markPodcastInteraction();
-      const cleanWord = word.toLowerCase().trim();
+      if (!learningLanguage) return;
+      const cleanWord = canonicalizeText(word, learningLanguage);
       if (!cleanWord) return;
 
       const nextHighlights = applyLookupToStudyHighlights(
@@ -2032,7 +2127,9 @@ function UnifiedPlayerSession({
         endSec: activeSegment?.endTime ?? audioSnapshot.currentTime,
       });
       trackLookup({
-        word: cleanWord,
+        word,
+        learningLanguage,
+        transcriptRevision: selectedRevision,
         sentence,
         sentenceIndex,
         sourceId,
@@ -2076,10 +2173,15 @@ function UnifiedPlayerSession({
         keyWord: normalizePlayerLookupKeyWord(keyWord),
         sceneKind: sourceType === "podcast" ? "podcast" : "audiobook",
         source: {
-          sourceType,
+          ...buildPlayerLookupSourceMeta({
+            sourceType,
+            sourceId,
+            sourceTitle: bundle?.title,
+            contentLanguage,
+            learningLanguage,
+            revision: selectedRevision,
+          }),
           resourceId: activityResourceId,
-          sourceId,
-          sourceTitle: bundle?.title || null,
         },
         location: {
           segmentIndex: sentenceIndex,
@@ -2095,6 +2197,9 @@ function UnifiedPlayerSession({
       activityResourceId,
       activityResourceSourceId,
       hookOpenLookup,
+      contentLanguage,
+      learningLanguage,
+      selectedRevision,
       sourceType,
       segments,
       subtitleSyncedSegments,
@@ -2114,16 +2219,20 @@ function UnifiedPlayerSession({
   const handleMarkWordAsKnown = useCallback(
     async (word: string) => {
       markPodcastInteraction();
-      const normalizedWord = word.trim().toLowerCase();
-      if (!normalizedWord) return false;
+      if (!learningLanguage || !word.trim()) return false;
+      const { key, canonicalText: normalizedWord } = studyBasketLexicalIdentity(
+        word,
+        learningLanguage,
+      );
       const current = authService.captureLocalAdmissionGuard();
 
       try {
         await setLexicalMastery({
+          ...lexicalFields(word, learningLanguage),
           text: word,
           mastered: true,
         });
-        if (!current()) return false;
+        if (!current() || latestTrack.current !== trackKey) return false;
         recordLookupInteraction({
           type: "vocabulary_mastery_changed",
           mastered: true,
@@ -2145,7 +2254,7 @@ function UnifiedPlayerSession({
           next.delete(normalizedWord);
           return next;
         });
-        removeLookupItem(`word:${normalizedWord}`);
+        removeLookupItem(key);
         addToast(t("player:notices.markedKnown", { word }), "success");
         return true;
       } catch (error) {
@@ -2168,6 +2277,8 @@ function UnifiedPlayerSession({
       addToast,
       markPodcastInteraction,
       recordLookupInteraction,
+      learningLanguage,
+      trackKey,
       removeLookupItem,
       setGlobalStudyPhraseSet,
       setGlobalStudyWordSet,
@@ -2178,8 +2289,9 @@ function UnifiedPlayerSession({
   const addLookupTermToReview = useCallback(
     async (word: string) => {
       const current = authService.captureLocalAdmissionGuard();
+      if (!learningLanguage) return false;
       await addToReview(word);
-      if (!current()) return false;
+      if (!current() || latestTrack.current !== trackKey) return false;
       setSessionKnownWords((prev) => {
         const next = new Set(prev);
         next.delete(word.trim().toLowerCase());
@@ -2187,7 +2299,7 @@ function UnifiedPlayerSession({
       });
       return true;
     },
-    [addToReview],
+    [addToReview, learningLanguage, trackKey],
   );
 
   const seekPrevSentence = useCallback(
@@ -2581,7 +2693,7 @@ function UnifiedPlayerSession({
   useAssistantPlayback(
     "web:unified-player",
     !loading && !error && playerAudioUrl
-      ? JSON.stringify([activityResourceId, playerAudioUrl])
+      ? JSON.stringify([activityResourceId, playerAudioUrl, trackKey])
       : null,
     {
       observe: () => {
@@ -2598,11 +2710,14 @@ function UnifiedPlayerSession({
       pause: audioActions.pause,
       seek: handleExternalSeekTo,
       rate: handlePlaybackRateChange,
+      learningLanguage,
       saveWord:
-        sourceType === "podcast" && studyBasketHydrated
+        sourceType === "podcast" && learningLanguage && studyBasketHydrated
           ? (word, segment) => {
               trackLookup({
                 word,
+                learningLanguage,
+                transcriptRevision: selectedRevision,
                 sentence: segment.text,
                 sentenceIndex: segment.index,
                 sourceId: `${segment.source_id}:${segment.index}`,
@@ -3458,9 +3573,9 @@ function UnifiedPlayerSession({
               studyPhraseSet={mergedStudyHighlights.phraseSet}
               wordbookPhraseSet={globalWordbookPhraseSet}
               knownWords={sessionKnownWords}
-              showHighlights
+              showHighlights={Boolean(learningLanguage)}
               getCollocations={getFilteredCollocations}
-              onWordClick={handleWordClick}
+              onWordClick={learningLanguage ? handleWordClick : undefined}
               transcriptVisibility={
                 sourceType === "podcast" ? transcriptVisibility : "show"
               }

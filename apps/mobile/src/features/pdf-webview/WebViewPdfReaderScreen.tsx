@@ -19,7 +19,12 @@ import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { BookOpen, Highlighter, X } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { getSafeSidePadding, isBoundedViewport, useMobileWindowFrame, useMobileWindowInsets } from "../../lib/mobileWindowInsets";
+import {
+  getSafeSidePadding,
+  isBoundedViewport,
+  useMobileWindowFrame,
+  useMobileWindowInsets,
+} from "../../lib/mobileWindowInsets";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import {
   authFetch,
@@ -67,6 +72,7 @@ import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { lexicalFields } from "@lumoralingo/language-core";
 import {
   getMobileClientCache,
   openMobileCacheStorage,
@@ -190,20 +196,24 @@ function NativePdfReaderLifetime({
     width: columnWidth,
     height: Math.max(frame.width, frame.height),
   });
-  const stableColumn = Platform.OS === "ios" && columnWidth >= 600 && !Platform.isPad;
-  const pagePadding = Platform.OS === "ios" ? {
-    // Flex can resize WKWebView with the old axis's padding before the
-    // provider commits. Bind both dimensions to that same measurement.
-    flex: 0,
-    alignSelf: "center" as const,
-    width: frame.width,
-    height: frame.height,
-    paddingTop: insets.top,
-    paddingBottom: isBoundedViewport(frame) ? insets.bottom : 0,
-    ...(frame.width > frame.height
-      ? { paddingHorizontal: gutter }
-      : getSafeSidePadding(insets)),
-  } : undefined;
+  const stableColumn =
+    Platform.OS === "ios" && columnWidth >= 600 && !Platform.isPad;
+  const pagePadding =
+    Platform.OS === "ios"
+      ? {
+          // Flex can resize WKWebView with the old axis's padding before the
+          // provider commits. Bind both dimensions to that same measurement.
+          flex: 0,
+          alignSelf: "center" as const,
+          width: frame.width,
+          height: frame.height,
+          paddingTop: insets.top,
+          paddingBottom: isBoundedViewport(frame) ? insets.bottom : 0,
+          ...(frame.width > frame.height
+            ? { paddingHorizontal: gutter }
+            : getSafeSidePadding(insets)),
+        }
+      : undefined;
   const cache = getMobileClientCache();
   const [runtimeGuard] = useState(() =>
     authService.captureLocalAdmissionGuard(),
@@ -269,6 +279,7 @@ function NativePdfReaderLifetime({
   const [highlightsInToolbar, setHighlightsInToolbar] = useState(false);
   const [readerTitle, setReaderTitle] = useState("");
   const [documentRevision, setDocumentRevision] = useState<string>();
+  const [contentLanguage, setContentLanguage] = useState<string>();
   const [selectionHeader, setSelectionHeader] =
     useState<PdfSelectionHeaderState | null>(null);
   const [paletteSelectionId, setPaletteSelectionId] = useState<number | null>(
@@ -295,7 +306,8 @@ function NativePdfReaderLifetime({
     changeExplainStyle,
     recordLookupInteraction,
     addToReview,
-  } = useWordExplainer({ contentRevision: documentRevision });
+    learningLanguage: lookupLanguage,
+  } = useWordExplainer({ contentLanguage, contentRevision: documentRevision });
   const lookupPage = contextualLookupSession?.context.selection.page_index;
   const lookupOnPage = Boolean(selectedWord && lookupPage === pageIndex);
   const nativeSelection = selectionHeader ? focusedRegionText : undefined;
@@ -337,6 +349,7 @@ function NativePdfReaderLifetime({
             title: readerTitle || t("content:pdf.title"),
             priority: 50,
             resource: {
+              learningLanguage: lookupLanguage,
               type: "pdf",
               id: sourceId,
               title: readerTitle || undefined,
@@ -357,6 +370,7 @@ function NativePdfReaderLifetime({
           })
         : null,
     [
+      lookupLanguage,
       currentSentenceContext,
       documentRevision,
       lookupOnPage,
@@ -461,6 +475,7 @@ function NativePdfReaderLifetime({
     setHighlightsInToolbar(false);
     setReaderTitle("");
     setDocumentRevision(undefined);
+    setContentLanguage(undefined);
     setFocusedRegionText("");
     setSelectionHeader(null);
     setPaletteSelectionId(null);
@@ -822,7 +837,11 @@ function NativePdfReaderLifetime({
   const markDictionaryTermKnown = useCallback(
     async (word: string) => {
       if (!isCurrent()) return false;
-      await lexicalMasteryApi.set({ text: word, mastered: true });
+      await lexicalMasteryApi.set({
+        ...lexicalFields(word, lookupLanguage),
+        text: word,
+        mastered: true,
+      });
       if (!isCurrent()) return false;
       playMobileHaptic("confirm", isCurrent);
       recordLookupInteraction({
@@ -831,7 +850,7 @@ function NativePdfReaderLifetime({
       });
       return true;
     },
-    [isCurrent, recordLookupInteraction],
+    [isCurrent, recordLookupInteraction, lookupLanguage],
   );
 
   const openPdfLookup = useCallback(
@@ -928,9 +947,12 @@ function NativePdfReaderLifetime({
             );
           break;
         case "PDF_READY":
-          setHighlightsInToolbar(toolbarHighlights && message.supportsHighlightsToolbar === true);
+          setHighlightsInToolbar(
+            toolbarHighlights && message.supportsHighlightsToolbar === true,
+          );
           previewActions.ready(message.documentRevision, message.pageCount);
           setDocumentRevision(message.documentRevision);
+          setContentLanguage(message.contentLanguage);
           setReaderTitle(message.title?.trim() || "");
           setError(null);
           setReaderReady(true);
@@ -1003,7 +1025,9 @@ function NativePdfReaderLifetime({
   return (
     <ReaderBounds
       style={[themedStyles.container, pagePadding]}
-      {...(Platform.OS !== "ios" && { edges: ["top", "left", "right"] as const })}
+      {...(Platform.OS !== "ios" && {
+        edges: ["top", "left", "right"] as const,
+      })}
     >
       <View style={themedStyles.toolbar}>
         <HeaderBackButton
@@ -1038,7 +1062,9 @@ function NativePdfReaderLifetime({
             testID="native-pdf-highlights"
             accessibilityRole="button"
             accessibilityLabel={t("content:pdf.highlights")}
-            onPress={() => sendToReader({ type: "PDF_HIGHLIGHTS", action: "toggle" })}
+            onPress={() =>
+              sendToReader({ type: "PDF_HIGHLIGHTS", action: "toggle" })
+            }
             style={({ pressed }) => [
               themedStyles.selectionAction,
               pressed && themedStyles.selectionActionPressed,
@@ -1146,7 +1172,11 @@ function NativePdfReaderLifetime({
       <View
         style={[
           themedStyles.readerSurface,
-          stableColumn && { width: "100%", maxWidth: columnWidth, alignSelf: "center" },
+          stableColumn && {
+            width: "100%",
+            maxWidth: columnWidth,
+            alignSelf: "center",
+          },
         ]}
       >
         {itemId &&
@@ -1250,7 +1280,9 @@ function NativePdfReaderLifetime({
             }}
           />
         ) : null}
-        {!failure && !preview.data && (loadingToken || !readerReady || !pageRendered) ? (
+        {!failure &&
+        !preview.data &&
+        (loadingToken || !readerReady || !pageRendered) ? (
           <View style={themedStyles.loadingOverlay} pointerEvents="auto">
             <ActivityIndicator color={colors.action.primaryBg} />
             <Text style={themedStyles.loadingText}>

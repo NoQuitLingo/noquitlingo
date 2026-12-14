@@ -1,3 +1,4 @@
+import { materialLanguage } from "@lumoralingo/language-core";
 import {
   getEpubClientReaderMode,
   type EpubClientReaderMode,
@@ -72,7 +73,8 @@ export function getMobileReaderChromeState(
 
   return {
     readerMode,
-    showTextLearningControls: showProseControls,
+    showTextLearningControls:
+      showProseControls && !!materialLanguage(input.metadata).learningLanguage,
     canUseSentenceTracker: showProseControls,
   };
 }

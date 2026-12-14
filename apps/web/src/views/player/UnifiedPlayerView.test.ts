@@ -89,11 +89,16 @@ describe("buildPlayerLookupSourceMeta", () => {
         sourceType: "podcast",
         sourceId: "podcast:22318:312",
         sourceTitle: "  The Knowledge Project  ",
+        contentLanguage: "en-US",
+        learningLanguage: "en",
       }),
     ).toEqual({
       sourceType: "podcast",
       sourceId: "podcast:22318:312",
       sourceTitle: "The Knowledge Project",
+      contentLanguage: "en-US",
+      content_language: "en-US",
+      learning_language: "en",
     });
   });
 });

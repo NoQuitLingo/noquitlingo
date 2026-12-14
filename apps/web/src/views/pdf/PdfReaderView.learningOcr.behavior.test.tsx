@@ -99,6 +99,7 @@ vi.mock("../../api/contentAnnotations", async () => ({
 
 vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
+    learningLanguage: "en",
     selectedWord: "opaque",
     isPhrase: false,
     inspectorData: { found: true },
@@ -483,6 +484,8 @@ describe("PdfReaderView learning highlights and OCR", () => {
 
     await waitFor(() =>
       expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledWith({
+        learning_language: "en",
+        item_type: "word",
         text: "opaque",
         mastered: true,
       }),

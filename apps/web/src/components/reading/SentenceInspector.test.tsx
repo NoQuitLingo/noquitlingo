@@ -100,6 +100,7 @@ describe("SentenceInspector Local-Only behavior", () => {
       <SentenceInspector
         isOpen
         sentence="This sentence needs more explanation."
+        contentLanguage="en-GB"
         unclearInfo={{ unclear_choice: "meaning" }}
         onClose={vi.fn()}
       />,
@@ -112,6 +113,13 @@ describe("SentenceInspector Local-Only behavior", () => {
     expect(authMocks.authFetch).toHaveBeenCalledWith(
       "/api/sentence-study/simplify",
       expect.objectContaining({ method: "POST" }),
+    );
+    expect(JSON.parse(authMocks.authFetch.mock.calls[0][1].body)).toMatchObject(
+      {
+        learning_language: "en",
+        content_language: "en-GB",
+        explanation_locale: "en-US",
+      },
     );
   });
 

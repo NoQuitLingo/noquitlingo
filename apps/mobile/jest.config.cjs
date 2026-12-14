@@ -16,6 +16,10 @@ module.exports = {
   setupFilesAfterEnv: ["<rootDir>/src/test/jestSetup.ts"],
   testMatch: ["<rootDir>/src/**/*.jest.test.ts?(x)"],
   moduleNameMapper: {
+    "^@lumoralingo/language-core$":
+      "<rootDir>/../../packages/language-core/src/index.ts",
+    "^@lumoralingo/language-core/contracts$":
+      "<rootDir>/../../packages/language-core/src/contracts.js",
     "^@lumoralingo/shared/speech/nano/use-preparation$":
       "<rootDir>/../../packages/shared/src/speech/nano/usePreparation.ts",
     "^@lumoralingo/shared/local-dictionaries/presentation-view-model$":

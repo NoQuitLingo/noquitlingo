@@ -7,6 +7,7 @@ import { BackChevronIcon } from "../../ui/DirectionalIcons";
 import { useMemo } from "react";
 import type { RefObject } from "react";
 import { CheckCircle, HelpCircle, RotateCcw, BookOpen } from "lucide-react";
+import { identifyLexicalItem } from "@lumoralingo/language-core";
 import MemoizedSentence from "../../reading/MemoizedSentence";
 import { usePodcast } from "../../../context/PodcastContext";
 import { useGlobalState } from "../../../context/GlobalContext";
@@ -205,9 +206,11 @@ const StudyingView = ({
               ref={sentenceContainerRef}
               className="p-6 md:p-12 font-serif text-xl md:text-3xl leading-relaxed text-start select-text relative"
               onClick={(e) => {
-                const target = e.target as HTMLElement;
-                const word = target.dataset?.word;
-                const keyWord = target.dataset?.keyWord;
+                const target = (e.target as HTMLElement).closest<HTMLElement>(
+                  "[data-word]",
+                );
+                const word = target?.dataset.word;
+                const keyWord = target?.dataset.keyWord;
                 if (word) {
                   trackEvent({
                     event_name: "sentence_study_word_click",
@@ -215,15 +218,11 @@ const StudyingView = ({
                     action: "click",
                     ...analyticsContext,
                     attributes: {
-                      token_kind: word.includes(" ") ? "phrase" : "word",
+                      token_kind: identifyLexicalItem(word).itemType,
                       has_keyword_hint: Boolean(keyWord),
                     },
                   });
-                  onWordClick(
-                    word.toLowerCase(),
-                    currentSentence?.text || "",
-                    keyWord,
-                  );
+                  onWordClick(word, currentSentence?.text || "", keyWord);
                 }
               }}
             >

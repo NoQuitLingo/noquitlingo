@@ -6,6 +6,7 @@ from sqlalchemy.sql import func
 
 from app.core.db import Base
 from app.db.types import AppDateTime
+from app.db.learning_language import learning_language_check, learning_language_column
 
 
 class UserMasteredLexicalItem(Base):
@@ -13,8 +14,10 @@ class UserMasteredLexicalItem(Base):
 
     __tablename__ = "user_mastered_lexical_items"
     __table_args__ = (
+        learning_language_check(),
         UniqueConstraint(
             "user_id",
+            "learning_language",
             "item_type",
             "canonical_text",
             name="uq_mastered_lexical_item_identity",
@@ -28,6 +31,7 @@ class UserMasteredLexicalItem(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    learning_language: Mapped[str] = learning_language_column()
     item_type: Mapped[str] = mapped_column(Text, nullable=False)
     canonical_text: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(

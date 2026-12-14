@@ -50,7 +50,7 @@ const identity = {
   transcriptRevision: "transcript-1",
 };
 const pending: LocalAudiobookStudyDocument = {
-  schema: 1,
+  schema: 2,
   ownerScope: "account-a",
   scopeId: "audiobook-chapter-v1|remote|8:rss-book|6:atrk-1",
   identity,
@@ -68,6 +68,9 @@ const pending: LocalAudiobookStudyDocument = {
 };
 const response = {
   version: 3,
+  content_id: pending.scopeId,
+  source_type: "audiobook",
+  mutation_id: "mutation-1",
   lookup_items: [],
   bookmarked_sentences: [],
   unclear_marks: [],

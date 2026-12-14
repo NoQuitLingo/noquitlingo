@@ -62,7 +62,9 @@ async def test_get_study_basket_empty_and_existing():
     state = SimpleNamespace(
         lookup_items=[
             {
-                "key": "w1",
+                "key": '["v2","en","word","pivot"]',
+                "learning_language": "en",
+                "canonical_text": "pivot",
                 "kind": "word",
                 "text": "pivot",
                 "sentence": "We pivot.",
@@ -102,7 +104,7 @@ async def test_get_study_basket_empty_and_existing():
         db=db_existing,
         user_id=user_id,
     )
-    assert existing.lookup_items[0].key == "w1"
+    assert existing.lookup_items[0].key == '["v2","en","word","pivot"]'
     assert existing.unclear_marks[0].key == "segment:1"
     assert existing.unclear_marks[0].jump_count == 5
 
@@ -113,7 +115,9 @@ async def test_save_study_basket_create_and_update():
     payload = StudyBasketPayload(
         lookup_items=[
             {
-                "key": "w1",
+                "key": '["v2","en","word","pivot"]',
+                "learning_language": "en",
+                "canonical_text": "pivot",
                 "kind": "word",
                 "text": "pivot",
                 "sentence": "We pivot.",
@@ -179,7 +183,7 @@ async def test_save_study_basket_create_and_update():
         user_id=user_id,
     )
     assert db_update.added == []
-    assert updated.lookup_items[0].key == "w1"
+    assert updated.lookup_items[0].key == '["v2","en","word","pivot"]'
     assert updated.unclear_marks[0].key == "segment:12"
     assert updated.unclear_marks[0].jump_count == 4
     assert isinstance(existing_state.unclear_marks[0]["last_marked_at"], str)

@@ -34,6 +34,7 @@ export type RecentPodcastSegment = Readonly<{
   startSeconds: number;
   endSeconds: number;
   transcript: string;
+  contentLanguage?: string;
   timedSpans?: PodcastRecentTranscriptionResponse["timed_spans"];
   audio: PodcastPreparedAudio;
   replayAudio?: RecentPodcastReplayAudio;
@@ -268,6 +269,7 @@ export function usePodcastRecentTranscription(options: Options) {
                 startSeconds: window.mediaStartSeconds,
                 endSeconds: window.mediaEndSeconds,
                 transcript: result.text.trim(),
+                contentLanguage: result.content_language,
                 timedSpans:
                   result.text === result.text.trim()
                     ? result.timed_spans

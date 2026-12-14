@@ -1,5 +1,8 @@
 import { createRequire } from "node:module";
-import type { CacheSqlConnection } from "../../clientCache/sqliteStorage";
+import type {
+  CacheSqlConnection,
+  CacheSqlDatabase,
+} from "../../clientCache/sqliteStorage";
 import { createSqliteLocalDataStorage } from "../sqliteStorage";
 
 // Node 22 exposes SQLite at runtime, but Vite's builtin inventory does not
@@ -25,7 +28,7 @@ export async function createLocalSqliteFixture(filename = ":memory:") {
     tail = result;
     return result;
   };
-  const storage = await createSqliteLocalDataStorage({
+  const driver: CacheSqlDatabase = {
     run: (query, values) => serial(() => sql.run(query, values)),
     all: <T>(
       query: string,
@@ -43,6 +46,10 @@ export async function createLocalSqliteFixture(filename = ":memory:") {
           throw error;
         }
       }),
-  });
-  return { storage, close: () => database.close() };
+  };
+  return {
+    driver,
+    storage: await createSqliteLocalDataStorage(driver),
+    close: () => database.close(),
+  };
 }

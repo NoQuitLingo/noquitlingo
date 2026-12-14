@@ -2,6 +2,7 @@ import {
   normalizePdfLoadPolicy,
   type PdfLoadPolicy,
 } from "../../utils/pdfLoadPolicy";
+import { visualLanguageMetadata } from "./visualLanguage";
 import { projectPdfDeliveryUrl } from "../../utils/pdfDelivery";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { CacheReadError } from "../errors";
@@ -14,6 +15,10 @@ export interface PdfManifest {
   title: string;
   metadata: {
     document_revision: string;
+    content_language?: string;
+    language_revision?: string;
+    language_source?: string;
+    language_rule_version?: number;
     document_asset_path?: "document";
     document_delivery_url?: string;
     page_count: number;
@@ -198,6 +203,7 @@ export function projectPdfManifest(
     title: value.title as string,
     metadata: {
       document_revision: metadata.document_revision as string,
+      ...visualLanguageMetadata(metadata),
       ...(metadata.document_asset_path
         ? { document_asset_path: "document" as const }
         : {}),

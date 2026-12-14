@@ -46,6 +46,9 @@ class SynthesisCapabilities:
     output_formats: frozenset[OutputFormat]
     streams_audio: bool
     accepted_languages: frozenset[str] | None
+    # A preset-only provider can support a locale without the selected voice
+    # supporting it. Resolve the actual preset before metering or dispatch.
+    voice_language: Callable[[VoiceSelection], str] | None = None
 
 
 @dataclass(frozen=True)

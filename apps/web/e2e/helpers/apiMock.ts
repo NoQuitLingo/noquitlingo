@@ -735,7 +735,7 @@ export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
       return true;
     case "/api/practice/today":
       await fulfillJson(route, {
-        day: { session_count: 0 },
+        day: { learning_language: "en", session_count: 0 },
         active_session: null,
       });
       return true;

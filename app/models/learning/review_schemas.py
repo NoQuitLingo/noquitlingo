@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+from app.models.core.language_schemas import LearningLanguage
 from app.models.learning.reading_target_review_schemas import TargetUUID
 
 SentenceReviewAction = Literal["forgot", "remembered", "easy"]
@@ -9,6 +10,7 @@ SentenceReviewRating = Literal["Again", "Good", "Easy"]
 
 
 class ReviewQueueItem(BaseModel):
+    learning_language: LearningLanguage
     id: int
     source_id: str
     source_type: Optional[str] = None
@@ -57,6 +59,7 @@ class CompleteReviewResponse(BaseModel):
 class CreateReviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    learning_language: LearningLanguage
     source_id: str
     sentence_index: int = Field(ge=0)
     sentence_text: str
@@ -66,6 +69,7 @@ class CreateReviewRequest(BaseModel):
 
 
 class CreateReviewResponse(BaseModel):
+    learning_language: LearningLanguage
     id: TargetUUID
     due_at: datetime
 

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-import hashlib
 import asyncio
+import hashlib
+import json
 from dataclasses import dataclass
 from typing import Awaitable, Callable, TypeVar
 
+from fastapi import HTTPException
 from sqlalchemy import case, func, select, text
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -93,9 +95,11 @@ class WordbookImportResult:
     skipped_count: int
 
 
-def active_entries_etag(words: list[str], phrases: list[str]) -> str:
-    canonical = "".join(f"w\0{item}\0" for item in words) + "".join(
-        f"p\0{item}\0" for item in phrases
+def active_entries_etag(
+    words: list[str], phrases: list[str], learning_language: str
+) -> str:
+    canonical = json.dumps(
+        [learning_language, words, phrases], ensure_ascii=False, separators=(",", ":")
     )
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return f'W/"wordbooks-{digest}"'
@@ -122,7 +126,7 @@ class WordbookSettingsService:
             await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
 
     async def list_wordbooks_with_counts(
-        self, db: AsyncSession, user_id: str
+        self, db: AsyncSession, user_id: str, learning_language: str
     ) -> list[tuple[UserWordbook, WordbookCounts]]:
         counts = (
             select(
@@ -145,7 +149,10 @@ class WordbookSettingsService:
                     func.coalesce(counts.c.phrases, 0),
                 )
                 .outerjoin(counts, counts.c.book_id == UserWordbook.id)
-                .where(UserWordbook.user_id == user_id)
+                .where(
+                    UserWordbook.user_id == user_id,
+                    UserWordbook.learning_language == learning_language,
+                )
                 .order_by(UserWordbook.created_at.asc(), UserWordbook.id.asc())
             )
         ).all()
@@ -169,6 +176,7 @@ class WordbookSettingsService:
         book = await db.scalar(
             select(UserWordbook).where(
                 UserWordbook.user_id == user_id,
+                UserWordbook.learning_language == parsed.learning_language,
                 UserWordbook.comparison_name == comparison_name,
             )
         )
@@ -189,6 +197,7 @@ class WordbookSettingsService:
                 )
             book = UserWordbook(
                 user_id=user_id,
+                learning_language=parsed.learning_language,
                 name=display_name,
                 comparison_name=comparison_name,
                 is_active=True,
@@ -198,15 +207,17 @@ class WordbookSettingsService:
 
         existing = set(
             (
-                await db.scalars(
-                    select(UserWordbookEntry.comparison_value).where(
-                        UserWordbookEntry.book_id == book.id
-                    )
+                await db.execute(
+                    select(
+                        UserWordbookEntry.kind, UserWordbookEntry.comparison_value
+                    ).where(UserWordbookEntry.book_id == book.id)
                 )
             ).all()
         )
         incoming = [
-            entry for entry in parsed.entries if entry.comparison_value not in existing
+            entry
+            for entry in parsed.entries
+            if (entry.kind, entry.comparison_value) not in existing
         ]
         duplicate_count = parsed.duplicate_count + len(parsed.entries) - len(incoming)
         if len(existing) + len(incoming) > self.max_entries_per_book:
@@ -242,13 +253,13 @@ class WordbookSettingsService:
             if dialect == "postgresql":
                 statement = postgresql_insert(UserWordbookEntry).values(values)
                 statement = statement.on_conflict_do_nothing(
-                    index_elements=["book_id", "comparison_value"]
+                    index_elements=["book_id", "kind", "comparison_value"]
                 )
                 inserted_count = int((await db.execute(statement)).rowcount or 0)
             elif dialect == "sqlite":
                 statement = sqlite_insert(UserWordbookEntry).values(values)
                 statement = statement.on_conflict_do_nothing(
-                    index_elements=["book_id", "comparison_value"]
+                    index_elements=["book_id", "kind", "comparison_value"]
                 )
                 inserted_count = int((await db.execute(statement)).rowcount or 0)
             else:
@@ -265,6 +276,7 @@ class WordbookSettingsService:
                 user_id,
                 book.id,
                 book.lifetime_id,
+                book.learning_language,
                 "import_entries",
                 {
                     "imported_count": inserted_count,
@@ -278,7 +290,13 @@ class WordbookSettingsService:
         )
 
     async def _get_wordbook(
-        self, db: AsyncSession, user_id: str, book_id: int, lifetime_id: str
+        self,
+        db: AsyncSession,
+        user_id: str,
+        book_id: int,
+        lifetime_id: str,
+        *,
+        learning_language: str,
     ) -> UserWordbook:
         book = await db.scalar(
             select(UserWordbook).where(
@@ -287,9 +305,9 @@ class WordbookSettingsService:
         )
         if book is None:
             raise LookupError("Wordbook not found")
+        if book.learning_language != learning_language:
+            raise HTTPException(status_code=409, detail="wordbook_language_changed")
         if book.lifetime_id != lifetime_id:
-            from fastapi import HTTPException
-
             raise HTTPException(status_code=409, detail="wordbook_lifetime_changed")
         return book
 
@@ -310,6 +328,7 @@ class WordbookSettingsService:
         user_id: str,
         book_id: int,
         lifetime_id: str,
+        learning_language: str,
         operation: str,
         payload: dict,
     ) -> None:
@@ -321,7 +340,12 @@ class WordbookSettingsService:
             entity_type="wordbook",
             entity_id=str(book_id),
             operation=operation,
-            payload={"book_id": book_id, "book_lifetime_id": lifetime_id, **payload},
+            payload={
+                "book_id": book_id,
+                "book_lifetime_id": lifetime_id,
+                "learning_language": learning_language,
+                **payload,
+            },
         )
 
     async def set_wordbook_active(
@@ -331,9 +355,13 @@ class WordbookSettingsService:
         book_id: int,
         lifetime_id: str,
         is_active: bool,
+        *,
+        learning_language: str,
     ) -> tuple[UserWordbook, WordbookCounts]:
         await self._lock_user(db, user_id)
-        book = await self._get_wordbook(db, user_id, book_id, lifetime_id)
+        book = await self._get_wordbook(
+            db, user_id, book_id, lifetime_id, learning_language=learning_language
+        )
         changed = book.is_active != is_active
         book.is_active = is_active
         counts = await self._counts(db, book.id)
@@ -343,6 +371,7 @@ class WordbookSettingsService:
                 user_id,
                 book.id,
                 book.lifetime_id,
+                book.learning_language,
                 "set_active",
                 {"is_active": is_active},
             )
@@ -351,12 +380,22 @@ class WordbookSettingsService:
         return book, counts
 
     async def delete_wordbook(
-        self, db: AsyncSession, user_id: str, book_id: int, lifetime_id: str
+        self,
+        db: AsyncSession,
+        user_id: str,
+        book_id: int,
+        lifetime_id: str,
+        *,
+        learning_language: str,
     ) -> None:
         await self._lock_user(db, user_id)
-        book = await self._get_wordbook(db, user_id, book_id, lifetime_id)
+        book = await self._get_wordbook(
+            db, user_id, book_id, lifetime_id, learning_language=learning_language
+        )
         await db.delete(book)
-        await self._append_outbox(db, user_id, book_id, lifetime_id, "delete", {})
+        await self._append_outbox(
+            db, user_id, book_id, lifetime_id, learning_language, "delete", {}
+        )
 
     async def get_entries_page(
         self,
@@ -367,13 +406,16 @@ class WordbookSettingsService:
         offset: int,
         limit: int,
         revision: str | None = None,
+        *,
+        learning_language: str,
     ):
         # Import, active and delete share this short transaction lock. A page is
         # bound to the same entry revision even with a concurrent import.
-        from fastapi import HTTPException
 
         await self._lock_user(db, user_id)
-        await self._get_wordbook(db, user_id, book_id, lifetime_id)
+        await self._get_wordbook(
+            db, user_id, book_id, lifetime_id, learning_language=learning_language
+        )
         # Entries are append-only within a book; imports never rewrite existing
         # entry identity. Count/max therefore bind pages without loading the book.
         count, last_id = (
@@ -383,8 +425,8 @@ class WordbookSettingsService:
                 ).where(UserWordbookEntry.book_id == book_id)
             )
         ).one()
-        current_revision = f"wordbook-v2:{lifetime_id}:{book_id}:{count}:{last_id or 0}"
-        if revision is not None and revision != current_revision:
+        current_revision = f"wordbook-v3:{learning_language}:{lifetime_id}:{book_id}:{count}:{last_id or 0}"
+        if (offset or revision is not None) and revision != current_revision:
             raise HTTPException(status_code=409, detail="wordbook_revision_changed")
         rows = (
             await db.execute(
@@ -412,23 +454,34 @@ class WordbookSettingsService:
             return receipt.result
         # Receipt claims and lifetime checks share the caller's transaction.
         # An absent target is not evidence that this particular lifetime was deleted.
-        from fastapi import HTTPException
 
         lifetime_id = str(command.book_lifetime_id)
         await self._lock_user(db, user_id)
         try:
-            await self._get_wordbook(db, user_id, command.book_id, lifetime_id)
+            await self._get_wordbook(
+                db,
+                user_id,
+                command.book_id,
+                lifetime_id,
+                learning_language=command.learning_language,
+            )
         except LookupError as exc:
             raise HTTPException(
                 status_code=409, detail="wordbook_lifetime_unavailable"
             ) from exc
         if command.action == "active":
             book, counts = await self.set_wordbook_active(
-                db, user_id, command.book_id, lifetime_id, command.is_active
+                db,
+                user_id,
+                command.book_id,
+                lifetime_id,
+                command.is_active,
+                learning_language=command.learning_language,
             )
             summary = WordbookSummary(
                 id=book.id,
                 lifetime_id=book.lifetime_id,
+                learning_language=book.learning_language,
                 name=book.name,
                 is_active=book.is_active,
                 word_count=counts.words,
@@ -439,15 +492,23 @@ class WordbookSettingsService:
             )
             result = {
                 "operation_id": command.operation_id,
+                "learning_language": command.learning_language,
                 "book_id": command.book_id,
                 "book_lifetime_id": lifetime_id,
                 "item": summary.model_dump(mode="json"),
                 "deleted": False,
             }
         else:
-            await self.delete_wordbook(db, user_id, command.book_id, lifetime_id)
+            await self.delete_wordbook(
+                db,
+                user_id,
+                command.book_id,
+                lifetime_id,
+                learning_language=command.learning_language,
+            )
             result = {
                 "operation_id": command.operation_id,
+                "learning_language": command.learning_language,
                 "book_id": command.book_id,
                 "book_lifetime_id": lifetime_id,
                 "item": None,
@@ -457,7 +518,7 @@ class WordbookSettingsService:
         return result
 
     async def get_active_entries(
-        self, db: AsyncSession, user_id: str
+        self, db: AsyncSession, user_id: str, learning_language: str
     ) -> tuple[list[str], list[str]]:
         rows = (
             await db.execute(
@@ -466,6 +527,7 @@ class WordbookSettingsService:
                 .join(UserWordbook, UserWordbookEntry.book_id == UserWordbook.id)
                 .where(
                     UserWordbook.user_id == user_id,
+                    UserWordbook.learning_language == learning_language,
                     UserWordbook.is_active.is_(True),
                 )
                 .order_by(UserWordbookEntry.kind, UserWordbookEntry.comparison_value)

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.db.upsert import with_for_update_if_supported
+from app.models.core.language_schemas import LearningLanguage
 from app.models.learning.learning_orm import (
     PracticeDay,
     PracticeMemory,
@@ -24,13 +25,14 @@ from app.models.learning.practice_schemas import (
 
 
 class PracticeService:
-    def _written_day_ids_query(self, user_id: str):
+    def _written_day_ids_query(self, user_id: str, learning_language: LearningLanguage):
         return (
             select(PracticeSession.day_id)
             .join(PracticeStep, PracticeStep.session_id == PracticeSession.id)
             .where(
                 PracticeSession.user_id == user_id,
                 PracticeStep.user_id == user_id,
+                PracticeSession.learning_language == learning_language,
                 PracticeStep.step_type.in_(("user_output", "revision", "user_message")),
                 PracticeStep.user_input.is_not(None),
                 func.length(func.trim(PracticeStep.user_input)) > 0,
@@ -118,11 +120,14 @@ class PracticeService:
         db: AsyncSession,
         user_id: str,
         timezone: str | None,
+        *,
+        learning_language: LearningLanguage,
     ) -> PracticeDay:
         local_date, resolved_tz = self.resolve_local_day(timezone)
         result = await db.execute(
             select(PracticeDay).where(
                 PracticeDay.user_id == user_id,
+                PracticeDay.learning_language == learning_language,
                 PracticeDay.local_date == local_date,
                 PracticeDay.timezone == resolved_tz,
             )
@@ -132,6 +137,7 @@ class PracticeService:
             return day
         day = PracticeDay(
             user_id=user_id,
+            learning_language=learning_language,
             local_date=local_date,
             timezone=resolved_tz,
         )
@@ -143,6 +149,7 @@ class PracticeService:
             result = await db.execute(
                 select(PracticeDay).where(
                     PracticeDay.user_id == user_id,
+                    PracticeDay.learning_language == learning_language,
                     PracticeDay.local_date == local_date,
                     PracticeDay.timezone == resolved_tz,
                 )
@@ -168,6 +175,7 @@ class PracticeService:
     ) -> PracticeSession:
         session = PracticeSession(
             user_id=user_id,
+            learning_language=day.learning_language,
             day_id=day.id,
             origin=origin,
             source_session_id=source_session_id,
@@ -237,14 +245,16 @@ class PracticeService:
         db: AsyncSession,
         *,
         user_id: str,
+        learning_language: LearningLanguage,
         limit: int,
         offset: int,
     ) -> list[PracticeDay]:
-        written_day_ids = self._written_day_ids_query(user_id)
+        written_day_ids = self._written_day_ids_query(user_id, learning_language)
         result = await db.execute(
             select(PracticeDay)
             .where(
                 PracticeDay.user_id == user_id,
+                PracticeDay.learning_language == learning_language,
                 PracticeDay.id.in_(written_day_ids),
             )
             .order_by(desc(PracticeDay.local_date))
@@ -258,11 +268,13 @@ class PracticeService:
         db: AsyncSession,
         *,
         user_id: str,
+        learning_language: LearningLanguage,
     ) -> int:
-        written_day_ids = self._written_day_ids_query(user_id)
+        written_day_ids = self._written_day_ids_query(user_id, learning_language)
         result = await db.execute(
             select(func.count(PracticeDay.id)).where(
                 PracticeDay.user_id == user_id,
+                PracticeDay.learning_language == learning_language,
                 PracticeDay.id.in_(written_day_ids),
             )
         )
@@ -383,11 +395,16 @@ class PracticeService:
         db: AsyncSession,
         *,
         user_id: str,
+        learning_language: LearningLanguage,
         limit: int = 20,
     ) -> list[PracticeMemory]:
         result = await db.execute(
             select(PracticeMemory)
-            .where(PracticeMemory.user_id == user_id, PracticeMemory.status == "active")
+            .where(
+                PracticeMemory.user_id == user_id,
+                PracticeMemory.learning_language == learning_language,
+                PracticeMemory.status == "active",
+            )
             .order_by(desc(PracticeMemory.updated_at))
             .limit(limit)
         )
@@ -414,6 +431,7 @@ class PracticeService:
         db: AsyncSession,
         *,
         user_id: str,
+        learning_language: LearningLanguage,
         session_id: int,
         candidates: list[Any],
         commit: bool = True,
@@ -438,6 +456,7 @@ class PracticeService:
                 confidence = 0.5
             memory = PracticeMemory(
                 user_id=user_id,
+                learning_language=learning_language,
                 kind=kind,
                 content=content,
                 evidence_session_ids=[session_id],
@@ -482,6 +501,7 @@ class PracticeService:
             db,
             user_id=user_id,
             session_id=session.id,
+            learning_language=session.learning_language,
             candidates=summary_payload.get("memory_candidates", []),
             commit=False,
         )

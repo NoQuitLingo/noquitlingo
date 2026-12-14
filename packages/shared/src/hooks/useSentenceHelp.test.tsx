@@ -16,6 +16,8 @@ vi.mock("../localData/features/savedResults", () => ({
 ).IS_REACT_ACT_ENVIRONMENT = true;
 const target: SentenceHelpTarget = {
   key: "chapter:1",
+  learningLanguage: "en",
+  contentLanguage: "en-GB",
   text: "Although Alice hesitated, Bob had already made up his mind.",
   sourceId: "epub:book:0",
   revision: "revision-one",
@@ -57,7 +59,7 @@ it("gates follow-up and records explicit confusion only after durable admission"
       target: selected,
       reviewTargetKind: "sentence",
       onHelpExposure,
-      learningLanguage: "en",
+
       explanationLocale: "zh-CN",
       explanationClient: { streamTurn },
       followUpClient: { streamTurn },
@@ -95,6 +97,9 @@ it("gates follow-up and records explicit confusion only after durable admission"
   });
   expect(streamTurn).toHaveBeenCalledTimes(1);
   expect(streamTurn.mock.calls[0][0]).toMatchObject({
+    learning_language: "en",
+    content_language: "en-GB",
+    explanation_locale: "zh-CN",
     context: {
       target: { kind: "sentence", text: target.text },
       source: { revision: "revision-one" },
@@ -258,7 +263,7 @@ it("opens on contextual help and gates streamed and cached mode changes before d
       target,
       reviewTargetKind: "sentence",
       onHelpExposure,
-      learningLanguage: "en",
+
       explanationLocale: "zh-CN",
       explanationClient: { streamTurn },
       beforeReveal: async () => true,
@@ -280,6 +285,7 @@ it("opens on contextual help and gates streamed and cached mode changes before d
     workflow: "review",
     stage: 1,
     learning_language: "en",
+    content_language: "en-GB",
     explanation_locale: "zh-CN",
     prev_sentence: target.previousSentence,
     next_sentence: target.nextSentence,
@@ -302,6 +308,7 @@ it("opens on contextual help and gates streamed and cached mode changes before d
     simplify_type: "meaning",
     stage: 3,
     learning_language: "en",
+    content_language: "en-GB",
   });
   act(() => {
     const simple = streamTurn.mock.calls[1][1];
@@ -408,7 +415,7 @@ it("retires an awaited opening and late explanation chunks when selection change
       target: selected,
       reviewTargetKind: "word",
       onHelpExposure,
-      learningLanguage: "en",
+
       explanationLocale: "zh-CN",
       explanationClient: { streamTurn },
       beforeReveal,

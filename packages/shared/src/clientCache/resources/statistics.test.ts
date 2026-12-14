@@ -18,6 +18,7 @@ const totals = {
   reading_stats: { total_words: 1_250, articles_count: 3 },
 };
 const profile = {
+  learning_language: "en",
   total_sentences_studied: 10,
   clear_count: 8,
   unclear_count: 2,
@@ -121,6 +122,20 @@ describe("canonical statistics resources", () => {
     expect(() =>
       performanceTotalsResource(request, { ...window, dateKey: "2026-02-30" }),
     ).toThrow();
+  });
+
+  it("binds the profile, including restored data, to the requested learning language", async () => {
+    const foreign = { ...profile, learning_language: "es" };
+    const request = vi.fn(async (_path: string) => Response.json(foreign));
+    const resource = performanceProfileResource(request, "en");
+    expect(resource.parameters).toEqual({ learningLanguage: "en" });
+    expect(resource.validate(foreign)).toBe(false);
+    await expect(
+      resource.fetch({ signal: new AbortController().signal, validators: {} }),
+    ).rejects.toMatchObject({ code: "invalid-response" });
+    expect(request.mock.calls[0][0]).toBe(
+      "/api/sentence-study/profile?learning_language=en",
+    );
   });
 
   it("restores independent totals and details before held requests after rebuilding the cache runtime", async () => {

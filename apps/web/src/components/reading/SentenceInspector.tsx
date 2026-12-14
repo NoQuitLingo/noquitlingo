@@ -20,7 +20,9 @@ import { authFetch } from "../../api/auth";
 import {
   apiErrorFromResponse,
   usageFailureFromPayload,
+  type SentenceSimplifyInput,
 } from "@lumoralingo/api";
+import { resolveTeachingLanguage } from "@lumoralingo/shared";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { useGlobalState } from "../../context/GlobalContext";
@@ -41,6 +43,8 @@ type SentenceAssistanceTrigger =
 
 interface SentenceInspectorProps {
   sentence: string | null;
+  learningLanguage?: string;
+  contentLanguage?: string;
   unclearInfo?: UnclearInfo | null;
   onClose: () => void;
   isOpen?: boolean;
@@ -104,6 +108,8 @@ const markdownComponents: Record<
  */
 const SentenceInspector = ({
   sentence,
+  learningLanguage: capturedLanguage,
+  contentLanguage: sourceLanguage,
   unclearInfo,
   onClose,
   isOpen = false,
@@ -113,6 +119,10 @@ const SentenceInspector = ({
   const {
     state: { settings },
   } = useGlobalState();
+  const { learningLanguage, contentLanguage } = resolveTeachingLanguage(
+    sourceLanguage,
+    capturedLanguage ?? settings.learningLanguage,
+  );
   const [currentStage, setCurrentStage] = useState(1);
   const [explanations, setExplanations] = useState<Record<number, string>>({});
   const explanationsRef = useRef<Record<number, string>>({});
@@ -152,7 +162,7 @@ const SentenceInspector = ({
   // Fetch explanation for current stage
   const fetchExplanation = useCallback(
     async (stage: number) => {
-      if (completedStagesRef.current.has(stage)) return;
+      if (!learningLanguage || completedStagesRef.current.has(stage)) return;
 
       setIsLoading(true);
       setError(null);
@@ -172,12 +182,13 @@ const SentenceInspector = ({
       }
 
       try {
-        const input = {
+        const input: SentenceSimplifyInput = {
           sentence: sentence ?? "",
           simplify_type: unclearInfo?.unclear_choice || "both",
           workflow: "reading" as const,
           stage,
-          learning_language: settings.learningLanguage,
+          learning_language: learningLanguage,
+          content_language: contentLanguage,
           explanation_locale: settings.explanationLocale,
         };
         const saved = await openSavedTextResult({
@@ -296,7 +307,8 @@ const SentenceInspector = ({
     [
       sentence,
       unclearInfo?.unclear_choice,
-      settings.learningLanguage,
+      learningLanguage,
+      contentLanguage,
       settings.explanationLocale,
       canUse,
       t,
@@ -309,8 +321,15 @@ const SentenceInspector = ({
     explanationsRef.current = {};
     setExplanations({});
     setCurrentStage(1);
+    setIsLoading(false);
     setError(null);
-  }, [sentence]);
+  }, [
+    sentence,
+    unclearInfo?.unclear_choice,
+    learningLanguage,
+    contentLanguage,
+    settings.explanationLocale,
+  ]);
 
   // Fetch explanation when opened or stage changes.
   useEffect(() => {

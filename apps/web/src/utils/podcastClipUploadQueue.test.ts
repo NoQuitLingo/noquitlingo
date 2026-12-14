@@ -89,6 +89,7 @@ import {
 function makeClip(id: number, startSeconds: number): PodcastReviewClipResponse {
   return {
     id,
+    learning_language: "en",
     episode_id: 42,
     candidate_key: `candidate-${id}`,
     title: "Downloaded Episode",
@@ -148,6 +149,8 @@ describe("podcastClipUploadQueue", () => {
   it("persists the WAV before creating a Clip and recovers both phases without a source cutter", async () => {
     const request = {
       capture_id: "recent-1",
+      content_language: "en-US",
+      learning_language: "en" as const,
       start_seconds: 20,
       end_seconds: 35,
       transcript: "Frozen text",

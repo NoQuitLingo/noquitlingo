@@ -120,7 +120,8 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         vi.mocked(apiGet).mockImplementation(
           async () =>
             ({
-              protocol_version: 1,
+              protocol_version: 3,
+              learning_language: "en",
               domain,
               target,
               content_revision: "revision-1",
@@ -226,7 +227,8 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       vi.mocked(apiGet).mockImplementation(async (path) => {
         const target = decodeURIComponent(String(path).split("/").at(-1)!);
         return {
-          protocol_version: 1,
+          protocol_version: 3,
+          learning_language: "en",
           domain: "study",
           target,
           content_revision: `revision-${target.match(/canonical-(.)/)![1]}`,

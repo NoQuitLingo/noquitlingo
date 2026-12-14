@@ -89,6 +89,7 @@ function result(): PodcastClipPlanConfirmResponse {
   return {
     plan: {
       id: 1,
+      learning_language: "en",
       episode_id: 7,
       session_key: "podcast-episode:7",
       batch_number: 1,
@@ -108,6 +109,7 @@ function result(): PodcastClipPlanConfirmResponse {
     clips: [
       {
         id: 41,
+        learning_language: "en",
         episode_id: 7,
         candidate_key: "candidate:pending",
         title: "Episode",
@@ -129,6 +131,7 @@ function result(): PodcastClipPlanConfirmResponse {
       },
       {
         id: 42,
+        learning_language: "en",
         episode_id: 7,
         candidate_key: "candidate:ready",
         title: "Episode",
@@ -181,6 +184,8 @@ describe("podcastClipUploadQueue", () => {
   it("persists prepared bytes and creation identity before HTTP, then retries without recapturing", async () => {
     const request = {
       capture_id: "frozen-one",
+      content_language: "en-US",
+      learning_language: "en" as const,
       start_seconds: 10,
       end_seconds: 25,
       transcript: "Frozen text",
@@ -214,9 +219,64 @@ describe("podcastClipUploadQueue", () => {
     expect(mocks.files.size).toBe(0);
   });
 
+  it("holds an unscoped create and its WAV across flushes without blocking uploads", async () => {
+    const key = "podcast-clip-upload-outbox:v1:account-a";
+    const request = {
+      capture_id: "legacy",
+      start_seconds: 0,
+      end_seconds: 15,
+      transcript: "Original text",
+      source_sha256: "a".repeat(64),
+    };
+    const legacy = {
+      recent: { episodeId: 7, request },
+      createdAt: "2026-08-29T00:00:00Z",
+      sourceUri: "",
+      outputUri: "file:///documents/legacy.wav",
+      sourceSha256: request.source_sha256,
+      startSeconds: 0,
+      endSeconds: 15,
+    };
+    const created = {
+      ...legacy,
+      recent: { episodeId: 7, request: { ...request, capture_id: "created" } },
+      outputUri: "file:///documents/created.wav",
+      clipId: 70,
+    };
+    mocks.storage.set(key, JSON.stringify([legacy, created]));
+    mocks.files.add(legacy.outputUri);
+    mocks.files.add(created.outputUri);
+    mocks.createRecent.mockResolvedValue({ id: 71 });
+    mocks.upload.mockResolvedValue({});
+    const current = {
+      ...request,
+      capture_id: "current",
+      content_language: "und",
+      learning_language: "en" as const,
+    };
+    expect(
+      await saveRecentPodcastClip({
+        episodeId: 7,
+        request: current,
+        wav: new Uint8Array([1]),
+      }),
+    ).toEqual({ status: "saved" });
+    expect(await flushPendingPodcastClipUploads("account-a")).toEqual({
+      created: 0,
+      pending: 0,
+      uploaded: 0,
+    });
+    expect(mocks.createRecent).toHaveBeenCalledExactlyOnceWith(7, current);
+    expect(mocks.upload.mock.calls.map(([id]) => id)).toEqual([70, 71]);
+    expect(JSON.parse(mocks.storage.get(key)!)).toEqual([legacy]);
+    expect([...mocks.files]).toEqual([legacy.outputUri]);
+  });
+
   it("does not upload a persisted capture with another account", async () => {
     const request = {
       capture_id: "scope-test",
+      content_language: "en-US",
+      learning_language: "en" as const,
       start_seconds: 0,
       end_seconds: 15,
       transcript: "Text",

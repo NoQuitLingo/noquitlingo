@@ -10,6 +10,7 @@ from app.models.learning.local_learning_schemas import (
     LocalLearningReceipt,
     LocalLearningSnapshot,
 )
+from app.services.learning.lexical_item import LexicalItemValidationError
 from app.services.learning.local_learning_service import (
     prepare_learning,
     replay_learning,
@@ -40,6 +41,8 @@ async def replay(
     response.headers["Cache-Control"] = "no-store"
     try:
         return await replay_learning(db, user_id=user_id, request=request)
+    except LexicalItemValidationError as exc:
+        raise HTTPException(status_code=422, detail="learning_item_invalid") from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=409, detail="learning_evidence_conflict"

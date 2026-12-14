@@ -298,6 +298,8 @@ async def test_duplicate_vocabulary_lookups_increment_once_per_window(
             db=session,
             user_id="fixture-user",
             word="concurrent",
+            learning_language="en",
+            item_type="word",
             source_type="epub",
             source_id="epub:fixture:0",
             context_sentence="A concurrent lookup is counted once.",
@@ -348,6 +350,7 @@ async def test_reading_target_enrollment_and_evidence_retries_converge(
 
     async def enroll(session, _index):
         return await record_ordinary_reading_query(
+            learning_language="en",
             db=session,
             user_id=user_id,
             source_type="epub",
@@ -372,7 +375,8 @@ async def test_reading_target_enrollment_and_evidence_retries_converge(
     async def replay_concurrently(basis, command):
         request = LocalLearningCommand.model_validate(
             {
-                "protocol_version": 2,
+                "protocol_version": 3,
+                "learning_language": "en",
                 "domain": "reading-target",
                 "target": target_id,
                 "operation_id": str(uuid4()),

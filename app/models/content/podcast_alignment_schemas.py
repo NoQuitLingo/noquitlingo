@@ -75,6 +75,7 @@ class PodcastPreparedAudio(BaseModel):
 
 
 class PodcastRecentTranscriptionResponse(BaseModel):
+    content_language: str = "und"
     text: str
     timed_spans: list[TranscriptTimedSpan] | None = None
     media_start_seconds: float

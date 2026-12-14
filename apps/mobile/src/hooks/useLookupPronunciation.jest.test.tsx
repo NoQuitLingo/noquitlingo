@@ -83,6 +83,23 @@ afterEach(async () => {
 });
 
 describe("native lookup pronunciation", () => {
+  it.each(["client", "server"] as const)(
+    "blocks %s automatic and explicit playback for unsupported material",
+    async (source) => {
+      const { result } = renderHook(() =>
+        useLookupPronunciation({
+          ...options,
+          source,
+          learningLanguage: null,
+          autoPronounce: true,
+        }),
+      );
+      await act(async () => result.current.play());
+      expect(result.current.hasVoice).toBe(false);
+      expect(mockClient.play).not.toHaveBeenCalled();
+      expect(mockServer.play).not.toHaveBeenCalled();
+    },
+  );
   it.each(["default", "edge", "deepgram", "worker"] as const)(
     "uses server provider %s rather than Nano",
     async (serverProvider) => {
@@ -98,7 +115,9 @@ describe("native lookup pronunciation", () => {
       await act(async () => result.current.play());
       expect(mockServer.play).toHaveBeenCalledWith(
         "take care",
-        serverProvider === "default" ? {} : { provider: serverProvider },
+        serverProvider === "default"
+          ? { language: "en" }
+          : { provider: serverProvider, language: "en" },
         expect.any(Function),
       );
       expect(mockClient.play).not.toHaveBeenCalled();
@@ -242,7 +261,7 @@ describe("native lookup pronunciation", () => {
     await act(async () => playMarkerTerm.current?.("Glass house"));
     expect(mockServer.play).toHaveBeenCalledWith(
       "Glass house",
-      { provider: "edge" },
+      { provider: "edge", language: "en" },
       expect.any(Function),
     );
     expect(mockClient.play).not.toHaveBeenCalled();

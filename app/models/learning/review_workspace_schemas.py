@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Annotated, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, Field, model_validator
+from app.models.core.language_schemas import LearningLanguage
 from app.models.learning.reading_target_review_schemas import TargetUUID, canonical_uuid
 from app.models.learning.podcast_review_schemas import PodcastReviewClipResponse
 
@@ -12,6 +13,7 @@ ReviewTaskKind = Literal["reading_target", "podcast_clip"]
 
 
 class ReviewWorkspaceQuery(BaseModel):
+    learning_language: LearningLanguage | None = None
     category: ReviewCategory = "reading"
     source_id: str | None = Field(default=None, max_length=256)
     unit_id: str | None = Field(default=None, max_length=512)
@@ -31,6 +33,7 @@ class ReviewWorkspaceQuery(BaseModel):
 
 
 class ReviewWorkspaceTask(BaseModel):
+    learning_language: LearningLanguage
     key: str
     kind: ReviewTaskKind
     item_id: Annotated[int, Field(gt=0, strict=True)] | TargetUUID

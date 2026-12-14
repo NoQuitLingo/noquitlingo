@@ -114,9 +114,14 @@ class AudioInput:
     _local_path: Optional[Path] = None
     _source_url: Optional[str] = None
     _is_temp: bool = field(default=False, repr=False)
+    # None keeps the engine's legacy policy. 'auto' requests detection; 'und'
+    # is absence of evidence, not a request to select a default recognizer.
+    requested_language: str | None = None
 
     @staticmethod
-    def from_file(path: Path | str) -> "AudioInput":
+    def from_file(
+        path: Path | str, *, requested_language: str | None = None
+    ) -> "AudioInput":
         """
         Create AudioInput from a local file.
 
@@ -132,10 +137,12 @@ class AudioInput:
         path = Path(path)
         if not path.exists():
             raise FileNotFoundError(f"Audio file not found: {path}")
-        return AudioInput(_local_path=path, _is_temp=False)
+        return AudioInput(
+            _local_path=path, _is_temp=False, requested_language=requested_language
+        )
 
     @staticmethod
-    def from_url(url: str) -> "AudioInput":
+    def from_url(url: str, *, requested_language: str | None = None) -> "AudioInput":
         """
         Create AudioInput from a URL.
 
@@ -151,7 +158,9 @@ class AudioInput:
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             raise ValueError(f"Invalid audio URL: {url}")
 
-        return AudioInput(_source_url=url, _is_temp=True)
+        return AudioInput(
+            _source_url=url, _is_temp=True, requested_language=requested_language
+        )
 
     @staticmethod
     def from_bytes(data: bytes, suffix: str = ".wav") -> "AudioInput":

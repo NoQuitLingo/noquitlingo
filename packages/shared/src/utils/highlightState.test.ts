@@ -5,8 +5,9 @@ import { buildEffectiveHighlightSets } from "./highlightState";
 describe("buildEffectiveHighlightSets", () => {
   it("applies mastery suppression and unfamiliar precedence", () => {
     const result = buildEffectiveHighlightSets({
-      schema_version: 2,
-      revision: "v2:sha256:test",
+      schema_version: 3,
+      learning_language: "en",
+      revision: "v3:sha256:test",
       generated_at: "2026-07-14T00:00:00Z",
       wordbook: {
         words: ["Apple", "banana", "wordbook"],
@@ -27,8 +28,9 @@ describe("buildEffectiveHighlightSets", () => {
 
   it("preserves one-character canonical identities", () => {
     const result = buildEffectiveHighlightSets({
-      schema_version: 2,
-      revision: "v2:sha256:short",
+      schema_version: 3,
+      learning_language: "en",
+      revision: "v3:sha256:short",
       generated_at: "2026-08-08T00:00:00Z",
       wordbook: { words: ["a", "i"], phrases: [] },
       unfamiliar: { words: ["a"], phrases: [] },

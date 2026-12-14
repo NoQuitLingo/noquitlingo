@@ -211,7 +211,10 @@ async def _run_job(
                 prepared_input = (
                     audio_input
                     if prepared.audio_path == source_path
-                    else AudioInput.from_file(prepared.audio_path)
+                    else AudioInput.from_file(
+                        prepared.audio_path,
+                        requested_language=audio_input.requested_language,
+                    )
                 )
                 payload = engine.transcribe(prepared_input).to_dict()
                 repair = prepared.commit()

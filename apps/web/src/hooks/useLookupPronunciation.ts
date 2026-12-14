@@ -7,7 +7,11 @@ import {
 } from "react";
 import { isUsageErrorCode } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
-import { claimShortAudio, getActionFailureFeedback } from "@lumoralingo/shared";
+import {
+  claimShortAudio,
+  getActionFailureFeedback,
+  lookupPronunciationCapability,
+} from "@lumoralingo/shared";
 import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
@@ -26,6 +30,7 @@ import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 type PronunciationTrigger = "explicit" | "auto";
 interface LookupPronunciationOptions {
+  learningLanguage?: string | null;
   text: string | null;
   enabled: boolean;
   scopeKey: string;
@@ -42,6 +47,7 @@ const PREPARATION_FAILURE: MessageDescriptor = {
 };
 
 export function useLookupPronunciation({
+  learningLanguage = "en",
   text,
   enabled,
   scopeKey,
@@ -56,6 +62,11 @@ export function useLookupPronunciation({
   const activeClientVoice =
     source === "client" ? clientVoice : DEFAULT_NANO_VOICE;
   const preparationStatus = useNanoPreparationStatus(webNanoPreparation);
+  const { speechLocale } = lookupPronunciationCapability(
+    learningLanguage,
+    source,
+    activeClientVoice,
+  );
   const [preparationRequested, setPreparationRequested] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -78,6 +89,21 @@ export function useLookupPronunciation({
       const term = text?.trim();
       if (!enabled || !term || document.hidden) return;
       pronunciationRequested.current = true;
+      const capability = lookupPronunciationCapability(
+        learningLanguage,
+        source,
+        activeClientVoice,
+      );
+      if (!capability.available) {
+        if (
+          trigger === "explicit" &&
+          capability.reason === "temporarily_unavailable"
+        ) {
+          setFailed(true);
+          setFailureDescriptor({ id: "errors:connection.message" });
+        }
+        return;
+      }
       // Read readiness imperatively: completion must not replay a previously selected word.
       if (source === "client" && webNanoPreparation.getStatus() !== "ready") {
         if (trigger === "explicit") {
@@ -95,7 +121,7 @@ export function useLookupPronunciation({
       const serverSession =
         source === "server" ? new TtsPlaybackSession() : null;
       const clientSession =
-        source === "client" ? new NanoPlaybackSession() : null;
+        source === "client" ? new NanoPlaybackSession(learningLanguage) : null;
       const stop = () => {
         if (generation.current !== epoch) return;
         generation.current += 1;
@@ -145,13 +171,12 @@ export function useLookupPronunciation({
         .then(async () => {
           if (generation.current !== epoch || document.hidden) return;
           if (serverSession) {
-            const handle = await serverSession.play(
-              term,
-              undefined,
-              activeServerProvider === "default"
+            const handle = await serverSession.play(term, undefined, {
+              language: capability.speechLocale,
+              ...(activeServerProvider === "default"
                 ? {}
-                : { provider: activeServerProvider },
-            );
+                : { provider: activeServerProvider }),
+            });
             if (generation.current !== epoch) return;
             const ended = handle.audio.onended;
             const errored = handle.audio.onerror;
@@ -175,7 +200,15 @@ export function useLookupPronunciation({
           else finish(error);
         });
     },
-    [enabled, text, source, activeServerProvider, activeClientVoice, automatic],
+    [
+      enabled,
+      text,
+      learningLanguage,
+      source,
+      activeServerProvider,
+      activeClientVoice,
+      automatic,
+    ],
   );
 
   useEffect(() => {
@@ -208,6 +241,7 @@ export function useLookupPronunciation({
     preparationRequested &&
     preparationStatus === "error";
   return {
+    hasVoice: speechLocale !== null,
     play,
     stop,
     isPlaying,

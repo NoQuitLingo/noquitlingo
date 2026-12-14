@@ -6,6 +6,12 @@ from dataclasses import dataclass
 
 import chardet
 
+from app.language_core import (
+    DEFAULT_LEARNING_LANGUAGE,
+    classify_item,
+    resolve_content_language,
+    resolve_language_context,
+)
 from app.services.learning.lexical_item import canonicalize_lexical_text
 
 
@@ -25,13 +31,16 @@ class ParsedWordbookEntry:
 
 @dataclass(frozen=True)
 class ParsedWordbookUpload:
+    learning_language: str
     entries: tuple[ParsedWordbookEntry, ...]
     duplicate_count: int
     skipped_count: int
 
 
-def canonicalize_wordbook_entry(value: str) -> str:
-    return canonicalize_lexical_text(value)
+def canonicalize_wordbook_entry(
+    value: str, learning_language: str = DEFAULT_LEARNING_LANGUAGE
+) -> str:
+    return canonicalize_lexical_text(value, learning_language)
 
 
 def _decode(content: bytes) -> str:
@@ -58,7 +67,11 @@ def _csv_values(text: str) -> list[str]:
     if not rows:
         return []
     header_index = next(
-        (index for index, value in enumerate(rows[0]) if value.strip().lower() in _ENTRY_HEADERS),
+        (
+            index
+            for index, value in enumerate(rows[0])
+            if value.strip().lower() in _ENTRY_HEADERS
+        ),
         None,
     )
     if header_index is None:
@@ -70,6 +83,7 @@ def parse_wordbook_upload(
     filename: str,
     content: bytes,
     *,
+    learning_language: str,
     max_entry_length: int = 200,
 ) -> ParsedWordbookUpload:
     suffix = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
@@ -78,31 +92,42 @@ def parse_wordbook_upload(
 
     text = _decode(content)
     values = text.splitlines() if suffix == "txt" else _csv_values(text)
+    # Classify the entire list once; definitions and CSV headers are not terms.
+    decision = resolve_content_language(text="\n".join(values))
+    context = resolve_language_context(decision.content_language, learning_language)
+    if context.learning_language != learning_language:
+        raise WordbookParseError(
+            "The wordbook language is unavailable or does not match"
+        )
     entries: list[ParsedWordbookEntry] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     duplicate_count = 0
     skipped_count = 0
     for raw in values:
-        display = " ".join(raw.split())
-        canonical = canonicalize_wordbook_entry(raw)
+        display = raw.strip()
+        canonical = canonicalize_wordbook_entry(raw, learning_language)
         if (
-            len(display) < 2
+            not canonical
+            or len(display) < 2
             or len(display) > max_entry_length
             or canonical.isdecimal()
         ):
             skipped_count += 1
             continue
-        if canonical in seen:
+        kind = classify_item(raw, learning_language)
+        if (kind, canonical) in seen:
             duplicate_count += 1
             continue
-        seen.add(canonical)
+        seen.add((kind, canonical))
         entries.append(
             ParsedWordbookEntry(
-                kind="phrase" if " " in canonical else "word",
+                kind=kind,
                 display_text=display,
                 comparison_value=canonical,
             )
         )
     if not entries:
         raise WordbookParseError("The file contains no usable entries")
-    return ParsedWordbookUpload(tuple(entries), duplicate_count, skipped_count)
+    return ParsedWordbookUpload(
+        learning_language, tuple(entries), duplicate_count, skipped_count
+    )

@@ -164,6 +164,7 @@ it("submits deliberately and retains the brief across detail loading and failure
     {
       text: "take it for granted",
       stage: "brief",
+      learning_language: "en",
       explanation_locale: "en-US",
     },
     expect.any(AbortSignal),
@@ -187,6 +188,7 @@ it("submits deliberately and retains the brief across detail loading and failure
     {
       text: "take it for granted",
       stage: "detail",
+      learning_language: "en",
       explanation_locale: "en-US",
     },
     expect.any(AbortSignal),
@@ -234,7 +236,12 @@ it("automatically explains an expression and uses the Settings language for expl
   );
   fireEvent(screen.getByTestId("dictionary-search-input"), "submitEditing");
   expect(explain).toHaveBeenCalledWith(
-    { text: "in spite of", stage: "brief", explanation_locale: "zh-CN" },
+    {
+      text: "in spite of",
+      stage: "brief",
+      learning_language: "en",
+      explanation_locale: "zh-CN",
+    },
     expect.any(AbortSignal),
     expect.any(Function),
   );
@@ -243,7 +250,12 @@ it("automatically explains an expression and uses the Settings language for expl
   });
   fireEvent.press(screen.getByRole("tab", { name: "Explain in 简体中文" }));
   expect(explain).toHaveBeenLastCalledWith(
-    { text: "in spite of", stage: "detail", explanation_locale: "zh-CN" },
+    {
+      text: "in spite of",
+      stage: "detail",
+      learning_language: "en",
+      explanation_locale: "zh-CN",
+    },
     expect.any(AbortSignal),
     expect.any(Function),
   );

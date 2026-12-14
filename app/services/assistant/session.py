@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 from starlette.websockets import WebSocketDisconnect
+from app.language_core import canonicalize_text, tokenize
 from app.models import assistant as m
 from app.services.voice.realtime_conversation.models import (
     ConversationAudioChunk,
@@ -45,19 +46,29 @@ CAMERA_PERMISSIONS: dict[m.ProviderId, str] = {
 }
 
 PLAYBACK_TOOLS = {"play", "pause", "seek", "set_speed", "repeat_segment"}
-SOURCE_TOOLS = PLAYBACK_TOOLS | {
-    "previous_sentence",
-    "next_sentence",
-    "lookup_word",
-    "save_word",
+WORD_TOOLS = {"lookup_word", "save_word"}
+LEXICAL_TOOLS = WORD_TOOLS | {
+    "word_activity",
+    "list_highlights",
+    "due_review_words",
+    "find_highlight",
 }
+SOURCE_TOOLS = (
+    PLAYBACK_TOOLS
+    | WORD_TOOLS
+    | {
+        "previous_sentence",
+        "next_sentence",
+    }
+)
 
 
 def initial_tools(start):
     return {
         name: tool
         for name, tool in admitted(start.capabilities).items()
-        if start.available is None or name in start.available
+        if name not in LEXICAL_TOOLS
+        and (start.available is None or name in start.available)
     }
 
 
@@ -70,6 +81,9 @@ def share_snapshot(snapshot, actions):
         update={
             "actions": list(actions),
             "scene": snapshot.scene if read else "lobby",
+            "learning_language": snapshot.learning_language
+            if read or LEXICAL_TOOLS & actions.keys()
+            else None,
             "source_id": snapshot.source_id
             if read or SOURCE_TOOLS & actions.keys()
             else None,
@@ -114,7 +128,9 @@ def confirms(action, result):
     if isinstance(action, m.WordCommand):
         return (
             data.source_id == action.source_id
-            and data.word.casefold() == action.word.strip().casefold()
+            and data.learning_language == action.learning_language
+            and canonicalize_text(data.word, action.learning_language)
+            == canonicalize_text(action.word, action.learning_language)
         )
     if isinstance(action, m.SetSpeed):
         return (
@@ -184,6 +200,8 @@ class Conversation:
         self.tools = initial_tools(start)
         self.tool_revision = 0
         self.context_revision = -1
+        self.learning_language = None
+        self.word_source = None
         self.segments = []
         self.targets = deque(maxlen=64)
         self.by_provider: dict[str, Entry] = {}
@@ -360,6 +378,12 @@ class Conversation:
             action = tool.model.model_validate(
                 {"name": request.name, **request.arguments}
             )
+            if isinstance(action, m.WordCommand):
+                key = canonicalize_text(action.word, action.learning_language)
+                if not key or [
+                    part.text for part in tokenize(key, action.learning_language)
+                ] != [key]:
+                    raise ValueError
         except (ValidationError, ValueError):
             await self.provider.submit(request, failure("failed", "invalid_arguments"))
             return
@@ -408,6 +432,12 @@ class Conversation:
                 ):
                     result = failure("denied", "not_admitted")
                 elif speed and e.call.action.segment not in self.segments:
+                    result = failure("stale", "target_changed")
+                elif e.call.action.name in LEXICAL_TOOLS and (
+                    e.call.action.learning_language != self.learning_language
+                    or isinstance(e.call.action, m.WordCommand)
+                    and e.call.action.source_id != self.word_source
+                ):
                     result = failure("stale", "target_changed")
                 elif e.call.action.name in SERVER:
                     result = await self.execute_server(e.call.action, self.user)
@@ -550,6 +580,14 @@ class Conversation:
                 return
             self.context_revision = msg.snapshot.revision
             tools = {n: t for n, t in self.policy.items() if n in msg.snapshot.actions}
+            self.learning_language = msg.snapshot.learning_language
+            self.word_source = msg.snapshot.source_id
+            if self.learning_language is None:
+                for name in LEXICAL_TOOLS:
+                    tools.pop(name, None)
+            elif self.word_source is None:
+                for name in WORD_TOOLS:
+                    tools.pop(name, None)
             changed = tools.keys() != self.tools.keys()
             self.tools = tools
             snapshot = share_snapshot(msg.snapshot, tools)
@@ -672,6 +710,8 @@ class Conversation:
                     self.turn = uid()
                     self.targets.clear()
                     self.segments = []
+                    self.learning_language = None
+                    self.word_source = None
                     # The client refreshes the permitted snapshot, not conversation history.
                     if not await self.emit(
                         m.State(**self.envelope(), type="session.recovered")

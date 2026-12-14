@@ -147,6 +147,12 @@ class SpeechSynthesisService:
                 f"Provider {adapter.provider_id!r} does not support "
                 f"language {request.language!r}"
             )
+        if request.language is not None and capabilities.voice_language is not None:
+            voice_language = capabilities.voice_language(request.voice)
+            if not _language_is_accepted(request.language, frozenset({voice_language})):
+                raise UnsupportedCapabilityError(
+                    "The selected voice does not support the requested speech language"
+                )
         requested_controls = {
             name
             for name in ("instruction", "speaking_rate", "target_duration_ms")

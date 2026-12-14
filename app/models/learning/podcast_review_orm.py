@@ -22,6 +22,7 @@ from sqlalchemy.sql import func
 from app.core.db import Base
 from app.db.indexes import partial_index
 from app.db.types import AppDateTime
+from app.db.learning_language import learning_language_check, learning_language_column
 
 
 class PodcastReviewEvidence(Base):
@@ -29,8 +30,10 @@ class PodcastReviewEvidence(Base):
 
     __tablename__ = "podcast_review_evidence"
     __table_args__ = (
+        learning_language_check(),
         UniqueConstraint(
             "user_id",
+            "learning_language",
             "episode_id",
             "session_key",
             "evidence_key",
@@ -57,6 +60,8 @@ class PodcastReviewEvidence(Base):
         ForeignKey("podcast_episodes.id", ondelete="CASCADE"), nullable=False
     )
     session_key: Mapped[str] = mapped_column(Text, nullable=False)
+    learning_language: Mapped[str] = learning_language_column()
+    transcript_revision: Mapped[str | None] = mapped_column(Text, nullable=True)
     evidence_key: Mapped[str] = mapped_column(Text, nullable=False)
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     observed_at: Mapped[datetime] = mapped_column(AppDateTime(), nullable=False)
@@ -82,6 +87,7 @@ class PodcastReviewEvidence(Base):
 class PodcastClipPlan(Base):
     __tablename__ = "podcast_clip_plans"
     __table_args__ = (
+        learning_language_check(),
         CheckConstraint(
             "status IN ('draft', 'confirmed')",
             name="ck_podcast_clip_plans_status",
@@ -97,6 +103,7 @@ class PodcastClipPlan(Base):
         ),
         UniqueConstraint(
             "user_id",
+            "learning_language",
             "episode_id",
             "session_key",
             "batch_number",
@@ -105,6 +112,7 @@ class PodcastClipPlan(Base):
         partial_index(
             "uq_podcast_clip_plan_active_draft",
             "user_id",
+            "learning_language",
             "episode_id",
             "session_key",
             unique=True,
@@ -118,6 +126,8 @@ class PodcastClipPlan(Base):
         ForeignKey("podcast_episodes.id", ondelete="CASCADE"), nullable=False
     )
     session_key: Mapped[str] = mapped_column(Text, nullable=False)
+    learning_language: Mapped[str] = learning_language_column()
+    transcript_revision: Mapped[str | None] = mapped_column(Text, nullable=True)
     batch_number: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")
     )
@@ -193,7 +203,13 @@ class PodcastReviewClipAsset(Base):
 class PodcastReviewClip(Base):
     __tablename__ = "podcast_review_clips"
     __table_args__ = (
-        UniqueConstraint("user_id", "clip_key", name="uq_podcast_review_clip_user_key"),
+        learning_language_check(),
+        UniqueConstraint(
+            "user_id",
+            "learning_language",
+            "clip_key",
+            name="uq_podcast_review_clip_user_key",
+        ),
         CheckConstraint(
             "status IN ('awaiting_upload', 'ready_new', 'scheduled', 'upload_failed')",
             name="ck_podcast_review_clips_status",
@@ -222,6 +238,8 @@ class PodcastReviewClip(Base):
     episode_id: Mapped[int] = mapped_column(
         ForeignKey("podcast_episodes.id", ondelete="CASCADE"), nullable=False
     )
+    learning_language: Mapped[str] = learning_language_column()
+    transcript_revision: Mapped[str | None] = mapped_column(Text, nullable=True)
     clip_key: Mapped[str] = mapped_column(Text, nullable=False)
     candidate_key: Mapped[str] = mapped_column(Text, nullable=False)
     start_seconds: Mapped[float] = mapped_column(Float, nullable=False)

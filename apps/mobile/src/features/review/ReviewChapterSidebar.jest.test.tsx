@@ -18,6 +18,7 @@ it("keeps Mark Known separate from selecting and closing an agenda row", () => {
     text: "fragile",
     context: "A fragile box.",
     task: {
+      learning_language: "en",
       kind: "reading_target",
       key: "target:1",
       item_id: "1",

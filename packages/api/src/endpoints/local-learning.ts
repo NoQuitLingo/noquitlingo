@@ -1,9 +1,11 @@
+import type { LearningLanguage } from "@lumoralingo/language-core";
 import type { components } from "../schema";
 
 export type LearningDomain =
   components["schemas"]["LocalLearningSnapshot"]["domain"];
 export type ReadingTargetHelpKind = components["schemas"]["TargetHelp"]["kind"];
 export interface ReadingTarget {
+  learning_language: LearningLanguage;
   id: string;
   source_id: string;
   source_type: string;
@@ -23,6 +25,10 @@ export interface ReadingTargetPrepared {
   eligible: boolean;
   attempt: ReadingTargetAttempt | null;
 }
+export type LearningEvidencePayload = Omit<
+  components["schemas"]["LocalLearningCommand"],
+  "operation_id"
+>;
 export type LearningCommand =
   components["schemas"]["LocalLearningCommand"]["command"];
 export type ReadingTargetCommand = Extract<
@@ -44,6 +50,7 @@ export function isReadingTargetId(value: unknown): value is string {
 export type LearningSnapshot = components["schemas"]["LocalLearningSnapshot"];
 export type LearningReceipt = components["schemas"]["LocalLearningReceipt"];
 export interface LearningVersion {
+  learning_language: LearningLanguage;
   content_revision: string;
   basis?: string;
 }
@@ -63,6 +70,7 @@ export type LearningRead =
   | {
       type: "target.item";
       targetId: string;
+      learningLanguage?: LearningLanguage;
       refresh?: boolean;
       localOnly?: boolean;
     }
@@ -84,6 +92,7 @@ export type LearningRead =
   | {
       type: "study.progress" | "study.highlights";
       sourceId: string;
+      learningLanguage?: LearningLanguage;
       total?: number;
     };
 

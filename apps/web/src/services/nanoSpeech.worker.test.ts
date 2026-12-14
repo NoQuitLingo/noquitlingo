@@ -31,13 +31,36 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+it("rejects a language mismatch before loading the English lexicon", async () => {
+  dispatch({
+    type: "synthesize",
+    learningLanguage: "es",
+    id: 1,
+    text: "agua",
+    voice: "danny",
+  });
+  await vi.waitFor(() =>
+    expect(reply).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "error", id: 1 }),
+    ),
+  );
+  expect(engine.prepare).not.toHaveBeenCalled();
+  expect(engine.synthesize).not.toHaveBeenCalled();
+});
+
 it("shares one silent warm-up with an early tap and a later chapter", async () => {
   const startup = Promise.withResolvers<void>();
   engine.prepare.mockReturnValue(startup.promise);
   dispatch({ type: "warmup" });
   await vi.waitFor(() => expect(engine.prepare).toHaveBeenCalledOnce());
   expect(engine.synthesize).not.toHaveBeenCalled();
-  dispatch({ type: "synthesize", id: 2, text: "water", voice: "danny" });
+  dispatch({
+    type: "synthesize",
+    learningLanguage: "en",
+    id: 2,
+    text: "water",
+    voice: "danny",
+  });
   startup.resolve();
   await vi.waitFor(() =>
     expect(reply).toHaveBeenCalledWith(
@@ -47,7 +70,13 @@ it("shares one silent warm-up with an early tap and a later chapter", async () =
   );
 
   dispatch({ type: "warmup" });
-  dispatch({ type: "synthesize", id: 4, text: "take care", voice: "danny" });
+  dispatch({
+    type: "synthesize",
+    learningLanguage: "en",
+    id: 4,
+    text: "take care",
+    voice: "danny",
+  });
   await vi.waitFor(() =>
     expect(reply).toHaveBeenCalledWith(
       expect.objectContaining({ type: "result", id: 4 }),
@@ -70,7 +99,13 @@ it("retries a failed warm-up on the first actual pronunciation", async () => {
       assetUnavailable: false,
     }),
   );
-  dispatch({ type: "synthesize", id: 2, text: "water", voice: "danny" });
+  dispatch({
+    type: "synthesize",
+    learningLanguage: "en",
+    id: 2,
+    text: "water",
+    voice: "danny",
+  });
   await vi.waitFor(() =>
     expect(reply).toHaveBeenCalledWith(
       expect.objectContaining({ type: "result", id: 2 }),

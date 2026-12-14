@@ -8,7 +8,11 @@ import {
 import { AppState } from "react-native";
 import { isUsageErrorCode } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
-import { claimShortAudio, getActionFailureFeedback } from "@lumoralingo/shared";
+import {
+  claimShortAudio,
+  getActionFailureFeedback,
+  lookupPronunciationCapability,
+} from "@lumoralingo/shared";
 import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
@@ -28,6 +32,7 @@ import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
 type PronunciationTrigger = "explicit" | "auto";
 interface LookupPronunciationOptions {
+  learningLanguage?: string | null;
   text: string | null;
   enabled: boolean;
   scopeKey: string;
@@ -44,6 +49,7 @@ const PREPARATION_FAILURE: MessageDescriptor = {
 };
 
 export function useLookupPronunciation({
+  learningLanguage = "en",
   text,
   enabled,
   scopeKey,
@@ -63,6 +69,11 @@ export function useLookupPronunciation({
       : DEFAULT_NANO_VOICE;
   const activeServerProvider = source === "server" ? serverProvider : "default";
   const preparationStatus = useNanoPreparationStatus(nativeNanoPreparation);
+  const { speechLocale } = lookupPronunciationCapability(
+    learningLanguage,
+    source,
+    activeClientVoice,
+  );
   const [preparationRequested, setPreparationRequested] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -83,6 +94,21 @@ export function useLookupPronunciation({
       if (trigger === "auto" && source === "server" && automatic.denied) return;
       const term = selection?.trim();
       if (!enabled || !term || AppState.currentState !== "active") return;
+      const capability = lookupPronunciationCapability(
+        learningLanguage,
+        source,
+        activeClientVoice,
+      );
+      if (!capability.available) {
+        if (
+          trigger === "explicit" &&
+          capability.reason === "temporarily_unavailable"
+        ) {
+          setFailed(true);
+          setFailureDescriptor({ id: "errors:connection.message" });
+        }
+        return;
+      }
       // Read readiness imperatively: completion must not replay a previously selected word.
       if (
         source === "client" &&
@@ -103,7 +129,7 @@ export function useLookupPronunciation({
       const serverSession =
         source === "server" ? new TtsPlaybackSession() : null;
       const clientSession =
-        source === "client" ? new NanoPlaybackSession() : null;
+        source === "client" ? new NanoPlaybackSession(learningLanguage) : null;
       const stop = () => {
         if (generation.current !== epoch) return;
         generation.current += 1;
@@ -169,9 +195,12 @@ export function useLookupPronunciation({
           if (serverSession) {
             await serverSession.play(
               term,
-              activeServerProvider === "default"
-                ? {}
-                : { provider: activeServerProvider },
+              {
+                language: capability.speechLocale,
+                ...(activeServerProvider === "default"
+                  ? {}
+                  : { provider: activeServerProvider }),
+              },
               () => finish(),
             );
           } else {
@@ -187,7 +216,15 @@ export function useLookupPronunciation({
           else finish(error);
         });
     },
-    [enabled, text, source, activeServerProvider, activeClientVoice, automatic],
+    [
+      enabled,
+      text,
+      learningLanguage,
+      source,
+      activeServerProvider,
+      activeClientVoice,
+      automatic,
+    ],
   );
 
   useEffect(() => {
@@ -209,6 +246,7 @@ export function useLookupPronunciation({
     preparationRequested &&
     preparationStatus === "error";
   return {
+    hasVoice: speechLocale !== null,
     play,
     stop,
     isPlaying,

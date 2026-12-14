@@ -23,7 +23,9 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.datetime_utils import utc_now
+from app.language_core import classify_item
 from app.models.core.language_schemas import (
+    DEFAULT_LEARNING_LANGUAGE,
     ExplanationLocale,
     LearningLanguage,
     language_instruction,
@@ -1330,6 +1332,7 @@ class SentenceStudyService:
         if style == STAGED_EXPLANATION_STYLE:
             return (
                 STAGED_EXPLANATION_PROMPT.format(
+                    learning_language=language_instruction(learning_language),
                     text=text,
                     context=context,
                     output_language=language_instruction(explanation_locale),
@@ -1337,8 +1340,7 @@ class SentenceStudyService:
                 STAGED_EXPLANATION_MAX_TOKENS,
             )
 
-        is_phrase = " " in text.strip()
-        item_type = "phrase" if is_phrase else "word"
+        item_type = classify_item(text, learning_language)
         output_language = language_instruction(
             explanation_locale if style == "deep" else learning_language
         )
@@ -1346,6 +1348,7 @@ class SentenceStudyService:
             "text": text,
             "context": context,
             "item_type": item_type,
+            "learning_language": language_instruction(learning_language),
             "output_language": output_language,
         }
 
@@ -1354,7 +1357,7 @@ class SentenceStudyService:
         if style == "deep":
             return EXPLAIN_PROMPTS["deep"].format(**template_values), 2000
 
-        template = "default_phrase" if is_phrase else "default_word"
+        template = f"default_{item_type}"
         return EXPLAIN_PROMPTS[template].format(**template_values), 1000
 
     # -------------------------------------------------------------------------
@@ -2032,9 +2035,12 @@ class SentenceStudyService:
     # -------------------------------------------------------------------------
 
     async def analyze_user_history(
-        self, db: AsyncSession, user_id: str
+        self,
+        db: AsyncSession,
+        user_id: str,
+        learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
     ) -> Dict[str, Optional[str]]:
-        return await diagnosis_ops.analyze_user_history(db=db, user_id=user_id)
+        return await diagnosis_ops.analyze_user_history(db, user_id, learning_language)
 
     async def perform_deep_diagnosis(
         self,
@@ -2049,8 +2055,10 @@ class SentenceStudyService:
         dwell_ms: int,
         word_count: int,
         max_simplify_stage: Optional[int] = None,
+        learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
     ) -> Dict[str, Any]:
         return await diagnosis_ops.perform_deep_diagnosis(
+            learning_language=learning_language,
             db=db,
             user_id=user_id,
             initial=initial,
@@ -2071,8 +2079,10 @@ class SentenceStudyService:
         user_id: str,
         diagnosis: Dict[str, Any],
         word_clicks: List[str],
+        learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
     ):
         await diagnosis_ops.update_user_profile_deep(
+            learning_language=learning_language,
             db=db,
             user_id=user_id,
             diagnosis=diagnosis,

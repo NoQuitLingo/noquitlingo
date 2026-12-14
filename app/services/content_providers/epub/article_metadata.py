@@ -1,6 +1,7 @@
 """Pure compatibility metadata policy shared by file and managed import paths."""
 
 import re
+from app.language_core.material import LANGUAGE_FIELDS
 
 from app.content_contracts.content_schemas import BlockType
 from app.services.content_providers.epub.document_parser import (
@@ -10,6 +11,7 @@ from app.services.content_providers.epub.document_parser import (
 
 
 EPUB_BUNDLE_METADATA_FIELDS = (
+    *LANGUAGE_FIELDS,
     "unit_model_version",
     "href",
     "document_path",

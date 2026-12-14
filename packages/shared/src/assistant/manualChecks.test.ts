@@ -14,6 +14,7 @@ const source_id = "podcast:42",
   };
 const view: LessonView = {
   lesson: {
+    learningLanguage: "en",
     id: 42,
     source: source_id,
     title: "Lights",
@@ -37,6 +38,7 @@ const view: LessonView = {
   destinations: [],
 };
 const snapshot: Snapshot = {
+  learning_language: "en",
   revision: 0,
   observed_ms: 0,
   timezone: "UTC",

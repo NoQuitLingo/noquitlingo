@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.core.language_schemas import (
-    DEFAULT_LEARNING_LANGUAGE,
+    LearningLanguage,
     resolve_explanation_locale,
     resolve_feedback_mode,
     resolve_learning_language,
@@ -72,6 +72,7 @@ def _session_to_read(
     session: Any, steps: list[Any] | None = None
 ) -> PracticeSessionRead:
     return PracticeSessionRead(
+        learning_language=session.learning_language,
         id=session.id,
         day_id=session.day_id,
         origin=session.origin,
@@ -230,7 +231,9 @@ async def _visible_context_for_session(
             PracticeContextSection(title="Practice settings", items=settings_items)
         )
 
-    memories = await practice_service.list_active_memories(db, user_id=user_id, limit=8)
+    memories = await practice_service.list_active_memories(
+        db, user_id=user_id, learning_language=session.learning_language, limit=8
+    )
     memory_items = [memory.content for memory in memories if memory.content]
     if memory_items:
         sections.append(
@@ -301,7 +304,8 @@ def _recommendation_from_session(
             or "Write one sentence from the saved context."
         ),
         expected_user_action=str(
-            ai_response.get("expected_user_action") or "Write one English sentence."
+            ai_response.get("expected_user_action")
+            or "Write one sentence in the practice language."
         ),
         difficulty=str(ai_response.get("difficulty") or session.difficulty or "core"),
         feedback_style=str(ai_response.get("feedback_style") or "light"),
@@ -318,6 +322,7 @@ def _day_to_read(
 ) -> PracticeDayRead:
     session_steps = session_steps or {}
     return PracticeDayRead(
+        learning_language=day.learning_language,
         id=day.id,
         local_date=day.local_date,
         timezone=day.timezone,
@@ -335,6 +340,7 @@ def _day_to_read(
 
 def _memory_to_read(memory: Any) -> PracticeMemoryRead:
     return PracticeMemoryRead(
+        learning_language=memory.learning_language,
         id=memory.id,
         kind=memory.kind,
         content=memory.content,
@@ -370,27 +376,57 @@ def _compact_source_session_payload(session: Any, steps: list[Any]) -> dict[str,
     return payload
 
 
+async def _practice_language(
+    db: AsyncSession, user_id: str, requested: LearningLanguage | None
+) -> LearningLanguage:
+    if requested is not None:
+        return requested
+    preferences = await preferences_service.read(db, user_id)
+    return resolve_learning_language(preferences.preferences.get("learningLanguage"))
+
+
 async def _build_context(
     db: AsyncSession,
     *,
     user_id: str,
-    day: Any,
-    settings: Any,
-    source_session_id: int | None = None,
-) -> dict[str, Any]:
-    memories = await practice_service.list_active_memories(db, user_id=user_id)
-    preferences = await preferences_service.read(db, user_id)
-    context: dict[str, Any] = {
-        "language_policy": {
-            "learning_language": resolve_learning_language(
-                preferences.preferences.get("learningLanguage")
-            ),
+    request: PracticeRecommendRequest,
+    source_session: Any | None,
+):
+    if source_session is not None:
+        policy = _session_language_policy(source_session)
+        language = source_session.learning_language
+        if (
+            request.learning_language is not None
+            and request.learning_language != language
+        ):
+            raise HTTPException(409, "practice_language_conflict")
+    else:
+        preferences = await preferences_service.read(db, user_id)
+        language = request.learning_language or resolve_learning_language(
+            preferences.preferences.get("learningLanguage")
+        )
+    day = await practice_service.get_or_create_day(
+        db, user_id, request.timezone, learning_language=language
+    )
+    settings = await practice_service.get_or_create_settings(db, user_id)
+    settings_snapshot = _settings_to_read(settings).model_dump(mode="json")
+    if source_session is None:
+        policy = {
+            "learning_language": language,
             "explanation_locale": resolve_explanation_locale(
                 preferences.preferences.get("explanationLocale")
             ),
             "feedback_mode": resolve_feedback_mode(settings.feedback_mode),
-        },
-        "settings": _settings_to_read(settings).model_dump(mode="json"),
+        }
+    else:
+        settings_snapshot["feedback_mode"] = policy["feedback_mode"]
+    memories = await practice_service.list_active_memories(
+        db, user_id=user_id, learning_language=language
+    )
+    context: dict[str, Any] = {
+        "request": _request_to_context(request),
+        "language_policy": policy,
+        "settings": settings_snapshot,
         "day": _day_to_read(day).model_dump(mode="json"),
         "memories": [
             {
@@ -401,18 +437,14 @@ async def _build_context(
             for memory in memories
         ],
     }
-    if source_session_id is not None:
-        source_session = await practice_service.get_session(
-            db, user_id=user_id, session_id=source_session_id
+    if source_session is not None:
+        source_steps = await practice_service.list_steps_for_session(
+            db, user_id=user_id, session_id=source_session.id
         )
-        if source_session:
-            source_steps = await practice_service.list_steps_for_session(
-                db, user_id=user_id, session_id=source_session_id
-            )
-            context["source_session"] = _compact_source_session_payload(
-                source_session, source_steps
-            )
-    return context
+        context["source_session"] = _compact_source_session_payload(
+            source_session, source_steps
+        )
+    return day, context
 
 
 def _session_language_policy(session: Any) -> dict[str, str]:
@@ -427,10 +459,15 @@ def _session_language_policy(session: Any) -> dict[str, str]:
     settings = (
         snapshot.get("settings") if isinstance(snapshot.get("settings"), dict) else {}
     )
+    language = session.learning_language
+    if policy.get("learning_language", language) != language:
+        raise HTTPException(409, "practice_language_conflict")
+    try:
+        resolved = resolve_learning_language(language)
+    except ValueError:
+        raise HTTPException(422, "learning_language_unsupported") from None
     return {
-        "learning_language": resolve_learning_language(
-            policy.get("learning_language", DEFAULT_LEARNING_LANGUAGE)
-        ),
+        "learning_language": resolved,
         "explanation_locale": resolve_explanation_locale(
             policy.get("explanation_locale")
         ),
@@ -451,6 +488,7 @@ async def _session_or_404(
     )
     if not session:
         raise HTTPException(status_code=404, detail="practice session not found")
+    _session_language_policy(session)
     return session
 
 
@@ -459,7 +497,11 @@ async def _existing_continuation_response(
     *,
     user_id: str,
     existing: Any,
+    learning_language: LearningLanguage,
 ) -> PracticeRecommendResponse:
+    if existing.learning_language != learning_language:
+        raise HTTPException(409, "practice_language_conflict")
+    _session_language_policy(existing)
     day = await practice_service.get_day(db, user_id=user_id, day_id=existing.day_id)
     if not day:
         raise HTTPException(status_code=404, detail="practice day not found")
@@ -475,11 +517,15 @@ async def _existing_continuation_response(
 
 @router.get("/today", response_model=PracticeTodayResponse)
 async def get_today(
+    learning_language: LearningLanguage | None = None,
     timezone: str = Query(default="UTC"),
     db: AsyncSession = Depends(get_db),
     current_user_id: str = Depends(get_current_user_id),
 ) -> PracticeTodayResponse:
-    day = await practice_service.get_or_create_day(db, current_user_id, timezone)
+    language = await _practice_language(db, current_user_id, learning_language)
+    day = await practice_service.get_or_create_day(
+        db, current_user_id, timezone, learning_language=language
+    )
     settings = await practice_service.get_or_create_settings(db, current_user_id)
     sessions = await practice_service.list_sessions_for_day(
         db, user_id=current_user_id, day_id=day.id
@@ -503,18 +549,14 @@ async def recommend_session(
     db: AsyncSession = Depends(get_db),
     current_user_id: str = Depends(get_current_user_id),
 ) -> PracticeRecommendResponse:
-    day = await practice_service.get_or_create_day(
-        db, current_user_id, payload.timezone
+    source = None
+    if payload.source_session_id is not None:
+        source = await _session_or_404(
+            db, user_id=current_user_id, session_id=payload.source_session_id
+        )
+    day, context = await _build_context(
+        db, user_id=current_user_id, request=payload, source_session=source
     )
-    settings = await practice_service.get_or_create_settings(db, current_user_id)
-    context = await _build_context(
-        db,
-        user_id=current_user_id,
-        day=day,
-        settings=settings,
-        source_session_id=payload.source_session_id,
-    )
-    context["request"] = _request_to_context(payload)
     recommendation = await practice_ai_service.recommend_task(
         request=payload,
         context=context,
@@ -541,6 +583,7 @@ async def recommend_session(
 
 @router.get("/days", response_model=PracticeDaysResponse)
 async def list_days(
+    learning_language: LearningLanguage | None = None,
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     q: str | None = Query(default=None),
@@ -549,10 +592,17 @@ async def list_days(
     current_user_id: str = Depends(get_current_user_id),
 ) -> PracticeDaysResponse:
     del q, filter
+    language = await _practice_language(db, current_user_id, learning_language)
     days = await practice_service.list_days(
-        db, user_id=current_user_id, limit=limit, offset=offset
+        db,
+        user_id=current_user_id,
+        learning_language=language,
+        limit=limit,
+        offset=offset,
     )
-    total = await practice_service.count_days(db, user_id=current_user_id)
+    total = await practice_service.count_days(
+        db, user_id=current_user_id, learning_language=language
+    )
     items = []
     for day in days:
         sessions = await practice_service.list_sessions_for_day(
@@ -692,6 +742,7 @@ async def create_conversation_turn(
             db,
             user_id=current_user_id,
             session_id=session_id,
+            learning_language=session.learning_language,
             candidates=turn.suggested_memory_candidates,
         )
     steps = await practice_service.list_steps_for_session(
@@ -863,7 +914,13 @@ async def continue_session(
     db: AsyncSession = Depends(get_db),
     current_user_id: str = Depends(get_current_user_id),
 ) -> PracticeRecommendResponse:
-    await _session_or_404(db, user_id=current_user_id, session_id=session_id)
+    source = await _session_or_404(db, user_id=current_user_id, session_id=session_id)
+    language = source.learning_language
+    if payload and (
+        payload.source_session_id not in (None, session_id)
+        or payload.learning_language not in (None, language)
+    ):
+        raise HTTPException(409, "practice_source_conflict")
     request = (payload or PracticeRecommendRequest()).model_copy(
         update={"source_session_id": session_id}
     )
@@ -874,20 +931,11 @@ async def continue_session(
     )
     if existing:
         return await _existing_continuation_response(
-            db, user_id=current_user_id, existing=existing
+            db, user_id=current_user_id, existing=existing, learning_language=language
         )
-    day = await practice_service.get_or_create_day(
-        db, current_user_id, request.timezone
+    day, context = await _build_context(
+        db, user_id=current_user_id, request=request, source_session=source
     )
-    settings = await practice_service.get_or_create_settings(db, current_user_id)
-    context = await _build_context(
-        db,
-        user_id=current_user_id,
-        day=day,
-        settings=settings,
-        source_session_id=session_id,
-    )
-    context["request"] = _request_to_context(request)
     recommendation = await practice_ai_service.recommend_task(
         request=request,
         context=context,
@@ -914,7 +962,7 @@ async def continue_session(
         if not existing:
             raise
         return await _existing_continuation_response(
-            db, user_id=current_user_id, existing=existing
+            db, user_id=current_user_id, existing=existing, learning_language=language
         )
     steps = await practice_service.list_steps_for_session(
         db, user_id=current_user_id, session_id=session.id
@@ -928,12 +976,14 @@ async def continue_session(
 
 @router.get("/memories", response_model=list[PracticeMemoryRead])
 async def list_memories(
+    learning_language: LearningLanguage | None = None,
     limit: int = Query(default=20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
     current_user_id: str = Depends(get_current_user_id),
 ) -> list[PracticeMemoryRead]:
+    language = await _practice_language(db, current_user_id, learning_language)
     memories = await practice_service.list_active_memories(
-        db, user_id=current_user_id, limit=limit
+        db, user_id=current_user_id, learning_language=language, limit=limit
     )
     return [_memory_to_read(memory) for memory in memories]
 

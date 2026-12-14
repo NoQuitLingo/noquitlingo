@@ -49,7 +49,10 @@ class CollocationBootstrapService:
         sentences: Sequence[str],
         anchor_hint: int | None = None,
         resume_anchor: object = None,
+        learning_language: str | None = "en",
     ) -> CollocationBootstrapSnapshot | None:
+        if learning_language != "en":
+            return None
         resolved = resolve_collocation_bootstrap_anchor(
             sentence_count=len(sentences),
             anchor_hint=anchor_hint,

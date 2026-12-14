@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
 import { getVisualReaderNotice, type LookupOrigin } from "@lumoralingo/shared";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
 import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
@@ -234,7 +235,10 @@ export default function PdfReaderView() {
   const [pageIndex, setPageIndex] = useState(0);
   const [pageInput, setPageInput] = useState("1");
   const [zoom, setZoom] = useState(1);
-  const highlightState = useHighlightState();
+  const { learningLanguage, contentLanguage } = materialLanguage(
+    bundle?.metadata,
+  );
+  const highlightState = useHighlightState(learningLanguage);
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     () => new Set(),
   );
@@ -463,8 +467,10 @@ export default function PdfReaderView() {
     changeExplainStyle,
     recordLookupInteraction,
     addToReview,
+    learningLanguage: lookupLanguage,
   } = useWordExplainer({
-    logLookups: true,
+    contentLanguage,
+    logLookups: !!learningLanguage,
     contentRevision: activeDocumentRevision ?? undefined,
   });
   const lookupPage = contextualLookupSession?.context.selection.page_index;
@@ -481,6 +487,7 @@ export default function PdfReaderView() {
             title: bundle?.title || "PDF",
             priority: 50,
             resource: {
+              learningLanguage,
               type: "pdf",
               id: sourceId,
               title: bundle?.title,
@@ -503,6 +510,7 @@ export default function PdfReaderView() {
           })
         : null,
     [
+      learningLanguage,
       activeDocumentRevision,
       bundle?.title,
       currentSelection,
@@ -881,7 +889,11 @@ export default function PdfReaderView() {
       const normalized = normalizeLookupText(word);
       if (!normalized) return false;
       const current = authService.captureLocalAdmissionGuard();
-      await setLexicalMastery({ text: word, mastered: true });
+      await setLexicalMastery({
+        ...lexicalFields(word, lookupLanguage),
+        text: word,
+        mastered: true,
+      });
       if (!current()) return false;
       setSessionKnownWords((previous) => new Set(previous).add(normalized));
       recordLookupInteraction({
@@ -890,7 +902,7 @@ export default function PdfReaderView() {
       });
       return true;
     },
-    [recordLookupInteraction],
+    [recordLookupInteraction, lookupLanguage],
   );
 
   const addLookupTermToReview = useCallback(

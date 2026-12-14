@@ -1,3 +1,4 @@
+import { DEFAULT_LEARNING_LANGUAGE } from "@lumoralingo/language-core";
 import {
   getCurrentActivityContext,
   serializeCurrentActivityContext,
@@ -233,6 +234,10 @@ export function activityContext(
     snapshot: {
       revision: 0,
       observed_ms: Date.now(),
+      learning_language:
+        primary?.resource?.learningLanguage === undefined
+          ? DEFAULT_LEARNING_LANGUAGE
+          : primary.resource.learningLanguage,
       scene: reviewing ? "reviewing" : primary?.activity || "navigation",
       source_id: source ?? null,
       sentence:

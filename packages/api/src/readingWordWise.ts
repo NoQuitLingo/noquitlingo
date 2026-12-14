@@ -1,3 +1,4 @@
+import type { LearningLanguage } from "@lumoralingo/language-core";
 import { apiPost } from "./auth";
 import type { components } from "./schema";
 
@@ -8,9 +9,18 @@ export type WordWiseClient = (
   signal: AbortSignal,
 ) => Promise<WordWiseResponse>;
 
-export const requestReadingWordWise: WordWiseClient = (items, signal) =>
+export const requestReadingWordWise = (
+  items: WordWiseTarget[],
+  signal: AbortSignal,
+  learningLanguage: LearningLanguage,
+  contentLanguage: string,
+) =>
   apiPost(
     "/api/reading/wordwise",
-    { items },
+    {
+      items,
+      learning_language: learningLanguage,
+      content_language: contentLanguage,
+    },
     { signal },
   ) as Promise<WordWiseResponse>;

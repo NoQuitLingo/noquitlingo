@@ -10,9 +10,15 @@ import { LocalDataError } from "../localData/contracts";
 import { getLocalDataRuntime, readLocalResource } from "../localData/runtime";
 import {
   loadedReviewRows,
+  reviewMasteryKey,
   reviewWorkspaceResource,
 } from "../localData/features/reviewWorkspace";
-import { reviewLexicalTerm } from "../utils/reviewWorkspaceNavigation";
+import {
+  identifyLexicalItem,
+  isLearningLanguage,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+import { masteryKey } from "../localData/features/vocabulary";
 import { learningSubjectResource } from "../localData/features/learning";
 import { useCacheAdmission } from "./useCacheAdmission";
 import { useReviewBrowseReadModel } from "./useReviewBrowseReadModel";
@@ -231,7 +237,7 @@ export function useReviewChapterSession({
     () =>
       mastered.size
         ? agenda.data.items.filter(
-            (entry) => !mastered.has(reviewLexicalTerm(entry)),
+            (entry) => !mastered.has(reviewMasteryKey(entry)),
           )
         : agenda.data.items,
     [agenda.data.items, mastered],
@@ -243,7 +249,7 @@ export function useReviewChapterSession({
     [agendaItems],
   );
   const currentKnown = Boolean(
-    current && mastered.size && mastered.has(reviewLexicalTerm(current)),
+    current && mastered.size && mastered.has(reviewMasteryKey(current)),
   );
   const completedKeys = useMemo(
     () =>
@@ -419,6 +425,8 @@ export function useReviewChapterSession({
     continuation?.material_status !== "unresolved"
       ? continuation?.task.item_id
       : null;
+  const arrowLanguage = arrow?.task.learning_language;
+  const continueLanguage = continuation?.task.learning_language;
   useEffect(() => {
     const runtime = getLocalDataRuntime(cache);
     if (
@@ -428,16 +436,25 @@ export function useReviewChapterSession({
     )
       return;
     for (const id of new Set([arrowId, continueId])) {
-      if (typeof id === "string")
+      const language = id === arrowId ? arrowLanguage : continueLanguage;
+      if (typeof id === "string" && isLearningLanguage(language))
         void runtime
-          .synchronize(learningSubjectResource("reading-target", id))
+          .synchronize(learningSubjectResource("reading-target", id, language))
           .catch(() => undefined);
     }
-  }, [admission, cache, warming, arrowId, continueId]);
+  }, [
+    admission,
+    cache,
+    warming,
+    arrowId,
+    continueId,
+    arrowLanguage,
+    continueLanguage,
+  ]);
 
   const select = useCallback(
     (entry: ReviewWorkspaceEntry) => {
-      if (mastered.size && mastered.has(reviewLexicalTerm(entry))) return;
+      if (mastered.size && mastered.has(reviewMasteryKey(entry))) return;
       selectionRef.current.generation++;
       setSelection({ identity, entry, explicit: true });
       // Browsing does not reopen a finished scope or make its Return disappear.
@@ -470,8 +487,8 @@ export function useReviewChapterSession({
       const removing = typeof reason === "object";
       const known = removing ? new Set(mastered).add(reason.known) : mastered;
       const isKnown = (entry: ReviewWorkspaceEntry) =>
-        known.size > 0 && known.has(reviewLexicalTerm(entry));
-      if (removing && reviewLexicalTerm(current) !== reason.known) {
+        known.size > 0 && known.has(reviewMasteryKey(entry));
+      if (removing && reviewMasteryKey(current) !== reason.known) {
         setVisited({
           identity,
           completed: completedCycles,
@@ -690,8 +707,17 @@ export function useReviewChapterSession({
   const skipCurrent = useCallback(() => moveForward("skip"), [moveForward]);
   // Called only after durable mastery. Retrying navigation never writes again.
   const removeKnown = useCallback(
-    (term: string) => moveForward({ known: term }),
-    [moveForward],
+    async (
+      term: string,
+      language: LearningLanguage | null | undefined = current?.task
+        .learning_language,
+    ) => {
+      if (!term || !isLearningLanguage(language)) return;
+      return moveForward({
+        known: masteryKey(identifyLexicalItem(term, language)),
+      });
+    },
+    [moveForward, current?.task.learning_language],
   );
   return {
     data: {

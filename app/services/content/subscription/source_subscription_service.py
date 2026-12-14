@@ -410,7 +410,7 @@ async def get_source_item_for_user_or_raise(
     """Return admitted navigation metadata, never a complete content record."""
     stmt = (
         select(
-            *source_item_summary_columns(),
+            *source_item_summary_columns(for_navigation=True),
             ContentSource.source_id.label("read_source_id"),
             ContentSource.source_type.label("read_source_type"),
         )

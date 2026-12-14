@@ -68,6 +68,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (44, "podcast-episode-import-v1"),
     (45, "signup-invites-v1"),
     (46, "bearer-signup-invites-v2"),
+    (47, "learning-language-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -842,6 +843,13 @@ async def ensure_local_sqlite_schema(
                 "Unsupported or incomplete local SQLite migration history"
             )
 
+        if not recorded and {"review_items", "content_review_items"} & tables:
+            # Retired converters at revisions 2, 3 and 40 insert pre-language
+            # rows. Provision their missing destinations before create_all().
+            from app.db.learning_language_v1 import prepare_preledger_reviews
+
+            await conn.run_sync(prepare_preledger_reviews, Base.metadata)
+
         for revision, name in LOCAL_SCHEMA_REVISIONS[len(recorded) :]:
             if revision == 1:
                 await conn.run_sync(Base.metadata.create_all)
@@ -1284,6 +1292,10 @@ async def ensure_local_sqlite_schema(
                         )
                         """)
                 )
+            elif revision == 47:
+                from app.db.learning_language_v1 import upgrade_learning_language_v1
+
+                await conn.run_sync(upgrade_learning_language_v1)
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

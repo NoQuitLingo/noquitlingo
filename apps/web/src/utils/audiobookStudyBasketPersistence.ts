@@ -49,7 +49,13 @@ export async function syncWebAudiobookStudyBasket(
       record.scopeId,
       buildAudiobookStudySyncPayload(record),
     );
-    if (!runtimeMatches(record.ownerScope, isCurrent)) return record;
+    if (
+      !runtimeMatches(record.ownerScope, isCurrent) ||
+      response.mutation_id !== pending.mutationId ||
+      response.content_id !== record.scopeId ||
+      response.source_type !== "audiobook"
+    )
+      return record;
     return acknowledgeLocalAudiobookStudyDocument({
       ownerScope: record.ownerScope,
       identity: record.identity,

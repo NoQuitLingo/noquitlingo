@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+from app.language_core.material import book_language
 import hashlib
 import posixpath
 from collections import Counter
@@ -77,7 +78,7 @@ from app.services.core.source_id import (
 # controls semantic output and must change whenever normalization, provenance,
 # rich-tree, or compatibility projection semantics change.
 EPUB_ARTIFACT_SCHEMA_VERSION = 4
-EPUB_PARSER_SCHEMA_VERSION = 44
+EPUB_PARSER_SCHEMA_VERSION = 45
 
 
 def compute_source_sha256(path: str | Path) -> str:
@@ -183,6 +184,7 @@ def build_parsed_epub_artifact(
     )
     # Logical plans own the selected block references now. Release the complete
     # physical article wrappers before artifact hashing and publication.
+    language = book_language(checksum, package.language_tags, physical_articles)
     del physical_articles
     semantic_counts: Counter[str] = Counter()
     css_declaration_counts: Counter[tuple[str, str]] = Counter()
@@ -235,6 +237,11 @@ def build_parsed_epub_artifact(
         for document in documents
     ]
     parse_report = copy.deepcopy(planner_report)
+    parse_report["language"] = {
+        **language,
+        "tags": list(package.language_tags),
+        "page_progression_direction": package.page_progression_direction,
+    }
     parse_report.update(
         {
             "artifact_schema_version": EPUB_ARTIFACT_SCHEMA_VERSION,
@@ -287,6 +294,7 @@ def build_parsed_epub_artifact(
             }
             if artifact_key:
                 copied["artifact_key"] = artifact_key
+            copied.update(language)
             copied["source_item_id"] = resolved_source_item_id
             copied["artifact_schema_version"] = EPUB_ARTIFACT_SCHEMA_VERSION
             copied["parser_schema_version"] = EPUB_PARSER_SCHEMA_VERSION

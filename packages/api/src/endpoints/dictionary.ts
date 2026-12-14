@@ -7,6 +7,7 @@
 import { apiGet, apiPost, authFetch, type FetchImplementation } from "../auth";
 import { runWithRequestDeadline } from "../requestDeadline";
 import type { components } from "../schema";
+import { isLearningLanguage } from "@lumoralingo/language-core";
 
 export type DictionaryEntry = components["schemas"]["DictionaryEntry"];
 export type StandaloneLookupExplainRequest =
@@ -25,6 +26,9 @@ export interface DictionarySourceSummary {
   status: "ready" | "missing" | "error";
   entry_count?: number | null;
   artifact_version: number;
+  headword_language?: string;
+  entry_languages?: string[];
+  pronunciation_languages?: string[];
   translation_languages?: string[];
   is_synthetic?: boolean;
   license?: {
@@ -182,6 +186,7 @@ export interface LocalDictionaryImportJobResponse {
 }
 
 type DictionaryReadOptions = {
+  learningLanguage?: string | null;
   signal?: AbortSignal;
   cache?: RequestCache;
   isCurrent?: () => boolean;
@@ -189,10 +194,28 @@ type DictionaryReadOptions = {
 
 // Send both HTTP and browser storage hints for this session-only transport.
 // Default Reading calls retain their own policy.
-const dictionaryReadOptions = (options?: DictionaryReadOptions) =>
-  options?.cache === "no-store"
-    ? { ...options, headers: { "Cache-Control": "no-store" } }
-    : options;
+const dictionaryReadOptions = (options?: DictionaryReadOptions) => {
+  if (!options) return undefined;
+  const { learningLanguage: _, ...request } = options;
+  return request.cache === "no-store"
+    ? { ...request, headers: { "Cache-Control": "no-store" } }
+    : request;
+};
+
+export function dictionaryLanguagePath(
+  path: string,
+  learningLanguage?: string | null,
+) {
+  if (learningLanguage === undefined || learningLanguage === "en") return path;
+  if (!isLearningLanguage(learningLanguage))
+    throw new RangeError("unsupported_language");
+  return (
+    path +
+    (path.includes("?") ? "&" : "?") +
+    "learning_language=" +
+    encodeURIComponent(learningLanguage)
+  );
+}
 
 /**
  * Dictionary API client
@@ -243,7 +266,10 @@ export const dictionaryApi = {
     options?: DictionaryReadOptions,
   ): Promise<DictionarySourceListResponse> {
     return await apiGet(
-      "/api/dictionary/sources",
+      dictionaryLanguagePath(
+        "/api/dictionary/sources",
+        options?.learningLanguage,
+      ),
       dictionaryReadOptions(options),
     );
   },
@@ -254,7 +280,10 @@ export const dictionaryApi = {
     options?: DictionaryReadOptions,
   ): Promise<DictionaryLookupResponse> {
     return await apiGet(
-      `/api/dictionary/sources/${encodeURIComponent(sourceId)}/lookup/${encodeURIComponent(word)}`,
+      dictionaryLanguagePath(
+        `/api/dictionary/sources/${encodeURIComponent(sourceId)}/lookup/${encodeURIComponent(word)}`,
+        options?.learningLanguage,
+      ),
       dictionaryReadOptions(options),
     );
   },
@@ -271,7 +300,10 @@ export const dictionaryApi = {
             .join("&")}`
         : "";
     return await apiGet(
-      `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}`,
+      dictionaryLanguagePath(
+        `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}`,
+        options?.learningLanguage,
+      ),
       dictionaryReadOptions(options),
     );
   },

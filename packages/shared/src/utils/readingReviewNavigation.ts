@@ -1,3 +1,9 @@
+import {
+  canonicalizeText,
+  identifyLexicalItem,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+
 export type ReadingReviewHighlightDirection = "up" | "down";
 
 interface ReadingReviewHighlightCandidate {
@@ -33,11 +39,7 @@ export interface ReadingReviewAgendaItem {
 }
 
 const normalizeReviewTarget = (value: string): string =>
-  String(value || "")
-    .replace(/[’]/g, "'")
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, " ");
+  canonicalizeText(value || "");
 
 const normalizeSentenceIndex = (
   value: number | null | undefined,
@@ -69,9 +71,7 @@ export const getReadingReviewTargetAgenda = (
     const sentenceIndex = normalizeSentenceIndex(signal.sentence_index);
     if (!normalizedQuery || sentenceIndex === null) return;
     const queryType =
-      signal.query_type === "phrase" || normalizedQuery.includes(" ")
-        ? "phrase"
-        : "word";
+      signal.query_type ?? identifyLexicalItem(normalizedQuery).itemType;
     lookedUpAgainKeys.add(
       getReadingReviewAgendaKey({
         normalizedQuery,
@@ -87,8 +87,7 @@ export const getReadingReviewTargetAgenda = (
     const text = normalizeReviewTarget(target.normalized_query);
     const sentenceIndex = normalizeSentenceIndex(target.sentence_index);
     if (!text || sentenceIndex === null) return;
-    const queryType =
-      target.query_type === "phrase" || text.includes(" ") ? "phrase" : "word";
+    const queryType = target.query_type ?? identifyLexicalItem(text).itemType;
     const key = getReadingReviewAgendaKey({
       normalizedQuery: text,
       queryType,
@@ -110,15 +109,20 @@ export const getReadingReviewTargetAgenda = (
 
 export const getReadingReviewTargetStudySets = (
   targets: ReadingReviewStudyTarget[],
+  language?: LearningLanguage | null,
 ): ReadingReviewTargetStudySets => {
   const wordSet = new Set<string>();
   const phraseSet = new Set<string>();
 
+  if (language === null) return { wordSet, phraseSet };
   targets.forEach((target) => {
-    const normalized = normalizeReviewTarget(target.normalized_query);
+    const normalized = canonicalizeText(target.normalized_query, language);
     if (!normalized) return;
 
-    if (target.query_type === "phrase" || normalized.includes(" ")) {
+    if (
+      (target.query_type ??
+        identifyLexicalItem(normalized, language).itemType) === "phrase"
+    ) {
       phraseSet.add(normalized);
     } else {
       wordSet.add(normalized);

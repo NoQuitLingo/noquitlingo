@@ -46,6 +46,7 @@ export interface AudioDownloadRecord {
   /** Next playable stable ID in the retained edition; null means book end. */
   nextTrackId?: string | null;
   transcriptRevision?: string | null;
+  transcriptLanguage?: string | null;
   transcript?: OfflineTranscriptSegment[] | null;
   subscribed?: boolean;
   completedAt: number;

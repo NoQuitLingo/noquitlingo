@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { authService } from "@lumoralingo/api";
+import {
+  authService,
+  type StudyBasketLookupItem,
+  type StudyBasketSentenceItem,
+  type StudyBasketUnclearMarkItem,
+} from "@lumoralingo/api";
+import type { LearningLanguage } from "@lumoralingo/language-core";
 import { apiGet, apiPut } from "../../api/auth";
 import {
   buildAudiobookStudyScopeId,
+  studyBasketLexicalIdentity,
+  restoreStudyBasketLookup,
   buildAudiobookStudySourceId,
   type AudiobookStudyCollections,
   type AudiobookStudyIdentity,
-  type LocalAudiobookStudyDocument,
 } from "@lumoralingo/shared";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { trackEvent } from "../../utils/analyticsTracker";
@@ -23,6 +30,10 @@ import {
 } from "./unclearMarks";
 
 export interface LookupItem {
+  learningLanguage: LearningLanguage;
+  canonicalText: string;
+  transcriptRevision?: string | null;
+  mediaRevision?: string | null;
   key: string;
   kind: "word" | "phrase";
   text: string;
@@ -35,6 +46,8 @@ export interface LookupItem {
 }
 
 export interface BookmarkedSentence {
+  mediaRevision?: string | null;
+  transcriptRevision?: string | null;
   key: string;
   sentence: string;
   sentenceIndex: number;
@@ -43,19 +56,7 @@ export interface BookmarkedSentence {
   endTime?: number;
 }
 
-export interface UnclearMark {
-  key: string;
-  sentence: string;
-  sentenceIndex: number;
-  sourceId: string;
-  markedAtTime?: number;
-  startTime: number;
-  endTime: number;
-  markCount: number;
-  jumpCount: number;
-  lastMarkedAt: string;
-  autoReplayCountUsed: number;
-}
+export type UnclearMark = UnclearMarkItem;
 
 interface StudyBasketApiResponse {
   lookup_items: StudyBasketLookupItemWire[];
@@ -63,77 +64,10 @@ interface StudyBasketApiResponse {
   unclear_marks: StudyBasketUnclearMarkWire[];
 }
 
-interface StudyBasketLookupItemWire {
-  key: string;
-  kind: "word" | "phrase";
-  text: string;
-  sentence?: string;
-  sentence_index: number;
-  source_id: string;
-  count?: number;
-}
+type StudyBasketLookupItemWire = StudyBasketLookupItem;
 
-interface StudyBasketSentenceWire {
-  key: string;
-  sentence: string;
-  sentence_index: number;
-  source_id: string;
-}
-
-interface StudyBasketUnclearMarkWire {
-  key: string;
-  sentence?: string;
-  sentence_index: number;
-  source_id: string;
-  marked_at_time?: number;
-  start_time: number;
-  end_time: number;
-  mark_count?: number;
-  jump_count?: number;
-  last_marked_at?: string;
-  auto_replay_count_used?: number;
-}
-
-function fromAudiobookDocument(document: LocalAudiobookStudyDocument) {
-  return {
-    lookupItems: document.collections.lookupItems.map((item): LookupItem => ({
-      key: item.key,
-      kind: item.kind,
-      text: item.text,
-      sentence: item.sentence,
-      sentenceIndex: item.sentenceIndex,
-      sourceId: item.sourceId,
-      count: item.count,
-      startTime: item.startTime,
-      endTime: item.endTime,
-    })),
-    bookmarkedSentences: document.collections.bookmarkedSentences.map(
-      (item): BookmarkedSentence => ({
-        key: item.key,
-        sentence: item.sentence,
-        sentenceIndex: item.sentenceIndex,
-        sourceId: item.sourceId,
-        startTime: item.startTime,
-        endTime: item.endTime,
-      }),
-    ),
-    unclearMarks: document.collections.unclearMarks.map(
-      (item): UnclearMark => ({
-        key: item.key,
-        sentence: item.sentence,
-        sentenceIndex: item.sentenceIndex,
-        sourceId: item.sourceId,
-        markedAtTime: item.markedAtTime,
-        startTime: item.startTime,
-        endTime: item.endTime,
-        markCount: item.markCount,
-        jumpCount: item.jumpCount,
-        lastMarkedAt: item.lastMarkedAt,
-        autoReplayCountUsed: item.autoReplayCountUsed,
-      }),
-    ),
-  };
-}
+type StudyBasketSentenceWire = StudyBasketSentenceItem;
+type StudyBasketUnclearMarkWire = StudyBasketUnclearMarkItem;
 
 function mergeByKey<T extends { key: string }>(server: T[], local: T[]): T[] {
   const merged = new Map(server.map((item) => [item.key, item]));
@@ -147,14 +81,7 @@ function toAudiobookCollections(
   bookmarkedSentences: BookmarkedSentence[],
   unclearMarks: UnclearMark[],
 ): AudiobookStudyCollections {
-  const reference = (item: {
-    key: string;
-    sentence: string;
-    sentenceIndex: number;
-    sourceId: string;
-    startTime?: number;
-    endTime?: number;
-  }) => ({
+  const reference = (item: BookmarkedSentence) => ({
     key: item.key,
     sentence: item.sentence,
     sentenceIndex: item.sentenceIndex,
@@ -162,8 +89,14 @@ function toAudiobookCollections(
       item.sourceId ||
       buildAudiobookStudySourceId(identity, item.sentenceIndex),
     chapterId: identity.chapterId,
-    mediaRevision: identity.mediaRevision,
-    transcriptRevision: identity.transcriptRevision,
+    mediaRevision:
+      item.mediaRevision === undefined
+        ? identity.mediaRevision
+        : item.mediaRevision,
+    transcriptRevision:
+      item.transcriptRevision === undefined
+        ? identity.transcriptRevision
+        : item.transcriptRevision,
     startTime: Math.max(0, Number(item.startTime) || 0),
     endTime: Math.max(
       Math.max(0, Number(item.startTime) || 0),
@@ -173,6 +106,8 @@ function toAudiobookCollections(
   return {
     lookupItems: lookupItems.map((item) => ({
       ...reference(item),
+      learningLanguage: item.learningLanguage,
+      canonicalText: item.canonicalText,
       kind: item.kind,
       text: item.text,
       count: item.count,
@@ -196,12 +131,14 @@ interface UseStudyBasketParams {
   sourceType: string | undefined;
   contentId: string | undefined;
   audiobookIdentity?: AudiobookStudyIdentity | null;
+  transcriptRevision?: string;
 }
 
 export const useStudyBasket = ({
   sourceType,
   contentId,
   audiobookIdentity = null,
+  transcriptRevision = audiobookIdentity?.transcriptRevision ?? undefined,
 }: UseStudyBasketParams) => {
   const [lookupItems, setLookupItems] = useState<LookupItem[]>([]);
   const [bookmarkedSentences, setBookmarkedSentences] = useState<
@@ -240,8 +177,15 @@ export const useStudyBasket = ({
 
   const fromWireLookupItem = useCallback(
     (item: StudyBasketLookupItemWire): LookupItem => ({
-      key: item.key,
-      kind: item.kind,
+      ...restoreStudyBasketLookup({
+        ...item,
+        learningLanguage: item.learning_language,
+        canonicalText: item.canonical_text,
+      }),
+      transcriptRevision: item.transcript_revision,
+      mediaRevision: item.media_revision,
+      startTime: item.start_time ?? undefined,
+      endTime: item.end_time ?? undefined,
       text: item.text,
       sentence: item.sentence || "",
       sentenceIndex: item.sentence_index,
@@ -254,6 +198,10 @@ export const useStudyBasket = ({
   const fromWireSentenceItem = useCallback(
     (item: StudyBasketSentenceWire): BookmarkedSentence => ({
       key: item.key,
+      mediaRevision: item.media_revision,
+      transcriptRevision: item.transcript_revision,
+      startTime: item.start_time ?? undefined,
+      endTime: item.end_time ?? undefined,
       sentence: item.sentence,
       sentenceIndex: item.sentence_index,
       sourceId: item.source_id,
@@ -264,6 +212,8 @@ export const useStudyBasket = ({
   const fromWireUnclearMark = useCallback(
     (item: StudyBasketUnclearMarkWire): UnclearMark => ({
       key: item.key,
+      mediaRevision: item.media_revision,
+      transcriptRevision: item.transcript_revision,
       sentence: item.sentence || "",
       sentenceIndex: item.sentence_index,
       sourceId: item.source_id,
@@ -276,7 +226,7 @@ export const useStudyBasket = ({
       markCount: item.mark_count || 1,
       jumpCount: item.jump_count || 0,
       lastMarkedAt: item.last_marked_at || new Date(0).toISOString(),
-      autoReplayCountUsed: item.auto_replay_count_used || 2,
+      autoReplayCountUsed: item.auto_replay_count_used ?? 2,
     }),
     [],
   );
@@ -284,7 +234,13 @@ export const useStudyBasket = ({
   const toWireLookupItem = useCallback(
     (item: LookupItem): StudyBasketLookupItemWire => ({
       key: item.key,
+      learning_language: item.learningLanguage,
+      canonical_text: item.canonicalText,
       kind: item.kind,
+      transcript_revision: item.transcriptRevision,
+      media_revision: item.mediaRevision,
+      start_time: item.startTime,
+      end_time: item.endTime,
       text: item.text,
       sentence: item.sentence,
       sentence_index: item.sentenceIndex,
@@ -297,6 +253,10 @@ export const useStudyBasket = ({
   const toWireSentenceItem = useCallback(
     (item: BookmarkedSentence): StudyBasketSentenceWire => ({
       key: item.key,
+      media_revision: item.mediaRevision,
+      transcript_revision: item.transcriptRevision,
+      start_time: item.startTime,
+      end_time: item.endTime,
       sentence: item.sentence,
       sentence_index: item.sentenceIndex,
       source_id: item.sourceId,
@@ -307,6 +267,8 @@ export const useStudyBasket = ({
   const toWireUnclearMark = useCallback(
     (item: UnclearMark): StudyBasketUnclearMarkWire => ({
       key: item.key,
+      media_revision: item.mediaRevision,
+      transcript_revision: item.transcriptRevision,
       sentence: item.sentence,
       sentence_index: item.sentenceIndex,
       source_id: item.sourceId,
@@ -347,7 +309,7 @@ export const useStudyBasket = ({
         });
         if (cancelled) return;
         const next = document
-          ? fromAudiobookDocument(document)
+          ? document.collections
           : { lookupItems: [], bookmarkedSentences: [], unclearMarks: [] };
         const localChanged =
           requestMutationVersion !== localMutationVersionRef.current;
@@ -405,7 +367,13 @@ export const useStudyBasket = ({
       }
     };
 
-    void loadStudyBasket();
+    void loadStudyBasket().catch((error) => {
+      if (!cancelled)
+        reportWebActionFailure(error, {
+          operation: "study_basket.load",
+          severity: "warning",
+        });
+    });
     return () => {
       cancelled = true;
     };
@@ -458,7 +426,7 @@ export const useStudyBasket = ({
             }
             // Publishing a server merge is not another local edit.
             acknowledgedAudiobookEditRef.current = mutationVersion;
-            const next = fromAudiobookDocument(document);
+            const next = document.collections;
             setLookupItems(next.lookupItems);
             setBookmarkedSentences(next.bookmarkedSentences);
             setUnclearMarks(next.unclearMarks);
@@ -505,6 +473,8 @@ export const useStudyBasket = ({
   const trackLookup = useCallback(
     (params: {
       word: string;
+      learningLanguage: LearningLanguage;
+      transcriptRevision?: string | null;
       sentence: string;
       sentenceIndex: number;
       sourceId: string;
@@ -513,13 +483,17 @@ export const useStudyBasket = ({
       endTime?: number;
       onlyIfMissing?: boolean;
     }) => {
-      const cleanWord = params.word.toLowerCase().trim();
-      if (!cleanWord) return;
-
-      const kind: "word" | "phrase" = cleanWord.includes(" ")
-        ? "phrase"
-        : "word";
-      const key = `${kind}:${cleanWord}`;
+      const display = params.word.trim();
+      if (!display) return;
+      const identity = studyBasketLexicalIdentity(
+        display,
+        params.learningLanguage,
+      );
+      const { key, kind } = identity;
+      const track = {
+        transcriptRevision: params.transcriptRevision,
+        mediaRevision: audiobookIdentity?.mediaRevision,
+      };
       localMutationVersionRef.current += 1;
 
       setLookupItems((prev) => {
@@ -530,6 +504,7 @@ export const useStudyBasket = ({
           const target = next[idx];
           next[idx] = {
             ...target,
+            ...track,
             sentence: params.sentence || target.sentence,
             sentenceIndex: params.sentenceIndex,
             sourceId: params.sourceId,
@@ -542,9 +517,9 @@ export const useStudyBasket = ({
 
         return [
           {
-            key,
-            kind,
-            text: cleanWord,
+            ...identity,
+            ...track,
+            text: display,
             sentence: params.sentence || "",
             sentenceIndex: params.sentenceIndex,
             sourceId: params.sourceId,
@@ -570,7 +545,7 @@ export const useStudyBasket = ({
         },
       });
     },
-    [contentId, sourceType],
+    [audiobookIdentity, contentId, sourceType],
   );
 
   const trackUnclearMark = useCallback(
@@ -590,6 +565,8 @@ export const useStudyBasket = ({
       });
       const next: UnclearMarkItem = {
         key,
+        transcriptRevision,
+        mediaRevision: audiobookIdentity?.mediaRevision,
         sentence: params.sentence,
         sentenceIndex: params.sentenceIndex,
         sourceId: params.sourceId,
@@ -629,7 +606,7 @@ export const useStudyBasket = ({
         },
       });
     },
-    [contentId, sourceType],
+    [audiobookIdentity, contentId, sourceType, transcriptRevision],
   );
 
   const toggleSentenceBookmark = useCallback(
@@ -653,6 +630,8 @@ export const useStudyBasket = ({
         return [
           {
             key: params.key,
+            transcriptRevision,
+            mediaRevision: audiobookIdentity?.mediaRevision,
             sentence: params.sentence,
             sentenceIndex: params.sentenceIndex,
             sourceId: params.sourceId,
@@ -675,7 +654,13 @@ export const useStudyBasket = ({
         },
       });
     },
-    [bookmarkedSentences, contentId, sourceType],
+    [
+      audiobookIdentity,
+      bookmarkedSentences,
+      contentId,
+      sourceType,
+      transcriptRevision,
+    ],
   );
 
   const removeLookupItem = useCallback((key: string) => {

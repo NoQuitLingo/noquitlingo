@@ -557,6 +557,13 @@ def _validate_database(
             if revision < 7:
                 required.pop("content_upload_claims")
                 required.pop("content_upload_assets")
+            if revision < 47:
+                from app.db.learning_language_v1 import ADDED_COLUMNS
+
+                for table, columns in ADDED_COLUMNS.items():
+                    required[table].difference_update(columns)
+                # Previously in fresh metadata but not the desktop ledger.
+                required["podcast_review_clips"].discard("timed_spans")
             if revision < 45:
                 required.pop("signup_invites")
             elif revision == 45:

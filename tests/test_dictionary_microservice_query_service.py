@@ -49,7 +49,26 @@ async def test_dictionary_service_delegates_source_lookup():
         def __init__(self):
             self.calls: list[tuple[str, str]] = []
 
-        async def lookup(self, source_id, word):
+        async def list_sources(self):
+            from lumoralingo_dictionary.schemas.artifact import (
+                DictionarySourceListResponse,
+            )
+
+            return DictionarySourceListResponse(
+                items=[
+                    dict(
+                        source_id="free_ecdict",
+                        display_name="ECDICT",
+                        kind="free",
+                        format="fixture",
+                        capabilities=["entry"],
+                        status="ready",
+                    )
+                ]
+            )
+
+        async def lookup(self, source_id, word, *, learning_language):
+            assert learning_language == "en"
             self.calls.append((source_id, word))
             return DictionaryLookupResponse(
                 source_id=source_id,

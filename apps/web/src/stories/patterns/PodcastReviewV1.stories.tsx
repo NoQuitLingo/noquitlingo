@@ -89,6 +89,8 @@ const studyBasketItems = {
     {
       key: "lookup-1",
       kind: "phrase" as const,
+      learningLanguage: "en" as const,
+      canonicalText: "predict the reduced sounds",
       text: "predict the reduced sounds",
       sentence:
         "The meaning survives because listeners predict the reduced sounds from rhythm and context.",

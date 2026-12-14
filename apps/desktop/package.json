@@ -61,6 +61,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@lumoralingo/language-core": "workspace:*",
     "@lumoralingo/i18n": "workspace:*",
     "@lumoralingo/shared": "workspace:*",
     "@lumoralingo/ui-tokens": "workspace:*",

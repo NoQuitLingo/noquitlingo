@@ -47,6 +47,7 @@ it("keeps all targets in the current chapter and excludes other chapters", () =>
   const task = {
     key: "reading_target:00000000-0000-4000-8000-000000000001",
     kind: "reading_target" as const,
+    learning_language: "en" as const,
     item_id: "00000000-0000-4000-8000-000000000001",
     source_id: "book:1",
     unit_id: "unit:1",

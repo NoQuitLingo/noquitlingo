@@ -10,6 +10,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { materialLanguage } from "@lumoralingo/language-core";
 import { X } from "lucide-react";
 import {
   useActiveLearning,
@@ -68,6 +69,7 @@ import {
   useSentenceStudyHelp,
   type SentenceHelpMode,
   useLocalDataResource,
+  ReadingTextContext,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
@@ -258,7 +260,6 @@ const ScopedSentenceStudy = () => {
   const [wordClicks, setWordClicks] = useState<string[]>([]);
   const [phraseClicks, setPhraseClicks] = useState<string[]>([]);
   const [startTime, setStartTime] = useState<number | null>(null);
-  const studyHelp = useSentenceStudyHelp();
   const [isStudyContextVisible, setIsStudyContextVisible] = useState(false);
 
   // Global difficult words (for highlighting)
@@ -279,6 +280,18 @@ const ScopedSentenceStudy = () => {
   } = useSentenceStudyCompletion(sentenceStudyApi.getStudyHighlights);
 
   const {
+    state: { settings },
+  } = useGlobalState();
+  const { learningLanguage, contentLanguage } = materialLanguage(
+    currentArticle?.metadata,
+    settings.learningLanguage,
+  );
+  const readingText = useMemo(
+    () => ({ learningLanguage, revision: currentArticle?.core_revision }),
+    [learningLanguage, currentArticle?.core_revision],
+  );
+  const studyHelp = useSentenceStudyHelp(learningLanguage);
+  const {
     selectedWord,
     inspectorData,
     isInspecting,
@@ -294,7 +307,10 @@ const ScopedSentenceStudy = () => {
     setExtraContext,
     recordLookupInteraction,
     addToReview,
-  } = useWordExplainer({ contentRevision: currentArticle?.content_revision });
+  } = useWordExplainer({
+    contentLanguage,
+    contentRevision: currentArticle?.content_revision,
+  });
 
   // Collocations
   const [collocations, setCollocations] = useState<Collocation[]>([]);
@@ -302,10 +318,7 @@ const ScopedSentenceStudy = () => {
   const { allowed: phraseAllowed, canUse: canGeneratePhrases } =
     useAiFeaturePermission("phrase", view === VIEW_STATES.STUDYING);
 
-  const {
-    state: { settings },
-  } = useGlobalState();
-  const highlightState = useHighlightState();
+  const highlightState = useHighlightState(learningLanguage);
   const catalogResource = useMemo(
     () => snapshotLocalResource("library", epubStudyCatalogResource(authFetch)),
     [],
@@ -622,6 +635,7 @@ const ScopedSentenceStudy = () => {
             title: currentArticle.title,
             priority: 50,
             resource: {
+              learningLanguage,
               type: "article",
               id: currentArticle.id,
               title: currentArticle.title,
@@ -652,6 +666,7 @@ const ScopedSentenceStudy = () => {
           })
         : null,
     [
+      learningLanguage,
       currentArticle,
       currentIndex,
       flatSentences,
@@ -917,7 +932,7 @@ const ScopedSentenceStudy = () => {
 
         const [booksData, lastSession] = (await Promise.all([
           sentenceStudyApi.getBooks({ refresh: initialReloadVersion > 0 }),
-          sentenceStudyApi.getLastSession(),
+          sentenceStudyApi.getLastSession(settings.learningLanguage),
         ])) as [{ items?: BookItem[] }, LastSession | null];
         if (cancelled) return;
 
@@ -996,7 +1011,12 @@ const ScopedSentenceStudy = () => {
     return () => {
       cancelled = true;
     };
-  }, [initialReloadVersion, sortArticlesByActivity, t]);
+  }, [
+    initialReloadVersion,
+    settings.learningLanguage,
+    sortArticlesByActivity,
+    t,
+  ]);
 
   // Update extra context for explain-word API when sentence changes
   useEffect(() => {
@@ -1095,7 +1115,12 @@ const ScopedSentenceStudy = () => {
   useEffect(() => {
     const sourceId = currentArticle?.id;
     const currentSentenceText = flatSentences[currentIndex]?.text;
-    if (!sourceId || !currentSentenceText || view !== VIEW_STATES.STUDYING) {
+    if (
+      learningLanguage !== "en" ||
+      !sourceId ||
+      !currentSentenceText ||
+      view !== VIEW_STATES.STUDYING
+    ) {
       collocationSentence.current = null;
       setCollocations([]);
       return;
@@ -1162,6 +1187,7 @@ const ScopedSentenceStudy = () => {
     currentIndex,
     view,
     flatSentences,
+    learningLanguage,
     canGeneratePhrases,
     phraseAllowed,
   ]);
@@ -1428,6 +1454,10 @@ const ScopedSentenceStudy = () => {
         setCurrentIndex(0);
         setView(VIEW_STATES.COMPLETED);
         void loadCompletion({
+          learningLanguage: materialLanguage(
+            article.metadata,
+            settings.learningLanguage,
+          ).learningLanguage,
           sourceId: article.id,
           totalSentences,
           isCurrent: owner.binding.isCurrent,
@@ -1626,7 +1656,10 @@ const ScopedSentenceStudy = () => {
 
       void (async () => {
         try {
+          if (!learningLanguage) return;
           await sentenceStudyApi.recordReviewEvidence({
+            learning_language: learningLanguage,
+            content_language: contentLanguage,
             source_id: currentArticle.id,
             content_revision: currentArticle.content_revision,
             sentence_index: currentIndex,
@@ -1697,6 +1730,8 @@ const ScopedSentenceStudy = () => {
       wordClicks,
       phraseClicks,
       baseOpenLookup,
+      learningLanguage,
+      contentLanguage,
       flatSentences,
       currentIndex,
       currentArticle?.id,
@@ -1727,7 +1762,10 @@ const ScopedSentenceStudy = () => {
         const { record, helpMode } = studyHelp.getAnswer();
         const dwellTime = Date.now() - (startTime ?? Date.now());
         const currentSentence = flatSentences[currentIndex];
+        if (!learningLanguage) return;
         const saved = await sentenceStudyApi.recordLearning({
+          learning_language: learningLanguage,
+          content_language: contentLanguage,
           source_type: getSentenceStudySourceType(currentArticle.id),
           source_id: currentArticle.id,
           content_revision: currentArticle.content_revision,
@@ -1766,6 +1804,8 @@ const ScopedSentenceStudy = () => {
     }
   }, [
     currentArticle,
+    learningLanguage,
+    contentLanguage,
     currentIndex,
     wordClicks,
     phraseClicks,
@@ -1785,6 +1825,7 @@ const ScopedSentenceStudy = () => {
       {
         key: `${studySessionId}:${currentIndex}`,
         text: sentence,
+        contentLanguage,
         sourceId: currentArticle.id,
         sourceType: owner.sourceType,
         revision: currentArticle.content_revision,
@@ -1866,6 +1907,7 @@ const ScopedSentenceStudy = () => {
       viewRef.current = VIEW_STATES.COMPLETED;
       setView(VIEW_STATES.COMPLETED);
       void loadCompletion({
+        learningLanguage,
         sourceId: currentArticle.id,
         totalSentences: flatSentences.length,
         isCurrent: owner.binding.isCurrent,
@@ -2030,7 +2072,7 @@ const ScopedSentenceStudy = () => {
       });
 
       try {
-        await sentenceStudyApi.markWordAsMastered(word);
+        await sentenceStudyApi.markWordAsMastered(word, learningLanguage);
         if (studyOwnerRef.current !== owner || !owner.binding.isCurrent())
           return false;
         recordLookupInteraction({
@@ -2237,6 +2279,7 @@ const ScopedSentenceStudy = () => {
         return (
           <CompletedView
             article={currentArticle}
+            contentLanguage={contentLanguage}
             sentences={currentArticle?.sentences || []}
             studyHighlights={completion.data}
             progress={completion.data}
@@ -2298,7 +2341,9 @@ const ScopedSentenceStudy = () => {
 
   return (
     <>
-      {renderView()}
+      <ReadingTextContext.Provider value={readingText}>
+        {renderView()}
+      </ReadingTextContext.Provider>
 
       {progressNotice || loadNotice ? (
         <div className="pointer-events-none fixed inset-x-4 top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] z-[70] mx-auto flex max-w-xl flex-col items-center gap-2">

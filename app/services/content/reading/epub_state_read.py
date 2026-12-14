@@ -87,12 +87,15 @@ async def _read_lookup_ids(files, read, *, user_id, session_factory, owners):
             raise
 
 
-async def _read_study(files, read, statements, *, user_id, session_factory, owners):
+async def _read_study(
+    files, read, statements, *, learning_language, user_id, session_factory, owners
+):
     try:
         return await _read_complete_study(
             files,
             read,
             statements,
+            learning_language=learning_language,
             user_id=user_id,
             session_factory=session_factory,
             owners=owners,
@@ -103,13 +106,18 @@ async def _read_study(files, read, statements, *, user_id, session_factory, owne
         discard_reader_failure_frames(exc)
     return await owners.enter_async_context(
         prepare_paged_study_projection(
-            files, read, statements, user_id=user_id, session_factory=session_factory
+            files,
+            read,
+            statements,
+            learning_language=learning_language,
+            user_id=user_id,
+            session_factory=session_factory,
         )
     )
 
 
 async def _read_complete_study(
-    files, read, statements, *, user_id, session_factory, owners
+    files, read, statements, *, learning_language, user_id, session_factory, owners
 ):
     # Complete the existing three selections in the same short SQL phase. Raw
     # strings and one expanded row per selection are charged independently of
@@ -132,7 +140,9 @@ async def _read_complete_study(
                     )
                 ]
             prepared = await owners.enter_async_context(
-                prepare_study_projection(files, records)
+                prepare_study_projection(
+                    files, records, learning_language=learning_language
+                )
             )
             # Only the private reduction survives. Raw row/transport charges are
             # released before mastery pages and final one-value-at-a-time encoding.
@@ -147,7 +157,9 @@ async def _read_complete_study(
             raise
 
 
-async def _filter_study_mastery(files, read, study, *, user_id, session_factory):
+async def _filter_study_mastery(
+    files, read, study, *, learning_language, user_id, session_factory
+):
     after = keys = snapshot = None
     cursor_owner = AsyncExitStack()
     try:
@@ -170,6 +182,7 @@ async def _filter_study_mastery(files, read, study, *, user_id, session_factory)
                             db,
                             mastered_lexical_keys_statement(
                                 user_id,
+                                learning_language,
                                 keys=keys
                                 if supports_nul
                                 else tuple(key for key in keys if "\0" not in key[1]),
@@ -269,18 +282,30 @@ async def read_epub_state_data(files, read, facts, *, user_id, session_factory, 
             files, read, user_id=user_id, session_factory=session_factory, owners=owners
         )
 
-    statements = overlays.study_overlay_statements(user_id, read.source_id, lookup_ids)
+    async with open_async_session(session_factory) as db:
+        learning_language = await overlays.overlay_language(
+            db, user_id, facts.content_language
+        )
+    statements = overlays.study_overlay_statements(
+        user_id, read.source_id, lookup_ids, learning_language=learning_language
+    )
     study = await _read_study(
         files,
         read,
         statements,
+        learning_language=learning_language,
         user_id=user_id,
         session_factory=session_factory,
         owners=owners,
     )
 
     await _filter_study_mastery(
-        files, read, study, user_id=user_id, session_factory=session_factory
+        files,
+        read,
+        study,
+        learning_language=learning_language,
+        user_id=user_id,
+        session_factory=session_factory,
     )
     async with open_async_session(session_factory) as db:
         resume = await snapshot(

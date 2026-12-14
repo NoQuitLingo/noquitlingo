@@ -1,5 +1,10 @@
 import {
+  isLearningLanguage,
+  type SourceRange,
+} from "@lumoralingo/language-core";
+import {
   isReadingLookupEligible,
+  resolveReadingLookupSelection,
   normalizeReadingLookupText,
 } from "@lumoralingo/shared";
 
@@ -22,6 +27,7 @@ export type ReadingClickAction =
       word: string;
       sentence: string;
       keyWord?: string;
+      selection?: SourceRange;
       sentenceIndex?: number;
     };
 
@@ -64,8 +70,12 @@ export function resolveReadingClickAction(
     el = el.parentElement ?? null;
   }
 
-  const word = wordElement?.dataset?.word;
-  if (reviewElement && (help || !word || !isReadingLookupEligible(word))) {
+  const wordDataset = wordElement?.dataset;
+  const word = wordDataset?.word;
+  const language = wordDataset?.learningLanguage;
+  if (language !== undefined && !isLearningLanguage(language)) return null;
+  const eligible = word && isReadingLookupEligible(word, language);
+  if (reviewElement && (help || !eligible)) {
     const index = parseSentenceIndex(reviewElement.dataset?.reviewSentenceIdx);
     const sentence = reviewElement.dataset?.sentenceText;
     if (!sentence || index === undefined) return null;
@@ -77,7 +87,7 @@ export function resolveReadingClickAction(
       select: true,
     };
   }
-  if (!word || !isReadingLookupEligible(word)) {
+  if (!eligible) {
     const sentenceText = unclearElement?.dataset?.sentenceText;
     if (!sentenceText) {
       return null;
@@ -89,12 +99,26 @@ export function resolveReadingClickAction(
     };
   }
 
-  const wordDataset = wordElement?.dataset;
-  if (!wordDataset) {
-    return null;
-  }
-
+  if (!wordDataset || !word) return null;
   const sentence = wordDataset.sentence || "";
+  const start = parseSentenceIndex(wordDataset.wordStart);
+  const end = parseSentenceIndex(wordDataset.wordEnd);
+  const positioned =
+    wordDataset.wordStart !== undefined || wordDataset.wordEnd !== undefined;
+  if (positioned && (start === undefined || end === undefined || !sentence))
+    return null;
+  const selection = sentence
+    ? resolveReadingLookupSelection(
+        sentence,
+        word,
+        start !== undefined && end !== undefined
+          ? { start, end, groupStart: start }
+          : undefined,
+        { learningLanguage: language, revision: wordDataset.wordRevision },
+      )
+    : null;
+  if (sentence && (!selection || (positioned && selection.end !== end)))
+    return null;
   const sentenceIndex =
     sentence && sentenceElement?.dataset?.sentenceText === sentence
       ? parseSentenceIndex(
@@ -104,7 +128,8 @@ export function resolveReadingClickAction(
       : undefined;
   return {
     type: "word",
-    word: normalizeReadingLookupText(word),
+    word: normalizeReadingLookupText(word, language),
+    ...(positioned && selection ? { selection } : {}),
     sentence,
     keyWord: wordDataset.keyWord || undefined,
     ...(sentenceIndex === undefined ? {} : { sentenceIndex }),

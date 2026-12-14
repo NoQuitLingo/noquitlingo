@@ -95,6 +95,7 @@ function prepared(
 ) {
   const retained = {
     protocol_version: 1,
+    learning_language: "en",
     domain,
     target: String(id),
     basis,
@@ -114,6 +115,7 @@ function prepared(
     `${domain}:${localInputDigest(String(id))}`,
     {
       snapshot: retained,
+      requiresPreparation: true,
       data: retained.data,
       head: null,
       preparedAt: 1,
@@ -127,6 +129,7 @@ const bytes = new Uint8Array(32).fill(7),
 const clip = {
   id: 4,
   episode_id: 3,
+  learning_language: "en" as const,
   candidate_key: "clip",
   title: "Clip",
   start_seconds: 0,
@@ -154,6 +157,7 @@ const clipPreparation: PodcastClipPreparation = {
   items: [
     {
       clip_id: clip.id,
+      learning_language: "en",
       basis,
       content_revision: `sha256:${"b".repeat(64)}`,
       clip,

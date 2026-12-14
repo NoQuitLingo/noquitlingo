@@ -1,10 +1,13 @@
 import {
   lexicalMasteryApi,
+  vocabularyApi,
+  type VocabularyContextQueryOptions,
   type LexicalMasteryResponse,
   type SetLexicalMasteryRequest,
 } from "@lumoralingo/api";
 
 import { apiDelete, apiGet } from "./auth";
+import { type LearningLanguage } from "@lumoralingo/language-core";
 
 export { apiPost, apiPut } from "./auth";
 
@@ -13,75 +16,14 @@ export const setLexicalMastery = (
 ): Promise<LexicalMasteryResponse> => lexicalMasteryApi.set(payload);
 
 // Vocabulary
-export interface GetWordContextsOptions {
-  limit?: number;
-  excludeSentence?: string;
-  sourceType?: string;
-  sourceId?: string | null;
-  scope?: "all" | "current_book";
-}
-
-export interface VocabularyContextItem {
-  id?: number;
-  source_type: string;
-  source_id?: string | null;
-  source_title?: string | null;
-  chapter_title?: string | null;
-  source_label?: string | null;
-  context_sentence: string;
-  created_at: string;
-  word: string;
-}
-
-export const getWordContexts = async (
+export const getWordContexts = (
   word: string,
-  options: GetWordContextsOptions = {},
-) => {
-  const params = new URLSearchParams({ word });
-  if (options.limit && options.limit > 0) {
-    params.set("limit", String(options.limit));
-  }
-  if (options.excludeSentence && options.excludeSentence.trim()) {
-    params.set("exclude_sentence", options.excludeSentence.trim());
-  }
-  if (options.sourceType && options.sourceType.trim()) {
-    params.set("source_type", options.sourceType.trim());
-  }
-  if (options.sourceId && options.sourceId.trim()) {
-    params.set("source_id", options.sourceId.trim());
-  }
-  if (options.scope) {
-    params.set("scope", options.scope);
-  }
-  return apiGet(`/api/vocabulary/contexts?${params.toString()}`) as Promise<
-    VocabularyContextItem[]
-  >;
-};
-
-export const getWordUsages = async (
+  options: VocabularyContextQueryOptions,
+) => vocabularyApi.getContexts(word, options);
+export const getWordUsages = (
   word: string,
-  options: GetWordContextsOptions = {},
-) => {
-  const params = new URLSearchParams({ word });
-  if (options.limit && options.limit > 0) {
-    params.set("limit", String(options.limit));
-  }
-  if (options.excludeSentence && options.excludeSentence.trim()) {
-    params.set("exclude_sentence", options.excludeSentence.trim());
-  }
-  if (options.sourceType && options.sourceType.trim()) {
-    params.set("source_type", options.sourceType.trim());
-  }
-  if (options.sourceId && options.sourceId.trim()) {
-    params.set("source_id", options.sourceId.trim());
-  }
-  if (options.scope) {
-    params.set("scope", options.scope);
-  }
-  return apiGet(`/api/vocabulary/usages?${params.toString()}`) as Promise<
-    VocabularyContextItem[]
-  >;
-};
+  options: VocabularyContextQueryOptions,
+) => vocabularyApi.getUsages(word, options);
 
 export interface DeleteVocabularyLookupResponse {
   status: string;
@@ -92,10 +34,11 @@ export interface DeleteVocabularyLookupResponse {
 
 export const deleteVocabularyLookup = async (
   logId: number,
+  learningLanguage: LearningLanguage,
   currentSourceId?: string,
   currentSentenceIndex?: number,
 ) => {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ learning_language: learningLanguage });
   if (currentSourceId?.trim()) {
     params.set("current_source_id", currentSourceId.trim());
   }
@@ -130,12 +73,14 @@ export interface VocabularyLookupLogItem {
 }
 
 export const getVocabularyLookupLogs = async (
+  learningLanguage: LearningLanguage,
   sourceId?: string,
   limit: number = 100,
   offset: number = 0,
   scope: "unit" | "current_book" = "unit",
 ) => {
   const params = new URLSearchParams({
+    learning_language: learningLanguage,
     limit: String(limit),
     offset: String(Math.max(0, Math.floor(offset))),
   });

@@ -116,7 +116,9 @@ describe("StudyBasketDrawerContent", () => {
   it("gives the virtualized list every row and restores each category independently", () => {
     const lookupItems = Array.from({ length: 40 }, (_, index) => ({
       key: `word-${index}`,
-      kind: "word" as const,
+      kind: "phrase" as const,
+      learningLanguage: "en" as const,
+      canonicalText: `lookup ${index}`,
       text: `Lookup ${index}`,
       sentence: "A lookup context.",
       sentenceIndex: index,
@@ -191,7 +193,9 @@ describe("StudyBasketDrawerContent", () => {
     const retainedState: StudyBasketDrawerState = {};
     const lookupItems = Array.from({ length: 20 }, (_, index) => ({
       key: `word-${index}`,
-      kind: "word" as const,
+      kind: "phrase" as const,
+      learningLanguage: "en" as const,
+      canonicalText: `lookup ${index}`,
       text: `Lookup ${index}`,
       sentence: "A lookup context.",
       sentenceIndex: index,
@@ -239,6 +243,8 @@ describe("StudyBasketDrawerContent", () => {
     const lookup = {
       key: "last",
       kind: "word" as const,
+      learningLanguage: "en" as const,
+      canonicalText: "example",
       text: "example",
       sentence: "A short example.",
       sentenceIndex: 0,
@@ -282,7 +288,9 @@ describe("StudyBasketDrawerContent", () => {
         lookupItems={[
           {
             key: "lookup-1",
-            kind: "word",
+            kind: "phrase",
+            learningLanguage: "en",
+            canonicalText: "mobile lookup",
             text: "mobile lookup",
             sentence: "Unique mobile lookup context.",
             sentenceIndex: 1,
@@ -348,7 +356,9 @@ describe("StudyBasketDrawerContent", () => {
         lookupItems={[
           {
             key: "lookup-1",
-            kind: "word",
+            kind: "phrase",
+            learningLanguage: "en",
+            canonicalText: "mobile lookup",
             text: "mobile lookup",
             sentence: "Unique mobile lookup context.",
             sentenceIndex: 1,
@@ -388,8 +398,11 @@ describe("StudyBasketDrawerContent", () => {
         colorTokensByTheme.light.action.primaryBgRgb,
         0.1,
       ),
-      borderColor: rgbaToken(colorTokensByTheme.light.action.primaryBgRgb, 0.6),
     });
+    expect(
+      screen.getByLabelText("Open lookup mobile lookup").props
+        .accessibilityState,
+    ).toMatchObject({ selected: true });
 
     fireEvent.press(screen.getByLabelText("Remove lookup mobile lookup"));
     fireEvent.press(screen.getByRole("tab", { name: "Saved Sentences (1)" }));

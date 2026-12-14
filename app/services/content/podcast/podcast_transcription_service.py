@@ -1104,6 +1104,11 @@ async def run_transcription_job(
             len(result.segments),
         )
         segments_data = [segment.to_dict() for segment in result.segments]
+        # Some engines report the recognized language only on the result.
+        if language := getattr(result, "language", None):
+            for segment in segments_data:
+                if not segment.get("language"):
+                    segment["language"] = language
         logger.info(
             "Episode %s prepared segment payload (%d items)",
             episode_id,

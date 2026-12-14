@@ -8,6 +8,11 @@ import {
 } from "@lumoralingo/api";
 import { getCalendarDateKey, resolveTimeZone } from "@lumoralingo/i18n";
 import {
+  enabledLanguages,
+  isLearningLanguage,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+import {
   projectPerformanceTotals,
   type PerformanceData,
   type StatisticsDetail,
@@ -65,7 +70,7 @@ export const statisticsData = defineFeatureData({
       id: "profile",
       policy: "synced-records",
       owner: "statistics-profile",
-      representation: 1,
+      representation: 2,
       platforms: ["mobile", "desktop", "browser"],
     },
   ],
@@ -118,8 +123,21 @@ interface WindowContract {
   podcast_review_ms?: number;
   totals: PerformanceData;
 }
+export interface StatisticsLearningSummary {
+  learning_language: LearningLanguage;
+  mastered_words: number;
+  mastered_phrases: number;
+  looked_up_words: number;
+  looked_up_phrases: number;
+  proficiency_score: number | null;
+  reading_speed_wpm: number | null;
+  average_stability_days: number | null;
+  due_reviews: number;
+}
+
 export interface StatisticsSnapshot {
   snapshot_id: string;
+  learning_summaries: StatisticsLearningSummary[];
   as_of: string;
   timezone: string;
   coverage_start: string;
@@ -178,6 +196,38 @@ export const projectDailyActivity = (input: unknown): DailyActivity => {
     ),
   } as DailyActivity;
 };
+function optionalMeasurement(value: unknown): number | null {
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+    throw new LocalDataError("invalid-data");
+  return value;
+}
+
+// One account-wide acquisition freezes all languages. Never add together
+// different vocabularies, or reconcile a live review count as activity time.
+function learningSummaries(input: unknown): StatisticsLearningSummary[] {
+  const seen = new Set<LearningLanguage>();
+  return array(input, enabledLanguages.length).map((value) => {
+    const row = object(value);
+    const language = row.learning_language;
+    if (!isLearningLanguage(language) || seen.has(language))
+      throw new LocalDataError("invalid-data");
+    seen.add(language);
+    return {
+      learning_language: language,
+      mastered_words: number(row.mastered_words),
+      mastered_phrases: number(row.mastered_phrases),
+      looked_up_words: number(row.looked_up_words),
+      looked_up_phrases: number(row.looked_up_phrases),
+      proficiency_score: optionalMeasurement(row.proficiency_score),
+      reading_speed_wpm:
+        row.reading_speed_wpm === null ? null : number(row.reading_speed_wpm),
+      average_stability_days: optionalMeasurement(row.average_stability_days),
+      due_reviews: number(row.due_reviews),
+    };
+  });
+}
+
 export function projectStatisticsSnapshot(input: unknown): StatisticsSnapshot {
   const row = object(input);
   if (
@@ -214,6 +264,9 @@ export function projectStatisticsSnapshot(input: unknown): StatisticsSnapshot {
     throw new LocalDataError("invalid-data");
   return {
     snapshot_id: id,
+    learning_summaries: learningSummaries(
+      row.learning_summaries === undefined ? [] : row.learning_summaries,
+    ),
     as_of: string(row.as_of),
     timezone: string(row.timezone),
     coverage_start: date(row.coverage_start),
@@ -867,6 +920,7 @@ export function statisticsLocalResource(options: {
 }): LocalResource<{
   detail: StatisticsDetail;
   totals: PerformanceData;
+  learningSummaries: StatisticsLearningSummary[];
   activeDays: number;
   asOf: string;
 }> {
@@ -1183,6 +1237,7 @@ export function statisticsLocalResource(options: {
         return {
           data: {
             totals,
+            learningSummaries: snapshot.learning_summaries ?? [],
             activeDays,
             asOf: snapshot.as_of,
             detail: {

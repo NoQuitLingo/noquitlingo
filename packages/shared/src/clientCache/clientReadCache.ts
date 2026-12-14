@@ -640,8 +640,8 @@ export class ClientReadCache {
               resource.validate(parsed) &&
               (resource.validateStored?.(parsed) ?? true)
             ) {
+              cached = resource.restore ? resource.restore(parsed) : parsed;
               restored.entry = candidate;
-              cached = parsed;
             }
           }
           if (canDisplay()) publishDisk();

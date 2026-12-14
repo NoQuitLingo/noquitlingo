@@ -56,6 +56,7 @@ export interface PdfBundle {
   title: string;
   blocks?: PdfPageBlock[];
   metadata?: {
+    content_language?: string;
     page_count?: number;
     document_revision?: string;
     document_asset_path?: string;

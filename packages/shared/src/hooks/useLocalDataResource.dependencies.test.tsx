@@ -45,11 +45,12 @@ const checkpoint = (
   id: string,
   cursor: LocalValue = null,
   snapshot: string | null = null,
+  recipe = 1,
 ): LocalBatch => ({
   origin: "remote",
   checkpoint: {
     id,
-    recipe: 1,
+    recipe,
     cursor,
     coverage: "complete",
     snapshot,
@@ -276,29 +277,46 @@ it("ignores staged wordbook/highlight pages but observes active entry publicatio
   const f = await fixture();
   const highlights = highlightsLocalResource();
   const books = wordbooksLocalResource();
-  const activeId = "wordbook:active:1:lifetime";
+  const lifetime = "11111111-1111-4111-8111-111111111111";
+  const activeId = `wordbook:active:en:1:${lifetime}`;
+  const entries = `wordbook:en:1:${lifetime}`;
   await f.context.commit({
-    ...checkpoint("vocabulary:highlights", null, "highlights:saved"),
+    ...checkpoint(
+      "vocabulary:highlights:v3:en",
+      { pages: 1 },
+      "highlights:en:saved",
+      3,
+    ),
     upserts: [
       projectedRecord(
         "vocabulary",
-        "highlights:saved:wordbook",
+        "highlights:en:saved:wordbook",
         { group: "wordbook", entries: { words: ["fallback"], phrases: [] } },
-        { parent: "highlights:saved" },
+        { parent: "highlights:en:saved" },
       ),
     ],
   });
   await f.context.commit({
-    ...checkpoint("vocabulary:wordbooks"),
+    ...checkpoint("vocabulary:wordbooks:en"),
     upserts: [
       projectedRecord(
         "wordbooks",
-        "book:1",
+        "book:en:1",
         {
-          item: { id: 1, lifetime_id: "lifetime", is_active: true },
+          item: {
+            id: 1,
+            learning_language: "en",
+            name: "Fixture",
+            lifetime_id: lifetime,
+            is_active: true,
+            entry_count: 1,
+            word_count: 1,
+            phrase_count: 0,
+            updated_at: "2026-10-04T00:00:00Z",
+          },
           deleted: false,
         },
-        { parent: "books" },
+        { parent: "books:en" },
       ),
     ],
   });
@@ -309,22 +327,22 @@ it("ignores staged wordbook/highlight pages but observes active entry publicatio
   );
   const reads = read.mock.calls.length;
   const staged: LocalBatch = {
-    ...checkpoint("wordbook:pending:1:lifetime"),
+    ...checkpoint(`wordbook:pending:en:1:${lifetime}`),
     upserts: [
       projectedRecord(
         "wordbooks",
-        "wordbook:1:lifetime:new:0",
+        `${entries}:new:0`,
         { words: ["prepared"], phrases: [] },
-        { parent: "wordbook:1:lifetime:new" },
+        { parent: `${entries}:new`, revision: "r1" },
       ),
     ],
   };
   expect(observes(books, staged)).toBe(false);
-  expect(observes(books, checkpoint("vocabulary:wordbooks"))).toBe(true);
+  expect(observes(books, checkpoint("vocabulary:wordbooks:en"))).toBe(true);
   expect(
     observes(books, {
       origin: "remote",
-      removals: [{ collection: "wordbooks", id: "book:1" }],
+      removals: [{ collection: "wordbooks", id: "book:en:1" }],
     }),
   ).toBe(true);
   await act(async () => {
@@ -340,13 +358,13 @@ it("ignores staged wordbook/highlight pages but observes active entry publicatio
         ),
       ],
     });
-    await f.context.commit(checkpoint("wordbook:active:2:other"));
+    await f.context.commit(checkpoint("wordbook:active:en:2:other"));
   });
   expect(read).toHaveBeenCalledTimes(reads);
   expect(view.result.current.data?.wordbook.words).toEqual(["fallback"]);
   await act(async () => {
     await f.context.commit(
-      checkpoint(activeId, null, "wordbook:1:lifetime:new"),
+      checkpoint(activeId, { revision: "r1", pages: 1 }, `${entries}:new`),
     );
   });
   await waitFor(() =>
@@ -354,7 +372,7 @@ it("ignores staged wordbook/highlight pages but observes active entry publicatio
   );
   await act(async () => {
     await f.context.commit(
-      checkpoint(activeId, null, "wordbook:1:lifetime:empty"),
+      checkpoint(activeId, { revision: "r2", pages: 0 }, `${entries}:empty`),
     );
   });
   await waitFor(() =>
@@ -363,13 +381,13 @@ it("ignores staged wordbook/highlight pages but observes active entry publicatio
   expect(
     observes(highlights, {
       origin: "local",
-      upserts: [projectedRecord("vocabulary", "mastery:word", {})],
+      upserts: [projectedRecord("vocabulary", "mastery:en:word", {})],
     }),
   ).toBe(true);
   expect(
     observes(highlights, {
       origin: "remote",
-      removals: [{ collection: "wordbooks", id: "wordbook:1:lifetime:old:0" }],
+      removals: [{ collection: "wordbooks", id: `${entries}:old:0` }],
     }),
   ).toBe(false);
 });

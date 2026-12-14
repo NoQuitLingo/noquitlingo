@@ -14,13 +14,14 @@ export function useReadingLookupCount(
   lookupTerms: readonly string[] | undefined,
   knownTerms: ReadonlySet<string>,
   legacyCountHint: number,
+  learningLanguage: string | null,
 ) {
   const [localChanges, setLocalChanges] = useState(
     () => new Map<string, LocalChange>(),
   );
   useLayoutEffect(() => {
     setLocalChanges((prev) => (prev.size ? new Map() : prev));
-  }, [sourceId]);
+  }, [sourceId, learningLanguage]);
 
   const serverTerms = useMemo(() => new Set(lookupTerms), [lookupTerms]);
   useEffect(() => {
@@ -37,6 +38,7 @@ export function useReadingLookupCount(
   }, [localChanges, serverTerms]);
 
   const count = useMemo(() => {
+    if (!learningLanguage) return 0;
     let total = 0;
     for (const term of serverTerms) {
       if (!knownTerms.has(term) && localChanges.get(term) !== "mastered")
@@ -52,7 +54,14 @@ export function useReadingLookupCount(
     }
     // Older servers and an offline core have no membership projection.
     return lookupTerms === undefined ? Math.max(total, legacyCountHint) : total;
-  }, [knownTerms, legacyCountHint, localChanges, lookupTerms, serverTerms]);
+  }, [
+    knownTerms,
+    learningLanguage,
+    legacyCountHint,
+    localChanges,
+    lookupTerms,
+    serverTerms,
+  ]);
 
   const rememberLookup = useCallback((term: string) => {
     if (!term) return;

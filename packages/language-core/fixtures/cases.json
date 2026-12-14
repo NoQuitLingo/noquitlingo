@@ -1,0 +1,58 @@
+{
+  "canonical": [
+    ["ＤＯＮ’T", "don't"],
+    ["a   b", "a b"],
+    ["CAFÉ", "café"],
+    ["café", "café"],
+    ["Straße", "strasse"],
+    ["año", "año"],
+    ["ano", "ano"],
+    ["Σς", "σσ"],
+    ["Iİ", "ii̇"]
+  ],
+  "ranges": [
+    ["🍞 pan.", "pan", 3, 6, 2, 5],
+    ["el niño", "niño", 3, 7, 3, 7],
+    ["café", "café", 0, 5, 0, 5],
+    ["Straße", "strasse", 0, 6, 0, 6]
+  ],
+  "evidence": [
+    [
+      "en_gb",
+      {
+        "fr": 88
+      },
+      "es",
+      "en-GB"
+    ],
+    [
+      null,
+      {
+        "fr": 45,
+        "en": 35,
+        "es": 20
+      },
+      null,
+      "fr"
+    ],
+    [
+      "und",
+      {
+        "es": 1,
+        "fr": 1
+      },
+      "en-US",
+      "en-US"
+    ],
+    ["?", {}, null, "und"],
+    ["zh-Hant", {}, "en", "zh-Hant"]
+  ],
+  "samples": [
+    ["This is the first page of our book.", "en"],
+    ["Los niños que viven en la ciudad juegan en el parque.", "es"],
+    ["Une histoire pour les enfants dans le jardin.", "fr"],
+    ["这是一本关于学习英语的书。", "zh"],
+    ["今日は東京に行きます。", "ja"],
+    ["pan", "und"]
+  ]
+}

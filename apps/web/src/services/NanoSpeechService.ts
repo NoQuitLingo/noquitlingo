@@ -1,4 +1,7 @@
-import type { NanoVoiceId } from "@lumoralingo/shared/speech/nano/catalog";
+import {
+  NANO_LANGUAGE,
+  type NanoVoiceId,
+} from "@lumoralingo/shared/speech/nano/catalog";
 import {
   NanoPreparationController,
   type NanoPreparationProgress,
@@ -147,6 +150,7 @@ function synthesize(
   text: string,
   voice: NanoVoiceId,
   signal: AbortSignal,
+  learningLanguage: string,
 ): Promise<ArrayBuffer> {
   if (signal.aborted) return Promise.reject(abortError());
   if (webNanoPreparation.getStatus() !== "ready")
@@ -168,6 +172,7 @@ function synthesize(
     try {
       current.postMessage({
         type: "synthesize",
+        learningLanguage,
         id,
         text,
         voice,
@@ -195,6 +200,9 @@ function getAudioContext(): AudioContext {
 
 /** Per-utterance playback; the large model worker and unlocked context are app-wide. */
 export class NanoPlaybackSession {
+  constructor(
+    private readonly learningLanguage: string | null = NANO_LANGUAGE,
+  ) {}
   private epoch = 0;
   private controller: AbortController | null = null;
   private node: AudioBufferSourceNode | null = null;
@@ -216,6 +224,8 @@ export class NanoPlaybackSession {
     onEnded: () => void,
   ): Promise<void> {
     this.stop();
+    if (this.learningLanguage !== NANO_LANGUAGE)
+      throw new Error("Unsupported Nano language");
     const epoch = this.epoch;
     if (this.unlockError) throw this.unlockError;
     if (!this.context) this.unlock();
@@ -225,7 +235,12 @@ export class NanoPlaybackSession {
     this.controller = controller;
     const current = () => this.epoch === epoch && !controller.signal.aborted;
     try {
-      const wav = await synthesize(text, voice, controller.signal);
+      const wav = await synthesize(
+        text,
+        voice,
+        controller.signal,
+        this.learningLanguage,
+      );
       if (!current()) throw abortError();
       const buffer = await context.decodeAudioData(wav);
       if (!current()) throw abortError();

@@ -9,13 +9,26 @@ import {
   type DictionaryDisplayEntry,
 } from "./dictionaryDisplay";
 import { normalizeDictionaryRuntimeState } from "./dictionaryAvailability";
-import { getDefaultDictionarySourceIds } from "./dictionarySourceSelection";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  resolveCapability,
+  type CapabilityReason,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+import {
+  getDefaultDictionarySourceIds,
+  matchesDictionaryLanguage,
+  resolveDictionarySourceSelection,
+  type DictionarySourceSelectionSummary,
+} from "./dictionarySourceSelection";
 
 export interface InspectorData {
+  learningLanguage?: LearningLanguage;
   word: string;
   sources: InspectorSourceData[];
   found: boolean;
   dictionaryState?: DictionaryRuntimeState;
+  dictionaryReason?: CapabilityReason;
   refreshFailed?: boolean;
   lookupPolicy?: "local-only" | "selected-online";
   /** A linked lookup resolves to remote only after every enabled device source misses. */
@@ -39,19 +52,7 @@ export interface InspectorSourceData {
   code?: LocalDictionaryErrorCode;
 }
 
-export interface DictionarySourceSummary {
-  source_id: string;
-  display_name?: string;
-  kind?: string;
-  format?: string;
-  capabilities?: string[];
-  status?: string;
-  translation_languages?: string[];
-  is_synthetic?: boolean;
-  license?: {
-    redistributable?: boolean;
-  } | null;
-}
+export type DictionarySourceSummary = DictionarySourceSelectionSummary;
 
 export interface DictionarySourceListResult {
   items: DictionarySourceSummary[];
@@ -65,10 +66,13 @@ export interface DictionaryMultiLookupResult {
 }
 
 export interface DictionaryLookupClient {
-  listSources: () => Promise<DictionarySourceListResult>;
+  listSources: (options?: {
+    learningLanguage: LearningLanguage;
+  }) => Promise<DictionarySourceListResult>;
   lookupSources: (
     word: string,
     sourceIds?: string[],
+    options?: { learningLanguage: LearningLanguage },
   ) => Promise<DictionaryMultiLookupResult>;
 }
 
@@ -96,12 +100,15 @@ const isReadyEntrySource = (source: DictionarySourceSummary) =>
 
 export const toInspectorSourceData = (
   lookup: any,
-  sourceMeta?: any,
+  sourceMeta?: DictionarySourceSummary,
   explanationLocale = "en-US",
 ): InspectorSourceData => {
+  const headwords = sourceMeta?.headword_language ?? "en";
+  const spoken = sourceMeta?.pronunciation_languages ?? ["en"];
   const displayEntry = toDictionaryDisplayEntry(
     lookup?.entry,
     explanationLocale,
+    spoken.includes(headwords),
   );
   return {
     sourceId: lookup?.source_id || sourceMeta?.source_id || "",
@@ -300,23 +307,41 @@ export function getDictionaryFallbackWord(
 export function resolveDictionaryLookupConfig(
   response: DictionarySourceListResult,
   configured?: string[],
+  learningLanguage: string | null = DEFAULT_LEARNING_LANGUAGE,
 ) {
-  const items = Array.isArray(response.items) ? response.items : [];
+  const items = (Array.isArray(response.items) ? response.items : []).filter(
+    (source) =>
+      matchesDictionaryLanguage(source.headword_language, learningLanguage),
+  );
   const dictionaryState = normalizeDictionaryRuntimeState(
-    response.runtime?.state,
+    items.length || response.runtime?.state === "unavailable"
+      ? response.runtime?.state
+      : undefined,
     items,
   );
   const ready = items
     .filter(isReadyEntrySource)
     .map((source) => source.source_id);
-  const sourceIds =
-    configured !== undefined
-      ? configured.filter((id) => ready.includes(id))
-      : getDefaultDictionarySourceIds(items);
+  const sourceIds = resolveDictionarySourceSelection(
+    configured,
+    ready,
+    getDefaultDictionarySourceIds(items, learningLanguage),
+  );
+  const unavailable = dictionaryState === "unavailable";
+  const capability = resolveCapability("lookup", {
+    learningLanguage,
+    resources:
+      (dictionaryState === "ready" && sourceIds.length) || unavailable
+        ? ["processor", "dictionary"]
+        : ["processor"],
+    online: !unavailable,
+    networkRequired: true,
+  });
   return {
     sourceIds,
     sourceMetaById: new Map(items.map((source) => [source.source_id, source])),
-    skipLookup: dictionaryState !== "ready" || !sourceIds.length,
+    skipLookup: !capability.available,
+    dictionaryReason: capability.reason,
     dictionaryState,
   };
 }

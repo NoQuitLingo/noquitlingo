@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from typing import Literal, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,15 +22,22 @@ from app.models.orm import (
     VocabLearningLog,
 )
 from app.services.content.subscription import source_title_service
-from app.services.learning.lexical_item import canonicalize_lexical_item
+from app.services.learning.lexical_item import (
+    LexicalItemIdentity,
+    LexicalItemType,
+    canonicalize_lexical_item,
+)
 from app.services.learning.source_admission import (
     accessible_learning_source_clauses,
     learning_book_id,
+    learning_source_language,
+    learning_source_revision,
+    check_source_language,
 )
 
 
 LOOKUP_DUPLICATE_WINDOW = timedelta(seconds=60)
-_LOOKUP_KEY_VERSION = 1
+_LOOKUP_KEY_VERSION = "v2"
 _TRACKING_QUERY_KEYS = {
     "fbclid",
     "gclid",
@@ -42,6 +50,7 @@ _TRACKING_QUERY_KEYS = {
 
 @dataclass(frozen=True)
 class VocabularyLookupWriteResult:
+    identity: LexicalItemIdentity
     status: Literal["logged", "repeat_recorded", "duplicate_skipped"]
     record_id: int
     lookup_count: int
@@ -125,7 +134,9 @@ def canonicalize_lookup_source_id(value: Optional[str]) -> Optional[str]:
 
 def build_vocabulary_lookup_key(
     *,
-    word: str,
+    learning_language: str,
+    item_type: LexicalItemType,
+    canonical_text: str,
     source_type: str,
     source_id: Optional[str],
     context_sentence: Optional[str],
@@ -133,7 +144,9 @@ def build_vocabulary_lookup_key(
     identity = json.dumps(
         [
             _LOOKUP_KEY_VERSION,
-            canonicalize_lexical_item(word).canonical_text,
+            learning_language,
+            item_type,
+            canonical_text,
             _identity_text(source_type),
             canonicalize_lookup_source_id(source_id) or "",
             _identity_text(context_sentence),
@@ -142,6 +155,65 @@ def build_vocabulary_lookup_key(
         separators=(",", ":"),
     )
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+
+async def verify_lookup_source(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    source_id: str | None,
+    learning_language: str,
+    source_type: str,
+    content_revision: str | None = None,
+) -> None:
+    """Fence indexed material before vocabulary locks. Client-only sources have no Unit."""
+    from app.services.learning.reading_target_review_service import (
+        lock_source_publication,
+    )
+
+    source_id = canonicalize_lookup_source_id(source_id)
+    source_type = _identity_text(source_type)
+    managed = source_type in {"epub", "plain_text"} or (source_id or "").startswith(
+        ("epub:", "plain_text:")
+    )
+    if managed and (not source_id or not content_revision):
+        raise HTTPException(422, "learning_source_revision_required")
+    if not managed and (not source_id or source_id.startswith(("http://", "https://"))):
+        return
+    indexed_id = await db.scalar(
+        select(SourceItemUnit.source_item_id).where(
+            SourceItemUnit.source_id == source_id
+        )
+    )
+    if indexed_id is None:
+        if content_revision is not None:
+            raise HTTPException(409, "learning_source_revision_conflict")
+        return
+    item_id = await lock_source_publication(db, user_id, source_id)
+    row = (
+        await db.execute(
+            select(
+                SourceItemUnit.source_type,
+                learning_source_language().label("content_language"),
+                learning_source_revision().label("revision"),
+            )
+            .select_from(SourceItemUnit)
+            .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+            .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+            .where(
+                SourceItemUnit.source_id == source_id,
+                SourceItem.id == item_id,
+                *accessible_learning_source_clauses(user_id),
+            )
+        )
+    ).one_or_none()
+    if row is None or item_id != indexed_id:
+        raise HTTPException(409, "learning_source_revision_conflict")
+    if content_revision is not None and content_revision != row.revision:
+        raise HTTPException(409, "learning_source_revision_conflict")
+    if source_type in {"epub", "plain_text"} and row.source_type != source_type:
+        raise HTTPException(409, "learning_source_type_conflict")
+    check_source_language(row.content_language, learning_language)
 
 
 def vocabulary_lookup_source_clause(user_id: str, source_id: str):
@@ -162,6 +234,7 @@ async def read_vocabulary_lookup_ranking(
     db: AsyncSession,
     user_id: str,
     *,
+    learning_language: str,
     source_id: str | None,
     after: tuple[int, int] | None,
     limit: int,
@@ -170,18 +243,30 @@ async def read_vocabulary_lookup_ranking(
     first_id = func.min(VocabLearningLog.id)
     stmt = (
         select(
-            VocabLearningLog.word,
+            VocabLearningLog.canonical_text.label("word"),
+            VocabLearningLog.item_type,
             lookup_count.label("lookup_count"),
             func.max(VocabLearningLog.last_looked_up_at).label("last_looked_up_at"),
             first_id.label("first_id"),
         )
-        .where(VocabLearningLog.user_id == user_id)
-        .group_by(VocabLearningLog.word)
+        .where(
+            VocabLearningLog.user_id == user_id,
+            VocabLearningLog.learning_language == learning_language,
+        )
+        .group_by(VocabLearningLog.item_type, VocabLearningLog.canonical_text)
     )
     if source_id:
         stmt = stmt.where(vocabulary_lookup_source_clause(user_id, source_id))
     if after is not None:
         count, log_id = after
+        # The cursor must name a group of the same account, language and source.
+        anchor = await db.scalar(
+            stmt.having(first_id == log_id, lookup_count == count).with_only_columns(
+                first_id
+            )
+        )
+        if anchor is None:
+            raise HTTPException(409, "vocabulary_cursor_changed")
         stmt = stmt.having(
             (lookup_count < count) | ((lookup_count == count) & (first_id > log_id))
         )
@@ -196,6 +281,8 @@ async def record_vocabulary_lookup(
     db: AsyncSession,
     user_id: str,
     word: str,
+    learning_language: str,
+    item_type: LexicalItemType,
     source_type: str = "sentence_study",
     source_id: Optional[str] = None,
     context_sentence: Optional[str] = None,
@@ -207,20 +294,23 @@ async def record_vocabulary_lookup(
     _retry_on_conflict: bool = True,
 ) -> VocabularyLookupWriteResult:
     recorded_at = ensure_utc_datetime(now) or utc_now()
-    normalized_word = canonicalize_lexical_item(word).canonical_text
+    identity = canonicalize_lexical_item(word, learning_language, item_type=item_type)
     normalized_source_type = _identity_text(source_type) or "sentence_study"
     normalized_source_id = canonicalize_lookup_source_id(source_id)
-    normalized_context = _display_text(context_sentence)
+    # Only the key is normalized. Preserve the original selection and source text.
+    original_context = context_sentence or ""
     normalized_source_title = source_title_service.normalize_source_title_hint(
         normalized_source_type,
         _display_text(source_title),
     )
     normalized_chapter_title = _display_text(chapter_title) or None
     lookup_key = build_vocabulary_lookup_key(
-        word=normalized_word,
+        learning_language=learning_language,
+        item_type=identity.item_type,
+        canonical_text=identity.canonical_text,
         source_type=normalized_source_type,
         source_id=normalized_source_id,
-        context_sentence=normalized_context,
+        context_sentence=original_context,
     )
 
     existing = await db.scalar(
@@ -228,6 +318,9 @@ async def record_vocabulary_lookup(
         .where(
             VocabLearningLog.user_id == user_id,
             VocabLearningLog.lookup_key == lookup_key,
+            VocabLearningLog.learning_language == learning_language,
+            VocabLearningLog.item_type == item_type,
+            VocabLearningLog.canonical_text == identity.canonical_text,
         )
         .with_for_update()
     )
@@ -274,28 +367,32 @@ async def record_vocabulary_lookup(
                 await db.flush()
 
         return VocabularyLookupWriteResult(
+            identity=identity,
             status=status,
             record_id=existing.id,
             lookup_count=lookup_count,
             first_looked_up_at=first_at,
             last_looked_up_at=last_at,
             changed=changed,
-            word=normalized_word,
+            word=existing.word,
             source_type=normalized_source_type,
             source_id=normalized_source_id,
-            context_sentence=normalized_context,
+            context_sentence=existing.context_sentence or "",
             source_title=existing.source_title_snapshot,
             chapter_title=existing.chapter_title_snapshot,
         )
 
     entry = VocabLearningLog(
         user_id=user_id,
-        word=normalized_word,
+        learning_language=learning_language,
+        item_type=identity.item_type,
+        canonical_text=identity.canonical_text,
+        word=word,
         lookup_key=lookup_key,
         lookup_count=1,
         source_type=normalized_source_type,
         source_id=normalized_source_id,
-        context_sentence=normalized_context,
+        context_sentence=original_context,
         source_title_snapshot=normalized_source_title,
         chapter_title_snapshot=normalized_chapter_title,
         audio_timestamp=audio_timestamp,
@@ -322,6 +419,8 @@ async def record_vocabulary_lookup(
         return await record_vocabulary_lookup(
             db=db,
             user_id=user_id,
+            learning_language=learning_language,
+            item_type=item_type,
             word=word,
             source_type=source_type,
             source_id=source_id,
@@ -335,16 +434,17 @@ async def record_vocabulary_lookup(
         )
 
     return VocabularyLookupWriteResult(
+        identity=identity,
         status="logged",
         record_id=record_id,
         lookup_count=1,
         first_looked_up_at=recorded_at,
         last_looked_up_at=recorded_at,
         changed=True,
-        word=normalized_word,
+        word=word,
         source_type=normalized_source_type,
         source_id=normalized_source_id,
-        context_sentence=normalized_context,
+        context_sentence=original_context,
         source_title=normalized_source_title,
         chapter_title=normalized_chapter_title,
     )

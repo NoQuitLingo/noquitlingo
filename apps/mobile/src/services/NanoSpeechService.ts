@@ -6,6 +6,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
   NANO_ARTIFACTS,
+  NANO_LANGUAGE,
   NANO_ENGLISH_FRONTEND,
   type NanoArtifactId,
   type NanoModelId,
@@ -291,6 +292,9 @@ export function getNativeNanoEngine(): Promise<NanoSpeechEngine> {
 
 /** A single utterance's resources. The hook owns the shared short-audio lease. */
 export class NanoPlaybackSession {
+  constructor(
+    private readonly learningLanguage: string | null = NANO_LANGUAGE,
+  ) {}
   private generation = 0;
   private controller: AbortController | null = null;
   private sound: AudioPlayer | null = null;
@@ -303,6 +307,8 @@ export class NanoPlaybackSession {
     onEnded?: (error?: Error) => void,
   ): Promise<void> {
     this.stop();
+    if (this.learningLanguage !== NANO_LANGUAGE)
+      throw new Error("Unsupported Nano language");
     const epoch = this.generation;
     const controller = new AbortController();
     this.controller = controller;

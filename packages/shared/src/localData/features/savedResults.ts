@@ -67,6 +67,7 @@ export type SavedTextRequest =
       text: string;
       sentence: string;
       style: string;
+      content_language?: string | null;
       prev_sentence?: string | null;
       next_sentence?: string | null;
       lookup_origin?: { source_term: string; relation?: string };
@@ -78,6 +79,7 @@ export type SavedTextRequest =
       sentence: string;
       simplify_type: string;
       stage: number;
+      content_language?: string | null;
       workflow: "reading" | "sentence_study" | "review";
       prev_sentence?: string | null;
       next_sentence?: string | null;
@@ -90,6 +92,11 @@ function identity(input: SavedTextRequest) {
     input.prev_sentence ?? "",
     input.next_sentence ?? "",
     input.learning_language,
+    // The untagged request already has a stable identity, including its
+    // learning language. Only known material adds a distinct cache dimension.
+    ...(input.content_language && input.content_language !== "und"
+      ? [input.content_language]
+      : []),
     input.explanation_locale,
   ];
   if (input.kind === "word-explanation")

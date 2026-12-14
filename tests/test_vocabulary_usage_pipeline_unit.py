@@ -176,6 +176,8 @@ async def test_collect_usage_rows_current_book_scope_matches_epub_artifact_versi
     )
 
     rows = await pipeline.collect_usage_rows(
+        learning_language="en",
+        item_type="word",
         db=db,
         user_id="u1",
         word="run",
@@ -323,6 +325,8 @@ async def test_current_book_scope_filters_strictly_before_history_limit(db_sessi
     await db_session.flush()
 
     rows = await pipeline.collect_usage_rows(
+        learning_language="en",
+        item_type="word",
         db=db_session,
         user_id="u-current-book",
         word="run",
@@ -353,6 +357,8 @@ async def test_collect_usage_rows_reads_sentence_review_enrollment_time(db_sessi
     await db_session.flush()
 
     rows = await pipeline.collect_usage_rows(
+        learning_language="en",
+        item_type="word",
         db=db_session,
         user_id="u-review-usage",
         word="run",

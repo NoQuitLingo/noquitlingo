@@ -1,4 +1,9 @@
 import React from "react";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  identifyLexicalItem,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   InteractionManager,
@@ -13,10 +18,11 @@ import {
 } from "react-native";
 import {
   createReadingLexicalGesture,
-  isReadingLookupEligible,
+  isReadingStudyEmphasized,
+  ReadingTextContext,
   ReadingWordWiseContext,
   normalizeReadingLookupText,
-  resolveReadingLookupText,
+  resolveReadingLookupSelection,
   type Collocation,
   type ContentInlineSpan,
   type ReadingWordWiseController,
@@ -430,14 +436,12 @@ const getNow = () =>
     ? performance.now()
     : Date.now();
 
-const WORD_TOKEN_PATTERN = "[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*";
-const WORD_TOKEN_REGEX = new RegExp(WORD_TOKEN_PATTERN, "gu");
-
 type NativeSentenceMarkerHighlightEvent =
   | {
       kind: "add";
       lookupText: string;
       sourceSentenceIndex: number;
+      learningLanguage: LearningLanguage;
     }
   | {
       kind: "remove";
@@ -531,55 +535,6 @@ const hasScrollGestureSignalSince = (
 const markerHighlightListeners = new Set<
   (event: NativeSentenceMarkerHighlightEvent) => void
 >();
-
-const normalizeMarkerLookupText = (value: string): string =>
-  value.replace(/[’]/g, "'").toLowerCase().trim().replace(/\s+/g, " ");
-
-const tokenizeMarkerText = (value: string): string[] =>
-  (value.replace(/[’]/g, "'").toLowerCase().match(WORD_TOKEN_REGEX) || []).map(
-    (token) => normalizeMarkerLookupText(token),
-  );
-
-const hasContiguousTokenMatch = (
-  sentenceTokens: string[],
-  lookupTokens: string[],
-): boolean => {
-  if (!sentenceTokens.length || !lookupTokens.length) return false;
-  if (lookupTokens.length > sentenceTokens.length) return false;
-
-  for (
-    let index = 0;
-    index <= sentenceTokens.length - lookupTokens.length;
-    index += 1
-  ) {
-    let matched = true;
-    for (let inner = 0; inner < lookupTokens.length; inner += 1) {
-      if (sentenceTokens[index + inner] !== lookupTokens[inner]) {
-        matched = false;
-        break;
-      }
-    }
-    if (matched) return true;
-  }
-
-  return false;
-};
-
-const sentenceContainsMarkerLookup = (
-  sentence: string,
-  lookupText: string,
-): boolean => {
-  const normalizedLookup = normalizeMarkerLookupText(lookupText);
-  if (!normalizedLookup) return false;
-
-  const sentenceTokens = tokenizeMarkerText(sentence);
-  const lookupTokens = tokenizeMarkerText(normalizedLookup);
-  if (lookupTokens.length === 1) {
-    return sentenceTokens.includes(lookupTokens[0]);
-  }
-
-  return hasContiguousTokenMatch(sentenceTokens, lookupTokens);
-};
 
 const emitMarkerHighlight = (event: NativeSentenceMarkerHighlightEvent) => {
   markerHighlightListeners.forEach((listener) => listener(event));
@@ -685,58 +640,19 @@ export const getNativeSentenceTokenStyle = (
   }
 };
 
-const containsNormalizedPhrase = (
-  container: string,
-  target: string,
-): boolean => {
-  const containerTokens = container.split(" ").filter(Boolean);
-  const targetTokens = target.split(" ").filter(Boolean);
-  if (
-    targetTokens.length === 0 ||
-    targetTokens.length > containerTokens.length
-  ) {
-    return false;
-  }
-
-  for (
-    let startIndex = 0;
-    startIndex <= containerTokens.length - targetTokens.length;
-    startIndex += 1
-  ) {
-    if (
-      targetTokens.every(
-        (token, offset) => containerTokens[startIndex + offset] === token,
-      )
-    ) {
-      return true;
-    }
-  }
-  return false;
-};
-
 export const isNativeSentenceStudyHighlightEmphasized = (
   span: NativeSentenceTokenSpan,
   emphasizedStudyWordSet?: Set<string>,
   emphasizedStudyPhraseSet?: Set<string>,
-): boolean => {
-  const normalizedLookup = normalizeReadingLookupText(
+  learningLanguage?: LearningLanguage,
+): boolean =>
+  isReadingStudyEmphasized(
     span.lookupText || span.text,
+    span.variant,
+    emphasizedStudyWordSet,
+    emphasizedStudyPhraseSet,
+    learningLanguage,
   );
-  if (!normalizedLookup) return false;
-
-  if (span.variant === "study-word") {
-    return Boolean(emphasizedStudyWordSet?.has(normalizedLookup));
-  }
-  if (span.variant !== "study-phrase") return false;
-
-  return Array.from(emphasizedStudyPhraseSet || []).some((target) => {
-    const normalizedTarget = normalizeReadingLookupText(target);
-    return (
-      normalizedTarget === normalizedLookup ||
-      containsNormalizedPhrase(normalizedLookup, normalizedTarget)
-    );
-  });
-};
 
 export const getNativeSentenceTokenJoinStyle = (
   span: NativeSentenceTokenSpan,
@@ -822,7 +738,10 @@ export const NativeSentence = React.memo(function NativeSentence({
     canceled: false,
     started: 0,
   });
-  const wordWise = React.useContext(ReadingWordWiseContext);
+  const { learningLanguage = DEFAULT_LEARNING_LANGUAGE, revision } =
+    React.useContext(ReadingTextContext) ?? {};
+  const wordWiseController = React.useContext(ReadingWordWiseContext);
+  const wordWise = learningLanguage ? wordWiseController : null;
   const readingGestures = React.useContext(ReadingLexicalGestureContext);
   const markKnown = readingGestures?.markKnown;
   const gesturesEnabled = Boolean(readingGestures);
@@ -830,7 +749,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     () => createReadingLexicalGesture(),
     // A sentence's pending gesture must not survive recycling or mode changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [text, sentenceIndex, gesturesEnabled],
+    [text, sentenceIndex, gesturesEnabled, learningLanguage, revision],
   );
   React.useEffect(() => () => lexicalGesture.cancel(), [lexicalGesture]);
   const pressSequenceRef = React.useRef(0);
@@ -886,79 +805,61 @@ export const NativeSentence = React.memo(function NativeSentence({
     () => () => {
       cancelPendingFallbackCommit();
     },
-    [cancelPendingFallbackCommit],
+    [cancelPendingFallbackCommit, lexicalGesture],
   );
 
-  const addLocalMarkerHighlight = React.useCallback((lookupText: string) => {
-    const normalizedLookupText = normalizeMarkerLookupText(lookupText);
-    if (!normalizedLookupText) {
-      return;
-    }
-
-    if (normalizedLookupText.includes(" ")) {
-      setLocalStudyPhraseSet((prev) => {
-        if (prev.has(normalizedLookupText)) return prev;
+  const updateLocalMarkerHighlight = React.useCallback(
+    (lookupText: string, add: boolean) => {
+      if (
+        !learningLanguage ||
+        !normalizeReadingLookupText(lookupText, learningLanguage)
+      )
+        return;
+      const { canonicalText, itemType } = identifyLexicalItem(
+        lookupText,
+        learningLanguage,
+      );
+      const setEntries =
+        itemType === "phrase" ? setLocalStudyPhraseSet : setLocalStudyWordSet;
+      setEntries((prev) => {
+        if (prev.has(canonicalText) === add) return prev;
         const next = new Set(prev);
-        next.add(normalizedLookupText);
+        if (add) next.add(canonicalText);
+        else next.delete(canonicalText);
         return next;
       });
-      return;
-    }
-
-    setLocalStudyWordSet((prev) => {
-      if (prev.has(normalizedLookupText)) return prev;
-      const next = new Set(prev);
-      next.add(normalizedLookupText);
-      return next;
-    });
-  }, []);
-
-  const removeLocalMarkerHighlight = React.useCallback((lookupText: string) => {
-    const normalizedLookupText = normalizeMarkerLookupText(lookupText);
-    if (!normalizedLookupText) {
-      return;
-    }
-
-    if (normalizedLookupText.includes(" ")) {
-      setLocalStudyPhraseSet((prev) => {
-        if (!prev.has(normalizedLookupText)) return prev;
-        const next = new Set(prev);
-        next.delete(normalizedLookupText);
-        return next;
-      });
-      return;
-    }
-
-    setLocalStudyWordSet((prev) => {
-      if (!prev.has(normalizedLookupText)) return prev;
-      const next = new Set(prev);
-      next.delete(normalizedLookupText);
-      return next;
-    });
-  }, []);
+    },
+    [learningLanguage],
+  );
 
   React.useEffect(() => {
     setLocalStudyWordSet((prev) => (prev.size === 0 ? prev : new Set()));
     setLocalStudyPhraseSet((prev) => (prev.size === 0 ? prev : new Set()));
-  }, [sentenceIndex, text]);
+  }, [sentenceIndex, text, learningLanguage, revision]);
 
   React.useEffect(() => {
-    if (lightweight || !useReaderMarkerHighlights) {
+    if (lightweight || !useReaderMarkerHighlights || !learningLanguage) {
       return undefined;
     }
 
     const listener = (event: NativeSentenceMarkerHighlightEvent) => {
       if (event.kind === "remove") {
-        removeLocalMarkerHighlight(event.lookupText);
+        updateLocalMarkerHighlight(event.lookupText, false);
         return;
       }
       if (event.sourceSentenceIndex === sentenceIndex) {
         return;
       }
-      if (!sentenceContainsMarkerLookup(text, event.lookupText)) {
+      if (
+        event.learningLanguage !== learningLanguage ||
+        !resolveReadingLookupSelection(text, event.lookupText, undefined, {
+          learningLanguage,
+          revision,
+        })
+      ) {
         return;
       }
-      addLocalMarkerHighlight(event.lookupText);
+      updateLocalMarkerHighlight(event.lookupText, true);
     };
 
     markerHighlightListeners.add(listener);
@@ -966,9 +867,10 @@ export const NativeSentence = React.memo(function NativeSentence({
       markerHighlightListeners.delete(listener);
     };
   }, [
-    addLocalMarkerHighlight,
+    updateLocalMarkerHighlight,
     lightweight,
-    removeLocalMarkerHighlight,
+    learningLanguage,
+    revision,
     sentenceIndex,
     text,
     useReaderMarkerHighlights,
@@ -1053,14 +955,14 @@ export const NativeSentence = React.memo(function NativeSentence({
       span: NativeSentenceTokenSpan,
       activation: "tap" | "long-press" = "tap",
     ) => {
-      const fallbackLookupText = resolveReadingLookupText(
-        span.text,
-        span.lookupText,
-      );
-      if (!fallbackLookupText) {
+      const { lookupText: fallbackLookupText, charStart, charEnd } = span;
+      if (
+        !learningLanguage ||
+        !fallbackLookupText ||
+        charStart == null ||
+        charEnd == null
+      )
         return;
-      }
-
       const resolvedLookupText = resolveLookupText?.({
         fallbackLookupText,
         lookupVariant: span.variant,
@@ -1068,33 +970,33 @@ export const NativeSentence = React.memo(function NativeSentence({
         sentenceIndex,
         wordIndex: span.wordIndex,
         tokenIndex: span.tokenIndex,
-        charStart: span.charStart,
-        charEnd: span.charEnd,
+        charStart,
+        charEnd,
       });
-      let lookupText = fallbackLookupText;
-      if (resolvedLookupText && isReadingLookupEligible(resolvedLookupText)) {
-        lookupText = normalizeReadingLookupText(resolvedLookupText);
-      }
 
-      // Highlight/mastery keys remain normalized. Dictionary lookup gets the
-      // actual occurrence's surface (including case/apostrophes), not that key.
-      const queryPattern = new RegExp(
-        lookupText
-          .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-          .replace(/'/g, "['’]")
-          .replace(/ /g, "\\s+"),
-        "giu",
+      // Keep a late collocation only if it covers the pressed source fragment.
+      // A case fold, a split rich-text host or a repeated word must not move it.
+      const occurrence = (query: string) =>
+        resolveReadingLookupSelection(
+          text,
+          query,
+          {
+            start: charStart,
+            end: charEnd,
+            groupStart: span.lookupGroupStart,
+          },
+          { learningLanguage, revision },
+        );
+      const selected =
+        (resolvedLookupText && resolvedLookupText !== fallbackLookupText
+          ? occurrence(resolvedLookupText)
+          : null) ?? occurrence(fallbackLookupText);
+      if (!selected) return;
+      const dictionaryQuery = selected.text;
+      const lookupText = normalizeReadingLookupText(
+        dictionaryQuery,
+        learningLanguage,
       );
-      const surface = Array.from(text.matchAll(queryPattern)).find(
-        (match) =>
-          typeof span.charStart === "number" &&
-          typeof span.charEnd === "number" &&
-          match.index <= span.charStart &&
-          match.index + match[0].length >= span.charEnd &&
-          normalizeReadingLookupText(match[0]) === lookupText,
-      )?.[0];
-      const dictionaryQuery =
-        surface?.trim().replace(/\s+/g, " ") || lookupText;
 
       const activationTime = getNow();
       // A memoized sentence can survive a Review target change during the
@@ -1110,11 +1012,12 @@ export const NativeSentence = React.memo(function NativeSentence({
       const single = () => {
         if (!isStillTap()) return;
         if (useReaderMarkerHighlights && !readingGestures?.getReviewKey) {
-          addLocalMarkerHighlight(lookupText);
+          updateLocalMarkerHighlight(lookupText, true);
           scheduleMarkerHighlightBroadcast({
             kind: "add",
             lookupText,
             sourceSentenceIndex: sentenceIndex,
+            learningLanguage,
           });
         }
         const handlerStartedAt = getNow();
@@ -1170,7 +1073,9 @@ export const NativeSentence = React.memo(function NativeSentence({
       });
     },
     [
-      addLocalMarkerHighlight,
+      updateLocalMarkerHighlight,
+      learningLanguage,
+      revision,
       lexicalGesture,
       markKnown,
       getScrollTouchState,
@@ -1501,6 +1406,8 @@ export const NativeSentence = React.memo(function NativeSentence({
         ? applyInlineSemanticsToNativeTokens(
             buildNativeSentenceTokenSpans({
               text,
+              learningLanguage,
+              revision,
               showHighlights,
               highlightSet,
               studyWordSet: effectiveStudyWordSet,
@@ -1520,6 +1427,8 @@ export const NativeSentence = React.memo(function NativeSentence({
       highlightSet,
       inlineSpans,
       knownWords,
+      learningLanguage,
+      revision,
       shouldBuildTokenSpans,
       showHighlights,
       text,
@@ -1665,13 +1574,14 @@ export const NativeSentence = React.memo(function NativeSentence({
   const stackedGap = Math.max(wordWiseGap, reservedHintGap ?? 0);
   // A WordWise gutter is a Yoga margin, not part of native font metrics.
   // Scale the text in that same layout, once per sentence, not per word.
-  const tokenTextStyle = tokenScale != null && tokenScale !== 1
-    ? {
-        ...themeValues.tokenTextStyle,
-        fontSize: themeValues.tokenTextStyle.fontSize * tokenScale,
-        lineHeight: richTokenLineHeight * tokenScale,
-      }
-    : themeValues.tokenTextStyle;
+  const tokenTextStyle =
+    tokenScale != null && tokenScale !== 1
+      ? {
+          ...themeValues.tokenTextStyle,
+          fontSize: themeValues.tokenTextStyle.fontSize * tokenScale,
+          lineHeight: richTokenLineHeight * tokenScale,
+        }
+      : themeValues.tokenTextStyle;
   const space = React.useContext(proseSpaceContext);
   const plainSpaceStyle = space
     ? {
@@ -1735,8 +1645,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     const isHighlightedLookup = isVisibleLookupHighlightVariant(span.variant);
     const canPress =
       (!lightweight || preserveHydratedReviewTokenTree) &&
-      Boolean(span.lookupText) &&
-      isReadingLookupEligible(span.lookupText || "") &&
+      Boolean(learningLanguage && span.lookupText) &&
       (interactiveLookupScope === "all" || isHighlightedLookup);
     const shouldUseTokenBox =
       canPress || (span.variant !== "plain" && span.variant !== "word");
@@ -1786,6 +1695,7 @@ export const NativeSentence = React.memo(function NativeSentence({
                     span,
                     emphasizedStudyWordSet,
                     emphasizedStudyPhraseSet,
+                    learningLanguage ?? undefined,
                   ),
                   Platform.OS === "android" && onReviewSelect && !inline
                     ? reviewSelected
@@ -1853,16 +1763,18 @@ export const NativeSentence = React.memo(function NativeSentence({
             : undefined
         }
         style={[
-          bareFlowToken
-            ? themeValues.bareFlowTokenStyle
-            : tokenTextStyle,
+          bareFlowToken ? themeValues.bareFlowTokenStyle : tokenTextStyle,
           inline && flowLineGap > richTokenLineGap
             ? { marginBottom: flowLineGap }
             : !inline && stackedGap > 0
               ? { marginBottom: stackedGap }
               : undefined,
           ...(tokenBoxStyle || []),
-          getNativeInlineSemanticStyle(span.inlineSemantics, themeId, tokenScale),
+          getNativeInlineSemanticStyle(
+            span.inlineSemantics,
+            themeId,
+            tokenScale,
+          ),
         ]}
         onPressIn={
           canPress

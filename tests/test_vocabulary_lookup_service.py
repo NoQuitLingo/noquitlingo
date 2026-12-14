@@ -1,10 +1,50 @@
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 
 import pytest
 from sqlalchemy import func, select
 
 from app.models.orm import VocabLearningLog
-from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
+from app.services.learning.vocabulary_lookup_service import (
+    build_vocabulary_lookup_key,
+    record_vocabulary_lookup,
+    read_vocabulary_lookup_ranking,
+)
+
+
+def test_lookup_key_v2_hashes_utf8_identity_and_normalized_context():
+    digest = build_vocabulary_lookup_key(
+        learning_language="en",
+        item_type="word",
+        canonical_text="café",
+        source_type=" Browser_Extension ",
+        source_id="https://Example.org/news/?utm_source=x#hash",
+        context_sentence="The   CAFÉ opens.  ",
+    )
+    expected = '["v2","en","word","café","browser_extension","https://example.org/news","the café opens."]'
+    assert digest == sha256(expected.encode("utf-8")).hexdigest()
+
+
+@pytest.mark.asyncio
+async def test_ranking_groups_by_stored_identity_not_display_word(db_session):
+    for language, word, count in [("en", "Pan", 2), ("en", "PAN", 3), ("es", "pan", 9)]:
+        db_session.add(
+            VocabLearningLog(
+                user_id="rank",
+                word=word,
+                learning_language=language,
+                item_type="word",
+                canonical_text="pan",
+                lookup_count=count,
+                lookup_key=f"{language}:{word}",
+                source_type="web",
+            )
+        )
+    await db_session.flush()
+    (item,) = await read_vocabulary_lookup_ranking(
+        db_session, "rank", learning_language="en", source_id=None, after=None, limit=10
+    )
+    assert (item.word, item.item_type, item.lookup_count) == ("pan", "word", 5)
 
 
 @pytest.mark.asyncio
@@ -12,6 +52,8 @@ async def test_repeated_lookup_reuses_record_after_duplicate_window(db_session):
     first_at = datetime(2026, 7, 29, 10, 0, tzinfo=UTC)
     payload = {
         "user_id": "lookup-user",
+        "learning_language": "en",
+        "item_type": "phrase",
         "word": " Pipe   Dream ",
         "source_type": "podcast",
         "source_id": "podcast:22318:467",
@@ -31,6 +73,16 @@ async def test_repeated_lookup_reuses_record_after_duplicate_window(db_session):
         **payload,
     )
 
+    row = await db_session.get(VocabLearningLog, first.record_id)
+    assert (row.word, row.context_sentence) == (
+        payload["word"],
+        payload["context_sentence"],
+    )
+    assert (row.learning_language, row.item_type, row.canonical_text) == (
+        "en",
+        "phrase",
+        "pipe dream",
+    )
     assert first.status == "logged"
     assert duplicate.status == "duplicate_skipped"
     assert repeated.status == "repeat_recorded"
@@ -55,6 +107,8 @@ async def test_duplicate_lookup_backfills_missing_titles(db_session):
     payload = {
         "db": db_session,
         "user_id": "title-user",
+        "learning_language": "en",
+        "item_type": "word",
         "word": "resilient",
         "source_type": "epub",
         "source_id": "epub:0123456789abcdef@u5:1",
@@ -84,6 +138,8 @@ async def test_internal_epub_title_hint_is_discarded_and_can_be_backfilled(db_se
     payload = {
         "db": db_session,
         "user_id": "internal-title-user",
+        "learning_language": "en",
+        "item_type": "word",
         "word": "odometer",
         "source_type": "epub",
         "source_id": "epub:64d50c7705d006b6@u8:3",
@@ -120,6 +176,8 @@ async def test_legitimate_epub_title_named_local_cache_is_preserved(db_session):
         db=db_session,
         user_id="legitimate-title-user",
         word="cache",
+        learning_language="en",
+        item_type="word",
         source_type="epub",
         source_id="epub:0123456789abcdef@u8:1",
         context_sentence="The book is titled Local Cache.",
@@ -136,6 +194,8 @@ async def test_duplicate_lookup_replaces_existing_internal_epub_title(db_session
     payload = {
         "db": db_session,
         "user_id": "dirty-title-user",
+        "learning_language": "en",
+        "item_type": "word",
         "word": "odometer",
         "source_type": "epub",
         "source_id": "epub:64d50c7705d006b6@u8:3",
@@ -170,6 +230,8 @@ async def test_lookup_record_identity_keeps_distinct_contexts_and_sources(db_ses
     base = {
         "db": db_session,
         "user_id": "identity-user",
+        "learning_language": "en",
+        "item_type": "word",
         "word": "resilient",
         "source_type": "browser_extension",
         "source_title": "Example",

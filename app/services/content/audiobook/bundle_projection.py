@@ -7,6 +7,12 @@ projection off the event loop; it is not an arbitrary-size transcript API.
 
 from pathlib import PurePosixPath
 
+from app.language_core.material import restrict_learning
+from app.services.content.media_language import (
+    subtitle_language,
+    subtitle_sample_indices,
+)
+
 from app.models.content.audiobook_transcript_schemas import (
     AudiobookTranscriptDocumentV1,
 )
@@ -35,6 +41,7 @@ def project_audiobook_bundle(
     track_index: int,
     transcript: AudiobookTranscriptDocumentV1 | None,
     transcript_revision: str,
+    selected_language: str | None = None,
 ) -> ContentBundle:
     """Preserve provider output without file discovery, decoding or selection.
 
@@ -86,46 +93,60 @@ def project_audiobook_bundle(
         audio_url=audio_url,
         blocks=blocks,
         full_text=" ".join(block.text for block in blocks if block.text),
-        metadata={
-            "book_id": manifest.book_id,
-            # Package/source identity is stable across private transcript choices,
-            # but changes when the admitted recording package changes.
-            "source_revision": manifest.fingerprint,
-            "track_index": track_index,
-            "track_id": build_local_audiobook_track_id(manifest.book_id, track_index),
-            "track_count": len(manifest.tracks),
-            "audio_file": track.audio_file
-            if isinstance(track, RetainedAudiobookTrack)
-            else PurePosixPath(track.media_path).name,
-            "subtitle_file": (
-                track.subtitle_file
+        metadata=restrict_learning(
+            {
+                **subtitle_language(
+                    transcript_revision,
+                    language=selected_language
+                    or getattr(track, "subtitle_language", None),
+                    audio_language=getattr(manifest, "language", None),
+                    samples=[
+                        blocks[i].text or ""
+                        for i in subtitle_sample_indices(len(blocks))
+                    ],
+                ),
+                "book_id": manifest.book_id,
+                # Package/source identity is stable across private transcript choices,
+                # but changes when the admitted recording package changes.
+                "source_revision": manifest.fingerprint,
+                "track_index": track_index,
+                "track_id": build_local_audiobook_track_id(
+                    manifest.book_id, track_index
+                ),
+                "track_count": len(manifest.tracks),
+                "audio_file": track.audio_file
                 if isinstance(track, RetainedAudiobookTrack)
-                else PurePosixPath(track.subtitle_path).name
-                if track.subtitle_path is not None
-                else None
-            ),
-            "tracks": [
-                {
-                    "index": item.index,
-                    "track_id": build_local_audiobook_track_id(
-                        manifest.book_id, item.index
-                    ),
-                    "display_order": item.index,
-                    "title": item.title,
-                    "start_time": item.start_time,
-                    "end_time": item.end_time,
-                }
-                for item in manifest.tracks
-            ],
-            "start_time": track.start_time,
-            "end_time": track.end_time,
-            "capabilities": build_audiobook_capabilities(),
-            **{
-                key: value
-                for key in ("title", "author", "narrator", "description")
-                if (value := getattr(manifest, key)) is not None
-            },
-            "managed": True,
-            "subtitle_revision": transcript_revision,
-        },
+                else PurePosixPath(track.media_path).name,
+                "subtitle_file": (
+                    track.subtitle_file
+                    if isinstance(track, RetainedAudiobookTrack)
+                    else PurePosixPath(track.subtitle_path).name
+                    if track.subtitle_path is not None
+                    else None
+                ),
+                "tracks": [
+                    {
+                        "index": item.index,
+                        "track_id": build_local_audiobook_track_id(
+                            manifest.book_id, item.index
+                        ),
+                        "display_order": item.index,
+                        "title": item.title,
+                        "start_time": item.start_time,
+                        "end_time": item.end_time,
+                    }
+                    for item in manifest.tracks
+                ],
+                "start_time": track.start_time,
+                "end_time": track.end_time,
+                "capabilities": build_audiobook_capabilities(),
+                **{
+                    key: value
+                    for key in ("title", "author", "narrator", "description")
+                    if (value := getattr(manifest, key)) is not None
+                },
+                "managed": True,
+                "subtitle_revision": transcript_revision,
+            }
+        ),
     )

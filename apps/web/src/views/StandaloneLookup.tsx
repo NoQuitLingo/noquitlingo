@@ -7,6 +7,7 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { DEFAULT_LEARNING_LANGUAGE } from "@lumoralingo/language-core";
 import {
   createCachedDictionaryReader,
   observeDictionaryLookup,
@@ -41,15 +42,24 @@ function LookupPage() {
       navigate("/nav", { replace: true });
     }
   };
+  const {
+    state: { settings },
+  } = useGlobalState();
   const [draft, setDraft] = useState("");
-  const [search, setSearch] = useState<{ text: string; id: number } | null>(
-    null,
-  );
+  const [search, setSearch] = useState<{
+    text: string;
+    id: number;
+    learningLanguage: string;
+  } | null>(null);
   const nextSearchId = useRef(0);
   const [validation, setValidation] = useState<"empty" | "too-long" | null>(
     null,
   );
-  const lookUp = (term: string) => {
+  const lookUp = (
+    term: string,
+    learningLanguage: string = settings.learningLanguage ??
+      DEFAULT_LEARNING_LANGUAGE,
+  ) => {
     const input = prepareStandaloneLookup(term);
     if (!input.ok) {
       setValidation(input.code);
@@ -57,7 +67,11 @@ function LookupPage() {
     }
     setValidation(null);
     setDraft(input.text);
-    setSearch({ text: input.text, id: ++nextSearchId.current });
+    setSearch({
+      text: input.text,
+      id: ++nextSearchId.current,
+      learningLanguage,
+    });
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -120,7 +134,8 @@ function LookupPage() {
           <LookupResult
             key={search.id}
             word={search.text}
-            onLookup={lookUp}
+            learningLanguage={search.learningLanguage}
+            onLookup={(word) => lookUp(word, search.learningLanguage)}
             onClose={() => setSearch(null)}
           />
         ) : null}
@@ -140,10 +155,12 @@ function lookupReadFailed(data: DictionaryLookupState["data"]) {
 
 function LookupResult({
   word,
+  learningLanguage,
   onLookup,
   onClose,
 }: {
   word: string;
+  learningLanguage: string;
   onLookup: (word: string) => void;
   onClose: () => void;
 }) {
@@ -152,8 +169,9 @@ function LookupResult({
     state: { settings },
   } = useGlobalState();
   const sourceIds =
-    settings.enabledDictionarySourceSelectionExplicit ||
-    settings.enabledDictionarySourceIds.length
+    learningLanguage === "en" &&
+    (settings.enabledDictionarySourceSelectionExplicit ||
+      settings.enabledDictionarySourceIds.length)
       ? settings.enabledDictionarySourceIds
       : undefined;
   const { explanationLocale } = settings;
@@ -171,6 +189,7 @@ function LookupResult({
         ? createLinkedDictionaryReader(port, remote)
         : remote,
       word,
+      learningLanguage,
       exactQuery: true,
       refreshOnLifecycle: false,
       sourceIds,
@@ -179,7 +198,7 @@ function LookupResult({
       onScopeRetired: () => setResult({ data: null, pending: false }),
     });
     return () => request.dispose();
-  }, [explanationLocale, port, sourceIds, word]);
+  }, [explanationLocale, learningLanguage, port, sourceIds, word]);
 
   const matches = data?.sources.filter((source) => source.found) ?? [];
   const source =

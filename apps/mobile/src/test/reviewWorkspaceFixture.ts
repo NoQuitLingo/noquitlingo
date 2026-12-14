@@ -27,6 +27,7 @@ export function reviewBookFixture(
 }
 
 export const reviewWorkspaceTask: ReviewWorkspaceTask = {
+  learning_language: "en",
   key: "reading_target:00000000-0000-4000-8000-000000000012",
   kind: "reading_target",
   item_id: "00000000-0000-4000-8000-000000000012",
