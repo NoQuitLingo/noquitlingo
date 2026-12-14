@@ -119,7 +119,7 @@ export function SessionToolsSheet({
               style={nativeWindFallbacks.borderDefault}
               onPress={() => onOffsetChange(offsetSeconds - 0.1)}
             >
-              <Text className="text-text-secondary text-sm font-bold">−</Text>
+              <Text className="text-text-secondary text-sm">−</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -128,7 +128,7 @@ export function SessionToolsSheet({
               style={nativeWindFallbacks.borderDefault}
               onPress={() => onOffsetChange(0)}
             >
-              <Text className="text-text-secondary text-xs font-bold">
+              <Text className="text-text-secondary text-xs">
                 {t("player:session.offsetValue", {
                   value: `${offsetSeconds >= 0 ? "+" : ""}${formatter.formatNumber(
                     offsetSeconds,
@@ -147,7 +147,7 @@ export function SessionToolsSheet({
               style={nativeWindFallbacks.borderDefault}
               onPress={() => onOffsetChange(offsetSeconds + 0.1)}
             >
-              <Text className="text-text-secondary text-sm font-bold">+</Text>
+              <Text className="text-text-secondary text-sm">+</Text>
             </Pressable>
             {podcast?.onAlign ? (
               <Pressable
@@ -200,7 +200,6 @@ const sheetStyles = createThemedStyles(({ colors }) => ({
     flex: 1,
     color: colors.text.primary,
     fontSize: 18,
-    fontWeight: "700",
   },
   close: {
     minWidth: 44,
@@ -236,6 +235,5 @@ const sheetStyles = createThemedStyles(({ colors }) => ({
   offsetLabel: {
     color: colors.text.primary,
     fontSize: 13,
-    fontWeight: "600",
   },
 }));

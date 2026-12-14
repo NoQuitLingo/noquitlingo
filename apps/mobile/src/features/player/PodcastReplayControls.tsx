@@ -28,9 +28,7 @@ export function PodcastReplayControls({
   return (
     <>
       <View className="flex-row items-center justify-between gap-3">
-        <Text className="flex-1 text-text-primary text-xs font-semibold">
-          {replayLabel}
-        </Text>
+        <Text className="flex-1 text-text-primary text-xs">{replayLabel}</Text>
         <ExpoSettingsSwitch
           label={replayLabel}
           onValueChange={(enabled) => onCountChange(enabled ? 2 : 0)}
@@ -52,7 +50,7 @@ export function PodcastReplayControls({
             style={nativeWindFallbacks.borderDefault}
           >
             <Text
-              className="text-[10px] font-bold"
+              className="text-[11px]"
               style={count === option ? styles.selected : styles.unselected}
             >
               ×{formatter.formatNumber(option)}
@@ -65,9 +63,7 @@ export function PodcastReplayControls({
         style={{ backgroundColor: colors.border.default }}
       />
       <View className="flex-row items-center justify-between gap-3">
-        <Text className="flex-1 text-text-primary text-xs font-semibold">
-          {revealLabel}
-        </Text>
+        <Text className="flex-1 text-text-primary text-xs">{revealLabel}</Text>
         <ExpoSettingsSwitch
           disabled={count <= 0}
           label={revealLabel}
