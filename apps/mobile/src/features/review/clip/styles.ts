@@ -80,9 +80,8 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
     borderColor: colors.border.default,
     paddingTop: waveformLead - divider,
   },
-  transport: { flexShrink: 0, paddingTop: 2, paddingBottom: 14, gap: 6 },
+  transport: { flexShrink: 0, paddingTop: 2, paddingBottom: 14 },
   compactTransport: { paddingTop: 0, paddingBottom: 4 },
-  speedAdjustments: { alignSelf: "flex-end" },
   transportScroller: { flexGrow: 0, flexShrink: 0 },
   // Match the waveform's time axis, including in RTL locales.
   playRow: {
@@ -98,7 +97,12 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  rateLabel: { fontSize: 16, fontWeight: "700", color: colors.text.primary },
+  rateLabel: {
+    fontSize: 16,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+    color: colors.text.primary,
+  },
   recoveryAction: { alignItems: "center" },
   waveTimes: {
     minHeight: clipControlTarget,

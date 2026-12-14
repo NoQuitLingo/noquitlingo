@@ -5,8 +5,10 @@ import {
   type ReviewWorkspaceScope,
 } from "@lumoralingo/api";
 import {
+  getNextClipReviewSpeed,
   reviewPodcastParams,
   usePodcastEpisodeReview,
+  type ClipReviewRate,
 } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useNavigate } from "react-router-dom";
@@ -71,7 +73,7 @@ export function PodcastEpisodeReviewWorkspace({
   const clipList = useRef<HTMLElement>(null);
   const [lease, setLease] = useState<{ key: string; uri: string } | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [rate, setRate] = useState<1 | 0.8>(1);
+  const [rate, setRate] = useState<ClipReviewRate>(1);
   const [revealedClipId, setRevealedClipId] = useState<number | null>(null);
   const transcript =
     revealedClipId === clip?.id && Boolean(clip?.transcript.trim());
@@ -371,10 +373,12 @@ export function PodcastEpisodeReviewWorkspace({
                 onTogglePlay={() => play()}
                 onReplay={() => play(true)}
                 onToggleSpeed={() => {
-                  const next = rate === 1 ? 0.8 : 1;
+                  const { rate: next, enteredSlowPlayback } =
+                    getNextClipReviewSpeed(rate);
                   setRate(next);
                   if (audio.current) audio.current.playbackRate = next;
-                  if (next < 1) actions.markAssistance("slow_playback");
+                  if (enteredSlowPlayback)
+                    actions.markAssistance("slow_playback");
                 }}
                 onRevealTranscript={() => {
                   actions.markAssistance("transcript");

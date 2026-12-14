@@ -378,7 +378,7 @@ it("reveals the transcript without a hide action or interrupting playback, and p
   const page = await renderAsync(view(true));
   await act(async () => ready());
   await fireEvent.press(screen.getByLabelText("Playback speed 1×"));
-  await fireEvent.press(screen.getByLabelText("Decrease playback speed"));
+  expect(screen.queryByLabelText("Decrease playback speed")).toBeNull();
   expect(screen.queryByText("The saved passage.")).toBeNull();
   await fireEvent.press(screen.getByLabelText("Show transcript"));
   expect(screen.getByText("The saved passage.")).toBeTruthy();
@@ -408,7 +408,7 @@ it("reveals the transcript without a hide action or interrupting playback, and p
   expect(screen.queryByRole("button", { name: "Return to Review" })).toBeNull();
   expect(screen.getByText("An episode")).toBeTruthy();
   expect(screen.getByText("The saved passage.")).toBeTruthy();
-  expect(screen.getByLabelText("Playback speed 0.9×")).toBeEnabled();
+  expect(screen.getByLabelText("Playback speed 1.2×")).toBeEnabled();
   expect(screen.getByTestId("local-time")).toHaveTextContent("0:03");
   expect(screen.queryByText("Still unclear")).toBeNull();
   expect(release).not.toHaveBeenCalled();
@@ -541,8 +541,9 @@ it("taps to hear a local moment, but commits a drag only on release with its ori
   await fireEvent(screen.getByTestId("clip-waveform"), "layout", {
     nativeEvent: { layout: { width: 200, height: 112 } },
   });
-  await fireEvent.press(screen.getByLabelText("Playback speed 1×"));
-  await fireEvent.press(screen.getByLabelText("Decrease playback speed"));
+  for (const rate of [1, 1.2, 1.4, 1.6, 0.6]) {
+    await fireEvent.press(screen.getByLabelText(`Playback speed ${rate}×`));
+  }
   const drag = async (
     x: number,
     end: typeof State.END | typeof State.CANCELLED = State.END,
@@ -569,7 +570,7 @@ it("taps to hear a local moment, but commits a drag only on release with its ori
   );
   expect(player.seekTo).toHaveBeenLastCalledWith(2);
   expect(screen.getByLabelText("Pause Clip")).toBeEnabled();
-  expect(player.setPlaybackRate).toHaveBeenLastCalledWith(0.9);
+  expect(player.setPlaybackRate).toHaveBeenLastCalledWith(0.8);
   await drag(100);
   expect(player.seekTo.mock.calls).toEqual([[6], [2], [4]]);
   expect(screen.getByLabelText("Pause Clip")).toBeEnabled();

@@ -1,9 +1,18 @@
 const PODCAST_SKIP_BACK_LISTENING_SECONDS = 15;
 const PODCAST_SKIP_FORWARD_LISTENING_SECONDS = 30;
 const DEFAULT_PLAYBACK_RATE = 1;
+const CLIP_REVIEW_RATES = [1, 1.2, 1.4, 1.6, 0.6, 0.8] as const;
 const SECONDS_PRECISION = 1000;
 
 export const PODCAST_COMPLETION_REMAINING_SECONDS = 5;
+
+export type ClipReviewRate = (typeof CLIP_REVIEW_RATES)[number];
+
+export function getNextClipReviewSpeed(current: ClipReviewRate) {
+  const index = CLIP_REVIEW_RATES.indexOf(current);
+  const rate = CLIP_REVIEW_RATES[index + 1] ?? CLIP_REVIEW_RATES[0];
+  return { rate, enteredSlowPlayback: current >= 1 && rate < 1 };
+}
 
 export type PodcastSkipSteps = Readonly<{
   backwardSeconds: number;

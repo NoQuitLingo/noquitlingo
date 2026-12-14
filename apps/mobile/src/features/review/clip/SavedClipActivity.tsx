@@ -9,7 +9,10 @@ import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { RotateCcw, RefreshCw } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { PodcastReviewClipResponse } from "@lumoralingo/api";
-import { clipTranscriptPosition } from "@lumoralingo/shared";
+import {
+  clipTranscriptPosition,
+  getNextClipReviewSpeed,
+} from "@lumoralingo/shared";
 import { createFocusedSentenceActivityContribution } from "@lumoralingo/shared/current-activity";
 import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
 import {
@@ -21,9 +24,6 @@ import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { ActionRail } from "../../../components/ui/ActionRail";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { useClipFailureNotice } from "./useClipFailureNotice";
-import { PodcastPlaybackSpeedControl } from "../../podcast/PodcastPlaybackSpeedControl";
-import { getPodcastSpeedSteps } from "../../podcast/playerControls";
-import { usePodcastPlayerAdjustment } from "../../podcast/usePodcastPlayerAdjustment";
 import { PodcastPlayButtonSurface } from "../../podcast/PodcastPlayButtonSurface";
 import { ClipButton as Button } from "./ClipButton";
 import { ClipWaveform } from "./ClipWaveform";
@@ -173,27 +173,17 @@ export function SavedClipActivity({
       unitDisplay: "narrow",
       maximumFractionDigits: 2,
     });
-  const {
-    activeAdjustment,
-    expandAdjustmentControl,
-    collapseAdjustmentControl,
-    resetAdjustmentAutoFold,
-  } = usePodcastPlayerAdjustment();
-  const speedOpen = activeAdjustment === "speed" && f.ready;
-  const speedSteps = getPodcastSpeedSteps(rate);
-  const changeSpeed = (direction: -1 | 1) => {
+  const cycleSpeed = () => {
     if (!f.ready) return;
-    resetAdjustmentAutoFold();
     // Read the last applied rate so rapid taps don't repeat a stale render's step.
-    const { current, slower, faster } = getPodcastSpeedSteps(memory.rate);
-    const next = direction < 0 ? slower : faster;
-    if (next === current) return;
+    const { rate: next, enteredSlowPlayback } = getNextClipReviewSpeed(
+      memory.rate,
+    );
     audio.setRate(next);
     setRate(next);
-    if (current >= 1 && next < 1) onAssistance("slow_playback");
+    if (enteredSlowPlayback) onAssistance("slow_playback");
   };
   const revealTranscript = useCallback(async () => {
-    collapseAdjustmentControl();
     if (!hasWords && (transcriptFlight.current || refreshing)) return;
     reveal.current = true;
     manuallyScrolled.current = false;
@@ -209,13 +199,7 @@ export function SavedClipActivity({
       transcriptFlight.current = false;
       setRetryingTranscript(false);
     }
-  }, [
-    collapseAdjustmentControl,
-    hasWords,
-    memory,
-    onReloadTranscript,
-    refreshing,
-  ]);
+  }, [hasWords, memory, onReloadTranscript, refreshing]);
   const nudge = (sign: -1 | 1) => (
     <Button
       id={sign < 0 ? "clip-nudge-back" : "clip-nudge-forward"}
@@ -233,10 +217,7 @@ export function SavedClipActivity({
         !f.ready ||
         (sign < 0 ? f.position <= 0 : f.position >= clip.duration_seconds)
       }
-      action={() => {
-        collapseAdjustmentControl();
-        void audio.nudge(sign);
-      }}
+      action={() => void audio.nudge(sign)}
     />
   );
   const { loop } = audio;
@@ -276,7 +257,6 @@ export function SavedClipActivity({
               : "podcast:clip.play",
       )}
       onPress={() => {
-        collapseAdjustmentControl();
         if (f.error) audio.retry();
         else void audio.play();
       }}
@@ -288,14 +268,10 @@ export function SavedClipActivity({
       label={t("podcast:review.replay")}
       icon={RotateCcw}
       disabled={!f.ready}
-      action={() => {
-        collapseAdjustmentControl();
-        void audio.play(true);
-      }}
+      action={() => void audio.play(true)}
     />
   );
   const rateLabel = `${formatter.formatNumber(rate)}×`;
-  const openSpeed = () => expandAdjustmentControl("speed");
   const waveformControls = (
     <View testID="clip-utilities" style={st.waveActions}>
       {!hasWords && (
@@ -327,10 +303,7 @@ export function SavedClipActivity({
           (!f.ready || clip.duration_seconds < minClipLoopSeconds)
         }
         cancel={{ label: t("common:actions.cancel"), action: audio.closeLoop }}
-        action={() => {
-          collapseAdjustmentControl();
-          void activateLoopOrSeek();
-        }}
+        action={() => void activateLoopOrSeek()}
       />
     </View>
   );
@@ -402,22 +375,6 @@ export function SavedClipActivity({
         testID="listening-controls"
         style={[st.transport, windowHeight < 460 && st.compactTransport]}
       >
-        {speedOpen && (
-          <View style={st.speedAdjustments}>
-            <PodcastPlaybackSpeedControl
-              compact
-              expanded
-              rate={rate}
-              rateLabel={rateLabel}
-              canDecrease={rate > speedSteps.slower}
-              canIncrease={rate < speedSteps.faster}
-              onExpand={openSpeed}
-              onCollapse={collapseAdjustmentControl}
-              onDecrease={() => changeSpeed(-1)}
-              onIncrease={() => changeSpeed(1)}
-            />
-          </View>
-        )}
         <ActionRail
           style={st.transportScroller}
           contentContainerStyle={[
@@ -440,9 +397,9 @@ export function SavedClipActivity({
               accessibilityLabel={t("podcast:player.playbackSpeed", {
                 rate: rateLabel,
               })}
-              accessibilityState={{ disabled: !f.ready, expanded: speedOpen }}
+              accessibilityState={{ disabled: !f.ready }}
               disabled={!f.ready}
-              onPress={speedOpen ? collapseAdjustmentControl : openSpeed}
+              onPress={cycleSpeed}
               style={({ pressed }) => [
                 st.rateTarget,
                 pressed && st.iconPressed,

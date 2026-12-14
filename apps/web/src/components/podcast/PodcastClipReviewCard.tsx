@@ -1,6 +1,6 @@
 import { useRef, type RefObject } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import type { ClipTimedSpans } from "@lumoralingo/shared";
+import type { ClipReviewRate, ClipTimedSpans } from "@lumoralingo/shared";
 import { Headphones, Pause, Play, RefreshCw, RotateCcw } from "lucide-react";
 import {
   ClipControlButton,
@@ -143,7 +143,7 @@ export function PodcastClipReviewCard({
   playing: boolean;
   submitting?: boolean;
   canAnswer?: boolean;
-  playbackRate: 0.8 | 1;
+  playbackRate: ClipReviewRate;
   seek?: { uri: string; onStart: () => void };
   onTogglePlay: () => void;
   onReplay: () => void;
@@ -191,12 +191,9 @@ export function PodcastClipReviewCard({
     ),
     rate: (
       <ClipControlButton
-        label={t(
-          playbackRate === 1
-            ? "podcast:clip.slowSpeed"
-            : "podcast:clip.normalSpeed",
-        )}
-        pressed={playbackRate !== 1}
+        label={t("podcast:player.playbackSpeed", {
+          rate: `${formatter.formatNumber(playbackRate)}×`,
+        })}
         disabled={unavailable}
         onClick={onToggleSpeed}
       >

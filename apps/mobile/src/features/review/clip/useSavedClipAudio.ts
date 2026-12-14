@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useIsFocused } from "expo-router";
+import type { ClipReviewRate } from "@lumoralingo/shared";
 import { useSeekTapSequence } from "@lumoralingo/shared/seek-tap-sequence";
 import {
   createAudioPlayer,
@@ -30,7 +31,7 @@ export type ClipLoop =
 export type ClipMemory = {
   loop: ClipLoop;
   position: number;
-  rate: number;
+  rate: ClipReviewRate;
   reader: boolean;
 };
 export const newClipMemory = (): ClipMemory => ({
@@ -410,7 +411,7 @@ export function useSavedClipAudio(
     const again = replay || ended.current || p.currentTime >= duration - 0.035;
     return move(again ? 0 : null, "play", again ? "replay" : undefined);
   }
-  function setRate(rate: number) {
+  function setRate(rate: ClipReviewRate) {
     memory.rate = rate;
     player.current?.setPlaybackRate(rate);
   }

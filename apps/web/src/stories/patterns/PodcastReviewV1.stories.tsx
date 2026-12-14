@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import {
+  getNextClipReviewSpeed,
+  type ClipReviewRate,
+} from "@lumoralingo/shared";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import {
   Bookmark,
@@ -572,7 +576,7 @@ const reviewClips = [
 function FirstLearningFixture() {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [playbackRate, setPlaybackRate] = useState<0.8 | 1>(1);
+  const [playbackRate, setPlaybackRate] = useState<ClipReviewRate>(1);
   const [transcriptVisible, setTranscriptVisible] = useState(false);
   const [answered, setAnswered] = useState<string[]>([]);
   const complete = index >= reviewClips.length;
@@ -650,7 +654,7 @@ function FirstLearningFixture() {
               onTogglePlay={() => setPlaying((value) => !value)}
               onReplay={() => setPlaying(true)}
               onToggleSpeed={() =>
-                setPlaybackRate((value) => (value === 1 ? 0.8 : 1))
+                setPlaybackRate((rate) => getNextClipReviewSpeed(rate).rate)
               }
               onRevealTranscript={() => setTranscriptVisible(true)}
               onUnderstood={() => answer("understood")}
