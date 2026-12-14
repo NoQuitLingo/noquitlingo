@@ -19,12 +19,21 @@ import {
   type SentenceHelpTarget,
 } from "@lumoralingo/shared";
 import { ReadingFinale } from "../../src/features/reading/native/ReadingFinale";
+import { ReserveStackedHints } from "../../src/features/reading/native/proseLayout";
+import {
+  useBoundedViewport,
+  useMiniPlayerHeight,
+  useUploadClearance,
+} from "../../src/lib/mobileWindowInsets";
+import { MINI_PLAYER_GUTTER } from "../../src/components/ui/miniPlayerDockGeometry";
+import { getPlayerBarBottomOffset } from "../../src/navigation/tabBarStyle";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import { mobileReadingRequest } from "../../src/lib/mobileChapterDelivery";
 import {
   View,
   Text,
   TouchableOpacity,
+  Platform,
   InteractionManager,
   AppState,
 } from "react-native";
@@ -197,6 +206,7 @@ import {
   useReadingGuide,
 } from "../../src/features/reading/native/ReadingGuide";
 import { CollapsibleReadingToolbar } from "../../src/features/reading/native/CollapsibleReadingToolbar";
+import { ArrowUp } from "lucide-react-native";
 import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
 import { MobileReadingLoadState } from "../../src/features/reading/native/MobileReadingLoadState";
 import {
@@ -839,6 +849,26 @@ function ReadyReadingScreen({
   const [lookupLoadedSourceId, setLookupLoadedSourceId] = useState("");
   const [lookupHasMore, setLookupHasMore] = useState(false);
   const [isLookupItemsLoading, setIsLookupItemsLoading] = useState(false);
+  const playerHeight = useMiniPlayerHeight();
+  // The reader excludes the safe area. End the prose viewport above the bar
+  // so a sentence can't disappear beneath it and resume on the other side.
+  const playerInset =
+    playerHeight > 0 && !isContentReviewMode
+      ? getPlayerBarBottomOffset(0, false) + playerHeight + MINI_PLAYER_GUTTER
+      : undefined;
+  const [scrolledSource, setScrolledSource] = useState<string | null>(null);
+  const onReaderScroll = useCallback(
+    (offset: number, height?: number, userDriven?: boolean, hasEarlierChunks = false) => {
+      chrome.actions.scrollTo(offset, height, userDriven);
+      setScrolledSource(hasEarlierChunks || offset > 44 ? articleSourceId : null);
+    },
+    [articleSourceId, chrome.actions.scrollTo],
+  );
+  const uploadClearance = useUploadClearance();
+  const topButtonBottom =
+    (playerInset ?? 24) +
+    uploadClearance +
+    (playerInset && uploadClearance ? 6 : 0);
   const [suppressedLookupTexts, setSuppressedLookupTexts] = useState<string[]>(
     [],
   );
@@ -1738,6 +1768,10 @@ function ReadyReadingScreen({
       if (preloading) return;
       setIsReaderFocused(true);
       return () => {
+        // Back can interrupt momentum before its terminal scroll event.
+        if (readerProgressOwnerKeyRef.current && isReaderScrollingRef.current) {
+          rendererRef.current?.publishCurrentAnchor();
+        }
         setIsReaderFocused(false);
         flushReadingOnBlur({ flushProgress, flushActivity });
       };
@@ -1970,9 +2004,10 @@ function ReadyReadingScreen({
     readerPositionReady,
     articleSourceId,
   );
+  const formattedCount = formatter.formatNumber(lookupCountHint);
   const lookupCountLabel = article?.reader_bootstrap?.lookup.capped
-    ? `${lookupCountHint}+`
-    : String(lookupCountHint);
+    ? t("dictionary:readingLookups.cappedCount", { formattedCount })
+    : formattedCount;
   const isInitialLookupItemsLoading =
     isLookupItemsLoading && lookupItems.length === 0;
 
@@ -2373,6 +2408,7 @@ function ReadyReadingScreen({
   const normalizedArticleNodes = useMemo(
     () =>
       normalizeArticleNodes(article, {
+        localization: { formatter, t },
         continuousProse:
           !isContentReviewMode && !shouldUsePinnedReadingRenderer,
       }),
@@ -2382,15 +2418,17 @@ function ReadyReadingScreen({
       article?.sentence_count,
       article?.title,
       article?.word_count,
+      formatter,
+      t,
       isContentReviewMode,
       shouldUsePinnedReadingRenderer,
     ],
   );
   const stageProseResume =
-    isContinueResumeRequest &&
+    Boolean(onEntryReadyChange) &&
     !isContentReviewMode &&
     !isPageReader &&
-    !shouldUsePinnedReadingRenderer &&
+    (!shouldUsePinnedReadingRenderer || Platform.OS === "ios") &&
     resumeSentenceIndex !== null &&
     normalizedArticleNodes.sentenceToNodeIndex[resumeSentenceIndex] != null;
   const [positionedResumeKey, setPositionedResumeKey] = useState("");
@@ -2715,6 +2753,15 @@ function ReadyReadingScreen({
     ],
   );
 
+  // Keep the text measure stable when TOP appears. In ordinary portrait
+  // the controls float over the original full-width reader.
+  const proseRail = useBoundedViewport();
+  const proseFrame = !isContentReviewMode &&
+    !isPageReader && {
+      marginEnd: proseRail ? 28 : 0,
+      marginBottom: playerInset,
+    };
+
   const filterCollocationsForLevel = useMemo(
     () => createCollocationLevelFilter<Collocation>(collocationDisplayLevel),
     [collocationDisplayLevel],
@@ -2790,16 +2837,17 @@ function ReadyReadingScreen({
     restoreAttemptRef.current += 1;
     pendingInitialResumeRef.current?.cancel?.();
     pendingInitialResumeRef.current = null;
-    if (restorePhaseAtGesture === "idle") {
-      setRestorePhase("restoring");
-    }
-    markRestoreSettled();
+    // The user has explicitly taken over. Do not discard the end of a
+    // short drag (or a Back immediately afterwards) during the quiet timer.
+    restoreSettleCancelRef.current?.();
+    restoreSettleCancelRef.current = null;
+    setTrackerProgressSuppressed(false);
+    setRestorePhase("restored");
   }, [
     articleSourceId,
     claimReaderProgressOwnership,
-    isContentReviewMode,
     isPageReader,
-    markRestoreSettled,
+    setTrackerProgressSuppressed,
     restoreRequestKey,
     resumeAnchor,
     setRestorePhase,
@@ -3600,9 +3648,13 @@ function ReadyReadingScreen({
       claimReaderProgressOwnership();
       setLookupVisible(false);
       lastKnownSentenceIndexRef.current = item.sentenceIndex;
-      rendererRef.current?.jumpToSentence(item.sentenceIndex);
+      // Start alignment puts the lookup under the absolute reading toolbar.
+      rendererRef.current?.jumpToSentence(
+        item.sentenceIndex,
+        shouldUsePinnedReadingRenderer ? undefined : { align: "center" },
+      );
     },
-    [claimReaderProgressOwnership],
+    [claimReaderProgressOwnership, shouldUsePinnedReadingRenderer],
   );
 
   const handleLookupSheetClose = useCallback(() => {
@@ -3927,11 +3979,13 @@ function ReadyReadingScreen({
     (sourceId: string, actionType: "current" | "navigate") => {
       if (actionType === "current" || sourceId === articleSourceId) {
         retireNavigation();
-        claimReaderProgressOwnership();
         if (isPageReader) {
+          claimReaderProgressOwnership();
           pageRendererRef.current?.jumpToPage(0);
         } else {
-          rendererRef.current?.jumpToSentence(0);
+          handleReaderUserScrollBegin();
+          if (proseRail) rendererRef.current?.jumpToStart();
+          else rendererRef.current?.jumpToSentence(0);
         }
         return;
       }
@@ -3941,7 +3995,9 @@ function ReadyReadingScreen({
       articleSourceId,
       claimReaderProgressOwnership,
       handleNavigateToSourceId,
+      handleReaderUserScrollBegin,
       isPageReader,
+      proseRail,
       retireNavigation,
     ],
   );
@@ -4140,6 +4196,7 @@ function ReadyReadingScreen({
         }
         rendererRef.current?.jumpToSentence(restorePlan.sentenceIndex, {
           animated: restorePlan.behavior !== "auto",
+          explicitTarget: assistantSentenceIndex !== undefined,
           align: "center",
           waitForTargetLayout: true,
           onSettled: () => {
@@ -4171,6 +4228,7 @@ function ReadyReadingScreen({
     return undefined;
   }, [
     allSentences.length,
+    assistantSentenceIndex,
     articleSourceId,
     isPageReader,
     loadReaderCollocationWindowAtIndex,
@@ -4335,10 +4393,12 @@ function ReadyReadingScreen({
                 : readingLexicalGestures
           }
         >
-          <ReadingWordWiseContext.Provider
-            value={isContentReviewMode ? null : wordWise}
-          >
-            <View className="flex-1 bg-surface-canvas" style={surfaces.page}>
+          <ReadingWordWiseContext.Provider value={isContentReviewMode ? null : wordWise}>
+          <ReserveStackedHints.Provider value={proseRail && wordWiseEnabled === true}>
+            <View
+              className="flex-1 bg-surface-canvas"
+              style={[surfaces.page, proseFrame]}
+            >
               {isPageReader ? (
                 <NativePageReadingRenderer
                   imageDeliveryUrls={
@@ -4346,6 +4406,7 @@ function ReadyReadingScreen({
                   }
                   ref={pageRendererRef}
                   contentTopInset={toolbarHeight}
+                  contentBottomInset={playerInset}
                   documentRevision={
                     typeof renderArticle?.metadata.artifact_key === "string"
                       ? renderArticle.metadata.artifact_key
@@ -4425,18 +4486,35 @@ function ReadyReadingScreen({
                   }
                   onViewableItemRangeChange={handleViewableItemRangeChange}
                   onScrollActivityChange={handleReaderScrollActivityChange}
-                  onScrollPositionChange={chrome.actions.scrollTo}
+                  onScrollPositionChange={onReaderScroll}
                   onBenchmarkEvent={
                     READING_PREVIEW_DIAGNOSTICS_ENABLED
                       ? handlePreviewBenchmarkEvent
                       : undefined
                   }
                   initialSentenceIndex={resumeSentenceIndex}
+                  onUserScrollBegin={handleReaderUserScrollBegin}
                   nextSection={proseNextSection}
                   onNavigateToSection={handleNavigateToSourceId}
                 />
               ) : (
                 <NativeReadingRenderer
+                  resumeLayoutKey={
+                    Platform.OS === "ios" &&
+                    isReaderFocused &&
+                    readerForeground &&
+                    !isContentReviewMode &&
+                    wordWiseUserId
+                      ? JSON.stringify([
+                          getMobileClientCache().getAdmission().epoch,
+                          getApiBaseUrl(),
+                          wordWiseUserId,
+                          articleSourceId,
+                          coreRevision,
+                          lookupContentRevision,
+                        ])
+                      : undefined
+                  }
                   preparingResume={preparingResume}
                   imageDeliveryUrls={
                     renderArticle?.metadata.image_delivery_urls
@@ -4500,7 +4578,7 @@ function ReadyReadingScreen({
                   }
                   onViewableItemRangeChange={handleViewableItemRangeChange}
                   onScrollActivityChange={handleReaderScrollActivityChange}
-                  onScrollPositionChange={chrome.actions.scrollTo}
+                  onScrollPositionChange={onReaderScroll}
                   onBenchmarkEvent={
                     READING_PREVIEW_DIAGNOSTICS_ENABLED && !preloading
                       ? handlePreviewBenchmarkEvent
@@ -4512,6 +4590,7 @@ function ReadyReadingScreen({
                 />
               )}
             </View>
+          </ReserveStackedHints.Provider>
           </ReadingWordWiseContext.Provider>
         </ReadingLexicalGestureContext.Provider>
 
@@ -4565,15 +4644,35 @@ function ReadyReadingScreen({
           />
         ) : null}
 
-        {!isContentReviewMode && !isPageReader ? (
+        {!isContentReviewMode &&
+        !isPageReader &&
+        (!proseRail || scrolledSource === articleSourceId) ? (
           <TouchableOpacity
-            className="absolute bottom-6 right-4 rounded-full border border-border-default bg-surface-raised px-3 py-2"
-            style={nativeWindFallbacks.borderDefault}
-            onPress={() => rendererRef.current?.jumpToSentence(0)}
+            className={
+              proseRail
+                ? "absolute rounded-full border border-border-default bg-surface-raised items-center justify-center"
+                : "absolute bottom-6 right-4 rounded-full border border-border-default bg-surface-raised px-3 py-2"
+            }
+            accessibilityRole="button"
+            accessibilityLabel={t("reading:actions.top")}
+            style={[
+              nativeWindFallbacks.borderDefault,
+              (proseRail || playerInset || uploadClearance > 0) && { bottom: topButtonBottom },
+              proseRail && { width: 44, height: 44, end: 0 },
+            ]}
+            onPress={() => {
+              handleReaderUserScrollBegin();
+              chrome.actions.show();
+              rendererRef.current?.jumpToStart();
+            }}
           >
-            <Text className="text-text-secondary text-[10px] font-bold uppercase">
-              {t("reading:actions.top")}
-            </Text>
+            {proseRail ? (
+              <ArrowUp size={20} color={colors.text.secondary} />
+            ) : (
+              <Text className="text-text-secondary text-[10px] font-bold uppercase">
+                {t("reading:actions.top")}
+              </Text>
+            )}
           </TouchableOpacity>
         ) : null}
 

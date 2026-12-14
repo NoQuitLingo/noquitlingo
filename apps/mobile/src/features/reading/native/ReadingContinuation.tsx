@@ -10,11 +10,11 @@ import {
   ActivityIndicator,
   Platform,
   Pressable,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { ChromeText as Text } from "../../../components/ui/ChromeText";
 import { Gesture } from "react-native-gesture-handler";
 import {
   useSharedValue,
@@ -385,9 +385,9 @@ export function ReadingContinuationFooter({
             {isLoading ? (
               <ActivityIndicator color={colors.text.inverse} size="small" />
             ) : didFail ? (
-              <Text style={themedStyles.errorIcon}>!</Text>
+              <Text maxFontSizeMultiplier={1.2} style={themedStyles.errorIcon}>!</Text>
             ) : (
-              <Text style={themedStyles.pullIconText}>↑</Text>
+              <Text maxFontSizeMultiplier={1.2} style={themedStyles.pullIconText}>↑</Text>
             )}
           </PullProgressAffordance>
           <View style={themedStyles.sectionCopy}>

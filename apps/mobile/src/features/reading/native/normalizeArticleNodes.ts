@@ -8,7 +8,7 @@ import type {
   NativeReadingNode,
   NormalizedArticleNodes,
 } from "./types";
-import { formatReadingMetaLine } from "../readingHeader";
+import { formatReadingMetaLine, type ReadingMetaLocalization } from "../readingHeader";
 import { buildNativeBlockSentenceInlineSpans } from "./inlineSemantics";
 
 const AUTHORED_SPACING_RE =
@@ -80,7 +80,10 @@ const isDuplicateTitleHeading = (
 
 export const normalizeArticleNodes = (
   article?: NativeReadingArticle | null,
-  { continuousProse = false }: { continuousProse?: boolean } = {},
+  { continuousProse = false, localization }: {
+    continuousProse?: boolean;
+    localization?: ReadingMetaLocalization;
+  } = {},
 ): NormalizedArticleNodes => {
   if (!article?.blocks?.length) {
     return {
@@ -98,6 +101,7 @@ export const normalizeArticleNodes = (
   const title = article.title?.trim();
   if (title) {
     const metaLine = formatReadingMetaLine({
+      localization,
       filename: article.metadata?.filename,
       sentenceCount: article.sentence_count,
       wordCount: article.word_count,

@@ -1,12 +1,14 @@
 import React from "react";
 import {
+  findNodeHandle,
   StyleSheet,
   View,
-  useWindowDimensions,
   type LayoutRectangle,
   type Text,
 } from "react-native";
 import type { NativeCjkFlexLayoutUnit } from "./cjkFlexLayout";
+import { ReadingDecoration, ReadingUnderlines } from "../../../../modules/reading-end-anchor";
+import { useProseMetrics } from "./proseLayout";
 import {
   layoutCollocationUnderlines,
   type CollocationInkBox,
@@ -14,6 +16,7 @@ import {
 
 type Target = { group: number; node: Text | null };
 interface UnderlineGeometry {
+  measureInJS: boolean;
   targets: Map<string, Target>;
   groups: Map<string, Target[]>;
   invalidate?: () => void;
@@ -59,7 +62,7 @@ export function useCollocationUnderlineGeometry(
         }),
       );
     }
-    return { targets, groups };
+    return { targets, groups, measureInJS: !ReadingUnderlines };
   }, [signature]);
 }
 
@@ -86,24 +89,56 @@ function measureInk(
 
 type Bars = ReturnType<typeof layoutCollocationUnderlines>;
 
-export function NativeCollocationUnderlines({
-  geometry,
-  rowRef,
-  sentenceIndex,
-  color,
-  thickness,
-}: {
+type UnderlineProps = {
   geometry: UnderlineGeometry;
   rowRef: React.RefObject<View | null>;
   sentenceIndex: number;
   color: string;
   thickness: number;
-}) {
-  const origin = React.useRef<LayoutRectangle | null>(null);
-  const { scale } = useWindowDimensions();
-  const [paint, setPaint] = React.useState<ReadonlyMap<string, Bars>>(
-    () => new Map(),
+};
+
+export function NativeCollocationUnderlines(props: UnderlineProps) {
+  return ReadingUnderlines ? <NativeInk {...props} /> : <MeasuredInk {...props} />;
+}
+
+function NativeInk({ geometry, color, thickness, sentenceIndex }: UnderlineProps) {
+  const [groups, setGroups] = React.useState<number[][]>([]);
+  // Bind references once the text hosts exist. Keep them through a reflow;
+  // the native view uses current bounds, never previously reported positions.
+  React.useLayoutEffect(() => {
+    const next = Array.from(geometry.groups.values(), (targets) =>
+      targets.map(({ node }) => findNodeHandle(node) ?? 0),
+    );
+    if (next.length !== groups.length || next.some((tags, i) =>
+      tags.length !== groups[i].length || tags.some((tag, j) => tag !== groups[i][j]),
+    )) setGroups(next);
+  });
+  if (!ReadingUnderlines) return null;
+  return (
+    <ReadingUnderlines
+      cssInterop={false}
+      groups={groups}
+      inkColor={color}
+      thickness={thickness}
+      testID={`collocation-underlines-${sentenceIndex}`}
+      pointerEvents="none"
+      accessible={false}
+      accessibilityElementsHidden
+      style={StyleSheet.absoluteFill}
+    />
   );
+}
+
+function MeasuredInk({
+  geometry, rowRef, sentenceIndex, color, thickness,
+}: UnderlineProps) {
+  const origin = React.useRef<LayoutRectangle | null>(null);
+  const { metrics, scale } = useProseMetrics();
+  const [paint, setPaint] = React.useState<{
+    metrics: string;
+    width: number;
+    bars: ReadonlyMap<string, Bars>;
+  } | null>(null);
   React.useLayoutEffect(() => {
     let version = 0;
     let frame: number | undefined;
@@ -131,8 +166,8 @@ export function NativeCollocationUnderlines({
           },
         );
         void Promise.all(measurements).then((groups) => {
-          if (version !== measuredVersion || row !== rowRef.current) return;
-          setPaint(new Map(groups));
+          if (version !== measuredVersion || row !== rowRef.current || offset !== origin.current) return;
+          setPaint({ metrics, width: offset.width, bars: new Map(groups) });
         });
       });
     };
@@ -143,11 +178,12 @@ export function NativeCollocationUnderlines({
       if (frame !== undefined) cancelAnimationFrame(frame);
       geometry.invalidate = undefined;
     };
-  }, [geometry, rowRef, scale, thickness]);
+  }, [geometry, rowRef, scale, thickness, metrics]);
 
   return (
-    <View
+    <ReadingDecoration
       cssInterop={false}
+      measuredWidth={paint?.width ?? 0}
       testID={`collocation-underlines-${sentenceIndex}`}
       pointerEvents="none"
       accessible={false}
@@ -155,12 +191,13 @@ export function NativeCollocationUnderlines({
       importantForAccessibility="no-hide-descendants"
       style={StyleSheet.absoluteFill}
       onLayout={({ nativeEvent: { layout } }) => {
+        if (origin.current && origin.current.width !== layout.width) setPaint(null);
         origin.current = layout;
         geometry.invalidate?.();
       }}
     >
-      {Array.from(geometry.groups.keys(), (key) =>
-        paint.get(key)?.map((bar, index) => (
+      {paint?.metrics === metrics && Array.from(geometry.groups.keys(), (key) =>
+        paint.bars.get(key)?.map((bar, index) => (
           <View
             key={`${key}:${index}`}
             cssInterop={false}
@@ -173,6 +210,6 @@ export function NativeCollocationUnderlines({
           />
         )),
       )}
-    </View>
+    </ReadingDecoration>
   );
 }

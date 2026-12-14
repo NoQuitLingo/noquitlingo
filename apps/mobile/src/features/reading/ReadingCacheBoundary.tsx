@@ -4,7 +4,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   useCachedArticleReader,
@@ -15,6 +15,7 @@ import {
   mobileChapterDelivery,
   mobileReadingRequest,
 } from "../../lib/mobileChapterDelivery";
+import { getResumeAnchor } from "./resume";
 import { ReadingEntryState } from "./ReadingEntryState";
 import { useReadingNavigationIntent } from "./ReadingNavigationFlow";
 
@@ -106,7 +107,13 @@ function ScopedReadingCacheBoundary({
       onRetry={reader.refetch}
     />
   );
-  const resume = isResumeEntry && trackingOwner === "reading";
+  // TOC navigation can also open a saved sentence. Keep the same skeleton
+  // until that cell has been laid out, not just until its data has arrived.
+  const resume =
+    trackingOwner === "reading" &&
+    (isResumeEntry ||
+      (Platform.OS === "ios" &&
+        getResumeAnchor(reader.article)?.kind === "sentence"));
   if (!resume && !retainReview) {
     return reader.stateReady ? children(reader) : entryState;
   }

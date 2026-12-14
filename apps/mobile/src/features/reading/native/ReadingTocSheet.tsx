@@ -1,7 +1,7 @@
 import type { ReadingChapterCompletionRequest } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import React, { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 import {
@@ -11,6 +11,9 @@ import {
   type EpubTocItem,
 } from "@lumoralingo/shared";
 import { rgbaToken } from "../../../styles/tokens";
+import { LayoutText as TocText } from "../../../components/ui/ChromeText";
+import { useBoundedViewport } from "../../../lib/mobileWindowInsets";
+import { canAnchorRow, ReadingAnchor, ReflowBoundary } from "../../../../modules/reading-end-anchor";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
 import { NativeNoticeHost } from "../../../components/ui/NativeNoticeHost";
 import {
@@ -50,8 +53,11 @@ interface ReadingTocSheetProps {
   ) => void;
 }
 
-// Keep a little context above the current chapter when auto-scrolling.
+// Keep the original opening offset on phones. Leave two complete preceding
+// rows visible when a short pane can rotate underneath the current chapter.
 const AUTO_SCROLL_TOP_OFFSET = 96;
+const REFLOW_TOP_OFFSET = 2 * (48 + 2 + 8);
+const INITIAL_TOC_ROWS = 18;
 const COMPLETION_RING_LENGTH = 2 * Math.PI * 10;
 
 function getTocProgressLabel(
@@ -72,7 +78,7 @@ export function resolveReadingTocItemAction(
   item: EpubTocItem,
   currentSourceId: string,
 ): ReadingTocItemAction | null {
-  if (!item.source_id) {
+  if (!item.source_id?.trim()) {
     return null;
   }
   return item.source_id === currentSourceId
@@ -100,6 +106,9 @@ function OpenReadingTocSheet({
   const { t, formatter } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const insets = useSafeAreaInsets();
+  // Replacing the reader while SwiftUI is still presenting its sheet tears
+  // down the sheet's content before the dismissal animation can finish.
+  const [selection, setSelection] = useState<ReadingTocItemAction | null>(null);
   const flatItems = useMemo(() => flattenEpubToc(toc), [toc]);
   const activeItem = useMemo(
     () => findActiveEpubTocItem(toc, currentSourceId),
@@ -111,12 +120,23 @@ function OpenReadingTocSheet({
     [activeItem?.id, flatItems],
   );
 
-  // TOC enrichment may move or reveal the chapter after opening. Once the
-  // reader drags, keep this list mounted rather than jumping back to it.
-  const [browsingFromIndex, setBrowsingFromIndex] = useState<number | null>(
-    null,
-  );
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.3;
+  const formattedCount = formatter.formatNumber(navigableCount);
+  const entryCount = t("reading:toc.entryCount", {
+    count: navigableCount,
+    formattedCount,
+  });
+  // Keep the current chapter in view until a drag gives the reader
+  // control. Don't restart the list for new row heights or TOC enrichment
+  // after the reader starts browsing.
+  const [browsingFromIndex, setBrowsingFromIndex] = useState<number | null>(null);
   const openingIndex = browsingFromIndex ?? Math.max(0, activeFlatIndex);
+  const bounded = useBoundedViewport();
+  const reflow = bounded || stacked;
+  const viewOffset = stacked ? 0 : bounded ? REFLOW_TOP_OFFSET : AUTO_SCROLL_TOP_OFFSET;
+  const anchorOpeningRow = canAnchorRow && browsingFromIndex === null && openingIndex > 0;
+  const firstOpeningRow = Math.max(0, Math.min(openingIndex - 3, flatItems.length - INITIAL_TOC_ROWS));
 
   const renderTocItem = useCallback(
     ({ item: { item, depth } }: { item: (typeof flatItems)[number] }) => {
@@ -149,37 +169,75 @@ function OpenReadingTocSheet({
           testID={`toc-row-${item.id}`}
           style={[
             themedStyles.row,
+            !action && themedStyles.disabledRow,
             isCurrent ? themedStyles.currentRow : null,
-            !action ? themedStyles.disabledRow : null,
           ]}
         >
+          {isCurrent && anchorOpeningRow && ReadingAnchor ? (
+            <ReadingAnchor
+              accessible={false}
+              pointerEvents="none"
+              style={StyleSheet.absoluteFill}
+              rowOffset={viewOffset}
+            />
+          ) : null}
           <Pressable
             testID={`toc-press-${item.id}`}
-            accessibilityRole={action ? "button" : undefined}
-            accessibilityState={isCurrent ? { selected: true } : undefined}
+            accessibilityRole={action ? "button" : "text"}
+            accessibilityState={{ disabled: !action, selected: isCurrent }}
             disabled={!action}
-            style={[themedStyles.rowLink, { paddingStart: 14 + depth * 18 }]}
+            style={[
+              themedStyles.rowLink,
+              stacked && themedStyles.stackedLink,
+              { paddingStart: 14 + Math.min(depth, 3) * (stacked ? 8 : 18) },
+            ]}
             onPress={() => {
-              if (action) onSelectSourceId(action.sourceId, action.type);
+              if (!action) return;
+              // A phone's current row repositions the reader without leaving
+              // Contents. No route replacement needs to wait for dismissal.
+              if (!reflow && action.type === "current") {
+                onSelectSourceId(action.sourceId, action.type);
+              } else if (Platform.OS === "ios") {
+                setSelection(action);
+              } else {
+                onClose();
+                onSelectSourceId(action.sourceId, action.type);
+              }
             }}
           >
-            <Text
+            <TocText
               style={[
                 themedStyles.rowTitle,
-                isCurrent ? themedStyles.currentText : null,
-                !action ? themedStyles.disabledText : null,
+                !stacked && themedStyles.inlineTitle,
+                isCurrent && themedStyles.currentText,
+                !action && themedStyles.disabledText,
               ]}
-              numberOfLines={2}
+              numberOfLines={stacked ? undefined : 2}
             >
               {item.title}
-            </Text>
+            </TocText>
             {isCurrent ? (
-              <Text
+              <TocText
                 testID={`toc-current-${item.id}`}
                 style={themedStyles.badge}
               >
                 {t("reading:toc.current")}
-              </Text>
+              </TocText>
+            ) : null}
+            {!action ? (
+              <TocText
+                testID={`toc-unavailable-${item.id}`}
+                style={themedStyles.mutedBadge}
+              >
+                {t("reading:toc.unavailable")}
+              </TocText>
+            ) : progressLabel && !canMark ? (
+              <TocText
+                testID={`toc-progress-${item.id}`}
+                style={themedStyles.progressBadge}
+              >
+                {progressLabel}
+              </TocText>
             ) : null}
           </Pressable>
           {canMark ? (
@@ -196,13 +254,16 @@ function OpenReadingTocSheet({
               }}
               disabled={Boolean(pendingCompletionSourceId)}
               onPress={() => onMarkComplete(action.sourceId, item.title)}
-              style={themedStyles.completionButton}
+              style={[
+                themedStyles.completionButton,
+                stacked && themedStyles.stackedCompletion,
+              ]}
             >
               {({ pressed }) => (
                 <>
-                  <Text style={themedStyles.completionPercent}>
+                  <TocText style={themedStyles.completionPercent}>
                     {progressLabel}
-                  </Text>
+                  </TocText>
                   <View
                     style={[
                       themedStyles.completionDisc,
@@ -250,112 +311,117 @@ function OpenReadingTocSheet({
                 </>
               )}
             </Pressable>
-          ) : progressLabel ? (
-            <Text
-              testID={`toc-progress-${item.id}`}
-              style={themedStyles.progressBadge}
-            >
-              {progressLabel}
-            </Text>
-          ) : !action ? (
-            <Text
-              testID={`toc-unavailable-${item.id}`}
-              style={themedStyles.mutedBadge}
-            >
-              {t("reading:toc.unavailable")}
-            </Text>
           ) : null}
         </View>
       );
     },
     [
       activeItem?.id,
+      anchorOpeningRow,
       colors,
       currentSourceId,
       formatter,
       onMarkComplete,
+      onClose,
       onSelectSourceId,
       pendingCompletionSourceId,
+      reflow,
+      stacked,
       t,
       themedStyles,
       tocProgressBySourceId,
+      viewOffset,
     ],
   );
+
+  const listProps = {
+    testID: "toc-list",
+    data: flatItems,
+    onScrollBeginDrag: () => setBrowsingFromIndex(openingIndex),
+    keyExtractor: ({ item }: (typeof flatItems)[number], index: number) =>
+      `${item.id}:${item.source_id || index}`,
+    renderItem: renderTocItem,
+    extraData: renderTocItem,
+    style: [themedStyles.list, reflow && themedStyles.reflowList],
+    contentContainerStyle: {
+      paddingTop: reflow ? 0 : 12,
+      paddingBottom: Math.max(insets.bottom + 18, 32),
+    },
+    onEndReachedThreshold: 0.4,
+    onEndReached: hasMore && !isLoadingMore ? onLoadMore : undefined,
+    ListEmptyComponent: (
+      <View testID="toc-empty-state" style={themedStyles.emptyState}>
+        <TocText style={themedStyles.emptyText}>{t("reading:toc.empty")}</TocText>
+      </View>
+    ),
+    ListFooterComponent: hasMore || isLoadingMore ? (
+      <Pressable
+        testID="toc-load-more"
+        accessibilityRole="button"
+        disabled={isLoadingMore}
+        onPress={onLoadMore}
+        style={themedStyles.loadMore}
+      >
+        <TocText style={themedStyles.loadMoreText}>
+          {t(isLoadingMore ? "reading:toc.loadingMore" : "reading:toc.loadMore")}
+        </TocText>
+      </Pressable>
+    ) : null,
+  };
 
   return (
     <NativeBottomSheet
       testID="toc-modal"
       backdropTestID="toc-backdrop"
-      visible
-      onDismiss={onClose}
+      visible={!selection}
+      onDismiss={() => {
+        onClose();
+        if (selection) onSelectSourceId(selection.sourceId, selection.type);
+      }}
       snapPoints={["65%", "100%"]}
+      initialIndex={stacked ? 1 : 0}
       backgroundColor={colors.surface.raised}
     >
       <View style={themedStyles.sheet}>
         <View style={themedStyles.header}>
-          <View style={themedStyles.headerTextBlock}>
-            <Text style={themedStyles.eyebrow}>
+          <View style={[themedStyles.headerTextBlock, stacked && themedStyles.compactHeader]}>
+            <TocText accessibilityRole="header" style={themedStyles.eyebrow}>
               {t("reading:toc.contents")}
-            </Text>
-            <Text style={themedStyles.title}>
-              {t("reading:toc.entryCount", {
-                count: navigableCount,
-                formattedCount: formatter.formatNumber(navigableCount),
-              })}
-            </Text>
+            </TocText>
+            {/* Keep the fully scaled count without spending most of a short
+                sheet on a multi-line summary instead of its chapter list. */}
+            <TocText accessibilityLabel={entryCount} style={themedStyles.title}>
+              {stacked ? formattedCount : entryCount}
+            </TocText>
           </View>
         </View>
 
-        <LegendList
-          key={openingIndex}
-          testID="toc-list"
-          data={flatItems}
-          initialScrollIndex={
-            openingIndex > 0
-              ? { index: openingIndex, viewOffset: AUTO_SCROLL_TOP_OFFSET }
-              : undefined
-          }
-          onScrollBeginDrag={() => setBrowsingFromIndex(openingIndex)}
-          recycleItems
-          estimatedItemSize={56}
-          keyExtractor={({ item }, index) =>
-            `${item.id}:${item.source_id || index}`
-          }
-          renderItem={renderTocItem}
-          extraData={renderTocItem}
-          style={themedStyles.list}
-          contentContainerStyle={{
-            paddingBottom: Math.max(insets.bottom + 18, 32),
-          }}
-          onEndReachedThreshold={0.4}
-          onEndReached={hasMore && !isLoadingMore ? onLoadMore : undefined}
-          ListEmptyComponent={
-            <View testID="toc-empty-state" style={themedStyles.emptyState}>
-              <Text style={themedStyles.emptyText}>
-                {t("reading:toc.empty")}
-              </Text>
-            </View>
-          }
-          ListFooterComponent={
-            hasMore || isLoadingMore ? (
-              <Pressable
-                testID="toc-load-more"
-                accessibilityRole="button"
-                disabled={isLoadingMore}
-                onPress={onLoadMore}
-                style={themedStyles.loadMore}
-              >
-                <Text style={themedStyles.loadMoreText}>
-                  {t(
-                    isLoadingMore
-                      ? "reading:toc.loadingMore"
-                      : "reading:toc.loadMore",
-                  )}
-                </Text>
-              </Pressable>
-            ) : null
-          }
-        />
+        {canAnchorRow ? (
+          // Flow the rows in one native layout. Absolute recycled positions
+          // still describe the previous line breaks for a frame on rotation.
+          // Retain a full opening window alongside the usual top rows. A
+          // nonzero initialScrollIndex would stall virtualization waiting
+          // for a scroll when assistive focus disables the native marker.
+          <FlatList
+            {...listProps}
+            key={openingIndex}
+            ListHeaderComponent={ReflowBoundary}
+            retainedCellRange={anchorOpeningRow ? {
+              first: firstOpeningRow,
+              last: Math.min(flatItems.length, firstOpeningRow + INITIAL_TOC_ROWS) - 1,
+            } : undefined}
+            removeClippedSubviews={false}
+            windowSize={7}
+          />
+        ) : (
+          <LegendList
+            {...listProps}
+            key={openingIndex}
+            initialScrollIndex={openingIndex > 0 ? { index: openingIndex, viewOffset } : undefined}
+            recycleItems
+            estimatedItemSize={56}
+          />
+        )}
         <NativeNoticeHost />
       </View>
     </NativeBottomSheet>
@@ -381,6 +447,15 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   headerTextBlock: {
     flex: 1,
+    gap: 4,
+  },
+  compactHeader: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    // Keep the count beside its label, clear of the moving status corner.
+    justifyContent: Platform.OS === "ios" ? "flex-start" : "space-between",
+    columnGap: 12,
   },
   eyebrow: {
     color: colors.text.muted,
@@ -390,7 +465,6 @@ const styles = createThemedStyles(({ colors }) => ({
     textTransform: "uppercase",
   },
   title: {
-    marginTop: 4,
     color: colors.text.primary,
     fontSize: 18,
     fontWeight: "700",
@@ -398,8 +472,8 @@ const styles = createThemedStyles(({ colors }) => ({
   list: {
     flexShrink: 1,
     paddingHorizontal: 12,
-    paddingTop: 12,
   },
+  reflowList: { marginTop: 8 },
   row: {
     minHeight: 48,
     flexDirection: "row",
@@ -419,6 +493,11 @@ const styles = createThemedStyles(({ colors }) => ({
     minHeight: 48,
     paddingVertical: 10,
   },
+  stackedLink: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 4,
+  },
   completionButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -426,6 +505,9 @@ const styles = createThemedStyles(({ colors }) => ({
     gap: 6,
     minHeight: 44,
     minWidth: 44,
+  },
+  stackedCompletion: {
+    flexDirection: "column",
   },
   completionPercent: {
     color: colors.text.muted,
@@ -447,11 +529,11 @@ const styles = createThemedStyles(({ colors }) => ({
     borderColor: rgbaToken(colors.status.warningRgb, 0.42),
     backgroundColor: rgbaToken(colors.status.warningRgb, 0.12),
   },
-  disabledRow: {
-    opacity: 0.62,
+  disabledRow: { opacity: 0.62 },
+  inlineTitle: {
+    flex: 1,
   },
   rowTitle: {
-    flex: 1,
     color: colors.text.secondary,
     fontSize: 14,
     lineHeight: 20,

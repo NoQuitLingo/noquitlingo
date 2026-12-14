@@ -201,8 +201,19 @@ async function syncProgress() {
   });
 }
 let readyReader: CachedMobileReader | undefined;
-function InteractiveReader({ reader }: { reader: CachedMobileReader }) {
+function InteractiveReader({
+  reader,
+  onEntryReadyChange,
+}: {
+  reader: CachedMobileReader;
+  onEntryReadyChange?: (ready: boolean) => void;
+}) {
   readyReader = reader;
+  // A saved iOS sentence can stage even an ordinary chapter open. The cover
+  // tests keep control of this callback to simulate positioning separately.
+  useEffect(() => {
+    onEntryReadyChange?.(true);
+  }, [onEntryReadyChange]);
   useEffect(() => {
     fixture.mounted();
     return () => {
@@ -229,7 +240,12 @@ function mount(trackingOwner: "reading" | "review" = "reading") {
         includeCollocationBootstrap={false}
         onBack={vi.fn()}
       >
-        {(reader) => <InteractiveReader reader={reader} />}
+        {(reader, onEntryReadyChange) => (
+          <InteractiveReader
+            reader={reader}
+            onEntryReadyChange={onEntryReadyChange}
+          />
+        )}
       </ReadingCacheBoundary>
     </QueryClientProvider>,
   );
@@ -244,9 +260,11 @@ function NavigationObserver() {
 }
 function ForwardReader({
   reader,
+  onEntryReadyChange,
   onReplace,
 }: {
   reader: CachedMobileReader;
+  onEntryReadyChange?: (ready: boolean) => void;
   onReplace: () => void;
 }) {
   const { prepareChapterNavigation } = useReadingNavigationFlow();
@@ -269,7 +287,10 @@ function ForwardReader({
           onReplace();
         }}
       />
-      <InteractiveReader reader={reader} />
+      <InteractiveReader
+        reader={reader}
+        onEntryReadyChange={onEntryReadyChange}
+      />
     </>
   );
 }
@@ -286,9 +307,10 @@ function NavigationHost() {
           includeCollocationBootstrap={false}
           onBack={vi.fn()}
         >
-          {(reader) => (
+          {(reader, onEntryReadyChange) => (
             <ForwardReader
               reader={reader}
+              onEntryReadyChange={onEntryReadyChange}
               onReplace={() => {
                 fixture.params = { id: nextId };
                 setSourceId(nextId);
@@ -459,7 +481,12 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
               includeCollocationBootstrap={false}
               onBack={vi.fn()}
             >
-              {(reader) => <InteractiveReader reader={reader} />}
+              {(reader, onEntryReadyChange) => (
+                <InteractiveReader
+                  reader={reader}
+                  onEntryReadyChange={onEntryReadyChange}
+                />
+              )}
             </ReadingCacheBoundary>
           </QueryClientProvider>,
         );

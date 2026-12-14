@@ -88,7 +88,8 @@ interface NativeSentenceProps {
   flowSeparator?: " " | "";
   flowRowRef?: React.RefObject<View | null>;
   wordWiseFlow?: NativeWordWiseFlow;
-  flowHintGap?: number;
+  reservedHintGap?: number;
+  tokenScale?: number;
   firstLineIndentEm?: number;
   textAlign?: SourceTextAlign;
   rich?: boolean;
@@ -373,6 +374,7 @@ const disableCssInteropProps = { cssInterop: false } as const;
 export const getNativeInlineSemanticStyle = (
   semantics: string[] | undefined,
   themeId: ThemeId,
+  scale = 1,
 ): Record<string, unknown> => {
   if (!semantics?.length) return {};
   const themeValues = nativeSentenceThemeValuesByTheme[themeId];
@@ -381,13 +383,13 @@ export const getNativeInlineSemanticStyle = (
     semantics.includes("superscript") ||
     semantics.includes("footnote_reference")
   ) {
-    style.fontSize = 12;
-    style.lineHeight = 18;
+    style.fontSize = 12 * scale;
+    style.lineHeight = 18 * scale;
     style.transform = [{ translateY: -5 }];
   }
   if (semantics.includes("subscript")) {
-    style.fontSize = 12;
-    style.lineHeight = 18;
+    style.fontSize = 12 * scale;
+    style.lineHeight = 18 * scale;
     style.transform = [{ translateY: 4 }];
   }
   if (semantics.includes("strong")) style.fontWeight = "700";
@@ -402,8 +404,8 @@ export const getNativeInlineSemanticStyle = (
   if (decorations.length) style.textDecorationLine = decorations.join(" ");
   if (semantics.includes("link")) style.color = themeValues.linkColor;
   if (semantics.includes("ruby_annotation")) {
-    style.fontSize = 10;
-    style.lineHeight = 14;
+    style.fontSize = 10 * scale;
+    style.lineHeight = 14 * scale;
   }
   return style;
 };
@@ -784,7 +786,8 @@ export const NativeSentence = React.memo(function NativeSentence({
   flowSeparator,
   flowRowRef,
   wordWiseFlow,
-  flowHintGap,
+  reservedHintGap,
+  tokenScale,
   firstLineIndentEm,
   textAlign,
   showHighlights = true,
@@ -1658,7 +1661,17 @@ export const NativeSentence = React.memo(function NativeSentence({
 
   // A flowing sentence has no native wrapper to measure. Its first and last
   // units report coordinates in the paragraph cell, including wrapped lines.
-  const flowLineGap = Math.max(richTokenLineGap, flowHintGap ?? 0);
+  const flowLineGap = Math.max(richTokenLineGap, reservedHintGap ?? 0);
+  const stackedGap = Math.max(wordWiseGap, reservedHintGap ?? 0);
+  // A WordWise gutter is a Yoga margin, not part of native font metrics.
+  // Scale the text in that same layout, once per sentence, not per word.
+  const tokenTextStyle = tokenScale != null && tokenScale !== 1
+    ? {
+        ...themeValues.tokenTextStyle,
+        fontSize: themeValues.tokenTextStyle.fontSize * tokenScale,
+        lineHeight: richTokenLineHeight * tokenScale,
+      }
+    : themeValues.tokenTextStyle;
   const space = React.useContext(proseSpaceContext);
   const plainSpaceStyle = space
     ? {
@@ -1808,6 +1821,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       <Text
         {...disableCssInteropProps}
         key={span.key}
+        allowFontScaling={tokenScale == null}
         {...inlineTouchProps}
         ref={
           ink || hintGeometry || reviewSpanKeys.has(span.key)
@@ -1826,7 +1840,7 @@ export const NativeSentence = React.memo(function NativeSentence({
             : undefined
         }
         onLayout={
-          ink
+          ink && underlineGeometry?.measureInJS
             ? (event) => {
                 onTokenLayout?.(event);
                 underlineGeometry?.invalidate?.();
@@ -1841,14 +1855,14 @@ export const NativeSentence = React.memo(function NativeSentence({
         style={[
           bareFlowToken
             ? themeValues.bareFlowTokenStyle
-            : themeValues.tokenTextStyle,
+            : tokenTextStyle,
           inline && flowLineGap > richTokenLineGap
             ? { marginBottom: flowLineGap }
-            : !inline && wordWiseGap > 0
-              ? { marginBottom: wordWiseGap }
+            : !inline && stackedGap > 0
+              ? { marginBottom: stackedGap }
               : undefined,
           ...(tokenBoxStyle || []),
-          getNativeInlineSemanticStyle(span.inlineSemantics, themeId),
+          getNativeInlineSemanticStyle(span.inlineSemantics, themeId, tokenScale),
         ]}
         onPressIn={
           canPress
@@ -1918,7 +1932,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       const spaceAfter = inline && last ? flowSeparator : "";
       const containsGroupedInk =
         (unit.spans.length > 1 || spaceAfter) &&
-        underlineGeometry &&
+        underlineGeometry?.measureInJS &&
         unit.spans.some((span) => underlineGeometry.targets.has(span.key));
       const onLayout =
         hintGeometry || containsGroupedInk
@@ -1944,8 +1958,9 @@ export const NativeSentence = React.memo(function NativeSentence({
           {spaceAfter ? (
             <Text
               {...disableCssInteropProps}
+              allowFontScaling={tokenScale == null}
               style={[
-                themeValues.tokenTextStyle,
+                tokenTextStyle,
                 flowLineGap > richTokenLineGap && { marginBottom: flowLineGap },
               ]}
             >
@@ -1968,6 +1983,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     knownWords,
     geometry: wordWiseGeometry,
     onGapChange: setWordWiseGap,
+    hasReservedGap: reservedHintGap != null,
   };
 
   const handleContainerLayout = (event: LayoutChangeEvent) => {
@@ -1983,7 +1999,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   // paragraph end or an actual annotation lane adds a prose gap.
   const containerStyle = compactSpacing
     ? compactSentenceContainerStyle
-    : paragraphContinues && wordWiseGap === 0
+    : paragraphContinues && wordWiseGap <= (reservedHintGap ?? 0)
       ? continuingParagraphSentenceContainerStyle
       : sentenceContainerStyle;
 

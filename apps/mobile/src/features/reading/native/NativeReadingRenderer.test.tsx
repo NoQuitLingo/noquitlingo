@@ -120,6 +120,12 @@ const focusUnderlines = () =>
     includeHiddenElements: true,
   });
 
+// On iOS the enclosing viewport, rather than FlatList, owns layout.
+const fireViewportLayout = (height: number) =>
+  fireEvent(screen.getByTestId("reading-list"), "layout", {
+    nativeEvent: { layout: { height } },
+  });
+
 const fireSentenceLayout = (
   testID: string,
   layout: { y: number; height?: number },
@@ -647,9 +653,7 @@ describe("NativeReadingRenderer", () => {
     };
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 300 } },
-      });
+      fireViewportLayout(300);
       latestFlatListProps().onScroll?.({
         nativeEvent: {
           contentOffset: { y: 1000 },
@@ -1099,9 +1103,7 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 600 } },
-      });
+      fireViewportLayout(600);
       latestFlatListProps().onContentSizeChange?.(0, 200);
       fireSentenceLayout("sentence-0", { y: 0, height: 40 });
       fireSentenceLayout("sentence-1", { y: 50, height: 40 });
@@ -1172,9 +1174,7 @@ describe("NativeReadingRenderer", () => {
       );
 
       act(() => {
-        latestFlatListProps().onLayout({
-          nativeEvent: { layout: { height: 600 } },
-        });
+        fireViewportLayout(600);
         latestFlatListProps().onContentSizeChange(0, 1000);
         latestFlatListProps().onScroll({
           nativeEvent: {
@@ -1247,9 +1247,7 @@ describe("NativeReadingRenderer", () => {
       fireSentenceLayout("sentence-1", { y: 50, height: 40 });
       fireSentenceLayout("sentence-2", { y: 100, height: 40 });
       latestFlatListProps().onContentSizeChange?.(0, 200);
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 600 } },
-      });
+      fireViewportLayout(600);
     });
 
     expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(2);
@@ -1269,9 +1267,7 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 600 } },
-      });
+      fireViewportLayout(600);
       latestFlatListProps().onContentSizeChange?.(0, 200);
       fireSentenceLayout("sentence-0", { y: 0, height: 40 });
       fireSentenceLayout("sentence-1", { y: 50, height: 40 });
@@ -1402,9 +1398,7 @@ describe("NativeReadingRenderer", () => {
     });
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 300 } },
-      });
+      fireViewportLayout(300);
       rendererRef.current?.jumpToSentence(1, {
         align: "center",
         preferItemIndex: true,
@@ -1872,9 +1866,7 @@ describe("NativeReadingRenderer", () => {
       );
 
       act(() => {
-        latestFlatListProps().onLayout?.({
-          nativeEvent: { layout: { height: 100 } },
-        });
+        fireViewportLayout(100);
         const CellRenderer = latestFlatListProps().CellRendererComponent;
         CellRenderer({ index: 1, children: null }).props.onLayout({
           nativeEvent: { layout: { y: 0, height: 176 } },
@@ -2044,9 +2036,7 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 300 } },
-      });
+      fireViewportLayout(300);
       fireSentenceLayout("sentence-1", { y: 88, height: 34 });
     });
 
@@ -2082,9 +2072,7 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 300 } },
-      });
+      fireViewportLayout(300);
       fireSentenceLayout("sentence-1", { y: 88, height: 34 });
     });
 
@@ -2123,9 +2111,7 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 300 } },
-      });
+      fireViewportLayout(300);
       const CellRenderer = latestFlatListProps().CellRendererComponent;
       CellRenderer({ index: 1, children: null }).props.onLayout({
         nativeEvent: { layout: { y: 500, height: 176 } },

@@ -1,5 +1,7 @@
-import { Pressable, Text } from "react-native";
-import { ChevronLeft, ListChecks } from "lucide-react-native";
+import { Pressable } from "react-native";
+import { ChromeText as Text } from "../../../components/ui/ChromeText";
+import { ListChecks } from "lucide-react-native";
+import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
 import { getReadingLookupTriggerStyle } from "../readingHeader";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 
@@ -41,11 +43,12 @@ export function ReadingSideEntry({
     >
       <ListChecks color={colors.text.secondary} size={17} />
       <Text
+        maxFontSizeMultiplier={1.8}
         style={{ color: colors.text.muted, fontWeight: "700", fontSize: 10 }}
       >
         {countLabel}
       </Text>
-      <ChevronLeft color={colors.text.secondary} size={15} />
+      <BackChevronIcon color={colors.text.secondary} size={15} />
     </Pressable>
   );
 }

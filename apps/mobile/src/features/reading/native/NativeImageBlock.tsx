@@ -1,9 +1,10 @@
 import React from "react";
-import { Image, Modal, Pressable, Text, View } from "react-native";
+import { Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import { focusManager } from "@tanstack/react-query";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { isOriginalImageDeliveryCandidate } from "@lumoralingo/shared/client-cache";
+import { modalSupportedOrientations, useModalInsets } from "../../../components/ui/modalLayout";
 import { useMobileCachedImage } from "../../../hooks/useMobileCachedImage";
 import type { NativeImageNode } from "./types";
 
@@ -115,12 +116,16 @@ function NativeOriginalImageBlock(props: NativeImageBlockProps) {
       ) : null}
       {uri && previewIdentity === identity ? (
         <Modal
+          supportedOrientations={modalSupportedOrientations}
           transparent
           visible
           animationType="none"
           onRequestClose={() => setPreviewIdentity(null)}
         >
-          <View accessibilityViewIsModal style={themedStyles.preview}>
+          <ImagePreviewFrame
+            caption={props.node.caption}
+            onClose={() => setPreviewIdentity(null)}
+          >
             <ExpoImage
               testID="original-image-preview"
               source={{ uri }}
@@ -131,23 +136,56 @@ function NativeOriginalImageBlock(props: NativeImageBlockProps) {
               style={themedStyles.previewImage}
               onError={model.actions.failed}
             />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("reading:actions.closeImagePreview")}
-              onPress={() => setPreviewIdentity(null)}
-              style={themedStyles.previewClose}
-            >
-              <Text style={themedStyles.previewText}>×</Text>
-            </Pressable>
-            {props.node.caption ? (
-              <Text style={themedStyles.previewCaption}>
-                {props.node.caption}
-              </Text>
-            ) : null}
-          </View>
+          </ImagePreviewFrame>
         </Modal>
       ) : null}
     </>
+  );
+}
+
+function ImagePreviewFrame({
+  children,
+  caption,
+  onClose,
+}: {
+  children: React.ReactNode;
+  caption?: string;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const themedStyles = useThemedStyles(styles);
+  const { top, bottom, sidePadding } = useModalInsets();
+  return (
+    <View
+      accessibilityViewIsModal
+      style={[
+        themedStyles.preview,
+        sidePadding,
+        sidePadding && { paddingTop: top, paddingBottom: bottom },
+      ]}
+    >
+      {children}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("reading:actions.closeImagePreview")}
+        onPress={onClose}
+        style={[
+          themedStyles.previewClose,
+          sidePadding && {
+            top: Math.max(48, top),
+            end: Math.max(24, sidePadding.paddingEnd),
+            zIndex: 1,
+          },
+        ]}
+      >
+        <Text style={themedStyles.previewText}>×</Text>
+      </Pressable>
+      {caption ? (
+        <ScrollView style={{ maxHeight: "32%", flexGrow: 0 }}>
+          <Text style={themedStyles.previewCaption}>{caption}</Text>
+        </ScrollView>
+      ) : null}
+    </View>
   );
 }
 
@@ -332,7 +370,6 @@ const styles = createThemedStyles(({ colors }) => ({
   previewCaption: {
     color: colors.text.inverse,
     padding: 20,
-    paddingBottom: 40,
     textAlign: "center",
   },
   caption: {
