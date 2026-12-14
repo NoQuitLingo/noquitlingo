@@ -491,8 +491,9 @@ export const DailyTrendChart = memo(function DailyTrendChart({
   const [interaction, setInteraction] = useState(() => ({
     rangeKey,
     selectedBarIndex: null as number | null,
+    hiddenSeries: new Set<StudyTimeSeriesKey>(),
   }));
-  const { selectedBarIndex } = interaction;
+  const { selectedBarIndex, hiddenSeries } = interaction;
   useLayoutEffect(() => {
     if (initialAlignmentRef.current.rangeKey === rangeKey) return;
     initialAlignmentRef.current = { rangeKey, extent: "", userOwned: false };
@@ -514,9 +515,21 @@ export const DailyTrendChart = memo(function DailyTrendChart({
     setInteraction({
       rangeKey,
       selectedBarIndex: null,
+      hiddenSeries: new Set(),
     });
     return null;
   }
+
+  const toggleSeries = (key: StudyTimeSeriesKey) => {
+    setInteraction((current) => {
+      const next = new Set(current.hiddenSeries);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return { ...current, hiddenSeries: next };
+    });
+  };
+  const visibleSeries = studyTimeSeries.filter(({ key }) => !hiddenSeries.has(key));
+
   // Resolve the default during render so the details panel is present on the
   // first data commit instead of changing the card height in a later effect.
   const activeBarIndex =
@@ -677,10 +690,9 @@ export const DailyTrendChart = memo(function DailyTrendChart({
                           : "transparent",
                       }}
                     >
-                      {studyTimeSeries.map((series) => {
+                      {visibleSeries.map((series) => {
                         const seconds = series.getSeconds(d);
-                        // Zero-height native views still cost a render/layout:
-                        // most days use only a few of the nine activity types.
+                        // Skip zero-height native views to avoid unnecessary layout.
                         return seconds > 0 ? (
                           <View
                             {...nativeOnly}
@@ -732,48 +744,76 @@ export const DailyTrendChart = memo(function DailyTrendChart({
           testID="daily-trend-activity-details"
           style={stackDetails ? undefined : { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" }}
         >
-          {studyTimeSeries.map((series) => (
-            <View
-              key={series.key}
-              accessible
-              className="mb-1 flex-row items-center gap-1"
-              style={stackDetails ? undefined : { width: "48%" }}
-            >
-              <View
-                {...nativeOnly}
-                testID={`daily-trend-swatch-${series.key}`}
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: 2,
-                  flexShrink: 0,
-                  backgroundColor: series.color,
-                }}
-              />
-              <Text
-                className="text-[11px]"
-                style={{ color: series.color, flex: 1, minWidth: 0 }}
+          {studyTimeSeries.map((series) => {
+            const label = t(series.labelKey);
+            const duration = activeDay
+              ? formatStudyDuration(formatter, series.getSeconds(activeDay), "minute")
+              : zeroDuration;
+            const hidden = !!activeDay && hiddenSeries.has(series.key);
+            const color = hidden ? colors.text.muted : series.color;
+            const details = (
+              <>
+                <View
+                  {...nativeOnly}
+                  testID={`daily-trend-swatch-${series.key}`}
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 2,
+                    flexShrink: 0,
+                    borderColor: series.color,
+                    borderWidth: 1,
+                    backgroundColor: hidden ? "transparent" : series.color,
+                  }}
+                />
+                <Text className="text-[11px]" style={{ color, flex: 1, minWidth: 0 }}>
+                  {label}
+                </Text>
+                <Text className="text-[11px]" style={{ color, flexShrink: 0, maxWidth: "50%" }}>
+                  {duration}
+                </Text>
+              </>
+            );
+
+            if (!activeDay) {
+              return (
+                <View
+                  key={series.key}
+                  accessible
+                  className="mb-1 flex-row items-center gap-1"
+                  style={stackDetails ? undefined : { width: "48%" }}
+                >
+                  {details}
+                </View>
+              );
+            }
+
+            return (
+              <StyledPressable
+                key={series.key}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityValue={{ text: duration }}
+                accessibilityState={{ selected: !hidden }}
+                accessibilityHint={t(
+                  hidden
+                    ? "learning:performance.chart.showSeries"
+                    : "learning:performance.chart.hideSeries",
+                  { series: label },
+                )}
+                onPress={() => toggleSeries(series.key)}
+                hitSlop={{ top: 2, bottom: 2 }}
+                className="mb-1 flex-row items-center gap-1"
+                style={({ pressed }) => ({
+                  width: stackDetails ? undefined : "48%",
+                  borderRadius: 6,
+                  backgroundColor: pressed ? colors.surface.subtle : undefined,
+                })}
               >
-                {t(series.labelKey)}
-              </Text>
-              <Text
-                className="text-[11px]"
-                style={{
-                  color: series.color,
-                  flexShrink: 0,
-                  maxWidth: "50%",
-                }}
-              >
-                {activeDay
-                  ? formatStudyDuration(
-                      formatter,
-                      series.getSeconds(activeDay),
-                      "minute",
-                    )
-                  : zeroDuration}
-              </Text>
-            </View>
-          ))}
+                {details}
+              </StyledPressable>
+            );
+          })}
         </View>
       </View>
     </View>
