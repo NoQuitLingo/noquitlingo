@@ -1,13 +1,13 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { memo, useLayoutEffect, useRef } from "react";
+import { memo, useContext, useLayoutEffect, useRef } from "react";
 import {
   Animated,
   Easing,
   StyleSheet,
-  Text,
   View,
   type ViewStyle,
 } from "react-native";
+import { ChromeFontScale, ChromeText as Text } from "../../components/ui/ChromeText";
 
 import { CoverCard } from "../../components/nav/NavCards";
 import { rgbaToken } from "../../styles/tokens";
@@ -87,6 +87,7 @@ const styles = createThemedStyles(({ colors }) => ({
     fontWeight: "800",
   },
   copy: {
+    alignItems: "flex-start",
     marginTop: 8,
     minHeight: 40,
   },
@@ -123,10 +124,11 @@ export const getContinueCardSlotWidth = (
 export const ContinueCardCopyMobile = memo(function ContinueCardCopyMobile({
   item,
 }: ContinueCardCopyProps) {
+  const lines = useContext(ChromeFontScale) > 1.5 ? 2 : 1;
   const themedStyles = useThemedStyles(styles);
   return (
     <View style={themedStyles.copy} testID="continue-card-copy">
-      <Text className="text-text-primary text-xs font-bold" numberOfLines={1}>
+      <Text className="text-text-primary text-xs font-bold" numberOfLines={lines}>
         {item.title}
       </Text>
       <Text className="text-text-muted text-[11px]" numberOfLines={1}>
@@ -196,9 +198,12 @@ export const StackedContinueCardMobile = memo(
         imageAuthToken={imageAuthToken}
         toneIndex={toneIndex}
         typeLabel={layerItem.type}
+        sourceType={layerItem.sourceType}
         modeBadge={layerItem.modeBadge}
         chapterBadge={layerItem.chapterBadge}
-        progress={layerItem.progress}
+        // The handoff already identifies the completed chapter. A second
+        // progress badge collides with the next one and looks like a reset.
+        progress={key === "handoff-completed" ? undefined : layerItem.progress}
         recyclingKey={`${recyclingKey}-${key}`}
       />
     );

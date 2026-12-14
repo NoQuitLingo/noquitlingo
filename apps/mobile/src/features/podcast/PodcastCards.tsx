@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -16,6 +15,7 @@ import {
   LibraryCoverAction,
   LibraryCoverMenu,
 } from "../../components/library/LibraryCoverMenu";
+import { ChromeText as Text } from "../../components/ui/ChromeText";
 import { Chip } from "../../components/ui";
 import { useEventCallback } from "../../hooks/useEventCallback";
 import { resolveAssetUrl } from "../../utils/navHelpers";
@@ -139,7 +139,7 @@ interface PodcastDiscoveryCardProps {
   isSubscribed?: boolean;
   isSubscriptionPending?: boolean;
   isSubscriptionDisabled?: boolean;
-  width: number;
+  width?: number;
 }
 
 export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
@@ -185,11 +185,12 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
         <View className="p-3">
           <Text
             className="text-text-primary text-sm font-bold"
+            maxFontSizeMultiplier={1.8}
             numberOfLines={1}
           >
             {item.title}
           </Text>
-          <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
+          <Text className="mt-1 text-text-muted text-xs" maxFontSizeMultiplier={1.7} numberOfLines={1}>
             {item.author || t("podcast:labels.unknownAuthor")}
           </Text>
           {episodeCountLabel || isExplicit ? (
@@ -301,10 +302,10 @@ const LibraryFeedCardBody = memo(function LibraryFeedCardBody({
         className="p-3"
         onPress={openFeed}
       >
-        <Text className="text-text-primary text-sm font-bold" numberOfLines={1}>
+        <Text className="text-text-primary text-sm font-bold" maxFontSizeMultiplier={1.8} numberOfLines={1}>
           {item.title}
         </Text>
-        <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
+        <Text className="mt-1 text-text-muted text-xs" maxFontSizeMultiplier={1.7} numberOfLines={1}>
           {item.author || t("podcast:labels.unknownAuthor")}
         </Text>
         <Chip

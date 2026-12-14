@@ -1,12 +1,15 @@
 import type { I18nRuntime, MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useState } from "react";
 import {
+  Platform,
   StyleSheet,
-  Text,
   View,
+  type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { ChromeText as Text } from "./ui/ChromeText";
 import {
   BookOpen,
   FileText,
@@ -15,6 +18,7 @@ import {
   Radio,
 } from "lucide-react-native";
 
+import { useBoundedViewport } from "../lib/mobileWindowInsets";
 import { rgbaToken, type ColorTokens } from "../styles/tokens";
 import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
 import { createThemedStyles } from "../theme/mobileTheme";
@@ -25,7 +29,8 @@ type GeneratedCoverProps = {
   glyph: string;
   kind?: GeneratedCoverKind;
   label?: string;
-  compact?: boolean;
+  compact?: boolean | "icon";
+  reserveMenu?: boolean;
   /** Typeset artwork can stay fixed when a separate accessible title scales. */
   maxFontSizeMultiplier?: number;
   style?: StyleProp<ViewStyle>;
@@ -103,9 +108,10 @@ const getKindStyles = (kind: GeneratedCoverKind, colors: ColorTokens) => {
 
 export function GeneratedCover({
   compact = false,
+  reserveMenu,
   kind = "book",
   label,
-  maxFontSizeMultiplier,
+  maxFontSizeMultiplier = Platform.OS === "ios" ? 1.15 : undefined,
   style,
   title,
 }: GeneratedCoverProps) {
@@ -116,9 +122,40 @@ export function GeneratedCover({
   const displayLabel = label ?? getGeneratedCoverLabel(kind, t);
   const kindStyles = getKindStyles(kind, colors);
   const textColor = colors.text.primary;
+  // A folded player may still have room for the title if we narrow the
+  // spine and margins first. Reserve the icon for real thumbnail sizes.
+  const [size, setSize] = useState<"full" | "narrow" | "icon">("full");
+  const bounded = useBoundedViewport();
+  const responsive = bounded && kind === "audio" && !compact;
+  const narrow = responsive && size === "narrow" && !reserveMenu;
+  const symbol = compact === "icon" || (responsive && size !== "full" && !narrow);
+  const measure = responsive
+    ? ({ nativeEvent }: LayoutChangeEvent) => {
+        const width = nativeEvent.layout.width;
+        if (width > 0) setSize(width < 96 ? "icon" : width < 116 ? "narrow" : "full");
+      }
+    : undefined;
+
+  if (symbol) {
+    return (
+      <View
+        onLayout={measure}
+        accessibilityLabel={responsive ? t("sources:library.generatedCover.accessibility", {
+          title,
+          kind: displayLabel,
+        }) : undefined}
+        style={[themedGeneratedCoverStyles.iconTile, style]}
+      >
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: kindStyles.backgroundColor }]} />
+        <View style={[themedGeneratedCoverStyles.iconSpine, { backgroundColor: kindStyles.spineColor }]} />
+        <Icon size={responsive ? 28 : 18} color={textColor} />
+      </View>
+    );
+  }
 
   return (
     <View
+      onLayout={measure}
       accessibilityLabel={t("sources:library.generatedCover.accessibility", {
         title,
         kind: displayLabel,
@@ -139,6 +176,7 @@ export function GeneratedCover({
       <View
         style={[
           themedGeneratedCoverStyles.spine,
+          narrow && { width: 12 },
           { backgroundColor: kindStyles.spineColor },
         ]}
       >
@@ -148,10 +186,12 @@ export function GeneratedCover({
         style={
           compact
             ? themedGeneratedCoverStyles.headerCompact
-            : themedGeneratedCoverStyles.header
+            : bounded && reserveMenu
+              ? themedGeneratedCoverStyles.headerWithMenu
+              : [themedGeneratedCoverStyles.header, narrow && { left: 18, right: 6 }]
         }
       >
-        <Icon size={compact ? 10 : 16} color={textColor} />
+        <Icon size={compact ? 10 : narrow ? 14 : 16} color={textColor} />
         <Text
           style={
             compact
@@ -165,9 +205,12 @@ export function GeneratedCover({
         </Text>
       </View>
       {compact ? null : (
-        <View style={themedGeneratedCoverStyles.titleBlock}>
+        <View style={[themedGeneratedCoverStyles.titleBlock, narrow && { left: 16, right: 4 }]}>
           <Text
-            style={themedGeneratedCoverStyles.title}
+            style={[
+              themedGeneratedCoverStyles.title,
+              narrow && { fontSize: 12, lineHeight: 16 },
+            ]}
             numberOfLines={4}
             maxFontSizeMultiplier={maxFontSizeMultiplier}
           >
@@ -188,6 +231,29 @@ const generatedCoverStyles = createThemedStyles(({ colors }) => ({
     position: "absolute",
     right: 12,
     top: 14,
+  },
+  headerWithMenu: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 3,
+    position: "absolute",
+    start: 23,
+    end: 49,
+    top: 14,
+  },
+  iconTile: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.surface.card,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingStart: 4,
+  },
+  iconSpine: {
+    position: "absolute",
+    top: 0,
+    start: 0,
+    bottom: 0,
+    width: 5,
   },
   headerCompact: {
     alignItems: "center",
@@ -237,6 +303,7 @@ const generatedCoverStyles = createThemedStyles(({ colors }) => ({
   },
   type: {
     color: colors.text.primary,
+    flexShrink: 1,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 0.8,

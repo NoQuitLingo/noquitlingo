@@ -1,4 +1,5 @@
 import { message as describeMessage } from "@lumoralingo/i18n";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useAnalyticsStoppingPoint } from "../../../telemetry/useActiveLearning";
 import {
@@ -12,20 +13,23 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  type AccessibilityActionEvent,
   ActivityIndicator,
+  type AccessibilityActionEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   ScrollView,
-  Text,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from "react-native";
+import { canAnchorViewport, ReadingAnchor } from "../../../../modules/reading-end-anchor";
+import { ChromeText as Text } from "../../../components/ui/ChromeText";
 import { GestureDetector } from "react-native-gesture-handler";
 import Reanimated from "react-native-reanimated";
 import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
 import { useHomeLookupPull } from "../useHomeLookupPull";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
+import { useBoundedViewport, useMeasuredTabInsets, useMobileWindowFrame, useTabPlayerClearance } from "../../../lib/mobileWindowInsets";
 import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
 import {
   Redirect,
@@ -60,7 +64,7 @@ import {
   showNativeNotice,
   showRefreshNotice,
 } from "../../../components/ui/nativeNotice";
-import { mobileRoutes } from "../../../navigation/routes";
+import { isTabNavigatorPath, mobileRoutes } from "../../../navigation/routes";
 import { markReadingPreviewNavigationStart } from "../../reading/previewNavigationTiming";
 import { isNavFullyEmpty, resolveAssetUrl } from "../../../utils/navHelpers";
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
@@ -120,6 +124,8 @@ const COLLECTION_HUB_PATHS: Record<CollectionId, string> = {
 let nextLibraryEntry = 0;
 
 const HOME_SCROLL_BOTTOM_PADDING = 120;
+const CONTINUE_CARD_GAP = 12;
+const HOME_HORIZONTAL_GUTTERS = 40;
 // Top padding, heading, gap, and setup action.
 const EMPTY_HOME_CHROME_HEIGHT = 8 + 44 + 8 + 48;
 
@@ -140,7 +146,7 @@ const navScreenStyles = createThemedStyles(({ colors }) => ({
     lineHeight: 22,
   },
   continueCardSlot: {
-    marginEnd: 12,
+    marginEnd: CONTINUE_CARD_GAP,
   },
   continueLoadingFrame: {
     alignItems: "center",
@@ -240,6 +246,7 @@ function ScopedNavContent({ scope }: { scope: string | null }) {
   const focused = useIsFocused();
   const pathname = usePathname();
   const [homeReady, setHomeReady] = useState(false);
+  const [canRetainDashboard, setCanRetainDashboard] = useState(false);
   const [statsWindowOpen, setStatsWindowOpen] = useState(false);
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -260,7 +267,11 @@ function ScopedNavContent({ scope }: { scope: string | null }) {
   const restoreOnly =
     !focused || (homeReady && Platform.OS === "android" && !statsWindowOpen);
   useAnalyticsStoppingPoint(!!scope && homeReady);
-  const onHomeReady = useCallback(() => setHomeReady(true), []);
+  const onDashboardState = useCallback((ready: boolean, retain: boolean) => {
+    // Warmup readiness is sticky within an admission; paint eligibility is not.
+    if (ready) setHomeReady(true);
+    setCanRetainDashboard(retain);
+  }, []);
   return (
     <>
       {/* Start the bounded local Library restore at admission, so a quick tab
@@ -274,8 +285,15 @@ function ScopedNavContent({ scope }: { scope: string | null }) {
           }
         />
       ) : null}
-      <FocusedScreenContent>
-        <NavDashboard scope={scope} onHomeReady={onHomeReady} />
+      {/* Android's native tabs reveal Home before delivering the selection
+          to JS. Don't replace its admitted dashboard with a blank fallback
+          while visiting a sibling tab. Pushed routes still freeze it. */}
+      <FocusedScreenContent
+        retainPresented={
+          !!scope && canRetainDashboard && isTabNavigatorPath(pathname)
+        }
+      >
+        <NavDashboard scope={scope} onDashboardState={onDashboardState} />
       </FocusedScreenContent>
     </>
   );
@@ -283,10 +301,10 @@ function ScopedNavContent({ scope }: { scope: string | null }) {
 
 const NavDashboard = memo(function NavDashboard({
   scope,
-  onHomeReady,
+  onDashboardState,
 }: {
   scope: string | null;
-  onHomeReady: () => void;
+  onDashboardState: (ready: boolean, retain: boolean) => void;
 }) {
   const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
   const styles = useThemedStyles(navScreenStyles);
@@ -297,17 +315,42 @@ const NavDashboard = memo(function NavDashboard({
   const [resolvingAudiobookId, setResolvingAudiobookId] = useState<
     string | null
   >(null);
-  const { width: viewportWidth, height: viewportHeight } =
-    useWindowDimensions();
-  const [isNavScreenFocused, setIsNavScreenFocused] = useState(false);
+  const { width: viewportWidth, height: viewportHeight, fontScale } =
+    useMobileWindowFrame();
+  const isNavScreenFocused = useIsFocused();
   const [refreshingSetupSources, setRefreshingSetupSources] = useState(false);
   const [sourcePreviewSeed] = useState(() =>
     Math.floor(Math.random() * 0x100000000),
   );
 
-  const contentWidth = Math.max(280, viewportWidth - 40);
-  const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
-  const continueLoadingMinHeight = continueCardWidth * 1.5 + 48;
+  const localInsets = useSafeAreaInsets();
+  const insets = useMeasuredTabInsets() ?? localInsets;
+  const dockHeight = useTabPlayerClearance();
+  const bounded = useBoundedViewport();
+  const contentWidth = Math.max(
+    280,
+    viewportWidth - insets.left - insets.right - HOME_HORIZONTAL_GUTTERS,
+  );
+  // Leave room for the 2:3 cover, heading and two lines of copy above
+  // the player, even with the camera rail on the short landscape pane.
+  const extraCopy = Math.max(0, (fontScale - 1) * 30) + Math.max(0, fontScale * 28 - 44);
+  const cardHeightBudget = viewportHeight - insets.top - (dockHeight || insets.bottom) - 132 - extraCopy;
+  // Four regular cards across the short edge also leave room for Books in
+  // landscape. Keep that same size in portrait: resizing this first rail
+  // shifts every scrolled collection, even when Continue is offscreen.
+  const shortEdge = Math.min(viewportWidth, viewportHeight);
+  const fourAcross =
+    Platform.OS === "ios" && shortEdge >= 600 && fontScale <= 1.15
+      ? Math.max(140, Math.floor((shortEdge - HOME_HORIZONTAL_GUTTERS - 3 * CONTINUE_CARD_GAP) / 4))
+      : Infinity;
+  const continueCardWidth = Math.min(
+    fourAcross,
+    Platform.OS === "ios" && fontScale > 1.5 ? 218 : 182,
+    Math.max(150, contentWidth * 0.46),
+    // With accessibility text a legible title is more useful than fitting
+    // more tiny cards. The rail can scroll and the page owns vertical overflow.
+    Platform.OS === "ios" ? Math.max(fontScale > 1.5 ? 182 : 106, Math.floor(cardHeightBudget * 2 / 3)) : Infinity,
+  );
   const sourceCardWidth = Math.max(120, (contentWidth - 14) / 2);
 
   useEffect(
@@ -325,12 +368,10 @@ const NavDashboard = memo(function NavDashboard({
   useFocusEffect(
     useCallback(() => {
       markStartupPhase("home-focus", false);
-      setIsNavScreenFocused(true);
       return () => {
         playIntent.current += 1;
         resumeInFlight.current = null;
         setResolvingAudiobookId(null);
-        setIsNavScreenFocused(false);
       };
     }, []),
   );
@@ -387,9 +428,6 @@ const NavDashboard = memo(function NavDashboard({
     [sourceSummaryQuery.value, betaEnabled],
   );
   const hasHomeData = Boolean(continueQuery.value || sourceSummary);
-  useEffect(() => {
-    if (hasHomeData) onHomeReady();
-  }, [hasHomeData, onHomeReady]);
   const collectionCounts = useMemo(
     () => buildMobileCollectionCounts(sourceSummary),
     [sourceSummary],
@@ -472,6 +510,17 @@ const NavDashboard = memo(function NavDashboard({
     enabled: isNavScreenFocused,
     onOpen: openDictionary,
   });
+
+  // A taller panel can clamp the last collection to a much smaller offset.
+  // Only follow the tail after a user scroll to the actual end, never from
+  // a layout/clamp event. A new drag detaches the native marker immediately.
+  const [endGesture, setEndGesture] = useState<number | null>(null);
+  const releaseEnd = useCallback(() => setEndGesture(null), []);
+  const captureEnd = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    const end = contentSize.height - layoutMeasurement.height;
+    setEndGesture(end > 1 && contentOffset.y >= end - 1 ? event.timeStamp : null);
+  }, []);
 
   const openPath = useCallback(
     (path: string, origin = "nav", libraryEntry?: number) => {
@@ -609,11 +658,14 @@ const NavDashboard = memo(function NavDashboard({
   );
 
   const hasSourceData = Boolean(sourceSummary);
+  // A restricted read can still have complete coverage but no admitted value.
+  const completeContinue =
+    continueQuery.coverage === "complete" ? continueQuery.value : undefined;
   const isNoHistoryAndAllSourcesEmpty =
     hasSourceData &&
-    continueQuery.coverage === "complete" &&
+    !!completeContinue &&
     isNavFullyEmpty({
-      continueItemsCount: continueQuery.value?.items.length ?? 0,
+      continueItemsCount: completeContinue.items.length,
       collectionCounts,
     });
   const {
@@ -623,10 +675,20 @@ const NavDashboard = memo(function NavDashboard({
     isRevisiting,
   } = useHomeSetup({
     scope,
-    isEmpty: isNoHistoryAndAllSourcesEmpty,
+    isEmpty: isNavScreenFocused && isNoHistoryAndAllSourcesEmpty,
   });
+  const retainDashboard =
+    Platform.OS === "android" &&
+    hasSourceData &&
+    !!completeContinue &&
+    !setupStep &&
+    !refreshingSetupSources &&
+    (continueItems.length > 0 || collections.length > 0);
+  useEffect(() => {
+    onDashboardState(hasHomeData, retainDashboard);
+  }, [hasHomeData, onDashboardState, retainDashboard]);
   const aiConsent = useAiConsent(
-    Boolean(setupStep && setupStep !== "intro"),
+    Boolean(isNavScreenFocused && setupStep && setupStep !== "intro"),
     "onboarding",
   );
   const offerConsent = !aiConsent.data || aiConsent.data.choices.length > 0;
@@ -724,7 +786,7 @@ const NavDashboard = memo(function NavDashboard({
   const showEmptyHome =
     !!scope &&
     hasSourceData &&
-    continueQuery.coverage === "complete" &&
+    !!completeContinue &&
     !hasContinue &&
     collections.length === 0 &&
     !refreshingSetupSources;
@@ -752,19 +814,21 @@ const NavDashboard = memo(function NavDashboard({
   };
   const firstHeading = (title: string) => (
     <View className="mb-2 min-h-11 flex-row items-center gap-2">
-      <Text
-        accessibilityRole="header"
-        {...lookupShortcut}
-        className="flex-1 text-text-primary text-xl font-bold tracking-tight"
-      >
-        {title}
-      </Text>
+      <View className="min-w-0 flex-1 items-start">
+        <Text
+          accessibilityRole="header"
+          {...lookupShortcut}
+          className="text-text-primary text-xl font-bold tracking-tight"
+        >
+          {title}
+        </Text>
+      </View>
       {settingsButton}
     </View>
   );
 
   const dashboardStatus = loading ? (
-    <NavHomeLoadingSkeleton contentWidth={contentWidth} />
+    <NavHomeLoadingSkeleton contentWidth={contentWidth} continueCardWidth={continueCardWidth} />
   ) : error ? (
     <>
       <HomeReadRecovery
@@ -799,19 +863,27 @@ const NavDashboard = memo(function NavDashboard({
   }
 
   return (
-    <MobileTabScreen testID="mobile-home-screen">
+    <MobileTabScreen testID="mobile-home-screen" avoidBottomTabs>
       <MobileNavBackdrop />
-      <View style={styles.body}>
+      {/* Padding on the iOS scroller itself can shift both gutters to the
+          left in RTL. Bound the viewport before the scroll origin is applied. */}
+      <View style={styles.body} className={Platform.OS === "ios" ? "px-5" : undefined}>
         <GestureDetector gesture={lookup.gesture}>
           <Reanimated.ScrollView
             onScroll={lookup.onScroll}
+            onScrollBeginDrag={canAnchorViewport ? releaseEnd : undefined}
+            onScrollToTop={canAnchorViewport ? releaseEnd : undefined}
+            onScrollEndDrag={canAnchorViewport ? captureEnd : undefined}
+            onMomentumScrollEnd={canAnchorViewport ? captureEnd : undefined}
             scrollEventThrottle={16}
             testID="mobile-home-scroll"
-            className="relative flex-1 px-5 pt-2"
+            className={Platform.OS === "ios" ? "relative flex-1 pt-2" : "relative flex-1 px-5 pt-2"}
             style={surfaces.pageBackground}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[
-              styles.scrollContent,
+              bounded ? { paddingBottom: 16 } : dockHeight
+                ? { paddingBottom: Math.max(HOME_SCROLL_BOTTOM_PADDING, dockHeight + 16) }
+                : styles.scrollContent,
               showEmptyHome && styles.fillEmpty,
             ]}
           >
@@ -857,7 +929,7 @@ const NavDashboard = memo(function NavDashboard({
                       testID="mobile-home-continue-loading"
                       style={[
                         styles.continueLoadingFrame,
-                        { minHeight: continueLoadingMinHeight },
+                        { minHeight: continueCardWidth * 1.5 + 48 },
                       ]}
                     >
                       <ActivityIndicator
@@ -872,7 +944,7 @@ const NavDashboard = memo(function NavDashboard({
                           t("navigation:dashboard.home.allEmptyTitle"),
                         )}
                         <HomeEmptyShowcase
-                          availableWidth={viewportWidth - 40}
+                          availableWidth={contentWidth}
                           availableHeight={
                             viewportHeight -
                             HOME_SCROLL_BOTTOM_PADDING -
@@ -1070,6 +1142,15 @@ const NavDashboard = memo(function NavDashboard({
                 </View>
               </>
             ) : null}
+            {ReadingAnchor && isNavScreenFocused && endGesture !== null && (
+              <ReadingAnchor
+                key={endGesture}
+                followViewport
+                pointerEvents="none"
+                accessible={false}
+                style={{ position: "absolute", width: 1, height: 1 }}
+              />
+            )}
           </Reanimated.ScrollView>
         </GestureDetector>
         <View

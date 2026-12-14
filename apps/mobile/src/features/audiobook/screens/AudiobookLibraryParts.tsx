@@ -1,8 +1,15 @@
-import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   AppState,
   FlatList,
+  Platform,
   StyleSheet,
   Text,
   View,
@@ -28,6 +35,8 @@ import { MobileLibraryEmptyState } from "../../../components/library/MobileLibra
 import { MobileLibraryGridSkeleton } from "../../../components/library/MobileLibraryGridSkeleton";
 import { CoverArtworkSkeleton } from "../../../components/library/CoverArtworkSkeleton";
 import { MobileLibraryToolbar } from "../../../components/library/MobileLibraryToolbar";
+import { useTabScrollPadding } from "../../../navigation/MobileTabScreen";
+import { useCoverGridLayout, useCoverGridRows } from "../../../components/library/useCoverGridLayout";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { useEventCallback } from "../../../hooks/useEventCallback";
@@ -91,12 +100,15 @@ export function AudiobookLibraryLoadingState({
 }) {
   const styles = useThemedStyles(audiobookLibraryStyles);
   const { t } = useI18n();
+  const { columnCount, onLayout } = useCoverGridLayout();
   return (
     <AudiobookLibraryShell embeddedInLibraryPager={embeddedInLibraryPager}>
-      <MobileLibraryGridSkeleton
-        label={t("common:status.loading")}
-        style={styles.loadingGrid}
-      />
+      <View style={styles.loadingGrid} onLayout={onLayout}>
+        <MobileLibraryGridSkeleton
+          columnCount={columnCount}
+          label={t("common:status.loading")}
+        />
+      </View>
     </AudiobookLibraryShell>
   );
 }
@@ -164,26 +176,33 @@ export function AudiobookLibraryContent({
 }: AudiobookLibraryContentProps) {
   const { t } = useI18n();
   const styles = useThemedStyles(audiobookLibraryStyles);
+  const paddingBottom = useTabScrollPadding(142);
+  const { columnCount, rowWidth, rows, listProps, onHeadingLayout, onFirstRowLayout } =
+    useCoverGridRows(books, {
+      itemKey: "id",
+      paddingTop: 16,
+      rowGap: 18,
+      aspectRatio: 2 / 3,
+    });
 
   return (
     <AudiobookLibraryShell embeddedInLibraryPager={embeddedInLibraryPager}>
       <FlatList
-        data={books}
-        // These limits count two-card rows. The adjacent Books pane must not
+        {...listProps}
+        data={rows}
+        // These limits count rows. The adjacent Books pane must not
         // wait for an entire audiobook shelf to mount or refresh its artwork.
         initialNumToRender={2}
         maxToRenderPerBatch={1}
         windowSize={3}
-        numColumns={2}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(row) => row[0].id}
         keyboardShouldPersistTaps="handled"
         refreshing={refreshing}
         onRefresh={onRefresh}
         showsVerticalScrollIndicator={false}
-        columnWrapperStyle={books.length > 0 ? styles.gridRow : undefined}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom }]}
         ListHeaderComponent={
-          <View>
+          <View onLayout={onHeadingLayout}>
             <MobileLibraryToolbar
               addAction={
                 onAddAudiobook
@@ -208,33 +227,47 @@ export function AudiobookLibraryContent({
             {collectionFilter}
           </View>
         }
-        renderItem={({ item, index }) => (
-          <AudiobookLibraryCard
-            item={item}
-            imagePriority={index < 2 ? "high" : undefined}
-            isMenuOpen={menuBookId === item.id}
-            isPlaying={playingBookId === item.id}
-            isResolving={resolvingBookId === item.id}
-            onOpen={() => onOpenBook(item)}
-            onPlay={() => onPlayBook(item)}
-            onRequestUnsubscribe={
-              onRequestUnsubscribe
-                ? () => onRequestUnsubscribe(item)
-                : undefined
-            }
-            onRequestRemove={
-              onRequestRemove ? () => onRequestRemove(item) : undefined
-            }
-            onToggleMenu={
-              onToggleMenu
-                ? () => onToggleMenu(menuBookId === item.id ? null : item.id)
-                : undefined
-            }
-          />
+        renderItem={({ item: row, index }) => (
+          <View
+            style={[styles.gridRow, { width: rowWidth }]}
+            onLayout={index === 0 ? onFirstRowLayout : undefined}
+          >
+            {row.map((item) => (
+              <AudiobookLibraryCard
+                key={item.id}
+                item={item}
+                imagePriority={index === 0 ? "high" : undefined}
+                isMenuOpen={menuBookId === item.id}
+                isPlaying={playingBookId === item.id}
+                isResolving={resolvingBookId === item.id}
+                onOpen={() => onOpenBook(item)}
+                onPlay={() => onPlayBook(item)}
+                onRequestUnsubscribe={
+                  onRequestUnsubscribe
+                    ? () => onRequestUnsubscribe(item)
+                    : undefined
+                }
+                onRequestRemove={
+                  onRequestRemove ? () => onRequestRemove(item) : undefined
+                }
+                onToggleMenu={
+                  onToggleMenu
+                    ? () => onToggleMenu(menuBookId === item.id ? null : item.id)
+                    : undefined
+                }
+              />
+            ))}
+            {Array.from({ length: columnCount - row.length }, (_, column) => (
+              <View key={`spacer-${column}`} style={styles.gridCell} />
+            ))}
+          </View>
         )}
         ListEmptyComponent={
           loadingResults ? (
-            <MobileLibraryGridSkeleton label={t("common:status.loading")} />
+            <MobileLibraryGridSkeleton
+              columnCount={columnCount}
+              label={t("common:status.loading")}
+            />
           ) : resultsUnavailable ? (
             <AudiobookLibraryErrorState
               embeddedInLibraryPager
@@ -611,11 +644,18 @@ const audiobookLibraryStyles = createThemedStyles(({ colors, shadows }) => ({
     fontWeight: "700",
     textAlign: "center",
   },
-  gridCell: { flex: 1, maxWidth: "48%", minWidth: 0 },
-  gridRow: { gap: 13, marginBottom: 18 },
+  gridCell: {
+    flex: 1,
+    maxWidth: Platform.OS === "ios" ? undefined : "48%",
+    minWidth: 0,
+  },
+  gridRow: {
+    flexDirection: "row",
+    gap: Platform.OS === "ios" ? 12 : 13,
+    marginBottom: 18,
+  },
   listContent: {
     flexGrow: 1,
-    paddingBottom: 142,
     paddingHorizontal: 16,
     paddingTop: 16,
   },

@@ -1,7 +1,8 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useStagedPreview } from "@lumoralingo/shared";
 import { useEffect, type ReactNode } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
+import { ChromeText as Text } from "../../../components/ui/ChromeText";
 import Animated, {
   cancelAnimation,
   ReduceMotion,
@@ -76,6 +77,7 @@ export function HomePreviewCard({
                 imageAuthToken={imageAuthToken}
                 toneIndex={item.toneIndex}
                 typeLabel={item.sourceType.toUpperCase()}
+                sourceType={item.sourceType}
                 formatBadge={formatBadge}
                 showTypeLabel={
                   !(

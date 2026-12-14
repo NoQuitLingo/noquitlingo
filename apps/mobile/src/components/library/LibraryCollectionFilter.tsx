@@ -1,6 +1,7 @@
 import { playMobileHaptic } from "../../lib/mobileHaptics";
-import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { useContext, type ReactNode } from "react";
+import { View } from "react-native";
+import { ChromeFontScale, ChromeText as Text } from "../ui/ChromeText";
 import { ScrollView } from "react-native-gesture-handler";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -28,6 +29,7 @@ function CollectionChip({
   onPress: () => void;
 }) {
   const styles = useThemedStyles(collectionFilterStyles);
+  const scale = useContext(ChromeFontScale);
   // Fill and foreground must follow the same selection commit. An animated
   // overlay can retain the old fill after the label has changed color.
   return (
@@ -38,6 +40,7 @@ function CollectionChip({
       onPress={onPress}
       style={({ pressed }) => [
         styles.chip,
+        { gap: Math.max(6, 4 * scale) },
         active ? styles.chipActive : styles.chipInactive,
         pressed
           ? active
@@ -159,7 +162,6 @@ const collectionFilterStyles = createThemedStyles(({ colors }) => ({
     borderRadius: 999,
     borderWidth: 1,
     flexDirection: "row",
-    gap: 6,
     minHeight: 44,
     paddingHorizontal: 12,
   },

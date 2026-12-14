@@ -18,7 +18,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { modalSupportedOrientations, useModalInsets } from "../../../components/ui/modalLayout";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Svg, {
   Defs,
@@ -144,7 +144,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
   const { colors, colorScheme } = useMobileTheme();
   const styles = useThemedStyles(overlayStyles);
   const { formatter, formatMessage, t } = useI18n();
-  const insets = useSafeAreaInsets();
+  const insets = useModalInsets();
   const bottomInset = useMobileWindowBottomInset();
   const dimensions = useWindowDimensions();
   const { reducedMotion, reducedTransparency } = useOverlayAccessibility();
@@ -444,6 +444,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
   const singleMode = modes.length === 1;
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       transparent
       animationType="none"
       presentationStyle="overFullScreen"
@@ -492,8 +493,8 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
             pointerEvents="box-none"
             style={[
               styles.host,
-              {
-                paddingTop: insets.top,
+              { paddingTop: insets.top },
+              insets.sidePadding ?? {
                 paddingLeft: insets.left,
                 paddingRight: insets.right,
               },

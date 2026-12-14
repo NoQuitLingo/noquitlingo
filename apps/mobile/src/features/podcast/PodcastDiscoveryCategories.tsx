@@ -1,10 +1,10 @@
 import {
   Pressable,
   ScrollView,
-  Text,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { ChromeText as Text } from "../../components/ui/ChromeText";
 import type { PodcastCategory } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -77,6 +77,7 @@ export function PodcastDiscoveryCategories({
             style={[themedStyles.chip, selected && themedStyles.selectedChip]}
           >
             <Text
+              maxFontSizeMultiplier={1.7}
               style={[
                 themedStyles.label,
                 selected && themedStyles.selectedLabel,

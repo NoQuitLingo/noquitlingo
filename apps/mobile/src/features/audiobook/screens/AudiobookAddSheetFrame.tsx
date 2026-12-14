@@ -6,7 +6,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { modalSupportedOrientations, useModalInsets } from "../../../components/ui/modalLayout";
 
 import { NativeNoticeHost } from "../../../components/ui/NativeNoticeHost";
 import { useMobileWindowBottomInset } from "../../../lib/mobileWindowInsets";
@@ -31,12 +31,13 @@ export function AudiobookAddSheetFrame({
   onDismiss: () => void;
   visible: boolean;
 }) {
-  const insets = useSafeAreaInsets();
+  const insets = useModalInsets();
   const bottomInset = useMobileWindowBottomInset();
   const styles = useThemedStyles(frameStyles);
 
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       animationType="fade"
       hardwareAccelerated
       navigationBarTranslucent
@@ -62,7 +63,11 @@ export function AudiobookAddSheetFrame({
           testID="audiobook-add-backdrop"
         />
         <View
-          style={[styles.sheet, { paddingBottom: Math.max(bottomInset, 12) }]}
+          style={[
+            styles.sheet,
+            insets.sidePadding,
+            { paddingBottom: Math.max(bottomInset, 12) },
+          ]}
           testID="audiobook-add-sheet"
         >
           {children}

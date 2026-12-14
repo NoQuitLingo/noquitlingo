@@ -4,6 +4,7 @@ import { Upload } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { IconButton } from "../../components/ui/IconButton";
+import { modalSupportedOrientations, useModalInsets } from "../../components/ui/modalLayout";
 import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -52,6 +53,7 @@ export function PodcastSubscriptionImportFeedback({
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const style = useThemedStyles(styles);
+  const insets = useModalInsets(24);
   const [waitingForProgressDismissal, setWaitingForProgressDismissal] =
     useState(false);
   useLayoutEffect(() => {
@@ -72,6 +74,7 @@ export function PodcastSubscriptionImportFeedback({
 
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       visible={importing}
       transparent
       animationType="fade"
@@ -81,7 +84,7 @@ export function PodcastSubscriptionImportFeedback({
       <View
         accessibilityViewIsModal
         className="flex-1 items-center justify-center px-6"
-        style={style.scrim}
+        style={[style.scrim, insets.sidePadding]}
       >
         <View
           className="w-full rounded-2xl border border-border-default bg-surface-card p-5"

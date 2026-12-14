@@ -62,6 +62,7 @@ export type SourceCard = {
 
 export type ContinueItem = {
   id: string;
+  sourceType?: SourceType;
   title: string;
   type: string;
   subtitle: string;
