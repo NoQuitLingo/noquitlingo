@@ -39,12 +39,15 @@ export function useLookupReviewToggle({
   highlights,
   onAddToReview,
   onMarkAsKnown,
+  markKnownOnly = false,
   onError,
 }: {
   term: string;
   highlights: EffectiveHighlightSets;
   onAddToReview: LookupReviewAction;
   onMarkAsKnown: LookupReviewAction;
+  /** Review can retire a term, but never enrolls one from assistance. */
+  markKnownOnly?: boolean;
   onError: (error: unknown, action: ReviewAction) => void;
 }) {
   const [lastWrite, setLastWrite] = useState<{
@@ -64,9 +67,11 @@ export function useLookupReviewToggle({
   // While this lookup stays open, show the last confirmed action, not a
   // highlight snapshot that may still reflect an earlier press. A new lookup
   // starts from the current projection again.
-  const learning = lastWrite?.isCurrent()
-    ? lastWrite.learning
-    : isLearning(term, highlights);
+  const learning =
+    markKnownOnly ||
+    (lastWrite?.isCurrent()
+      ? lastWrite.learning
+      : isLearning(term, highlights));
   const action: ReviewAction = learning ? "mark-known" : "add";
 
   const press = async () => {

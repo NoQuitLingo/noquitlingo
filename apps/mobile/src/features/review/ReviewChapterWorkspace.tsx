@@ -12,6 +12,7 @@ import { useIsFocused, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   parseReviewChapterLocation,
+  reviewLexicalTerm,
   useReviewChapterSession,
   useReadingTargetReview,
 } from "@lumoralingo/shared";
@@ -29,6 +30,8 @@ interface ChapterContextValue {
   route: Route;
   session: Session;
   targetReview: TargetReview;
+  agendaOpen: boolean;
+  setAgendaOpen: (open: boolean) => void;
   dockHeight: number;
   setDockHeight: (height: number) => void;
 }
@@ -49,6 +52,7 @@ export function MobileReviewChapterWorkspace({
   // Both the visible and staged reader must measure the same usable viewport.
   // Keep the actual inset when a new chapter takes over the dock.
   const [dockHeight, setDockHeight] = useState(80);
+  const [agendaOpen, setAgendaOpen] = useState(false);
   const session = useReviewChapterSession({
     cache: getMobileClientCache(),
     preload: focused && !route.invalid,
@@ -64,7 +68,10 @@ export function MobileReviewChapterWorkspace({
       !unresolved && current?.task.kind === "reading_target"
         ? String(current.task.item_id)
         : null,
-    enabled: !unresolved && Boolean(current?.task.eligible),
+    enabled:
+      !unresolved &&
+      !session.data.currentKnown &&
+      Boolean(current?.task.eligible),
   });
   // The route already identifies the chapter. Let its reader load the material
   // while the session resolves the selection, behind the reader's single cover.
@@ -123,7 +130,15 @@ export function MobileReviewChapterWorkspace({
   }
   return (
     <Context.Provider
-      value={{ route, session, targetReview, dockHeight, setDockHeight }}
+      value={{
+        route,
+        session,
+        targetReview,
+        dockHeight,
+        setDockHeight,
+        agendaOpen,
+        setAgendaOpen,
+      }}
     >
       {children}
     </Context.Provider>
@@ -132,6 +147,8 @@ export function MobileReviewChapterWorkspace({
 
 export function MobileReviewChapterDock({
   title,
+  savingMastery,
+  onMarkKnown,
   materialReady,
   targetOccurrenceMissing,
   positionReady,
@@ -139,19 +156,27 @@ export function MobileReviewChapterDock({
   onRetryMaterial,
 }: {
   title: string;
+  savingMastery: boolean;
+  onMarkKnown: (text: string) => void;
   materialReady: boolean;
   targetOccurrenceMissing: boolean;
   positionReady: boolean;
   isPositionReady: () => boolean;
   onRetryMaterial: () => void;
 }) {
-  const { route, session, targetReview, dockHeight, setDockHeight } =
-    useMobileReviewChapter()!;
+  const {
+    route,
+    session,
+    targetReview,
+    dockHeight,
+    setDockHeight,
+    agendaOpen: open,
+    setAgendaOpen: setOpen,
+  } = useMobileReviewChapter()!;
   const router = useRouter();
   const { colors } = useMobileTheme();
   const { t, formatter } = useI18n();
   const insets = useSafeAreaInsets();
-  const [open, setOpen] = useState(false);
   const [actionFailed, setActionFailed] = useState(false);
   const submitting = useRef(false);
   const current = session.data.current!;
@@ -159,8 +184,10 @@ export function MobileReviewChapterDock({
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   const accepted = session.data.currentCompleted || targetReview.data.accepted;
-  const busy = targetReview.data.busy || session.data.advancing;
-  const readOnly = !current.task.eligible && !accepted;
+  const retired = session.data.currentKnown;
+  const busy =
+    savingMastery || targetReview.data.busy || session.data.advancing;
+  const readOnly = !retired && !current.task.eligible && !accepted;
   const ended = session.data.completed || session.data.endedWithSkippedTargets;
   const skipTarget =
     targetOccurrenceMissing && !accepted && !readOnly && !ended;
@@ -169,7 +196,8 @@ export function MobileReviewChapterDock({
   const disabled =
     !ended &&
     (busy ||
-      (!accepted &&
+      (!retired &&
+        !accepted &&
         !canRetryPreparation &&
         !skipTarget &&
         (!materialReady || !positionReady)));
@@ -192,7 +220,9 @@ export function MobileReviewChapterDock({
     submitting.current = true;
     setActionFailed(false);
     try {
-      if (accepted) {
+      if (retired) {
+        await session.actions.removeKnown(reviewLexicalTerm(current));
+      } else if (accepted) {
         await session.actions.advance();
       } else if (canRetryPreparation) {
         if (unavailable) onRetryMaterial();
@@ -356,6 +386,8 @@ export function MobileReviewChapterDock({
         title={title}
         items={session.data.items}
         selectedId={current.id}
+        busy={busy}
+        onMarkKnown={onMarkKnown}
         isLoading={session.data.isRefreshing}
         error={session.data.error}
         hasMore={session.data.hasMore}

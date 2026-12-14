@@ -6,6 +6,7 @@ import { SimpleMarkdown } from "./SimpleMarkdown";
 interface StreamingSimpleMarkdownProps {
   children: string;
   isStreaming: boolean;
+  paceOnMount?: boolean;
   revealKey: string;
   style?: StyleProp<TextStyle>;
   compact?: boolean;
@@ -19,12 +20,14 @@ type PacedStreamingMarkdownProps = Omit<
 function PacedStreamingMarkdown({
   children,
   isStreaming,
+  paceOnMount,
   style,
   compact,
 }: PacedStreamingMarkdownProps) {
   const { visibleText, revealPlan } = usePacedStreamingTextReveal({
     text: children,
     isStreaming,
+    paceOnMount,
   });
 
   return (

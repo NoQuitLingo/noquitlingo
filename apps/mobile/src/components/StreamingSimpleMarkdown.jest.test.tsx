@@ -213,6 +213,23 @@ describe("StreamingSimpleMarkdown", () => {
     expect(getTailAlpha()).toBeCloseTo(STREAMING_FADE_INITIAL_OPACITY);
   });
 
+  it("paces a live response that completed before the first render", () => {
+    const answer = "One two three four five six seven";
+    render(
+      <StreamingSimpleMarkdown
+        isStreaming={false}
+        paceOnMount
+        revealKey="burst"
+      >
+        {answer}
+      </StreamingSimpleMarkdown>,
+    );
+    expect(screen.queryByLabelText(answer)).toBeNull();
+    expect(screen.getByLabelText("One two three four five six")).toBeTruthy();
+    advanceRevealTicks();
+    expect(screen.getByLabelText(answer)).toBeTruthy();
+  });
+
   it("renders already completed content immediately", () => {
     render(
       <StreamingSimpleMarkdown isStreaming={false} revealKey="cached-answer">

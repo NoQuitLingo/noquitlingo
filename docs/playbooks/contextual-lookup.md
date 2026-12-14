@@ -67,6 +67,10 @@ Review's `?` and Sentence Study's **Don’t get it** use Word Inspector (Web) or
 
 `useSentenceHelp` uses the existing whole-sentence transport and cache (`/api/sentence-study/simplify`, `workflow=review`). The three prompt IDs are not learner stages: contextual regular (1) and Simplify (3) use the learning language; Deep dive (4) uses the configured Explanation Language. The follow-up scene remains `sentence_study` in Study and `review` in Review. The separate Reading Sentence Inspector retains its own workflow.
 
+When switching explanation modes, keep the last complete answer visible until the first admitted text arrives, then show the new text progressively. A failed or cancelled replacement falls back to the last complete answer and its mode; Retry still requests the failed mode. Only completed answers enter the cache.
+
+Mobile sentence help and word lookup share `DictionaryExplanationSection` for loading, style actions and paced Markdown. Distinguish live text from a saved result even when the first chunk and completion arrive in the same render.
+
 In Sentence Study, **Don’t get it** enrolls the canonical sentence with `sentence_unclear`. Enrollment admits the help request; reopening the popup or switching modes cannot duplicate a successful write for the current item. Closing, changing modes, and failed requests do not move the cursor. Only **Got it** records the answer and advances the bookmark. It retains the initial confusion and requested modes without emitting a legacy stage response or a Review attempt disclosure.
 
 ### Review disclosure

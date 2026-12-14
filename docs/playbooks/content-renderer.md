@@ -208,9 +208,10 @@ page/image readers.
 
 ### Quick Highlight And Global Mark Known
 
-- Ordinary text Reading owns lexical gesture arbitration; shared renderers in
-  Article Review, players, PDF, and comics do not opt in. Web captures at the
-  Reading boundary; Native uses `ReadingLexicalGestureContext`.
+- Web captures lexical gestures at the ordinary Reading boundary. Native text
+  Reading and Reading Review use `ReadingLexicalGestureContext`. Review scopes
+  pending taps to the current task and cycle, without enabling Quick Highlight
+  or ordinary long-press lookup. Players, PDF, and comics do not opt in.
 - A highlighted single activation waits 400 ms for a second activation. A double
   activation marks the whole lexical target known through the existing mastery
   API, without opening lookup or writing another lookup log. Unhighlighted

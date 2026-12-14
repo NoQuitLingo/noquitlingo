@@ -8,7 +8,11 @@ import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { LocalDataError } from "../localData/contracts";
 import { getLocalDataRuntime, readLocalResource } from "../localData/runtime";
-import { reviewWorkspaceResource } from "../localData/features/reviewWorkspace";
+import {
+  loadedReviewRows,
+  reviewWorkspaceResource,
+} from "../localData/features/reviewWorkspace";
+import { reviewLexicalTerm } from "../utils/reviewWorkspaceNavigation";
 import { learningSubjectResource } from "../localData/features/learning";
 import { useCacheAdmission } from "./useCacheAdmission";
 import { useReviewBrowseReadModel } from "./useReviewBrowseReadModel";
@@ -53,7 +57,13 @@ export function useReviewChapterSession({
     identity: string;
     completed: Set<string>;
     skipped: Set<string>;
-  }>({ identity, completed: new Set(), skipped: new Set() });
+    mastered: Set<string>;
+  }>({
+    identity,
+    completed: new Set(),
+    skipped: new Set(),
+    mastered: new Set(),
+  });
   const [end, setEnd] = useState<{
     identity: string;
     outcome: "completed" | "skipped";
@@ -109,11 +119,19 @@ export function useReviewChapterSession({
     scope: openingScope,
     view: "entries",
   });
-  const { completed: completedCycles, skipped: skippedCycles } = useMemo(
+  const {
+    completed: completedCycles,
+    skipped: skippedCycles,
+    mastered,
+  } = useMemo(
     () =>
       visited.identity === identity
         ? visited
-        : { completed: new Set<string>(), skipped: new Set<string>() },
+        : {
+            completed: new Set<string>(),
+            skipped: new Set<string>(),
+            mastered: new Set<string>(),
+          },
     [visited, identity],
   );
   const waitingForCheckpoint =
@@ -135,8 +153,9 @@ export function useReviewChapterSession({
     selection?.identity === identity ? selection.entry : undefined;
   const explicitOpening = Boolean(initialEntryId || initialTaskKey);
   const needsMoreEntries =
+    !selected &&
     !preferred &&
-    Boolean(preferredEntry || preferredTask) &&
+    Boolean(preferredEntry || preferredTask || !entries.data.items.length) &&
     entries.data.hasMore;
   const pagingSelection =
     needsMoreEntries && !entries.data.error && !entries.data.isDeferred;
@@ -206,13 +225,25 @@ export function useReviewChapterSession({
     view: "entries",
     enabled: Boolean(current),
   });
+  // Reflect the accepted write immediately, even while the retained agenda
+  // is rereading or the server still has the previous membership.
+  const agendaItems = useMemo(
+    () =>
+      mastered.size
+        ? agenda.data.items.filter(
+            (entry) => !mastered.has(reviewLexicalTerm(entry)),
+          )
+        : agenda.data.items,
+    [agenda.data.items, mastered],
+  );
   const taskEntries = useMemo(
     () => [
-      ...new Map(
-        agenda.data.items.map((entry) => [entry.task.key, entry]),
-      ).values(),
+      ...new Map(agendaItems.map((entry) => [entry.task.key, entry])).values(),
     ],
-    [agenda.data.items],
+    [agendaItems],
+  );
+  const currentKnown = Boolean(
+    current && mastered.size && mastered.has(reviewLexicalTerm(current)),
   );
   const completedKeys = useMemo(
     () =>
@@ -271,12 +302,14 @@ export function useReviewChapterSession({
   useEffect(() => {
     if (
       current &&
+      !currentKnown &&
       agenda.data.hasMore &&
       (taskIndex < 0 || taskIndex === taskEntries.length - 1)
     )
       agenda.actions.loadMore();
   }, [
     current?.id,
+    currentKnown,
     taskIndex,
     taskEntries.length,
     agenda.data.hasMore,
@@ -290,6 +323,7 @@ export function useReviewChapterSession({
     preload &&
     scope.category === "reading" &&
     current?.task.eligible &&
+    !currentKnown &&
     current.material_status !== "unresolved" &&
     !outcome,
   );
@@ -403,15 +437,19 @@ export function useReviewChapterSession({
 
   const select = useCallback(
     (entry: ReviewWorkspaceEntry) => {
+      if (mastered.size && mastered.has(reviewLexicalTerm(entry))) return;
       selectionRef.current.generation++;
       setSelection({ identity, entry, explicit: true });
       // Browsing does not reopen a finished scope or make its Return disappear.
       setAdvanceFailure(null);
     },
-    [identity],
+    [identity, mastered],
   );
   const moveForward = useCallback(
-    async (reason: "complete" | "skip", accept?: () => Promise<boolean>) => {
+    async (
+      reason: "complete" | "skip" | { known: string },
+      accept?: () => Promise<boolean>,
+    ) => {
       if (!current) return;
       const runtime = getLocalDataRuntime(cache);
       if (!runtime) throw new LocalDataError("missing");
@@ -429,6 +467,19 @@ export function useReviewChapterSession({
       const isCurrent = () =>
         sameAdmission() &&
         selectionRef.current.generation === selectionGeneration;
+      const removing = typeof reason === "object";
+      const known = removing ? new Set(mastered).add(reason.known) : mastered;
+      const isKnown = (entry: ReviewWorkspaceEntry) =>
+        known.size > 0 && known.has(reviewLexicalTerm(entry));
+      if (removing && reviewLexicalTerm(current) !== reason.known) {
+        setVisited({
+          identity,
+          completed: completedCycles,
+          skipped: skippedCycles,
+          mastered: known,
+        });
+        return;
+      }
       // At a chapter boundary, verify the scoped page alongside the durable
       // save, before the save's receipt wakes the other browse subscriptions.
       // Never publish navigation or mark the visit complete until accepted.
@@ -452,13 +503,22 @@ export function useReviewChapterSession({
       if (reason === "complete") {
         completed.add(key);
         skipped.delete(key);
-      } else {
+      } else if (reason === "skip") {
         skipped.add(key);
+      }
+      const excluded = new Set(agenda.data.value?.masteredTaskKeys);
+      if (known.size) {
+        for (const entry of [current, ...taskEntries]) {
+          if (isKnown(entry)) excluded.add(entry.task.key);
+        }
       }
       const canAdvanceTo = (task: ReviewWorkspaceEntry["task"]) => {
         const nextKey = taskCycleKey(task);
         return (
-          task.eligible && !completed.has(nextKey) && !skipped.has(nextKey)
+          task.eligible &&
+          !excluded.has(task.key) &&
+          !completed.has(nextKey) &&
+          !skipped.has(nextKey)
         );
       };
       const moveTo = (entry: ReviewWorkspaceEntry) => {
@@ -470,7 +530,7 @@ export function useReviewChapterSession({
         setEnd({ identity, outcome: skipped.size ? "skipped" : "completed" });
       // The domain has already handled acceptance. A failed next read retains
       // that result, and a skipped cycle is navigation state only for this visit.
-      setVisited({ identity, completed, skipped });
+      setVisited({ identity, completed, skipped, mastered: known });
       setAdvanceFailure(null);
       setAdvancing(true);
       try {
@@ -478,7 +538,26 @@ export function useReviewChapterSession({
         // immediate same-reader navigation; the target owner still validates the
         // next attempt before accepting help or completion. Do not refetch both
         // directory pages and full chapter state after every Continue.
-        const nearby = taskEntries.find((entry) => canAdvanceTo(entry.task));
+        const pending = (entry: ReviewWorkspaceEntry) =>
+          canAdvanceTo(entry.task);
+        if (removing) {
+          // Prefer the following row, then wrap. Don't reopen a finished
+          // scope or convert a browse-only visit into a completed answer.
+          const following = taskEntries.slice(taskIndex + 1);
+          const next = following.find(pending);
+          if (next && !outcome) return moveTo(next);
+          if (
+            outcome ||
+            (!current.task.eligible && !taskEntries.some(pending))
+          ) {
+            const visible = (entry: ReviewWorkspaceEntry) => !isKnown(entry);
+            const browse = following.find(visible) ?? taskEntries.find(visible);
+            if (browse)
+              setSelection({ identity, entry: browse, explicit: true });
+            if (browse || outcome) return;
+          }
+        }
+        const nearby = taskEntries.find(pending);
         if (nearby) return moveTo(nearby);
         if (!runtime.canSynchronize()) {
           // Browsing retains entries in 40-item pages. Reuse that exact identity:
@@ -490,10 +569,13 @@ export function useReviewChapterSession({
               { localOnly: true },
             );
             if (!isCurrent()) throw new LocalDataError("retired");
-            const entry = page.items.find((item) => canAdvanceTo(item.task));
+            const entry = page.items.find(
+              (item) => pending(item) && !isKnown(item),
+            );
             if (entry) return moveTo(entry);
             if (!page.hasMore) return finishVisit();
-            if (page.items.length < size) throw new LocalDataError("missing");
+            if (loadedReviewRows(page) < size)
+              throw new LocalDataError("missing");
           }
         }
         // A changed cycle, missing page or failed read cannot prove exhaustion.
@@ -504,7 +586,8 @@ export function useReviewChapterSession({
           const entry = page?.items.find(
             (row) =>
               taskCycleKey(row.task) === taskCycleKey(hint) &&
-              canAdvanceTo(row.task),
+              pending(row) &&
+              !isKnown(row),
           );
           if (entry) return moveTo(entry);
         }
@@ -526,14 +609,20 @@ export function useReviewChapterSession({
               localOnly: true,
             });
             if (!isCurrent()) throw new LocalDataError("retired");
+            // Task windows only have IDs. Check the chapter before admitting
+            // a different occurrence of the same newly mastered term.
+            for (const key of page.masteredTaskKeys ?? []) excluded.add(key);
             const entry = page.items.find((item) => item.task.key === next.key);
+            if (entry && isKnown(entry)) excluded.add(next.key);
+            if (excluded.has(next.key)) return undefined;
             if (entry)
               return canAdvanceTo(entry.task) &&
                 taskCycleKey(entry.task) === taskCycleKey(next)
                 ? entry
                 : undefined;
             if (!page.hasMore) return undefined;
-            if (page.items.length < size) throw new LocalDataError("missing");
+            if (loadedReviewRows(page) < size)
+              throw new LocalDataError("missing");
           }
         };
 
@@ -562,11 +651,11 @@ export function useReviewChapterSession({
             localOnly: true,
           });
           if (!isCurrent()) throw new LocalDataError("retired");
-          const next = tasks.items.find(canAdvanceTo);
-          if (next) {
+          for (const next of tasks.items) {
+            if (!canAdvanceTo(next)) continue;
             const entry = await locate(next);
-            if (!entry) throw new LocalDataError("missing");
-            return moveTo(entry);
+            if (entry) return moveTo(entry);
+            if (!excluded.has(next.key)) throw new LocalDataError("missing");
           }
           if (!tasks.hasMore) return finishVisit();
           if (tasks.items.length < size) throw new LocalDataError("missing");
@@ -586,6 +675,10 @@ export function useReviewChapterSession({
       completedCycles,
       skippedCycles,
       taskEntries,
+      taskIndex,
+      outcome,
+      mastered,
+      agenda.data.value?.masteredTaskKeys,
       nextChapter,
       identity,
     ],
@@ -595,10 +688,16 @@ export function useReviewChapterSession({
     [moveForward],
   );
   const skipCurrent = useCallback(() => moveForward("skip"), [moveForward]);
+  // Called only after durable mastery. Retrying navigation never writes again.
+  const removeKnown = useCallback(
+    (term: string) => moveForward({ known: term }),
+    [moveForward],
+  );
   return {
     data: {
       ...entries.data,
       current,
+      currentKnown,
       completedKeys,
       currentCompleted: Boolean(
         current && completedCycles.has(taskCycleKey(current.task)),
@@ -607,7 +706,7 @@ export function useReviewChapterSession({
       advanceError:
         advanceFailure?.identity === identity ? advanceFailure.error : null,
       invalidSelection,
-      items: current ? agenda.data.items : entries.data.items,
+      items: current ? agendaItems : entries.data.items,
       hasMore: current ? agenda.data.hasMore : entries.data.hasMore,
       error: entries.data.error ?? agenda.data.error,
       previousTask: neighbor(-1),
@@ -634,6 +733,7 @@ export function useReviewChapterSession({
       select,
       advance,
       skipCurrent,
+      removeKnown,
     },
   };
 }

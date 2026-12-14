@@ -320,6 +320,32 @@ it("opens on contextual help and gates streamed and cached mode changes before d
   expect(help.explanation).toBe("Alice was unsure. Bob had decided.");
   expect(save).toHaveBeenCalledWith(help.explanation, eventUuid);
 
+  // Deep dive keeps the last answer only until admitted text is available.
+  await act(async () => {
+    await help.requestMode("deep");
+  });
+  const live = streamTurn.mock.calls[2][1];
+  expect(help.loading).toBe(true);
+  act(() => live.onEvent({ type: "chunk", content: "尽管爱丽丝" }));
+  expect(help.explanation).toBe("Alice was unsure. Bob had decided.");
+  await act(async () => acceptExposure(true));
+  expect(help).toMatchObject({
+    displayMode: "deep",
+    explanation: "尽管爱丽丝",
+    streamed: true,
+    loading: true,
+  });
+  act(() => live.onEvent({ type: "chunk", content: "犹豫不决" }));
+  expect(help.explanation).toBe("尽管爱丽丝犹豫不决");
+  act(() => live.onTransportError({ code: "network_error", retryable: true }));
+  expect(help).toMatchObject({
+    mode: "deep",
+    displayMode: "simple",
+    explanation: "Alice was unsure. Bob had decided.",
+    loading: false,
+  });
+  expect(save).toHaveBeenCalledTimes(1);
+
   readResponse.mockResolvedValue({
     text: "尽管爱丽丝犹豫不决，鲍勃却已经作出了决定。",
     responseId: "saved-deep-answer",
@@ -334,7 +360,7 @@ it("opens on contextual help and gates streamed and cached mode changes before d
   expect(vi.mocked(openSavedTextResult)).toHaveBeenLastCalledWith(
     expect.objectContaining({ stage: 4, explanation_locale: "zh-CN" }),
   );
-  const deepEvent = onHelpExposure.mock.calls[1][1];
+  const deepEvent = onHelpExposure.mock.calls.at(-1)![1];
   expect(onHelpExposure).toHaveBeenLastCalledWith("full_meaning", eventUuid);
   await act(async () => {
     acceptExposure(false);
@@ -353,7 +379,8 @@ it("opens on contextual help and gates streamed and cached mode changes before d
   });
   expect(help.displayMode).toBe("deep");
   expect(help.explanation).toBe("尽管爱丽丝犹豫不决，鲍勃却已经作出了决定。");
-  expect(streamTurn).toHaveBeenCalledTimes(2);
+  expect(help.streamed).toBe(false);
+  expect(streamTurn).toHaveBeenCalledTimes(3);
   expect(help.conversation.data.messages).toEqual([]);
   act(() => renderer.unmount());
 });

@@ -10,7 +10,10 @@ import {
 } from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
-import { reviewWorkspaceResource } from "../localData/features/reviewWorkspace";
+import {
+  loadedReviewRows,
+  reviewWorkspaceResource,
+} from "../localData/features/reviewWorkspace";
 import { useLocalResourceModel } from "./useLocalSnapshotModel";
 import { useCacheAdmission } from "./useCacheAdmission";
 import { getLocalDataRuntime, readLocalResource } from "../localData/runtime";
@@ -217,7 +220,9 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
     scope.category,
   ]);
   const page = model.data.value;
-  const pagePending = Boolean(page?.hasMore && page.items.length < windowSize);
+  const pagePending = Boolean(
+    page?.hasMore && loadedReviewRows(page) < windowSize,
+  );
   const missingCountProof =
     page?.eligibleCountReady === false ? page.countSignature : undefined;
   useEffect(() => {
@@ -229,7 +234,7 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
       !active ||
       !page?.hasMore ||
       model.data.isRefreshing ||
-      page.items.length < windowSize
+      loadedReviewRows(page) < windowSize
     )
       return;
     setWindow((previous) =>

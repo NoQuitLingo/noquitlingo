@@ -7,12 +7,19 @@ import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import {
   apiGet,
   authService,
+  lexicalMasteryApi,
   type ReviewWorkspaceEntry,
 } from "@lumoralingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import { createCacheScope } from "../clientCache/identity";
 import { projectedRecord } from "../localData/records";
+import {
+  learningSubjectResource,
+  registerLearning,
+} from "../localData/features/learning";
+import { registerVocabulary } from "../localData/features/vocabulary";
+import { useReadingTargetReview } from "./useReadingTargetReview";
 import { localInputDigest } from "../localData/identity";
 import { createHookLocalDataFixture } from "./testing/localDataFixture";
 import { useReviewChapterSession } from "./useReviewChapterSession";
@@ -174,33 +181,153 @@ it("holds the accepted task through an advance failure and retries without leavi
   );
 });
 
+it("removes only matching words across contexts and keeps mastery on offline reopen", async () => {
+  const word = { ...entry(2), kind: "word" as const, text: "Fragile" };
+  const phrase = { ...entry(4), kind: "phrase" as const, text: "fragile box" };
+  availableEntries = [
+    entry(1),
+    word,
+    { ...entry(3), kind: "word", text: "fragile" },
+    phrase,
+  ];
+  await act(async () => session.actions.refresh());
+  await flush();
+  act(() => session.actions.select(word));
+  local.runtime.setAvailable(false);
+  const dispose = registerVocabulary(local.runtime);
+  try {
+    await act(async () => {
+      const saved = await lexicalMasteryApi.set({
+        text: word.text,
+        mastered: true,
+      });
+      await session.actions.removeKnown(saved.canonical_text);
+    });
+    expect(session.data.current?.id).toBe(phrase.id);
+    expect(session.data.completedKeys.size).toBe(0);
+    expect(session.data.previousTask?.id).toBe("entry:1");
+    await act(async () =>
+      renderer!.update(
+        <QueryClientProvider client={queries.client}>
+          <Harness key="offline" />
+        </QueryClientProvider>,
+      ),
+    );
+    await flush();
+    expect(session.data.items.map((item) => item.id)).toEqual([
+      "entry:1",
+      phrase.id,
+    ]);
+    await act(async () => session.actions.removeKnown("fragile box"));
+    expect(session.data.current?.id).toBe("entry:1");
+    expect(session.data.completedKeys.size).toBe(0);
+  } finally {
+    dispose();
+  }
+});
+
+it("does not change the active sentence when its word is marked known from the agenda", async () => {
+  availableEntries = [
+    entry(1),
+    { ...entry(2), kind: "word", text: "Sentence" },
+    entry(3),
+  ];
+  await act(async () => session.actions.refresh());
+  await flush();
+  expect(session.data.nextTask?.id).toBe("entry:2");
+  await act(async () => session.actions.removeKnown("sentence"));
+  expect(session.data.current?.id).toBe("entry:1");
+  expect(session.data.nextTask?.id).toBe("entry:3");
+  expect(session.data.completedKeys.size).toBe(0);
+});
+
+it("retries navigation after mastering the last term without grading stale occurrences", async () => {
+  const word = { ...entry(1), kind: "word" as const, text: "fragile" };
+  availableEntries = [word, { ...entry(2), kind: "word", text: "Fragile" }];
+  await act(async () => session.actions.refresh());
+  await flush();
+  act(() => session.actions.select(word));
+  failNext = true;
+  await act(async () => {
+    await expect(session.actions.removeKnown("fragile")).rejects.toBeDefined();
+  });
+  expect(session.data.currentKnown).toBe(true);
+  expect(session.data.items).toEqual([]);
+  expect(session.data.completed).toBe(false);
+  await act(async () => session.actions.removeKnown("fragile"));
+  expect(session.data.completed).toBe(true);
+  expect(session.data.completedKeys.size).toBe(0);
+});
+
+const preparedTarget = (row: ReviewWorkspaceEntry) => ({
+  protocol_version: 2,
+  domain: "reading-target",
+  target: row.task.item_id,
+  content_revision: "version",
+  basis: "sha256:" + "a".repeat(64),
+  data: {
+    target: {
+      id: row.task.item_id,
+      source_type: "epub",
+      source_id: row.task.unit_id,
+      kind: row.kind,
+      sentence_index: row.sentence_index,
+      sentence_text: row.context,
+      text: row.text,
+    },
+    eligible: true,
+    cycle: 0,
+    attempt: null,
+  },
+});
+
+it("fences help and completion during mastery, unlocking only a failed save", async () => {
+  const id = targetId(1);
+  let review!: ReturnType<typeof useReadingTargetReview>;
+  function Attempt() {
+    review = useReadingTargetReview({ targetId: id, enabled: true });
+    return null;
+  }
+  local.runtime.setAvailable(false);
+  const dispose = registerLearning(local.runtime);
+  try {
+    vi.mocked(apiGet).mockResolvedValue(
+      preparedTarget({ ...entry(1), kind: "word", text: "Sentence" }),
+    );
+    const context = await local.runtime.context();
+    await learningSubjectResource("reading-target", id).synchronize(context);
+    await act(async () => renderer!.update(<Attempt />));
+    await flush();
+    expect(review.data.ready).toBe(true);
+    const { retireForMastery, complete, recordHelp } = review.actions;
+    await act(async () => {
+      await expect(
+        retireForMastery(async () => {
+          expect(await complete()).toBe(false);
+          throw new Error("save failed");
+        }),
+      ).rejects.toThrow("save failed");
+    });
+    expect(review.data.busy).toBe(false);
+    await act(async () => {
+      expect(await retireForMastery(async () => {})).toBe(true);
+    });
+    expect(await recordHelp("hint")).toBe(false);
+    expect(await complete()).toBe(false);
+    const operations = await local.storage.operations(context.scope, 100);
+    expect(operations).toHaveLength(1); // Starting the attempt was the only write.
+  } finally {
+    dispose();
+  }
+});
+
 it.each([false, true])(
   "prepares the next chapter without answering and rechecks local eligibility (blocked: %s)",
   async (blocked) => {
     const destination = entry(3);
     destination.task.unit_id = "epub:book:1";
     availableEntries = [entry(1), destination];
-    vi.mocked(apiGet).mockResolvedValue({
-      protocol_version: 2,
-      domain: "reading-target",
-      target: targetId(3),
-      content_revision: "version",
-      basis: "sha256:" + "a".repeat(64),
-      data: {
-        target: {
-          id: targetId(3),
-          source_type: "epub",
-          source_id: destination.task.unit_id,
-          kind: "sentence",
-          sentence_index: 3,
-          sentence_text: destination.context,
-          text: destination.text,
-        },
-        eligible: true,
-        cycle: 0,
-        attempt: null,
-      },
-    });
+    vi.mocked(apiGet).mockResolvedValue(preparedTarget(destination));
     await act(async () =>
       renderer!.update(
         <QueryClientProvider client={queries.client}>

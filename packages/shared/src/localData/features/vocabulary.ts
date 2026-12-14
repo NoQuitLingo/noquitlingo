@@ -26,11 +26,29 @@ import {
   type LocalRecord,
   type LocalResource,
 } from "../contracts";
-import { projectedRecord, readRecord } from "../records";
+import { projectedRecord, readRecord, readRecords } from "../records";
 import { readLocalResource, type LocalDataRuntime } from "../runtime";
 import { defineFeatureData } from "../registry";
 import { localInputDigest } from "../identity";
 const masteryKey = (text: string) => `mastery:${localInputDigest(text)}`;
+
+/** Read only the explicit overrides needed by a retained Review window. */
+export async function readMasteredTerms(
+  context: LocalReadContext,
+  terms: Iterable<string>,
+) {
+  const rows = await readRecords(
+    context,
+    "vocabulary",
+    Array.from(new Set(terms), masteryKey),
+  );
+  const mastered = new Set<string>();
+  for (const row of rows) {
+    const value = row.value as unknown as LexicalMasteryResponse;
+    if (value.mastered) mastered.add(value.canonical_text);
+  }
+  return mastered;
+}
 
 export const vocabularyData = defineFeatureData({
   id: "vocabulary",

@@ -213,7 +213,7 @@ interface DictionaryModalProps {
   onExplainStyle: (style: string) => void;
   onMarkAsKnown: LookupReviewAction;
   onAddToReview?: LookupReviewAction;
-  showVocabularyActions?: boolean;
+  showVocabularyActions?: boolean | "mark-known";
   autoPronounce?: boolean;
   onPronunciationStarted?: (text: string, trigger: "explicit" | "auto") => void;
   onLookupInteraction?: (
@@ -547,8 +547,10 @@ export function DictionaryReviewToggle({
   term,
   onAddToReview,
   onMarkAsKnown,
+  markKnownOnly,
 }: {
   term: string;
+  markKnownOnly?: boolean;
   onAddToReview: LookupReviewAction;
   onMarkAsKnown: LookupReviewAction;
 }) {
@@ -560,6 +562,7 @@ export function DictionaryReviewToggle({
     highlights,
     onAddToReview,
     onMarkAsKnown,
+    markKnownOnly,
     onError: (error, attemptedAction) => {
       const adding = attemptedAction === "add";
       const feedback = getMobileActionFailureFeedback(
@@ -614,6 +617,7 @@ export const DictionaryExplanationSection = memo(
     explanationResponseId,
     explanationStore,
     isExplaining,
+    fromStream = isExplaining,
     selectedWord,
     explainStyle,
     onExplainStyle,
@@ -625,6 +629,7 @@ export const DictionaryExplanationSection = memo(
     explanationResponseId?: string | null;
     explanationStore?: MobileExplanationStore;
     isExplaining: boolean;
+    fromStream?: boolean;
     selectedWord?: string | null;
     explainStyle: string;
     onExplainStyle: (style: "simple" | "deep") => void;
@@ -637,9 +642,11 @@ export const DictionaryExplanationSection = memo(
     const themedDictionaryExplanationStyles = useThemedStyles(
       dictionaryExplanationStyles,
     );
+    // Lookup streams through the leaf store; sentence help supplies admitted
+    // text directly. Both use the same loading, reveal and completed states.
     const streamedExplanation = useExplanationText(
       explanationStore,
-      contextExplanation || "",
+      fromStream ? (contextExplanation ?? "") : "",
     );
     // A retained store may still hold the previous response while the owner
     // opens a cached result. Never admit those bytes under the new generation.
@@ -649,6 +656,7 @@ export const DictionaryExplanationSection = memo(
         ? streamedExplanation
         : "";
     const displayedExplanation = currentStream || contextExplanation || "";
+    const hasStreamText = Boolean(currentStream);
 
     if (!displayedExplanation && !isExplaining) {
       return null;
@@ -670,7 +678,8 @@ export const DictionaryExplanationSection = memo(
           {displayedExplanation ? (
             <StreamingSimpleMarkdown
               compact
-              isStreaming={isExplaining}
+              isStreaming={isExplaining && hasStreamText}
+              paceOnMount={hasStreamText}
               revealKey={
                 revealKey || `${selectedWord || "lookup"}:${explainStyle}`
               }
@@ -688,6 +697,14 @@ export const DictionaryExplanationSection = memo(
             </Text>
           )}
 
+          {isExplaining && !hasStreamText && displayedExplanation ? (
+            <ActivityIndicator
+              accessibilityRole="progressbar"
+              accessibilityLabel={t("dictionary:status.analyzing")}
+              color={colors.action.primaryBg}
+              className="mt-3 h-10"
+            />
+          ) : null}
           {!isExplaining && contextExplanation && (
             <View
               className="mt-3 flex-row gap-2 border-t border-action-primary-bg/20 pt-2"
@@ -1791,6 +1808,7 @@ function DictionaryModalContent({
             onAddToReview ? (
               <DictionaryReviewToggle
                 term={selectedWord}
+                markKnownOnly={showVocabularyActions === "mark-known"}
                 onAddToReview={onAddToReview}
                 onMarkAsKnown={onMarkAsKnown}
               />
@@ -2082,6 +2100,7 @@ function SentenceDictionaryModalContent({
         <DictionaryExplanationSection
           contextExplanation={help.explanation}
           isExplaining={help.loading || (!help.explanation && help.gating)}
+          fromStream={help.streamed}
           explainStyle={help.displayMode}
           onExplainStyle={(style) => void help.requestMode(style)}
           onScrollToTop={() =>
@@ -2094,42 +2113,8 @@ function SentenceDictionaryModalContent({
             message={t("learning:sentenceAssistance.errors.title")}
             retryAccessibilityLabel={t("common:actions.retry")}
             retrying={help.loading || help.gating}
-            onRetry={() =>
-              void (help.unclearError
-                ? help.reportStillUnclear()
-                : help.requestMode(help.mode))
-            }
+            onRetry={() => void help.requestMode(help.mode)}
           />
-        ) : null}
-        {help.showStillUnclear ? (
-          <Pressable
-            testID="review-target-still-unclear"
-            accessibilityRole="button"
-            accessibilityState={{
-              selected: help.reportedUnclear,
-              disabled: !help.canReportStillUnclear,
-            }}
-            disabled={!help.canReportStillUnclear}
-            onPress={() => void help.reportStillUnclear()}
-            className="mx-4 my-2 min-h-11 items-center justify-center rounded-lg px-3"
-            style={{
-              backgroundColor: help.reportedUnclear
-                ? colors.action.primaryBg
-                : colors.surface.card,
-              opacity:
-                !help.reportedUnclear && !help.canReportStillUnclear ? 0.5 : 1,
-            }}
-          >
-            <Text
-              style={{
-                color: help.reportedUnclear
-                  ? colors.text.inverse
-                  : colors.text.secondary,
-              }}
-            >
-              {t("learning:sentenceReview.stillUnclear")}
-            </Text>
-          </Pressable>
         ) : null}
         {help.followUpEnabled ? (
           <DictionaryConversationSection conversation={help.conversation} />

@@ -246,10 +246,9 @@ it("uses the lookup sheet for contextual sentence help without dictionary contro
     expect(
       screen.getByPlaceholderText("Ask a follow-up question"),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Still Unclear" })).toBeEnabled();
     expect(
       screen.queryByRole("button", {
-        name: /pronunciation|mark known|add to review/i,
+        name: /still unclear|pronunciation|mark known|add to review/i,
       }),
     ).toBeNull();
     expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
@@ -770,6 +769,23 @@ describe("DictionaryModal review actions", () => {
     ).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Mark Known" })).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("offers only Mark Known for a Review lookup, even without a highlight", async () => {
+    const onMarkAsKnown = jest.fn().mockResolvedValue(true);
+    const onAddToReview = jest.fn();
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        showVocabularyActions="mark-known"
+        onMarkAsKnown={onMarkAsKnown}
+        onAddToReview={onAddToReview}
+      />,
+    );
+    await setupUser().press(screen.getByRole("button", { name: "Mark Known" }));
+    expect(onMarkAsKnown).toHaveBeenCalledWith("tenacious");
+    expect(onAddToReview).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Add to Review" })).toBeNull();
   });
 
   it("hides the review control when mutation actions are unavailable", () => {

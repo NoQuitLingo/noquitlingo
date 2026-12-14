@@ -40,7 +40,7 @@ interface Owner {
   model?: ReadingTargetReviewState;
   loading: boolean;
   dirty: boolean;
-  completing: boolean;
+  closing: boolean;
   helps: number;
   failedHelps: Map<
     string,
@@ -105,7 +105,7 @@ export function useReadingTargetReview({
       current: () => false,
       loading: false,
       dirty: false,
-      completing: false,
+      closing: false,
       helps: 0,
       failedHelps: new Map(),
       read: 0,
@@ -136,7 +136,7 @@ export function useReadingTargetReview({
           !owner.loading,
         ),
         accepted: model?.completed === true,
-        busy: owner.loading || owner.completing || owner.helps > 0,
+        busy: owner.loading || owner.closing || owner.helps > 0,
         error: model?.failure
           ? new LocalDataError(model.failure)
           : ((model?.completed ? null : owner.completionError) ??
@@ -228,7 +228,7 @@ export function useReadingTargetReview({
         if (current()) {
           owner.loading = false;
           publish();
-          if (owner.dirty && !owner.completing && !owner.helps) {
+          if (owner.dirty && !owner.closing && !owner.helps) {
             owner.dirty = false;
             void load(false, true);
           }
@@ -267,7 +267,7 @@ export function useReadingTargetReview({
         !localChangeAffectsResource(resource, change)
       )
         return;
-      if (owner.loading || owner.completing || owner.helps) {
+      if (owner.loading || owner.closing || owner.helps) {
         owner.dirty = true;
         return;
       }
@@ -290,7 +290,7 @@ export function useReadingTargetReview({
         !targetId ||
         !owner.access ||
         owner.loading ||
-        owner.completing ||
+        owner.closing ||
         !model?.attempt ||
         !model.eligible ||
         model.completed ||
@@ -362,6 +362,33 @@ export function useReadingTargetReview({
     },
     [owner, binding, targetId, publish, acceptModel, load],
   );
+  // A successful global mastery write invalidates this attempt's scheduling
+  // basis. Fence disclosure and Continue before saving, without closing the
+  // attempt on the server or emitting a completion. A failed write is retryable.
+  const retireForMastery = useCallback(
+    async (save: () => Promise<unknown>) => {
+      if (!owner.current() || owner.loading || owner.closing || owner.helps)
+        return false;
+      owner.closing = true;
+      publish();
+      try {
+        await save();
+        if (!owner.current()) return false;
+        owner.active = false;
+        return true;
+      } finally {
+        owner.closing = false;
+        if (owner.current()) {
+          publish();
+          if (owner.dirty) {
+            owner.dirty = false;
+            void load(false, true);
+          }
+        }
+      }
+    },
+    [owner, publish, load],
+  );
   const complete = useCallback(async () => {
     const model = owner.model;
     if (
@@ -370,7 +397,7 @@ export function useReadingTargetReview({
       !targetId ||
       !owner.access ||
       owner.loading ||
-      owner.completing ||
+      owner.closing ||
       owner.helps ||
       owner.failedHelps.size > 0 ||
       !model?.attempt ||
@@ -379,7 +406,7 @@ export function useReadingTargetReview({
       return false;
     if (model.completed) return true;
     if (!model.eligible) return false;
-    owner.completing = true;
+    owner.closing = true;
     owner.completionError = null;
     owner.error = null;
     publish();
@@ -406,7 +433,7 @@ export function useReadingTargetReview({
       if (current()) owner.completionError = error;
       return false;
     } finally {
-      owner.completing = false;
+      owner.closing = false;
       if (owner.current()) {
         publish();
         if (owner.dirty) {
@@ -420,7 +447,7 @@ export function useReadingTargetReview({
     if (
       !owner.current() ||
       owner.loading ||
-      owner.completing ||
+      owner.closing ||
       owner.helps ||
       owner.model?.completed
     )
@@ -454,8 +481,8 @@ export function useReadingTargetReview({
     }
   }, [owner, load, publish, recordHelp]);
   const actions = useMemo(
-    () => ({ complete, recordHelp, retry }),
-    [complete, recordHelp, retry],
+    () => ({ complete, recordHelp, retry, retireForMastery }),
+    [complete, recordHelp, retry, retireForMastery],
   );
   return {
     data:

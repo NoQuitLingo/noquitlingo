@@ -11,6 +11,7 @@ import {
 import { MobileSentenceHelpPanel } from "../../src/features/reading/SentenceHelpPanel";
 import {
   parseReviewChapterLocation,
+  reviewLexicalTerm,
   canonicalizeLexicalText,
   normalizeContextualLookupSentence,
   normalizeReadingLookupText,
@@ -523,7 +524,13 @@ function ReadyReadingScreen({
   const [reviewHelpOpen, setReviewHelpOpen] = useState(false);
   const closeReviewHelp = useCallback(() => setReviewHelpOpen(false), []);
   const preloading = Boolean(preloadEntry);
-  const currentReviewEntry = preloadEntry ?? chapter?.session.data.current;
+  const chapterEntry = preloadEntry ?? chapter?.session.data.current;
+  // Keep the chapter mounted for the drawer and Back after its last target.
+  // A retired entry no longer owns emphasis, assistance or activity.
+  const currentReviewEntry =
+    !preloading && chapter?.session.data.currentKnown
+      ? undefined
+      : chapterEntry;
   const reviewTaskKey = currentReviewEntry
     ? `${currentReviewEntry.task.key}@${currentReviewEntry.task.cycle ?? 0}`
     : undefined;
@@ -557,7 +564,7 @@ function ReadyReadingScreen({
   const exitReading = useReadingFlowExit();
   const { prepareChapterNavigation, retire: retireNavigation } =
     useReadingNavigationFlow();
-  const id = currentReviewEntry?.task.unit_id ?? routeId;
+  const id = chapterEntry?.task.unit_id ?? routeId;
   const isContentReviewMode = Boolean(chapter);
   const routeMarkerModeEnabled =
     !isContentReviewMode && isReadingMarkerModeRouteEnabled(marker_mode);
@@ -3051,7 +3058,7 @@ function ReadyReadingScreen({
         ...tapMode,
         activation,
       });
-      if (!tapMode.isContentReviewMode) playMobileHaptic("selection");
+      playMobileHaptic("selection");
 
       if (shouldOpenDictionary) {
         const generation = ++lookupSelectionGeneration.current;
@@ -3381,13 +3388,30 @@ function ReadyReadingScreen({
     [],
   );
 
+  const [savingReviewMastery, setSavingReviewMastery] = useState(false);
   const handleMarkAsKnown = useCallback(
-    async (word: string, source: "lookup" | "gesture" = "lookup") => {
+    async (
+      word: string,
+      source: "lookup" | "gesture" | "agenda" = "lookup",
+    ) => {
       const lowerWord = normalizeReadingLookupText(word);
       const term = canonicalizeLexicalText(word);
       if (!term || masteryInFlight.current.has(term)) return false;
+      if (
+        chapter &&
+        (preloading ||
+          chapter.session.data.advancing ||
+          masteryInFlight.current.size)
+      )
+        return false;
       const isCurrent = captureMasteryGuard();
+      const expectedTask = reviewTaskRef.current;
+      const lookupGeneration = lookupSelectionGeneration.current;
       masteryInFlight.current.add(term);
+      if (chapter) {
+        recordArticleReviewInteraction();
+        setSavingReviewMastery(true);
+      }
       setMasteryFailure(null);
 
       if (source === "gesture") {
@@ -3396,8 +3420,20 @@ function ReadyReadingScreen({
       }
 
       try {
-        await lexicalMasteryApi.set({ text: word, mastered: true });
-        if (!isCurrent()) return false;
+        const save = () =>
+          lexicalMasteryApi.set({ text: word, mastered: true });
+        if (
+          chapter &&
+          currentReviewEntry?.task.eligible &&
+          reviewLexicalTerm(currentReviewEntry) === term
+        ) {
+          if (!(await chapter.targetReview.actions.retireForMastery(save)))
+            return false;
+        } else {
+          await save();
+        }
+        if (!isCurrent() || reviewTaskRef.current !== expectedTask)
+          return false;
         playMobileHaptic(
           source === "gesture" ? "double-confirm" : "confirm",
           isCurrent,
@@ -3421,10 +3457,25 @@ function ReadyReadingScreen({
         // lookup-logs refresh).
         broadcastReadingMarkerHighlightRemoval(lowerWord, wordWise);
 
-        explainer.recordLookupInteraction({
-          type: "vocabulary_mastery_changed",
-          mastered: true,
-        });
+        if (
+          !chapter ||
+          (source === "lookup" &&
+            lookupSelectionGeneration.current === lookupGeneration)
+        ) {
+          explainer.recordLookupInteraction({
+            type: "vocabulary_mastery_changed",
+            mastered: true,
+          });
+          if (chapter) {
+            setModalVisible(false);
+            closeWordInspector();
+          }
+        }
+        if (chapter) {
+          // The write already succeeded. The dock owns any navigation retry;
+          // never repeat mastery or submit a rating to recover from a read.
+          void chapter.session.actions.removeKnown(term).catch(() => undefined);
+        }
         return true;
       } catch (e) {
         if (!isCurrent()) return false;
@@ -3441,6 +3492,13 @@ function ReadyReadingScreen({
           },
           { operation: "reading.lexical_mastery.mark_known" },
         );
+        if (chapter) {
+          showNativeNotice({
+            message: feedback.messageDescriptor,
+            tone: "warning",
+          });
+          return false;
+        }
         setMasteryFailure({
           message: formatMessage(feedback.messageDescriptor),
           retry: () => {
@@ -3450,10 +3508,15 @@ function ReadyReadingScreen({
         return false;
       } finally {
         masteryInFlight.current.delete(term);
+        if (chapter && isCurrent()) setSavingReviewMastery(false);
       }
     },
     [
       captureMasteryGuard,
+      chapter,
+      currentReviewEntry,
+      preloading,
+      recordArticleReviewInteraction,
       closeWordInspector,
       explainer.recordLookupInteraction,
       formatMessage,
@@ -3462,6 +3525,16 @@ function ReadyReadingScreen({
     ],
   );
 
+  const markReviewKnown = useEventCallback(handleMarkAsKnown);
+  const reviewLexicalGestures = useMemo(
+    () => ({
+      getReviewKey: () => reviewTaskRef.current,
+      markKnown: (word: string) => {
+        void markReviewKnown(word, "gesture");
+      },
+    }),
+    [markReviewKnown],
+  );
   const readingLexicalGestures = useMemo(
     () => ({
       markKnown: (word: string) => {
@@ -4255,9 +4328,11 @@ function ReadyReadingScreen({
         {/* Native Reading Renderer */}
         <ReadingLexicalGestureContext.Provider
           value={
-            isContentReviewMode || isPageReader || modalVisible
+            isPageReader || modalVisible || preloading || chapter?.agendaOpen
               ? null
-              : readingLexicalGestures
+              : isContentReviewMode
+                ? reviewLexicalGestures
+                : readingLexicalGestures
           }
         >
           <ReadingWordWiseContext.Provider
@@ -4443,6 +4518,8 @@ function ReadyReadingScreen({
         {chapter && !preloading ? (
           <MobileReviewChapterDock
             title={article?.title ?? ""}
+            savingMastery={savingReviewMastery}
+            onMarkKnown={(text) => void markReviewKnown(text, "agenda")}
             materialReady={targetLocatorReady}
             targetOccurrenceMissing={Boolean(
               targetLocatorReady &&
@@ -4578,7 +4655,7 @@ function ReadyReadingScreen({
           onExplainStyle={explainer.changeExplainStyle}
           onMarkAsKnown={handleMarkAsKnown}
           onAddToReview={handleAddToReview}
-          showVocabularyActions={!isContentReviewMode}
+          showVocabularyActions={isContentReviewMode ? "mark-known" : true}
           autoPronounce={automaticPronunciationAllowed}
           onPronunciationStarted={recordPronunciationStarted}
           onLookupInteraction={explainer.recordLookupInteraction}

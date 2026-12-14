@@ -26,6 +26,8 @@ import { projectedRecord, readRecord, readRecords } from "../records";
 import { readLearningTaskStates } from "./learning";
 import { readPodcastTaskStates } from "./podcastClips";
 import { reviewCountCandidates } from "./reviewEligibility";
+import { readMasteredTerms } from "./vocabulary";
+import { reviewLexicalTerm } from "../../utils/reviewWorkspaceNavigation";
 
 type Row = Record<string, unknown>;
 const invalid = (): never => {
@@ -243,6 +245,12 @@ export interface ReviewWorkspaceWindow<T> extends ReviewWorkspacePage<T> {
   retained: boolean;
   eligibleCountReady?: boolean;
   countSignature?: string;
+  /** Suppressed rows still occupy slots in the server's paginated window. */
+  masteredTaskKeys?: string[];
+}
+
+export function loadedReviewRows(page: ReviewWorkspaceWindow<unknown>) {
+  return page.items.length + (page.masteredTaskKeys?.length ?? 0);
 }
 
 /** Committed, bounded catalog windows. Membership is separate from task evidence.
@@ -262,6 +270,7 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
   // Reading navigation only consumes the per-row eligibility. Reconcile the
   // full scope count where it is displayed or gates the toolbar, not on each
   // agenda/window read while moving through targets.
+  const readingEntries = scope.category === "reading" && view === "entries";
   const reconcileCount =
     scope.category !== "reading" || (view !== "entries" && view !== "tasks");
   const id = `learning:workspace:v3:${localInputDigest(identity)}`;
@@ -318,7 +327,12 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
     feature: "learning",
     id,
     queryKey: `${id}:window:${windowSize}`,
-    collections: ["resource-snapshots", "review-items", "review-sessions"],
+    collections: [
+      "resource-snapshots",
+      "review-items",
+      "review-sessions",
+      ...(readingEntries ? (["vocabulary"] as const) : []),
+    ],
     checkpoints: [id],
     // Membership, admission and all stored rows belong to this workspace.
     // Keep journal, mixed and unknown notifications conservative.
@@ -327,10 +341,14 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
         !change.records?.length ||
         change.checkpoints?.includes(id) === true ||
         change.collections.some(
-          (collection) => collection !== "resource-snapshots",
+          (collection) =>
+            collection !== "resource-snapshots" && collection !== "vocabulary",
         ) ||
         change.records.some(
-          (record) => record.id === id || record.id.startsWith(`${id}:`),
+          (record) =>
+            record.id === id ||
+            record.id.startsWith(`${id}:`) ||
+            (readingEntries && record.id.startsWith("mastery:")),
         )
       );
     },
@@ -400,17 +418,27 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
           ),
         ).values(),
       ];
-      const local = new Set([
-        ...(await readLearningTaskStates(context, tasks)),
-        ...(await readPodcastTaskStates(
+      // The mastery outbox can be ahead of a cached (or freshly fetched)
+      // directory. Hide the exact lexical entries, not their sentence siblings.
+      const terms = readingEntries
+        ? (items as ReviewWorkspaceRows["entries"][]).map(reviewLexicalTerm)
+        : [];
+      const [learning, podcast, mastered] = await Promise.all([
+        readLearningTaskStates(context, tasks),
+        readPodcastTaskStates(
           context,
           tasks.flatMap((task) =>
             task.kind === "podcast_clip" && typeof task.item_id === "number"
               ? [{ ...task, item_id: task.item_id }]
               : [],
           ),
-        )),
+        ),
+        readMasteredTerms(context, terms.filter(Boolean)),
       ]);
+      const masteredTaskKeys = visibleTasks.flatMap((task, index) =>
+        mastered.has(terms[index]) ? [task.key] : [],
+      );
+      const local = new Set([...learning, ...podcast, ...masteredTaskKeys]);
       const blocked = tasks.filter((task) => local.has(task.key));
       const blockedSources = new Map<string, number>();
       const blockedUnits = new Map<string, number>();
@@ -473,7 +501,20 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
       return {
         data: {
           ...summary,
-          items,
+          items: masteredTaskKeys.length
+            ? items.filter((_, index) => !mastered.has(terms[index]))
+            : items,
+          ...(masteredTaskKeys.length && {
+            masteredTaskKeys,
+            total_count: Math.max(
+              0,
+              summary.total_count - masteredTaskKeys.length,
+            ),
+            entry_count: Math.max(
+              0,
+              summary.entry_count - masteredTaskKeys.length,
+            ),
+          }),
           hasMore,
           retained: !volatile,
           eligible_task_count: Math.max(

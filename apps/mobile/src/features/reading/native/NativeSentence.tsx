@@ -1094,7 +1094,11 @@ export const NativeSentence = React.memo(function NativeSentence({
         surface?.trim().replace(/\s+/g, " ") || lookupText;
 
       const activationTime = getNow();
+      // A memoized sentence can survive a Review target change during the
+      // double-tap window. Don't open help or retire a different selection.
+      const reviewKey = readingGestures?.getReviewKey?.();
       const isStillTap = () =>
+        reviewKey === readingGestures?.getReviewKey?.() &&
         !hasScrollGestureSignalSince(
           getScrollTouchState?.() || null,
           activationTime,
@@ -1102,7 +1106,7 @@ export const NativeSentence = React.memo(function NativeSentence({
         );
       const single = () => {
         if (!isStillTap()) return;
-        if (useReaderMarkerHighlights) {
+        if (useReaderMarkerHighlights && !readingGestures?.getReviewKey) {
           addLocalMarkerHighlight(lookupText);
           scheduleMarkerHighlightBroadcast({
             kind: "add",
@@ -1154,7 +1158,7 @@ export const NativeSentence = React.memo(function NativeSentence({
         span.variant === "study-phrase" ||
         span.variant === "wordbook-phrase";
       lexicalGesture.activate({
-        key: `${sentenceIndex}:${span.lookupGroupStart ?? span.charStart}:${lookupText}`,
+        key: `${reviewKey ?? ""}:${sentenceIndex}:${span.lookupGroupStart ?? span.charStart}:${lookupText}`,
         highlighted,
         single,
         markKnown: () => {
