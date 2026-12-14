@@ -18,7 +18,6 @@ import { useNavigate } from "react-router-dom";
 import { Virtuoso } from "react-virtuoso";
 import {
   AlertCircle,
-  CheckCheck,
   ChevronDown,
   Download,
   Heart,
@@ -28,7 +27,10 @@ import {
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import "../../components/ui/navigationEntrance.css";
-import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
+import {
+  PodcastDownloadedButton,
+  PodcastDownloadedIcon,
+} from "../../components/podcast/PodcastDownloadedButton";
 import { getTerminalDownloadMessage } from "./podcastDownloadPresentation";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
@@ -1124,7 +1126,7 @@ export default function PodcastFavoritesView() {
               className={`${PODCAST_EPISODE_SWIPE_ICON_CLASS} animate-spin`}
             />
           ) : offlineEpisodes.has(episode.id) ? (
-            <CheckCheck className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
+            <PodcastDownloadedIcon className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
           ) : isError ? (
             <AlertCircle className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
           ) : (
@@ -1136,9 +1138,11 @@ export default function PodcastFavoritesView() {
           className: `${
             isError
               ? "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25"
-              : isDownloading || offlineEpisodes.has(episode.id)
+              : isDownloading
                 ? "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25"
-                : "text-text-muted bg-surface-raised border-border"
+                : offlineEpisodes.has(episode.id)
+                  ? "text-status-success-fg bg-status-success-fg/10 border-status-success-fg/25"
+                  : "text-text-muted bg-surface-raised border-border"
           } border`,
           title: t(
             offlineEpisodes.has(episode.id)

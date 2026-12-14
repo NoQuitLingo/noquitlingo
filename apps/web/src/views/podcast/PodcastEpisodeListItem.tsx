@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode, Ref } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { Clock, CheckCheck, Heart, ListPlus } from "lucide-react";
+import { Clock, Heart, ListPlus } from "lucide-react";
+import { PodcastDownloadedIcon } from "../../components/podcast/PodcastDownloadedButton";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import {
@@ -140,10 +141,7 @@ export default function PodcastEpisodeListItem({
             >
               {episode.title}
               {isOffline && (
-                <CheckCheck
-                  aria-hidden="true"
-                  className="ms-1.5 inline-block h-3 w-3 text-status-success-fg"
-                />
+                <PodcastDownloadedIcon className="ms-1.5 inline-block h-3 w-3 text-status-success-fg" />
               )}
             </h3>
             <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">

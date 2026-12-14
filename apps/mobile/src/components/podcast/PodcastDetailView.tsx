@@ -22,7 +22,6 @@ import {
   Search,
   ListPlus,
   Download,
-  CheckCheck,
   RotateCcw,
 } from "lucide-react-native";
 import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
@@ -38,6 +37,7 @@ import { withFeedImageFallback } from "../../features/podcast/episodeMetadata";
 import { PodcastArtworkImage } from "../../features/podcast/PodcastArtworkImage";
 import {
   episodeActionIconSize,
+  PodcastDownloadedIcon,
   PodcastEpisodeTranscriptIcon,
 } from "../../features/podcast/PodcastControlIcons";
 import {
@@ -542,12 +542,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       accessibilityLabel: t("podcast:actions.deleteNamedDownload", {
         title: item.title,
       }),
-      icon: (
-        <CheckCheck
-          size={episodeActionIconSize}
-          color={colors.status.success}
-        />
-      ),
+      icon: <PodcastDownloadedIcon />,
       onPress: () => {
         void downloadService.deleteDownload(item.id);
       },

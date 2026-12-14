@@ -48,7 +48,6 @@ import {
   Download,
   AlertCircle,
   Check,
-  CheckCheck,
   HardDrive,
   Plus,
   Heart,
@@ -75,7 +74,10 @@ import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
 import PodcastBackgroundAmbience from "../../components/podcast/PodcastBackgroundAmbience";
-import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
+import {
+  PodcastDownloadedButton,
+  PodcastDownloadedIcon,
+} from "../../components/podcast/PodcastDownloadedButton";
 import {
   PODCAST_EPISODE_ACTION_BUTTON_CLASS,
   PODCAST_EPISODE_ACTION_ICON_CLASS,
@@ -2051,7 +2053,9 @@ export default function PodcastFeedDetailView() {
                       className={`${PODCAST_EPISODE_SWIPE_ICON_CLASS} animate-spin`}
                     />
                   ) : isOffline ? (
-                    <CheckCheck className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
+                    <PodcastDownloadedIcon
+                      className={PODCAST_EPISODE_SWIPE_ICON_CLASS}
+                    />
                   ) : (
                     <Download className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
                   ),

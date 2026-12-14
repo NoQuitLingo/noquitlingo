@@ -1,4 +1,11 @@
-import { BookOpen, BookOpenCheck, Gauge } from "lucide-react-native";
+import { PODCAST_DOWNLOADED_ICON } from "@lumoralingo/shared";
+import {
+  BookOpen,
+  BookOpenCheck,
+  BookOpenText,
+  Gauge,
+  Icon,
+} from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { Path } from "react-native-svg";
 import { themeVariablesByTheme } from "../../styles/tokens";
@@ -26,7 +33,19 @@ export function PodcastEpisodeTranscriptIcon({
   kind: PodcastTranscriptActionKind;
 }) {
   const color = useTranscriptIconColor(kind);
-  return <BookOpen size={episodeActionIconSize} color={color} />;
+  const Book = kind === "open" ? BookOpenText : BookOpen;
+  return <Book size={episodeActionIconSize} color={color} />;
+}
+
+export function PodcastDownloadedIcon() {
+  const { colors } = useMobileTheme();
+  return (
+    <Icon
+      icon={PODCAST_DOWNLOADED_ICON}
+      size={episodeActionIconSize}
+      color={colors.status.success}
+    />
+  );
 }
 
 export function PodcastTranscriptIcon({ checked }: { checked: boolean }) {

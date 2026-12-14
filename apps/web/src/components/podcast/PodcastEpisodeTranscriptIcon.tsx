@@ -1,4 +1,4 @@
-import { BookOpen, Loader2 } from "lucide-react";
+import { BookOpen, BookOpenText, Loader2 } from "lucide-react";
 import {
   PODCAST_EPISODE_ACTION_ICON_CLASS,
   PODCAST_EPISODE_SWIPE_ICON_CLASS,
@@ -20,7 +20,8 @@ export function PodcastEpisodeTranscriptIcon({
   const size = compact
     ? PODCAST_EPISODE_SWIPE_ICON_CLASS
     : PODCAST_EPISODE_ACTION_ICON_CLASS;
-  if (preparing || getTranscriptActionIconKind(status) === "loader") {
+  const kind = getTranscriptActionIconKind(status);
+  if (preparing || kind === "loader") {
     return (
       <Loader2
         aria-hidden="true"
@@ -28,5 +29,6 @@ export function PodcastEpisodeTranscriptIcon({
       />
     );
   }
-  return <BookOpen aria-hidden="true" className={size} />;
+  const Book = kind === "book-text" ? BookOpenText : BookOpen;
+  return <Book aria-hidden="true" className={size} />;
 }

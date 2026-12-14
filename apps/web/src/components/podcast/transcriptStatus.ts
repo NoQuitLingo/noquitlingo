@@ -21,7 +21,7 @@ export type {
 } from "@lumoralingo/shared";
 
 export type TranscriptIconKind = "loader" | "alert" | "check" | "minus";
-export type TranscriptActionIconKind = "loader" | "book";
+export type TranscriptActionIconKind = "loader" | "book" | "book-text";
 
 export function getTranscriptBadgeMeta(status: TranscriptVisualState): {
   label: MessageDescriptor;
@@ -135,7 +135,8 @@ export function getTranscriptStatusIconKind(
 export function getTranscriptActionIconKind(
   status: TranscriptVisualState,
 ): TranscriptActionIconKind {
-  return shouldRenderTranscriptSpinner(status) ? "loader" : "book";
+  if (shouldRenderTranscriptSpinner(status)) return "loader";
+  return status === "completed" ? "book-text" : "book";
 }
 
 export function shouldRenderTranscriptSpinner(

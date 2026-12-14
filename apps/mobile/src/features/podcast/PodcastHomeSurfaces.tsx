@@ -9,7 +9,6 @@ import {
 } from "react-native";
 import {
   Clock,
-  CheckCheck,
   CloudOff,
   Download,
   Heart,
@@ -38,6 +37,7 @@ import { rgbaToken } from "../../styles/tokens";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import {
   episodeActionIconSize,
+  PodcastDownloadedIcon,
   PodcastEpisodeTranscriptIcon,
 } from "./PodcastControlIcons";
 import { resolvePodcastFavoritePlaybackBadgeState } from "./podcastHomeHelpers";
@@ -720,10 +720,7 @@ function PodcastHomeEpisodeRow({
                 color={colors.status.error}
               />
             ) : downloadAction === "downloaded" ? (
-              <CheckCheck
-                size={episodeActionIconSize}
-                color={colors.status.success}
-              />
+              <PodcastDownloadedIcon />
             ) : (
               <Download
                 size={episodeActionIconSize}
