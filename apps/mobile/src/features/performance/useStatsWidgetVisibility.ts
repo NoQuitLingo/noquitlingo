@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo } from "react";
 import {
   AppState,
-  Platform,
   type LayoutChangeEvent,
   type ScrollView,
   type View,
@@ -14,8 +13,6 @@ import {
   useSharedValue,
   type AnimatedRef,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { getFloatingTabBarInset } from "../../navigation/tabBarStyle";
 import type { StatsScrollContinuity } from "./useStatsScrollContinuity";
 
 export interface StatsWidgetViewport {
@@ -32,10 +29,6 @@ export function useStatsWidgetVisibility({
   viewportRef,
   scrollPosition,
 }: StatsWidgetViewport) {
-  const { bottom } = useSafeAreaInsets();
-  // Android NativeTabs already shrinks the content viewport above its bar.
-  const bottomOcclusion =
-    Platform.OS === "android" ? 0 : getFloatingTabBarInset(bottom);
   const ref = useAnimatedRef<View>();
   const geometry = useSharedValue({ width: 0, revision: 0 });
   const visible = useSharedValue(false);
@@ -72,9 +65,8 @@ export function useStatsWidgetVisibility({
         next = Boolean(
           widget &&
           viewport &&
-          // The scroll view extends underneath the floating tab bar. Do not
-          // consume a reveal while the chart is still hidden behind it.
-          widget.pageY < viewport.pageY + viewport.height - bottomOcclusion &&
+          // MobileTabScreen already excludes tabs and the measured dock.
+          widget.pageY < viewport.pageY + viewport.height &&
           widget.pageY + widget.height > viewport.pageY &&
           widget.pageX < viewport.pageX + viewport.width &&
           widget.pageX + widget.width > viewport.pageX,
@@ -87,7 +79,6 @@ export function useStatsWidgetVisibility({
     [
       active,
       appearance,
-      bottomOcclusion,
       geometry,
       ready,
       ref,

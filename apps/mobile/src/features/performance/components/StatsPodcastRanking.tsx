@@ -33,7 +33,9 @@ import {
 } from "./PerformanceWidgets";
 
 const nativeOnly = { cssInterop: false } as const;
-const stagger = motionTokens.stagger.section * 2;
+// The ranking can enter partway down a retained report. Keep row order
+// but don't make the first visible row wait for a screenful above it.
+const stagger = motionTokens.stagger.section;
 
 const RankedEntrance = memo(function RankedEntrance({
   rank,

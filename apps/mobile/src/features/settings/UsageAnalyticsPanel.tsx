@@ -39,12 +39,12 @@ export function UsageAnalyticsPanel({
     <View className="mb-8" testID="settings-usage-analytics">
       <Text
         accessibilityRole="header"
-        className="text-text-primary text-lg font-serif font-bold mb-4"
+        className="self-start text-text-primary text-lg font-serif font-bold mb-4"
       >
         {t("settings:usageAnalytics.title")}
       </Text>
       <View className="flex-row items-center gap-3 py-4">
-        <View className="flex-1">
+        <View className="flex-1 items-start">
           <Text className="text-text-primary font-medium">
             {t("settings:usageAnalytics.label")}
           </Text>
@@ -64,7 +64,7 @@ export function UsageAnalyticsPanel({
       </View>
       {available && disclosure ? (
         <View>
-          <Text className="text-text-secondary text-sm leading-5">
+          <Text className="self-start text-text-secondary text-sm leading-5">
             {t("settings:usageAnalytics.recipient", {
               recipient: disclosure.recipient,
               origin: disclosure.captureOrigin,
@@ -80,7 +80,7 @@ export function UsageAnalyticsPanel({
               );
             }}
           >
-            <Text className="text-action-primary-bg text-sm underline">
+            <Text className="self-start text-action-primary-bg text-sm underline">
               {t("settings:usageAnalytics.privacyNotice")}
             </Text>
           </Pressable>
@@ -99,7 +99,7 @@ export function UsageAnalyticsPanel({
           {t("settings:usageAnalytics.unavailable")}
         </Text>
       )}
-      <Text className="text-text-muted text-sm leading-5">
+      <Text className="self-start text-text-muted text-sm leading-5">
         {t("settings:usageAnalytics.retention")}
       </Text>
       {snapshot.error ? (

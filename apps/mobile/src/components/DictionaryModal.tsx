@@ -45,13 +45,32 @@ import {
   GestureDetector,
   GestureHandlerRootView,
 } from "react-native-gesture-handler";
-import Reanimated from "react-native-reanimated";
+import Reanimated, {
+  measure,
+  useAnimatedRef,
+  useAnimatedStyle,
+  useScrollOffset,
+  useSharedValue,
+} from "react-native-reanimated";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import {
+  PinnedSection,
+  ReadingAnchor,
+  ReflowBoundary,
+  type SectionPosition,
+} from "../../modules/reading-end-anchor";
 import { useModalSheetMotion } from "./ui/useModalSheetMotion";
 import { vocabularyApi } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  modalStatusCorner,
+  modalSupportedOrientations,
+  useIOSKeyboardInset,
+  useModalFrame,
+  useModalInsets,
+} from "./ui/modalLayout";
 import {
   useLookupReviewToggle,
   type ContextualLookupConversationViewModel,
@@ -66,6 +85,7 @@ import { router } from "expo-router";
 import { DeviceDictionaryBody } from "./DeviceDictionaryBody";
 import type { InspectorSourceData } from "@lumoralingo/shared";
 import {
+  CompactLookupKeyboardContext,
   DictionaryConversationComposer,
   DictionaryConversationSection,
 } from "./DictionaryConversationSection";
@@ -79,6 +99,7 @@ import { getDictionaryModalResetToken } from "./dictionaryModalState";
 import { useDictionaryTabs } from "./useDictionaryTabs";
 import { useEffectiveHighlightSets } from "../lib/activeWordbookSnapshot";
 import { getMobileClientCache } from "../lib/mobileClientCache";
+import { useBoundedViewport } from "../lib/mobileWindowInsets";
 import {
   emphasizeVocabularyTermInMarkdown,
   getVocabularySourceDisplay,
@@ -798,9 +819,18 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
   const sourceTabViewport = useRef(0);
   const sourceTabContentWidth = useRef(0);
   const lastSourceAlignment = useRef<string | null>(null);
+  // Phones use the loop copy to scroll the selected source to the start.
+  // A wide pane can expose both copies at once, so only loop there on overflow.
+  const bounded = useBoundedViewport();
+  const [sourceTabsWidth, setSourceTabsWidth] = useState(0);
+  const [sourceViewportWidth, setSourceViewportWidth] = useState(0);
   const loopedDictionaryTabs = useMemo(
-    () => getLoopedDictionaryTabs(dictionaryTabs),
-    [dictionaryTabs],
+    () =>
+      !bounded ||
+      (sourceViewportWidth > 0 && sourceTabsWidth > sourceViewportWidth + 1)
+        ? getLoopedDictionaryTabs(dictionaryTabs)
+        : dictionaryTabs,
+    [bounded, dictionaryTabs, sourceTabsWidth, sourceViewportWidth],
   );
   const hasMultipleDictionaryTabs = dictionaryTabs.length > 1;
   const singleDictionaryTab =
@@ -846,6 +876,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
     <TouchableOpacity
       key={key}
       accessible={!key.endsWith(":loop")}
+      accessibilityElementsHidden={key.endsWith(":loop")}
       accessibilityRole="tab"
       accessibilityState={{ selected: effectiveTab === tab.key }}
       importantForAccessibility={
@@ -856,10 +887,11 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
         balanced || key.endsWith(":loop")
           ? undefined
           : (event) => {
-              sourceTabPositions.current.set(
-                tab.key,
-                event.nativeEvent.layout.x,
-              );
+              const { x, width } = event.nativeEvent.layout;
+              sourceTabPositions.current.set(tab.key, x);
+              if (tab === dictionaryTabs[dictionaryTabs.length - 1]) {
+                setSourceTabsWidth(x + width);
+              }
               if (tab.key === effectiveTab) alignSelectedSource();
             }
       }
@@ -914,6 +946,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
             contentContainerStyle={dictionaryTabStyles.sourceTabsContent}
             onLayout={(event) => {
               sourceTabViewport.current = event.nativeEvent.layout.width;
+              setSourceViewportWidth(sourceTabViewport.current);
               alignSelectedSource();
             }}
             onContentSizeChange={(width) => {
@@ -1152,17 +1185,25 @@ export function DictionaryLookupSheet({
   return (
     <Reanimated.View
       {...props}
-      className="bg-surface-raised h-[85%] rounded-t-3xl p-0 border-t border-border shadow-2xl"
-      style={[nativeWindFallbacks.borderTopDefault, { zIndex: 1 }, style]}
+      className="bg-surface-raised rounded-t-3xl p-0 border-t border-border shadow-2xl"
+      style={[
+        nativeWindFallbacks.borderTopDefault,
+        { height: "85%", zIndex: 1 },
+        style,
+      ]}
     />
   );
 }
 
-export function DictionaryLookupDragHandle() {
+export function DictionaryLookupDragHandle({ compact = false }: { compact?: boolean }) {
   const { colors } = useMobileTheme();
   return (
     <View
-      style={{ height: 24, alignItems: "center", justifyContent: "center" }}
+      style={{
+        height: compact ? 12 : 24,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
     >
       <View
         style={{
@@ -1203,6 +1244,22 @@ export function DictionaryModal(
   return <LexicalDictionaryModal {...props} />;
 }
 
+// The lexical body is keyed by the lookup (including visibility). Keep
+// keyboard geometry with the native presentation across those resets.
+const DictionaryKeyboard = React.createContext<ReturnType<typeof useIOSKeyboardInset> | null>(null);
+
+function DictionaryKeyboardBoundary({
+  motion,
+  children,
+}: {
+  motion: ReturnType<typeof useModalSheetMotion>;
+  children: React.ReactNode;
+}) {
+  const frame = useModalFrame();
+  const keyboard = useIOSKeyboardInset(motion.presented, frame, !motion.backdropVisible);
+  return <DictionaryKeyboard.Provider value={keyboard}>{children}</DictionaryKeyboard.Provider>;
+}
+
 function DictionaryNativeModal({
   visible,
   onClose,
@@ -1213,16 +1270,25 @@ function DictionaryNativeModal({
   children: (motion: ReturnType<typeof useModalSheetMotion>) => React.ReactNode;
 }) {
   const { height } = useWindowDimensions();
-  const sheetMotion = useModalSheetMotion(visible, onClose, height);
+  const ModalBounds = Platform.OS === "ios" ? SafeAreaProvider : View;
+  const sheetMotion = useModalSheetMotion(visible, () => {
+    if (Platform.OS === "ios") Keyboard.dismiss();
+    onClose();
+  }, height, true);
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       animationType="none"
       transparent
       visible={sheetMotion.presented}
       onRequestClose={sheetMotion.close}
     >
       <GestureHandlerRootView style={{ flex: 1 }}>
-        {children(sheetMotion)}
+        <ModalBounds style={{ flex: 1 }}>
+          <DictionaryKeyboardBoundary motion={sheetMotion}>
+            {children(sheetMotion)}
+          </DictionaryKeyboardBoundary>
+        </ModalBounds>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -1438,7 +1504,25 @@ function DictionaryModalContent({
     visible &&
     activeDictionarySource?.body?.kind === "html" &&
     activeDictionarySource?.source?.origin === "device";
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useAnimatedRef<ScrollView>();
+  // Older iOS clients without the native section view still use the
+  // UI-thread follower rather than rebuilding sticky interpolation in JS.
+  const TabSection = PinnedSection ?? Reanimated.View;
+  const followScroll = Platform.OS === "ios" && !PinnedSection;
+  const nativeScrollY = useScrollOffset(followScroll ? scrollViewRef : null);
+  const explanationRef = useAnimatedRef<View>();
+  const tabsTop = useSharedValue(0);
+  const stickyStyle = useAnimatedStyle(() => {
+    const y = nativeScrollY.value;
+    const fallback = tabsTop.value;
+    // The explanation is the sole sibling above the strip. Measure that
+    // untransformed view alongside the UI-thread scroll event; JS onLayout
+    // can still describe the other display during rotation.
+    const top = y > 0 && explanationRef()
+      ? measure(explanationRef)?.height ?? fallback
+      : fallback;
+    return { transform: [{ translateY: Math.max(0, y - top) }] };
+  });
   const [contentHeight, setContentHeight] = useState(0);
   const [tabsHeight, setTabsHeight] = useState(0);
   const conversationAnchorYRef = useRef<number | null>(null);
@@ -1446,6 +1530,18 @@ function DictionaryModalContent({
   const pendingLatestUserScrollRef = useRef(false);
   const scrollY = useRef(0);
   const explanationHeight = useRef(0);
+  // A tall viewport may have insufficient scroll range to keep a definition
+  // at the top. A native clamp isn't a change of the user's reading intent.
+  const definitionOffset = useRef<SectionPosition | null>(null);
+  const [section, setSection] = useState<SectionPosition | null>(null);
+  const saveDefinition = useCallback((position: SectionPosition | null) => {
+    definitionOffset.current = position;
+    if (ReadingAnchor) setSection(position);
+  }, []);
+  const definitionMomentum = useRef(false);
+  const latestScrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const dictionaryViewport = useRef({ width: 0, height: 0 });
+  const dictionaryContentHeight = useRef(0);
   const tabScrollOffsets = useRef(new Map<string, number>());
   const pendingTabScroll = useRef<{ tab: string; y: number } | null>(null);
   const onLookupTermRef = useRef(onLookupTerm);
@@ -1465,9 +1561,17 @@ function DictionaryModalContent({
     sessionKey: contextualLookupSessionKey,
     latestUserMessageId: latestConversationUserMessageId,
   });
-  const scrollToTop = useCallback(() => {
-    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+  const cancelScrollRestoration = useCallback(() => {
+    saveDefinition(null);
+    definitionMomentum.current = false;
+    pendingTabScroll.current = null;
+    pendingLatestUserScrollRef.current = false;
+    clearTimeout(latestScrollTimer.current);
   }, []);
+  const scrollToTop = useCallback(() => {
+    cancelScrollRestoration();
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+  }, [cancelScrollRestoration]);
 
   const scrollToLatestUserTurn = useCallback(() => {
     const anchorY = conversationAnchorYRef.current;
@@ -1478,6 +1582,7 @@ function DictionaryModalContent({
     }
 
     pendingLatestUserScrollRef.current = false;
+    saveDefinition(null);
     scrollViewRef.current?.scrollTo({
       y: Math.max(0, anchorY + relativeY),
       animated: true,
@@ -1521,8 +1626,8 @@ function DictionaryModalContent({
     }
     if (!shouldScroll) return;
 
-    const timer = setTimeout(scrollToLatestUserTurn, 0);
-    return () => clearTimeout(timer);
+    latestScrollTimer.current = setTimeout(scrollToLatestUserTurn, 0);
+    return () => clearTimeout(latestScrollTimer.current);
   }, [
     contextualLookupSessionKey,
     latestConversationUserMessageId,
@@ -1533,6 +1638,7 @@ function DictionaryModalContent({
     (tab: ActiveTab) => {
       onUserActivity?.();
       if (tab === effectiveTab) return;
+      saveDefinition(null);
       tabScrollOffsets.current.set(
         effectiveTab,
         pendingTabScroll.current?.tab === effectiveTab
@@ -1600,6 +1706,7 @@ function DictionaryModalContent({
       return;
     }
 
+    saveDefinition(null);
     const resetScrollPosition = () => {
       scrollViewRef.current?.scrollTo({ y: 0, animated: false });
     };
@@ -1626,6 +1733,29 @@ function DictionaryModalContent({
     const frame = requestAnimationFrame(restoreTabScroll);
     return () => cancelAnimationFrame(frame);
   }, [retainedTabs, restoreTabScroll]);
+  const restoreFrame = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (restoreFrame.current !== null) cancelAnimationFrame(restoreFrame.current);
+  }, []);
+  const restoreDefinition = useCallback(() => {
+    const saved = definitionOffset.current;
+    if (ReadingAnchor || !saved || pendingTabScroll.current) return;
+    // A single fold changes the explanation, viewport and body in separate
+    // layout events. Read them together after the mount, not while UIKit
+    // can still clamp the old content. A drag or tab change retires saved.
+    if (restoreFrame.current !== null) cancelAnimationFrame(restoreFrame.current);
+    restoreFrame.current = requestAnimationFrame(() => {
+      restoreFrame.current = null;
+      if (definitionOffset.current !== saved || pendingTabScroll.current) return;
+      const viewport = dictionaryViewport.current;
+      const limit = dictionaryContentHeight.current - viewport.height;
+      const body = dictionaryContentHeight.current - explanationHeight.current;
+      if (limit <= 0 || body <= 0) return;
+      const scale = viewport.width !== saved.width && saved.body > 0 ? body / saved.body : 1;
+      const y = Math.min(limit, explanationHeight.current + saved.y * scale);
+      scrollViewRef.current?.scrollTo({ y, animated: false });
+    });
+  }, []);
   const handleExplanationLayout = useCallback((event: LayoutChangeEvent) => {
     const next = event.nativeEvent.layout.height;
     const previous = explanationHeight.current;
@@ -1639,11 +1769,13 @@ function DictionaryModalContent({
     }
     const pending = pendingTabScroll.current;
     if (pending && pending.y >= previous) pending.y += delta;
-    if (scrollY.current >= previous) {
+    if (Platform.OS === "ios") {
+      restoreDefinition();
+    } else if (scrollY.current >= previous) {
       scrollY.current += delta;
       scrollViewRef.current?.scrollTo({ y: scrollY.current, animated: false });
     }
-  }, []);
+  }, [restoreDefinition]);
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       if (event?.nativeEvent?.contentOffset)
@@ -1651,6 +1783,20 @@ function DictionaryModalContent({
       onUserActivity?.();
     },
     [onUserActivity],
+  );
+
+  const rememberDefinition = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      handleScroll(event);
+      if (Platform.OS !== "ios" || htmlActive) return;
+      const offset = scrollY.current - explanationHeight.current;
+      saveDefinition(offset >= 0 ? {
+        y: offset,
+        width: event.nativeEvent.layoutMeasurement.width,
+        body: event.nativeEvent.contentSize.height - explanationHeight.current,
+      } : null);
+    },
+    [handleScroll, htmlActive, saveDefinition],
   );
 
   useEffect(() => {
@@ -1830,20 +1976,45 @@ function DictionaryModalContent({
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
         removeClippedSubviews={false}
-        stickyHeaderIndices={[1]}
+        stickyHeaderIndices={Platform.OS === "ios" ? undefined : [1]}
         contentContainerStyle={{ paddingBottom: htmlActive ? 0 : 20 }}
-        onLayout={(event) => setContentHeight(event.nativeEvent.layout.height)}
+        onLayout={({ nativeEvent: { layout } }) => {
+          dictionaryViewport.current = layout;
+          setContentHeight(layout.height);
+          restoreDefinition();
+        }}
         onScroll={handleScroll}
-        onScrollEndDrag={handleScroll}
-        onMomentumScrollEnd={handleScroll}
-        onContentSizeChange={restoreTabScroll}
-        scrollEventThrottle={64}
+        onScrollBeginDrag={cancelScrollRestoration}
+        onScrollToTop={cancelScrollRestoration}
+        onScrollEndDrag={rememberDefinition}
+        onMomentumScrollBegin={() => { definitionMomentum.current = true; }}
+        onMomentumScrollEnd={(event) => {
+          // Fabric also delivers end events for our nonanimated scrollTo.
+          if (definitionMomentum.current) rememberDefinition(event);
+          definitionMomentum.current = false;
+        }}
+        onContentSizeChange={(_, height) => {
+          dictionaryContentHeight.current = height;
+          restoreTabScroll();
+          restoreDefinition();
+        }}
+        scrollEventThrottle={Platform.OS === "ios" ? 16 : 64}
       >
         <View
+          ref={explanationRef}
+          collapsable={false}
           testID="dictionary-explanation-flow"
           onLayout={handleExplanationLayout}
         >
+          <ReflowBoundary />
           {explanationContent}
+          {ReadingAnchor && section ? (
+            <ReadingAnchor
+              pointerEvents="none"
+              section={section}
+              style={{ position: "absolute", bottom: 0, width: 1, height: 1 }}
+            />
+          ) : null}
           <DictionaryLoadingState
             isVisible={
               isInspecting &&
@@ -1852,10 +2023,17 @@ function DictionaryModalContent({
             }
           />
         </View>
-        <View
+        <TabSection
           testID="dictionary-tabs-flow"
-          onLayout={(event) => setTabsHeight(event.nativeEvent.layout.height)}
-          style={{ backgroundColor: colors.surface.raised }}
+          onLayout={({ nativeEvent: { layout } }) => {
+            if (followScroll) tabsTop.value = layout.y;
+            setTabsHeight(layout.height);
+            restoreDefinition();
+          }}
+          style={[
+            { backgroundColor: colors.surface.raised, zIndex: 1 },
+            followScroll && stickyStyle,
+          ]}
         >
           <DictionaryTabBar
             selectedWord={selectedWord}
@@ -1866,7 +2044,7 @@ function DictionaryModalContent({
             onTabChange={handleTabChange}
             localOnly={localOnly}
           />
-        </View>
+        </TabSection>
 
         {visible &&
           retainedTabs
@@ -1960,37 +2138,58 @@ function DictionaryModalFrame({
   children: React.ReactNode;
 }) {
   const { colors } = useMobileTheme();
-  const insets = useSafeAreaInsets();
-  const [isAndroidKeyboardVisible, setIsAndroidKeyboardVisible] =
-    useState(false);
+  const insets = useModalInsets();
+  const frame = useModalFrame();
+  const { inset: iosInset, hostStyle } = React.useContext(DictionaryKeyboard)!;
+  const SheetHost = Platform.OS === "ios" ? Reanimated.View : KeyboardAvoidingView;
+  const Sheet = Platform.OS === "ios" ? Reanimated.View : DictionaryLookupSheet;
+  const SheetContent = Platform.OS === "ios" ? SafeAreaView : View;
+  const [androidKeyboard, setAndroidKeyboard] = useState(false);
+  const compactKeyboard = frame.height < 500 && iosInset > 0;
+  // Keep the raised surface, clip and composer in one coordinate space.
+  // The bottom of the sheet stays at the bottom of the window; only its
+  // contents avoid the keyboard. A separately sized filler can lag a turn.
+  const sheetHeight = frame.height;
+  // Keep the word and its actions clear of the upper status stack, but
+  // don't reserve a full-height strip beside the results and composer.
+  const corner = modalStatusCorner(frame, insets);
+  const sheetTop = Math.max(insets.top, corner);
+  const restingBottom = Math.max(insets.bottom, 12);
+  // Animate from the existing home-indicator gap. Removing a separate
+  // spacer on focus drops the composer into the first rising keyboard frame.
+  const keyboardStyle = {
+    ...hostStyle,
+    paddingBottom: iosInset || restingBottom,
+    marginTop: compactKeyboard
+      ? sheetTop
+      : Math.max(sheetTop, (sheetHeight - iosInset) * 0.15),
+    transitionProperty: ["marginTop", "paddingBottom"] as ("marginTop" | "paddingBottom")[],
+  };
   useEffect(() => {
     if (Platform.OS !== "android") return;
     if (!visible) {
-      setIsAndroidKeyboardVisible(false);
+      setAndroidKeyboard(false);
       return;
     }
-
-    const showSubscription = Keyboard.addListener("keyboardDidShow", () =>
-      setIsAndroidKeyboardVisible(true),
-    );
-    const hideSubscription = Keyboard.addListener("keyboardDidHide", () =>
-      setIsAndroidKeyboardVisible(false),
-    );
+    const show = Keyboard.addListener("keyboardDidShow", () => setAndroidKeyboard(true));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setAndroidKeyboard(false));
     return () => {
-      showSubscription.remove();
-      hideSubscription.remove();
+      show.remove();
+      hide.remove();
     };
   }, [visible]);
 
   // On Android, enable keyboard avoidance only while the IME is visible so
   // edge-to-edge navigation-bar insets cannot become stale bottom padding.
   return (
-    <KeyboardAvoidingView
+    <SheetHost
       testID="dictionary-modal-keyboard-avoiding"
       accessibilityViewIsModal
       className="flex-1 justify-end"
-      behavior="padding"
-      enabled={Platform.OS !== "android" || isAndroidKeyboardVisible}
+      {...(Platform.OS !== "ios" ? {
+        behavior: "padding" as const,
+        enabled: Platform.OS !== "android" || androidKeyboard,
+      } : {})}
     >
       <Reanimated.View
         style={[StyleSheet.absoluteFill, sheetMotion.backdropStyle]}
@@ -2005,41 +2204,70 @@ function DictionaryModalFrame({
           style={[
             StyleSheet.absoluteFill,
             {
-              backgroundColor: sheetMotion.backdropVisible
-                ? rgbaToken(colors.overlay.scrimRgb, 0.28)
-                : "transparent",
+              backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.28),
             },
           ]}
         />
       </Reanimated.View>
-      <DictionaryLookupSheet
+      <Sheet
         pointerEvents={sheetMotion.backdropVisible ? "auto" : "none"}
         accessibilityElementsHidden={!sheetMotion.backdropVisible}
         importantForAccessibility={
           sheetMotion.backdropVisible ? "auto" : "no-hide-descendants"
         }
-        style={sheetMotion.sheetStyle}
+        style={[
+          Platform.OS === "ios" && { flex: 1, zIndex: 1 },
+          Platform.OS === "ios" && keyboardStyle,
+          sheetMotion.sheetStyle,
+        ]}
         onTouchStart={onUserActivity}
       >
+        {/* Fabric redraws nonuniform corners at the final width before UIKit
+            finishes rotating. Paint one uniformly rounded layer that turns
+            with the controls; extend its lower corners beyond the window. */}
+        {Platform.OS === "ios" && (
+          <View
+            pointerEvents="none"
+            className="rounded-3xl shadow-2xl"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                bottom: -Math.max(frame.width, frame.height),
+                backgroundColor: colors.surface.raised,
+              },
+            ]}
+          />
+        )}
+        <SheetContent
+          style={{ flex: 1, overflow: "hidden" }}
+          {...(Platform.OS === "ios"
+            ? { edges: corner ? [] as const : ["left", "right"] as const }
+            : {})}
+        >
         <GestureDetector gesture={sheetMotion.gesture}>
           <View
             testID="dictionary-modal-drag-area"
             accessible={false}
             importantForAccessibility="no"
-            style={{ minHeight: 44 }}
+            style={{ minHeight: Math.max(44, corner) }}
           >
             {/* The heading shares the drag target, so the visual handle slot
                 can stay compact without shrinking the gesture hit area. */}
-            <DictionaryLookupDragHandle />
-            {header}
+            <DictionaryLookupDragHandle compact={compactKeyboard} />
+            <View style={corner ? insets.sidePadding : undefined}>{header}</View>
           </View>
         </GestureDetector>
-        {children}
-        <View style={{ height: Math.max(insets.bottom, 12) }} />
-      </DictionaryLookupSheet>
+        <CompactLookupKeyboardContext.Provider value={compactKeyboard}>
+          {children}
+        </CompactLookupKeyboardContext.Provider>
+        {Platform.OS !== "ios" && (
+          <View style={{ height: restingBottom, flexShrink: 0 }} />
+        )}
+        </SheetContent>
+      </Sheet>
       {/* App-root notices are behind this native Modal's presentation layer. */}
       <NativeNoticeHost />
-    </KeyboardAvoidingView>
+    </SheetHost>
   );
 }
 

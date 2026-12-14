@@ -127,6 +127,9 @@ export const ReviewRailViewport = memo(function ReviewRailViewport({
         right: 16,
         top: 0,
         bottom: 0,
+        // The transparent first page still has the last measured height
+        // until JS receives onLayout. Never expose the next preview below it.
+        maxHeight: height,
         overflow: "hidden",
       }}
     >

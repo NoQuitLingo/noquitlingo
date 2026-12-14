@@ -1,12 +1,13 @@
 import {
   Platform,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafePaneWidth, useToolbarScrollsToTop } from "../../src/lib/mobileWindowInsets";
+import { ChromeFontScale, ChromeText as Text } from "../../src/components/ui/ChromeText";
 import Animated from "react-native-reanimated";
-import { MobileTabScreen } from "../../src/navigation/MobileTabScreen";
+import { MobileTabScreen, useTabScrollPadding } from "../../src/navigation/MobileTabScreen";
 import { MobileTopTabPager } from "../../src/components/ui/MobileTopTabPager";
 import {
   usePerformanceStats,
@@ -31,6 +32,7 @@ import {
 import {
   memo,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -97,7 +99,7 @@ const EMPTY_STUDY_DETAIL: StudyTimeDetailData = {
 };
 
 const styles = createThemedStyles(({ colors }) => ({
-  reportScroll: { flex: 1, paddingHorizontal: 16, paddingTop: 16 },
+  reportScroll: { flex: 1 },
   surfaceStrong: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderWidth: 1,
@@ -111,8 +113,6 @@ const styles = createThemedStyles(({ colors }) => ({
     borderColor: colors.border.subtle,
   },
   kpiCard: {
-    flexBasis: "48%",
-    flexGrow: 1,
     minHeight: 66,
     alignItems: "center",
     justifyContent: "center",
@@ -153,6 +153,10 @@ const StatsKpiStrip = memo(function StatsKpiStrip({
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const fontScale = useContext(ChromeFontScale);
+  const paneWidth = useSafePaneWidth();
+  // Artwork sits behind the value. Budget only the gutters, gap and card padding.
+  const stack = paneWidth > 0 && paneWidth < 40 + 2 * (21 + 112 * fontScale);
   const metrics = [
     {
       labelKey: "learning:performance.kpis.totalTime",
@@ -180,6 +184,47 @@ const StatsKpiStrip = memo(function StatsKpiStrip({
     },
   ] as const;
 
+  // Keep the pairs stable as native tabs add or remove a side rail.
+  // A wrapped percentage basis can still describe the previous viewport.
+  const rowClass = stack ? "gap-2" : "flex-row gap-2";
+  const cards = metrics.map(({ labelKey, icon: Icon, kind, value }) => (
+    <View
+      key={labelKey}
+      testID="stats-kpi-card"
+      className="min-w-0 p-3"
+      style={[
+        themedStyles.surfaceStrong,
+        themedStyles.kpiCard,
+        !stack && { flex: 1 },
+      ]}
+    >
+      <View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[
+          themedStyles.kpiArtwork,
+          Icon === FileText && themedStyles.kpiFileArtwork,
+        ]}
+      >
+        <Icon size={64} strokeWidth={1.25} color={colors.text.primary} />
+      </View>
+      <StatsMetricValue
+        active={active}
+        kind={kind}
+        value={value}
+        entrance={metricEntrance}
+      />
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        className="text-center text-text-muted text-[10px] font-bold uppercase tracking-wide"
+      >
+        {t(labelKey)}
+      </Text>
+    </View>
+  ));
+
   return (
     <View className="mb-6">
       <View
@@ -187,40 +232,10 @@ const StatsKpiStrip = memo(function StatsKpiStrip({
         onLayout={metricEntrance.onLayout}
         collapsable={false}
         testID="stats-kpi-strip"
-        className="flex-row flex-wrap gap-2"
+        className="gap-2"
       >
-        {metrics.map(({ labelKey, icon: Icon, kind, value }) => (
-          <View
-            key={labelKey}
-            testID="stats-kpi-card"
-            className="flex-1 min-w-0 p-3"
-            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
-          >
-            <View
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={[
-                themedStyles.kpiArtwork,
-                Icon === FileText && themedStyles.kpiFileArtwork,
-              ]}
-            >
-              <Icon size={64} strokeWidth={1.25} color={colors.text.primary} />
-            </View>
-            <StatsMetricValue
-              active={active}
-              kind={kind}
-              value={value}
-              entrance={metricEntrance}
-            />
-            <Text
-              numberOfLines={1}
-              className="text-center text-text-muted text-[10px] font-bold uppercase tracking-wide"
-            >
-              {t(labelKey)}
-            </Text>
-          </View>
-        ))}
+        <View className={rowClass}>{cards.slice(0, 2)}</View>
+        <View className={rowClass}>{cards.slice(2)}</View>
       </View>
     </View>
   );
@@ -276,6 +291,9 @@ export default function StatsScreen() {
   const { t, locale } = useI18n();
   const focused = useIsFocused();
   const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
+  // A tap changes selection before the old report slides away; a swipe
+  // reveals the new report before selection. Don't clear a visible page.
+  const [exposed, setExposed] = useState<string[]>([]);
   const calendar = useStatisticsCalendar();
   const cache = getMobileClientCache();
   const runtime = useMemo(
@@ -356,7 +374,7 @@ export default function StatsScreen() {
         <StatsPeriodPage
           granularity={period}
           active={period === granularity}
-          revealActive={period === granularity && focused}
+          revealActive={focused && (period === granularity || exposed.includes(period))}
           runtime={runtime}
           yearQuery={yearQuery}
           chartRefs={regions[period]}
@@ -372,6 +390,7 @@ export default function StatsScreen() {
     [
       granularity,
       focused,
+      exposed,
       runtime,
       yearQuery,
       regions,
@@ -384,13 +403,14 @@ export default function StatsScreen() {
     ],
   );
   return (
-    <MobileTabScreen testID="stats-screen">
+    <MobileTabScreen testID="stats-screen" avoidBottomTabs>
       <MobileTopTabPager
         tabs={tabs}
         activeTab={granularity}
         mountAllPages={Platform.OS !== "android"}
         mountAdjacentPages={Platform.OS !== "android"}
         onTabChange={(key) => setGranularity(key as PerformanceGranularity)}
+        onVisibleTabsChange={Platform.OS === "ios" ? setExposed : undefined}
         renderPage={renderPage}
         onTouchesDown={onTouchesDown}
         testIDPrefix="stats"
@@ -434,7 +454,9 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const { calendar } = runtime;
+  const paddingBottom = useTabScrollPadding(120);
   const scroll = useStatsPeriodScroll(granularity, active, scrollContinuity);
+  const scrollsToTop = useToolbarScrollsToTop() && active;
   const days = getPerformanceWindowDays(granularity);
   const {
     stats,
@@ -644,13 +666,17 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
     () => (
       <Animated.ScrollView
         ref={scroll.ref}
+        scrollsToTop={scrollsToTop}
+        onScrollToTop={scroll.onScrollToTop}
         onScroll={scroll.onScroll}
         scrollEventThrottle={16}
         onLayout={scroll.restore}
         onContentSizeChange={scroll.restore}
         testID={`stats-report-${granularity}`}
         style={themedStyles.reportScroll}
-        contentContainerStyle={{ paddingBottom: 120 }}
+        // In RTL, padding the native scroll viewport displaces its content
+        // origin. Keep the gutters inside the measured report instead.
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom }}
       >
         {(globalThis as { __DEV__?: boolean }).__DEV__ ? (
           <View className="mb-8">
@@ -898,10 +924,13 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
             ) : null}
           </>
         )}
+        {scroll.endAnchor}
       </Animated.ScrollView>
     ),
     [
+      paddingBottom,
       scroll,
+      scrollsToTop,
       router,
       t,
       themedStyles,

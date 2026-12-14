@@ -2,6 +2,7 @@ import {
   Fragment,
   memo,
   useCallback,
+  useContext,
   useDeferredValue,
   useLayoutEffect,
   useMemo,
@@ -9,15 +10,20 @@ import {
   useState,
 } from "react";
 import {
-  Dimensions,
+  I18nManager,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   VirtualizedList,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ViewToken,
 } from "react-native";
+import { useSafePaneWidth } from "../../../lib/mobileWindowInsets";
+import { canAnchorViewport, ReadingAnchor } from "../../../../modules/reading-end-anchor";
+import { ChromeFontScale, ChromeText as Text } from "../../../components/ui/ChromeText";
 import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
 import { type LocaleFormatter, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -115,6 +121,7 @@ const DAILY_TREND_PLOT_HEIGHT = 160;
 const DAILY_TREND_SIDE_PADDING_PX = 8;
 const DAILY_TREND_END_PADDING_PX = 2;
 const HEATMAP_END_PADDING_PX = 20;
+const MONTH_LABEL_WIDTH = 48;
 
 const styles = createThemedStyles(({ colors, themeId }) => {
   const { STYLE_PODCAST_EPISODE_LIST_ROW } = podcastStylesByTheme[themeId];
@@ -134,7 +141,9 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       paddingVertical: 6,
     },
     heatmapMonthLabel: {
+      textAlign: "left",
       minWidth: 28,
+      width: MONTH_LABEL_WIDTH,
     },
     heatmapCell: {
       borderCurve: "continuous",
@@ -229,6 +238,9 @@ const styles = createThemedStyles(({ colors, themeId }) => {
     podcastRankingMetrics: {
       alignItems: "center",
       flexDirection: "row",
+      flexWrap: "wrap",
+      columnGap: 10,
+      rowGap: 2,
       justifyContent: "space-between",
     },
     podcastRankingProgressTrack: {
@@ -441,8 +453,7 @@ export const SectionCard = ({
               <View style={themedStyles.sectionIconChip}>{icon}</View>
             ) : null}
             <Text
-              numberOfLines={1}
-              className="text-text-primary text-lg font-serif font-bold tracking-tight"
+              className="flex-shrink text-text-primary text-lg font-serif font-bold tracking-tight"
             >
               {title}
             </Text>
@@ -468,6 +479,9 @@ export const DailyTrendChart = memo(function DailyTrendChart({
   const { formatter, t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const { studyTimeSeries } = usePerformanceThemeValues();
+  const fontScale = useContext(ChromeFontScale);
+  const paneWidth = useSafePaneWidth();
+  const stackDetails = paneWidth > 0 && paneWidth < 80 + 2 * 118 * fontScale;
   const scrollRef = useRef<ScrollView | null>(null);
   const initialAlignmentRef = useRef({
     rangeKey,
@@ -513,13 +527,13 @@ export const DailyTrendChart = memo(function DailyTrendChart({
         : selectedBarIndex;
 
   const axes = {
-    borderLeftWidth: 1,
+    borderStartWidth: 1,
     borderBottomWidth: 1,
     borderColor: colors.border.default,
   };
   const zeroDuration = formatStudyDuration(formatter, 0, "minute");
   const originLabel = (
-    <Text className="absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
+    <Text className="self-end text-[10px] font-mono text-text-muted" style={{ minWidth: 20, marginEnd: 8 }}>
       {zeroDuration}
     </Text>
   );
@@ -544,13 +558,14 @@ export const DailyTrendChart = memo(function DailyTrendChart({
 
   const plot =
     sortedData.length === 0 ? (
-      <View className="relative pl-8">
+      <View className="flex-row">
         {originLabel}
         <View
           {...nativeOnly}
           testID="daily-trend-plot"
           style={{
             ...axes,
+            flex: 1,
             minHeight: DAILY_TREND_PLOT_HEIGHT,
             justifyContent: "center",
             padding: 12,
@@ -562,18 +577,19 @@ export const DailyTrendChart = memo(function DailyTrendChart({
         </View>
       </View>
     ) : (
-      <View className="relative pl-8">
-        <Text className="mb-1 text-[10px] font-mono text-text-muted">
+      <View className="flex-row">
+        {originLabel}
+        <View className="flex-1">
+        <Text className="self-start mb-1 text-[10px] font-mono text-text-muted">
           {formatStudyDuration(formatter, maxTotal, "minute")}
         </Text>
-        {originLabel}
-
         <StatsChartRevealPlot
           testID="daily-trend-plot"
           reservedHeight={DAILY_TREND_PLOT_HEIGHT + 4}
         >
           <ScrollView
             ref={scrollRef}
+            scrollsToTop={false}
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ flexGrow: 1 }}
@@ -684,6 +700,7 @@ export const DailyTrendChart = memo(function DailyTrendChart({
             </View>
           </ScrollView>
         </StatsChartRevealPlot>
+        </View>
       </View>
     );
 
@@ -696,7 +713,7 @@ export const DailyTrendChart = memo(function DailyTrendChart({
         style={nativeWindFallbacks.borderTopSubtle}
       >
         {activeDay ? (
-          <View className="mb-2 flex-row items-center justify-between">
+          <View className="mb-2 flex-row flex-wrap items-center justify-between gap-x-2">
             <Text className="text-text-primary text-xs font-mono font-bold tracking-wider">
               {formatStudyPeriod(formatter, activeDay)}
             </Text>
@@ -713,12 +730,14 @@ export const DailyTrendChart = memo(function DailyTrendChart({
         ) : null}
         <View
           testID="daily-trend-activity-details"
-          className="flex-row flex-wrap justify-between"
+          style={stackDetails ? undefined : { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" }}
         >
           {studyTimeSeries.map((series) => (
             <View
               key={series.key}
-              className="mb-1 w-[48%] flex-row items-center gap-1"
+              accessible
+              className="mb-1 flex-row items-center gap-1"
+              style={stackDetails ? undefined : { width: "48%" }}
             >
               <View
                 {...nativeOnly}
@@ -773,7 +792,7 @@ const HeatmapWeekdayLabels = memo(function HeatmapWeekdayLabels({
           key={`weekday-${index}`}
           style={{ height: 11, marginBottom: index < 6 ? 3 : 0 }}
         >
-          <Text className="text-[9px] text-text-muted">{label}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit className="text-[9px] text-text-muted" maxFontSizeMultiplier={1.15}>{label}</Text>
         </View>
       ))}
     </View>
@@ -843,6 +862,8 @@ const HeatmapWeek = memo(function HeatmapWeek({
       <Text
         className="text-[9px] text-text-muted mb-1"
         numberOfLines={1}
+        adjustsFontSizeToFit
+        maxFontSizeMultiplier={1.6}
         style={themedStyles.heatmapMonthLabel}
       >
         {monthLabel || " "}
@@ -913,6 +934,14 @@ interface HeatmapWeekItem {
   selectedRow: number;
 }
 
+// VirtualizedList indexes weeks from the leading edge, but exposes the
+// underlying ScrollView's physical offset in native scroll events.
+function heatmapOffset({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent) {
+  return I18nManager.isRTL
+    ? contentSize.width - layoutMeasurement.width - contentOffset.x
+    : contentOffset.x;
+}
+
 const heatmapWeekAt = (weeks: HeatmapWeekItem[], index: number) => weeks[index];
 const heatmapWeekCount = (weeks: HeatmapWeekItem[]) => weeks.length;
 const heatmapWeekKey = (_: HeatmapWeekItem, index: number) => String(index);
@@ -938,7 +967,13 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
   const { contributionColors } = usePerformanceThemeValues();
   const themedStyles = useThemedStyles(styles);
   const heatmapRef = useRef<VirtualizedList<HeatmapWeekItem> | null>(null);
-  const alignedToEndRef = useRef(false);
+  // null follows the newest week. Keep a user-chosen history offset even
+  // while a wider panel shows the whole year and UIKit clamps it to zero.
+  const [historyOffset, setHistoryOffset] = useState<number | null>(null);
+  const panning = useRef(false);
+  const heatmapWidth = useRef(0);
+  const [alignedWidth, setAlignedWidth] = useState(0);
+  const [manualPan, setManualPan] = useState(false);
   const [localSelectedDate, setLocalSelectedDate] = useState<string | null>(
     null,
   );
@@ -1000,15 +1035,18 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
     const columns: Array<Array<ActivityCell | null>> = [];
     for (let index = 0; index < padded.length; index += 7)
       columns.push(padded.slice(index, index + 7));
-    let previousMonth = -1;
+    let previousMonth = "";
     const monthLabels = columns.map((column) => {
       const firstCell = column.find((item) => item !== null);
       if (!firstCell) return "";
-      const month = parseDateKey(firstCell.date).getMonth();
+      const month = formatter.formatCalendarDate(firstCell.date, { month: "short" });
       if (month === previousMonth) return "";
       previousMonth = month;
-      return formatter.formatCalendarDate(firstCell.date, { month: "short" });
+      return month;
     });
+    // A partial month at the beginning of the year may only have one
+    // or two columns. Give its first complete neighbour the label space.
+    if (monthLabels.slice(1, 4).some(Boolean)) monthLabels[0] = "";
     return {
       columns,
       monthLabels,
@@ -1044,6 +1082,22 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
       }),
     [baseWeeks, selectedActivityDate],
   );
+  // Align the latest viewport to complete weeks. A month heading spans
+  // several columns; do not show the tail of a heading that starts offscreen.
+  // A manual scroll restores the ordinary freely clipped history.
+  const minimumTail = Math.max(
+    HEATMAP_END_PADDING_PX,
+    monthLabels[columns.length - 1] ? MONTH_LABEL_WIDTH - HEATMAP_WEEK_WIDTH : 0,
+  );
+  const fits = alignedWidth >= HEATMAP_WEEKDAY_WIDTH +
+    columns.length * HEATMAP_WEEK_WIDTH + minimumTail;
+  const align = !fits && alignedWidth > minimumTail;
+  const endPadding = align
+    ? minimumTail + (alignedWidth - minimumTail) % HEATMAP_WEEK_WIDTH
+    : minimumTail;
+  const firstWeek = align && !manualPan && historyOffset === null
+    ? columns.length - Math.floor((alignedWidth - minimumTail) / HEATMAP_WEEK_WIDTH)
+    : 0;
   const [viewportFilled, setViewportFilled] = useState(false);
   const [visibleWeekdayWidth, setVisibleWeekdayWidth] = useState(0);
   const viewport = useRef({
@@ -1060,6 +1114,29 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
       ),
     [],
   );
+  const alignViewport = () => {
+    const width = viewport.current.width;
+    if (!width || !heatmapWidth.current || panning.current ||
+        (canAnchorViewport && viewportFilled)) return;
+    const max = Math.max(0, heatmapWidth.current - width);
+    heatmapRef.current?.scrollToOffset({
+      offset: Math.min(historyOffset ?? max, max),
+      animated: false,
+    });
+  };
+  const rememberPan = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const width = nativeEvent.layoutMeasurement.width;
+    const max = nativeEvent.contentSize.width - width;
+    // Nonanimated scrollToOffset also emits a momentum end on iOS.
+    // Only a real gesture may replace the requested history column.
+    if (!panning.current) return;
+    panning.current = false;
+    if (max > 0 && Math.abs(width - viewport.current.width) < 1) {
+      const x = heatmapOffset(nativeEvent);
+      setHistoryOffset(x >= max - 1 ? null : Math.max(0, x));
+    }
+    setManualPan(false);
+  };
   const checkViewportFilled = useCallback(() => {
     const current = viewport.current;
     if (current.ready || current.width <= 0) return;
@@ -1069,7 +1146,7 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
         0,
         HEATMAP_WEEKDAY_WIDTH +
           columns.length * HEATMAP_WEEK_WIDTH +
-          HEATMAP_END_PADDING_PX -
+          endPadding -
           current.width,
       );
     const first = Math.max(
@@ -1090,7 +1167,7 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
     current.ready = true;
     mountBudget.finishWarmup();
     setViewportFilled(true);
-  }, [columns.length, mountBudget]);
+  }, [columns.length, endPadding, mountBudget]);
   const onCellsLayout = useCallback(
     (index: number, mounted: boolean) => {
       if (mounted) viewport.current.mountedWeeks.add(index);
@@ -1112,6 +1189,7 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
     ({ item, index }: { item: HeatmapWeekItem; index: number }) => (
       <HeatmapWeek
         {...item}
+        monthLabel={index < firstWeek ? "" : item.monthLabel}
         colors={contributionColors}
         onSelect={selectActivityDate}
         index={index}
@@ -1123,6 +1201,7 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
     [
       columns.length,
       contributionColors,
+      firstWeek,
       mountBudget,
       onCellsLayout,
       selectActivityDate,
@@ -1135,9 +1214,18 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
           {" "}
         </Text>
         <HeatmapWeekdayLabels labels={weekdayLabels} />
+        {canAnchorViewport && ReadingAnchor && viewportFilled && !manualPan ? (
+          <ReadingAnchor
+            horizontal
+            returnOffset={historyOffset ?? undefined}
+            pointerEvents="none"
+            accessible={false}
+            style={{ position: "absolute", width: 1, height: 1 }}
+          />
+        ) : null}
       </View>
     ),
-    [weekdayLabels],
+    [weekdayLabels, historyOffset, manualPan, viewportFilled],
   );
 
   return (
@@ -1153,6 +1241,7 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
         <VirtualizedList
           testID="learning-activity-heatmap-content"
           ref={heatmapRef}
+          scrollsToTop={false}
           horizontal
           data={weeks}
           getItem={heatmapWeekAt}
@@ -1163,19 +1252,42 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
           ListHeaderComponent={weekdayHeader}
           initialScrollIndex={Math.max(0, columns.length - HEATMAP_MOUNT_WEEKS)}
           initialNumToRender={HEATMAP_MOUNT_WEEKS}
-          maxToRenderPerBatch={HEATMAP_MOUNT_WEEKS}
-          windowSize={2}
+          // An end-aligned viewport ends in padding, outside the last item.
+          // RN can then collapse the entire render window to a single batch.
+          // Keep the cold budget; once revealed, refill a resized year in one pass.
+          maxToRenderPerBatch={viewportFilled && Platform.OS === "ios"
+            ? weeks.length
+            : HEATMAP_MOUNT_WEEKS}
+          // The year is bounded. Retain paid-for weeks on a warm iOS
+          // panel rather than discarding them as it temporarily narrows.
+          windowSize={viewportFilled && Platform.OS === "ios" ? 7 : 2}
           removeClippedSubviews={false}
-          contentContainerStyle={{ paddingRight: HEATMAP_END_PADDING_PX }}
+          contentContainerStyle={{ paddingEnd: endPadding }}
           style={{ flexGrow: 0 }}
           showsHorizontalScrollIndicator={false}
           onLayout={(event) => {
-            viewport.current.width = event.nativeEvent.layout.width;
+            const width = event.nativeEvent.layout.width;
+            const changed = alignedWidth !== width;
+            viewport.current.width = width;
+            if (changed && width > 0) {
+              setAlignedWidth(width);
+              alignViewport();
+            }
             checkViewportFilled();
           }}
           onViewableItemsChanged={onViewableItemsChanged}
+          onScrollBeginDrag={() => {
+            panning.current = true;
+            setManualPan(true);
+          }}
+          onScrollEndDrag={rememberPan}
+          onMomentumScrollBegin={() => {
+            panning.current = true;
+            setManualPan(true);
+          }}
+          onMomentumScrollEnd={rememberPan}
           onScroll={(event) => {
-            const offset = event.nativeEvent.contentOffset.x;
+            const offset = heatmapOffset(event.nativeEvent);
             setVisibleWeekdayWidth(Math.max(0, HEATMAP_WEEKDAY_WIDTH - offset));
             if (viewportFilled) return;
             viewport.current.offset = offset;
@@ -1183,15 +1295,9 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
             checkViewportFilled();
           }}
           onContentSizeChange={(width, height) => {
-            if (!alignedToEndRef.current && width > 0 && height > 0) {
-              alignedToEndRef.current = true;
-              // VirtualizedList.scrollToEnd omits content-container padding in its
-              // estimated offset. Let native scrolling clamp the measured extent
-              // so the latest date retains the right-end inset.
-              heatmapRef.current?.scrollToOffset({
-                offset: width,
-                animated: false,
-              });
+            if (width > 0 && height > 0 && width !== heatmapWidth.current) {
+              heatmapWidth.current = width;
+              alignViewport();
             }
           }}
         />
@@ -1455,6 +1561,7 @@ export const MemoryCurveChart = ({
   const { formatter, t } = useI18n();
   const { colors } = useMobileTheme();
   const { chartColors } = usePerformanceThemeValues();
+  const [chartWidth, setChartWidth] = useState(0);
   const actual = data?.actual || [];
   const theoretical = data?.ebbinghaus || [];
 
@@ -1493,9 +1600,9 @@ export const MemoryCurveChart = ({
     ...theoretical.map((d) => d.day),
     1,
   );
-  const width = Dimensions.get("window").width - 80;
   const height = 140;
   const padding = 18;
+  const width = Math.max(0, chartWidth - padding * 2);
 
   const getX = (day: number) => (day / maxDay) * width + padding;
   const getY = (retention: number) =>
@@ -1573,8 +1680,11 @@ export const MemoryCurveChart = ({
         </View>
       </View>
 
-      <View className="h-[170px] items-center justify-center">
-        <Svg width={width + 36} height={height}>
+      <View
+        className="h-[170px] items-center justify-center"
+        onLayout={({ nativeEvent }) => setChartWidth(nativeEvent.layout.width)}
+      >
+        <Svg width="100%" height={height} opacity={width > 0 ? 1 : 0}>
           <Path
             d={theoreticalPath}
             stroke={chartColors.podcast}

@@ -15,9 +15,9 @@ import {
   ActivityIndicator,
   FlatList,
   Keyboard,
+  Platform,
   Pressable,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from "react-native";
@@ -60,9 +60,10 @@ import {
   LayoutList,
   List,
   ChevronDown,
-  ChevronRight,
   X,
 } from "lucide-react-native";
+import { ForwardChevronIcon } from "../../../components/ui/DirectionalIcons";
+import { LayoutText as Text } from "../../../components/ui/ChromeText";
 import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
 import {
   ReviewPodcastUploadStatus,
@@ -70,7 +71,7 @@ import {
   type PodcastClipUploadStatus,
 } from "../ReviewPodcastUploadStatus";
 import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
-import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
+import { MobileTabScreen, useTabScrollPadding } from "../../../navigation/MobileTabScreen";
 import { mobileRoutes } from "../../../navigation/routes";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
@@ -238,6 +239,8 @@ const SourceHeader = memo(function SourceHeader({
           >
             <Text
               numberOfLines={1}
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={Platform.OS === "ios" ? 1.8 : undefined}
               style={{
                 color: colors.action.primaryFg,
                 fontSize: 11,
@@ -255,8 +258,10 @@ const SourceHeader = memo(function SourceHeader({
         )}
       </View>
       <View style={{ flex: 1 }}>
+        {/* This source stays pinned above the scrollable units. */}
         <Text
           numberOfLines={4}
+          maxFontSizeMultiplier={Platform.OS === "ios" ? 2 : undefined}
           ellipsizeMode="tail"
           style={{
             color: colors.text.primary,
@@ -268,7 +273,10 @@ const SourceHeader = memo(function SourceHeader({
           {title}
         </Text>
         {isPodcast && (
-          <Text style={{ color: colors.text.secondary, fontSize: 12 }}>
+          <Text
+            maxFontSizeMultiplier={Platform.OS === "ios" ? 2 : undefined}
+            style={{ color: colors.text.secondary, fontSize: 12 }}
+          >
             {savedCount}
           </Text>
         )}
@@ -276,7 +284,7 @@ const SourceHeader = memo(function SourceHeader({
       {expanded ? (
         <ChevronDown size={18} color={colors.text.secondary} />
       ) : (
-        <ChevronRight size={18} color={colors.text.secondary} />
+        <ForwardChevronIcon size={18} color={colors.text.secondary} />
       )}
     </Pressable>
   );
@@ -384,6 +392,7 @@ const UnitRow = memo(function UnitRow({
         <View
           style={{
             minWidth: 52,
+            maxWidth: "48%",
             minHeight: 48,
             paddingHorizontal: 8,
             flexDirection: "row",
@@ -393,7 +402,9 @@ const UnitRow = memo(function UnitRow({
           }}
         >
           <Text
+            maxFontSizeMultiplier={Platform.OS === "ios" ? 2 : undefined}
             style={{
+              flexShrink: 1,
               color: colors.text.muted,
               fontSize: 12,
               fontVariant: ["tabular-nums"],
@@ -404,7 +415,7 @@ const UnitRow = memo(function UnitRow({
           {expanded ? (
             <ChevronDown size={16} color={colors.text.secondary} />
           ) : unresolved ? (
-            <ChevronRight size={16} color={colors.text.secondary} />
+            <ForwardChevronIcon size={16} color={colors.text.secondary} />
           ) : null}
         </View>
       </Pressable>
@@ -530,6 +541,11 @@ export default function ReviewHubScreen() {
   return (
     <FocusedScreenContent
       key={JSON.stringify([admission.scope, admission.epoch])}
+      placeholder={
+        <View style={{ flex: 1, justifyContent: "center" }}>
+          <ReviewHubLoadingState />
+        </View>
+      }
     >
       <ScopedReviewHubScreen />
     </FocusedScreenContent>
@@ -561,7 +577,9 @@ function ScopedReviewHubScreen() {
     setSearching(false);
   }, []);
   useEffect(() => {
-    if (!searching) return;
+    // iOS withdraws the keyboard during a turn or display transfer without
+    // blurring the input. Let onBlur and explicit dismissals own focus there.
+    if (!searching || Platform.OS === "ios") return;
     const subscription = Keyboard.addListener("keyboardDidHide", dismissSearch);
     return () => subscription.remove();
   }, [searching, dismissSearch]);
@@ -693,7 +711,7 @@ function ScopedReviewHubScreen() {
     [dismissSearch],
   );
   return (
-    <MobileTabScreen testID="review-workspace">
+    <MobileTabScreen testID="review-workspace" avoidBottomTabs>
       <MobileTopTabPager
         tabs={tabs}
         activeTab={activeTab}
@@ -742,6 +760,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   const [browseLocation, setValue] = useState<ReviewBrowseLocation>(
     () => entry?.location ?? { category, density, query: "", view: "chapters" },
   );
+  const paddingBottom = useTabScrollPadding(110);
   const value = { ...browseLocation, density };
   // A rail preview changes the displayed group, not the saved browse location.
   const [preview] = useState(createReviewRailPreview);
@@ -1730,6 +1749,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               placeholderTextColor={colors.text.muted}
               underlineColorAndroid="transparent"
               maxLength={200}
+              maxFontSizeMultiplier={Platform.OS === "ios" ? 2 : undefined}
               style={{
                 flex: 1,
                 minWidth: 0,
@@ -1794,6 +1814,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
             flexDirection: "row",
             alignItems: "center",
             gap: 12,
+            maxWidth: "100%",
             marginStart: "auto",
           }}
         >
@@ -1852,9 +1873,11 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
             disabled={reviewDisabled}
             onPress={() => void review()}
             style={{
-              height: 32,
+              minHeight: 32,
+              flexShrink: 1,
               borderRadius: 8,
               paddingHorizontal: 18,
+              paddingVertical: 6,
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: colors.action.primaryBg,
@@ -1862,6 +1885,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
             }}
           >
             <Text
+              maxFontSizeMultiplier={Platform.OS === "ios" ? 2 : undefined}
               style={{
                 fontSize: 12,
                 fontWeight: "600",
@@ -2008,7 +2032,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               }
               onEndReachedThreshold={0.6}
               contentContainerStyle={{
-                paddingBottom: 110,
+                paddingBottom,
                 flexGrow: canRetryUpload && rows.length === 0 ? 1 : undefined,
               }}
               ListHeaderComponent={

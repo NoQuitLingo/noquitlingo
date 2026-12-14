@@ -13,10 +13,11 @@ import {
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MobileTabScreen } from "../../navigation/MobileTabScreen";
-import { getFloatingTabBarInset } from "../../navigation/tabBarStyle";
+import { useTabContentBottomInset } from "../../lib/mobileWindowInsets";
 import { FocusedScreenContent } from "../../navigation/FocusedScreenContent";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
+import { clearInitialURL } from "expo-linking";
 import { File } from "expo-file-system";
 import { getInfoAsync } from "expo-file-system/legacy";
 import { ProtectedAvatarImage } from "../../components/ProtectedAvatarImage";
@@ -378,7 +379,7 @@ const Section = ({
   const themedStyles = useThemedStyles(styles);
   return (
     <View className="mb-8">
-      <Text className="text-text-primary text-lg font-serif font-bold mb-4">
+      <Text className="self-start text-text-primary text-lg font-serif font-bold mb-4">
         {title}
       </Text>
       <View style={themedStyles.sectionShell}>{children}</View>
@@ -455,7 +456,7 @@ const Item = memo(function SettingsItem({
     >
       <View className="flex-1 flex-row items-center pe-3">
         <Icon size={20} color={colors.text.muted} />
-        <Text className="text-text-primary ms-3 font-medium" numberOfLines={1}>
+        <Text className="text-text-primary ms-3 font-medium shrink" numberOfLines={2}>
           {label}
         </Text>
       </View>
@@ -528,7 +529,7 @@ const CategoryRow = memo(function CategoryRow({
     >
       <View className="flex-1 flex-row items-center pe-3">
         <Icon size={20} color={colors.text.muted} />
-        <View className="flex-1 ms-3">
+        <View className="flex-1 ms-3 items-start">
           <Text className="text-text-primary font-medium" numberOfLines={1}>
             {label}
           </Text>
@@ -554,7 +555,7 @@ const CategoryGroup = ({
   const themedStyles = useThemedStyles(styles);
   return (
     <View style={themedStyles.categoryGroup}>
-      <Text className="text-text-muted text-xs font-semibold uppercase mb-1">
+      <Text className="self-start text-text-muted text-xs font-semibold uppercase mb-1">
         {title}
       </Text>
       {children}
@@ -704,7 +705,7 @@ function BetaFeaturesSetting() {
         onSwitch={setEnabled}
         controlTestID="settings-beta-features-switch"
       />
-      <Text className="text-text-muted text-sm pb-4">
+      <Text className="self-start text-text-muted text-sm pb-4">
         {t("settings:betaFeatures.description")}
       </Text>
     </>
@@ -830,10 +831,11 @@ function SettingsScreen({
   const { formatter, t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const { bottom } = useSafeAreaInsets();
+  const tabInset = useTabContentBottomInset(bottom);
   const tabBarInset = backToPrevious
     ? Math.max(0, bottom)
     : screen === "index"
-      ? getFloatingTabBarInset(bottom)
+      ? tabInset
       : 0;
   const themedStyles = useThemedStyles(styles);
   const { logout, user, sessionScope, refreshUser } = useAuthStore();
@@ -1726,7 +1728,7 @@ function SettingsScreen({
         testID="settings-back"
       />
       {title && (
-        <Text className="text-text-primary text-3xl font-serif font-bold">
+        <Text className="self-start text-text-primary text-3xl font-serif font-bold">
           {title}
         </Text>
       )}
@@ -1759,7 +1761,7 @@ function SettingsScreen({
         testID="settings-category-account"
       >
         {renderAvatar("small")}
-        <View className="flex-1 pe-3">
+        <View className="flex-1 pe-3 items-start">
           <Text
             className="text-text-primary font-semibold text-base"
             numberOfLines={1}
@@ -2059,7 +2061,16 @@ function SettingsScreen({
           label={t("settings:language.uiTitle")}
           pickerValue={uiLocalePreference}
           pickerOptions={uiLocaleOptions}
-          onPickerChange={setUiLocalePreference}
+          onPickerChange={(value: UiLocalePreference) => {
+            // Expo Linking retains even warm URLs across a direction restart.
+            // This explicit Settings action supersedes the old launch intent;
+            // don't discard a cold link during locale bootstrap or a later link
+            // received while the preference is being persisted.
+            if (Platform.OS === "ios" && value !== uiLocalePreference) {
+              clearInitialURL();
+            }
+            setUiLocalePreference(value);
+          }}
           testID="settings-ui-locale-row"
           controlTestID="settings-ui-locale-picker"
         />
