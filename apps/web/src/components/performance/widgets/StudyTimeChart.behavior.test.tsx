@@ -25,7 +25,7 @@ describe("StudyTimeChart", () => {
       "Voice",
       "Review",
       "Podcast Playback",
-      "Podcast Intensive Listening",
+      "Podcast Intensive",
     ]) {
       expect(screen.getByText(label)).toBeVisible();
     }
@@ -59,9 +59,7 @@ describe("StudyTimeChart", () => {
 
     expect(screen.getAllByText("YouTube").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Podcast Playback").length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText("Podcast Intensive Listening").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("Podcast Intensive").length).toBeGreaterThan(0);
     expect(screen.queryByText("Podcast")).toBeNull();
     expect(container.querySelector(".bg-data-studyTime-youtube")).toBeTruthy();
     expect(container.querySelector(".overflow-x-auto")).toHaveClass(
@@ -110,15 +108,18 @@ describe("StudyTimeChart", () => {
       />,
     );
 
-    expect(
-      screen.getByText("Podcast Intensive").parentElement,
-    ).toHaveTextContent("123h 45m");
-    expect(
-      screen.getByRole("button", { name: "Hide Podcast Intensive Listening" }),
-    ).toBeVisible();
+    const legendItem = screen.getByRole("button", {
+      name: "Hide Podcast Intensive",
+    });
+    const detailLabel = screen
+      .getAllByText("Podcast Intensive")
+      .find((node) => !legendItem.contains(node));
+
+    expect(detailLabel?.parentElement).toHaveTextContent("123h 45m");
+    expect(legendItem).toBeVisible();
   });
 
-  it("keeps long tooltip labels separated from values", () => {
+  it("shows the short podcast label with its listening duration in the tooltip", () => {
     render(
       <StudyTimeChart
         dailyData={[
@@ -132,8 +133,8 @@ describe("StudyTimeChart", () => {
             voice: 0,
             review: 0,
             podcast: 330 * 60,
-            podcast_normal: 330 * 60,
-            podcast_intensive: 0,
+            podcast_normal: 247 * 60,
+            podcast_intensive: 83 * 60,
           } satisfies DailyStudyItem,
         ]}
       />,
@@ -144,14 +145,10 @@ describe("StudyTimeChart", () => {
     );
 
     const tooltipLabel = screen
-      .getAllByText("Podcast Intensive Listening")
-      .find((node) => node.closest('[aria-hidden="true"]'));
-    const tooltipValue = screen
-      .getAllByText("0m")
+      .getAllByText("Podcast Intensive")
       .find((node) => node.closest('[aria-hidden="true"]'));
 
-    expect(tooltipLabel?.closest("div")).toHaveClass("gap-3");
-    expect(tooltipValue).toHaveClass("tabular-nums");
+    expect(tooltipLabel?.parentElement).toHaveTextContent("1h 23m");
   });
 
   it("hides a study type when its legend item is clicked", () => {
