@@ -27,8 +27,9 @@ COPY --parents apps/web packages/api packages/i18n packages/language-core packag
 
 # The frozen install already checked these manifests. Copying the source can
 # refresh manifest metadata, so don't let pnpm reinstall during the build.
-# Cap the V8 heap for low-memory builders.
-RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=1024" pnpm --config.verify-deps-before-run=false turbo build --filter=@lumoralingo/web --concurrency=2
+# Vite's chunk rendering exceeds 1 GiB. Bound the builder heap only; neither
+# the application container nor the gateway runs this Node process.
+RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=2048" pnpm --config.verify-deps-before-run=false turbo build --filter=@lumoralingo/web --concurrency=2
 
 # Self-host Gateway target. It shares the exact Web artifact used by the App
 # target while keeping the final Nginx image independent from the Python runtime.

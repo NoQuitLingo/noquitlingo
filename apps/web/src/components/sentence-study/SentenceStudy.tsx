@@ -10,7 +10,11 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { materialLanguage } from "@lumoralingo/language-core";
+import {
+  canonicalizeText,
+  identifyLexicalItem,
+  materialLanguage,
+} from "@lumoralingo/language-core";
 import { X } from "lucide-react";
 import {
   useActiveLearning,
@@ -339,19 +343,37 @@ const ScopedSentenceStudy = () => {
   const globalDifficultWords = useMemo(() => {
     const next = new Set(highlightState.studyWordSet);
     sessionDifficultItems.forEach((item) => {
-      if (!item.includes(" ")) next.add(item);
+      if (
+        learningLanguage &&
+        identifyLexicalItem(item, learningLanguage).itemType === "word"
+      )
+        next.add(item);
     });
     sessionKnownWords.forEach((item) => next.delete(item));
     return next;
-  }, [highlightState.studyWordSet, sessionDifficultItems, sessionKnownWords]);
+  }, [
+    highlightState.studyWordSet,
+    learningLanguage,
+    sessionDifficultItems,
+    sessionKnownWords,
+  ]);
   const globalDifficultPhrases = useMemo(() => {
     const next = new Set(highlightState.studyPhraseSet);
     sessionDifficultItems.forEach((item) => {
-      if (item.includes(" ")) next.add(item);
+      if (
+        learningLanguage &&
+        identifyLexicalItem(item, learningLanguage).itemType === "phrase"
+      )
+        next.add(item);
     });
     sessionKnownWords.forEach((item) => next.delete(item));
     return next;
-  }, [highlightState.studyPhraseSet, sessionDifficultItems, sessionKnownWords]);
+  }, [
+    highlightState.studyPhraseSet,
+    learningLanguage,
+    sessionDifficultItems,
+    sessionKnownWords,
+  ]);
   const effectiveKnownWords = useMemo(
     () =>
       new Set([
@@ -1628,10 +1650,13 @@ const ScopedSentenceStudy = () => {
         (activeView === VIEW_STATES.STUDYING && index !== currentIndex)
       )
         return;
-      const cleanWord = word.toLowerCase().trim();
+      if (!learningLanguage || !word.trim()) return;
+      const { canonicalText: cleanWord, itemType } = identifyLexicalItem(
+        word,
+        learningLanguage,
+      );
       if (cleanWord.length < 2) return;
-
-      const hasMultipleWords = cleanWord.includes(" ");
+      const hasMultipleWords = itemType === "phrase";
 
       // Immediately mark as "difficult"/highlighted for this session
       setSessionDifficultItems((prev) => {
@@ -1656,7 +1681,6 @@ const ScopedSentenceStudy = () => {
 
       void (async () => {
         try {
-          if (!learningLanguage) return;
           await sentenceStudyApi.recordReviewEvidence({
             learning_language: learningLanguage,
             content_language: contentLanguage,
@@ -1710,7 +1734,7 @@ const ScopedSentenceStudy = () => {
             index: Math.max(0, currentIndex - 1) + offset,
           }));
         baseOpenLookup({
-          text: cleanWord,
+          text: word,
           sentence: sentenceText,
           keyWord,
           sceneKind: "sentence_study",
@@ -2053,9 +2077,9 @@ const ScopedSentenceStudy = () => {
   const handleMarkAsKnown = useCallback(
     async (word: string) => {
       const owner = studyOwnerRef.current;
-      if (!owner?.binding.isCurrent()) return false;
+      if (!learningLanguage || !owner?.binding.isCurrent()) return false;
       // Update the sentence highlight while the lookup remains open.
-      const lowerWord = word.toLowerCase();
+      const lowerWord = canonicalizeText(word, learningLanguage);
 
       setSessionDifficultItems((prev) => {
         const next = new Set(prev);
@@ -2112,25 +2136,25 @@ const ScopedSentenceStudy = () => {
         return false;
       }
     },
-    [addToast, formatMessage, recordLookupInteraction, t],
+    [addToast, formatMessage, learningLanguage, recordLookupInteraction, t],
   );
 
   const addLookupTermToReview = useCallback(
     async (word: string) => {
       const owner = studyOwnerRef.current;
-      if (!owner?.binding.isCurrent()) return false;
+      if (!learningLanguage || !owner?.binding.isCurrent()) return false;
       await addToReview(word);
       if (studyOwnerRef.current !== owner || !owner.binding.isCurrent())
         return false;
       setSessionKnownWords((prev) => {
         const next = new Set(prev);
         next.delete(word);
-        next.delete(word.toLowerCase());
+        next.delete(canonicalizeText(word, learningLanguage));
         return next;
       });
       return true;
     },
-    [addToReview],
+    [addToReview, learningLanguage],
   );
 
   const retryLoad = () => {
