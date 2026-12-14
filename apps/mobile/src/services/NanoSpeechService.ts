@@ -1,4 +1,4 @@
-import { AppState } from "react-native";
+import { AppState, NativeModules } from "react-native";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import { Asset } from "expo-asset";
 import { CryptoDigestAlgorithm, digest } from "expo-crypto";
@@ -207,6 +207,13 @@ const runtime: NanoRuntime = {
     const existing = sessions.get(id);
     if (existing) return existing;
     const work = (async () => {
+      // ORT calls install() at module evaluation. Metro treats a missing native
+      // binding there as fatal, even when the caller catches the import promise.
+      if (
+        !("OrtApi" in globalThis) &&
+        typeof NativeModules.Onnxruntime?.install !== "function"
+      )
+        throw new Error("Local pronunciation runtime is unavailable");
       const [ort, file] = await Promise.all([
         import("onnxruntime-react-native"),
         requirePreparedArtifact(id),
