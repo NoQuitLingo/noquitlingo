@@ -40,6 +40,7 @@ def indexed_audiobook_access_clause(user_id: str | None):
         .join(AudiobookSubscription, AudiobookSubscription.feed_id == AudiobookFeed.id)
         .where(
             AudiobookFeed.source_item_id == SourceItem.id,
+            AudiobookFeed.status == "active",
             AudiobookSubscription.user_id == user_id,
         )
         .correlate_except(AudiobookFeed, AudiobookSubscription)
@@ -47,13 +48,17 @@ def indexed_audiobook_access_clause(user_id: str | None):
     )
     return and_(
         ContentSource.source_type == "audiobook",
-        SourceItem.item_type == "audiobook_book",
         or_(
             and_(
                 ContentSource.source_id == BUILTIN_AUDIOBOOK_SOURCE_ID,
+                SourceItem.item_type == "audiobook_book",
                 active_library_entry_clause(user_id),
             ),
-            and_(ContentSource.source_id == RSS_AUDIOBOOK_SOURCE_ID, subscribed),
+            and_(
+                ContentSource.source_id == RSS_AUDIOBOOK_SOURCE_ID,
+                SourceItem.item_type == "audiobook",
+                subscribed,
+            ),
         ),
     )
 

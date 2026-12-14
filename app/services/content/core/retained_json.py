@@ -12,6 +12,7 @@ from urllib.parse import quote
 from fastapi import Response
 from fastapi.concurrency import run_in_threadpool
 
+from app.language_core.material import LANGUAGE_FIELDS, language_fields
 from app.services.content.core.local_retention import local_retention_headers
 
 
@@ -63,6 +64,8 @@ def visual_manifest(payload: dict) -> dict:
             if key in metadata
         },
     }
+    if metadata.get("language_revision") == metadata["document_revision"]:
+        result["metadata"].update(language_fields(metadata))
     result["metadata"]["page_refs"] = [
         {
             key: page[key]
@@ -108,12 +111,7 @@ def audio_core(payload: dict) -> dict:
             key: metadata[key]
             for key in (
                 "audio_language",
-                "content_language",
-                "raw_language_tag",
-                "language_source",
-                "language_revision",
-                "language_rule_version",
-                "processor_version",
+                *LANGUAGE_FIELDS,
                 "episode_id",
                 "feed_id",
                 "feed_title",

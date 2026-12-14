@@ -44,6 +44,10 @@ def learning_book_id(source_id: str) -> int | None:
 def learning_source_revision():
     return case(
         (SourceItemUnit.source_type == "epub", SourceItem.active_epub_artifact_key),
+        (
+            SourceItemUnit.source_type == "comic",
+            SourceItem.detail_json["document_revision"].as_string(),
+        ),
         else_=SourceItem.checksum,
     )
 

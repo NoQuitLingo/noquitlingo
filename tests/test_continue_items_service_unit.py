@@ -760,6 +760,8 @@ async def test_continue_rss_membership_cannot_be_replaced_by_a_library_entry(
         unit_source_type="audiobook",
         unit_source_id="audiobook:rss-book:0",
     )
+    # Match the feed importer, not the local audiobook_book indexer.
+    item.item_type = "audiobook"
     feed = AudiobookFeed(
         source_item_id=item.id,
         canonical_url="https://example.com/book.xml",

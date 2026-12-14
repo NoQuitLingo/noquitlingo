@@ -110,6 +110,7 @@ async def log_vocabulary_lookup(
             source_id=payload.source_id,
             learning_language=payload.learning_language,
             content_revision=payload.content_revision,
+            context_sentence=payload.context_sentence,
         )
         reading_source_admitted = False
         if payload.source_id and payload.sentence_index is not None:

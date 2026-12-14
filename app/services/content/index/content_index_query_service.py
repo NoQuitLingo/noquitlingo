@@ -945,6 +945,8 @@ async def resolve_indexed_pdf_resource(
                         SourceItemUnit.detail_json.op("->")(field).label(field)
                         for field in (
                             "document_revision",
+                            "language_revision",
+                            "content_language",
                             "source_mtime_ns",
                             "source_size_bytes",
                             "page_count",

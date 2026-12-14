@@ -73,6 +73,7 @@ async def inspect_word(
             source_type=source_type or "dictionary",
             source_id=source_id,
             content_revision=content_revision,
+            context_sentence=context,
         )
         lookup_result = await record_vocabulary_lookup(
             learning_language=learning_language,

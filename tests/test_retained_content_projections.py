@@ -68,6 +68,8 @@ def test_visual_manifest_has_no_progress_or_provider_state():
             "title": "One",
             "metadata": {
                 "document_revision": "sha256:" + "a" * 64,
+                "language_revision": "sha256:" + "a" * 64,
+                "content_language": "es",
                 "page_count": 1,
                 "progress": {"index": 12},
                 "job": "private",
@@ -77,6 +79,8 @@ def test_visual_manifest_has_no_progress_or_provider_state():
             },
         }
     )
+    assert projected["metadata"]["content_language"] == "es"
+    assert projected["metadata"]["language_revision"] == "sha256:" + "a" * 64
     assert "progress" not in projected["metadata"]
     assert projected["metadata"]["page_refs"] == [{"index": 0, "asset_path": "pages/0"}]
 
@@ -87,6 +91,7 @@ def test_dictionary_copy_permission_and_content_identity():
     )
     source = SimpleNamespace(
         source_id="test_source",
+        headword_language="en",
         status="ready",
         kind="free",
         license=SimpleNamespace(redistributable=False),
@@ -94,6 +99,7 @@ def test_dictionary_copy_permission_and_content_identity():
     assert not may_retain_lookup([result], [source])
     source.license.redistributable = True
     assert may_retain_lookup([result], [source])
+    assert not may_retain_lookup([result], [source], learning_language="es")
     revision = lookup_content_revision([result])
     result.source_record_hash = "b" * 64
     assert lookup_content_revision([result]) != revision

@@ -108,6 +108,48 @@ async def _episode(db_session) -> PodcastEpisode:
 
 
 @pytest.mark.asyncio
+async def test_episode_lookups_bind_to_the_published_track_or_recent_capture(
+    client, db_session
+):
+    episode = await _episode(db_session)
+    request = {
+        "operation_id": "listen",
+        "source_type": "podcast",
+        "source_id": str(episode.id),
+        "content_revision": episode.transcript_revision,
+        "content_language": "en",
+        "learning_language": "en",
+        "item_type": "word",
+        "word": "sentence",
+        "context_sentence": "Sentence 2",
+    }
+    url = "/api/vocabulary/log"
+    published = episode.transcript_segments
+    episode.transcript_segments = None
+    episode.transcript_revision = "missing"
+    await db_session.commit()
+    capture = {
+        **request,
+        "operation_id": "clip",
+        "content_revision": "df77424b-a34c-8920-832a-a2b707961a8c",
+    }
+    assert (await client.post(url, json=capture)).status_code == 201
+    episode.transcript_segments = published
+    episode.transcript_revision = request["content_revision"]
+    await db_session.commit()
+    response = await client.post(url, json=request)
+    assert response.status_code == 201, response.text
+    episode.transcript_segments = [
+        {"text": "El pan está en la mesa.", "language": "es"}
+    ]
+    episode.transcript_revision = "f" * 64
+    await db_session.commit()
+    assert (await client.post(url, json=request)).json() == response.json()
+    forged = {**request, "operation_id": "forged", "content_revision": "f" * 64}
+    assert (await client.post(url, json=forged)).status_code == 409
+
+
+@pytest.mark.asyncio
 async def test_podcast_review_api_first_answer_workflow(client, db_session):
     episode = await _episode(db_session)
     episode.transcript_segments = [

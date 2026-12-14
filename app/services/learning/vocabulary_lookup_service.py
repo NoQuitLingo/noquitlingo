@@ -165,6 +165,7 @@ async def verify_lookup_source(
     learning_language: str,
     source_type: str,
     content_revision: str | None = None,
+    context_sentence: str | None = None,
 ) -> None:
     """Fence indexed material before vocabulary locks. Client-only sources have no Unit."""
     from app.services.learning.reading_target_review_service import (
@@ -173,6 +174,35 @@ async def verify_lookup_source(
 
     source_id = canonicalize_lookup_source_id(source_id)
     source_type = _identity_text(source_type)
+    if source_type in {"audiobook", "podcast", "comic", "pdf"}:
+        if not content_revision or not source_id:
+            raise HTTPException(422, "learning_source_revision_required")
+        # Players log the episode or opaque chapter, visual readers the document.
+        # None of these is a sentence locator plus book checksum.
+        if source_type == "audiobook":
+            from app.services.learning.media_lookup import audiobook_lookup_language
+
+            language = await audiobook_lookup_language(
+                db, user_id=user_id, track_id=source_id, revision=content_revision
+            )
+        elif source_type == "podcast":
+            from app.services.learning.media_lookup import podcast_lookup_language
+
+            language = await podcast_lookup_language(
+                db, source_id, content_revision, context_sentence
+            )
+        else:
+            from app.services.learning.visual_lookup import visual_lookup_language
+
+            language = await visual_lookup_language(
+                db,
+                user_id=user_id,
+                source_type=source_type,
+                source_id=source_id,
+                revision=content_revision,
+            )
+        check_source_language(language, learning_language)
+        return
     managed = source_type in {"epub", "plain_text"} or (source_id or "").startswith(
         ("epub:", "plain_text:")
     )
