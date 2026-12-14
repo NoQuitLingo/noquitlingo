@@ -85,6 +85,32 @@ def test_full_model_and_canonical_wire_parity(
     assert candidate.path.read_bytes() == frozen.content_json.encode("utf-8")
 
 
+@pytest.mark.parametrize("core_revision", [None, "retained-v1"])
+def test_streamed_metadata_uses_the_selected_subtitle_sample(tmp_path, core_revision):
+    manifest, _ = _prepare(tmp_path, (_track(),), {})
+    cue = AudiobookTranscriptSegment(
+        text="La mesa de la cocina tiene el pan y la leche.", start_time=0, end_time=5
+    )
+    frozen = prepare_transcript_document([cue])
+    result = streaming.write_audiobook_bundle(
+        manifest,
+        tmp_path / "bundle.json",
+        track_index=0,
+        transcript=file_candidate(tmp_path, frozen.content_json.encode(), count=1),
+        transcript_revision=frozen.id,
+        selected_language="und",
+        retained_core_revision=core_revision,
+        maximum=64 * 1024,
+    )
+    metadata = json.loads(result.path.read_bytes())["metadata"]
+    assert metadata["content_language"] == "es"
+    assert metadata["language_source"] == "sample"
+    if core_revision is None:
+        assert not metadata["capabilities"]["supports_highlight"]
+    else:
+        assert "capabilities" not in metadata
+
+
 @pytest.mark.parametrize("present", [False, True])
 def test_absent_and_empty_document_keep_revision_and_no_generated_filename(
     tmp_path, present

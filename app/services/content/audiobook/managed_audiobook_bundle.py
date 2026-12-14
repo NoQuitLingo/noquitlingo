@@ -79,7 +79,7 @@ class AudiobookBundleRead:
     @property
     def local_content_revision(self):
         return hashlib.sha256(
-            f"player-core-v2:{self.media.directory.revision}:{self.media.track_index}:{self.selected.transcript_revision if self.selected else 'missing'}:{self.selected.language if self.selected else 'und'}".encode()
+            f"player-core-v3:{self.media.directory.revision}:{self.media.track_index}:{self.selected.transcript_revision if self.selected else 'missing'}:{self.selected.language if self.selected else 'und'}".encode()
         ).hexdigest()
 
     @property

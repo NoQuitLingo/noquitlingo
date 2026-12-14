@@ -158,7 +158,8 @@ def write_audiobook_bundle(
             created = True
             writer = BoundedJsonWriter(output, maximum=maximum)
             writer.write(b"{")
-            for ordinal, (name, value) in enumerate(sorted(controls.items())):
+            # Sort only keys: the blocks pass resolves metadata before it is written.
+            for ordinal, name in enumerate(sorted(controls)):
                 if ordinal:
                     writer.write(b",")
                 writer.value(name)
@@ -168,26 +169,22 @@ def write_audiobook_bundle(
                     # bounded pass; never hydrate an entire subtitle document.
                     samples = _blocks(writer, transcript)
                     metadata = controls["metadata"]
-                    controls["metadata"] = restrict_learning(
-                        {
-                            **metadata,
-                            **subtitle_language(
-                                transcript_revision,
-                                language=metadata.get("raw_language_tag"),
-                                audio_language=metadata.get("audio_language"),
-                                samples=samples,
-                            ),
-                        }
+                    metadata.update(
+                        subtitle_language(
+                            transcript_revision,
+                            language=metadata.get("raw_language_tag"),
+                            audio_language=metadata.get("audio_language"),
+                            samples=samples,
+                        )
                     )
-                    if (
-                        retained_core_revision is not None
-                        and controls["metadata"].get("raw_language_tag") is None
-                    ):
-                        controls["metadata"].pop("raw_language_tag", None)
+                    if retained_core_revision is None:
+                        controls["metadata"] = restrict_learning(metadata)
+                    elif metadata.get("raw_language_tag") is None:
+                        metadata.pop("raw_language_tag", None)
                 elif name == "full_text":
                     _full_text(writer, transcript)
                 else:
-                    writer.value(value)
+                    writer.value(controls[name])
             writer.write(b"}")
         return AudiobookBundleFile(destination, writer.size, writer.digest.hexdigest())
     except BaseException:
