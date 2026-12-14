@@ -145,12 +145,13 @@ export function usePodcastClipPlan({
         ? initialCoverage
         : coverageRef.current;
       identityRef.current = key;
+      // Keep the badge count during a refresh, but never carry it to another episode.
       if (identityChanged) {
+        setPlan(null);
         coverageRef.current = initialCoverage;
         setCoverage(initialCoverage);
       }
       if (!retainPlan) {
-        setPlan(null);
         setSaveState("idle");
         setError(null);
       }
@@ -232,7 +233,10 @@ export function usePodcastClipPlan({
         }
         return resolvedPlan;
       } catch (loadError) {
-        if (requestId === requestIdRef.current) setError(loadError);
+        if (requestId === requestIdRef.current) {
+          if (!retainPlan) setPlan(null);
+          setError(loadError);
+        }
         return null;
       } finally {
         if (requestId === requestIdRef.current) setLoading(false);
@@ -284,6 +288,7 @@ export function usePodcastClipPlan({
 
   const save = useCallback(async () => {
     if (
+      loading ||
       !plan ||
       !snapshot ||
       snapshot.clipCount === 0 ||
@@ -355,14 +360,24 @@ export function usePodcastClipPlan({
       if (savingRequestRef.current === requestId)
         savingRequestRef.current = null;
     }
-  }, [coverage, load, plan, preparePendingClips, saveState, snapshot]);
+  }, [coverage, load, loading, plan, preparePendingClips, saveState, snapshot]);
 
   return useMemo(
     () => ({
       data: { coverage, plan, snapshot, loading, saveState, error },
       actions: { setCoverage: updateCoverage, load, save },
     }),
-    [coverage, plan, snapshot, loading, saveState, error, updateCoverage, load, save],
+    [
+      coverage,
+      plan,
+      snapshot,
+      loading,
+      saveState,
+      error,
+      updateCoverage,
+      load,
+      save,
+    ],
   );
 }
 

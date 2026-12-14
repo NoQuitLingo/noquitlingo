@@ -88,7 +88,6 @@ import {
   Scissors,
   X,
 } from "lucide-react-native";
-import { rgbaToken } from "../../../src/styles/tokens";
 import { showNativeAlert } from "../../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../../src/components/ui/nativeNotice";
 import { NativeBottomSheet } from "../../../src/components/ui/NativeBottomSheet";
@@ -97,6 +96,7 @@ import {
   COMPACT_HEADER_BUTTON_HEIGHT,
   CompactHeaderButton,
 } from "../../../src/components/ui/CompactHeaderButton";
+import { GlossyIcon } from "../../../src/components/ui/GlossyIcon";
 import { HeaderBackButton } from "../../../src/components/ui/HeaderBackButton";
 import { ReadFailureRow } from "../../../src/components/ui/ReadFailureRow";
 import { RetryIconButton } from "../../../src/components/ui/RetryIconButton";
@@ -296,6 +296,9 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
     textAlign: "center",
   },
   studyBasketClipBadge: {
+    position: "absolute",
+    top: -4,
+    end: -2,
     backgroundColor: colors.action.primaryBg,
     borderRadius: 8,
     paddingHorizontal: 5,
@@ -310,19 +313,9 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.surface.card,
   },
   studyBasketHeaderButton: {
-    minWidth: 36,
-    minHeight: 32,
-    borderRadius: 8,
-    borderCurve: "continuous",
+    minWidth: 44,
+    minHeight: 44,
     paddingHorizontal: 8,
-    paddingVertical: 4,
-    backgroundColor: "transparent",
-    borderColor: colors.border.default,
-    borderWidth: 1,
-  },
-  studyBasketHeaderButtonActive: {
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
-    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.35),
   },
   studyBasketSurface: {
     backgroundColor: colors.surface.card,
@@ -3787,22 +3780,16 @@ export default function UnifiedPlayerRoute() {
                     expanded: podcastClipPlanVisible,
                     selected: podcastClipPlanVisible,
                   }}
-                  hitSlop={6}
                   onPress={togglePodcastClipPlan}
                   className="flex-row items-center justify-center gap-1.5"
-                  style={[
-                    themedPlayerRouteStyles.studyBasketHeaderButton,
-                    podcastClipPlanVisible
-                      ? themedPlayerRouteStyles.studyBasketHeaderButtonActive
-                      : null,
-                  ]}
+                  style={themedPlayerRouteStyles.studyBasketHeaderButton}
                 >
-                  <Scissors
-                    size={16}
+                  <GlossyIcon
+                    icon={Scissors}
                     color={
                       podcastClipPlanVisible
                         ? colors.action.primaryBg
-                        : colors.text.muted
+                        : undefined
                     }
                   />
                   <Text className="text-text-secondary text-xs font-medium">

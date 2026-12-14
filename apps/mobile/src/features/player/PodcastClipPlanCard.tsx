@@ -10,13 +10,12 @@ import {
   type PodcastClipCoverage,
   type UsePodcastClipPlanResult,
 } from "@lumoralingo/shared";
-import { AudioLines, Check, Info, Scissors } from "lucide-react-native";
+import { Check, Info } from "lucide-react-native";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
-  LayoutChangeEvent,
+  I18nManager,
   Pressable,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
@@ -56,7 +55,7 @@ export function PodcastClipPlanCardView({
 }: {
   controller: UsePodcastClipPlanResult;
 }) {
-  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const { colors } = useMobileTheme();
   const { formatMessage, formatter, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const { data, actions } = controller;
@@ -101,31 +100,16 @@ export function PodcastClipPlanCardView({
   }
 
   const count = data.snapshot.clipCount;
-  const automaticCount = Math.max(0, count - data.plan.manual_count);
 
   return (
     <View
       className="mb-3 rounded-2xl border border-border-default p-3"
       style={themedStyles.planSurface}
     >
-      <View className="flex-row items-start gap-3">
-        <View
-          className="h-9 w-9 items-center justify-center rounded-xl"
-          style={themedStyles.iconSurface}
-        >
-          <AudioLines size={17} color={colors.action.primaryBg} />
-        </View>
-        <View className="min-w-0 flex-1">
-          <Text className="font-semibold text-text-primary">
-            {t("podcast:clip.createTitle")}
-          </Text>
-          <Text className="mt-0.5 text-xs text-text-muted">
-            {t("podcast:clip.usefulMoments", {
-              count: data.plan.candidate_count,
-              formattedCount: formatter.formatNumber(data.plan.candidate_count),
-            })}
-          </Text>
-        </View>
+      <View className="flex-row items-center gap-3">
+        <Text className="min-w-0 flex-1 font-semibold text-text-primary">
+          {t("podcast:clip.createTitle")}
+        </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("podcast:clip.whySelected")}
@@ -138,10 +122,7 @@ export function PodcastClipPlanCardView({
       </View>
 
       {detailsVisible ? (
-        <Text
-          className="mt-3 rounded-xl border border-border-subtle bg-surface-card p-3 text-xs leading-5 text-text-secondary"
-          style={nativeWindFallbacks.borderSubtle}
-        >
+        <Text className="mt-2 text-xs leading-5 text-text-secondary">
           {t("podcast:clip.selectionExplanation")}
         </Text>
       ) : null}
@@ -152,45 +133,22 @@ export function PodcastClipPlanCardView({
         onChange={actions.setCoverage}
       />
 
-      <View className="mt-4 flex-row gap-2">
-        <View
-          className="flex-1 rounded-xl border border-border-subtle bg-surface-card p-3"
-          style={nativeWindFallbacks.borderSubtle}
-        >
-          <Text className="text-[10px] uppercase text-text-muted">
-            {t("podcast:clip.save")}
-          </Text>
-          <Text className="mt-1 text-lg font-semibold text-text-primary">
-            {t("podcast:clip.clipCount", {
-              count,
-              formattedCount: formatter.formatNumber(count),
-            })}
-          </Text>
-        </View>
-        <View
-          className="flex-1 rounded-xl border border-border-subtle bg-surface-card p-3"
-          style={nativeWindFallbacks.borderSubtle}
-        >
-          <Text className="text-[10px] uppercase text-text-muted">
-            {t("podcast:clip.firstPass")}
-          </Text>
-          <Text className="mt-1 text-lg font-semibold text-text-primary">
-            {t("podcast:clip.estimatedMinutes", {
-              time: formatter.formatDuration(
-                data.snapshot.estimatedMinutes * 60,
-                { maxUnits: 1, unitDisplay: "short" },
-              ),
-            })}
-          </Text>
-        </View>
-      </View>
-
-      <View className="mt-3 flex-row items-center">
-        <Scissors size={14} color={colors.action.primaryBg} />
-        <Text className="ml-2 text-xs text-text-secondary">
-          {t("podcast:clip.selectionSummary", {
-            manual: formatter.formatNumber(data.plan.manual_count),
-            automatic: formatter.formatNumber(automaticCount),
+      <View className="mt-4 flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <Text className="text-sm font-semibold text-text-primary">
+          {t("podcast:clip.selectedOfTotal", {
+            selected: formatter.formatNumber(count),
+            total: formatter.formatNumber(data.plan.candidate_count),
+          })}
+        </Text>
+        <Text className="text-xs font-medium text-text-primary">
+          {t("podcast:clip.estimatedMinutes", {
+            time: formatter.formatDuration(
+              data.snapshot.estimatedMinutes * 60,
+              {
+                maxUnits: 1,
+                unitDisplay: "short",
+              },
+            ),
           })}
         </Text>
       </View>
@@ -198,7 +156,7 @@ export function PodcastClipPlanCardView({
       <Pressable
         accessibilityRole="button"
         disabled={data.saveState !== "idle" || count === 0}
-        className="mt-4 flex-row items-center justify-center rounded-xl bg-action-primary-bg px-4 py-3"
+        className="mt-3 flex-row items-center justify-center rounded-xl bg-action-primary-bg px-4 py-3"
         style={
           data.saveState !== "idle" || count === 0
             ? themedStyles.disabled
@@ -247,25 +205,22 @@ function CoverageSlider({
 }) {
   const themedStyles = useThemedStyles(styles);
   const { t } = useI18n();
-  const [width, setWidth] = useState(0);
   const widthRef = useRef(0);
   const update = (locationX: number) => {
     if (disabled || widthRef.current <= 0) return;
+    const fraction = locationX / widthRef.current;
+    const position = I18nManager.isRTL ? 1 - fraction : fraction;
     const next = Math.max(
       0,
-      Math.min(3, Math.round((locationX / widthRef.current) * 3)),
+      Math.min(3, Math.floor(position * PODCAST_CLIP_COVERAGE_STEPS.length)),
     );
-    onChange(next as PodcastClipCoverage);
-  };
-  const onLayout = (event: LayoutChangeEvent) => {
-    const next = event.nativeEvent.layout.width;
-    widthRef.current = next;
-    setWidth(next);
+    if (next !== value) onChange(next as PodcastClipCoverage);
   };
 
   return (
-    <View className="mt-3">
+    <View className="mt-2">
       <View
+        accessible
         accessibilityRole="adjustable"
         accessibilityLabel={t("podcast:clip.coverageA11y")}
         accessibilityValue={{
@@ -277,9 +232,11 @@ function CoverageSlider({
           ),
         }}
         accessibilityState={{ disabled }}
-        className="h-8 justify-center"
+        className="min-h-11 justify-center"
         style={disabled ? themedStyles.disabled : undefined}
-        onLayout={onLayout}
+        onLayout={(event) => {
+          widthRef.current = event.nativeEvent.layout.width;
+        }}
         onStartShouldSetResponder={() => !disabled}
         onMoveShouldSetResponder={() => !disabled}
         onResponderGrant={(event) => update(event.nativeEvent.locationX)}
@@ -297,47 +254,75 @@ function CoverageSlider({
           { name: "decrement", label: t("podcast:clip.fewerClips") },
         ]}
       >
-        <View
-          className="h-1.5 rounded-full"
-          style={themedStyles.coverageTrack}
-        />
-        {width > 0 ? (
+        <View pointerEvents="none" className="flex-row">
           <View
-            pointerEvents="none"
-            className="absolute h-5 w-5 rounded-full border-2 border-surface-card bg-action-primary-bg"
-            style={{ left: (value / 3) * (width - 20) }}
-          />
-        ) : null}
-      </View>
-      <View className="flex-row justify-between">
-        {PODCAST_CLIP_COVERAGE_STEPS.map((step, index) => (
-          <Text
-            key={step.key}
-            className="text-[9px]"
-            style={
-              index === value
-                ? themedStyles.selectedCoverageLabel
-                : themedStyles.coverageLabel
-            }
+            className="absolute top-0 h-7 justify-center"
+            style={{ start: "12.5%", end: "12.5%" }}
           >
-            {t(`podcast:clip.coverageLevels.${step.key}`)}
-          </Text>
-        ))}
+            <View
+              className="h-0.5 rounded-full"
+              style={themedStyles.coverageTrack}
+            >
+              <View
+                className="h-full rounded-full"
+                style={[
+                  themedStyles.coverageFill,
+                  { width: `${(value / 3) * 100}%` },
+                ]}
+              />
+            </View>
+          </View>
+          {PODCAST_CLIP_COVERAGE_STEPS.map((step, index) => (
+            <View key={step.key} className="min-w-0 flex-1">
+              <View className="h-7 items-center justify-center">
+                {index === value ? (
+                  <View
+                    className="absolute h-5 w-5 rounded-full"
+                    style={themedStyles.coverageHalo}
+                  />
+                ) : null}
+                <View
+                  className={
+                    index === value
+                      ? "h-3 w-3 rounded-full"
+                      : "h-1.5 w-1.5 rounded-full"
+                  }
+                  style={
+                    index <= value
+                      ? themedStyles.coverageFill
+                      : themedStyles.coverageTrack
+                  }
+                />
+              </View>
+              <Text
+                className="text-center text-[11px] leading-4"
+                style={
+                  index === value
+                    ? themedStyles.selectedCoverageLabel
+                    : themedStyles.coverageLabel
+                }
+              >
+                {t(`podcast:clip.coverageLevels.${step.key}`)}
+              </Text>
+            </View>
+          ))}
+        </View>
       </View>
     </View>
   );
 }
 
 const styles = createThemedStyles(({ colors }) => ({
-  coverageLabel: { color: colors.text.muted },
+  coverageFill: { backgroundColor: colors.action.primaryBg },
+  coverageHalo: {
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.15),
+  },
+  coverageLabel: { color: colors.text.secondary },
   coverageTrack: { backgroundColor: colors.border.strong },
   disabled: { opacity: 0.45 },
   errorSurface: {
     backgroundColor: rgbaToken(colors.status.errorRgb, 0.05),
     borderColor: rgbaToken(colors.status.errorRgb, 0.25),
-  },
-  iconSurface: {
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
   },
   loadingSurface: {
     backgroundColor: colors.surface.card,

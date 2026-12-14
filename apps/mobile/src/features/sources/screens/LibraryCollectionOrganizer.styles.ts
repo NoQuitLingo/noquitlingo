@@ -3,8 +3,6 @@ import { StyleSheet } from "react-native";
 import { rgbaToken } from "../../../styles/tokens";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 
-export const AI_ICON_SHEEN_WIDTH = 3;
-
 export const organizerStyles = createThemedStyles(({ colors }) => ({
   actionButton: {
     alignItems: "center",
@@ -181,20 +179,6 @@ export const organizerStyles = createThemedStyles(({ colors }) => ({
     fontSize: 20,
     fontWeight: "800",
     letterSpacing: -0.3,
-  },
-  iconFrame: {
-    height: 20,
-    overflow: "hidden",
-    position: "relative",
-    width: 20,
-  },
-  iconSheenClip: {
-    height: 20,
-    left: 0,
-    overflow: "hidden",
-    position: "absolute",
-    top: 0,
-    width: AI_ICON_SHEEN_WIDTH,
   },
   input: {
     color: colors.text.primary,

@@ -13,7 +13,6 @@ import {
   ChevronDown,
   AlertTriangle,
   Info,
-  ListMusic,
   Loader2,
   Play,
   RotateCcw,
@@ -96,15 +95,14 @@ export function PodcastClipPlanTrigger({
       aria-pressed={active}
       title={t("podcast:clip.plan")}
       onClick={onClick}
-      className={`relative inline-flex h-7 w-7 items-center justify-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 ${
-        active
-          ? "border-action-primary-bg/35 bg-action-primary-bg/10 text-action-primary-bg"
-          : "border-border text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
-      }`}
+      className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border-border bg-transparent text-text-secondary transition-colors hover:text-action-primary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 aria-pressed:text-action-primary-bg lg:border"
     >
-      <Scissors className="h-3.5 w-3.5" />
+      <span className="relative inline-flex h-3.5 w-3.5" aria-hidden="true">
+        <Scissors className="absolute inset-0 h-full w-full" />
+        <Scissors className="animate-ai-icon-sheen absolute inset-0 h-full w-full text-text-secondary brightness-200" />
+      </span>
       {candidateCount > 0 ? (
-        <span className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-action-primary-bg px-1 text-center text-[9px] font-semibold leading-4 text-text-inverse">
+        <span className="pointer-events-none absolute -end-1 -top-2 min-w-4 rounded-full bg-action-primary-bg px-1 text-center text-[9px] font-semibold leading-4 text-text-inverse">
           {candidateCount > 99 ? "99+" : candidateCount}
         </span>
       ) : null}
@@ -280,10 +278,6 @@ export function PodcastClipPlan({
       manualClipCount,
       coverage,
     });
-  const automaticSelectionCount = Math.max(
-    0,
-    snapshot.clipCount - snapshot.manualClipCount,
-  );
   const coverageLabel = t(
     `podcast:clip.coverageLevels.${snapshot.coverageKey}`,
   );
@@ -293,24 +287,13 @@ export function PodcastClipPlan({
       aria-labelledby={`${rangeId}-title`}
       className="rounded-2xl border border-border bg-surface-canvas/70 p-3 shadow-sm"
     >
-      <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-action-primary-bg/10 text-action-primary-bg">
-          <ListMusic className="h-4 w-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h3
-            id={`${rangeId}-title`}
-            className="text-sm font-semibold text-text-primary"
-          >
-            {t("podcast:clip.createTitle")}
-          </h3>
-          <p className="mt-0.5 text-[11px] leading-4 text-text-secondary">
-            {t("podcast:clip.usefulMoments", {
-              count: totalCandidates,
-              formattedCount: formatter.formatNumber(totalCandidates),
-            })}
-          </p>
-        </div>
+      <div className="flex items-center gap-2.5">
+        <h3
+          id={`${rangeId}-title`}
+          className="min-w-0 flex-1 text-sm font-semibold text-text-primary"
+        >
+          {t("podcast:clip.createTitle")}
+        </h3>
         <button
           type="button"
           aria-label={t("podcast:clip.whySelected")}
@@ -323,18 +306,16 @@ export function PodcastClipPlan({
       </div>
 
       {detailsOpen ? (
-        <div className="mt-3 rounded-xl border border-border-subtle bg-surface-card px-3 py-2 text-[11px] leading-5 text-text-secondary">
+        <p className="mt-2 text-xs leading-5 text-text-secondary">
           {t("podcast:clip.selectionExplanation")}
-        </div>
+        </p>
       ) : null}
 
-      <div className="mt-4">
-        <label
-          htmlFor={rangeId}
-          className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-text-secondary"
-        >
-          {t("podcast:clip.coverage")}
-        </label>
+      <label htmlFor={rangeId} className="sr-only">
+        {t("podcast:clip.coverage")}
+      </label>
+      <div className="relative mt-2">
+        {/* A column-wide thumb aligns native tap and drag targets with the four labels. */}
         <input
           id={rangeId}
           type="range"
@@ -348,7 +329,7 @@ export function PodcastClipPlan({
               Number(event.currentTarget.value) as PodcastClipCoverage,
             )
           }
-          className="mt-3 h-2 w-full cursor-pointer accent-action-primary-bg disabled:cursor-default disabled:opacity-55"
+          className="peer absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none opacity-0 disabled:cursor-default [&::-moz-range-thumb]:w-1/4 [&::-moz-range-thumb]:border-0 [&::-webkit-slider-thumb]:w-1/4 [&::-webkit-slider-thumb]:appearance-none"
           aria-valuetext={t("podcast:clip.coverageValue", {
             label: coverageLabel,
             count: formatter.formatNumber(snapshot.clipCount),
@@ -356,56 +337,53 @@ export function PodcastClipPlan({
         />
         <div
           aria-hidden="true"
-          className="mt-1 grid grid-cols-4 text-center text-[9px] text-text-secondary"
+          className="pointer-events-none relative grid grid-cols-4 rounded-md text-center text-[11px] leading-4 text-text-secondary peer-focus-visible:ring-2 peer-focus-visible:ring-action-primary-bg/45 peer-disabled:opacity-50"
         >
-          {PODCAST_CLIP_COVERAGE_STEPS.map((step) => (
+          <div className="absolute inset-x-[12.5%] top-0 flex h-7 items-center">
+            <div className="h-0.5 w-full rounded-full bg-border-strong">
+              <div
+                className="h-full rounded-full bg-action-primary-bg"
+                style={{ width: `${(coverage / 3) * 100}%` }}
+              />
+            </div>
+          </div>
+          {PODCAST_CLIP_COVERAGE_STEPS.map((step, index) => (
             <span
               key={step.key}
-              className={
-                step.key === snapshot.coverageKey
-                  ? "font-semibold text-text-primary"
-                  : undefined
-              }
+              className={`relative min-w-0 hyphens-auto [overflow-wrap:anywhere] ${
+                index === coverage ? "font-semibold text-text-primary" : ""
+              }`}
             >
+              <span className="flex h-7 items-center justify-center">
+                <span
+                  className={`rounded-full ${
+                    index === coverage
+                      ? "h-3 w-3 bg-action-primary-bg ring-4 ring-action-primary-bg/15"
+                      : index < coverage
+                        ? "h-1.5 w-1.5 bg-action-primary-bg"
+                        : "h-1.5 w-1.5 bg-border-strong"
+                  }`}
+                />
+              </span>
               {t(`podcast:clip.coverageLevels.${step.key}`)}
             </span>
           ))}
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <div className="rounded-xl border border-border-subtle bg-surface-card px-3 py-2.5">
-          <div className="text-[10px] uppercase tracking-[0.14em] text-text-secondary">
-            {t("podcast:clip.save")}
-          </div>
-          <div className="mt-1 text-lg font-semibold text-text-primary">
-            {t("podcast:clip.clipCount", {
-              count: snapshot.clipCount,
-              formattedCount: formatter.formatNumber(snapshot.clipCount),
-            })}
-          </div>
-        </div>
-        <div className="rounded-xl border border-border-subtle bg-surface-card px-3 py-2.5">
-          <div className="text-[10px] uppercase tracking-[0.14em] text-text-secondary">
-            {t("podcast:clip.firstPass")}
-          </div>
-          <div className="mt-1 text-lg font-semibold text-text-primary">
-            {t("podcast:clip.estimatedMinutes", {
-              time: formatter.formatDuration(snapshot.estimatedMinutes * 60, {
-                maxUnits: 1,
-                unitDisplay: "short",
-              }),
-            })}
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-3 flex items-center gap-2 text-[11px] leading-4 text-text-secondary">
-        <Scissors className="h-3.5 w-3.5 shrink-0 text-action-primary-bg" />
-        <span>
-          {t("podcast:clip.selectionSummary", {
-            manual: formatter.formatNumber(snapshot.manualClipCount),
-            automatic: formatter.formatNumber(automaticSelectionCount),
+      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 tabular-nums">
+        <span className="text-sm font-semibold text-text-primary">
+          {t("podcast:clip.selectedOfTotal", {
+            selected: formatter.formatNumber(snapshot.clipCount),
+            total: formatter.formatNumber(totalCandidates),
+          })}
+        </span>
+        <span className="text-xs font-medium text-text-primary">
+          {t("podcast:clip.estimatedMinutes", {
+            time: formatter.formatDuration(snapshot.estimatedMinutes * 60, {
+              maxUnits: 1,
+              unitDisplay: "short",
+            }),
           })}
         </span>
       </div>
@@ -429,9 +407,6 @@ export function PodcastClipPlan({
               formattedCount: formatter.formatNumber(snapshot.clipCount),
             })}
       </Button>
-      <p className="mt-2 text-center text-[10px] leading-4 text-text-secondary">
-        {t("podcast:clip.scheduleHint")}
-      </p>
     </section>
   );
 }
