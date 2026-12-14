@@ -39,6 +39,7 @@
 - [Application performance benchmarking](playbooks/application-performance-benchmarking.md)
 - [Visual automation verification](playbooks/visual-automation-verification.md)
 - [Mobile architecture](playbooks/mobile-architecture.md)
+- [Mobile adaptive layout: iPhone Duo, reflow and dependency patches](playbooks/mobile-adaptive-layout.md)
 - [Podcast runtime](playbooks/podcast-system-runtime.md)
 - [Current Activity Context architecture](plans/2026-08-24-current-activity-context-architecture.md)
 - [Desktop runtime and release](playbooks/desktop-runtime-release.md)
