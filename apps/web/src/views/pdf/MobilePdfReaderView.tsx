@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   Check,
   Highlighter,
@@ -83,7 +84,7 @@ import {
   type NativeToPdfReaderMessage,
 } from "./mobilePdfBridge";
 import { classifyPdfReaderError } from "./pdfReaderErrors";
-import { normalizePdfPages, type PdfPage } from "./pdfReaderState";
+import { normalizePdfPages } from "./pdfReaderState";
 import { pdfActivity } from "@lumoralingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { synchronizeWebUiLocale } from "../../i18n/webI18n";
@@ -95,19 +96,6 @@ const FALLBACK_PAGE_HEIGHT = 900;
 const clampPageIndex = (value: number, pageCount: number) => {
   if (pageCount <= 0) return 0;
   return Math.min(Math.max(0, value), pageCount - 1);
-};
-
-const getPageSize = (
-  pageIndex: number,
-  pageSizes: Map<number, { width: number; height: number }>,
-  pages: PdfPage[],
-) => {
-  const measured = pageSizes.get(pageIndex);
-  if (measured) return measured;
-  const page = pages.find((item) => item.index === pageIndex);
-  if (page?.width && page.height)
-    return { width: page.width, height: page.height };
-  return null;
 };
 
 const clearDomSelection = () => {
@@ -190,9 +178,11 @@ function MobilePdfReaderLifetime({
     (reader.data.loading || reader.data.refreshing || !reader.data.scope);
   const aliveRef = useRef(true);
   const navigationIntentRef = useRef(false);
+  const saveScrollChanges = useRef(false);
   const [hasNavigationIntent, setHasNavigationIntent] = useState(false);
   const markNavigationIntent = useCallback(() => {
     navigationIntentRef.current = true;
+    saveScrollChanges.current = true;
     setHasNavigationIntent(true);
   }, []);
   const resumeAppliedRef = useRef(false);
@@ -212,8 +202,11 @@ function MobilePdfReaderLifetime({
   const [pdfDocument, setPdfDocument] = useState<
     (PdfDocumentProxyLike & { numPages?: number }) | null
   >(null);
-  const [firstPaintedDocument, setFirstPaintedDocument] =
-    useState<PdfDocumentProxyLike | null>(null);
+  const [firstPaint, setFirstPaint] = useState<{
+    document: PdfDocumentProxyLike;
+    index: number;
+  } | null>(null);
+  const firstPaintedDocument = firstPaint?.document;
   const pdfDocumentRef = useRef(pdfDocument);
   useLayoutEffect(() => {
     pdfDocumentRef.current = pdfDocument;
@@ -235,6 +228,7 @@ function MobilePdfReaderLifetime({
   const [highlightSelection, setHighlightSelection] =
     useState<PdfSavedHighlightClick | null>(null);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
+  const [highlightsInToolbar, setHighlightsInToolbar] = useState(false);
   const [pendingDeleteHighlightId, setPendingDeleteHighlightId] =
     useState<PdfAnnotationId | null>(null);
   const creatingHighlightRef = useRef(false);
@@ -254,10 +248,6 @@ function MobilePdfReaderLifetime({
     () => new Set(),
   );
   const [viewportWidth, setViewportWidth] = useState(0);
-  const pageSizes = useMemo(
-    () => new Map<number, { width: number; height: number }>(),
-    [],
-  );
   const emptyStudyWords = useMemo(() => new Set<string>(), []);
   const runtimeCapabilities = useMemo(() => {
     installPdfJsCompatibilityPolyfills();
@@ -356,16 +346,24 @@ function MobilePdfReaderLifetime({
       ),
     );
   }, [pageCount, pageIndex, scrollPageIndexes]);
-  const basePageWidth =
-    getPageSize(clampPageIndex(pageIndex, pageCount), pageSizes, pages)
-      ?.width ??
-    pageSizes.values().next().value?.width ??
-    pages[0]?.width ??
-    null;
-  const scale = useMemo(() => {
-    if (!viewportWidth || !basePageWidth) return 1;
-    return Math.min(Math.max((viewportWidth - 24) / basePageWidth, 0.35), 1.5);
-  }, [basePageWidth, viewportWidth]);
+  // Fit each page independently. A change in the most-visible page must
+  // never rescale every preceding spacer in a mixed-size document.
+  const pageSizes = useMemo(() => {
+    const sizes = new Map<number, { width: number; height: number }>();
+    for (const page of pages) {
+      if (page.width && page.height)
+        sizes.set(page.index, { width: page.width, height: page.height });
+    }
+    return sizes;
+  }, [pages]);
+  const pageScale = useCallback(
+    (index: number) => {
+      const width = pageSizes.get(index)?.width ?? pages[0]?.width;
+      if (!viewportWidth || !width) return 1;
+      return Math.min(Math.max((viewportWidth - 24) / width, 0.35), 1.5);
+    },
+    [pageSizes, pages, viewportWidth],
+  );
 
   const reportPdfReaderError = useCallback(
     (
@@ -530,6 +528,13 @@ function MobilePdfReaderLifetime({
         pdfQuadPoints: annotation.pdf_quad_points,
       }));
   }, [annotations]);
+  // Local annotations use opaque client IDs. A screen reader should hear
+  // the passage, not an internal UUID. Preserve numeric legacy references.
+  const highlightLabel = (highlight: PdfSavedHighlight) => {
+    if (typeof highlight.id === "number") return String(highlight.id);
+    const excerpt = Array.from(highlight.text.trim().replace(/\s+/g, " "));
+    return excerpt.length > 72 ? excerpt.slice(0, 72).join("") + "…" : excerpt.join("");
+  };
   const savedHighlightsByPage = useMemo(() => {
     const groups = new Map<number, PdfSavedHighlight[]>();
     savedHighlights.forEach((highlight) => {
@@ -542,24 +547,62 @@ function MobilePdfReaderLifetime({
   const textPagesByIndex = useMemo(() => {
     return new Map(textLayerPages.map((page) => [page.page_index, page]));
   }, [textLayerPages]);
-  const getRenderedPageHeight = useCallback(
-    (index: number) => {
-      const pageSize = getPageSize(index, pageSizes, pages);
-      if (pageSize?.height) return pageSize.height * scale;
-      return FALLBACK_PAGE_HEIGHT * scale;
-    },
-    [pageSizes, pages, scale],
-  );
+  const getRenderedPageHeight = (index: number) =>
+    (pageSizes.get(index)?.height ?? FALLBACK_PAGE_HEIGHT) * pageScale(index);
 
   useEffect(() => {
     currentSourceIdRef.current = sourceId;
   }, [sourceId]);
 
+  // A raw scrollTop points at a different page once every preceding page
+  // changes scale. Capture the visible page while its old layout still exists.
+  const resizeAnchor = useRef<{
+    page: HTMLElement;
+    fraction: number;
+    restoredTop?: number;
+  } | null>(null);
   useLayoutEffect(() => {
+    let measuredWidth = 0;
+    let measuredHeight = 0;
     const measure = () => {
-      const width =
-        scrollRef.current?.getBoundingClientRect().width ?? window.innerWidth;
-      if (Number.isFinite(width) && width > 0) setViewportWidth(width);
+      const root = scrollRef.current;
+      const bounds = root?.getBoundingClientRect();
+      const width = bounds?.width ?? window.innerWidth;
+      const height = bounds?.height ?? window.innerHeight;
+      if (!Number.isFinite(width) || width <= 0 || height <= 0) return;
+      if (width === measuredWidth && height === measuredHeight) return;
+      // Even a height-only resize can change the most-visible page.
+      // Report that page, but don't write progress until another gesture.
+      if (initialRestoreScrolledRef.current) saveScrollChanges.current = false;
+      measuredHeight = height;
+      if (width === measuredWidth) return;
+      measuredWidth = width;
+      // Preserve the original unrounded fraction across multiple display
+      // changes. Read a fresh line if the reader has actually moved.
+      const prior = resizeAnchor.current;
+      if (root && prior?.restoredTop === root.scrollTop && root.contains(prior.page)) {
+        setViewportWidth(width);
+        return;
+      }
+      resizeAnchor.current = null;
+      if (root && bounds && initialRestoreScrolledRef.current) {
+        if (root.scrollTop > 0) {
+          // Anchor the top line, not the most-visible page: those can differ
+          // across a page break, and the gap between pages does not scale.
+          const index = pageIndexRef.current;
+          const current = pageElementsRef.current.get(index);
+          const page = current && index > 0 && current.getBoundingClientRect().top > bounds.top
+            ? pageElementsRef.current.get(index - 1) ?? current
+            : current;
+          const rect = page?.getBoundingClientRect();
+          if (page && rect && rect.height > 0)
+            resizeAnchor.current = {
+              page,
+              fraction: (bounds.top - rect.top) / rect.height,
+            };
+        }
+      }
+      setViewportWidth(width);
     };
     measure();
     const element = scrollRef.current;
@@ -567,10 +610,23 @@ function MobilePdfReaderLifetime({
       window.addEventListener("resize", measure);
       return () => window.removeEventListener("resize", measure);
     }
-    const observer = new ResizeObserver(measure);
+    // ResizeObserver runs between layout and paint. Commit page sizes and
+    // restore the top line before WebKit presents a narrowed scrollport
+    // containing the previous (potentially much wider) pages.
+    const observer = new ResizeObserver(() => flushSync(measure));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    const anchor = resizeAnchor.current;
+    const root = scrollRef.current;
+    if (!anchor || !root?.contains(anchor.page)) return;
+    const rect = anchor.page.getBoundingClientRect();
+    root.scrollTop +=
+      rect.top - root.getBoundingClientRect().top + anchor.fraction * rect.height;
+    anchor.restoredTop = root.scrollTop;
+  }, [viewportWidth]);
 
   useEffect(() => {
     if (!sourceId) {
@@ -673,6 +729,7 @@ function MobilePdfReaderLifetime({
       title: activeBundle.title,
       pageCount,
       annotationCount: annotations.length,
+      supportsHighlightsToolbar: true,
       mode: readerMode,
       readOnlyReason: runtimeCapabilities.readOnlyReason,
     });
@@ -703,7 +760,7 @@ function MobilePdfReaderLifetime({
       const index = clampPageIndex(nextIndex, pageCount);
       if (
         programmaticTargetRef.current === null &&
-        navigationIntentRef.current &&
+        saveScrollChanges.current &&
         index !== pageIndexRef.current
       )
         pageToSaveRef.current = index;
@@ -834,6 +891,7 @@ function MobilePdfReaderLifetime({
       if (!aliveRef.current) return;
       markNavigationIntent();
       const clamped = clampPageIndex(nextPageIndex, pageCount);
+      resizeAnchor.current = null;
       pageToSaveRef.current = clamped;
       initialRestoreIndexRef.current = clamped;
       programmaticTargetRef.current = clamped;
@@ -912,7 +970,8 @@ function MobilePdfReaderLifetime({
 
   const normalizeSelectionRects = useCallback(
     (selection: PdfTextSelection) => {
-      const pageSize = getPageSize(selection.pageIndex, pageSizes, pages);
+      const pageSize = pageSizes.get(selection.pageIndex);
+      const scale = pageScale(selection.pageIndex);
       const renderedWidth = Math.max(
         1,
         selection.viewportWidth ?? (pageSize?.width ?? 1) * scale,
@@ -928,7 +987,7 @@ function MobilePdfReaderLifetime({
         height: rect.height / renderedHeight,
       }));
     },
-    [pageSizes, pages, scale],
+    [pageScale, pageSizes],
   );
 
   const handleTextSelection = useCallback(
@@ -1031,7 +1090,7 @@ function MobilePdfReaderLifetime({
       )
         return;
       if (!aliveRef.current || creatingHighlightRef.current) return;
-      const pageSize = getPageSize(textSelection.pageIndex, pageSizes, pages);
+      const pageSize = pageSizes.get(textSelection.pageIndex);
       const requestGeneration = sourceGenerationRef.current;
       const hasNativeGeometry = Boolean(textSelection.pdfQuadPoints?.length);
       if (
@@ -1147,7 +1206,6 @@ function MobilePdfReaderLifetime({
       clearSelection,
       normalizeSelectionRects,
       pageSizes,
-      pages,
       reportPdfReaderError,
       sourceId,
       textSelection,
@@ -1282,6 +1340,15 @@ function MobilePdfReaderLifetime({
         case "REFRESH_ANNOTATIONS":
           void refreshAnnotations();
           break;
+        case "PDF_HIGHLIGHTS":
+          // Keep the edge tab on standalone web and older native readers.
+          // Only an admitted host with its own button takes over the action.
+          if (message.action === "attach") setHighlightsInToolbar(true);
+          else {
+            setPendingDeleteHighlightId(null);
+            setHighlightsOpen((open) => !open);
+          }
+          break;
         case "PDF_SELECTION_ACTION":
           // A native tap may arrive after a handle moved or selection cleared.
           if (
@@ -1290,6 +1357,13 @@ function MobilePdfReaderLifetime({
             message.selectionId !== selectionVersionRef.current
           )
             break;
+          // A handle drag can precede the debounced selection report. The
+          // old toolbar must not look up or save the previous word meanwhile.
+          if (message.action !== "clear" && textSelection.matchesRange) {
+            const live = window.getSelection?.();
+            if (live?.rangeCount && !live.isCollapsed &&
+                !textSelection.matchesRange(live.getRangeAt(0))) break;
+          }
           if (message.action === "lookup") handleSelectionLookup();
           else if (message.action === "clear") clearSelection();
           else if (message.action === "highlight")
@@ -1374,7 +1448,7 @@ function MobilePdfReaderLifetime({
             pageNumber:
               pageCount > 0 ? clampPageIndex(pageIndex, pageCount) + 1 : 0,
             pageCount,
-            zoomPercent: Math.round(scale * 100),
+            zoomPercent: Math.round(pageScale(pageIndex) * 100),
             renderedPages: Array.from(renderedPageIndexes)
               .sort((a, b) => a - b)
               .slice(0, 8)
@@ -1447,7 +1521,7 @@ function MobilePdfReaderLifetime({
         {loadNotice ? (
           <div
             role="alert"
-            className="shrink-0 border-b border-border-default px-3 py-2 text-sm text-text-secondary"
+            className="shrink-0 border-b border-border-default bg-surface-card px-3 py-2 text-sm text-text-secondary"
           >
             <span>{formatMessage(loadNotice)}</span>
             <button
@@ -1537,7 +1611,7 @@ function MobilePdfReaderLifetime({
                           <button
                             type="button"
                             aria-label={t("content:pdf.highlightA11y", {
-                              id: String(highlight.id),
+                              id: highlightLabel(highlight),
                               page: formatter.formatNumber(
                                 highlight.pageIndex + 1,
                               ),
@@ -1569,11 +1643,11 @@ function MobilePdfReaderLifetime({
                                   ? t(
                                       "content:pdf.confirmDeleteHighlightA11y",
                                       {
-                                        id: String(highlight.id),
+                                        id: highlightLabel(highlight),
                                       },
                                     )
                                   : t("content:pdf.deleteHighlightA11y", {
-                                      id: String(highlight.id),
+                                      id: highlightLabel(highlight),
                                     })
                               }
                               title={
@@ -1623,7 +1697,7 @@ function MobilePdfReaderLifetime({
             )}
           </div>
         </aside>
-      ) : (
+      ) : !highlightsInToolbar ? (
         <button
           type="button"
           aria-label={t("content:pdf.highlights")}
@@ -1635,7 +1709,7 @@ function MobilePdfReaderLifetime({
         >
           <Highlighter className="h-4 w-4" />
         </button>
-      )}
+      ) : null}
       {activeBundle && (revisionChanged || bookmarkNotice) ? (
         <button
           type="button"
@@ -1686,7 +1760,10 @@ function MobilePdfReaderLifetime({
           initialRestoreScrolledRef.current = true;
         }}
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-0 pb-3 pt-[calc(var(--reader-chrome-height,0px)+0.75rem)]"
-        style={{ scrollPaddingTop: "var(--reader-chrome-height, 0px)" }}
+        style={{
+          overflowAnchor: "none",
+          scrollPaddingTop: "var(--reader-chrome-height, 0px)",
+        }}
       >
         {isReadOnlyMode ? (
           <div className="mx-3 mb-3 rounded-md border border-border-default bg-surface-card px-3 py-2 text-xs font-semibold text-text-muted">
@@ -1736,10 +1813,16 @@ function MobilePdfReaderLifetime({
                     <PdfJsPage
                       pdfDocument={pdfDocument}
                       pageNumber={index + 1}
-                      scale={scale}
+                      scale={pageScale(index)}
                       studyWords={emptyStudyWords}
                       savedHighlights={
-                        renderedPageIndexes.has(index) ? savedHighlights : []
+                        // Saved marks need the real canvas geometry, not the
+                        // asynchronous text layer. Include them in the first
+                        // live frame after the native preview is retired.
+                        renderedPageIndexes.has(index) ||
+                        (firstPaint?.document === pdfDocument && firstPaint.index === index)
+                          ? savedHighlights
+                          : []
                       }
                       activeSelection={
                         !isReadOnlyMode && textSelection?.pageIndex === index
@@ -1756,8 +1839,8 @@ function MobilePdfReaderLifetime({
                           return;
                         // Let the requested page paint before adjacent pages
                         // compete for image decode, worker time, and ranges.
-                        if (index === pageIndexRef.current)
-                          setFirstPaintedDocument(pdfDocument);
+                        if (index === pageIndexRef.current && firstPaintedDocument !== pdfDocument)
+                          setFirstPaint({ document: pdfDocument, index });
                         if (sourceId)
                           postPdfReaderMessage({
                             type: "PDF_PAGE_RENDERED",
@@ -1773,8 +1856,8 @@ function MobilePdfReaderLifetime({
                           pdfDocumentRef.current !== pdfDocument
                         )
                           return;
-                        if (index === pageIndexRef.current)
-                          setFirstPaintedDocument(pdfDocument);
+                        if (index === pageIndexRef.current && firstPaintedDocument !== pdfDocument)
+                          setFirstPaint({ document: pdfDocument, index });
                         setRenderedPageIndexes((previous) => {
                           if (previous.has(index)) return previous;
                           const next = new Set(previous);

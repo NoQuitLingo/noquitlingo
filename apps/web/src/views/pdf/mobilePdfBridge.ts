@@ -59,6 +59,7 @@ export type PdfReaderToNativeMessage =
       title?: string;
       pageCount: number;
       annotationCount: number;
+      supportsHighlightsToolbar?: true;
       mode?: "learning" | "read-only";
       readOnlyReason?: PdfReadOnlyReason;
     }
@@ -112,6 +113,7 @@ export type NativeToPdfReaderMessage =
     }
   | { type: "GO_TO_PAGE"; pageIndex: number }
   | { type: "REFRESH_ANNOTATIONS" }
+  | { type: "PDF_HIGHLIGHTS"; action: "attach" | "toggle" }
   | {
       type: "PDF_SELECTION_ACTION";
       selectionId: number;
@@ -164,6 +166,10 @@ export const parseNativeToPdfReaderMessage = (
         : null;
     case "REFRESH_ANNOTATIONS":
       return { type: "REFRESH_ANNOTATIONS" };
+    case "PDF_HIGHLIGHTS":
+      return parsed.action === "attach" || parsed.action === "toggle"
+        ? { type: "PDF_HIGHLIGHTS", action: parsed.action }
+        : null;
     case "PDF_SELECTION_ACTION": {
       const { selectionId, action } = parsed;
       if (

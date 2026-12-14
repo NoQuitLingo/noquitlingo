@@ -74,6 +74,7 @@ export type PdfReaderBridgeMessage =
       title?: string;
       pageCount: number;
       annotationCount?: number;
+      supportsHighlightsToolbar?: true;
     }
   | { type: "PAGE_CHANGED"; sourceId: string; pageIndex: number }
   | {
@@ -135,6 +136,7 @@ export type NativePdfReaderMessage =
   | { type: "RETIRE" }
   | { type: "GO_TO_PAGE"; pageIndex: number }
   | { type: "REFRESH_ANNOTATIONS" }
+  | { type: "PDF_HIGHLIGHTS"; action: "attach" | "toggle" }
   | {
       type: "PDF_SELECTION_ACTION";
       selectionId: number;
@@ -288,6 +290,9 @@ export const parsePdfReaderBridgeMessage = (
           : {}),
         title: typeof parsed.title === "string" ? parsed.title : undefined,
         pageCount: parsed.pageCount,
+        ...(parsed.supportsHighlightsToolbar === true
+          ? { supportsHighlightsToolbar: true as const }
+          : {}),
         annotationCount: isFiniteNumber(parsed.annotationCount)
           ? parsed.annotationCount
           : undefined,
