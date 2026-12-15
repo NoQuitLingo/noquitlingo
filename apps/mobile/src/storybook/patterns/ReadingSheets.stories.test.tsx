@@ -30,6 +30,7 @@ const tocStories: StoryEntry[] = [
 
 describe("ReadingSheets Storybook stories", () => {
   beforeAll(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
       setTimeout(() => callback(performance.now()), 16),
     );
@@ -37,6 +38,9 @@ describe("ReadingSheets Storybook stories", () => {
   });
 
   afterAll(() => {
+    // Discard the list's outstanding bootstrap frame before removing RAF.
+    vi.clearAllTimers();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 

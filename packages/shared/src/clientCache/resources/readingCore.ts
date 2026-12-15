@@ -358,17 +358,21 @@ export function readingCoreResource(
       // only those: an explicit und may represent conflicting book-wide evidence.
       if (core.metadata.content_language) return core;
       const decision = resolveContentLanguage({ text: core.full_text });
-      return {
-        ...core,
-        // A 304 revalidates the restored object against the canonical projection.
-        metadata: metadata({
-          ...core.metadata,
-          content_language: decision.contentLanguage,
-          language_source: decision.source,
-          language_rule_version: decision.ruleVersion,
-          language_revision: core.core_revision,
-        }),
-      };
+      // A 304 revalidates the canonical projection, including referenced image
+      // delivery URLs that are projected separately from scalar metadata.
+      return projectReadingCore(
+        {
+          ...core,
+          metadata: {
+            ...core.metadata,
+            content_language: decision.contentLanguage,
+            language_source: decision.source,
+            language_rule_version: decision.ruleVersion,
+            language_revision: core.core_revision,
+          },
+        },
+        options,
+      );
     },
     validate: (value): value is ReadingCore => {
       try {
