@@ -30,6 +30,7 @@ from app.services.core.access_log_filter import (
 )
 from app.services.content.podcast.clip_asr import resolve_clip_asr
 from app.services.core.auth import authenticate_token
+from app.services.policy.loader import policy_lifespan
 from app.services.core.deployment_runtime import (
     DeploymentMiddleware,
     current as current_deployment,
@@ -312,6 +313,7 @@ async def lifespan(app: FastAPI):
     async with (
         deployment_lifespan(settings) as deployment,
         backend_sentry_lifespan(settings),
+        policy_lifespan(app),
     ):
         try:
             async with _owned_application_lifespan(app), operations_lifespan(settings):

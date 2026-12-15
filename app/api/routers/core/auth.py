@@ -67,6 +67,7 @@ from app.services.core.observability import ApplicationError
 from app.services.core.signup_invites import require_invitation_code
 from app.services.core.signup_terms import require_signup_terms
 from app.services.core.operations_health import bind_login_identity
+from app.services.policy import registration_admission
 from app.services.core.registration_challenge import (
     registration_status,
     verify_protected_challenge,
@@ -216,6 +217,7 @@ async def register(
             username=user_data.username,
             terms_version=terms_version,
             invitation_code=invitation,
+            admission=registration_admission(request),
         )
     except ApplicationError:
         await db.rollback()

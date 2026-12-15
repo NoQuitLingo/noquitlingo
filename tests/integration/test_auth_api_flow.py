@@ -11,8 +11,10 @@ import pytest
 from PIL import Image
 
 from app.api.routers.core import auth as auth_router
+from app.main import app
 from app.models.auth.user_orm import AuthRetryLimit, User
 from app.services.core.signup_invites import issue_signup_invite, revoke_signup_invite
+from app.services.policy.contract import Decision
 from scripts import user_admin
 from sqlalchemy import select
 from httpx import ASGITransport, AsyncClient
@@ -233,6 +235,43 @@ async def test_email_signup_redeems_one_live_invite(
         "/api/auth/login", json={"email": email, "password": body["password"]}
     )
     assert login.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_registration_policy_rejection_preserves_invite_without_signup_backoff(
+    db_only_client, db_session, monkeypatch
+):
+    monkeypatch.setattr(auth_router.settings, "AUTH_INVITE_SIGNUP_ENABLED", True)
+    staged = []
+
+    class Policy:
+        decision = Decision(retry_after_seconds=17)
+
+        async def admit(self, *, event, context, db):
+            staged.append((event, await db.scalar(select(User.email))))
+            return self.decision
+
+    policy = Policy()
+    monkeypatch.setattr(app.state, "policy", policy, raising=False)
+    code = await issue_signup_invite(db_session, valid_for=timedelta(hours=1))
+    body = {
+        "email": "signup@example.com",
+        "password": "abc12345",
+        "terms_version": "1.0",
+        "invitation_code": code,
+    }
+    rejected = await db_only_client.post("/api/auth/register", json=body)
+    assert rejected.status_code == 429
+    assert rejected.json()["error"] == "auth.signup.retry"
+    assert rejected.json()["params"]["retry_after_seconds"] == 17
+    assert rejected.headers["Retry-After"] == "17"
+    assert await db_session.scalar(select(User.id)) is None
+
+    policy.decision = Decision()
+    accepted = await db_only_client.post("/api/auth/register", json=body)
+    assert accepted.status_code == 201, accepted.text
+    assert await db_session.scalar(select(User.id)) == accepted.json()["id"]
+    assert staged == [("registration", body["email"])] * 2
 
 
 @pytest.mark.asyncio

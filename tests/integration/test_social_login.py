@@ -11,11 +11,13 @@ import pytest
 from sqlalchemy import select
 
 from app.config import settings
+from app.main import app
 from app.models.auth.social_login_orm import SocialIdentity
 from app.models.orm import User
 from app.services.core import social_providers
 from app.services.core.auth import create_token_pair, get_password_hash
 from app.services.core.signup_invites import issue_signup_invite
+from app.services.policy.contract import Decision
 from tests.helpers.social_provider_fixtures import (
     APPLE_IOS,
     APPLE_WEB,
@@ -440,6 +442,55 @@ async def test_mobile_provider_creation_requires_an_invite_but_returning_login_d
     assert returning.json()["account_created"] is False
     user = await db_session.get(User, user_id)
     assert user.terms_version == "1.0" and user.terms_accepted_at is not None
+
+
+@pytest.mark.asyncio
+async def test_registration_policy_failure_rolls_back_signup_but_not_the_handoff(
+    db_only_client, db_session, provider_edge, monkeypatch
+):
+    client = db_only_client
+    monkeypatch.setattr(settings, "AUTH_INVITE_SIGNUP_ENABLED", True)
+    staged = []
+
+    class Policy:
+        available = False
+
+        async def admit(self, *, event, context, db):
+            staged.append((event, await db.scalar(select(SocialIdentity.provider))))
+            if not self.available:
+                raise RuntimeError("private provider failure")
+            return Decision()
+
+    async def web_proof():
+        started, proof = await start(client, "apple")
+        proof["callback_receipt"] = await return_from_browser(client, "apple", started)
+        return proof
+
+    policy = Policy()
+    monkeypatch.setattr(app.state, "policy", policy, raising=False)
+    code = await issue_signup_invite(db_session, valid_for=timedelta(hours=1))
+    proof = await web_proof()
+    rejected = await finish(client, proof, invitation_code=code)
+    assert rejected.status_code == 503
+    assert "private provider failure" not in rejected.text
+    assert await db_session.scalar(select(User.id)) is None
+    assert await db_session.scalar(select(SocialIdentity.user_id)) is None
+    replay = await finish(client, proof, invitation_code=code)
+    assert replay.status_code == 400
+
+    policy.available = True
+    started, proof = await start(client, "apple", "ios")
+    native_code = encode(json.dumps({"nonce": started["nonce"]}).encode())
+    first = await finish(client, proof, native_code=native_code, invitation_code=code)
+    assert first.status_code == 200, first.text
+    assert first.json()["account_created"] is True
+
+    policy.available = False
+    returning = await finish(client, await web_proof())
+    assert returning.status_code == 200, returning.text
+    assert returning.json()["user_id"] == first.json()["user_id"]
+    assert returning.json()["account_created"] is False
+    assert staged == [("registration", "apple")] * 2
 
 
 @pytest.mark.asyncio

@@ -37,6 +37,7 @@ from app.core.datetime_utils import utc_now
 from app.models.orm import User
 from app.models.auth.auth_schemas import TokenData
 from app.services.core.signup_invites import consume_signup_invite
+from app.services.policy import Admission
 
 # Password hashing context
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -335,6 +336,7 @@ async def create_user(
     *,
     terms_version: str | None = None,
     invitation_code: str | None = None,
+    admission: Admission | None = None,
 ) -> User:
     """
     Create a new user.
@@ -360,6 +362,9 @@ async def create_user(
         terms_accepted_at=utc_now() if terms_version is not None else None,
     )
     db.add(user)
+    if admission is not None:
+        await db.flush()
+        await admission(db)
     await db.commit()
     await db.refresh(user)
     return user

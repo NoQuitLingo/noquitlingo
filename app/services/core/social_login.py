@@ -32,6 +32,7 @@ from app.services.core.signup_invites import (
     require_invitation_code,
 )
 from app.services.core.signup_terms import require_signup_terms
+from app.services.policy import Admission
 
 EMAIL = TypeAdapter(EmailStr)
 ATTEMPT_TTL = timedelta(minutes=10)
@@ -136,7 +137,9 @@ async def finish_desktop(
     )
 
 
-async def finish(sessions, request: SocialLoginFinish) -> SocialLoginResult:
+async def finish(
+    sessions, request: SocialLoginFinish, *, admission: Admission | None
+) -> SocialLoginResult:
     if request.native_code and not request.callback_receipt:
         return await _finish(
             sessions,
@@ -147,6 +150,7 @@ async def finish(sessions, request: SocialLoginFinish) -> SocialLoginResult:
             ),
             native_code=request.native_code,
             invitation_code=request.invitation_code,
+            admission=admission,
         )
     if request.callback_receipt and not request.native_code:
         return await _finish(
@@ -157,6 +161,7 @@ async def finish(sessions, request: SocialLoginFinish) -> SocialLoginResult:
                 SocialLoginAttempt.callback_digest == digest(request.callback_receipt),
             ),
             invitation_code=request.invitation_code,
+            admission=admission,
         )
     raise upstream.invalid()
 
@@ -168,6 +173,7 @@ async def _finish(
     *,
     native_code: str | None = None,
     invitation_code: str | None = None,
+    admission: Admission | None = None,
 ) -> SocialLoginResult:
     async with open_async_session(sessions) as db:
         claim = delete(SocialLoginAttempt).where(*_attempt_proof(request), handoff)
@@ -209,6 +215,7 @@ async def _finish(
         attempt.terms_version,
         invitation_code,
         allow_registration=attempt.channel != "desktop",
+        admission=admission,
     )
 
 
@@ -244,6 +251,7 @@ async def _resolve_account(
     invitation_code,
     *,
     allow_registration: bool,
+    admission: Admission | None,
 ) -> SocialLoginResult:
     # A concurrent first sign-in can win either the email or issuer/subject
     # constraint. Roll back the entire losing write, then read the winner.
@@ -259,6 +267,9 @@ async def _resolve_account(
                     invitation_code,
                     allow_registration=allow_registration,
                 )
+                if result.account_created and admission is not None:
+                    await db.flush()
+                    await admission(db)
                 await db.commit()
                 return result
             except IntegrityError:

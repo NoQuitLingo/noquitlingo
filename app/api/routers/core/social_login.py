@@ -26,6 +26,7 @@ from app.services.core.email_verification import EmailVerification
 from app.services.core.observability import ApplicationError
 from app.services.core.registration_challenge import registration_status
 from app.services.core.operations_health import bind_login_identity
+from app.services.policy import registration_admission
 
 router = APIRouter(prefix="/api/auth/social", tags=["auth"])
 _HEADERS = {"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"}
@@ -74,7 +75,9 @@ async def finish_login(
     sessions: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     response.headers.update(_HEADERS)
-    result = await social_login.finish(sessions, payload)
+    result = await social_login.finish(
+        sessions, payload, admission=registration_admission(request)
+    )
     return await _issue_session(result, request, sessions)
 
 
