@@ -3187,7 +3187,7 @@ function ReadyReadingScreen({
             keyWord,
             sceneKind: tapMode.isContentReviewMode ? "review" : "reading",
             source: {
-              sourceType: "epub",
+              sourceType: article?.source_type || "epub",
               resourceId: normalizedSourceId || null,
               sourceId: normalizedSourceId
                 ? `${normalizedSourceId}:${sentenceIndex}`
@@ -4838,7 +4838,7 @@ function ReadyReadingScreen({
           onUserActivity={handleDictionaryUserActivity}
           currentSentenceContext={explainer.currentSentenceContext}
           lookupSourceMeta={{
-            sourceType: "epub",
+            sourceType: article?.source_type || "epub",
             sourceId: articleSourceId || null,
             sourceTitle: lookupSourceTitle,
             chapterTitle: article?.title || null,

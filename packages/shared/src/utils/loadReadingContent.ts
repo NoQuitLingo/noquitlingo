@@ -3,11 +3,9 @@ import {
   runWithRequestDeadline,
 } from "@lumoralingo/api";
 import {
-  prepareLearningContent,
+  prepareReadingLookups,
   prepareReadingReviewContent,
-  learningContentRevision,
 } from "../localData/features/learning";
-import { materialLanguage } from "@lumoralingo/language-core";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
 import type { ReadingNavigationIntent } from "../clientCache/readingNavigationIntent";
@@ -25,7 +23,6 @@ import {
   type ReadingBookmarkController,
 } from "./readingBookmarkController";
 import { rememberActiveReading } from "../localData/features/reading";
-import { isSentenceStudyCapableBundle } from "./sentenceStudyCapabilities";
 import {
   combineReadingCoreState,
   readReadingState,
@@ -162,13 +159,7 @@ export async function loadReadingContent({
         if (!state.ready || state.localFailure)
           throw new CacheReadError("unavailable");
         void rememberActiveReading(result.data, scope).catch(() => undefined);
-        if (isSentenceStudyCapableBundle(result.data))
-          void prepareLearningContent(
-            result.data.id,
-            learningContentRevision(result.data),
-            undefined,
-            materialLanguage(result.data.metadata),
-          ).catch(() => undefined);
+        void prepareReadingLookups(result.data, cache).catch(() => undefined);
         // Only a stale disk restore (or explicit refresh of a disk hit) still
         // needs validation. Cold acquisition already validated this identity;
         // rereading it can race its fresh disk snapshot and fetch it twice.

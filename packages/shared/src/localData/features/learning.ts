@@ -32,13 +32,17 @@ import {
   acceptedReviewRecord,
   readReviewAcknowledgements,
 } from "./reviewEligibility";
-import { readingCoreResource } from "../../clientCache/resources/readingCore";
-import { isSentenceStudyCapableBundle } from "../../utils/sentenceStudyCapabilities";
+import {
+  readingCoreResource,
+  type ReadingCore,
+} from "../../clientCache/resources/readingCore";
+import { getEpubClientReaderMode } from "../../utils/contentReaderMode";
 import {
   DEFAULT_LEARNING_LANGUAGE,
   enabledLanguages,
   identifyLexicalItem,
   isLearningLanguage,
+  materialLanguage,
   resolveLanguageContext,
   type LearningLanguage,
 } from "@lumoralingo/language-core";
@@ -354,7 +358,9 @@ export function learningSubjectResource(
     throw new LocalDataError("invalid-data");
   const id = subjectId(domain, target, expected);
   return {
-    id: `learning:v3:${expected ?? "target"}:${id}`,
+    // Item reads may discover a language that session start already knows.
+    // Share their flight and cooldown; subject() still checks every binding.
+    id: `learning:v3:${id}`,
     feature: "learning",
     collections: ["review-items"],
     checkpoints: [],
@@ -447,6 +453,29 @@ export function learningContentRevision(content: {
       content.core_revision ??
       "",
   );
+}
+
+// Ordinary taps use the study evidence owner even when a mixed chapter has
+// no Sentence Study entry. Page/region coordinates cannot authorize a tap.
+function readingLookupLanguage(core: ReadingCore) {
+  if (!core.sentence_count || getEpubClientReaderMode(core) === "page") return;
+  const context = materialLanguage(core.metadata);
+  return context.learningLanguage ? context : undefined;
+}
+
+export async function prepareReadingLookups(
+  core: ReadingCore,
+  cache: ReadingMaterialOwner["cache"],
+) {
+  const language = readingLookupLanguage(core);
+  const runtime = getLocalDataRuntime(cache);
+  if (language && runtime)
+    await prepareLearningContent(
+      core.id,
+      learningContentRevision(core),
+      runtime,
+      language,
+    );
 }
 
 export async function prepareLearningContent(
@@ -2198,14 +2227,8 @@ export function registerLearning(
                     learningContentRevision(core.data) !== revision
                   )
                     throw new LocalDataError("conflict");
-                  // A retained Reading neighbor is not necessarily a Study
-                  // subject. PAGEs can carry live text without sentence learning.
-                  if (!isSentenceStudyCapableBundle(core.data)) return;
-                  const tag = core.data.metadata.content_language;
-                  const resolved = resolveLanguageContext({
-                    contentLanguage: typeof tag === "string" ? tag : undefined,
-                  });
-                  if (!resolved.learningLanguage) return;
+                  const resolved = readingLookupLanguage(core.data);
+                  if (!resolved) return;
                   language = resolved.learningLanguage;
                 }
                 if (

@@ -42,9 +42,8 @@ import type {
 } from "../utils/readingBookmarkController";
 import { withReadingBookmarkAnchor } from "../utils/readingBookmarkController";
 import { rememberActiveReading } from "../localData/features/reading";
-import { isSentenceStudyCapableBundle } from "../utils/sentenceStudyCapabilities";
 import {
-  prepareLearningContent,
+  prepareReadingLookups,
   prepareReadingReviewContent,
 } from "../localData/features/learning";
 
@@ -166,26 +165,14 @@ export function useReadingContentReadModel({
   useEffect(() => {
     if (active && prepareOnOpen && scope && core.data) {
       void rememberActiveReading(core.data, scope).catch(() => undefined);
-      if (reviewItemId == null && isSentenceStudyCapableBundle(core.data))
-        void prepareLearningContent(
-          core.data.id,
-          String(
-            core.data.metadata.artifact_key ??
-              core.data.metadata.document_revision ??
-              core.data.core_revision,
-          ),
-          undefined,
-          {
-            contentLanguage:
-              typeof core.data.metadata.content_language === "string"
-                ? core.data.metadata.content_language
-                : undefined,
-          },
-        ).catch(() => undefined);
+      if (reviewItemId == null)
+        void prepareReadingLookups(core.data, cache).catch(() => undefined);
     }
   }, [
     active,
+    cache,
     prepareOnOpen,
+    reviewItemId,
     scope,
     core.data?.id,
     core.data?.core_revision,
