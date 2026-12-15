@@ -3,11 +3,11 @@ import { FlatList, ScrollView, StyleSheet, Text } from "react-native";
 import {
   act,
   fireEvent,
-  render,
   screen,
   within,
   waitFor,
 } from "@testing-library/react-native";
+import { renderWithProviders as render } from "../../../test/renderWithProviders";
 import { ReduceMotion, withTiming } from "react-native-reanimated";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
 import { motionTokens } from "../../../styles/tokens";

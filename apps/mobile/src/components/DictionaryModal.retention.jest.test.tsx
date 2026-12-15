@@ -1,6 +1,7 @@
 import React from "react";
 import { ScrollView } from "react-native";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { renderWithProviders as render } from "../test/renderWithProviders";
 import { vocabularyApi } from "@lumoralingo/api";
 import { DictionaryModal } from "./DictionaryModal";
 
@@ -12,12 +13,9 @@ jest.mock("react-native-gesture-handler", () =>
 
 jest.mock("react-native-reanimated", () => ({
   ...require("react-native-reanimated/mock"),
+  useAnimatedRef: () => require("react").useRef(null),
   useSharedValue: (value: unknown) =>
     require("react").useRef({ value }).current,
-}));
-jest.mock("react-native-safe-area-context", () => ({
-  ...jest.requireActual("react-native-safe-area-context"),
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
 }));
 const mockCache = {
   getAdmission: () => mockAdmission,
@@ -168,23 +166,38 @@ it("keeps dictionary reading anchored as explanation content grows without movin
     render(<DictionaryModal {...props} />);
     act(() => jest.advanceTimersByTime(20));
     const scroll = screen.getByTestId("dictionary-modal-scroll");
-    const layoutExplanation = (height: number) =>
+    const viewport = { width: 360, height: 600 };
+    fireEvent(scroll, "layout", { nativeEvent: { layout: viewport } });
+    const layoutExplanation = (height: number) => {
       fireEvent(screen.getByTestId("dictionary-explanation-flow"), "layout", {
         nativeEvent: { layout: { height } },
       });
+      fireEvent(scroll, "contentSizeChange", 360, 1000 + height);
+      act(() => jest.advanceTimersByTime(20));
+    };
+    // iOS saves the reading anchor at drag end, not on every scroll tick.
+    const endDrag = (y: number, contentHeight: number) =>
+      fireEvent(scroll, "scrollEndDrag", {
+        nativeEvent: {
+          contentOffset: { x: 0, y },
+          layoutMeasurement: viewport,
+          contentSize: { width: 360, height: contentHeight },
+        },
+      });
     layoutExplanation(200);
-    fireEvent.scroll(scroll, {
-      nativeEvent: { contentOffset: { x: 0, y: 180 } },
-    });
+    endDrag(180, 1200);
     scrollTo.mockClear();
     layoutExplanation(300);
     expect(scrollTo).not.toHaveBeenCalled();
 
-    fireEvent.scroll(scroll, {
-      nativeEvent: { contentOffset: { x: 0, y: 420 } },
-    });
+    endDrag(420, 1300);
     layoutExplanation(360);
     expect(scrollTo).toHaveBeenLastCalledWith({ y: 480, animated: false });
+    // Mirror the native scroll event after the programmatic correction.
+    fireEvent.scroll(scroll, {
+      nativeEvent: { contentOffset: { x: 0, y: 480 } },
+    });
+    scrollTo.mockClear();
     selectSource(2);
     fireEvent(scroll, "contentSizeChange", 360, 1200);
     fireEvent.scroll(scroll, {

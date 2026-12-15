@@ -4,10 +4,10 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
 } from "@testing-library/react-native";
+import { renderWithProviders as render } from "../../../test/renderWithProviders";
 import { focusManager } from "@tanstack/react-query";
 import {
   CacheReadError,

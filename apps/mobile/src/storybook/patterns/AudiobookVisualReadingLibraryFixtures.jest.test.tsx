@@ -1,7 +1,10 @@
 import React from "react";
-import { render, screen } from "@testing-library/react-native";
+import { screen } from "@testing-library/react-native";
 
-import { setupUser } from "../../test/renderWithProviders";
+import {
+  renderWithProviders as render,
+  setupUser,
+} from "../../test/renderWithProviders";
 import {
   Error as AudiobookError,
   FilteredEmptyLight,

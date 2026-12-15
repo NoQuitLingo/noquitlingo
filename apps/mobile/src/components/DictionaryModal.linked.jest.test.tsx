@@ -1,12 +1,7 @@
 import React from "react";
 import { View } from "react-native";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react-native";
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
+import { renderWithProviders as render } from "../test/renderWithProviders";
 import { DictionaryModal } from "./DictionaryModal";
 import {
   getActiveNativeNotice,
@@ -55,10 +50,6 @@ const MockNativeView = (
 };
 jest.mock("../../modules/local-dictionaries/src/LocalDictionaryView", () => ({
   getLocalDictionaryView: () => MockNativeView,
-}));
-jest.mock("react-native-safe-area-context", () => ({
-  ...jest.requireActual("react-native-safe-area-context"),
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
 }));
 const mockAdmission = { scope: "account-a", epoch: 0 };
 jest.mock("../lib/mobileClientCache", () => ({

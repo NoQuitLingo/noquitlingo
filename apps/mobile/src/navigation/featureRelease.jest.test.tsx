@@ -1,5 +1,5 @@
 import React from "react";
-import { I18nManager, Text } from "react-native";
+import { I18nManager, Platform, StyleSheet, Text } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderWithProviders as render } from "../test/renderWithProviders";
 import { useSettingsStore } from "@lumoralingo/store";
@@ -130,12 +130,17 @@ it.each([false, true])(
       expect(mockUnmount).toHaveBeenCalledWith("comics");
       expect(mockUnmount).not.toHaveBeenCalledWith("books");
       expect(mockUnmount).not.toHaveBeenCalledWith("audiobooks");
-      const pageStyle = screen
-        .getByTestId("library-tab-pager")
-        .props.style.at(-1);
-      expect(
-        pageStyle.__animatedStyleFactory().transform[0].translateX,
-      ).toBeCloseTo(rtl ? -360 : 0);
+      const pageStyle = StyleSheet.flatten(
+        screen.getByTestId("library-tab-pager").props.style,
+      );
+      const { translateX } = pageStyle.__animatedStyleFactory().transform[0];
+      if (Platform.OS === "ios") {
+        // Translation is relative to the full two-page track, not the viewport.
+        expect(pageStyle.width).toBe("200%");
+        expect(translateX).toBe(rtl ? "-50%" : "0%");
+      } else {
+        expect(translateX).toBeCloseTo(rtl ? -360 : 0);
+      }
       await act(async () => {
         useSettingsStore.getState().setBetaFeaturesEnabled(true);
       });

@@ -1,5 +1,6 @@
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { renderWithProviders as render } from "../../test/renderWithProviders";
 
 import { ErrorState, LoadingState } from "./PodcastCurrentListModal.stories";
 import { SaveEpisode } from "./PodcastPlayerMoreActionsModal.stories";
