@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import type { ReadingProgressReplayRequest } from "@lumoralingo/api";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
@@ -86,6 +87,7 @@ for (const scenario of [
       blocks: [{ type: "paragraph", text: sentences.join(" "), sentences }],
       metadata: {
         filename: "decision-book.epub",
+        content_language: "en",
         artifact_key: revision,
         document_revision: revision,
         content_profile: "prose",
@@ -106,16 +108,13 @@ for (const scenario of [
       postDecisionReads = 0,
       ordinaryWrites = 0;
     let conflictOnce = scenario.race;
-    const replays: Array<{
-      source_id: string;
-      anchor: { kind: string; index: number };
-      progress_version: string;
-    }> = [];
+    let replayCount = 0;
     const learning = learningProtocol([
       {
         domain: "study",
         target: id,
-        data: studyData(id, 3, 1),
+        // Empty Study history must not supply the expected Reading bookmark.
+        data: studyData(id, 3),
         commands: ["study.record", "study.enroll"],
       },
     ]);
@@ -223,8 +222,8 @@ for (const scenario of [
           url.pathname === "/api/content/progress/replay" &&
           method === "POST"
         ) {
-          const body = await readJsonBody<(typeof replays)[number]>(route);
-          replays.push(body);
+          const body = await readJsonBody<ReadingProgressReplayRequest>(route);
+          replayCount++;
           expect(body.source_id).toBe(oldId);
           expect(body.anchor).toEqual({
             kind: "sentence",
@@ -350,15 +349,28 @@ for (const scenario of [
         });
       // Leaving without navigation creates no new cursor. Seed only the old
       // public receipt using the actual admitted binding; keep the bookmark intact.
-      await page.goto("/");
+      // Preserve Vite's HMR stamp: importing the bare path after a reload
+      // creates a second cache singleton with no authenticated admission.
+      const [cacheModule] = await Promise.all([
+        page.waitForRequest(
+          (request) =>
+            new URL(request.url()).pathname === "/src/lib/webClientCache.ts",
+        ),
+        page.goto("/"),
+      ]);
       await expect(
         page.getByRole("button", { name: "Open account menu for e2e" }),
       ).toBeVisible();
       if (scenario.screen === "reading") expect(ordinaryWrites).toBe(0);
       const seeded = await page.evaluate(
-        async ({ oldId, originalIndex, sourceType, bindingModule }) => {
+        async ({
+          oldId,
+          originalIndex,
+          sourceType,
+          bindingModule,
+          cachePath,
+        }) => {
           const storagePath = "/src/utils/webReadingProgressStorage.ts";
-          const cachePath = "/src/lib/webClientCache.ts";
           const { getWebReadingProgressStorage } = await import(
             /* @vite-ignore */ storagePath
           );
@@ -396,12 +408,18 @@ for (const scenario of [
           await storage.setItem(foreign, raw);
           return { key, foreign, raw };
         },
-        { oldId, originalIndex, sourceType, bindingModule },
+        {
+          oldId,
+          originalIndex,
+          sourceType,
+          bindingModule,
+          cachePath: cacheModule.url(),
+        },
       );
       phase = "held";
       await page.goto(route);
       await expect.poll(() => resolveCount).toBe(1);
-      expect(replays).toHaveLength(0);
+      expect(replayCount).toBe(0);
       // Retired: waiting for mutable reading/state before enabling a restored
       // reader. The actual canonical owner now opens its committed bookmark
       // within its bounded local-first window; a cache preview is not authority.
@@ -452,7 +470,7 @@ for (const scenario of [
       ).toEqual(viewportBefore);
       if (scenario.screen === "sentence-study")
         await expect(page.getByText("2 / 3")).toBeVisible();
-      expect(replays).toHaveLength(scenario.race ? 1 : 0);
+      expect(replayCount).toBe(scenario.race ? 1 : 0);
       await expect(page.getByTestId("reading-progress-conflict")).toHaveCount(
         0,
       );

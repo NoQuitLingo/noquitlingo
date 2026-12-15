@@ -174,10 +174,14 @@ function AssistantPanel({
       scroll.scrollTop = scroll.scrollHeight;
   }, [state.timeline]);
   const call = labCallControls(state, window.isSecureContext);
+  // Reader actions live in the top bar. Keep the collapsed development
+  // shortcut on the side rather than covering PDF, comic and WordWise tools.
+  const besideReader =
+    !expanded && /^\/(?:reading|comic|(?:mobile-)?pdf)(?:\/|$)/.test(pathname);
   return (
     <aside
       aria-label="Live Assistant"
-      className="fixed end-4 top-[calc(max(var(--lumoralingo-titlebar-height,0px),env(safe-area-inset-top,0px))+60px)] z-50 max-w-[calc(100vw-2rem)] text-text-primary"
+      className={`fixed end-4 z-50 max-w-[calc(100vw-2rem)] text-text-primary ${besideReader ? "top-1/2 -translate-y-1/2" : "top-[calc(max(var(--lumoralingo-titlebar-height,0px),env(safe-area-inset-top,0px))+60px)]"}`}
     >
       <div className="flex justify-end">
         <button

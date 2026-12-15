@@ -5,10 +5,11 @@ import type { SourceTextLayout, ReadingTextLayout } from "@lumoralingo/shared";
 // Source & Block Types (Mirror backend enums)
 // ============================================================
 
+export const TEXT_SOURCE_TYPES = ["epub", "rss", "plain_text"] as const;
+
 export type SourceType =
-  | "epub"
+  | (typeof TEXT_SOURCE_TYPES)[number]
   | "podcast"
-  | "rss"
   | "audiobook" // Phase 2
   | "comic"; // Phase 3
 
@@ -442,7 +443,7 @@ export interface AudioSegmentBlockProps {
 // ============================================================
 
 export function isTextContent(bundle: ContentBundle): boolean {
-  return ["epub", "rss"].includes(bundle.source_type);
+  return TEXT_SOURCE_TYPES.some((type) => type === bundle.source_type);
 }
 
 export function isAudioContent(bundle: ContentBundle): boolean {

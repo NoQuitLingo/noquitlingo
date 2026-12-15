@@ -100,7 +100,11 @@ export async function fulfillReadingResponse(
               ),
             }
           : {}),
-        metadata: { ...coreMetadata, artifact_key: revision },
+        metadata: {
+          content_language: "en",
+          ...coreMetadata,
+          artifact_key: revision,
+        },
       },
     });
     return;
@@ -374,6 +378,12 @@ export async function installStrictApiMock(
 async function fulfillPassivePreparationRoute(route: Route, url: URL) {
   const method = route.request().method();
   if (
+    method === "GET" &&
+    url.pathname === "/api/content/source-summary" &&
+    url.search === "?preview_limit=12"
+  )
+    return fulfillNavBootstrapRoute(route, url);
+  if (
     url.pathname === "/api/content/local-source-library" &&
     method === "GET" &&
     url.searchParams.get("items_limit") === "0" &&
@@ -434,6 +444,12 @@ async function fulfillPassivePreparationRoute(route: Route, url: URL) {
     return true;
   }
   if (
+    (url.pathname === "/api/content/continue" &&
+      method === "GET" &&
+      url.search === "?limit=20") ||
+    (url.pathname === "/api/podcast/recently-played" &&
+      method === "GET" &&
+      !url.search) ||
     (url.pathname === "/api/performance/snapshots" && method === "POST") ||
     (url.pathname === "/api/content/audiobook/library" && method === "GET") ||
     (url.pathname === "/api/content/catalog/comic" &&
@@ -584,8 +600,9 @@ export async function fulfillCommonAuthenticatedRoute(
 
   if (url.pathname === "/api/learning/highlight-state") {
     await fulfillJson(route, {
-      schema_version: 2,
-      revision: "v2:e2e-empty-highlight-state",
+      schema_version: 3,
+      learning_language: "en",
+      revision: `v3:sha256:${"0".repeat(64)}`,
       generated_at: "2026-06-28T00:00:00.000Z",
       wordbook: { words: [], phrases: [] },
       unfamiliar: { words: [], phrases: [] },

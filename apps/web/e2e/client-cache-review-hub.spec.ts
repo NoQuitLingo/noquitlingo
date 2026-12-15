@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readCommittedLocalData } from "./helpers/retainedContent";
+import { learningEnvelope } from "./helpers/interactionLocalData";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
@@ -42,6 +43,7 @@ test("review workspace silently restores previews before held reads, retains tra
     return {
       key: `reading_target:${id}`,
       kind: "reading_target",
+      learning_language: "en",
       item_id: id,
       source_id: launch ? "book:2" : "book:1",
       unit_id: launch ? launchSource : "epub:book:0",
@@ -79,39 +81,43 @@ test("review workspace silently restores previews before held reads, retains tra
         const sourceTitle = saved
           ? "Saved review source"
           : "Updated review source";
+        const source = {
+          id: task.source_id,
+          title: sourceTitle,
+          material_status: "canonical",
+          cover_url: null,
+          index_initial: saved ? "S" : "U",
+          sort_key: sourceTitle.toLowerCase(),
+          unit_count: 1,
+          entry_count: 1,
+          eligible_task_count: 1,
+        };
         let items: unknown[];
         switch (url.pathname) {
           case "/api/review-workspace/sources":
-            items = [
-              {
-                id: task.source_id,
-                title: sourceTitle,
-                material_status: "canonical",
-                cover_url: null,
-                index_initial: saved ? "S" : "U",
-                sort_key: sourceTitle.toLowerCase(),
-                unit_count: 1,
-                entry_count: 1,
-                eligible_task_count: 1,
-              },
-            ];
+            items = [source];
             break;
-          case "/api/review-workspace/units":
+          case "/api/review-workspace/books":
             items = [
               {
-                id: task.unit_id,
-                source_id: task.source_id,
-                source_title: sourceTitle,
-                source_type: "epub",
-                title,
-                material_status: "canonical",
-                cover_url: null,
-                unit_index: 0,
-                revision,
-                preview: "Saved sentence preview",
-                entry_count: 1,
-                eligible_task_count: 1,
-                episode_id: null,
+                ...source,
+                units: [
+                  {
+                    id: task.unit_id,
+                    source_id: task.source_id,
+                    source_title: sourceTitle,
+                    source_type: "epub",
+                    title,
+                    material_status: "canonical",
+                    cover_url: null,
+                    unit_index: 0,
+                    revision,
+                    preview: "Saved sentence preview",
+                    entry_count: 1,
+                    eligible_task_count: 1,
+                    episode_id: null,
+                  },
+                ],
               },
             ];
             break;
@@ -161,7 +167,7 @@ test("review workspace silently restores previews before held reads, retains tra
         preparedTargets.push(targetId);
         await route.fulfill({
           json: {
-            protocol_version: 2,
+            ...learningEnvelope,
             domain: "reading-target",
             target: targetId,
             content_revision: revision,
@@ -169,6 +175,7 @@ test("review workspace silently restores previews before held reads, retains tra
             data: {
               target: {
                 id: targetId,
+                learning_language: "en",
                 source_id: launchSource,
                 source_type: "epub",
                 sentence_index: 0,
@@ -195,6 +202,7 @@ test("review workspace silently restores previews before held reads, retains tra
       if (url.pathname === "/api/vocabulary/logs") {
         expect(route.request().method()).toBe("GET");
         expect(Object.fromEntries(url.searchParams)).toEqual({
+          learning_language: "en",
           limit: "200",
           offset: "0",
           source_id: launchSource,
@@ -231,7 +239,7 @@ test("review workspace silently restores previews before held reads, retains tra
         expect(route.request().method()).toBe("POST");
         const body = route.request().postDataJSON();
         expect(body).toMatchObject({
-          protocol_version: 2,
+          ...learningEnvelope,
           domain: "reading-target",
           target: targetId,
           content_revision: revision,
@@ -242,7 +250,7 @@ test("review workspace silently restores previews before held reads, retains tra
         attemptId = body.command.attempt_id;
         await route.fulfill({
           json: {
-            protocol_version: 2,
+            ...learningEnvelope,
             operation_id: body.operation_id,
             domain: "reading-target",
             target: targetId,
@@ -275,11 +283,20 @@ test("review workspace silently restores previews before held reads, retains tra
     name: "Review this selection",
     exact: true,
   });
-  await page.goto("/review?category=reading");
+  // Chapters now live inside book disclosures. Save a real expansion and
+  // exercise the return route that restores it across document reloads.
+  await page.goto("/review?category=reading&restore=1");
+  const savedBook = chapters.getByRole("button", {
+    name: "Saved review source 1 item",
+    exact: true,
+  });
+  await expect(savedBook).toHaveAttribute("aria-expanded", "false");
+  await savedBook.click();
+  await expect(savedBook).toHaveAttribute("aria-expanded", "true");
   await expect(savedTitle).toBeVisible();
   await expect
     .poll(() => calls.map((call) => call.path).sort())
-    .toEqual(["/api/review-workspace/sources", "/api/review-workspace/units"]);
+    .toEqual(["/api/review-workspace/books", "/api/review-workspace/sources"]);
   // Both actual committed directory/chapter snapshots must exist before restart.
   await expect
     .poll(async () => {
@@ -297,21 +314,26 @@ test("review workspace silently restores previews before held reads, retains tra
           return {
             titles: local.records
               .filter((child) => child.parent === row.id)
-              .map((child) => child.value.title),
+              .flatMap((child) => [
+                child.value.title,
+                ...(child.value.units ?? []).map(
+                  (unit: { title: string }) => unit.title,
+                ),
+              ]),
             coverage: checkpoint?.coverage,
             snapshot: checkpoint?.snapshot,
           };
         })
-        .sort((a, b) => a.titles[0].localeCompare(b.titles[0]));
+        .sort((a, b) => a.titles.length - b.titles.length);
     })
     .toEqual([
       {
-        titles: ["Saved review chapter"],
+        titles: ["Saved review source"],
         coverage: "complete",
         snapshot: "review-v1",
       },
       {
-        titles: ["Saved review source"],
+        titles: ["Saved review source", "Saved review chapter"],
         coverage: "complete",
         snapshot: "review-v1",
       },
@@ -385,6 +407,7 @@ test("review workspace silently restores previews before held reads, retains tra
     exact: true,
   });
   await expect(retryChapters).toBeVisible();
+  await expect(savedBook).toHaveCount(0);
   await expect(savedTitle).toHaveCount(0);
   await expect(
     chapters.getByText("No matching items", { exact: true }),

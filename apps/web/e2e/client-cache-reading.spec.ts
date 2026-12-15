@@ -5,7 +5,10 @@ import {
   readCommittedLocalData,
 } from "./helpers/retainedContent";
 import { reloadWithControlledCacheRestoration } from "./helpers/clientCache";
-import { readCanonicalBookmark } from "./helpers/interactionLocalData";
+import {
+  assertSentenceAnchor,
+  readCanonicalBookmark,
+} from "./helpers/interactionLocalData";
 import { createStudyPreparation } from "./helpers/studyPreparation";
 import {
   e2eAccessToken,
@@ -99,7 +102,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   let heldProgressReads = 0;
   const heldCoreValidators: (string | undefined)[] = [];
   const reads: Array<{ phase: string; lane: "core" | "state" }> = [];
-  const progressWrites: Array<{ phase: string; index: unknown }> = [];
+  const progressWrites: Array<{ phase: string; index: number }> = [];
   await installStrictApiMock(page, "Reading cache", async (route, url) => {
     if (
       await fulfillReadingBookRoute(
@@ -222,9 +225,10 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       expect(route.request().method()).toBe("POST");
       const body = await readJsonBody<{
         source_id: string;
-        anchor: { index: number };
+        anchor: { kind: string; index: number };
       }>(route);
       expect(body.source_id).toBe(id);
+      assertSentenceAnchor(body.anchor, sentences.length);
       progressWrites.push({ phase, index: body.anchor.index });
       state.metadata.resume_anchor.index = body.anchor.index;
       await route.fulfill({
@@ -244,6 +248,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       const body = await readJsonBody<{
         anchor: { kind: "sentence"; index: number };
       }>(route);
+      assertSentenceAnchor(body.anchor, sentences.length);
       progressWrites.push({ phase, index: body.anchor.index });
       state.metadata.resume_anchor.index = body.anchor.index;
       await route.fulfill({

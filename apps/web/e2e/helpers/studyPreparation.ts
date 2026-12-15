@@ -1,5 +1,6 @@
 import { expect, type Route } from "@playwright/test";
 import type { LearningSnapshot } from "@lumoralingo/api";
+import { learningEnvelope } from "./interactionLocalData";
 
 /** Backend study preparation/receipt envelopes, not a seeded local Subject. */
 export function createStudyPreparation(
@@ -18,6 +19,7 @@ export function createStudyPreparation(
   const basis = () => `sha256:${basisSequence.toString(16).padStart(64, "0")}`;
   const progress = () => ({
     source_id: sourceId,
+    learning_language: "en",
     studied_count: studied.size,
     clear_count: [...studied.values()].filter((value) => value === "clear")
       .length,
@@ -26,6 +28,8 @@ export function createStudyPreparation(
     current_index: currentIndex,
   });
   const highlights = () => ({
+    source_id: sourceId,
+    learning_language: "en",
     word_clicks: [],
     phrase_clicks: [],
     unclear_sentences: [],
@@ -43,7 +47,7 @@ export function createStudyPreparation(
   return {
     snapshot(): LearningSnapshot {
       return {
-        protocol_version: 1,
+        ...learningEnvelope,
         domain: "study",
         target: sourceId,
         basis: basis(),
@@ -55,7 +59,7 @@ export function createStudyPreparation(
       expect(route.request().method()).toBe("POST");
       const body = route.request().postDataJSON();
       expect(body).toMatchObject({
-        protocol_version: 1,
+        ...learningEnvelope,
         domain: "study",
         target: sourceId,
         content_revision: revision,
@@ -65,6 +69,7 @@ export function createStudyPreparation(
       expect(body.command.type).toBe("study.record");
       const record = body.command.value;
       expect(record.source_id).toBe(sourceId);
+      expect(record.learning_language).toBe("en");
       expect(record.sentence_index).toBeGreaterThanOrEqual(0);
       expect(record.sentence_index).toBeLessThan(total);
       expect(["clear", "unclear"]).toContain(record.initial_response);
@@ -73,14 +78,14 @@ export function createStudyPreparation(
       basisSequence++;
       await route.fulfill({
         json: {
-          protocol_version: 1,
+          ...learningEnvelope,
           operation_id: body.operation_id,
           domain: "study",
           target: sourceId,
           content_revision: revision,
           command_type: body.command.type,
           basis: basis(),
-          result: { success: true, ...data() },
+          result: { success: true, learning_language: "en", ...data() },
         },
       });
       return record as Record<string, unknown>;

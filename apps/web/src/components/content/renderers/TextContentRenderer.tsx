@@ -25,7 +25,7 @@ import {
 import { buildContentImageUrl } from "../../../utils/mediaUrl";
 import { resolveReadingClickAction } from "../../reading/clickDelegation";
 import { MathImageCompanion } from "../../reading/MathImageCompanion";
-import type { Collocation } from "../types";
+import { TEXT_SOURCE_TYPES, type Collocation } from "../types";
 
 type LegacySentenceItem = string | { text?: string };
 type LegacyContentBundle = ContentBundle & {
@@ -54,7 +54,7 @@ export class TextContentRenderer implements ContentRenderer {
     // 兼容处理：有些旧数据可能没有 blocks，但有 sentences
     // 或者 source_type 可能是 'epub:TheEconomist...' 这种复合格式
     const type = bundle.source_type?.split(":")[0] || "epub";
-    return ["epub", "rss"].includes(type);
+    return TEXT_SOURCE_TYPES.some((source) => source === type);
   }
 
   render(props: ContentRendererProps): React.ReactNode {

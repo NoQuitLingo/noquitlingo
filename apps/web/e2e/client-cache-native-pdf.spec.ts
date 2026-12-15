@@ -13,10 +13,11 @@ import {
   type PdfReaderSession,
 } from "../../../packages/shared/src/utils/pdfReaderSession";
 
+type NativePdfPacket = { message?: { type?: string; operation?: string } };
 type NativePdfFixtureWindow = Window & {
-  __nativeFixtureSession: PdfReaderSession;
-  __nativePackets: Array<{ message?: { type?: string; operation?: string } }>;
-  __nativePdfCacheRequest: (
+  __nativeFixtureSession?: PdfReaderSession;
+  __nativePackets?: NativePdfPacket[];
+  __nativePdfCacheRequest?: (
     packet: string,
     session: PdfReaderSession,
   ) => Promise<void>;
@@ -132,7 +133,8 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   const revision = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
   await page.addInitScript(
     ({ token, sourceId }) => {
-      const session = {
+      const packets: NativePdfPacket[] = [];
+      const session: PdfReaderSession = {
         version: 1,
         id: crypto.randomUUID(),
         sourceId,
@@ -145,21 +147,22 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       };
       Object.assign(window, {
         __nativeFixtureSession: session,
-        __nativePackets: [],
+        __nativePackets: packets,
         __lumoraNativePdfBootstrap: { session, accessToken: token },
         ReactNativeWebView: {
           postMessage: (value: string) => {
             const packet = JSON.parse(value);
-            (window as NativePdfFixtureWindow).__nativePackets.push(packet);
+            packets.push(packet);
             if (
               ["PDF_CACHE_REQUEST", "PDF_PROGRESS_REQUEST"].includes(
                 packet.message?.type,
               )
-            )
-              void (window as NativePdfFixtureWindow).__nativePdfCacheRequest(
-                value,
-                session,
-              );
+            ) {
+              const fixture = window as NativePdfFixtureWindow;
+              if (typeof fixture.__nativePdfCacheRequest !== "function")
+                throw new Error("Missing native PDF cache bridge");
+              void fixture.__nativePdfCacheRequest(value, session);
+            }
           },
         },
       });
@@ -191,6 +194,13 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     if (pathname === "/src/lib/browserRuntime.ts")
       browserRuntimeRequests.push(pathname);
   });
+  const nativePackets = () =>
+    page.evaluate(() => {
+      const packets = (window as NativePdfFixtureWindow).__nativePackets;
+      if (!Array.isArray(packets))
+        throw new Error("Missing native PDF packets");
+      return packets;
+    });
   await installStrictApiMock(page, "native PDF cache", async (route, url) => {
     if (url.pathname === "/api/logs") {
       await route.fulfill({ status: 204 });
@@ -230,10 +240,8 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
         textWindowRequests++;
         if (phase === "cold") {
           expect(
-            await page.evaluate(() =>
-              (window as NativePdfFixtureWindow).__nativePackets.some(
-                (packet) => packet.message?.type === "PDF_PAGE_RENDERED",
-              ),
+            (await nativePackets()).some(
+              (packet) => packet.message?.type === "PDF_PAGE_RENDERED",
             ),
           ).toBe(true);
         }
@@ -363,6 +371,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   const send = async (message: unknown) =>
     page.evaluate((payload) => {
       const session = (window as NativePdfFixtureWindow).__nativeFixtureSession;
+      if (!session) throw new Error("Missing native PDF fixture session");
       window.dispatchEvent(
         new MessageEvent("message", {
           data: JSON.stringify({
@@ -376,12 +385,8 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       );
     }, message);
 
-  const nativeMessages = () =>
-    page.evaluate(() =>
-      (window as NativePdfFixtureWindow).__nativePackets.map(
-        (packet) => packet.message,
-      ),
-    );
+  const nativeMessages = async () =>
+    (await nativePackets()).map((packet) => packet.message);
   const readyMessage = expect.objectContaining({
     type: "PDF_READY",
     sourceId,
@@ -422,10 +427,8 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   expect(authRequests).toEqual([]);
   expect(writes).toEqual([]);
   expect(
-    await page.evaluate(() =>
-      (window as NativePdfFixtureWindow).__nativePackets.filter(
-        (packet) => packet.message?.type === "PDF_CONTENT_CHANGED",
-      ),
+    (await nativePackets()).filter(
+      (packet) => packet.message?.type === "PDF_CONTENT_CHANGED",
     ),
   ).toEqual([]);
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
@@ -489,15 +492,13 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   }
   await expect.poll(() => writes.length).toBeGreaterThan(0);
   await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (window as NativePdfFixtureWindow).__nativePackets.filter(
-            (packet) =>
-              packet.message?.type === "PDF_CONTENT_CHANGED" &&
-              packet.message.operation === "progress",
-          ).length,
-      ),
+    .poll(
+      async () =>
+        (await nativePackets()).filter(
+          (packet) =>
+            packet.message?.type === "PDF_CONTENT_CHANGED" &&
+            packet.message.operation === "progress",
+        ).length,
     )
     .toBeGreaterThan(0);
   for (const write of writes)

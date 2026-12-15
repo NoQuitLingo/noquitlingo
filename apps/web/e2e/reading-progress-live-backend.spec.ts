@@ -3,11 +3,13 @@ import {
   test,
   type APIRequestContext,
   type BrowserContext,
+  type JSHandle,
   type Page,
 } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
 
 // Opt-in live-process coverage. No API response is fulfilled by this test.
 // The static harness hosts the production shared owner used by Native Reading;
@@ -103,7 +105,7 @@ test.beforeAll(async ({ request }) => {
       username: `reading-e2e-${Date.now().toString(36)}`,
     };
     const registered = await request.post("/api/auth/register", {
-      data: credentials,
+      data: { ...credentials, terms_version: SIGNUP_TERMS_VERSION },
     });
     expect(registered.status()).toBe(201);
   }
@@ -198,7 +200,7 @@ type Harness = {
   store: typeof import("../../../packages/shared/src/utils/readingBookmarkStore");
   cache: import("../../../packages/shared/src/clientCache/clientReadCache").ClientReadCache;
 };
-type HarnessWindow = Window & { readingLive: Harness };
+type LiveOwner = JSHandle<Harness>;
 async function installHarness(page: Page) {
   // This serves only an otherwise empty browser document, never an /api route.
   await page.route("**/reading-live-harness", (route) =>
@@ -210,8 +212,8 @@ async function installHarness(page: Page) {
   await page.goto("/reading-live-harness");
 }
 async function openOwner(page: Page, source: Source) {
-  await page.evaluate(
-    async ({ modules, source, token, userId }) => {
+  return page.evaluateHandle(
+    async ({ modules, source, token, userId }): Promise<Harness> => {
       const [
         { createReadingBookmarkController, readingBookmarkIdentity },
         store,
@@ -288,21 +290,15 @@ async function openOwner(page: Page, source: Source) {
             }),
         },
       });
-      (window as HarnessWindow).readingLive = {
-        controller,
-        owner,
-        store,
-        cache,
-      };
       await controller.open();
+      return { controller, owner, store, cache };
     },
     { modules, source, token: tokens.access_token, userId },
   );
 }
-async function save(page: Page, index: number, sync = true) {
-  await page.evaluate(
-    async ({ index, sync }) => {
-      const h = (window as HarnessWindow).readingLive;
+async function save(live: LiveOwner, index: number, sync = true) {
+  await live.evaluate(
+    async (h, { index, sync }) => {
       await h.controller.save({
         source_type: h.owner.identity.sourceType,
         source_id: h.owner.identity.sourceId,
@@ -313,10 +309,9 @@ async function save(page: Page, index: number, sync = true) {
     { index, sync },
   );
 }
-async function snapshot(page: Page) {
-  return page.evaluate(async () => {
-    const h = (window as HarnessWindow).readingLive,
-      state = h.controller.getSnapshot();
+async function snapshot(live: LiveOwner) {
+  return live.evaluate(async (h) => {
+    const state = h.controller.getSnapshot();
     const row = await h.store.readReadingBookmark(h.owner);
     return {
       index: row?.value.anchor.index,
@@ -326,23 +321,14 @@ async function snapshot(page: Page) {
       localFailure: state.localFailure,
       restriction: state.restriction?.code ?? null,
       conflict: Boolean(row?.value.conflict),
-      entryConflict: state.entryConflict
-        ? {
-            candidates: state.entryConflict.candidates.map(
-              (value) => value.index,
-            ),
-            remoteIndex: state.entryConflict.remoteIndex,
-          }
-        : null,
+      ready: state.ready,
     };
   });
 }
-async function reopen(page: Page, source: Source) {
-  await page.evaluate(() =>
-    (window as HarnessWindow).readingLive.controller.dispose(),
-  );
+async function reopen(page: Page, source: Source, live: LiveOwner) {
+  await live.evaluate((h) => h.controller.dispose());
   await page.reload();
-  await openOwner(page, source);
+  return openOwner(page, source);
 }
 const disconnect = async (context: BrowserContext) => {
   const block = (route: import("@playwright/test").Route) =>
@@ -361,8 +347,8 @@ for (const type of ["epub", "plain_text"] as const) {
     const source = materials[type];
     await serverMove(request, source, 0);
     await installHarness(page);
-    await openOwner(page, source);
-    expect((await snapshot(page)).initialIndex).toBe(0);
+    let live = await openOwner(page, source);
+    expect((await snapshot(live)).initialIndex).toBe(0);
     const writes: number[] = [];
     const receipts: unknown[] = [];
     page.on("request", (outgoing) => {
@@ -380,30 +366,28 @@ for (const type of ["epub", "plain_text"] as const) {
       await route.abort("connectionreset");
     };
     await page.route("**/api/content/progress/replay", loseAck, { times: 1 });
-    await save(page, 1);
+    await save(live, 1);
     expect(
       (await json(request, resolvePath(source, 1))).progress.anchor.index,
     ).toBe(1);
-    expect(await snapshot(page)).toMatchObject({
+    expect(await snapshot(live)).toMatchObject({
       index: 1,
       pending: true,
       localFailure: false,
-      entryConflict: null,
+      ready: true,
     });
     const reconnect = await disconnect(context);
-    await save(page, 2, false);
-    await reopen(page, source);
-    expect(await snapshot(page)).toMatchObject({
+    await save(live, 2, false);
+    live = await reopen(page, source, live);
+    expect(await snapshot(live)).toMatchObject({
       index: 2,
       initialIndex: 2,
       pending: true,
       localFailure: false,
     });
     await reconnect();
-    await page.evaluate(() =>
-      (window as HarnessWindow).readingLive.controller.sync(),
-    );
-    await expect.poll(async () => (await snapshot(page)).pending).toBe(false);
+    await live.evaluate((h) => h.controller.sync());
+    await expect.poll(async () => (await snapshot(live)).pending).toBe(false);
     expect(
       writes.filter(
         (value, index) => index === 0 || value !== writes[index - 1],
@@ -422,8 +406,8 @@ for (const type of ["epub", "plain_text"] as const) {
       ).metadata.resume_anchor.index,
     ).toBe(2);
     const offlineAgain = await disconnect(context);
-    await reopen(page, source);
-    expect(await snapshot(page)).toMatchObject({
+    live = await reopen(page, source, live);
+    expect(await snapshot(live)).toMatchObject({
       initialIndex: 2,
       index: 2,
       pending: false,
@@ -467,8 +451,8 @@ for (const type of ["epub", "plain_text"] as const) {
     ).toBe(winner);
   });
 
-  for (const choice of ["remote", "local"] as const) {
-    test(`${type}: two real clients preserve competing positions and explicitly keep ${choice}`, async ({
+  for (const connection of ["online", "reconnect"] as const) {
+    test(`${type}: two real clients reconcile competing positions without overwriting progress (${connection})`, async ({
       page,
       browser,
       request,
@@ -487,47 +471,60 @@ for (const type of ["epub", "plain_text"] as const) {
         );
         await installHarness(page);
         await peer.goto(new URL("/reading-live-harness", page.url()).href);
-        await openOwner(page, source);
-        await openOwner(peer, source);
-        await save(page, 1);
-        await save(peer, 2);
-        expect(await snapshot(peer)).toMatchObject({
+        const primary = await openOwner(page, source);
+        let secondary = await openOwner(peer, source);
+        const delayed = connection === "reconnect";
+        const reconnect = delayed ? await disconnect(peerContext) : null;
+        await save(primary, 1);
+        const winner = await json(request, resolvePath(source, 0));
+        expect(winner.progress.anchor.index).toBe(1);
+        await save(secondary, 2, false);
+        expect(await snapshot(secondary)).toMatchObject({
+          initialIndex: 0,
           index: 2,
           pending: true,
-          conflict: true,
-          entryConflict: null,
-          initialIndex: 0,
+          localFailure: false,
         });
-        expect(
-          (await json(request, resolvePath(source, 0))).progress.anchor.index,
-        ).toBe(1);
-        await reopen(peer, source);
-        expect((await snapshot(peer)).entryConflict).toEqual({
-          candidates: [2],
-          remoteIndex: 1,
-        });
-        await peer.evaluate(async (choice) => {
-          const h = (window as HarnessWindow).readingLive;
-          await h.controller
-            .getSnapshot()
-            .entryConflict!.choose(
-              choice === "local" ? 0 : "remote",
-              new AbortController().signal,
-            );
-        }, choice);
-        await reopen(peer, source);
-        await peer.evaluate(() =>
-          (window as HarnessWindow).readingLive.controller.sync(),
-        );
-        const expected = choice === "local" ? 2 : 1;
-        expect(await snapshot(peer)).toMatchObject({
-          initialIndex: expected,
+        if (reconnect) {
+          secondary = await reopen(peer, source, secondary);
+          expect(await snapshot(secondary)).toMatchObject({
+            initialIndex: 2,
+            index: 2,
+            pending: true,
+            localFailure: false,
+          });
+          await reconnect();
+        }
+        await secondary.evaluate((h) => h.controller.sync());
+        // A competing device wins on disk without jumping the active reader.
+        expect(await snapshot(secondary)).toMatchObject({
+          initialIndex: delayed ? 2 : 0,
+          index: 1,
           pending: false,
-          entryConflict: null,
+          conflict: false,
+          localFailure: false,
         });
+        const reconciled = await json(request, resolvePath(source, 0));
+        expect(reconciled.progress_version).toBe(winner.progress_version);
+        expect(reconciled.progress.anchor.index).toBe(1);
+
+        // Navigate on the same owner: a reload could mask a stale local head.
+        await save(secondary, 3);
         expect(
           (await json(request, resolvePath(source, 0))).progress.anchor.index,
-        ).toBe(expected);
+        ).toBe(3);
+        expect(await snapshot(secondary)).toMatchObject({
+          index: 3,
+          pending: false,
+          conflict: false,
+          localFailure: false,
+        });
+        secondary = await reopen(peer, source, secondary);
+        expect(await snapshot(secondary)).toMatchObject({
+          initialIndex: 3,
+          index: 3,
+          pending: false,
+        });
       } finally {
         await peerContext.close();
       }
@@ -541,10 +538,10 @@ for (const type of ["epub", "plain_text"] as const) {
     const source = materials[type];
     await serverMove(request, source, 0);
     await installHarness(page);
-    await openOwner(page, source);
-    await save(page, source.total - 1);
-    expect((await snapshot(page)).completed).toBe(true);
-    await save(page, 1);
+    const live = await openOwner(page, source);
+    await save(live, source.total - 1);
+    expect((await snapshot(live)).completed).toBe(true);
+    await save(live, 1);
     const before = await json(request, resolvePath(source, 1));
     expect(before.progress.anchor.index).toBe(1);
     expect(before.progress.is_completed).toBe(true);
@@ -576,10 +573,8 @@ for (const type of ["epub", "plain_text"] as const) {
     expect((await json(request, resolvePath(source, 1))).progress_version).toBe(
       after.progress_version,
     );
-    await page.evaluate(() =>
-      (window as HarnessWindow).readingLive.cache.invalidate(["reading-core"]),
-    );
-    expect(await snapshot(page)).toMatchObject({
+    await live.evaluate((h) => h.cache.invalidate(["reading-core"]));
+    expect(await snapshot(live)).toMatchObject({
       index: 1,
       completed: true,
       pending: false,
@@ -603,8 +598,38 @@ for (const type of ["epub", "plain_text"] as const) {
       );
     }, tokens);
     await page.goto(`/reading?source_id=${encodeURIComponent(source.id)}`);
-    const anchor = page.locator('[data-sentence-idx="40"]').first();
+    const sentence = page.locator('[data-sentence-idx="40"]');
+    const anchor =
+      type === "plain_text"
+        ? sentence.filter({ hasText: "peaceful place to practise" }).first()
+        : sentence.first();
     await expect(anchor).toBeInViewport({ timeout: 45_000 });
+    if (type === "plain_text") {
+      // A rendered definition alone does not prove the lookup was saved.
+      await anchor.locator('[data-word="peaceful"]').click();
+      await expect
+        .poll(
+          () =>
+            json(
+              request,
+              `/api/vocabulary/logs?learning_language=en&source_id=${encodeURIComponent(source.id)}`,
+            ),
+          { timeout: 15_000 },
+        )
+        .toEqual([
+          expect.objectContaining({
+            source_id: source.id,
+            source_type: "plain_text",
+            learning_language: "en",
+            item_type: "word",
+            canonical_text: "peaceful",
+            context_sentence: expect.stringContaining(
+              "peaceful place to practise",
+            ),
+            lookup_count: 1,
+          }),
+        ]);
+    }
     await page.reload();
     await expect(anchor).toBeInViewport({ timeout: 30_000 });
     expect(
@@ -615,5 +640,9 @@ for (const type of ["epub", "plain_text"] as const) {
         )
       ).metadata.resume_anchor.index,
     ).toBe(40);
+    if (type === "plain_text") {
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await expect(page).toHaveURL(/\/nav$/);
+    }
   });
 }

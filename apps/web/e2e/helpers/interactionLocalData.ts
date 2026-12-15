@@ -1,4 +1,9 @@
 import { createHash } from "node:crypto";
+import type {
+  components,
+  LearningReceipt,
+  VocabularyLogWriteResponse,
+} from "@lumoralingo/api";
 import { expect, type Page, type Route } from "@playwright/test";
 import {
   fulfillClientPolicyRoute,
@@ -111,6 +116,16 @@ export function readingUnits(
   };
 }
 
+export function assertSentenceAnchor(
+  anchor: { kind: string; index: number } | undefined,
+  total: number,
+): asserts anchor is { kind: "sentence"; index: number } {
+  expect(anchor?.kind).toBe("sentence");
+  expect(Number.isInteger(anchor?.index)).toBe(true);
+  expect(anchor?.index).toBeGreaterThanOrEqual(0);
+  expect(anchor?.index).toBeLessThan(total);
+}
+
 export function contentProgressProtocol(
   sourceId: string,
   total: number,
@@ -169,6 +184,7 @@ export function contentProgressProtocol(
     // write_id belongs to the local outbox, not ReadingProgressReplayRequest.
     // The backend confirms a repeated frozen CAS whose exact effect is true.
     expect(body).not.toHaveProperty("write_id");
+    assertSentenceAnchor(body.anchor, total);
     const receiptKey = digestFixture(body);
     const previous = receipts.get(receiptKey);
     if (
@@ -184,10 +200,7 @@ export function contentProgressProtocol(
       await fulfillJson(route, { detail: "progress_changed" }, 409);
       return true;
     }
-    expect(body.anchor!.kind).toBe("sentence");
-    expect(body.anchor!.index).toBeGreaterThanOrEqual(0);
-    expect(body.anchor!.index).toBeLessThan(total);
-    index = body.anchor!.index;
+    index = body.anchor.index;
     completed ||= body.is_completed === true;
     version = digestFixture([version, body]);
     const result = progress();
@@ -204,12 +217,18 @@ export function contentProgressProtocol(
   };
 }
 
+export const learningEnvelope = {
+  protocol_version: 3,
+  learning_language: "en",
+} as const;
+
 export function studyData(sourceId: string, total: number, currentIndex = 0) {
   return {
     sentence_total: total,
     source_type: sourceId.split(":")[0],
     progress: {
       source_id: sourceId,
+      learning_language: "en",
       studied_count: 0,
       clear_count: 0,
       unclear_count: 0,
@@ -219,6 +238,7 @@ export function studyData(sourceId: string, total: number, currentIndex = 0) {
     studied_responses: {} as Record<string, string>,
     highlights: {
       source_id: sourceId,
+      learning_language: "en",
       word_clicks: [] as string[],
       phrase_clicks: [] as string[],
       unclear_sentences: [] as Array<Record<string, unknown>>,
@@ -228,21 +248,11 @@ export function studyData(sourceId: string, total: number, currentIndex = 0) {
   };
 }
 
-type Evidence = {
-  protocol_version: number;
-  operation_id: string;
-  domain: string;
-  target: string;
-  content_revision: string;
-  basis: string;
-  command: {
-    type: string;
-    action?: string;
-    session?: string | number;
-    value?: Record<string, unknown>;
-    [key: string]: unknown;
-  };
-};
+// Independent server-side identity for the English Reading fixtures.
+const lookupText = (text: string) =>
+  text.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+
+type Evidence = components["schemas"]["LocalLearningCommand"];
 type SubjectFixture = {
   domain: "study" | "sentence" | "reading" | "podcast";
   target: string;
@@ -257,7 +267,8 @@ type SubjectFixture = {
  * the real IndexedDB owner. Exact receipts are immutable across transport retry. */
 export function learningProtocol(subjects: SubjectFixture[]) {
   const events: Evidence[] = [];
-  const receipts = new Map<string, Record<string, unknown>>();
+  const receipts = new Map<string, LearningReceipt>();
+  const lookupRecords = new Map<string, { id: number; lastAt: number }>();
   const bases = new Map(
     subjects.map((subject) => [
       `${subject.domain}:${subject.target}`,
@@ -275,7 +286,7 @@ export function learningProtocol(subjects: SubjectFixture[]) {
       await route.fulfill({
         headers: { "cache-control": "no-store" },
         json: {
-          protocol_version: 1,
+          ...learningEnvelope,
           domain: prepared.domain,
           target: prepared.target,
           basis: bases.get(`${prepared.domain}:${prepared.target}`),
@@ -300,7 +311,12 @@ export function learningProtocol(subjects: SubjectFixture[]) {
       subject,
       "evidence must address an admitted fixture subject",
     ).toBeTruthy();
-    expect(evidence.protocol_version).toBe(1);
+    expect(evidence).toMatchObject(learningEnvelope);
+    if (evidence.domain === "study") {
+      expect(evidence.command).toMatchObject({
+        value: { source_id: evidence.target, learning_language: "en" },
+      });
+    }
     expect(evidence.operation_id).toMatch(/^[a-f0-9-]{36}$/);
     expect(evidence.content_revision).toBe(
       subject!.revision ?? interactionRevision,
@@ -326,7 +342,10 @@ export function learningProtocol(subjects: SubjectFixture[]) {
         bases.get(`${evidence.domain}:${evidence.target}`),
       );
     }
-    if (typeof evidence.command.session === "string") {
+    if (
+      "session" in evidence.command &&
+      typeof evidence.command.session === "string"
+    ) {
       expect(receipts.get(evidence.command.session)?.command_type).toBe(
         `${evidence.domain}.start`,
       );
@@ -334,7 +353,7 @@ export function learningProtocol(subjects: SubjectFixture[]) {
     let result: Record<string, unknown> = {};
     if (evidence.command.type === "study.record") {
       const data = subject!.data as ReturnType<typeof studyData>;
-      const value = evidence.command.value!;
+      const value = evidence.command.value;
       const index = Number(value.sentence_index);
       expect(index).toBeGreaterThanOrEqual(0);
       expect(index).toBeLessThan(data.sentence_total);
@@ -377,19 +396,63 @@ export function learningProtocol(subjects: SubjectFixture[]) {
           ),
         });
       }
+      result.success = true;
+    }
+    if (evidence.domain === "study") {
+      const data = subject!.data as ReturnType<typeof studyData>;
       result = {
+        ...result,
+        learning_language: "en",
         progress: data.progress,
         studied_indexes: data.studied_indexes,
         studied_responses: data.studied_responses,
         highlights: data.highlights,
       };
+      if (evidence.command.type === "reading.lookup") {
+        const value = evidence.command.value;
+        expect(value.source_type).toBe(data.source_type);
+        expect(Number.isInteger(value.sentence_index)).toBe(true);
+        expect(value.sentence_index).toBeGreaterThanOrEqual(0);
+        expect(value.sentence_index).toBeLessThan(data.sentence_total);
+        expect(value.context_sentence).toMatch(/\S/);
+        expect(value.word).toMatch(/\S/);
+        const canonicalText = lookupText(value.word).replace(/[‘’]/g, "'");
+        const itemType = canonicalText.includes(" ") ? "phrase" : "word";
+        expect(value.item_type).toBe(itemType);
+        // A new operation gets its own receipt, not necessarily a new log row.
+        // Use server time, independent of the browser's cache-expiry clock.
+        const key = digestFixture([
+          evidence.learning_language,
+          itemType,
+          canonicalText,
+          value.source_type,
+          value.source_id.normalize("NFKC").trim(),
+          lookupText(value.context_sentence),
+        ]);
+        const record = lookupRecords.get(key);
+        const now = Date.now();
+        const id = record?.id ?? lookupRecords.size + 1;
+        const status: VocabularyLogWriteResponse["status"] = !record
+          ? "logged"
+          : now - record.lastAt < 60_000
+            ? "duplicate_skipped"
+            : "repeat_recorded";
+        if (status !== "duplicate_skipped")
+          lookupRecords.set(key, { id, lastAt: now });
+        Object.assign(result, {
+          id,
+          status,
+          canonical_text: canonicalText,
+          item_type: itemType,
+        });
+      }
     }
     events.push(structuredClone(evidence));
     result = { ...result, ...subject!.onEvidence?.(evidence) };
     const basis = `sha256:${digestFixture(evidence.operation_id)}`;
     bases.set(`${evidence.domain}:${evidence.target}`, basis);
     const receipt = structuredClone({
-      protocol_version: 1,
+      ...learningEnvelope,
       operation_id: evidence.operation_id,
       domain: evidence.domain,
       target: evidence.target,
@@ -496,6 +559,22 @@ export async function readCanonicalBookmark(
   );
 }
 
+type BookmarkWriteControl = {
+  mode: "normal" | "fail" | "hold";
+  attempts: number;
+  release?: () => void;
+};
+
+export interface InteractionWindow extends Window {
+  __interactionBookmarkWrite?: BookmarkWriteControl;
+  __interactionBusinessWriteFailure?: { enabled: boolean; attempts: number };
+  __interactionSummaryReadFailure?: {
+    enabled: boolean;
+    attempts: number;
+    armed: boolean;
+  };
+}
+
 /** Failure/delay at the actual scoped Web storage port, not owner/hook state. */
 export async function installCanonicalBookmarkWriteControl(page: Page) {
   await page.evaluate(async () => {
@@ -504,12 +583,13 @@ export async function installCanonicalBookmarkWriteControl(page: Page) {
       await import(/* @vite-ignore */ path)
     ).getWebReadingProgressStorage();
     const setItem = storage.setItem.bind(storage);
-    const state = {
-      mode: "normal" as "normal" | "fail" | "hold",
+    const state: BookmarkWriteControl = {
+      mode: "normal",
       attempts: 0,
-      release: undefined as (() => void) | undefined,
+      release: undefined,
     };
-    Object.assign(window, { __interactionBookmarkWrite: state });
+    const host: InteractionWindow = window;
+    host.__interactionBookmarkWrite = state;
     storage.setItem = async (key: string, raw: string) => {
       if (key.includes(":reading-bookmark:v1:") && JSON.parse(raw).pending) {
         state.attempts++;
@@ -527,16 +607,13 @@ export async function installCanonicalBookmarkWriteControl(page: Page) {
 
 export async function setCanonicalBookmarkWriteMode(
   page: Page,
-  mode: "normal" | "fail" | "hold",
+  mode: BookmarkWriteControl["mode"],
   release = false,
 ) {
   await page.evaluate(
     ({ mode, release }) => {
-      const state = (
-        window as Window & {
-          __interactionBookmarkWrite: { mode: string; release?: () => void };
-        }
-      ).__interactionBookmarkWrite;
+      const { __interactionBookmarkWrite: state }: InteractionWindow = window;
+      if (!state) throw new Error("Bookmark write control not installed");
       state.mode = mode;
       if (release) {
         state.release?.();
@@ -568,16 +645,36 @@ export async function readCommittedBusinessRows(
           collection: string;
           id: string;
           value: Record<string, unknown>;
-          pendingOperation?: string;
+          pendingOperation?: string | null;
+          operationCount: number;
         }>
       >((resolve, reject) => {
-        const transaction = database.transaction("records", "readonly");
+        // Inspect each scoped entity and its journal in the same committed view.
+        const transaction = database.transaction(
+          ["records", "operations"],
+          "readonly",
+        );
         const request = transaction.objectStore("records").getAll();
-        transaction.oncomplete = () =>
-          resolve(
-            request.result.filter((row) => row.collection === collection),
+        const operations = transaction
+          .objectStore("operations")
+          .index("entity");
+        request.onsuccess = () => {
+          const rows = request.result.filter(
+            (row) => row.collection === collection,
           );
-        transaction.onerror = () => reject(transaction.error);
+          const counts = rows.map((row) =>
+            operations.count([row.scope, collection, row.id]),
+          );
+          transaction.oncomplete = () =>
+            resolve(
+              rows.map((row, index) => ({
+                ...row,
+                operationCount: counts[index].result,
+              })),
+            );
+        };
+        transaction.onabort = transaction.onerror = () =>
+          reject(transaction.error);
       });
     } finally {
       database.close();
@@ -588,7 +685,8 @@ export async function readCommittedBusinessRows(
 export async function installBusinessWriteFailure(page: Page) {
   await page.addInitScript(() => {
     const state = { enabled: false, attempts: 0 };
-    Object.assign(window, { __interactionBusinessWriteFailure: state });
+    const host: InteractionWindow = window;
+    host.__interactionBusinessWriteFailure = state;
     const transaction = IDBDatabase.prototype.transaction;
     IDBDatabase.prototype.transaction = function (names, mode, options) {
       const stores = typeof names === "string" ? [names] : Array.from(names);
@@ -610,11 +708,10 @@ export async function installBusinessWriteFailure(page: Page) {
 }
 export async function setBusinessWriteFailure(page: Page, enabled: boolean) {
   await page.evaluate((enabled) => {
-    (
-      window as Window & {
-        __interactionBusinessWriteFailure: { enabled: boolean };
-      }
-    ).__interactionBusinessWriteFailure.enabled = enabled;
+    const { __interactionBusinessWriteFailure: state }: InteractionWindow =
+      window;
+    if (!state) throw new Error("Business write failure control not installed");
+    state.enabled = enabled;
   }, enabled);
 }
 
@@ -628,7 +725,8 @@ export async function installStudySummaryReadFailure(
   await page.addInitScript(
     ({ sourceId, total }) => {
       const state = { enabled: false, attempts: 0, armed: true };
-      Object.assign(window, { __interactionSummaryReadFailure: state });
+      const host: InteractionWindow = window;
+      host.__interactionSummaryReadFailure = state;
       const put = IDBObjectStore.prototype.put;
       IDBObjectStore.prototype.put = function (value, ...args) {
         const request = put.call(this, value, ...args);

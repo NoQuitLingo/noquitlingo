@@ -8,6 +8,7 @@ import {
   type Page,
   type Request,
 } from "@playwright/test";
+import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
 import { createTwoPagePdfBytes } from "./helpers/pdfFixture";
 
 // Real authentication, picker/intake, native PDF import, SQL, HTTP, PDF.js and
@@ -44,7 +45,7 @@ async function account(request: APIRequestContext) {
     (
       await fetchSafe(request, "/api/auth/register", {
         method: "POST",
-        data: credentials,
+        data: { ...credentials, terms_version: SIGNUP_TERMS_VERSION },
       })
     ).status(),
   ).toBe(201);
@@ -100,7 +101,8 @@ type ProbeWindow = Window & { __pdfBodies?: BodyProbe[] };
 async function installBodyObserver(page: Page) {
   await page.addInitScript(() => {
     const observed = window as ProbeWindow;
-    observed.__pdfBodies = [];
+    const bodies: BodyProbe[] = [];
+    observed.__pdfBodies = bodies;
     const original = window.fetch.bind(window);
     window.fetch = async (input, init) => {
       const response = await original(input, init);
@@ -121,7 +123,7 @@ async function installBodyObserver(page: Page) {
         consumerCancelled: false,
         aborted: false,
       };
-      observed.__pdfBodies!.push(probe);
+      bodies.push(probe);
       init?.signal?.addEventListener(
         "abort",
         () => {
@@ -133,6 +135,7 @@ async function installBodyObserver(page: Page) {
       // underlying cancellation. No synthetic body, route interception or tee.
       const getReader = response.body.getReader;
       response.body.getReader = function (
+        this: ReadableStream<Uint8Array>,
         options?: ReadableStreamGetReaderOptions,
       ) {
         const reader = getReader.call(
@@ -158,7 +161,11 @@ async function installBodyObserver(page: Page) {
   });
 }
 const bodyProbes = (page: Page) =>
-  page.evaluate(() => (window as ProbeWindow).__pdfBodies ?? []);
+  page.evaluate(() => {
+    const bodies = (window as ProbeWindow).__pdfBodies;
+    if (!bodies) throw new Error("Missing PDF body observer");
+    return bodies;
+  });
 
 test("real managed PDF renders through negotiation, resumes, and drains every stream before withdrawal", async ({
   page,
@@ -199,7 +206,7 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
     const entry = {
       method: request.method(),
       range: Boolean(headers.range),
-      negotiated: headers["x-lumora-accept-delivery"] === "v2",
+      negotiated: headers["x-lumora-accept-delivery"] === "v3",
     };
     if (requests.length >= 128) throw new Error("PDF request budget exceeded");
     requests.push(entry);
@@ -237,15 +244,32 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
     await page.waitForURL("**/nav");
     await page.goto("/library");
     phase = "picker-import";
-    const picker = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Add files", exact: true }).click();
-    await (
-      await picker
-    ).setFiles({
-      name: "managed-delivery.pdf",
-      mimeType: "application/pdf",
-      buffer: bytes,
-    });
+    const [picker] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "Add a book", exact: true }).click(),
+    ]);
+    const [receipt] = await Promise.all([
+      page.waitForResponse(
+        async (response) => {
+          const path = new URL(response.url()).pathname;
+          if (
+            !/^\/api\/content\/uploads\/[^/]+$/.test(path) ||
+            path.endsWith("/sessions")
+          )
+            return false;
+          const { status } = await response.json();
+          return status === "ready" || status === "failed";
+        },
+        { timeout: 90_000 },
+      ),
+      picker.setFiles({
+        name: "managed-delivery.pdf",
+        mimeType: "application/pdf",
+        buffer: bytes,
+      }),
+    ]);
+    const upload = await receipt.json();
+    expect(upload.status, upload.error?.code).toBe("ready");
     const progress = page.getByTestId("content-upload-progress");
     await expect(progress).toContainText("Files added", { timeout: 90_000 });
     await progress
@@ -268,8 +292,14 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
     );
     expect(bundleResponse.status()).toBe(200);
     const bundle = await bundleResponse.json();
-    expect(bundle.metadata.document_revision).toBe(revision);
-    expect(bundle.metadata.page_count).toBe(2);
+    // No /Lang and only short page labels: the UI locale isn't evidence.
+    expect(bundle.metadata).toMatchObject({
+      document_revision: revision,
+      page_count: 2,
+      content_language: "und",
+      language_source: "unknown",
+      language_revision: revision,
+    });
     const hint: string = bundle.metadata.document_delivery_url;
     expect(
       /^\/api\/content\/delivery\/pdf\/[1-9][0-9]*\?revision=sha256%3A[a-f0-9]{64}$/.test(
@@ -315,7 +345,12 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
       expect(response.headers()["content-length"]).toBe(
         String(end - start + 1),
       );
-      expect(response.headers()["cache-control"]).toBe("private, no-store");
+      expect(response.headers()).toMatchObject({
+        "cache-control": "private, max-age=0",
+        "x-lumora-local-retention": "v1",
+        "x-lumora-content-key": `pdf-document/${upload.source_item_id}/document`,
+        "x-lumora-content-revision": revision,
+      });
       expect(
         (await response.body()).equals(bytes.subarray(start, end + 1)),
       ).toBe(true);
@@ -388,6 +423,8 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
         },
       });
       expect(response.status()).toBe(404);
+      expect(response.headers()["cache-control"]).toBe("private, no-store");
+      expect(response.headers()["x-lumora-local-retention"]).toBeUndefined();
     }
     await page.goto(route);
     await expect(

@@ -2491,7 +2491,9 @@ const ScopedReadingMode = ({
     if (!isDirectArticleBootstrapPending || !selectedArticle) return;
 
     setIsDirectArticleBootstrapPending(false);
-    void fetchBooks(bootstrapTarget.preferredBookId || undefined);
+    if (selectedArticle.source_type !== "plain_text") {
+      void fetchBooks(bootstrapTarget.preferredBookId || undefined);
+    }
   }, [
     bootstrapTarget.preferredBookId,
     fetchBooks,
@@ -3182,6 +3184,10 @@ const ScopedReadingMode = ({
     }
 
     if (!(await retireReader())) return;
+    if (bootstrapTarget.sourceId?.startsWith("plain_text:")) {
+      exitReading();
+      return;
+    }
     setIsLoading(false);
     setArticleLoadFailure(null);
     setSelectedArticle(null);
@@ -3195,8 +3201,10 @@ const ScopedReadingMode = ({
       refreshArticleList: fetchArticleList,
     });
   }, [
+    bootstrapTarget.sourceId,
     closeInspector,
     chapter?.route.returnTo,
+    exitReading,
     fetchArticleList,
     isContentReviewMode,
     navigate,

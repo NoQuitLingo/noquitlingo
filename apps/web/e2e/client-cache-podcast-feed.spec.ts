@@ -134,7 +134,10 @@ test("the actual podcast feed restores before network, replaces paged tails and 
     // Completion is an account-scoped durable historical fact, not a leased
     // playback/scheduling grant. Normal ingestion saved finished=true; held
     // refresh must not invent an unfinished state or hide that saved fact.
-    await expect(first).toHaveClass(/line-through/);
+    await expect(first).toContainClass("text-text-muted");
+    await expect(
+      page.getByRole("button", { name: "Play", exact: true }).first(),
+    ).toHaveAccessibleDescription("Completed");
     await expect(
       page.getByRole("button", { name: "Subscribe", exact: true }),
     ).toHaveCount(0);
