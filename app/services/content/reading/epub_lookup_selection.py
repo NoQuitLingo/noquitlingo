@@ -31,9 +31,12 @@ def _sqlite_membership(element, compiler, **kw):
 @compiles(_PackedLookupMembership, "postgresql")
 def _postgres_membership(element, compiler, **kw):
     source, payload = (compiler.process(value, **kw) for value in element.clauses)
+    # Keep IN as a Boolean test so PostgreSQL can hash the uncorrelated set
+    # once. A top-level semi-join can rescan the underestimated JSON expansion
+    # for every row of the newest-first lookup window. NULL is not a member.
     return (
-        f"({source} IN (SELECT value FROM jsonb_array_elements_text("
-        f"CAST(convert_from({payload}, 'UTF8') AS JSONB)) AS lookup_membership(value)))"
+        f"(({source} IN (SELECT value FROM jsonb_array_elements_text("
+        f"CAST(convert_from({payload}, 'UTF8') AS JSONB)) AS lookup_membership(value))) IS TRUE)"
     )
 
 
