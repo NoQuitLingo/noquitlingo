@@ -2,18 +2,15 @@
 
 import asyncio
 from contextlib import asynccontextmanager
-from dataclasses import asdict, dataclass
-from datetime import timedelta
+from dataclasses import asdict
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
-
-from tests.helpers.postgres import postgres_test_url
 from fastapi import HTTPException
-from sqlalchemy import event, func, inspect, select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
 from app.core.datetime_utils import utc_now
@@ -22,24 +19,23 @@ from app.models.content.library_entry_orm import LibraryEntry
 from app.models.core.local_command_orm import LocalCommandReceipt
 from app.models.learning.lexical_mastery_orm import UserMasteredLexicalItem
 from app.models.learning.local_learning_schemas import LocalLearningCommand
-from app.models.learning.reading_review_orm import (
-    ReadingReviewEvidence,
-    ReadingReviewItem,
-    ReadingReviewSession,
-    ReadingReviewSessionSignal,
+from app.models.learning.reading_target_review_orm import (
+    ReadingReviewTarget,
+    ReadingReviewTargetAttempt,
+    ReadingReviewTargetHelp,
 )
-from app.models.learning.review_orm import SentenceReviewItem
 from app.models.learning.review_scheduling_orm import ReviewSchedule, ReviewTransition
 from app.services.learning import local_learning_service as local
 from app.services.learning import reading_review_service as reading
 from app.services.learning import review_command_service as sentence
+from app.services.learning.reading_target_review_service import RATING_MAPPER_VERSION
 from app.services.learning.review_scheduling_service import (
     SCHEDULER_VERSION,
     apply_rating_to_state,
     build_initial_schedule_state,
-    lock_schedule,
     schedule_fuzz_seed,
 )
+from tests.helpers.postgres import postgres_test_url
 
 pytestmark = [pytest.mark.integration, pytest.mark.external, pytest.mark.postgres]
 USER_ID = "101"
@@ -95,11 +91,9 @@ async def rehearsal():
                 UserMasteredLexicalItem,
                 ReviewSchedule,
                 ReviewTransition,
-                SentenceReviewItem,
-                ReadingReviewItem,
-                ReadingReviewEvidence,
-                ReadingReviewSession,
-                ReadingReviewSessionSignal,
+                ReadingReviewTarget,
+                ReadingReviewTargetAttempt,
+                ReadingReviewTargetHelp,
                 LocalCommandReceipt,
             ):
                 await connection.run_sync(model.__table__.create)
@@ -118,14 +112,6 @@ async def rehearsal():
                 await admin.dispose()
 
 
-@dataclass(frozen=True)
-class Seed:
-    item_id: int
-    schedule_id: int
-    evidence_id: int | None
-    session_id: int | None
-
-
 async def seed_source(db):
     source = ContentSource(
         source_id="builtin:reading:local",
@@ -142,7 +128,11 @@ async def seed_source(db):
         item_type="book",
         status="active",
         checksum="revision-1",
-        detail_json={"source_format": "plain_text", "owner_user_id": USER_ID},
+        detail_json={
+            "source_format": "plain_text",
+            "owner_user_id": USER_ID,
+            "content_language": "en",
+        },
     )
     db.add(item)
     await db.flush()
@@ -162,84 +152,45 @@ async def seed_source(db):
     await db.flush()
 
 
-async def seed_reading(sessions, *, with_session):
-    async with sessions() as db:
+async def seed_target(sessions, *, kind="word"):
+    async with sessions.begin() as db:
         await seed_source(db)
-        enrolled = await reading.record_ordinary_reading_query(
-            db=db,
-            user_id=USER_ID,
-            source_type="plain_text",
-            unit_source_id=UNIT_SOURCE_ID,
-            sentence_index=1,
-            sentence_text="A difficult sentence.",
-            query="difficult",
-            observed_at=utc_now() - timedelta(days=3),
-            commit=False,
-        )
-        assert enrolled is not None
-        item_id = enrolled.item.id
-        schedule_id = enrolled.schedule.id
-        evidence_id = enrolled.evidence.id
-        session_id = None
-        if with_session:
-            started = await reading.start_reading_review_session(
-                db=db, user_id=USER_ID, item_id=item_id, commit=False
+        enrolled_at = utc_now() - timedelta(days=3)
+        if kind == "sentence":
+            enrollment = await sentence.enroll_sentence_review_item(
+                db=db,
+                user_id=USER_ID,
+                learning_language="en",
+                source_id=UNIT_SOURCE_ID,
+                sentence_index=1,
+                sentence_text="A difficult sentence.",
+                highlighted_items=[],
+                difficulty_type="comprehension",
+                enrollment_reasons=["explicit_sentence"],
+                enrolled_at=enrolled_at,
             )
-            session_id = started.session.id
-        result = Seed(item_id, schedule_id, evidence_id, session_id)
-        await db.commit()
-        return result
-
-
-async def seed_sentence(sessions):
-    async with sessions() as db:
-        await seed_source(db)
-        item = await sentence.enroll_sentence_review_item(
-            db=db,
-            user_id=USER_ID,
-            source_id=UNIT_SOURCE_ID,
-            sentence_index=1,
-            sentence_text="A difficult sentence.",
-            highlighted_items=["difficult"],
-            difficulty_type="vocabulary",
-            enrollment_reasons=["lookup"],
-            enrolled_at=utc_now() - timedelta(days=3),
-        )
-        seed = Seed(item.id, item.schedule_id, None, None)
-        await db.commit()
-        return seed
-
-
-@asynccontextmanager
-async def joined_schedule_sessions(sessions, model):
-    # Sentence uses joined loading in production. Exercise Reading with the
-    # same real outer-join loader too, without mocking preparation or SQL.
-    class JoinedScheduleSession(Session):
-        pass
-
-    def eager_schedule(state):
-        if state.is_select and state.is_orm_statement:
-            if any(
-                column.get("expr") is model
-                for column in state.statement.column_descriptions
-            ):
-                state.statement = state.statement.options(joinedload(model.schedule))
-
-    event.listen(JoinedScheduleSession, "do_orm_execute", eager_schedule)
-    try:
-        yield async_sessionmaker(
-            sessions.kw["bind"],
-            expire_on_commit=False,
-            autoflush=False,
-            sync_session_class=JoinedScheduleSession,
-        )
-    finally:
-        event.remove(JoinedScheduleSession, "do_orm_execute", eager_schedule)
+            (target,) = enrollment.targets
+        else:
+            target = await reading.record_ordinary_reading_query(
+                db=db,
+                user_id=USER_ID,
+                learning_language="en",
+                source_type="plain_text",
+                unit_source_id=UNIT_SOURCE_ID,
+                sentence_index=1,
+                sentence_text="A difficult sentence.",
+                query="difficult",
+                observed_at=enrolled_at,
+                commit=False,
+            )
+        assert target is not None and target.kind == kind
+        return target
 
 
 def command(snapshot, value, *, after=None):
     return LocalLearningCommand(
-        protocol_version=1,
+        protocol_version=snapshot.protocol_version,
+        learning_language=snapshot.learning_language,
         operation_id=uuid4(),
         domain=snapshot.domain,
         target=snapshot.target,
@@ -249,15 +200,36 @@ def command(snapshot, value, *, after=None):
     )
 
 
-async def prepare(sessions, item_id, *, domain="reading", pid=None):
-    async with sessions() as db:
-        if pid is not None:
-            pid.set_result(await db.scalar(text("SELECT pg_backend_pid()")))
-        snapshot = await local.prepare_learning(
-            db, user_id=USER_ID, domain=domain, target=str(item_id)
-        )
-        await db.commit()
-        return snapshot
+def start(snapshot):
+    return command(snapshot, {"type": "target.start", "attempt_id": str(uuid4())})
+
+
+def help_event(attempt_id, kind):
+    return {
+        "type": "target.help",
+        "attempt_id": attempt_id,
+        "event_id": str(uuid4()),
+        "kind": kind,
+    }
+
+
+def completion(attempt_id, evidence_count):
+    return {
+        "type": "target.complete",
+        "attempt_id": attempt_id,
+        "evidence_count": evidence_count,
+    }
+
+
+async def prepare_target(db, target_id):
+    return await local.prepare_learning(
+        db, user_id=USER_ID, domain="reading-target", target=target_id
+    )
+
+
+async def prepare(sessions, target_id):
+    async with sessions.begin() as db:
+        return await prepare_target(db, target_id)
 
 
 async def replay(sessions, request):
@@ -265,10 +237,65 @@ async def replay(sessions, request):
         return await local.replay_learning(db, user_id=USER_ID, request=request)
 
 
-async def wait_for_blocker(db, *, waiter_pid, blocker_pid):
+async def count(db, model):
+    return await db.scalar(select(func.count()).select_from(model))
+
+
+def assert_schedule(schedule, expected):
+    assert schedule.status == "active"
+    for field, value in asdict(expected).items():
+        assert getattr(schedule, field) == value, field
+
+
+async def assert_completion(db, target, result, *, attempt_id, rating, help_count):
+    assert await count(db, ReadingReviewTarget) == 1
+    assert await count(db, ReadingReviewTargetAttempt) == 1
+    assert await count(db, ReadingReviewTargetHelp) == help_count
+    assert await count(db, ReviewSchedule) == 1
+    assert await count(db, ReviewTransition) == 1
+    attempt = await db.get(ReadingReviewTargetAttempt, attempt_id)
+    transition = await db.get(ReviewTransition, result["transition_id"])
+    schedule = await db.get(ReviewSchedule, target.schedule_id)
+    assert attempt.id == result["attempt_id"]
+    assert attempt.target_id == result["target_id"] == target.id
+    assert attempt.status == "completed"
+    assert attempt.evidence_count == help_count
+    assert attempt.strongest_help == ("hint" if help_count else "none")
+    assert attempt.completed_response == result
+    assert attempt.transition_id == transition.id
+    assert transition.schedule_id == target.schedule_id
+    assert transition.rating == result["rating"] == rating
+    assert (
+        attempt.rating_mapper_version
+        == transition.rating_mapper_version
+        == RATING_MAPPER_VERSION
+    )
+    assert transition.scheduler_version == SCHEDULER_VERSION
+    assert (
+        attempt.completed_at
+        == transition.answered_at
+        == datetime.fromisoformat(result["answered_at"])
+    )
+    assert schedule.due_at == datetime.fromisoformat(result["next_due_at"])
+    assert schedule.due_at > transition.answered_at
+    assert_schedule(
+        schedule,
+        apply_rating_to_state(
+            state=build_initial_schedule_state(enrolled_at=target.enrolled_at),
+            rating=rating,
+            answered_at=transition.answered_at,
+            fuzz_seed=schedule_fuzz_seed(target.schedule_id) + 1,
+        ),
+    )
+
+
+async def wait_for_blocker(db, task, *, waiter_pid, blocker_pid):
     # Poll an actual lock dependency; the short sleep only yields between probes.
     async with asyncio.timeout(TASK_TIMEOUT):
         while True:
+            if task.done():
+                await task
+                pytest.fail("Operation finished without waiting for its blocker")
             blockers = await db.scalar(
                 text("SELECT pg_blocking_pids(:pid)"), {"pid": waiter_pid}
             )
@@ -277,603 +304,356 @@ async def wait_for_blocker(db, *, waiter_pid, blocker_pid):
             await asyncio.sleep(0.01)
 
 
-async def cancel_and_join(task):
-    if not task.done():
-        task.cancel()
-    await asyncio.gather(task, return_exceptions=True)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("domain", ["sentence", "reading"])
-async def test_due_review_joined_schedule_prepare_replay_and_exact_receipt(domain):
-    model = SentenceReviewItem if domain == "sentence" else ReadingReviewItem
-    async with rehearsal() as ordinary_sessions:
-        seed = (
-            await seed_sentence(ordinary_sessions)
-            if domain == "sentence"
-            else await seed_reading(ordinary_sessions, with_session=False)
-        )
-        async with joined_schedule_sessions(ordinary_sessions, model) as sessions:
-            async with sessions() as db:
-                item = await db.scalar(select(model).where(model.id == seed.item_id))
-                assert "schedule" not in inspect(item).unloaded
-                assert item.schedule.id == seed.schedule_id
-                initial_state = build_initial_schedule_state(
-                    enrolled_at=item.enrolled_at
-                )
-                assert local._schedule_state(item.schedule) == {
-                    "id": seed.schedule_id,
-                    "status": "active",
-                    **asdict(initial_state),
-                }
-                snapshot = await local.prepare_learning(
-                    db, user_id=USER_ID, domain=domain, target=str(seed.item_id)
-                )
-                assert snapshot.basis.startswith("sha256:")
-                assert snapshot.content_revision == "revision-1"
-                assert snapshot.data["eligible"]
-                assert (
-                    snapshot.data["item"]["due_at"] == initial_state.due_at.isoformat()
-                )
-                if domain == "sentence":
-                    assert snapshot.data["item"]["is_first_review"]
-                    assert snapshot.data["item"]["highlighted_items"] == ["difficult"]
-                else:
-                    assert snapshot.data["session_id"] is None
-                    assert snapshot.data["signals"] == []
-                    assert [
-                        row["normalized_query"]
-                        for row in snapshot.data["review_targets"]
-                    ] == ["difficult"]
-                await db.commit()
-            assert await prepare(sessions, seed.item_id, domain=domain) == snapshot
-            async with sessions() as db:
-                schedule = await db.get(ReviewSchedule, seed.schedule_id)
-                assert local._schedule_state(schedule) == {
-                    "id": seed.schedule_id,
-                    "status": "active",
-                    **asdict(initial_state),
-                }
-                assert (
-                    await db.scalar(select(func.count()).select_from(ReviewTransition))
-                    == 0
-                )
-                assert (
-                    await db.scalar(
-                        select(func.count()).select_from(LocalCommandReceipt)
-                    )
-                    == 0
-                )
-                assert (
-                    await db.scalar(
-                        select(func.count()).select_from(ReadingReviewSession)
-                    )
-                    == 0
-                )
-
-            if domain == "sentence":
-                request = command(
-                    snapshot, {"type": "sentence.answer", "action": "remembered"}
-                )
-                receipt = await replay(sessions, request)
-                expected_rating = "Good"
-                expected_mapper = sentence.SENTENCE_RATING_MAPPER_VERSION
-                receipt_count = 1
-            else:
-                start = command(snapshot, {"type": "reading.start"})
-                started = await replay(sessions, start)
-                assert await replay(sessions, start) == started
-                signal = command(
-                    snapshot,
-                    {
-                        "type": "reading.signal",
-                        "session": str(start.operation_id),
-                        "value": {
-                            "unit_source_id": UNIT_SOURCE_ID,
-                            "sentence_index": 1,
-                            "sentence_text": "A difficult sentence.",
-                            "query": "difficult",
-                        },
-                    },
-                    after=start.operation_id,
-                )
-                saved_signal = await replay(sessions, signal)
-                assert await replay(sessions, signal) == saved_signal
-                async with sessions() as db:
-                    schedule = await db.get(ReviewSchedule, seed.schedule_id)
-                    assert local._schedule_state(schedule) == {
-                        "id": seed.schedule_id,
-                        "status": "active",
-                        **asdict(initial_state),
-                    }
-                    assert (
-                        await db.scalar(
-                            select(func.count()).select_from(ReviewTransition)
-                        )
-                        == 0
-                    )
-                request = command(
-                    snapshot,
-                    {"type": "reading.complete", "session": str(start.operation_id)},
-                    after=signal.operation_id,
-                )
-                receipt = await replay(sessions, request)
-                expected_rating = "Hard"
-                expected_mapper = reading.READING_RATING_MAPPER_VERSION
-                receipt_count = 3
-
-            assert receipt.result["rating"] == expected_rating
-            assert await replay(sessions, request) == receipt
-            updated = await prepare(sessions, seed.item_id, domain=domain)
-            assert updated.basis == receipt.basis != snapshot.basis
-            assert updated.content_revision == snapshot.content_revision
-            assert not updated.data["eligible"]
-            async with sessions() as db:
-                assert await db.scalar(select(func.count()).select_from(model)) == 1
-                assert (
-                    await db.scalar(select(func.count()).select_from(ReviewSchedule))
-                    == 1
-                )
-                assert (
-                    await db.scalar(select(func.count()).select_from(ReviewTransition))
-                    == 1
-                )
-                assert (
-                    await db.scalar(
-                        select(func.count()).select_from(LocalCommandReceipt)
-                    )
-                    == receipt_count
-                )
-                stored = await db.get(
-                    LocalCommandReceipt, (USER_ID, str(request.operation_id))
-                )
-                assert stored.result == receipt.model_dump(mode="json")
-                transition = await db.get(
-                    ReviewTransition, receipt.result["transition_id"]
-                )
-                schedule = await db.get(ReviewSchedule, seed.schedule_id)
-                assert transition.schedule_id == seed.schedule_id
-                assert transition.rating == expected_rating
-                assert transition.rating_mapper_version == expected_mapper
-                assert transition.scheduler_version == SCHEDULER_VERSION
-                expected_state = apply_rating_to_state(
-                    state=initial_state,
-                    rating=expected_rating,
-                    answered_at=transition.answered_at,
-                    fuzz_seed=schedule_fuzz_seed(seed.schedule_id) + 1,
-                )
-                assert local._schedule_state(schedule) == {
-                    "id": seed.schedule_id,
-                    "status": "active",
-                    **asdict(expected_state),
-                }
-                assert (
-                    receipt.result["answered_at"] == transition.answered_at.isoformat()
-                )
-                assert receipt.result["next_due_at"] == schedule.due_at.isoformat()
-                if domain == "reading":
-                    session = await db.get(
-                        ReadingReviewSession, receipt.result["session_id"]
-                    )
-                    assert session.status == "completed"
-                    assert session.transition_id == transition.id
-                    assert session.rating == expected_rating
-                    assert session.signal_count == receipt.result["signal_count"] == 1
-                    assert session.rating_mapper_version == expected_mapper
-                    assert (
-                        await db.scalar(
-                            select(func.count()).select_from(ReadingReviewSession)
-                        )
-                        == 1
-                    )
-                    assert (
-                        await db.scalar(
-                            select(func.count()).select_from(ReadingReviewEvidence)
-                        )
-                        == 1
-                    )
-                    assert (
-                        await db.scalar(
-                            select(func.count()).select_from(ReadingReviewSessionSignal)
-                        )
-                        == 1
-                    )
-
-
-@pytest.mark.asyncio
-async def test_session_signal_new_evidence_unblocks_preparation_and_changes_basis():
-    async with rehearsal() as sessions:
-        seed = await seed_reading(sessions, with_session=True)
-        original = await prepare(sessions, seed.item_id)
-        assert original.data["session_id"] == seed.session_id
-        assert original.data["signals"] == []
-        assert [row["normalized_query"] for row in original.data["review_targets"]] == [
-            "difficult"
+@asynccontextmanager
+async def ordered_operations(sessions, row, first, second):
+    # Gate only the schedule or attempt. The first real operation holds the
+    # upstream publication lock while waiting, so the second queues behind it.
+    # Never make a writer acquire source/target locks in reverse order.
+    async with sessions() as gate, sessions() as ahead, sessions() as behind:
+        assert await gate.scalar(row.with_for_update()) is not None
+        gate_pid, ahead_pid, behind_pid = [
+            await db.scalar(text("SELECT pg_backend_pid()"))
+            for db in (gate, ahead, behind)
         ]
-        stale = command(
-            original,
-            {
-                "type": "reading.progress",
-                "session": seed.session_id,
-                "sentence_index": 2,
-            },
-        )
-        waiter_pid = asyncio.get_running_loop().create_future()
-        async with sessions() as holder:
-            await reading._session_for_user(
-                holder, user_id=USER_ID, session_id=seed.session_id, lock=True
-            )
-            holder_pid = await holder.scalar(text("SELECT pg_backend_pid()"))
-            pending = asyncio.create_task(
-                prepare(sessions, seed.item_id, pid=waiter_pid)
-            )
-            try:
-                await wait_for_blocker(
-                    holder,
-                    waiter_pid=await asyncio.wait_for(waiter_pid, timeout=TASK_TIMEOUT),
-                    blocker_pid=holder_pid,
-                )
-                # The waiter already owns the Item lock and is waiting for this
-                # Session. A brand-new Evidence row must pass its Item FK check.
-                saved = await asyncio.wait_for(
-                    reading.record_reading_session_signal(
-                        db=holder,
-                        user_id=USER_ID,
-                        session_id=seed.session_id,
-                        unit_source_id=UNIT_SOURCE_ID,
-                        sentence_index=2,
-                        sentence_text="A novel sentence.",
-                        query="novel",
-                        commit=False,
-                    ),
-                    timeout=TASK_TIMEOUT,
-                )
-                assert not saved.duplicate
-                assert saved.evidence.id != seed.evidence_id
-                new_evidence_id = saved.evidence.id
-                new_signal_id = saved.signal.id
-                new_signal_key = saved.signal.signal_key
-                await holder.commit()
-                prepared = await asyncio.wait_for(pending, timeout=TASK_TIMEOUT)
-            finally:
-                await cancel_and_join(pending)
 
-        assert prepared.basis != original.basis
-        assert prepared.content_revision == original.content_revision
-        assert prepared.data["session_id"] == seed.session_id
-        assert {
-            (row["sentence_index"], row["normalized_query"])
-            for row in prepared.data["review_targets"]
-        } == {(1, "difficult"), (2, "novel")}
-        new_target = next(
-            row
-            for row in prepared.data["review_targets"]
-            if row["normalized_query"] == "novel"
-        )
-        assert new_target["sentence_index"] == 2
-        assert new_target["normalized_query"] == "novel"
-        assert len(prepared.data["signals"]) == 1
-        signal = prepared.data["signals"][0]
-        assert signal["signal_key"] == new_signal_key
-        assert signal["sentence_index"] == 2
-        assert signal["normalized_query"] == "novel"
-        assert await prepare(sessions, seed.item_id) == prepared
+        async def run(db, action):
+            result = await action(db)
+            if db.in_transaction():
+                await db.commit()
+            return result
 
-        with pytest.raises(HTTPException) as failure:
-            await asyncio.wait_for(replay(sessions, stale), timeout=TASK_TIMEOUT)
-        assert failure.value.status_code == 409
-        assert failure.value.detail == "learning_evidence_basis_conflict"
+        tasks = []
+        try:
+            first_task = asyncio.create_task(run(ahead, first))
+            tasks.append(first_task)
+            await wait_for_blocker(
+                gate, first_task, waiter_pid=ahead_pid, blocker_pid=gate_pid
+            )
+            second_task = asyncio.create_task(run(behind, second))
+            tasks.append(second_task)
+            await wait_for_blocker(
+                gate, second_task, waiter_pid=behind_pid, blocker_pid=ahead_pid
+            )
+            await gate.commit()
+            async with asyncio.timeout(TASK_TIMEOUT):
+                yield await first_task, second_task
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["sentence", "word"])
+async def test_due_review_joined_schedule_prepare_replay_and_exact_receipt(kind):
+    async with rehearsal() as sessions:
+        target = await seed_target(sessions, kind=kind)
+        initial = build_initial_schedule_state(enrolled_at=target.enrolled_at)
         async with sessions() as db:
-            assert (
-                await db.get(LocalCommandReceipt, (USER_ID, str(stale.operation_id)))
-                is None
-            )
-            unchanged = await db.get(ReadingReviewSession, seed.session_id)
-            assert unchanged.progress_state == original.data["progress"]
-            persisted_signal = await db.get(ReadingReviewSessionSignal, new_signal_id)
-            assert persisted_signal.evidence_id == new_evidence_id
-            assert persisted_signal.signal_key == new_signal_key
-
-        fresh = command(prepared, stale.command.model_dump())
-        receipt = await asyncio.wait_for(replay(sessions, fresh), timeout=TASK_TIMEOUT)
-        assert (
-            await asyncio.wait_for(replay(sessions, fresh), timeout=TASK_TIMEOUT)
-            == receipt
-        )
-        async with sessions() as db:
-            updated = await db.get(ReadingReviewSession, seed.session_id)
-            assert updated.progress_state == {"sentence_index": 2}
-            assert (
-                await db.scalar(select(func.count()).select_from(LocalCommandReceipt))
-                == 1
-            )
-            assert (
-                await db.scalar(select(func.count()).select_from(ReadingReviewEvidence))
-                == 2
-            )
-            assert (
-                await db.scalar(
-                    select(func.count()).select_from(ReadingReviewSessionSignal)
+            # Targets own a schedule FK, not a joined ORM relationship. Load
+            # both sides of the outer join in the session used for preparation.
+            item, schedule = (
+                await db.execute(
+                    select(ReadingReviewTarget, ReviewSchedule)
+                    .outerjoin(ReviewSchedule)
+                    .where(ReadingReviewTarget.id == target.id)
                 )
-                == 1
+            ).one()
+            assert item.schedule_id == schedule.id == target.schedule_id
+            assert_schedule(schedule, initial)
+            snapshot = await prepare_target(db, target.id)
+            assert snapshot.protocol_version == 3
+            assert snapshot.learning_language == "en"
+            assert snapshot.basis.startswith("sha256:")
+            assert snapshot.content_revision == "revision-1"
+            assert snapshot.data == {
+                "eligible": True,
+                "cycle": 0,
+                "attempt": None,
+                "target": {
+                    "id": target.id,
+                    "learning_language": "en",
+                    "source_type": "plain_text",
+                    "source_id": UNIT_SOURCE_ID,
+                    "sentence_index": 1,
+                    "sentence_text": "A difficult sentence.",
+                    "kind": kind,
+                    "text": "A difficult sentence."
+                    if kind == "sentence"
+                    else "difficult",
+                },
+            }
+            await db.commit()
+            assert await prepare(sessions, target.id) == snapshot
+            assert await count(db, ReadingReviewTargetAttempt) == 0
+            assert await count(db, ReviewTransition) == 0
+            assert await count(db, LocalCommandReceipt) == 0
+            request = start(snapshot)
+            attempt_id = request.command.attempt_id
+            started = await local.replay_learning(db, user_id=USER_ID, request=request)
+            assert started.result == {
+                "attempt_id": attempt_id,
+                "evidence_count": 0,
+                "strongest_help": "none",
+            }
+            assert await replay(sessions, request) == started
+
+        predecessor = request.operation_id
+        if kind == "word":
+            hint = command(snapshot, help_event(attempt_id, "hint"), after=predecessor)
+            helped = await replay(sessions, hint)
+            assert helped.result == {
+                "attempt_id": attempt_id,
+                "evidence_count": 1,
+                "strongest_help": "hint",
+            }
+            assert await replay(sessions, hint) == helped
+            predecessor = hint.operation_id
+
+        async with sessions() as db:
+            assert_schedule(await db.get(ReviewSchedule, target.schedule_id), initial)
+            assert await count(db, ReviewTransition) == 0
+
+        help_count = 1 if kind == "word" else 0
+        complete = command(
+            snapshot, completion(attempt_id, help_count), after=predecessor
+        )
+        receipt = await replay(sessions, complete)
+        assert receipt.protocol_version == 3
+        assert receipt.learning_language == "en"
+        assert await replay(sessions, complete) == receipt
+        updated = await prepare(sessions, target.id)
+        assert updated.basis == receipt.basis != snapshot.basis
+        assert updated.content_revision == snapshot.content_revision
+        assert updated.data["cycle"] == receipt.result["transition_id"]
+        assert updated.data["attempt"] is None
+        assert not updated.data["eligible"]
+        async with sessions() as db:
+            assert await count(db, LocalCommandReceipt) == 2 + help_count
+            stored = await db.get(
+                LocalCommandReceipt, (USER_ID, str(complete.operation_id))
             )
-            assert (
-                await db.scalar(select(func.count()).select_from(ReviewTransition)) == 0
+            assert stored.result == receipt.model_dump(mode="json")
+            await assert_completion(
+                db,
+                target,
+                receipt.result,
+                attempt_id=attempt_id,
+                rating="Hard" if kind == "word" else "Good",
+                help_count=help_count,
             )
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("online_action", ["ordinary-query", "session-start"])
-async def test_schedule_holder_can_insert_item_children_while_preparation_waits(
-    online_action,
-):
+async def test_attempt_help_unblocks_preparation_and_changes_basis():
     async with rehearsal() as sessions:
-        seed = await seed_reading(sessions, with_session=False)
-        original = await prepare(sessions, seed.item_id)
-        assert original.data["session_id"] is None
-        waiter_pid = asyncio.get_running_loop().create_future()
-        async with sessions() as holder:
-            await lock_schedule(holder, seed.schedule_id)
-            holder_pid = await holder.scalar(text("SELECT pg_backend_pid()"))
-            pending = asyncio.create_task(
-                prepare(sessions, seed.item_id, pid=waiter_pid)
-            )
-            try:
-                await wait_for_blocker(
-                    holder,
-                    waiter_pid=await asyncio.wait_for(waiter_pid, timeout=TASK_TIMEOUT),
-                    blocker_pid=holder_pid,
-                )
-                # prepare_learning acquires Item before Schedule. The observed
-                # Schedule wait proves the Item lock is still held when the
-                # online owner inserts its Evidence or Session child below.
-                if online_action == "ordinary-query":
-                    saved = await asyncio.wait_for(
-                        reading.record_ordinary_reading_query(
-                            db=holder,
-                            user_id=USER_ID,
-                            source_type="plain_text",
-                            unit_source_id=UNIT_SOURCE_ID,
-                            sentence_index=2,
-                            sentence_text="A novel sentence.",
-                            query="novel",
-                            commit=False,
-                        ),
-                        timeout=TASK_TIMEOUT,
-                    )
-                    assert saved is not None
-                    assert not saved.created
-                    child_id = saved.evidence.id
-                    assert child_id != seed.evidence_id
-                else:
-                    saved = await asyncio.wait_for(
-                        reading.start_reading_review_session(
-                            db=holder,
-                            user_id=USER_ID,
-                            item_id=seed.item_id,
-                            commit=False,
-                        ),
-                        timeout=TASK_TIMEOUT,
-                    )
-                    assert not saved.resumed
-                    child_id = saved.session.id
-                await holder.commit()
-                prepared = await asyncio.wait_for(pending, timeout=TASK_TIMEOUT)
-            finally:
-                await cancel_and_join(pending)
+        target = await seed_target(sessions)
+        snapshot = await prepare(sessions, target.id)
+        started = await replay(sessions, start(snapshot))
+        attempt_id = started.result["attempt_id"]
+        original = await prepare(sessions, target.id)
+        assert original.data["attempt"] == {
+            "id": attempt_id,
+            "evidence_count": 0,
+            "strongest_help": "none",
+        }
+        stale = command(original, help_event(attempt_id, "full_meaning"))
+        hint = command(original, help_event(attempt_id, "hint"))
+        async with ordered_operations(
+            sessions,
+            select(ReadingReviewTargetAttempt.id).where(
+                ReadingReviewTargetAttempt.id == attempt_id
+            ),
+            lambda db: local.replay_learning(db, user_id=USER_ID, request=hint),
+            lambda db: prepare_target(db, target.id),
+        ) as (saved, pending):
+            prepared = await pending
 
-        assert prepared.basis != original.basis
-        assert prepared.data["eligible"]
-        assert prepared.data["item"]["due_at"] == original.data["item"]["due_at"]
-        assert await prepare(sessions, seed.item_id) == prepared
-        if online_action == "ordinary-query":
-            assert prepared.data["session_id"] is None
-            assert {
-                (row["sentence_index"], row["normalized_query"])
-                for row in prepared.data["review_targets"]
-            } == {(1, "difficult"), (2, "novel")}
-            target = next(
-                row
-                for row in prepared.data["review_targets"]
-                if row["normalized_query"] == "novel"
-            )
-            assert target["normalized_query"] == "novel"
-            assert target["sentence_index"] == 2
-        else:
-            assert prepared.data["session_id"] == child_id
-            assert prepared.data["progress"] == {"sentence_index": 1}
-            assert [
-                row["normalized_query"] for row in prepared.data["review_targets"]
-            ] == ["difficult"]
+        assert prepared.basis == saved.basis != original.basis
+        assert prepared.content_revision == original.content_revision
+        assert prepared.data["target"] == original.data["target"]
+        assert prepared.data["attempt"] == {
+            "id": attempt_id,
+            "evidence_count": 1,
+            "strongest_help": "hint",
+        }
+        assert await prepare(sessions, target.id) == prepared
+        # A valid event with the old basis and a completion with the current
+        # basis but a missing disclosure must each fail without a receipt.
+        incomplete = command(prepared, completion(attempt_id, 0))
+        for rejected in (stale, incomplete):
+            with pytest.raises(HTTPException) as failure:
+                await asyncio.wait_for(replay(sessions, rejected), timeout=TASK_TIMEOUT)
+            assert failure.value.status_code == 409
+            assert failure.value.detail == "learning_evidence_basis_conflict"
         async with sessions() as db:
-            if online_action == "ordinary-query":
-                evidence = await db.get(ReadingReviewEvidence, child_id)
-                assert evidence.review_item_id == seed.item_id
-                assert evidence.normalized_query == "novel"
-                assert (
-                    await db.scalar(
-                        select(func.count()).select_from(ReadingReviewEvidence)
-                    )
-                    == 2
+            assert await count(db, LocalCommandReceipt) == 2  # start and hint only
+            assert await count(db, ReadingReviewTargetHelp) == 1
+            event = await db.scalar(select(ReadingReviewTargetHelp))
+            assert event.attempt_id == attempt_id
+            assert event.event_id == hint.command.event_id
+            assert event.sequence == 1
+            assert event.kind == "hint"
+
+        fresh = command(prepared, help_event(attempt_id, "full_meaning"))
+        receipt = await replay(sessions, fresh)
+        assert await replay(sessions, fresh) == receipt
+        assert receipt.result == {
+            "attempt_id": attempt_id,
+            "evidence_count": 2,
+            "strongest_help": "full_meaning",
+        }
+        async with sessions() as db:
+            attempt = await db.get(ReadingReviewTargetAttempt, attempt_id)
+            assert attempt.status == "open"
+            assert attempt.evidence_count == 2
+            assert attempt.strongest_help == "full_meaning"
+            assert await count(db, LocalCommandReceipt) == 3
+            assert await count(db, ReadingReviewTargetHelp) == 2
+            assert await count(db, ReviewTransition) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["ordinary-query", "target-start"])
+async def test_schedule_wait_serializes_preparation_and_target_writes(action):
+    async with rehearsal() as sessions:
+        target = await seed_target(sessions)
+        original = await prepare(sessions, target.id)
+        assert original.data["attempt"] is None
+
+        async def write(db):
+            if action == "ordinary-query":
+                return await reading.record_ordinary_reading_query(
+                    db=db,
+                    user_id=USER_ID,
+                    learning_language="en",
+                    source_type="plain_text",
+                    unit_source_id=UNIT_SOURCE_ID,
+                    sentence_index=2,
+                    sentence_text="A novel sentence.",
+                    query="novel",
+                    commit=False,
                 )
-                assert (
-                    await db.scalar(
-                        select(func.count()).select_from(ReadingReviewSession)
-                    )
-                    == 0
-                )
+            return await local.replay_learning(
+                db, user_id=USER_ID, request=start(original)
+            )
+
+        async with ordered_operations(
+            sessions,
+            select(ReviewSchedule.id).where(ReviewSchedule.id == target.schedule_id),
+            lambda db: prepare_target(db, target.id),
+            write,
+        ) as (prepared, pending):
+            assert prepared == original
+            saved = await pending
+
+        updated = await prepare(sessions, target.id)
+        assert updated.data["eligible"]
+        async with sessions() as db:
+            assert_schedule(
+                await db.get(ReviewSchedule, target.schedule_id),
+                build_initial_schedule_state(enrolled_at=target.enrolled_at),
+            )
+            assert await count(db, ReviewTransition) == 0
+            if action == "ordinary-query":
+                # A different occurrence owns a new target and schedule, not
+                # help evidence or a basis change on the original target.
+                assert updated == original
+                assert saved.id != target.id
+                assert saved.schedule_id != target.schedule_id
+                other = await prepare_target(db, saved.id)
+                assert other.data["target"]["sentence_index"] == 2
+                assert other.data["target"]["text"] == "novel"
+                assert not other.data["eligible"]
+                assert await count(db, ReadingReviewTarget) == 2
+                assert await count(db, ReviewSchedule) == 2
+                assert await count(db, ReadingReviewTargetAttempt) == 0
+                assert await count(db, LocalCommandReceipt) == 0
             else:
-                session = await db.get(ReadingReviewSession, child_id)
-                assert session.review_item_id == seed.item_id
-                assert session.status == "unfinished"
-                assert (
-                    await db.scalar(
-                        select(func.count()).select_from(ReadingReviewSession)
-                    )
-                    == 1
+                assert updated.basis == saved.basis != original.basis
+                assert updated.data["attempt"] == {
+                    "id": saved.result["attempt_id"],
+                    "evidence_count": 0,
+                    "strongest_help": "none",
+                }
+                attempt = await db.get(
+                    ReadingReviewTargetAttempt, saved.result["attempt_id"]
                 )
-                assert (
-                    await db.scalar(
-                        select(func.count()).select_from(ReadingReviewEvidence)
-                    )
-                    == 1
-                )
-            assert (
-                await db.scalar(select(func.count()).select_from(LocalCommandReceipt))
-                == 0
-            )
-            assert (
-                await db.scalar(select(func.count()).select_from(ReviewTransition)) == 0
-            )
-            assert (
-                await db.scalar(select(func.count()).select_from(ReviewSchedule)) == 1
-            )
+                assert attempt.target_id == target.id
+                assert attempt.status == "open"
+                assert await count(db, ReadingReviewTarget) == 1
+                assert await count(db, ReviewSchedule) == 1
+                assert await count(db, ReadingReviewTargetAttempt) == 1
+                assert await count(db, LocalCommandReceipt) == 1
+            assert await count(db, ReadingReviewTargetHelp) == 0
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("first_writer", ["online", "local"])
 async def test_online_and_local_complete_serialize_to_one_transition(first_writer):
     async with rehearsal() as sessions:
-        seed = await seed_reading(sessions, with_session=True)
-        async with sessions() as db:
-            # One durable signal makes the expected server rating Hard rather
-            # than relying only on the zero-signal default.
-            await reading.record_reading_session_signal(
-                db=db,
-                user_id=USER_ID,
-                session_id=seed.session_id,
-                unit_source_id=UNIT_SOURCE_ID,
-                sentence_index=1,
-                sentence_text="A difficult sentence.",
-                query="difficult",
-                commit=False,
-            )
-            await db.commit()
-        original = await prepare(sessions, seed.item_id)
-        request = command(
-            original, {"type": "reading.complete", "session": seed.session_id}
+        target = await seed_target(sessions)
+        snapshot = await prepare(sessions, target.id)
+        started = await replay(sessions, start(snapshot))
+        attempt_id = started.result["attempt_id"]
+        hint = command(
+            snapshot, help_event(attempt_id, "hint"), after=started.operation_id
         )
-        waiter_pid = asyncio.get_running_loop().create_future()
+        await replay(sessions, hint)
+        original = await prepare(sessions, target.id)
+        assert original.data["attempt"]["evidence_count"] == 1
+        value = completion(attempt_id, 1)
+        queued = command(original, value)
 
         async def apply(db, writer):
-            if writer == "local":
-                return await local.replay_learning(db, user_id=USER_ID, request=request)
-            result = await reading.complete_reading_review_session(
-                db=db, user_id=USER_ID, session_id=seed.session_id, commit=False
+            # Both devices submit v3 evidence. Only the queued operation already
+            # has a frozen basis; the online request prepares at admission time.
+            request = (
+                queued
+                if writer == "local"
+                else command(await prepare_target(db, target.id), value)
             )
-            await db.commit()
-            return result
+            return await local.replay_learning(db, user_id=USER_ID, request=request)
 
-        async def waiting_completion():
-            async with sessions() as db:
-                waiter_pid.set_result(await db.scalar(text("SELECT pg_backend_pid()")))
-                return await apply(
-                    db, "local" if first_writer == "online" else "online"
-                )
-
-        async with sessions() as first:
-            await lock_schedule(first, seed.schedule_id)
-            holder_pid = await first.scalar(text("SELECT pg_backend_pid()"))
-            pending = asyncio.create_task(waiting_completion())
-            try:
-                await wait_for_blocker(
-                    first,
-                    waiter_pid=await asyncio.wait_for(waiter_pid, timeout=TASK_TIMEOUT),
-                    blocker_pid=holder_pid,
-                )
-                first_result = await asyncio.wait_for(
-                    apply(first, first_writer), timeout=TASK_TIMEOUT
-                )
-                if first_writer == "online":
-                    transition_id = first_result.transition_id
-                    with pytest.raises(HTTPException) as failure:
-                        await asyncio.wait_for(pending, timeout=TASK_TIMEOUT)
-                    assert failure.value.status_code == 409
-                    assert failure.value.detail == "learning_evidence_basis_conflict"
-                else:
-                    transition_id = first_result.result["transition_id"]
-                    online_result = await asyncio.wait_for(
-                        pending, timeout=TASK_TIMEOUT
-                    )
-                    assert online_result.transition_id == transition_id
-                    assert online_result.rating == first_result.result["rating"]
-                    assert (
-                        online_result.signal_count
-                        == first_result.result["signal_count"]
-                    )
-                    assert (
-                        online_result.answered_at.isoformat()
-                        == first_result.result["answered_at"]
-                    )
-                    assert (
-                        online_result.next_due_at.isoformat()
-                        == first_result.result["next_due_at"]
-                    )
-                    assert (
-                        await asyncio.wait_for(
-                            replay(sessions, request), timeout=TASK_TIMEOUT
-                        )
-                        == first_result
-                    )
-            finally:
-                await cancel_and_join(pending)
+        second_writer = "local" if first_writer == "online" else "online"
+        async with ordered_operations(
+            sessions,
+            select(ReviewSchedule.id).where(ReviewSchedule.id == target.schedule_id),
+            lambda db: apply(db, first_writer),
+            lambda db: apply(db, second_writer),
+        ) as (accepted, pending):
+            if first_writer == "online":
+                with pytest.raises(HTTPException) as failure:
+                    await pending
+                assert failure.value.status_code == 409
+                assert failure.value.detail == "learning_evidence_basis_conflict"
+            else:
+                repeated = await pending
+                assert repeated.operation_id != accepted.operation_id
+                assert repeated.result == accepted.result
+                assert await replay(sessions, queued) == accepted
 
         async with sessions() as db:
-            assert (
-                await db.scalar(select(func.count()).select_from(ReviewTransition)) == 1
-            )
-            assert (
-                await db.scalar(select(func.count()).select_from(ReviewSchedule)) == 1
-            )
-            assert (
-                await db.scalar(select(func.count()).select_from(ReadingReviewSession))
-                == 1
-            )
-            assert (
-                await db.scalar(
-                    select(func.count()).select_from(ReadingReviewSessionSignal)
-                )
-                == 1
-            )
-            assert await db.scalar(
-                select(func.count()).select_from(LocalCommandReceipt)
-            ) == (1 if first_writer == "local" else 0)
             receipt = await db.get(
-                LocalCommandReceipt, (USER_ID, str(request.operation_id))
+                LocalCommandReceipt, (USER_ID, str(queued.operation_id))
             )
             assert (receipt is not None) == (first_writer == "local")
-            session = await db.get(ReadingReviewSession, seed.session_id)
-            transition = await db.get(ReviewTransition, transition_id)
-            schedule = await db.get(ReviewSchedule, seed.schedule_id)
-            assert session.status == "completed"
-            assert session.transition_id == transition.id
-            assert transition.schedule_id == seed.schedule_id
-            assert session.signal_count == 1
-            assert session.rating == transition.rating == "Hard"
-            assert (
-                session.rating_mapper_version == reading.READING_RATING_MAPPER_VERSION
+            assert await count(db, LocalCommandReceipt) == (
+                4 if first_writer == "local" else 3
             )
-            assert (
-                transition.rating_mapper_version
-                == reading.READING_RATING_MAPPER_VERSION
+            await assert_completion(
+                db,
+                target,
+                accepted.result,
+                attempt_id=attempt_id,
+                rating="Hard",
+                help_count=1,
             )
-            assert transition.scheduler_version == SCHEDULER_VERSION
-            assert schedule.last_review_at == transition.answered_at
-            assert schedule.due_at > transition.answered_at
-            assert session.completed_response["transition_id"] == transition_id
-            assert session.completed_response["rating"] == "Hard"
-            assert session.completed_response["signal_count"] == 1
-            # An online retry returns the whole stored completion, including its
-            # original timestamps, whether online or local committed it first.
-            repeated = await asyncio.wait_for(
-                reading.complete_reading_review_session(
-                    db=db, user_id=USER_ID, session_id=seed.session_id, commit=False
-                ),
-                timeout=TASK_TIMEOUT,
-            )
-            expected = first_result if first_writer == "online" else online_result
-            assert repeated == expected
-            await db.commit()
-            assert (
-                await db.scalar(select(func.count()).select_from(ReviewTransition)) == 1
-            )
+
+        # A fresh request for the same completed attempt still returns the
+        # immutable response, including both original timestamps.
+        retry = command(await prepare(sessions, target.id), value)
+        assert (await replay(sessions, retry)).result == accepted.result
+        async with sessions() as db:
+            assert await count(db, ReviewTransition) == 1

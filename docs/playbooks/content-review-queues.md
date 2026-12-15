@@ -70,8 +70,8 @@ Reading Review has one contextual target owner for words, phrases and whole sent
 
 `useReadingTargetReview` uses `features/learning.ts` and the existing
 `GET /api/learning/local/prepare/reading-target/{UUID}` / `POST /api/learning/local/evidence`
-boundary. The `reading-target` domain uses protocol 2, not the retired numeric
-Sentence/Reading commands. See [Local Data](local-data.md#learning-evidence).
+boundary. The `reading-target` domain uses protocol 3 with an explicit
+`learning_language`, not the retired numeric Sentence/Reading commands. See [Local Data](local-data.md#learning-evidence).
 
 - Preparation freezes account, target, cycle, source/content revision, schedule basis and mapper version. It is not an answer; browse rows/counts do not authorize writes. `target.start` creates or restores one UUID attempt for the admitted target/cycle.
 - `target.help` carries that attempt UUID, an event UUID and a bounded help kind. It appends deduplicated evidence and advances the durable `evidence_count` watermark. Store no question, answer, prompt or provider-error text in this evidence.

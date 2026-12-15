@@ -12,6 +12,11 @@ import { DatabaseSync } from "node:sqlite";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import {
+  backgroundFixtureResponse,
+  desktopFixtureNetworkArgs,
+  restrictDesktopFixtureNetwork,
+} from "../../../scripts/testing/cache-first-paint-fixture.mjs";
 import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 import { verifyPodcastIntensiveInteractions } from "./podcast-intensive-interactions.mjs";
 
@@ -149,90 +154,24 @@ function resolveStaticFilePath(root, pathname) {
 async function handleApiRoute(req, res, url, state) {
   const method = req.method || "GET";
 
-  // Match the local-first bootstrap contracts used by the current Web player.
-  if (method === "GET") {
-    if (
-      [
-        "/api/podcast/playlists",
-        "/api/podcast/favorites",
-        "/api/podcast/recently-played",
-      ].includes(url.pathname)
-    ) {
-      sendJson(res, []);
-      return true;
-    }
-    if (url.pathname === "/api/podcast/favorites/ids") {
-      sendJson(res, { episode_ids: [] });
-      return true;
-    }
-    if (
-      ["/api/content/uploads/sessions", "/api/settings/wordbooks"].includes(
-        url.pathname,
-      )
-    ) {
-      sendJson(res, { items: [] });
-      return true;
-    }
-    if (url.pathname === "/api/content/notes/sync") {
-      sendJson(res, { items: [], next_id: null });
-      return true;
-    }
-    if (url.pathname === "/api/content/local-source-library") {
-      sendJson(res, { schema_version: "1.0", sources: [] });
-      return true;
-    }
-    if (url.pathname === "/api/content/audiobook/library") {
-      sendJson(res, {
-        items: [],
-        total: 0,
-        limit: Number(url.searchParams.get("limit")),
-        offset: 0,
-      });
-      return true;
-    }
-    if (url.pathname === "/api/content-review/podcast/queue") {
-      sendJson(res, { items: [], due_count: 0, total_count: 0 });
-      return true;
-    }
-    if (
-      ["/api/review-workspace/sources", "/api/review-workspace/units"].includes(
-        url.pathname,
-      )
-    ) {
-      assert(["reading", "podcast"].includes(url.searchParams.get("category")));
-      sendJson(res, {
-        items: [],
-        total_count: 0,
-        entry_count: 0,
-        eligible_task_count: 0,
-        next_cursor: null,
-        version: `empty-${url.searchParams.get("category")}`,
-        complete: true,
-        initials: {},
-      });
-      return true;
-    }
-    if (
-      [
-        "/api/podcast-review/local/prepare/new",
-        "/api/podcast-review/local/prepare/due",
-      ].includes(url.pathname)
-    ) {
-      sendJson(res, {
-        protocol_version: 1,
-        queue_kind: url.pathname.endsWith("/new") ? "new" : "due",
-        prepared_at: new Date().toISOString(),
-        session_id: null,
-        inventory: {
-          new_count: 0,
-          due_count: 0,
-          pending_sync_count: 0,
-          upload_failed_count: 0,
-        },
-        items: [],
-      });
-      return true;
-    }
+  if (
+    method === "GET" &&
+    ["/api/review-workspace/sources", "/api/review-workspace/units"].includes(
+      url.pathname,
+    )
+  ) {
+    assert(["reading", "podcast"].includes(url.searchParams.get("category")));
+    sendJson(res, {
+      items: [],
+      total_count: 0,
+      entry_count: 0,
+      eligible_task_count: 0,
+      next_cursor: null,
+      version: `empty-${url.searchParams.get("category")}`,
+      complete: true,
+      initials: {},
+    });
+    return true;
   }
 
   if (
@@ -254,44 +193,6 @@ async function handleApiRoute(req, res, url, state) {
     sendJson(res, { status: "ok", event_id: body.event_id });
     return true;
   }
-  if (method === "POST" && url.pathname === "/api/performance/snapshots") {
-    const body = await readRequestJson(req);
-    const end = new Date().toISOString().slice(0, 10);
-    const start = (days) =>
-      new Date(Date.parse(`${end}T12:00:00Z`) - (days - 1) * 86400000)
-        .toISOString()
-        .slice(0, 10);
-    sendJson(res, {
-      snapshot_id: "desktop-full-player-snapshot",
-      as_of: new Date().toISOString(),
-      timezone: body.timezone,
-      units: "seconds-review-milliseconds",
-      week_start: "monday",
-      content_date_semantics: "recorded-local-date",
-      event_date_semantics: "requested-timezone",
-      coverage_start: start(365),
-      coverage_end: end,
-      daily: [],
-      feed_rows: 0,
-      receipt_rows: 0,
-      windows: [30, 84, 365].map((days) => ({
-        days,
-        start_inclusive: start(days),
-        end_inclusive: end,
-        feed_start_inclusive: start(days),
-        boundary_through: start(days),
-        boundary_days: [],
-        sentence_review_ms: 0,
-        article_review_ms: 0,
-        totals: {
-          study_time: { total_minutes: 0, total_seconds: 0 },
-          reading_stats: { total_words: 0, articles_count: 0 },
-        },
-      })),
-    });
-    return true;
-  }
-
   if (method === "POST" && url.pathname === "/api/analytics/events/batch") {
     const batch = await readRequestJson(req);
     state.analyticsBatches.push(batch);
@@ -384,18 +285,6 @@ async function handleApiRoute(req, res, url, state) {
     return true;
   }
 
-  if (url.pathname === "/api/learning/highlight-state") {
-    sendJson(res, {
-      schema_version: 2,
-      revision: "v2:desktop-empty",
-      generated_at: "2026-09-12T00:00:00.000Z",
-      wordbook: { words: [], phrases: [] },
-      unfamiliar: { words: [], phrases: [] },
-      mastered: { words: [], phrases: [] },
-    });
-    return true;
-  }
-
   if (url.pathname === "/api/podcast/episodes/batch") {
     sendJson(res, [
       {
@@ -449,11 +338,6 @@ async function handleApiRoute(req, res, url, state) {
 
   if (url.pathname === "/api/voice/captions/capability") {
     sendJson(res, { enabled: false, mode: "streaming", max_seconds: 120 });
-    return true;
-  }
-
-  if (url.pathname === "/api/podcast/feeds") {
-    sendJson(res, []);
     return true;
   }
 
@@ -630,7 +514,12 @@ async function handleApiRoute(req, res, url, state) {
     return true;
   }
 
-  return false;
+  const data = await backgroundFixtureResponse(method, url, () =>
+    readRequestJson(req),
+  );
+  if (data === undefined) return false;
+  sendJson(res, data);
+  return true;
 }
 
 function startWebMockServer() {
@@ -819,8 +708,10 @@ async function run() {
 
   try {
     electronApp = await electron.launch({
+      chromiumSandbox: true,
       args: [
         ...getElectronTestSandboxArgs(),
+        ...desktopFixtureNetworkArgs,
         "--disable-gpu",
         "--disable-gpu-compositing",
         "--disable-software-rasterizer",
@@ -832,6 +723,8 @@ async function run() {
         ...process.env,
         LUMORALINGO_DESKTOP_WEB_URL: waitUrl,
         LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
+        LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL: `${baseUrl}/readyz`,
+        LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
         LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
         LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
         LUMORALINGO_DESKTOP_TRAY: "false",
@@ -848,6 +741,7 @@ async function run() {
       "the main Electron window should load the fixture wait page",
     );
     const window = electronApp.windows().find((page) => page.url() === waitUrl);
+    await restrictDesktopFixtureNetwork(electronApp, baseUrl);
     window.on("pageerror", (error) =>
       console.error("Player runtime error:", error.message),
     );
@@ -1031,6 +925,17 @@ async function run() {
       await window.keyboard.press("Space");
     }
     await waitForEpisodeAudioPaused(false);
+    assert.equal(
+      await window.evaluate(
+        (episodeId) =>
+          window.__podcastTestAudios.find((audio) =>
+            audio.src.includes(`/api/podcast/episode/${episodeId}/`),
+          ).src,
+        podcastEpisodeId,
+      ),
+      `${baseUrl}/api/podcast/episode/${podcastEpisodeId}/download?media_token=desktop-fixture-media`,
+      "The fixture policy must select the authenticated episode relay, not publisher audio",
+    );
     await window.keyboard.press("Space");
     await waitForEpisodeAudioPaused(true);
     await window.keyboard.press("Space");

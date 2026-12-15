@@ -8,7 +8,11 @@ import { dirname, resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron, expect } from "@playwright/test";
 import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
-import { startCacheFirstPaintFixture } from "../../../scripts/testing/cache-first-paint-fixture.mjs";
+import {
+  desktopFixtureNetworkArgs,
+  restrictDesktopFixtureNetwork,
+  startCacheFirstPaintFixture,
+} from "../../../scripts/testing/cache-first-paint-fixture.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const natural = process.env.LL_CACHE_E2E_POPULATION === "natural";
@@ -36,15 +40,18 @@ let accountIdentity;
 const waitUrl = `${fixture.baseUrl}/__cache_fixture_wait__`;
 async function launch() {
   app = await electron.launch({
+    chromiumSandbox: true,
     ...(executablePath ? { executablePath } : {}),
     args: [
       ...getElectronTestSandboxArgs(),
+      ...desktopFixtureNetworkArgs,
       `--user-data-dir=${profile}`,
       ...(executablePath ? [] : [join(root, "apps/desktop/out/main/index.js")]),
     ],
     env: {
       ...process.env,
       LUMORALINGO_DESKTOP_WEB_URL: waitUrl,
+      LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL: `${fixture.baseUrl}/readyz`,
       LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
       LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
       LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
@@ -57,6 +64,7 @@ async function launch() {
     },
   });
   const page = await app.firstWindow();
+  await restrictDesktopFixtureNetwork(app, fixture.baseUrl);
   page.on("pageerror", (error) => errors.push(error.message));
   await page.locator("#fixture-ready").waitFor();
   assert.equal(
@@ -125,6 +133,9 @@ try {
   if (!natural) {
     fixture.hold("directory");
     fixture.hold("covers");
+    // Keep the feed checkpoint cold even if the first process finishes its
+    // other background work before it closes. It marks the restart sweep.
+    fixture.hold("feeds");
   }
   let page = await launch();
   if (natural) {
@@ -262,6 +273,8 @@ try {
   fixture.hold("home");
   fixture.hold("directory");
   fixture.hold("pages");
+  fixture.release("feeds");
+  const restartRequestIndex = fixture.requests.length;
   page = await launch();
   const restartStart = Date.now();
   await page.goto(`${fixture.baseUrl}/nav`);
@@ -296,6 +309,25 @@ try {
     await expect(
       page.getByText("Updated Resume Book", { exact: true }).first(),
     ).toBeVisible();
+    // Wait for this launch's scheduled preparation before triggering denial.
+    // The subsequent three-second assertion still counts every API request.
+    await expect
+      .poll(() => fixture.requests.slice(restartRequestIndex), {
+        timeout: 12_000,
+        message: "background preparation before Home denial",
+      })
+      .toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            method: "GET",
+            path: "/api/podcast-review/local/prepare/new",
+          }),
+          expect.objectContaining({
+            method: "GET",
+            path: "/api/podcast/feeds",
+          }),
+        ]),
+      );
     fixture.state.denied = true;
     await page.getByRole("button", { name: "Home", exact: true }).click();
     await expect(

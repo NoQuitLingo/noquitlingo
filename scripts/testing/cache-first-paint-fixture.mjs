@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import { json as readJson } from "node:stream/consumers";
 import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 
@@ -83,19 +85,6 @@ export async function startCacheFirstPaintFixture({ webRoot } = {}) {
           field_updated_at: {},
           updated_at: null,
         });
-      if (url.pathname === "/api/content/uploads/sessions")
-        return send({ items: [] });
-      // The fixture account has no Podcast membership. Registered list
-      // preparation still reads these bounded, authoritative empty snapshots.
-      if (
-        req.method === "GET" &&
-        [
-          "/api/podcast/favorites/ids",
-          "/api/podcast/favorites",
-          "/api/podcast/playlists",
-        ].includes(url.pathname)
-      )
-        return send([]);
       if (url.pathname === "/api/settings/wordbooks/active-entries")
         return send({ words: [] });
       if (url.pathname === "/api/analytics/events/batch")
@@ -188,6 +177,12 @@ export async function startCacheFirstPaintFixture({ webRoot } = {}) {
         );
       }
       if (url.pathname.startsWith("/api/")) {
+        if (req.method === "GET" && url.pathname === "/api/podcast/feeds")
+          await wait("feeds");
+        const data = await backgroundFixtureResponse(req.method, url, () =>
+          readJson(req),
+        );
+        if (data !== undefined) return send(data);
         unexpected.push(`${req.method} ${url.pathname}`);
         return send({}, 501);
       }
@@ -244,4 +239,136 @@ export async function startCacheFirstPaintFixture({ webRoot } = {}) {
       await new Promise((done) => server.close(done));
     },
   };
+}
+
+// Block external DNS and browser background traffic from launch, even before
+// the main window is ready for the per-origin request fence.
+export const desktopFixtureNetworkArgs = [
+  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+  "--no-proxy-server",
+  "--disable-background-networking",
+  "--disable-component-update",
+  "--mute-audio",
+];
+
+// The shell wait document is empty. Install this before navigating to the SPA:
+// keep native media schemes, but never contact a real backend or external host.
+export async function restrictDesktopFixtureNetwork(application, baseUrl) {
+  await application.evaluate(({ session }, origin) => {
+    session.defaultSession.webRequest.onBeforeRequest((request, reply) => {
+      const url = new URL(request.url);
+      const network = ["http:", "https:", "ws:", "wss:", "ftp:"].includes(
+        url.protocol,
+      );
+      reply({ cancel: network && url.origin !== origin });
+    });
+  }, new URL(baseUrl).origin);
+}
+
+// Shared by the cache and player journeys. Route-specific handlers (notably
+// held Library reads and non-empty Clip queues) take precedence over these
+// empty-account preparations. Unknown requests still fail each journey.
+export async function backgroundFixtureResponse(method, url, readBody) {
+  if (method === "POST" && url.pathname === "/api/performance/snapshots") {
+    const body = await readBody();
+    const now = new Date();
+    const end = now.toLocaleDateString("sv-SE", { timeZone: body.timezone });
+    const start = (days) =>
+      new Date(Date.parse(`${end}T12:00:00Z`) - (days - 1) * 86400000)
+        .toISOString()
+        .slice(0, 10);
+    return {
+      snapshot_id: randomUUID(),
+      as_of: now.toISOString(),
+      timezone: body.timezone,
+      units: "seconds-review-milliseconds",
+      week_start: "monday",
+      content_date_semantics: "recorded-local-date",
+      event_date_semantics: "requested-timezone",
+      coverage_start: start(365),
+      coverage_end: end,
+      daily: [],
+      feed_rows: 0,
+      receipt_rows: 0,
+      candidate_event_count: body.candidate_event_ids.length,
+      included_event_ids: [],
+      windows: [30, 84, 365].map((days) => ({
+        days,
+        start_inclusive: start(days),
+        end_inclusive: end,
+        feed_start_inclusive: start(days),
+        boundary_through: start(days),
+        boundary_days: [],
+        sentence_review_ms: 0,
+        article_review_ms: 0,
+        totals: {
+          study_time: { total_minutes: 0, total_seconds: 0 },
+          reading_stats: { total_words: 0, articles_count: 0 },
+        },
+      })),
+    };
+  }
+  if (method !== "GET") return;
+  switch (url.pathname) {
+    case "/api/client-policy":
+      if (url.search) return;
+      return {
+        podcast_audio: { relay_allowed: true },
+        podcast_rss: { fetch_mode: "server" },
+        beta: { opt_in_available: true },
+      };
+    case "/api/settings/ai-consent":
+      return { choices: [] };
+    case "/api/content/uploads/sessions":
+    case "/api/settings/wordbooks":
+      return { items: [] };
+    case "/api/content/notes/sync":
+      return { items: [], next_id: null };
+    case "/api/learning/highlight-state":
+      return {
+        schema_version: 2,
+        revision: "v2:desktop-empty",
+        generated_at: "2026-09-12T00:00:00.000Z",
+        wordbook: { words: [], phrases: [] },
+        unfamiliar: { words: [], phrases: [] },
+        mastered: { words: [], phrases: [] },
+      };
+    case "/api/podcast/favorites/ids":
+      return { episode_ids: [] };
+    case "/api/podcast/feeds":
+    case "/api/podcast/favorites":
+    case "/api/podcast/playlists":
+    case "/api/podcast/recently-played":
+      return [];
+    case "/api/content/local-source-library":
+      return { schema_version: "1.0", sources: [] };
+    case "/api/content/audiobook/library":
+      return {
+        items: [],
+        total: 0,
+        limit: Number(url.searchParams.get("limit")),
+        offset: 0,
+      };
+    case "/api/content-review/podcast/queue":
+      return { items: [], due_count: 0, total_count: 0 };
+    case "/api/review/stats":
+      if (url.search) return;
+      return { total_items: 0, due_items: 0, total_reviews: 0 };
+    case "/api/podcast-review/local/prepare/new":
+    case "/api/podcast-review/local/prepare/due":
+      if (url.search) return;
+      return {
+        protocol_version: 1,
+        queue_kind: url.pathname.endsWith("/new") ? "new" : "due",
+        prepared_at: new Date().toISOString(),
+        session_id: null,
+        inventory: {
+          new_count: 0,
+          due_count: 0,
+          pending_sync_count: 0,
+          upload_failed_count: 0,
+        },
+        items: [],
+      };
+  }
 }

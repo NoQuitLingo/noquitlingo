@@ -508,12 +508,14 @@ FSRS owner, described below. A durable local acceptance may advance the reader b
 cannot invent a Rating, Transition or due date, or claim confirmed synchronization.
 Local session references remain opaque until replay.
 
-The `reading-target` domain uses protocol 2; ordinary `study` and whole-episode
-`podcast` retain protocol 1. Both envelopes carry an explicit content revision and
-opaque basis binding account, domain, target and scheduling/rating policy versions.
+`reading-target`, ordinary `study` and whole-episode `podcast` use protocol 3.
+Snapshots, evidence and receipts carry an explicit `learning_language` and
+content revision. The opaque basis binds the account, domain, target and
+applicable scheduling/rating policy versions.
 Clients bind evidence to the material actually opened; preparation or background
 refresh cannot silently rebind a visible exercise. `after:<UUID>` resolves only an
-exact receipt for the same account/domain/target/content revision. Unknown versions,
+exact receipt for the same account, protocol, language, domain, target and
+content revision. Unknown versions,
 missing predecessors and changed material are conflicts.
 
 `target.start` identifies one UUID attempt for the admitted target/cycle;
@@ -535,8 +537,12 @@ UUID commands, executable legacy grades or silently rebased evidence. Historical
 rows and migration provenance remain intact; see
 [Content Review Queues](content-review-queues.md#historical-data-and-migration).
 
-Study evidence binds the prepared source revision. Ordinary Reading queries and
-applicable Study enrollment use the target owner without becoming review attempts
+Study evidence binds the prepared source revision. Ordinary word taps also need
+a prepared `study` subject in readable, sentence-based mixed chapters, even when
+`supports_sentence_study` is false. That flag controls entry to Sentence Study,
+not Reading history. Do not prepare sentence evidence for page/region coordinates
+or unsupported languages. Ordinary Reading queries and applicable Study enrollment
+use the target owner without becoming review attempts
 or recreating aggregate schedules. Observations are append-only, while progress and
 completion count distinct sentence indexes using each sentence's latest observation.
 Repeating a sentence can replace its clear/unclear projection without increasing

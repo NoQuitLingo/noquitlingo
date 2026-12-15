@@ -12,9 +12,15 @@ import {
 } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import {
+  backgroundFixtureResponse,
+  desktopFixtureNetworkArgs,
+  restrictDesktopFixtureNetwork,
+} from "../../../scripts/testing/cache-first-paint-fixture.mjs";
 import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 
 const HOST = "127.0.0.1";
@@ -23,7 +29,9 @@ const clipPlanScopeKey = `podcast-episode:${episodeId}`;
 const sessionId = 930800;
 const clipId = 930801;
 const episodeUnit = `episode:${episodeId}`;
+const clipIdentity = { learning_language: "en", transcript_revision: "legacy" };
 const selection = {
+  ...clipIdentity,
   clip_id: clipId,
   basis: `sha256:${"b".repeat(64)}`,
   content_revision: `sha256:${"c".repeat(64)}`,
@@ -166,6 +174,7 @@ function planResponse(manual, confirmed = false) {
   return {
     id: 93081,
     episode_id: Number(episodeId),
+    ...clipIdentity,
     session_key: clipPlanScopeKey,
     batch_number: 1,
     revision: 1,
@@ -199,6 +208,7 @@ function clipResponse(status, hash = null) {
   return {
     id: clipId,
     episode_id: Number(episodeId),
+    ...clipIdentity,
     candidate_key: "clip-v3:e2e-segment-2",
     title: "Clip verification sentence 3.",
     source_title: podcastTitle,
@@ -259,17 +269,6 @@ function installApiRoutes(page, sourceAudioBytes, state) {
       await json(route, { words: [] });
       return;
     }
-    if (url.pathname === "/api/learning/highlight-state") {
-      await json(route, {
-        schema_version: 2,
-        revision: "v2:desktop-clip-empty",
-        generated_at: "2026-08-29T00:00:00.000Z",
-        wordbook: { words: [], phrases: [] },
-        unfamiliar: { words: [], phrases: [] },
-        mastered: { words: [], phrases: [] },
-      });
-      return;
-    }
     if (url.pathname === "/api/vocabulary/contexts") {
       await json(route, { contexts: [] });
       return;
@@ -304,10 +303,6 @@ function installApiRoutes(page, sourceAudioBytes, state) {
     }
     if (url.pathname === "/api/practice/today") {
       await json(route, { day: { session_count: 0 }, active_session: null });
-      return;
-    }
-    if (url.pathname === "/api/podcast/feeds") {
-      await json(route, []);
       return;
     }
     if (url.pathname === "/api/podcast/episodes/batch") {
@@ -408,11 +403,38 @@ function installApiRoutes(page, sourceAudioBytes, state) {
     }
     if (
       url.pathname === "/api/sentence-study/detect-collocations-batch" ||
-      url.pathname === "/api/sentence-study/prefetch-collocations" ||
-      url.pathname === "/api/content/activity"
+      url.pathname === "/api/sentence-study/prefetch-collocations"
     ) {
       await json(route, url.pathname.endsWith("-batch") ? { results: {} } : {});
       return;
+    }
+    if (
+      method === "POST" &&
+      url.pathname === "/api/podcast/current-list/context"
+    ) {
+      assert.equal(request.postDataJSON().episode_id, Number(episodeId));
+      state.contextAccepted = true;
+      return json(route, { status: "ok" });
+    }
+    if (
+      method === "POST" &&
+      ["/api/podcast/session/local-activity", "/api/content/activity"].includes(
+        url.pathname,
+      )
+    ) {
+      const { event_id } = request.postDataJSON();
+      assert.equal(typeof event_id, "string");
+      return json(route, { status: "ok", event_id });
+    }
+    if (
+      method === "POST" &&
+      url.pathname ===
+        `/api/podcast/episode/${episodeId}/position/completion-sync`
+    ) {
+      const body = request.postDataJSON();
+      assert.equal(body.sync_kind, "completion");
+      assert.equal(body.is_finished, true);
+      return json(route, { success: true, is_finished: true });
     }
     if (url.pathname === "/api/podcast/session/start-v2") {
       state.sessionStartCount += 1;
@@ -442,23 +464,48 @@ function installApiRoutes(page, sourceAudioBytes, state) {
     }
     if (url.pathname === `/api/podcast-review/episodes/${episodeId}/evidence`) {
       if (method === "GET") {
+        assert.equal(url.searchParams.get("learning_language"), "en");
+        assert.equal(url.searchParams.get("session_key"), clipPlanScopeKey);
         await json(route, []);
       } else {
+        assert.equal(method, "PUT");
+        const evidence = request.postDataJSON();
+        assert.equal(evidence.kind, "manual_clip");
+        assert.equal(evidence.learning_language, "en");
+        assert.equal(evidence.transcript_revision, "legacy");
+        assert.equal(evidence.session_key, clipPlanScopeKey);
         state.manualEvidence = true;
         await json(route, {
           id: 93083,
           episode_id: Number(episodeId),
-          ...(request.postDataJSON() || {}),
+          ...evidence,
         });
       }
       return;
     }
-    if (url.pathname === `/api/podcast-review/episodes/${episodeId}/plans`) {
-      state.planRequests.push(request.postDataJSON() || {});
+    if (
+      method === "POST" &&
+      url.pathname === `/api/podcast-review/episodes/${episodeId}/plans`
+    ) {
+      const plan = request.postDataJSON();
+      assert.equal(plan.learning_language, "en");
+      assert.equal(plan.transcript_revision, "legacy");
+      state.planRequests.push(plan);
       await json(route, planResponse(state.manualEvidence));
       return;
     }
-    if (url.pathname === "/api/podcast-review/plans/93081/confirm") {
+    if (
+      method === "POST" &&
+      url.pathname === "/api/podcast-review/plans/93081/confirm"
+    ) {
+      assert.equal(
+        state.manualEvidence,
+        true,
+        "Confirm only after marking the Clip",
+      );
+      assert.deepEqual(request.postDataJSON().selected_candidate_keys, [
+        "clip-v3:e2e-segment-2",
+      ]);
       await json(route, {
         plan: planResponse(true, true),
         clips: [clipResponse("awaiting_upload")],
@@ -501,6 +548,7 @@ function installApiRoutes(page, sourceAudioBytes, state) {
       assert.equal(url.searchParams.get("unit_id"), episodeUnit);
       const clip = clipResponse("ready_new", state.assetHash);
       const task = {
+        learning_language: clipIdentity.learning_language,
         key: `podcast_clip:${clipId}`,
         kind: "podcast_clip",
         item_id: clipId,
@@ -542,6 +590,7 @@ function installApiRoutes(page, sourceAudioBytes, state) {
       return;
     }
     if (
+      method === "GET" &&
       [
         "/api/podcast-review/local/prepare/new",
         "/api/podcast-review/local/prepare/due",
@@ -629,6 +678,11 @@ function installApiRoutes(page, sourceAudioBytes, state) {
       return;
     }
 
+    const data = await backgroundFixtureResponse(method, url, () =>
+      request.postDataJSON(),
+    );
+    if (data !== undefined) return json(route, data);
+
     state.unhandledRequests.push(`${method} ${url.pathname}${url.search}`);
     await json(route, { detail: "Unhandled Desktop Clip E2E route" }, 500);
   });
@@ -679,6 +733,7 @@ async function run() {
     assetPlaybackRequests: 0,
     receipts: new Map(),
     nextDueAt: null,
+    contextAccepted: false,
     manualEvidence: false,
     planRequests: [],
     remoteSourceRequests: 0,
@@ -732,8 +787,10 @@ async function run() {
 
   try {
     electronApp = await electron.launch({
+      chromiumSandbox: true,
       args: [
         ...getElectronTestSandboxArgs(),
+        ...desktopFixtureNetworkArgs,
         "--disable-gpu",
         "--disable-gpu-compositing",
         "--disable-software-rasterizer",
@@ -745,6 +802,8 @@ async function run() {
         ...process.env,
         LUMORALINGO_DESKTOP_WEB_URL: waitUrl,
         LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
+        LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL: `${baseUrl}/readyz`,
+        LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
         LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
         LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
         LUMORALINGO_DESKTOP_TRAY: "false",
@@ -756,6 +815,7 @@ async function run() {
     });
 
     const page = await electronApp.firstWindow();
+    await restrictDesktopFixtureNetwork(electronApp, baseUrl);
     page.on("pageerror", (error) => rendererErrors.push(error.message));
     await page.waitForFunction(
       (targetUrl) =>
@@ -853,15 +913,31 @@ async function run() {
       true,
       "Clip Plan must be available while the downloaded Podcast is paused",
     );
-    await planTrigger.click();
+    const [initialPlanResponse] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          response.url() ===
+            `${baseUrl}/api/podcast-review/episodes/${episodeId}/plans` &&
+          response.ok(),
+      ),
+      planTrigger.click(),
+    ]);
     await page
       .getByRole("heading", { name: "Create review Clips" })
       .first()
       .waitFor({ state: "visible", timeout: 15_000 });
     await page
-      .getByText("0 manual Clips + 1 strongest signals")
+      .getByText("1 of 1 selected", { exact: true })
       .first()
       .waitFor({ state: "visible", timeout: 15_000 });
+    const initialPlan = await initialPlanResponse.json();
+    assert.equal(state.manualEvidence, false);
+    assert.equal(initialPlan.manual_count, 0);
+    assert.deepEqual(
+      initialPlan.candidates.map((candidate) => candidate.reasons),
+      [["replay"]],
+    );
 
     await page.keyboard.press("Space");
 
@@ -875,7 +951,17 @@ async function run() {
           const button = document.querySelector(
             'button[aria-label="Clip this moment (C)"]',
           );
-          return button instanceof HTMLButtonElement && !button.disabled;
+          // The control can be enabled before playback has a markable position.
+          return (
+            button instanceof HTMLButtonElement &&
+            !button.disabled &&
+            window.__desktopClipNativeAudios?.some(
+              (audio) =>
+                audio.src.startsWith("lumoralingo-media://local-audio/") &&
+                !audio.paused &&
+                audio.currentTime > 0,
+            )
+          );
         },
         undefined,
         { timeout: 20_000 },
@@ -897,13 +983,15 @@ async function run() {
           )) || null,
       }));
       throw new Error(
-        `Desktop Clip stayed disabled: ${JSON.stringify({
-          diagnostics,
-          remoteSourceRequests: state.remoteSourceRequests,
-          sessionStartCount: state.sessionStartCount,
-          unhandledRequests: state.unhandledRequests,
-          rendererErrors,
-        })}`,
+        `Desktop Clip did not become ready during local playback: ${JSON.stringify(
+          {
+            diagnostics,
+            remoteSourceRequests: state.remoteSourceRequests,
+            sessionStartCount: state.sessionStartCount,
+            unhandledRequests: state.unhandledRequests,
+            rendererErrors,
+          },
+        )}`,
         { cause: error },
       );
     }
@@ -981,6 +1069,28 @@ async function run() {
       "Desktop Clip upload was not M4A/AAC audio",
     );
 
+    assert.equal(state.contextAccepted, true);
+    const db = new DatabaseSync(
+      join(userDataDir, "client-data", "client-data.sqlite"),
+      { readOnly: true },
+    );
+    try {
+      const sessions = db
+        .prepare(
+          "SELECT payload FROM local_records WHERE collection = 'activity-sessions' AND id LIKE 'local:%'",
+        )
+        .all()
+        .map(({ payload }) => JSON.parse(payload))
+        .filter((session) => session.episodeId === Number(episodeId));
+      assert.deepEqual(
+        sessions.map(({ mode }) => mode),
+        ["intensive"],
+        "Expected one persisted local intensive Podcast session",
+      );
+    } finally {
+      db.close();
+    }
+
     await page.goto(
       `${baseUrl}/review/podcast-clips?episode=${episodeId}&clip=${clipId}`,
       {
@@ -1037,9 +1147,9 @@ async function run() {
       "Desktop review answer was not accepted",
     );
     assert.equal(
-      state.sessionStartCount > 0,
-      true,
-      "Podcast session did not start",
+      state.sessionStartCount,
+      0,
+      "Local playback must not open an obsolete server session through /session/start-v2",
     );
     assert.deepEqual(state.unhandledRequests, []);
     assert.deepEqual(rendererErrors, []);

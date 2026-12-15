@@ -119,11 +119,16 @@ export async function verifyPodcastIntensiveInteractions({
       );
       gaps.push(
         await slider.evaluate((input) => {
-          const children = [...input.parentElement.children];
-          const fill = children.find((node) => node.style.width.endsWith("%"));
-          const thumb = children.find((node) => node.style.left.endsWith("%"));
+          // PlaybackSeekTrack nests the thumb inside its clamped fill.
+          const fill = input.parentElement.querySelector(
+            ':scope > [aria-hidden="true"][dir="ltr"] > div:has(> div)',
+          );
+          const thumb = fill?.querySelector(":scope > div");
+          if (!fill || !thumb) throw new Error("Missing seek fill or thumb");
           const fillBox = fill.getBoundingClientRect();
           const thumbBox = thumb.getBoundingClientRect();
+          if (!fillBox.width || !thumbBox.width)
+            throw new Error("Empty seek fill or thumb");
           return Math.abs(fillBox.right - (thumbBox.left + thumbBox.right) / 2);
         }),
       );
