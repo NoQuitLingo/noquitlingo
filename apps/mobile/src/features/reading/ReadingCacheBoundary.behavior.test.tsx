@@ -18,7 +18,7 @@ import {
   vi,
   type Mock,
 } from "vitest";
-import { authService } from "@lumoralingo/api";
+import { authService, type ReviewWorkspaceEntry } from "@lumoralingo/api";
 import {
   createClientReadQueryClient,
   setPlatformAdapter,
@@ -597,6 +597,97 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
     expect(coreRequest).toHaveBeenCalledOnce();
     expect(liveRequest).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    { retained: true, language: "en", allowed: true },
+    { retained: false, language: "en", allowed: false },
+    { retained: true, language: "fr", allowed: false },
+  ])(
+    "gates offline Review browsing without admitting progress (retained=$retained, language=$language)",
+    async ({ retained, language, allowed }) => {
+      const chapter = core();
+      chapter.metadata.content_language = language;
+      coreRequest.mockResolvedValueOnce(
+        Response.json(chapter, {
+          headers: {
+            ...(retained && { "X-Lumora-Local-Retention": "v1" }),
+            "X-Lumora-Content-Key": `chapter-core/${encodeURIComponent(id)}/core`,
+            "X-Lumora-Content-Revision": revision,
+            ETag: `"${revision}"`,
+            "Cache-Control": "private, max-age=0",
+          },
+        }),
+      );
+      await seed();
+      coreRequest.mockRejectedValue(new Error("offline"));
+      liveRequest.mockRejectedValue(new Error("offline"));
+      const entry: ReviewWorkspaceEntry = {
+        id: "reading_target:one",
+        task: {
+          key: "reading_target:one",
+          kind: "reading_target",
+          item_id: "one",
+          learning_language: "en",
+          source_id: "book",
+          unit_id: id,
+          eligible: false,
+          cycle: 0,
+        },
+        kind: "word",
+        text: "two",
+        context: "Two.",
+        material_status: "canonical",
+        sentence_index: 1,
+        revision,
+      };
+      const view = (browseEntry: ReviewWorkspaceEntry) => (
+        <QueryClientProvider client={queries.client}>
+          <ReadingCacheBoundary
+            sourceId={id}
+            trackingOwner="review"
+            preserveReviewReader
+            browseEntry={browseEntry}
+            includeCollocationBootstrap={false}
+            onBack={vi.fn()}
+          >
+            {(reader, onEntryReadyChange) => (
+              <InteractiveReader
+                reader={reader}
+                onEntryReadyChange={onEntryReadyChange}
+              />
+            )}
+          </ReadingCacheBoundary>
+        </QueryClientProvider>
+      );
+      const rendered = render(view(entry));
+      if (!allowed) {
+        await screen.findByTestId("mobile-reading-load-error");
+        expect(fixture.mounted).not.toHaveBeenCalled();
+        return;
+      }
+      await screen.findByTestId("interactive-reader");
+      expect(readyReader?.stateReady).toBe(false);
+      expect(readyReader?.learningStateReady).toBe(false);
+      expect(fixture.resolve).not.toHaveBeenCalled();
+      expect(fixture.replay).not.toHaveBeenCalled();
+      for (const other of [
+        { ...entry, revision: "b".repeat(64) },
+        { ...entry, context: "Changed." },
+        { ...entry, task: { ...entry.task, eligible: true } },
+        { ...entry, task: { ...entry.task, unit_id: nextId } },
+      ]) {
+        await rendered.rerender(view(other));
+        expect(screen.queryByTestId("interactive-reader")).toBeNull();
+        expect(screen.getByTestId("mobile-reading-load-error")).toBeTruthy();
+      }
+      await rendered.rerender(view(entry));
+      await screen.findByTestId("interactive-reader");
+      liveRequest.mockResolvedValue(new Response(null, { status: 403 }));
+      await act(async () => fixture.cache.refresh(["reading-core"]));
+      await screen.findByTestId("mobile-reading-load-error");
+      expect(screen.queryByTestId("interactive-reader")).toBeNull();
+    },
+  );
 
   it("promotes a preloaded Review chapter without exposing a second reader or reloading its state", async () => {
     let ready: ((visible: boolean) => void) | undefined;

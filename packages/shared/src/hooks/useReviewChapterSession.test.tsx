@@ -400,6 +400,48 @@ it.each([false, true])(
   },
 );
 
+it("revokes retained browsing on restriction or withdrawal even when the selected occurrence stays mounted", async () => {
+  const browse = entry(2);
+  browse.task.eligible = false;
+  availableEntries = [browse];
+  await act(async () => session.actions.refresh());
+  await flush();
+  await act(async () => session.actions.select(session.data.items[0]));
+  await flush();
+  expect(session.data.retainedBrowseEntry?.id).toBe(browse.id);
+
+  const context = await local.runtime.context();
+  const id = `reading-target:${localInputDigest(targetId(2))}`;
+  await act(async () => {
+    await context.commit({
+      origin: "remote",
+      upserts: [
+        projectedRecord("review-items", id, {
+          snapshot: { protocol_version: 3, learning_language: "en" },
+          data: { cycle: 0 },
+          failure: "restricted",
+        }),
+      ],
+    });
+  });
+  await flush();
+  expect(session.data.current?.id).toBe(browse.id);
+  expect(session.data.retainedBrowseEntry).toBeUndefined();
+  await act(async () => {
+    await context.commit({
+      origin: "remote",
+      removals: [{ collection: "review-items", id }],
+    });
+  });
+  await flush();
+  expect(session.data.retainedBrowseEntry?.id).toBe(browse.id);
+  availableEntries = [];
+  await act(async () => session.actions.refresh());
+  await flush();
+  expect(session.data.current?.id).toBe(browse.id);
+  expect(session.data.retainedBrowseEntry).toBeUndefined();
+});
+
 it("advances offline using the entry window already retained by the chapter", async () => {
   expect(session.data.current?.task.item_id).toBe(targetId(1));
   local.runtime.setAvailable(false);

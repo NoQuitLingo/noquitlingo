@@ -6,6 +6,9 @@ import React, {
 } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
+import type { ReviewWorkspaceEntry } from "@lumoralingo/api";
+import { materialLanguage } from "@lumoralingo/language-core";
+import { getReadingArticleSentences } from "./collocationBootstrap";
 import {
   useCachedArticleReader,
   type ArticleReaderTrackingOwner,
@@ -25,6 +28,7 @@ type Props = {
   trackingOwner: ArticleReaderTrackingOwner;
   reviewItemId?: string | number;
   preserveReviewReader?: boolean;
+  browseEntry?: ReviewWorkspaceEntry;
   reviewSelectionPending?: boolean;
   preloadOnly?: boolean;
   includeCollocationBootstrap: boolean;
@@ -58,6 +62,7 @@ function ScopedReadingCacheBoundary({
   trackingOwner,
   reviewItemId,
   preserveReviewReader = false,
+  browseEntry,
   reviewSelectionPending = false,
   preloadOnly = false,
   includeCollocationBootstrap,
@@ -94,13 +99,32 @@ function ScopedReadingCacheBoundary({
           reader.article.metadata.document_revision,
       ])
     : null;
+  // Browse-only Review needs the exact retained passage, not a live Reading
+  // cursor. Never promote this to stateReady or to an active target attempt.
+  const article = reader.article;
+  const browseReady = Boolean(
+    retainReview &&
+    reader.canBrowseRetainedReview &&
+    browseEntry?.material_status === "canonical" &&
+    browseEntry.task.kind === "reading_target" &&
+    !browseEntry.task.eligible &&
+    browseEntry.task.unit_id === sourceId &&
+    article?.source_id === sourceId &&
+    browseEntry.revision &&
+    browseEntry.revision ===
+      (article.metadata.artifact_key ?? article.metadata.document_revision) &&
+    browseEntry.task.learning_language ===
+      materialLanguage(article.metadata).learningLanguage &&
+    browseEntry.sentence_index != null &&
+    getReadingArticleSentences(article)[browseEntry.sentence_index] ===
+      browseEntry.context,
+  );
+  const displayReady = reader.stateReady || browseReady;
   if (reader.stateReady) readyRevision.current = revision;
   const entryState = (
     <ReadingEntryState
       error={
-        reader.stateReady || reviewSelectionPending
-          ? null
-          : reader.errorDescriptor
+        displayReady || reviewSelectionPending ? null : reader.errorDescriptor
       }
       isMigrationBlocked={reader.errorCode === "epub.migration.blocked"}
       onBack={onBack}
@@ -121,12 +145,12 @@ function ScopedReadingCacheBoundary({
   // Keep the entry indicator mounted through native layout. After entry,
   // Review retains its canonical reader while preparing new evidence.
   const mountReader = retainReview
-    ? revision != null && readyRevision.current === revision
+    ? browseReady || (revision != null && readyRevision.current === revision)
     : reader.stateReady;
   // Let the next chapter measure its real cells at full size without
   // occupying space, intercepting input or painting another entry cover.
   const visible =
-    !preloadOnly && reader.stateReady && !reviewSelectionPending && entryReady;
+    !preloadOnly && displayReady && !reviewSelectionPending && entryReady;
   return (
     <View
       style={preloadOnly ? StyleSheet.absoluteFill : { flex: 1 }}

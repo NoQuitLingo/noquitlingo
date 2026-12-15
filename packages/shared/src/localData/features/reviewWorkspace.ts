@@ -294,6 +294,8 @@ export interface ReviewWorkspaceWindow<T> extends ReviewWorkspacePage<T> {
   countSignature?: string;
   /** Suppressed rows still occupy slots in the server's paginated window. */
   masteredTaskKeys?: string[];
+  /** Server-ineligible, retained Reading targets only, before local suppression. */
+  retainedBrowseTaskKeys?: string[];
 }
 
 export function loadedReviewRows(page: ReviewWorkspaceWindow<unknown>) {
@@ -477,7 +479,9 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
         ? (items as ReviewWorkspaceRows["entries"][]).map(reviewMasteryKey)
         : [];
       const [learning, podcast, mastered] = await Promise.all([
-        readLearningTaskStates(context, tasks),
+        // Not-due rows don't contribute to counts, but a local restriction
+        // still disqualifies them from retained chapter browsing.
+        readLearningTaskStates(context, readingEntries ? visibleTasks : tasks),
         readPodcastTaskStates(
           context,
           tasks.flatMap((task) =>
@@ -570,6 +574,12 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
           }),
           hasMore,
           retained: !volatile,
+          ...(readingEntries &&
+            !volatile && {
+              retainedBrowseTaskKeys: visibleTasks
+                .filter((task) => !task.eligible && !local.has(task.key))
+                .map((task) => task.key),
+            }),
           eligible_task_count: Math.max(
             0,
             summary.eligible_task_count - blocked.length,

@@ -602,6 +602,16 @@ export async function readLearningTaskStates(
         const value = byId.get(taskSubjectId(task));
         const acknowledgement = accepted.get(task.key);
         if (task.kind === "reading_target") {
+          // A browse-only row cannot clear a restriction or repair a foreign
+          // subject. Only a newly eligible cycle can establish new evidence.
+          if (
+            task.eligible === false &&
+            value &&
+            (value.failure ||
+              value.snapshot?.protocol_version !== 3 ||
+              value.snapshot.learning_language !== task.learning_language)
+          )
+            return true;
           if (
             task.cycle === undefined ||
             !isLearningLanguage(task.learning_language)

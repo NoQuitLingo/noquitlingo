@@ -487,6 +487,9 @@ function ScopedReadingScreen() {
       trackingOwner={review ? "review" : "reading"}
       preserveReviewReader={review}
       reviewSelectionPending={reviewSelectionPending}
+      browseEntry={
+        preloadEntry ? undefined : chapter?.session.data.retainedBrowseEntry
+      }
       isResumeEntry={resume === "1" || Boolean(resume_nonce)}
       includeCollocationBootstrap={shouldUseReadingCollocationBootstrap({
         sourceId,

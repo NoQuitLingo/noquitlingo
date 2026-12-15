@@ -623,6 +623,22 @@ export function useReadingContentReadModel({
       core: value as ReadingCore | undefined,
       stateReady,
       learningStateReady: Boolean(value && matching),
+      // Display evidence only. A retained chapter cannot supply a live cursor,
+      // establish eligibility, or authorize a learning operation.
+      retainedTextOnly: Boolean(
+        value &&
+        core.cacheResult?.retained &&
+        (!core.error ||
+          (core.error instanceof CacheReadError &&
+            core.error.code === "unavailable")) &&
+        !live.data &&
+        live.error instanceof CacheReadError &&
+        live.error.code === "unavailable" &&
+        pending.isSuccess &&
+        prepared &&
+        !localFirst &&
+        !localReview,
+      ),
       bookmark,
       bookmarkState,
       scope,

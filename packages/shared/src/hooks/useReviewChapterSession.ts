@@ -251,6 +251,32 @@ export function useReviewChapterSession({
   const currentKnown = Boolean(
     current && mastered.size && mastered.has(reviewMasteryKey(current)),
   );
+  // The coordinator keeps the selection stable during acknowledgements. It
+  // is not proof of continued membership: require the same occurrence in
+  // the current retained agenda, independently of live attempt eligibility.
+  const retainedBrowseEntry =
+    current &&
+    !current.task.eligible &&
+    !currentKnown &&
+    !completedCycles.has(taskCycleKey(current.task)) &&
+    entries.data.availability !== "restricted" &&
+    agenda.data.availability !== "restricted" &&
+    agenda.data.value?.retainedBrowseTaskKeys?.includes(current.task.key)
+      ? agendaItems.find(
+          (entry) =>
+            entry.id === current.id &&
+            taskCycleKey(entry.task) === taskCycleKey(current.task) &&
+            entry.task.learning_language === current.task.learning_language &&
+            entry.task.unit_id === current.task.unit_id &&
+            entry.task.source_id === current.task.source_id &&
+            entry.material_status === current.material_status &&
+            entry.kind === current.kind &&
+            entry.text === current.text &&
+            entry.revision === current.revision &&
+            entry.sentence_index === current.sentence_index &&
+            entry.context === current.context,
+        )
+      : undefined;
   const completedKeys = useMemo(
     () =>
       new Set(
@@ -724,6 +750,7 @@ export function useReviewChapterSession({
       ...entries.data,
       current,
       currentKnown,
+      retainedBrowseEntry,
       completedKeys,
       currentCompleted: Boolean(
         current && completedCycles.has(taskCycleKey(current.task)),

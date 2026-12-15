@@ -39,6 +39,7 @@ beforeEach(() => {
       core: undefined,
       stateReady: false,
       learningStateReady: false,
+      retainedTextOnly: false,
       bookmark: undefined,
       bookmarkState: {
         ready: false,

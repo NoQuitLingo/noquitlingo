@@ -268,6 +268,10 @@ export function useCachedArticleReader(
     article,
     scope,
     stateReady: data.stateReady,
+    canBrowseRetainedReview:
+      trackingOwner === "review" &&
+      Boolean(binding?.isCurrent()) &&
+      data.retainedTextOnly,
     isLoading: data.isLoading || !binding,
     isFetching: data.isRefreshing,
     errorDescriptor: data.error
