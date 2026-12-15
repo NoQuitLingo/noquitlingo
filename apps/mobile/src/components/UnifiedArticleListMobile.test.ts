@@ -19,7 +19,7 @@ const { sentenceStudyApi, contentProgressApi, flatListState } = vi.hoisted(
   }),
 );
 
-vi.mock("react-native", async () => {
+vi.mock("react-native", async (importOriginal) => {
   const React = await import("react");
 
   const createHostComponent = (name: string) => {
@@ -37,6 +37,7 @@ vi.mock("react-native", async () => {
   FlatList.displayName = "FlatList";
 
   return {
+    ...(await importOriginal<typeof import("react-native")>()),
     ActivityIndicator: createHostComponent("ActivityIndicator"),
     FlatList,
     Modal: createHostComponent("Modal"),
@@ -53,11 +54,6 @@ vi.mock("react-native", async () => {
     View: createHostComponent("View"),
   };
 });
-
-vi.mock("react-native-safe-area-context", () => ({
-  SafeAreaView: ({ children }: { children?: React.ReactNode }) =>
-    React.createElement("SafeAreaView", null, children),
-}));
 
 vi.mock("lucide-react-native", () => ({
   BookOpen: () => null,

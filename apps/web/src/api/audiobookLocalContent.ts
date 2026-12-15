@@ -53,7 +53,7 @@ async function getDesktopLocalContentPlane(): Promise<DesktopLocalContentPlane |
 
   try {
     const runtimeInfo = await getDesktopRuntimeInfo();
-    if (!runtimeInfo) {
+    if (!runtimeInfo || runtimeInfo.backendMode === "off") {
       return null;
     }
 

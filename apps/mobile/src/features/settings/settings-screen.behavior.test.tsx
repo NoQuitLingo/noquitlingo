@@ -144,6 +144,7 @@ vi.mock("expo-constants", () => ({
     platform: { ios: { buildNumber: "314" } },
   },
 }));
+vi.mock("expo-linking", () => ({ clearInitialURL: vi.fn() }));
 vi.mock("expo/fetch", () => ({ fetch: settingsMocks.avatarFetch }));
 vi.mock("@shopify/react-native-skia", () => ({
   Canvas: "SkiaCanvas",
@@ -898,8 +899,11 @@ vi.mock("@lumoralingo/api", async (original) => {
   return {
     ...actual,
     apiGet: vi.fn(async (path: string, options?: { signal?: AbortSignal }) => {
-      if (path === "/api/settings/wordbooks")
-        return settingsMocks.getWordbooks(options);
+      if (path === "/api/settings/wordbooks?learning_language=en")
+        return {
+          learning_language: "en",
+          ...(await settingsMocks.getWordbooks(options)),
+        };
       if (/^\/api\/settings\/wordbooks\/\d+\/entries\?/.test(path))
         return settingsMocks.getWordbookPage(path, options);
       throw new Error(`Unexpected settings acquisition: ${path}`);
@@ -1273,7 +1277,7 @@ const book = (
   updated_at: "2026-01-01T00:00:00Z",
 });
 async function prepareWordbookEntries() {
-  await recipes.get("wordbooks:entries")!.run(await local.runtime.context());
+  await recipes.get("wordbooks:entries:en")!.run(await local.runtime.context());
 }
 async function reopenWordbooks() {
   await cleanupAsync();
@@ -1404,17 +1408,18 @@ describe("SettingsScreen saved accounts", () => {
       .mockRejectedValue(new TypeError("offline"));
     settingsMocks.getWordbookPage
       .mockReset()
-      .mockImplementation(async (path: string) => ({
-        book_id: Number(path.split("/")[4]),
-        book_lifetime_id: new URL(
-          path,
-          "https://backend.test",
-        ).searchParams.get("book_lifetime_id"),
-        revision: "wordbook-revision-1",
-        next_offset: null,
-        words: Array.from({ length: 12 }, (_, index) => `word-${index}`),
-        phrases: [],
-      }));
+      .mockImplementation(async (path: string) => {
+        const { searchParams } = new URL(path, "https://backend.test");
+        return {
+          learning_language: searchParams.get("learning_language"),
+          book_id: Number(path.split("/")[4]),
+          book_lifetime_id: searchParams.get("book_lifetime_id"),
+          revision: "wordbook-revision-1",
+          next_offset: null,
+          words: Array.from({ length: 12 }, (_, index) => `word-${index}`),
+          phrases: [],
+        };
+      });
     local = await createMobileLocalFixture(settingsMocks.cache);
     // Exercise foreground synchronization explicitly without starting recurring
     // preparation timers or any native storage/service owner.
@@ -3251,7 +3256,7 @@ describe("SettingsScreen saved accounts", () => {
       (
         await local.storage.query(accountScope("account-a"), {
           collection: "wordbooks",
-          parent: "books",
+          parent: "books:en",
           limit: 10,
         })
       ).records,
@@ -3852,6 +3857,7 @@ describe("SettingsScreen saved accounts", () => {
       expect.objectContaining({
         command: "wordbooks.edit",
         payload: {
+          learning_language: "en",
           book_id: 1,
           book_lifetime_id: "11111111-1111-4111-8111-000000000001",
           action: "active",
@@ -3918,6 +3924,7 @@ describe("SettingsScreen saved accounts", () => {
       expect.objectContaining({
         command: "wordbooks.edit",
         payload: {
+          learning_language: "en",
           book_id: 1,
           book_lifetime_id: "11111111-1111-4111-8111-000000000001",
           action: "delete",

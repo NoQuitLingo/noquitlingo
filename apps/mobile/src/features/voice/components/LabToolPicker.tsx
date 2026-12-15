@@ -16,10 +16,13 @@ export const LabToolPicker = memo(function LabToolPicker(
   props: LabToolPickerProps,
 ) {
   const p = useLabToolPicker(props);
-  const { colors } = useMobileTheme();
+  const { colors, nativeWindFallbacks } = useMobileTheme();
   const Chevron = p.open ? ChevronUp : ChevronDown;
   return (
-    <View className="rounded-xl border border-border-default bg-surface-card">
+    <View
+      style={nativeWindFallbacks.borderDefault}
+      className="rounded-xl border border-border-default bg-surface-card"
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={p.summary}
@@ -39,7 +42,10 @@ export const LabToolPicker = memo(function LabToolPicker(
         <Chevron size={16} color={colors.text.secondary} accessible={false} />
       </Pressable>
       {p.open && (
-        <View className="gap-3 border-t border-border-subtle px-3 py-3">
+        <View
+          style={nativeWindFallbacks.borderTopSubtle}
+          className="gap-3 border-t border-border-subtle px-3 py-3"
+        >
           <SearchInput
             accessibilityLabel="Search tools"
             autoCapitalize="none"
@@ -89,7 +95,10 @@ export const LabToolPicker = memo(function LabToolPicker(
                   ({tools.length})
                 </Text>
               </Text>
-              <View className="overflow-hidden rounded-lg border border-border-default">
+              <View
+                style={nativeWindFallbacks.borderDefault}
+                className="overflow-hidden rounded-lg border border-border-default"
+              >
                 {tools.map(({ name, title, hint, checked }, index) => (
                   <Pressable
                     key={name}
@@ -100,6 +109,9 @@ export const LabToolPicker = memo(function LabToolPicker(
                     disabled={!p.editable}
                     testID={`assistant-tool-${name}`}
                     onPress={() => p.toggle(name)}
+                    style={
+                      index ? nativeWindFallbacks.borderTopSubtle : undefined
+                    }
                     className={`min-h-12 flex-row items-center gap-2 px-3 py-2 active:bg-surface-subtle ${index ? "border-t border-border-subtle" : ""}`}
                   >
                     <View className="min-w-0 flex-1">

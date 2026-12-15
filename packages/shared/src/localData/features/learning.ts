@@ -820,7 +820,7 @@ export function registerLearning(
   const flights = new Map<string, Promise<unknown>>();
   function serial<T>(
     key: string,
-    action: (context: LocalReadContext) => Promise<T>,
+    action: (context: LocalReadContext, current: () => boolean) => Promise<T>,
   ): Promise<T> {
     const current = authService.captureLocalAdmissionGuard(),
       epoch = runtime.getAdmission()?.epoch;
@@ -830,7 +830,7 @@ export function registerLearning(
         const context = await runtime.context();
         if (!current() || runtime.getAdmission()?.epoch !== epoch)
           throw new LocalDataError("retired");
-        return action(context);
+        return action(context, current);
       })
       .finally(() => {
         if (flights.get(key) === work) flights.delete(key);
@@ -967,7 +967,8 @@ export function registerLearning(
     target: string,
     command: LearningCommand,
     version?: LearningVersion,
-    retryReceiptRace = true,
+    allowReread = true,
+    preparing?: ReturnType<LocalDataRuntime["pendingSynchronization"]>,
   ): Promise<LocalLearningSaved> {
     const id = subjectId(domain, target, version?.learning_language);
     const fence = {
@@ -980,6 +981,31 @@ export function registerLearning(
       target,
       version?.learning_language,
     );
+    if (preparing && !preparing.isCurrent())
+      throw new LocalDataError("retired");
+    if (
+      allowReread &&
+      preparing &&
+      !old?.head &&
+      !old?.failure &&
+      (!old ||
+        old.requiresPreparation ||
+        old.snapshot.content_revision !== version?.content_revision)
+    ) {
+      // The reader can display text before the first study snapshot commits.
+      // Reopen under the original admission and recheck the exact version and
+      // edit fence. Already usable offline snapshots never wait on the network.
+      await preparing.work;
+      return saveIn(
+        context,
+        domain,
+        target,
+        command,
+        version,
+        false,
+        preparing,
+      );
+    }
     if (!old) throw new LocalDataError("missing");
     if (old.failure) throw new LocalDataError(old.failure);
     if (old.requiresPreparation) throw new LocalDataError("conflict");
@@ -1217,7 +1243,7 @@ export function registerLearning(
       })
       .catch(async (error: unknown) => {
         if (
-          retryReceiptRace &&
+          allowReread &&
           type === "target.complete" &&
           !context.signal.aborted &&
           error instanceof LocalDataError &&
@@ -1256,9 +1282,35 @@ export function registerLearning(
     // Saving never fetches a replacement basis for material already on screen.
     const intent = freezeCommand(command);
     const frozenVersion = version && { ...version };
+    // Capture at the tap, before the serialized storage read can yield. Never
+    // initiate a refresh or follow one started later for different material.
+    const preparing =
+      domain === "study" &&
+      intent.type === "reading.lookup" &&
+      frozenVersion?.content_revision
+        ? runtime.pendingSynchronization(
+            learningSubjectResource(
+              domain,
+              target,
+              frozenVersion.learning_language,
+            ),
+          )
+        : undefined;
     return serial(
       subjectId(domain, target, frozenVersion?.learning_language),
-      (context) => saveIn(context, domain, target, intent, frozenVersion),
+      (context, current) =>
+        saveIn(
+          context,
+          domain,
+          target,
+          intent,
+          frozenVersion,
+          true,
+          preparing && {
+            work: preparing.work,
+            isCurrent: () => current() && preparing.isCurrent(),
+          },
+        ),
     );
   }
   async function sentenceContext(target: string, signal?: AbortSignal) {

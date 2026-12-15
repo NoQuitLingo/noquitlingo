@@ -102,7 +102,7 @@ let runtime: ReturnType<typeof createClientCacheRuntime> | undefined;
 
 export function getMobileClientCache(): ClientReadCache {
   if (runtime) return runtime.cache;
-  runtime = createClientCacheRuntime(
+  const owner = createClientCacheRuntime(
     deferClientCacheStorage(openMobileCacheStorage),
     deferMediaStorage(async () => {
       const { createMobileMediaStorage } = await import("./mobileMediaStorage");
@@ -118,14 +118,16 @@ export function getMobileClientCache(): ClientReadCache {
   // while auth/bootstrap runs, without delaying admission or requiring SQLite
   // support from an older development shell. Actual reads retain their retry.
   void openMobileCacheStorage().catch(() => undefined);
-  void runtime.media.usage().catch(() => undefined);
-  const cache = runtime.cache;
+  void owner.media.usage().catch(() => undefined);
+  const cache = owner.cache;
   bindClientPolicyAdmission(cache);
   authService.setAccountDeletionHandler(async (scope, result, storage) => {
     const { eraseMobileAccount } = await import("./accountDeletion");
     await eraseMobileAccount(scope, result, storage);
   }, randomUUID);
   const localData = bindLocalDataRuntime(cache, openMobileLocalData);
+  // Never publish a cache that screens cannot resolve to a local data owner.
+  runtime = owner;
   localData.useFeatureRegistry(productFeatureRegistry, "mobile");
   bindLocalDataLifecycle(localData);
   registerActivityCommands(localData);
@@ -146,7 +148,7 @@ export function getMobileClientCache(): ClientReadCache {
   registerPodcastPreparation(localData, authFetch);
   registerLibraryPreparation(localData, authFetch);
   const images = localImageOwner({
-    cache: (kind) => (kind === "pages" ? runtime!.pageImages! : runtime!.media),
+    cache: (kind) => (kind === "pages" ? owner.pageImages! : owner.media),
     resource: (uri, kind, version) =>
       createMobileImageResource(uri, authService.getBaseUrl(), kind, version),
   });

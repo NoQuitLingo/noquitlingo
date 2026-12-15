@@ -111,6 +111,7 @@ export const Easing = {
   bezierFn: Bezier,
   cubic: (value: number) => value,
   linear: (value: number) => value,
+  in: <T,>(easing: T) => easing,
   inOut: <T,>(easing: T) => easing,
   out: <T,>(easing: T) => easing,
 };

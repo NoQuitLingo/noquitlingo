@@ -1,13 +1,17 @@
+import { Platform, StyleSheet, TouchableOpacity, View } from "react-native";
 import {
-  Platform,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import { useSafePaneWidth, useToolbarScrollsToTop } from "../../src/lib/mobileWindowInsets";
-import { ChromeFontScale, ChromeText as Text } from "../../src/components/ui/ChromeText";
+  useSafePaneWidth,
+  useToolbarScrollsToTop,
+} from "../../src/lib/mobileWindowInsets";
+import {
+  ChromeFontScale,
+  ChromeText as Text,
+} from "../../src/components/ui/ChromeText";
 import Animated from "react-native-reanimated";
-import { MobileTabScreen, useTabScrollPadding } from "../../src/navigation/MobileTabScreen";
+import {
+  MobileTabScreen,
+  useTabScrollPadding,
+} from "../../src/navigation/MobileTabScreen";
 import { MobileTopTabPager } from "../../src/components/ui/MobileTopTabPager";
 import {
   usePerformanceStats,
@@ -374,7 +378,9 @@ export default function StatsScreen() {
         <StatsPeriodPage
           granularity={period}
           active={period === granularity}
-          revealActive={focused && (period === granularity || exposed.includes(period))}
+          revealActive={
+            focused && (period === granularity || exposed.includes(period))
+          }
           runtime={runtime}
           yearQuery={yearQuery}
           chartRefs={regions[period]}
@@ -676,7 +682,11 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
         style={themedStyles.reportScroll}
         // In RTL, padding the native scroll viewport displaces its content
         // origin. Keep the gutters inside the measured report instead.
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom }}
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom,
+        }}
       >
         {(globalThis as { __DEV__?: boolean }).__DEV__ ? (
           <View className="mb-8">
@@ -692,7 +702,9 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    accessibilityLabel={t("learning:performance.actions.openVoicePractice")}
+                    accessibilityLabel={t(
+                      "learning:performance.actions.openVoicePractice",
+                    )}
                     onPress={() => router.push(mobileRoutes.voice())}
                   >
                     <Text className="text-[10px] uppercase tracking-widest text-text-muted">
@@ -700,7 +712,9 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    accessibilityLabel={t("learning:performance.actions.openVoiceLab")}
+                    accessibilityLabel={t(
+                      "learning:performance.actions.openVoiceLab",
+                    )}
                     onPress={() => router.push(mobileRoutes.voiceLab())}
                   >
                     <Text className="text-[10px] uppercase tracking-widest text-text-muted">
@@ -710,19 +724,27 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
                 </>
               )}
               <TouchableOpacity
+                style={nativeWindFallbacks.borderDefault}
                 className="min-h-11 justify-center rounded-lg border border-border-default px-2"
                 accessibilityRole="button"
                 accessibilityLabel="Open Assistant Lab"
                 onPress={() => {
-                  const { isLocalAssistantOrigin } = require("@lumoralingo/shared/assistant") as typeof import("@lumoralingo/shared/assistant");
+                  const { isLocalAssistantOrigin } =
+                    require("@lumoralingo/shared/assistant") as typeof import("@lumoralingo/shared/assistant");
                   if (!isLocalAssistantOrigin(authService.getBaseUrl())) {
-                    showNativeNotice({ message: "Select a local test backend to open Assistant Lab.", tone: "warning" });
+                    showNativeNotice({
+                      message:
+                        "Select a local test backend to open Assistant Lab.",
+                      tone: "warning",
+                    });
                     return;
                   }
                   router.push(mobileRoutes.assistantLab());
                 }}
               >
-                <Text className="text-[10px] uppercase tracking-widest text-text-muted">Assistant Lab</Text>
+                <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                  Assistant Lab
+                </Text>
               </TouchableOpacity>
             </View>
           </View>

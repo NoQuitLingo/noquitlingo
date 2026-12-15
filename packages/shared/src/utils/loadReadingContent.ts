@@ -7,6 +7,7 @@ import {
   prepareReadingReviewContent,
   learningContentRevision,
 } from "../localData/features/learning";
+import { materialLanguage } from "@lumoralingo/language-core";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
 import type { ReadingNavigationIntent } from "../clientCache/readingNavigationIntent";
@@ -165,6 +166,8 @@ export async function loadReadingContent({
           void prepareLearningContent(
             result.data.id,
             learningContentRevision(result.data),
+            undefined,
+            materialLanguage(result.data.metadata),
           ).catch(() => undefined);
         // Only a stale disk restore (or explicit refresh of a disk hit) still
         // needs validation. Cold acquisition already validated this identity;

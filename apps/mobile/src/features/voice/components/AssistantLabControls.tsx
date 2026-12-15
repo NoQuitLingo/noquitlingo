@@ -53,7 +53,12 @@ import {
 import { LessonWorkbench } from "./LessonWorkbench";
 import { HeaderBackButton } from "../../../components/ui/HeaderBackButton";
 import { IconButton } from "../../../components/ui/IconButton";
-import { useMobileTheme } from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { rgbaToken } from "../../../styles/tokens";
 import { SettingsActionButton } from "../../settings/ExpoSettingsControls";
 
 export const AssistantToolRow = memo(function AssistantToolRow({
@@ -380,7 +385,7 @@ export function AssistantMessageInput({
   mute,
 }: AssistantMessageInputProps) {
   const [message, setMessage] = useState("");
-  const { colors } = useMobileTheme();
+  const { colors, nativeWindFallbacks } = useMobileTheme();
   const send = () => {
     if (controller.sendText(message)) setMessage("");
   };
@@ -389,6 +394,7 @@ export function AssistantMessageInput({
       <TextInput
         accessibilityLabel={label}
         placeholder={label}
+        style={nativeWindFallbacks.borderDefault}
         className="min-h-11 min-w-0 flex-1 rounded-lg border border-border-default bg-surface-canvas px-3 text-text-primary"
         placeholderTextColor={colors.text.secondary}
         maxLength={2048}
@@ -422,6 +428,10 @@ export function AssistantMessageInput({
   );
 }
 
+const callStyles = createThemedStyles(({ colors }) => ({
+  cameraHeader: { backgroundColor: rgbaToken(colors.surface.cardRgb, 0.9) },
+}));
+
 export function AssistantLabControls({
   controller,
   lesson,
@@ -440,6 +450,8 @@ export function AssistantLabControls({
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const { nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(callStyles);
   const ready = state.state === "ready";
   const camera = ready && !!state.camera;
   const call = labCallControls(state);
@@ -470,7 +482,8 @@ export function AssistantLabControls({
           </View>
         )}
         <View
-          className={`mx-2 mt-1 shrink-0 flex-row items-center self-start rounded-full ${camera ? "bg-surface-card/90" : ""}`}
+          className="mx-2 mt-1 shrink-0 flex-row items-center self-start rounded-full"
+          style={camera && themedStyles.cameraHeader}
         >
           <HeaderBackButton accessibilityLabel="Go back" onPress={onBack} />
           {!!call.status && (
@@ -491,7 +504,10 @@ export function AssistantLabControls({
       <View
         testID="assistant-lab-session-controls"
         className="shrink-0 items-center gap-2 border-t border-border-default bg-surface-card px-4 pt-2"
-        style={{ paddingBottom: Math.max(8, insets.bottom) }}
+        style={[
+          nativeWindFallbacks.borderTopDefault,
+          { paddingBottom: Math.max(8, insets.bottom) },
+        ]}
       >
         {ready && (
           <AssistantMessageInput controller={controller} {...call.input} />

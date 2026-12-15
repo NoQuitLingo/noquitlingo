@@ -31,6 +31,7 @@ describe("studyBasketApi", () => {
 
     expect(apiGetMock).toHaveBeenCalledWith(
       "/api/study-basket/podcast/episode%3A42",
+      undefined,
     );
   });
 

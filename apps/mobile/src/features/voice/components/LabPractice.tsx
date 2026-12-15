@@ -13,7 +13,11 @@ import {
   type LabWorkbench,
   type Name,
 } from "@lumoralingo/shared/assistant";
-import { useMobileTheme } from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
 import {
   ExpoSettingsPicker,
   SettingsActionButton,
@@ -32,11 +36,14 @@ function Panel({
   kind: "lesson" | "check";
   children: ReactNode;
 }) {
-  const { colors } = useMobileTheme(),
+  const { colors, nativeWindFallbacks } = useMobileTheme(),
     Icon = kind === "lesson" ? Headphones : Wrench,
     Chevron = open ? ChevronUp : ChevronDown;
   return (
-    <View className="rounded-xl border border-border-default bg-surface-card">
+    <View
+      style={nativeWindFallbacks.borderDefault}
+      className="rounded-xl border border-border-default bg-surface-card"
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={title}
@@ -54,7 +61,10 @@ function Panel({
         <Chevron size={16} color={colors.text.secondary} accessible={false} />
       </Pressable>
       {open && (
-        <View className="gap-3 border-t border-border-subtle p-3">
+        <View
+          style={nativeWindFallbacks.borderTopSubtle}
+          className="gap-3 border-t border-border-subtle p-3"
+        >
           {children}
         </View>
       )}
@@ -90,7 +100,7 @@ function Choice({
 }
 function Episodes({ w }: { w: LabWorkbench }) {
   const e = useLabEpisodes(),
-    { colors } = useMobileTheme();
+    { colors, nativeWindFallbacks } = useMobileTheme();
   return (
     <View className="gap-3">
       <Text className="text-sm text-text-secondary">
@@ -125,6 +135,7 @@ function Episodes({ w }: { w: LabWorkbench }) {
           accessibilityHint={ep.subtitle}
           disabled={w.busy}
           onPress={() => void w.load(ep.id)}
+          style={nativeWindFallbacks.borderBottomSubtle}
           className="min-h-12 flex-row items-center gap-3 border-b border-border-subtle px-2 py-2 active:bg-surface-subtle"
         >
           <View className="min-w-0 flex-1">
@@ -180,8 +191,13 @@ export function LabLessonChooser({ w }: { w: LabWorkbench }) {
     </Panel>
   );
 }
+const benchStyles = createThemedStyles(({ colors }) => ({
+  input: { borderColor: colors.border.input },
+}));
+
 export function LabToolBench({ w }: { w: LabWorkbench }) {
-  const { colors } = useMobileTheme();
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(benchStyles);
   return (
     <Panel
       kind="check"
@@ -203,7 +219,10 @@ export function LabToolBench({ w }: { w: LabWorkbench }) {
         onChange={(s) => w.selectTool(s as Name)}
         busy={w.busy}
       />
-      <View className="gap-3 rounded-lg border border-border-default p-3">
+      <View
+        style={nativeWindFallbacks.borderDefault}
+        className="gap-3 rounded-lg border border-border-default p-3"
+      >
         <Text className="text-sm text-text-secondary">
           {w.description}
           {w.name === "save_word" && " This saves to your account."}
@@ -227,6 +246,7 @@ export function LabToolBench({ w }: { w: LabWorkbench }) {
                 {f.label}
               </Text>
               <TextInput
+                style={themedStyles.input}
                 accessibilityLabel={f.label}
                 autoCapitalize="none"
                 autoCorrect={false}

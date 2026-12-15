@@ -484,11 +484,11 @@ describe("NativeReadingRenderer", () => {
     const listeners = new Set<() => void>();
     let published = false;
     const collocationStore = {
-      getCollocations: () =>
-        published
+      getCollocations: (sentence: string) =>
+        published && sentence === "Focus on clarity."
           ? [
               {
-                text: "focus helps",
+                text: "focus on",
                 start_word_idx: 0,
                 end_word_idx: 1,
               },
@@ -547,11 +547,11 @@ describe("NativeReadingRenderer", () => {
     const listeners = new Set<() => void>();
     let published = false;
     const collocationStore = {
-      getCollocations: () =>
-        published
+      getCollocations: (sentence: string) =>
+        published && sentence === "Focus on clarity."
           ? [
               {
-                text: "focus helps",
+                text: "focus on",
                 start_word_idx: 0,
                 end_word_idx: 1,
               },

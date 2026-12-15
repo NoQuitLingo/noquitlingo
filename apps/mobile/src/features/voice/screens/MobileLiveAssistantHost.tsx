@@ -31,6 +31,7 @@ import {
   AssistantToolRow,
 } from "../components/AssistantLabControls";
 import { LabToolPicker } from "../components/LabToolPicker";
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 import { MobileLabAudio } from "../components/MobileLabAudio";
 
 const overlay = StyleSheet.create({
@@ -129,6 +130,7 @@ function AssistantPanel({ route, origin }: { route: string; origin: string }) {
     },
   );
   const insets = useSafeAreaInsets();
+  const { nativeWindFallbacks } = useMobileTheme();
   const scroll = useRef<ScrollView>(null);
   useEffect(() => {
     const stop = () => {
@@ -162,7 +164,10 @@ function AssistantPanel({ route, origin }: { route: string; origin: string }) {
         { top: insets.top + 60, right: Math.max(insets.right, 12) },
       ]}
     >
-      <View className="rounded-xl border border-border-default bg-surface-card">
+      <View
+        style={nativeWindFallbacks.borderDefault}
+        className="rounded-xl border border-border-default bg-surface-card"
+      >
         <SettingsActionButton
           size="sm"
           label={
@@ -179,7 +184,7 @@ function AssistantPanel({ route, origin }: { route: string; origin: string }) {
         <View
           accessibilityLabel="Assistant conversation"
           className="mt-2 w-96 max-w-full gap-2 rounded-xl border border-border-default bg-surface-card p-3"
-          style={{ maxHeight: "70%" }}
+          style={[nativeWindFallbacks.borderDefault, { maxHeight: "70%" }]}
         >
           <ScrollView
             ref={scroll}

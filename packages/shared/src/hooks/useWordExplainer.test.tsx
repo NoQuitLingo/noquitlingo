@@ -681,6 +681,33 @@ describe("useWordExplainer lookup logging", () => {
     );
   });
 
+  it("keeps the dictionary usable without publishing a failed reading lookup", async () => {
+    const onLookupLogged = vi.fn();
+    let hook!: ReturnType<typeof useWordExplainer>;
+    function Harness() {
+      hook = useWordExplainer({
+        contentRevision: "unprepared",
+        onLookupLogged,
+      });
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
+    });
+    await act(async () => {
+      hook.handleWordClick("Clarity", "Clarity matters.", undefined, {
+        sourceType: "epub",
+        sourceId: lookupSourceId,
+        sentenceIndex: 1,
+      });
+      await flushPromises();
+    });
+    expect(hook.inspectorData?.word).toBe("clarity");
+    expect(hook.isInspecting).toBe(false);
+    expect(onLookupLogged).not.toHaveBeenCalled();
+    expect(await local.storage.operations(scopeA, 100)).toEqual([]);
+  });
+
   it("persists source and chapter title snapshots with reading lookups once per action, not dictionary or style refresh", async () => {
     let hook!: ReturnType<typeof useWordExplainer>;
     const onLookupLogged = vi.fn();

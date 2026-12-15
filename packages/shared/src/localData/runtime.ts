@@ -365,6 +365,21 @@ export class LocalDataRuntime {
     if (this.refreshes.get(resource.id)?.status === "idle")
       this.refreshes.delete(resource.id);
   }
+  /** Capture a first read without starting or following a replacement refresh. */
+  pendingSynchronization(
+    resource: Pick<LocalResource<unknown>, "id" | "feature">,
+  ) {
+    const flight = this.flights.get(resource.id);
+    if (!flight) return undefined;
+    const admission = this.admission;
+    return {
+      work: flight.work,
+      isCurrent: () =>
+        admission === this.admission &&
+        flight.revision ===
+          this.refreshRevisionFor(resource.feature, resource.id),
+    };
+  }
   /** Refresh an exact retained reader without waking its feature's other readers. */
   requestResourceRefresh(resource: Pick<LocalResource<unknown>, "id">) {
     const previousRead = this.flights.get(resource.id)?.work;

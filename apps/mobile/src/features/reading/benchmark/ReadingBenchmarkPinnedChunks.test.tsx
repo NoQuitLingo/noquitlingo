@@ -433,7 +433,9 @@ describe("ReadingBenchmarkPinnedChunks", () => {
     expect(screen.queryByTestId("pinned-chunk-1")).toBeNull();
 
     act(() => {
-      fireEvent.scroll(screen.getByTestId("pinned-reading-renderer"), {
+      const renderer = screen.getByTestId("pinned-reading-renderer");
+      fireEvent(renderer, "scrollBeginDrag");
+      fireEvent.scroll(renderer, {
         nativeEvent: {
           contentOffset: { y: 0 },
           contentSize: { height: 1300 },

@@ -360,13 +360,14 @@ export function readingCoreResource(
       const decision = resolveContentLanguage({ text: core.full_text });
       return {
         ...core,
-        metadata: {
+        // A 304 revalidates the restored object against the canonical projection.
+        metadata: metadata({
           ...core.metadata,
           content_language: decision.contentLanguage,
           language_source: decision.source,
           language_rule_version: decision.ruleVersion,
           language_revision: core.core_revision,
-        },
+        }),
       };
     },
     validate: (value): value is ReadingCore => {

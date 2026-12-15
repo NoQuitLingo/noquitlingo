@@ -45,6 +45,22 @@ describe("desktop local audiobook content", () => {
     });
   });
 
+  it("does not contact a loopback fallback when Desktop disables its backend", async () => {
+    const runtime = await getDesktopRuntimeInfo();
+    vi.mocked(getDesktopRuntimeInfo).mockResolvedValue({
+      ...runtime!,
+      backendMode: "off",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      localContentBaseUrl: undefined,
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      tryGetDesktopLocalAudiobookCatalog("/api/content/audiobook/"),
+    ).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("loads a bundle from the explicit local content plane and localizes audio", async () => {
     const fetchMock = vi.fn(
       async () =>

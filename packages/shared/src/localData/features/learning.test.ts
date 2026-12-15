@@ -610,6 +610,80 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       });
       expect(apiGet).not.toHaveBeenCalled();
     });
+    it.each(["ready", "stale", "invalidated", "retired", "failed"])(
+      "binds an early reading lookup to its original preparation: %s",
+      async (outcome) => {
+        const { runtime, storage, access } = await fixture();
+        const target = "plain_text:sample:0";
+        const lookup = {
+          type: "reading.lookup" as const,
+          value: {
+            word: "sample",
+            item_type: "word" as const,
+            learning_language: "en" as const,
+            source_type: "plain_text" as const,
+            source_id: target,
+            sentence_index: 0,
+            context_sentence: "A sample.",
+          },
+        };
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        vi.mocked(apiGet)
+          .mockClear()
+          .mockImplementationOnce(async () => {
+            await held;
+            if (outcome === "failed") throw new TypeError("offline");
+            return {
+              ...snapshot("podcast"),
+              domain: "study",
+              target,
+              content_revision: outcome === "stale" ? "changed" : revision,
+              data: { sentence_total: 1, source_type: "plain_text" },
+            };
+          });
+        vi.spyOn(runtime, "wake").mockImplementation(() => undefined);
+        runtime.setAvailable(true);
+        const resource = learningSubjectResource("study", target);
+        const preparing = runtime.synchronize(resource);
+        await vi.waitFor(() => expect(apiGet).toHaveBeenCalledOnce());
+        const read = vi.spyOn(storage, "query");
+        const saving = access.save("study", target, lookup, {
+          learning_language: "en",
+          content_revision: revision,
+        });
+        const result = Promise.allSettled([preparing, saving]);
+        try {
+          await vi.waitFor(() => expect(read).toHaveBeenCalled());
+          if (outcome === "invalidated")
+            runtime.requestResourceRefresh(resource);
+          if (outcome === "retired") {
+            runtime.setScope(createCacheScope("https://learning.test", "b"));
+            runtime.setScope(scopeA);
+            await runtime.context();
+          }
+          runtime.setAvailable(false);
+        } finally {
+          release();
+        }
+        const [, saved] = await result;
+        expect(apiGet).toHaveBeenCalledOnce();
+        const operations = await storage.operations(scopeA, 5);
+        if (outcome !== "ready") {
+          expect(saved.status).toBe("rejected");
+          expect(operations).toEqual([]);
+          return;
+        }
+        expect(saved.status).toBe("fulfilled");
+        expect(operations).toHaveLength(1);
+        expect(operations[0].payload).toMatchObject({
+          content_revision: revision,
+          command: lookup,
+        });
+      },
+    );
     it("freezes the reading lookup and verifies the echoed language and lexical identity before retiring it", async () => {
       let now = 0;
       const { runtime, storage, access } = await fixture(

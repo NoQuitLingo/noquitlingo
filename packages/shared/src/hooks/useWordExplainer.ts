@@ -663,6 +663,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     const selectedText = lookupRequest.selectedText;
     const log = async () => {
       let logRes: { id?: number } | null = null;
+      let saveFailed = false;
       if (logLookups && selectedWord) {
         try {
           const saved = await runWithRequestDeadline(
@@ -691,6 +692,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           );
           logRes = "id" in saved ? { id: saved.id } : null;
         } catch (error) {
+          saveFailed = true;
           reportSharedActionFailure(error, {
             operation: "dictionary.lookup.history.save",
             severity: "warning",
@@ -703,6 +705,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         lookupObservationContextRef.current === inspector
       ) {
         setIsLookupLogging(false);
+        // A definition can succeed independently of the history write. Do not
+        // present a failed save as a persisted highlight or review enrollment.
+        if (saveFailed) return;
         onLookupLogged?.({
           id: typeof logRes?.id === "number" ? logRes.id : undefined,
           lookupWord,
