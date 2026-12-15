@@ -845,6 +845,14 @@ class AudioService {
     });
   }
 
+  private hasRetainedPlayer() {
+    return Boolean(
+      this.player ||
+      this.media3PlaybackSession ||
+      this.pendingCompletedDownloadResume,
+    );
+  }
+
   async playEpisode(
     requestedEpisode: PodcastEpisode,
     startPosition?: number,
@@ -875,9 +883,7 @@ class AudioService {
     // partially replayed episode based on the saved episode metadata.
     if (
       store.currentEpisode?.id === episode.id &&
-      (this.player ||
-        this.media3PlaybackSession ||
-        this.pendingCompletedDownloadResume) &&
+      this.hasRetainedPlayer() &&
       !hasExplicitStartPosition
     ) {
       if (playbackContext) {
@@ -4080,7 +4086,7 @@ class AudioService {
     const store = usePodcastStore.getState();
     const currentEpisode = store.currentEpisode;
     if (currentEpisode?.id === episodeId) {
-      store.setEpisode({
+      const updatedEpisode = {
         ...currentEpisode,
         duration_seconds: durationSeconds || currentEpisode.duration_seconds,
         is_finished: state.is_finished,
@@ -4088,13 +4094,20 @@ class AudioService {
         ...(progressPercent !== undefined
           ? { progress_percent: progressPercent }
           : {}),
-      });
-      store.setProgress(
-        durationSeconds > 0
-          ? Math.min(positionSeconds, durationSeconds) * 1000
-          : 0,
-        durationSeconds > 0 ? durationSeconds * 1000 : 1,
-      );
+      };
+      // A checkpoint can lag playback and carry a longer catalog duration.
+      // Keep it as resume metadata, not a new clock for a retained player.
+      if (this.hasRetainedPlayer()) {
+        store.setEpisode(updatedEpisode);
+      } else {
+        store.setEpisodeProgress(
+          updatedEpisode,
+          durationSeconds > 0
+            ? Math.min(positionSeconds, durationSeconds) * 1000
+            : 0,
+          durationSeconds > 0 ? durationSeconds * 1000 : 1,
+        );
+      }
     }
 
     const episode = this.findPodcastEpisodeForMedia3EpisodeId(episodeId);
