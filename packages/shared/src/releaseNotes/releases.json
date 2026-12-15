@@ -1,5 +1,89 @@
 [
   {
+    "id": "offline-review-highlights-and-playback",
+    "versions": {
+      "android": "1.1.0",
+      "ios": "1.1.0"
+    },
+    "highlights": {
+      "ar-SA": [
+        "يمكنك القراءة والمراجعة دون اتصال باستخدام المواد المحفوظة على جهازك. افتح التطبيق عند عودة الاتصال بالإنترنت لمزامنة تقدّمك.",
+        "أصبح تمييز الكلمات والعبارات التي تتعلّمها أكثر اتساقًا في الكتب والنصوص المرافقة للتسجيلات الصوتية.",
+        "أصبح استئناف تشغيل البودكاست والكتب الصوتية من حيث توقّفت أكثر موثوقية."
+      ],
+      "de-DE": [
+        "Mit den auf deinem Gerät gespeicherten Inhalten kannst du offline lesen und wiederholen. Öffne die App, sobald du wieder online bist, um deinen Fortschritt zu synchronisieren.",
+        "Wörter und Ausdrücke, die du gerade lernst, werden in Büchern und Transkripten einheitlicher hervorgehoben.",
+        "Podcasts und Hörbücher werden zuverlässiger an der Stelle fortgesetzt, an der du aufgehört hast."
+      ],
+      "en-US": [
+        "Read and review offline with material saved on your device. Open the app when you’re back online to sync your progress.",
+        "Words and phrases you’re learning are highlighted more consistently in books and transcripts.",
+        "Podcasts and audiobooks now resume more reliably where you left off."
+      ],
+      "es-419": [
+        "Lee y repasa sin conexión con el material guardado en tu dispositivo. Cuando vuelvas a tener conexión, abre la app para sincronizar tu progreso.",
+        "Las palabras y frases que estás aprendiendo se resaltan de forma más uniforme en libros y transcripciones.",
+        "Los podcasts y audiolibros recuerdan mejor dónde dejaste de escuchar."
+      ],
+      "fr-FR": [
+        "Lisez et révisez hors connexion grâce aux contenus enregistrés sur votre appareil. Une fois la connexion rétablie, ouvrez l’application pour synchroniser votre progression.",
+        "Les mots et expressions que vous apprenez sont surlignés de façon plus cohérente dans les livres et les transcriptions.",
+        "Les podcasts et les livres audio mémorisent mieux l’endroit où vous avez interrompu l’écoute."
+      ],
+      "hi-IN": [
+        "डिवाइस पर सेव की गई सामग्री को ऑफ़लाइन पढ़ें और दोहराएँ। दोबारा ऑनलाइन होने पर अपनी प्रगति सिंक करने के लिए ऐप खोलें।",
+        "अब आप जो शब्द और वाक्यांश सीख रहे हैं, वे किताबों और ट्रांसक्रिप्ट में ज़्यादा एकरूपता से हाइलाइट होते हैं।",
+        "अब पॉडकास्ट और ऑडियोबुक का प्लेबैक ज़्यादा भरोसेमंद ढंग से वहीं से शुरू होता है जहाँ आपने सुनना छोड़ा था।"
+      ],
+      "id-ID": [
+        "Baca dan ulangi materi yang tersimpan di perangkat Anda saat offline. Buka aplikasi setelah kembali online untuk menyinkronkan progres Anda.",
+        "Kata dan frasa yang sedang Anda pelajari kini disorot dengan lebih konsisten di buku dan transkrip.",
+        "Kini Anda bisa melanjutkan pemutaran podcast dan buku audio dari posisi terakhir dengan lebih andal."
+      ],
+      "ja-JP": [
+        "端末に保存された教材は、オフラインでも読んだり復習したりできます。オンラインに戻ったら、アプリを開いて進捗を同期してください。",
+        "本や音声の書き起こしで、学習中の単語やフレーズのハイライトにばらつきが少なくなりました。",
+        "ポッドキャストやオーディオブックを、前回の続きからより確実に聴けるようになりました。"
+      ],
+      "ko-KR": [
+        "기기에 저장된 자료는 오프라인에서도 읽고 복습할 수 있어요. 다시 온라인 상태가 되면 앱을 열어 학습 진도를 동기화하세요.",
+        "책과 음성 스크립트에서 학습 중인 단어와 표현이 더 일관되게 강조 표시돼요.",
+        "팟캐스트와 오디오북을 다시 재생하면 지난번에 멈춘 지점에서 더 정확하게 이어 들을 수 있어요."
+      ],
+      "pt-BR": [
+        "Leia e revise offline com o material salvo no seu dispositivo. Quando voltar a ter conexão, abra o app para sincronizar seu progresso.",
+        "As palavras e expressões que você está aprendendo são destacadas de forma mais consistente em livros e transcrições.",
+        "Podcasts e audiolivros voltam a tocar com mais precisão do ponto em que você parou."
+      ],
+      "ru-RU": [
+        "Читайте и повторяйте сохранённые на устройстве материалы без интернета. Когда связь восстановится, откройте приложение, чтобы синхронизировать прогресс.",
+        "Слова и выражения, которые вы учите, теперь выделяются в книгах и расшифровках аудио более последовательно.",
+        "Подкасты и аудиокниги теперь точнее запоминают, где вы остановились."
+      ],
+      "th-TH": [
+        "อ่านและทบทวนเนื้อหาที่บันทึกไว้ในอุปกรณ์ได้แม้ออฟไลน์ เมื่อกลับมาออนไลน์แล้ว ให้เปิดแอปเพื่อซิงค์ความคืบหน้า",
+        "ตอนนี้คำและวลีที่คุณกำลังเรียนจะได้รับการไฮไลต์ในหนังสือและบทถอดเสียงอย่างสม่ำเสมอมากขึ้น",
+        "เมื่อกลับมาฟังพอดแคสต์และหนังสือเสียง แอปจะเล่นต่อจากจุดที่คุณหยุดไว้ได้แม่นยำขึ้น"
+      ],
+      "vi-VN": [
+        "Đọc và ôn tập ngoại tuyến với tài liệu đã lưu trên thiết bị. Khi có mạng trở lại, hãy mở ứng dụng để đồng bộ tiến độ học tập.",
+        "Các từ và cụm từ bạn đang học được tô sáng nhất quán hơn trong sách và bản chép lời.",
+        "Tính năng phát tiếp podcast và sách nói từ chỗ bạn đã dừng nay hoạt động ổn định hơn."
+      ],
+      "zh-CN": [
+        "保存在设备上的内容可以离线阅读和复习。恢复联网后，打开应用即可同步学习进度。",
+        "书籍和音频文稿中，正在学习的单词和短语会以更一致的方式高亮显示。",
+        "播客和有声书能更可靠地记住播放进度，方便你接着听。"
+      ],
+      "zh-TW": [
+        "儲存在裝置上的內容可供離線閱讀和複習。恢復連線後，開啟應用程式即可同步學習進度。",
+        "書籍和音訊逐字稿會以更一致的方式標示你正在學習的單字和片語。",
+        "Podcast 和有聲書能更穩定地記住播放進度，方便你接著聽。"
+      ]
+    }
+  },
+  {
     "id": "about-and-feedback",
     "versions": {
       "android": "1.0.0",
