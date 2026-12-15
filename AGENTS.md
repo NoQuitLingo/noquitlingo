@@ -43,6 +43,7 @@ LumoraLingo is an AI-powered English learning platform with hybrid dictionaries,
 - Shared: `packages/api`, `packages/shared`, `packages/store`, `packages/ui-tokens`.
 - Dictionaries: `resources/dictionaries/` and `packages/python/lumoralingo_dictionary/`.
 - Browser extension: sibling `../lumoralingo-chrome-extension`; read its own `AGENTS.md` before changing it.
+- Language-core package or generator changes: [sync and verify the extension](docs/playbooks/post-change-verification.md#language-core-and-the-chrome-extension) with `pnpm language:sync-extension`. Commit any updated extension pin **before** the main commit.
 
 ## Common Commands
 

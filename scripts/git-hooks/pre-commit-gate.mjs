@@ -31,7 +31,11 @@ const PYTHON_CONFIG_FILES = new Set([
 
 const PRE_COMMIT_LOG_GIT_PATH = "lumoralingo-hook-logs/pre-commit.log";
 const RUNTIME_SOURCE_DIR = "deploy/self-host/";
-const PREFLIGHT_COMMANDS = new Set(["format:staged", "runtime:version"]);
+const PREFLIGHT_COMMANDS = new Set([
+  "format:staged",
+  "runtime:version",
+  "language-core:extension",
+]);
 
 const CODE_FILE_RE = /\.(?:[cm]?[jt]sx?)$/i;
 const TEST_FILE_RE = /\.(?:test|spec)\.(?:[cm]?[jt]sx?)$/i;
@@ -575,13 +579,28 @@ export function planPreCommitCommands(
       ),
     );
 
+  const languageInputs = stagedFiles.filter(
+    (file) =>
+      file.startsWith("packages/language-core/") ||
+      file === "scripts/generate-language-core.py" ||
+      file === "app/language_core/_generated.py",
+  );
+  // The archive also includes the workspace license and any package README.
   if (
-    stagedFiles.some(
-      (file) =>
-        file.startsWith("packages/language-core/") ||
-        file === "scripts/generate-language-core.py",
+    stagedFiles.includes("LICENSE") ||
+    languageInputs.some(
+      (file) => !file.startsWith("packages/language-core/test/"),
     )
   ) {
+    add(
+      command(
+        "language-core:extension",
+        ["pnpm", "language:check-extension"],
+        ["shared"],
+      ),
+    );
+  }
+  if (languageInputs.length) {
     add(
       command(
         "language-core:generated",
@@ -1209,6 +1228,11 @@ export async function runPreCommitGate({ cwd = process.cwd() } = {}) {
     if (failedCommand) {
       const summary = `pre-commit: FAIL (${failedCommand.plannedCommand.id}); full log: ${displayLogPath}`;
       console.error(summary);
+      if (failedCommand.plannedCommand.id === "language-core:extension") {
+        console.error(
+          "Check the staged language-core changes. Run pnpm language:sync-extension and commit the extension update first.",
+        );
+      }
       appendHookLog(logFd, `${summary}\n`);
       return failedCommand.result.status;
     }
