@@ -46,7 +46,9 @@ export function readMobileProviderReceipt(
   callback: string,
 ): string | null {
   const prefix = `${callback}?receipt=`;
-  const receipt = url.startsWith(prefix) ? url.slice(prefix.length) : null;
+  if (!url.startsWith(prefix)) return null;
+  // iOS can preserve an empty fragment from Google's redirect. Strip only a final '#'.
+  const receipt = url.slice(prefix.length, url.endsWith("#") ? -1 : undefined);
   return isSocialReceipt(receipt) ? receipt : null;
 }
 
