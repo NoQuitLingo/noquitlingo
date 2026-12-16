@@ -364,7 +364,9 @@ async def create_user(
     db.add(user)
     if admission is not None:
         await db.flush()
-        await admission(db)
+        await admission(
+            db, email=user.email, invitation_applied=invitation_code is not None
+        )
     await db.commit()
     await db.refresh(user)
     return user

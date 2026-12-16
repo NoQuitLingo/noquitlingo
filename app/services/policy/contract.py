@@ -1,15 +1,31 @@
-"""Version 1 of the optional, operator-installed admission interface."""
+"""Typed inputs and independent overrides for trusted, operator-installed plugins."""
 
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, field
+from typing import Literal, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+POLICY_API_VERSION = 2
 
-@dataclass(frozen=True, slots=True)
-class PolicyContext:
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OperationContext:
     client_ip: str | None
+    actor_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RegistrationContext(OperationContext):
+    signup_method: Literal["email", "social"]
+    provider: str | None
+    invitation_applied: bool
+    email_domain: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WordbookContext(OperationContext):
+    actor_id: str = field()
+    learning_language: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,12 +35,53 @@ class Decision:
     retry_after_seconds: int | None = None
 
 
-class Policy(Protocol):
+class RegistrationPolicy(Protocol):
     async def admit(
-        self, *, event: str, context: PolicyContext, db: AsyncSession
+        self, *, event: str, context: RegistrationContext, db: AsyncSession
     ) -> Decision:
         """Use only the caller's transaction. Never commit, roll back or call a provider."""
         ...
 
 
-Admission = Callable[[AsyncSession], Awaitable[None]]
+@dataclass(frozen=True, slots=True)
+class WordbookLimits:
+    max_books_per_user: int
+    max_entries_per_book: int
+    max_entries_per_user: int
+
+    def validate_override(self) -> None:
+        """Check plugin output without changing validation of public settings."""
+        for value in (
+            self.max_books_per_user,
+            self.max_entries_per_book,
+            self.max_entries_per_user,
+        ):
+            if type(value) is not int or not 0 <= value <= 2**31 - 1:
+                raise ValueError("Invalid Wordbook limit")
+
+
+class WordbookPolicy(Protocol):
+    def limits(
+        self, *, context: WordbookContext, defaults: WordbookLimits
+    ) -> WordbookLimits:
+        """Select an allowance from local state. The service owns counting and locking."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class Policies:
+    """Version 2 open_policy() yields just the overrides. Omitted operations keep defaults."""
+
+    registration: RegistrationPolicy | None = None
+    wordbook: WordbookPolicy | None = None
+
+
+class Admission(Protocol):
+    async def __call__(
+        self,
+        db: AsyncSession,
+        *,
+        email: str,
+        invitation_applied: bool,
+        provider: str | None = None,
+    ) -> None: ...

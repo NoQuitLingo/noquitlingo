@@ -82,7 +82,7 @@ async def test_import_rejects_unsupported_file_with_422():
     upload = UploadFile(filename="words.json", file=io.BytesIO(b"{}"))
     with pytest.raises(router.ApplicationError) as error:
         await router.import_wordbook_file(
-            file=upload, learning_language="en", db=_Db(), user_id="u1"
+            request=None, file=upload, learning_language="en", db=_Db(), user_id="u1"
         )
     assert error.value.status_code == 422
     assert error.value.code == "wordbook.file.invalid"

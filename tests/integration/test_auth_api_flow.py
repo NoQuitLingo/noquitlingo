@@ -14,7 +14,7 @@ from app.api.routers.core import auth as auth_router
 from app.main import app
 from app.models.auth.user_orm import AuthRetryLimit, User
 from app.services.core.signup_invites import issue_signup_invite, revoke_signup_invite
-from app.services.policy.contract import Decision
+from app.services.policy.contract import Decision, Policies
 from scripts import user_admin
 from sqlalchemy import select
 from httpx import ASGITransport, AsyncClient
@@ -248,11 +248,22 @@ async def test_registration_policy_rejection_preserves_invite_without_signup_bac
         decision = Decision(retry_after_seconds=17)
 
         async def admit(self, *, event, context, db):
-            staged.append((event, await db.scalar(select(User.email))))
+            staged.append(
+                (
+                    event,
+                    await db.scalar(select(User.email)),
+                    context.signup_method,
+                    context.email_domain,
+                    context.provider,
+                    context.invitation_applied,
+                )
+            )
             return self.decision
 
     policy = Policy()
-    monkeypatch.setattr(app.state, "policy", policy, raising=False)
+    monkeypatch.setattr(
+        app.state, "policies", Policies(registration=policy), raising=False
+    )
     code = await issue_signup_invite(db_session, valid_for=timedelta(hours=1))
     body = {
         "email": "signup@example.com",
@@ -271,7 +282,10 @@ async def test_registration_policy_rejection_preserves_invite_without_signup_bac
     accepted = await db_only_client.post("/api/auth/register", json=body)
     assert accepted.status_code == 201, accepted.text
     assert await db_session.scalar(select(User.id)) == accepted.json()["id"]
-    assert staged == [("registration", body["email"])] * 2
+    assert (
+        staged
+        == [("registration", body["email"], "email", "example.com", None, True)] * 2
+    )
 
 
 @pytest.mark.asyncio

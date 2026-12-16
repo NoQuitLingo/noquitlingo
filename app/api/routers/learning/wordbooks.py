@@ -11,6 +11,7 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Request,
     Response,
     UploadFile,
 )
@@ -36,6 +37,7 @@ from app.models.learning.wordbook_schemas import (
 )
 from app.services.core.cache_invalidation import invalidate_highlight_state
 from app.services.core.observability import ApplicationError
+from app.services.policy import wordbook_limits
 from app.services.learning.wordbook_parser import (
     WordbookParseError,
     parse_wordbook_upload,
@@ -103,6 +105,7 @@ async def list_wordbooks(
 
 @router.post("/import", response_model=WordbookImportResponse)
 async def import_wordbook_file(
+    request: Request,
     learning_language: Annotated[LearningLanguage, Form()],
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
@@ -127,10 +130,13 @@ async def import_wordbook_file(
         stem = Path(filename).stem
         if filename_encoding == "percent-utf8":
             stem = unquote(stem, errors="strict")
+        limits = wordbook_limits(
+            request, user_id, learning_language, wordbook_settings_service.defaults
+        )
         result = await run_wordbook_command(
             db,
             lambda command_db: wordbook_settings_service.import_upload(
-                command_db, user_id, stem.strip(), parsed
+                command_db, user_id, stem.strip(), parsed, limits=limits
             ),
         )
     except WordbookQuotaError as exc:

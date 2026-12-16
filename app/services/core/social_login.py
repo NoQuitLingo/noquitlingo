@@ -266,10 +266,8 @@ async def _resolve_account(
                     terms_version,
                     invitation_code,
                     allow_registration=allow_registration,
+                    admission=admission,
                 )
-                if result.account_created and admission is not None:
-                    await db.flush()
-                    await admission(db)
                 await db.commit()
                 return result
             except IntegrityError:
@@ -288,6 +286,7 @@ async def _admit_account(
     invitation_code,
     *,
     allow_registration: bool,
+    admission: Admission | None,
 ) -> SocialLoginResult:
     now = utc_now()
     identity_key = (config.name, claims.subject)
@@ -304,6 +303,7 @@ async def _admit_account(
             "Choose the provider account you originally signed in with.",
         )
     needs_verification = False
+    invite = None
     if owner is None:
         invite_signup = provider_invite_signup_available()
         if not allow_registration or not (
@@ -380,6 +380,14 @@ async def _admit_account(
         )
         saved[config.client_id] = claims.apple_refresh_token
         identity.revocation_tokens = upstream.seal(json.dumps(saved))
+    if owner is None and admission is not None:
+        await db.flush()
+        await admission(
+            db,
+            email=user.email,
+            invitation_applied=invite is not None,
+            provider=config.name,
+        )
     return SocialLoginResult(
         user=AuthenticatedUser(
             id=user.id,

@@ -4,23 +4,24 @@ import asyncio
 import hashlib
 import json
 from dataclasses import dataclass
+from itertools import batched
 from typing import Awaitable, Callable, TypeVar
 
 from fastapi import HTTPException
 from sqlalchemy import case, func, select, text
-from sqlalchemy.dialects.postgresql import insert as postgresql_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import settings
 from app.db.capabilities import dialect_name_from_session
 from app.db.pragmas import begin_sqlite_write
+from app.db.upsert import insert_for_session
 from app.models.orm import UserWordbook, UserWordbookEntry
 from app.services.desktop_local_mutation_service import (
     append_desktop_local_mutation_without_commit,
 )
 from app.services.learning.wordbook_parser import ParsedWordbookUpload
+from app.services.policy.contract import WordbookLimits
 
 
 class WordbookQuotaError(ValueError):
@@ -112,9 +113,11 @@ class WordbookSettingsService:
         max_books_per_user: int,
         max_entries_per_user: int,
     ) -> None:
-        self.max_entries_per_book = max_entries_per_book
-        self.max_books_per_user = max_books_per_user
-        self.max_entries_per_user = max_entries_per_user
+        self.defaults = WordbookLimits(
+            max_books_per_user=max_books_per_user,
+            max_entries_per_book=max_entries_per_book,
+            max_entries_per_user=max_entries_per_user,
+        )
 
     async def _lock_user(self, db: AsyncSession, user_id: str) -> None:
         dialect = dialect_name_from_session(db)
@@ -167,7 +170,10 @@ class WordbookSettingsService:
         user_id: str,
         name: str,
         parsed: ParsedWordbookUpload,
+        *,
+        limits: WordbookLimits | None = None,
     ) -> WordbookImportResult:
+        limits = limits or self.defaults
         display_name = name.strip()
         comparison_name = display_name.casefold()
         if not display_name:
@@ -190,9 +196,9 @@ class WordbookSettingsService:
                 )
                 or 0
             )
-            if book_count >= self.max_books_per_user:
+            if book_count >= limits.max_books_per_user:
                 raise WordbookQuotaError(
-                    f"You can have at most {self.max_books_per_user} Wordbooks",
+                    f"You can have at most {limits.max_books_per_user} Wordbooks",
                     "wordbook_count_limit",
                 )
             book = UserWordbook(
@@ -220,9 +226,9 @@ class WordbookSettingsService:
             if (entry.kind, entry.comparison_value) not in existing
         ]
         duplicate_count = parsed.duplicate_count + len(parsed.entries) - len(incoming)
-        if len(existing) + len(incoming) > self.max_entries_per_book:
+        if len(existing) + len(incoming) > limits.max_entries_per_book:
             raise WordbookQuotaError(
-                f"A Wordbook can contain at most {self.max_entries_per_book} entries",
+                f"A Wordbook can contain at most {limits.max_entries_per_book} entries",
                 "wordbook_entry_limit",
             )
         account_total = int(
@@ -233,9 +239,9 @@ class WordbookSettingsService:
             )
             or 0
         )
-        if account_total + len(incoming) > self.max_entries_per_user:
+        if account_total + len(incoming) > limits.max_entries_per_user:
             raise WordbookQuotaError(
-                f"Your account can contain at most {self.max_entries_per_user} Wordbook entries",
+                f"Your account can contain at most {limits.max_entries_per_user} Wordbook entries",
                 "account_wordbook_entry_limit",
             )
         inserted_count = 0
@@ -249,19 +255,17 @@ class WordbookSettingsService:
                 }
                 for entry in incoming
             ]
-            dialect = dialect_name_from_session(db)
-            if dialect == "postgresql":
-                statement = postgresql_insert(UserWordbookEntry).values(values)
-                statement = statement.on_conflict_do_nothing(
+            if dialect_name_from_session(db) in {"postgresql", "sqlite"}:
+                statement = insert_for_session(
+                    db, UserWordbookEntry
+                ).on_conflict_do_nothing(
                     index_elements=["book_id", "kind", "comparison_value"]
                 )
-                inserted_count = int((await db.execute(statement)).rowcount or 0)
-            elif dialect == "sqlite":
-                statement = sqlite_insert(UserWordbookEntry).values(values)
-                statement = statement.on_conflict_do_nothing(
-                    index_elements=["book_id", "kind", "comparison_value"]
-                )
-                inserted_count = int((await db.execute(statement)).rowcount or 0)
+                # Four binds per entry; asyncpg caps a statement at 32,767.
+                # Keep one transaction and count only rows actually inserted.
+                for batch in batched(values, 1000):
+                    result = await db.execute(statement.values(list(batch)))
+                    inserted_count += result.rowcount
             else:
                 db.add_all([UserWordbookEntry(**value) for value in values])
                 inserted_count = len(values)

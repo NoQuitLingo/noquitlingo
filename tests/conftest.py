@@ -16,6 +16,7 @@ TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DATABASE_PATH.as_posix()}"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 # Tests opt into synthetic plugins; never import an operator's Python file.
 os.environ["POLICY_PLUGIN_PATH"] = ""
+os.environ["POLICY_REQUIRED_OPERATIONS"] = ""
 # Signup tests explicitly opt into mocked Turnstile; never inherit live credentials.
 os.environ["AUTH_TURNSTILE_REQUIRED"] = "false"
 os.environ["TURNSTILE_SECRET_KEY"] = ""

@@ -640,6 +640,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15  # Short-lived access token
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7  # Longer-lived refresh token
     POLICY_PLUGIN_PATH: str = Field(default="", repr=False)
+    POLICY_REQUIRED_OPERATIONS: str = Field(default="", repr=False)
     ALLOW_REGISTRATION: bool = True  # Legacy public signup switch
     AUTH_INVITE_SIGNUP_ENABLED: bool = False  # Requires an invite; takes precedence
     AUTH_TURNSTILE_REQUIRED: bool = False

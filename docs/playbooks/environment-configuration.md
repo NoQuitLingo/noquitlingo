@@ -112,6 +112,35 @@ pnpm --filter @lumoralingo/web test:ui src/main.bootstrap.behavior.test.tsx src/
 pnpm --filter @lumoralingo/mobile test:jest --runTestsByPath src/components/auth/RegistrationChallenge.jest.test.tsx
 ```
 
+## Optional business policies
+
+With `POLICY_PLUGIN_PATH` and `POLICY_REQUIRED_OPERATIONS` unset, registration
+uses the built-in signup checks and Wordbook imports use the configured public
+limits (`WORD_BOOK_MAX_BOOKS_PER_USER`, `WORD_BOOK_MAX_ENTRIES_PER_BOOK`,
+`WORD_BOOK_MAX_ENTRIES_PER_USER`). Neither feature needs a plugin, extra tables,
+or a network service.
+
+`POLICY_PLUGIN_PATH` must name an absolute, trusted Python file. Mount its
+operator-owned directory read-only in **every** serving slot; do not put code,
+rules or secrets in the application tree. The file executes with backend
+privileges, not in a sandbox. Workers open it once at startup.
+
+The [typed contract](../../app/services/policy/contract.py) requires `API_VERSION = 2`:
+`open_policy()` is an async context manager yielding `Policies`. Each override is
+optional. A registration `admit` decision runs inside the pending account
+transaction, with the resolved peer, signup method, provider, invite use and
+normalized email domain. Never commit or roll back in the plugin. Wordbook
+`limits` is synchronous and returns `WordbookLimits` for the authenticated actor
+and learning language. The service still locks, counts and deduplicates; file
+and entry-size safeguards are not allowances.
+
+A missing override keeps its public default. A broken override fails its operation
+with 503; a configured file that cannot load blocks both protected writes, not
+returning sign-ins. For managed workers, list mandatory overrides in
+`POLICY_REQUIRED_OPERATIONS` (comma-separated `registration`, `wordbook`). Unknown,
+missing or invalid required overrides prevent startup. Keep storage setup
+and access grants separate from worker startup and public Alembic revisions.
+
 ## Account Email Verification (Resend)
 
 When enabled, email verification is mandatory before onboarding or any learning.

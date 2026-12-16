@@ -17,7 +17,7 @@ from app.models.orm import User
 from app.services.core import social_providers
 from app.services.core.auth import create_token_pair, get_password_hash
 from app.services.core.signup_invites import issue_signup_invite
-from app.services.policy.contract import Decision
+from app.services.policy.contract import Decision, Policies
 from tests.helpers.social_provider_fixtures import (
     APPLE_IOS,
     APPLE_WEB,
@@ -456,7 +456,15 @@ async def test_registration_policy_failure_rolls_back_signup_but_not_the_handoff
         available = False
 
         async def admit(self, *, event, context, db):
-            staged.append((event, await db.scalar(select(SocialIdentity.provider))))
+            staged.append(
+                (
+                    event,
+                    await db.scalar(select(SocialIdentity.provider)),
+                    context.signup_method,
+                    context.provider,
+                    context.invitation_applied,
+                )
+            )
             if not self.available:
                 raise RuntimeError("private provider failure")
             return Decision()
@@ -467,7 +475,9 @@ async def test_registration_policy_failure_rolls_back_signup_but_not_the_handoff
         return proof
 
     policy = Policy()
-    monkeypatch.setattr(app.state, "policy", policy, raising=False)
+    monkeypatch.setattr(
+        app.state, "policies", Policies(registration=policy), raising=False
+    )
     code = await issue_signup_invite(db_session, valid_for=timedelta(hours=1))
     proof = await web_proof()
     rejected = await finish(client, proof, invitation_code=code)
@@ -490,7 +500,7 @@ async def test_registration_policy_failure_rolls_back_signup_but_not_the_handoff
     assert returning.status_code == 200, returning.text
     assert returning.json()["user_id"] == first.json()["user_id"]
     assert returning.json()["account_created"] is False
-    assert staged == [("registration", "apple")] * 2
+    assert staged == [("registration", "apple", "social", "apple", True)] * 2
 
 
 @pytest.mark.asyncio
