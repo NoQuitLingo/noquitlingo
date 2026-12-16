@@ -1,7 +1,6 @@
 import type { MouseEvent, ReactNode, Ref } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { Clock, Heart, ListPlus } from "lucide-react";
-import { PodcastDownloadedIcon } from "../../components/podcast/PodcastDownloadedButton";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import {
@@ -48,7 +47,6 @@ interface PodcastEpisodeListItemProps {
   isLoading: boolean;
   isResolving?: boolean;
   isFinished: boolean;
-  isOffline: boolean;
   position: number;
   progressPercent: number;
   isDownloading: boolean;
@@ -77,7 +75,6 @@ export default function PodcastEpisodeListItem({
   isLoading,
   isResolving = false,
   isFinished,
-  isOffline,
   position,
   progressPercent,
   isDownloading,
@@ -140,9 +137,6 @@ export default function PodcastEpisodeListItem({
               title={episode.title}
             >
               {episode.title}
-              {isOffline && (
-                <PodcastDownloadedIcon className="ms-1.5 inline-block h-3 w-3 text-status-success-fg" />
-              )}
             </h3>
             <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
               {episode.published_at && (

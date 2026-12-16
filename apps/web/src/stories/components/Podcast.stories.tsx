@@ -7,6 +7,7 @@ import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
+import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
 import {
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
   getPodcastEpisodeRowClass,
@@ -575,7 +576,6 @@ function EpisodeListFixtures() {
         isPlaying
         isLoading={false}
         isFinished={false}
-        isOffline
         position={640}
         progressPercent={37}
         isDownloading={false}
@@ -597,11 +597,7 @@ function EpisodeListFixtures() {
             CC
           </button>
         }
-        downloadButton={
-          <button type="button" className={iconButtonClass} title="Downloaded">
-            <Download className="h-5 w-5" />
-          </button>
-        }
+        downloadButton={<PodcastDownloadedButton onClick={noop} />}
       />
 
       <PodcastEpisodeListItem
@@ -617,7 +613,6 @@ function EpisodeListFixtures() {
         isPlaying={false}
         isLoading={false}
         isFinished={false}
-        isOffline={false}
         position={0}
         progressPercent={0}
         isDownloading
@@ -650,7 +645,6 @@ function EpisodeListFixtures() {
         isPlaying={false}
         isLoading={false}
         isFinished
-        isOffline={false}
         position={1260}
         progressPercent={100}
         isDownloading={false}

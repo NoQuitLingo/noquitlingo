@@ -6,25 +6,22 @@ import { PodcastDownloadTaskRow } from "./PodcastDownloadTaskRow";
 vi.mock("../CachedImage", () => import("../../test/uncachedImageViewMock"));
 
 describe("podcast download presentation", () => {
-  it("uses the double check and keeps the remove-confirmation callback isolated from row playback", () => {
+  it("shows the checked tray and keeps the remove-confirmation callback isolated from row playback", () => {
     const onRemove = vi.fn();
     const onPlay = vi.fn();
-    const { container } = render(
+    render(
       <div onClick={onPlay}>
         <PodcastDownloadedButton onClick={onRemove} />
       </div>,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: /Downloaded.*remove/i }),
-    );
+    const button = screen.getByRole("button", { name: /Downloaded.*remove/i });
+    expect(
+      button.querySelector("svg.lucide-download-check"),
+    ).toBeInTheDocument();
+    expect(button.querySelector("svg.lucide-cloud-off")).toBeNull();
+    fireEvent.click(button);
     expect(onRemove).toHaveBeenCalledOnce();
     expect(onPlay).not.toHaveBeenCalled();
-    expect(
-      container.querySelector("svg.lucide-check-check"),
-    ).toBeInTheDocument();
-    expect(
-      container.querySelector("svg.lucide-cloud-off"),
-    ).not.toBeInTheDocument();
   });
 
   it.each([

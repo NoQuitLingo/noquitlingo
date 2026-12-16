@@ -2101,7 +2101,6 @@ export default function PodcastFeedDetailView() {
                   isLoading={isLoading}
                   isResolving={resolvingEpisodeId === episode.id}
                   isFinished={isFinished}
-                  isOffline={isOffline}
                   position={position}
                   progressPercent={progressPercent}
                   isDownloading={isDownloading}
