@@ -752,6 +752,12 @@ def test_self_host_initial_baseline_bundles_pinned_postgres(
     assert Path(uv_calls[0][3]).name == "self_host_docker.py"
 
 
+def test_release_source_ignores_inherited_git_directory(tmp_path, monkeypatch):
+    expected = deploy_prod._head_commit(deploy_prod.CommandRunner())
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "other.git"))
+    assert deploy_prod._head_commit(deploy_prod.CommandRunner()) == expected
+
+
 @pytest.mark.skipif(
     POWERSHELL is None,
     reason="The single-host image builder requires PowerShell.",

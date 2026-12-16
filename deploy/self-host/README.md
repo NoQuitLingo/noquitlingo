@@ -264,6 +264,15 @@ work. Older Release descriptors and App/Gateway tags remain available, even outs
 `lumora cleanup` can still prune them, so avoid those commands while the artifacts
 are required. Omit both flags to retain ordinary update behavior.
 
+For offline work that does **not** need a Release change, public Runtime 1.0.14+
+offers `sudo lumora backup --defer-start --yes`. It performs the normal verified
+manual backup, keeps ingress in maintenance and leaves managed writers stopped.
+It cannot be combined with `--scheduled`. Check the reported backup and the
+stopped state, finish and verify the offline work, then use `sudo lumora resume`.
+Do not resume after a failed migration until the database and selected Release
+are known to be compatible. The handoff is not a lock across commands: prevent
+other lifecycle operations and stop external writers throughout the window.
+
 `lumora resume` accepts no arguments and holds the normal lifecycle lock. It enables
 maintenance before service checks, validates `current`, starts the application
 services if needed, and runs the complete health gate. Internal/startup failure

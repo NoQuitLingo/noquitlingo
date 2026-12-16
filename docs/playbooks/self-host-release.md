@@ -130,6 +130,27 @@ build/upload if sudo authorization is unavailable. Keep passwords out of JSON.
 The helper discovers the website from the selected host's ingress settings;
 `--origin https://deployment.example` is an explicit override.
 
+### Operator-managed updates
+
+A target can opt into an existing private launcher via a named `operator_profile`
+(not a path or command). The tracked helper refuses a normal rollout for that
+profile without its launcher. The launcher can supply a separate operator step
+and expose `--policy-only`, which uses the selected healthy host without building,
+staging or changing a public Release. Health, drainage and build-only modes do
+not apply private changes. After interrupted blue/green drainage, finish `--drain`
+then run the launcher's `--policy-only` for the same target to reconcile and verify.
+
+Online files are applied after a successful Release update. Offline changes are
+incompatible with `--blue-green` and require interactive confirmation. Schema
+changes use the Runtime's pre-update backup. For the same schema or no Release
+change, `lumora backup --defer-start --yes` (public Runtime 1.0.14+) verifies a
+backup and leaves ingress closed and managed writers stopped. Stop external
+writers separately. Both offline paths require an independent operator check
+before `resume`, then verify the live deployment. On failure inspect maintenance,
+the selected Release and the verified backup; do not blindly resume or repeat a
+migration. See the
+[stopped-writer handoff](../../deploy/self-host/README.md#keep-maintenance-until-an-offline-migration-is-complete).
+
 ## Backend blue/green updates
 
 Runtime 2.5.0 adds `lumora update --blue-green` and
