@@ -290,6 +290,74 @@ describe("usePodcastDownloadManager", () => {
     expect(notices.queryByRole("status")).toBeNull();
   });
 
+  it("batches desktop progress across episodes without delaying starts or reviving settled rows", async () => {
+    const progress: Record<number, (received: number, total: number) => void> =
+      {};
+    const finish = Promise.withResolvers<void>();
+    mocks.downloadEpisodeForRuntime.mockImplementation(
+      (_desktop, episode, _dir, report, signal: AbortSignal) => {
+        progress[episode.id] = report;
+        return episode.id === 2
+          ? finish.promise
+          : new Promise<void>((_, reject) => {
+              signal.addEventListener("abort", () => reject(signal.reason));
+            });
+      },
+    );
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders++;
+      return usePodcastDownloadManager({
+        desktopRuntime: true,
+        authReady: true,
+        scopeRefreshKey: "scope",
+        updateDesktopContentDownloadDir: vi.fn(),
+        addToast: vi.fn(),
+      });
+    });
+    await waitFor(() =>
+      expect(result.current.offlineEpisodesLoading).toBe(false),
+    );
+    const start = (id: number) =>
+      act(async () => {
+        void result.current.startDownload({
+          id,
+          title: `Episode ${id}`,
+          audio_url: `https://cdn.example/${id}.mp3`,
+        });
+      });
+
+    vi.useFakeTimers();
+    try {
+      await start(1);
+      act(() => progress[1](1, 100));
+      await start(2);
+      expect(result.current.downloadState[2]?.status).toBe("downloading");
+      const beforeBurst = renders;
+      // Separate IPC deliveries, not a single React-batched event.
+      for (let i = 2; i <= 20; i++) {
+        act(() => progress[1](i, 100));
+        act(() => progress[2](i, 50));
+      }
+      act(() => vi.advanceTimersByTime(300));
+      expect(renders - beforeBurst).toBe(1);
+      expect(result.current.downloadState[1]?.progress).toBe(20);
+      expect(result.current.downloadState[2]?.progress).toBe(40);
+
+      await act(async () => {
+        progress[1](30, 100);
+        progress[2](50, 50);
+        result.current.cancelDownload(1);
+        finish.resolve();
+      });
+      expect([...result.current.offlineEpisodes]).toEqual([2]);
+      act(() => vi.advanceTimersByTime(300));
+      expect(result.current.downloadState).toEqual({});
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps duplicate and indeterminate progress updates stable", async () => {
     let onProgress: ((received: number, total: number) => void) | undefined;
     let finishDownload: (() => void) | undefined;
