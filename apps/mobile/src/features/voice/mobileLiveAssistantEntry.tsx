@@ -8,6 +8,7 @@ import {
 import { usePathname, useSegments } from "expo-router";
 import { useMMKVBoolean } from "react-native-mmkv";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
+import { useBetaOptInAvailable } from "@lumoralingo/shared/client-policy";
 import { mobileMMKV } from "../../lib/mmkvStorage";
 import { getApiBaseUrl } from "../../lib/platform-init";
 import { isTabNavigatorPath } from "../../navigation/routes";
@@ -26,6 +27,11 @@ const SettingsDockClearance = createContext(0);
 export const ReportAssistantSettingsDock = createContext<
   (clearance: number) => void
 >(() => {});
+
+// Both opt-ins are off until explicitly enabled for this account on this device.
+export function useMobileAssistantEnabled(scope: string | null) {
+  return useMMKVBoolean(`live-assistant-enabled:v1:${scope}`, mobileMMKV);
+}
 
 export function useMobileAssistantTextChat(scope: string) {
   return useMMKVBoolean(`live-assistant-text-chat:v1:${scope}`, mobileMMKV);
@@ -47,7 +53,7 @@ export function MobileLiveAssistantEntry({
     <SettingsDockClearance.Provider value={clearance}>
       {children}
       <ReportAssistantSettingsDock.Provider value={setClearance}>
-        {__DEV__ && enabled && <AssistantSlot />}
+        {enabled && <AssistantSlot />}
       </ReportAssistantSettingsDock.Provider>
     </SettingsDockClearance.Provider>
   );
@@ -58,9 +64,18 @@ const AssistantSlot = memo(function AssistantSlot() {
   const pathname = usePathname();
   const segments = useSegments();
   const setupVisible = useIsHomeSetupVisible();
+  const betaAvailable = useBetaOptInAvailable();
+  const [enabled] = useMobileAssistantEnabled(scope);
   const showShortcut = useSettingsStore((s) => s.showLiveAssistantShortcut);
   // Hiding the mic unmounts the host, ending any call and discarding its surface.
-  if (!scope || !showShortcut || setupVisible || exclusiveRoute.test(pathname))
+  if (
+    !scope ||
+    !betaAvailable ||
+    !enabled ||
+    !showShortcut ||
+    setupVisible ||
+    exclusiveRoute.test(pathname)
+  )
     return null;
 
   const origin = getApiBaseUrl();
@@ -93,13 +108,17 @@ function ScopedAssistantSlot({
   route: string;
   isTabScreen: boolean;
 }) {
-  const [surface, setSurface] = useState<MobileAssistantSurface>("closed");
+  const onBetaScreen = pathname === "/settings/beta";
+  // Switching on here reveals Talk once. Revisiting the screen respects a folded mic.
+  const [surface, setSurface] = useState<MobileAssistantSurface>(
+    onBetaScreen ? "trigger" : "closed",
+  );
 
   const focus = focusRoute.test(pathname);
   const browse = isTabScreen && !focus && !/^\/settings(?:\/|$)/.test(pathname);
   // Limit only the passive shortcut. A deliberate reveal or minimized call
   // stays available when navigating into ordinary detail and study screens.
-  if (surface === "closed" && !browse) return null;
+  if (surface === "closed" && !browse && !onBetaScreen) return null;
   const { MobileLiveAssistantHost } =
     require("./screens/MobileLiveAssistantHost") as typeof import("./screens/MobileLiveAssistantHost");
   return (

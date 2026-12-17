@@ -331,7 +331,7 @@ including Gemini, without disabling the provider-free tools.
 
 **Live Assistant** floats over signed-in learning pages on Mobile, Web, and
 connected dev Electron when they use a local or private-network backend.
-Use **Show Live Assistant shortcut** in app preferences
+On Mobile, use **Try beta features → Live Assistant → Show floating mic button**
 to show or hide the shortcut on this device. Hiding it ends any active floating
 conversation. The assistant provider is the account’s synced choice for both
 surfaces. When multiple providers are offered, choose one before connecting.

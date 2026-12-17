@@ -484,7 +484,7 @@ export function AssistantLabControls({
       enabled: state.state === "idle",
       savedProvider,
     },
-    () => router.push("/settings/preferences"),
+    () => router.push("/settings/beta"),
   );
   const provider = assistantName(connect.selectedProvider);
   return (

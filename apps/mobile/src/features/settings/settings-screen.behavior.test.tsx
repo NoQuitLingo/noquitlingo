@@ -58,6 +58,7 @@ import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 
 vi.mock("@lumoralingo/shared/client-policy", () => ({
   useBetaOptInAvailable: vi.fn(),
+  useClientPolicyReady: () => true,
   usePodcastAudioRelayAllowed: () => false,
 }));
 
@@ -1205,6 +1206,7 @@ vi.mock("../../../src/features/settings/DesignSystemSettingsRow", () => ({
 import SettingsScreen, {
   AccountSettingsScreen,
   BackendSettingsScreen,
+  BetaFeaturesSettingsScreen,
   DictionariesSettingsScreen,
   PreferencesSettingsScreen,
   LearningSettingsScreen,
@@ -2350,17 +2352,22 @@ describe("SettingsScreen saved accounts", () => {
     ).toBeTruthy();
   });
 
-  it("lets the user enable and disable Beta features in preferences", async () => {
+  it("opens beta settings and keeps Comics separate from the local-only Assistant", async () => {
     vi.mocked(useBetaOptInAvailable).mockReturnValue(true);
     storeMockState.settings.betaFeaturesEnabled = false;
-    renderWithProviders(<PreferencesSettingsScreen />);
-    await act(async () => {});
-    const control = screen.getByRole("switch", { name: "Try Beta features" });
-    fireEvent.press(control);
+    const view = renderWithProviders(<PreferencesSettingsScreen />);
+    fireEvent.press(
+      await screen.findByRole("button", { name: "Try beta features" }),
+    );
+    expect(settingsMocks.push).toHaveBeenCalledWith("/settings/beta");
+
+    await view.rerender(<BetaFeaturesSettingsScreen />);
+    expect(screen.queryByRole("switch", { name: "Live Assistant" })).toBeNull();
+    fireEvent.press(screen.getByRole("switch", { name: "Comics" }));
     await waitFor(() =>
       expect(storeMockState.settings.betaFeaturesEnabled).toBe(true),
     );
-    fireEvent.press(screen.getByRole("switch", { name: "Try Beta features" }));
+    fireEvent.press(screen.getByRole("switch", { name: "Comics" }));
     await waitFor(() =>
       expect(storeMockState.settings.betaFeaturesEnabled).toBe(false),
     );

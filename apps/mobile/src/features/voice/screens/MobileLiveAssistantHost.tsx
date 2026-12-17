@@ -79,6 +79,7 @@ import {
   useAssistantMotion,
 } from "../components/AssistantFloatingAction";
 import { MobileLabAudio } from "../components/MobileLabAudio";
+import { readMobileAssistantTools } from "../mobileAssistantToolSelection";
 import {
   ReportAssistantSettingsDock,
   useMobileAssistantTextChat,
@@ -288,9 +289,9 @@ export function MobileLiveAssistantHost({
     },
     () => {
       setSurface("closed");
-      if (pathname === "/settings/preferences")
+      if (pathname === "/settings/beta")
         assistantNotice(t("settings:liveAssistant.chooseProvider"));
-      else router.push("/settings/preferences");
+      else router.push("/settings/beta");
     },
   );
   const { colors } = useMobileTheme();
@@ -476,6 +477,7 @@ export function MobileLiveAssistantHost({
       connect.start(withMicrophone);
       return;
     }
+    controller.setSelection(readMobileAssistantTools(scope));
     setReport(null);
     setMessages(!withMicrophone);
     setSurface("call");

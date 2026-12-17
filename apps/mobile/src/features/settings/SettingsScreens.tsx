@@ -48,6 +48,12 @@ import { NanoPreparationRow } from "./NanoPreparationRow";
 import { PodcastClipShakeCalibrationSheet } from "./PodcastClipShakeCalibrationSheet";
 import { PodcastPlaybackCacheSummary } from "./PodcastPlaybackCacheSummary";
 import { useAiFeaturePermission } from "../ai-consent/useAiPermissions";
+import { useMobileAssistantToolSelection } from "../voice/mobileAssistantToolSelection";
+import {
+  useAssistantSettingsDockClearance,
+  useMobileAssistantEnabled,
+  useMobileAssistantTextChat,
+} from "../voice/mobileLiveAssistantEntry";
 import {
   Bell,
   FlaskConical,
@@ -72,6 +78,7 @@ import {
   Camera,
   Palette,
   Languages,
+  AudioLines,
   Mic,
   WholeWord,
   Highlighter,
@@ -81,11 +88,14 @@ import {
   Repeat2,
   Eye,
   Info,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react-native";
-import { useIsFocused, useRouter } from "expo-router";
+import { Redirect, useIsFocused, useRouter } from "expo-router";
 import {
   memo,
   type ReactNode,
+  type Ref,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -110,11 +120,15 @@ import {
   type ThemePreference,
 } from "@lumoralingo/shared";
 import {
+  allTools,
   assistantName,
+  clientTools,
   isLocalAssistantOrigin,
+  serverTools,
   useLiveAssistantProviders,
 } from "@lumoralingo/shared/assistant";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
+import { featureReleaseStatus } from "@lumoralingo/shared/feature-release";
 import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
 import {
   isLocalDictionaryAvailable,
@@ -122,6 +136,7 @@ import {
 } from "../../../modules/local-dictionaries";
 import {
   useBetaOptInAvailable,
+  useClientPolicyReady,
   usePodcastAudioRelayAllowed,
 } from "@lumoralingo/shared/client-policy";
 import {
@@ -272,6 +287,7 @@ type SettingsRouteScreen =
   | "index"
   | "account"
   | "preferences"
+  | "beta"
   | "learning"
   | "wordbooks"
   | "dictionaries"
@@ -393,6 +409,7 @@ const Item = memo(function SettingsItem({
   value,
   onPress,
   showChevron = true,
+  expanded,
   isSwitch,
   switchValue,
   onSwitch,
@@ -409,6 +426,12 @@ const Item = memo(function SettingsItem({
 }: any) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const Chevron =
+    expanded === undefined
+      ? ForwardChevronIcon
+      : expanded
+        ? ChevronUp
+        : ChevronDown;
   const hasNativeControl = Boolean(
     pickerOptions || segmentedOptions || isSwitch,
   );
@@ -442,6 +465,10 @@ const Item = memo(function SettingsItem({
       onPress={onPress}
       accessibilityRole={onPress && !hasNativeControl ? "button" : undefined}
       accessibilityLabel={onPress && !hasNativeControl ? label : undefined}
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
+      accessibilityValue={
+        expanded === undefined || !value ? undefined : { text: value }
+      }
       disabled={hasNativeControl}
       accessible={
         Platform.OS === "ios" && hasNativeControl
@@ -456,7 +483,10 @@ const Item = memo(function SettingsItem({
     >
       <View className="flex-1 flex-row items-center pe-3">
         <Icon size={20} color={colors.text.muted} />
-        <Text className="text-text-primary ms-3 font-medium shrink" numberOfLines={2}>
+        <Text
+          className="text-text-primary ms-3 font-medium shrink"
+          numberOfLines={2}
+        >
           {label}
         </Text>
       </View>
@@ -495,7 +525,7 @@ const Item = memo(function SettingsItem({
               </Text>
             )}
             {showChevron ? (
-              <ForwardChevronIcon size={16} color={colors.text.muted} />
+              <Chevron size={16} color={colors.text.muted} />
             ) : null}
           </>
         )}
@@ -688,26 +718,51 @@ function PermittedPodcastClipShakeSettings({
   );
 }
 
-function BetaFeaturesSetting() {
+function BetaFeaturesLink() {
   const { t } = useI18n();
-  const available = useBetaOptInAvailable();
+  const router = useRouter();
+  if (!useBetaOptInAvailable()) return null;
+  return (
+    <Item
+      icon={FlaskConical}
+      label={t("settings:betaFeatures.title")}
+      onPress={() => router.push("/settings/beta")}
+      testID="settings-beta-features"
+    />
+  );
+}
+
+function ComicsBetaSetting() {
+  const { t } = useI18n();
+  // Comics keeps the existing account preference, independent of the local Assistant.
   const enabled = useSettingsStore((state) => state.betaFeaturesEnabled);
   const setEnabled = useSettingsStore((state) => state.setBetaFeaturesEnabled);
-  if (!available) return null;
+  return (
+    <Item
+      icon={BookOpen}
+      label={t("navigation:dashboard.collections.visualReading.title")}
+      isSwitch
+      switchValue={enabled}
+      onSwitch={setEnabled}
+      controlTestID="settings-beta-comics"
+    />
+  );
+}
 
+function LiveAssistantBetaSetting({ scope }: { scope: string }) {
+  const { t } = useI18n();
+  const [enabled, setEnabled] = useMobileAssistantEnabled(scope);
   return (
     <>
       <Item
-        icon={FlaskConical}
-        label={t("settings:betaFeatures.title")}
+        icon={AudioLines}
+        label={t("settings:liveAssistant.title")}
         isSwitch
         switchValue={enabled}
         onSwitch={setEnabled}
-        controlTestID="settings-beta-features-switch"
+        controlTestID="settings-beta-live-assistant"
       />
-      <Text className="self-start text-text-muted text-sm pb-4">
-        {t("settings:betaFeatures.description")}
-      </Text>
+      {enabled && <LiveAssistantSettings scope={scope} />}
     </>
   );
 }
@@ -732,18 +787,9 @@ function LiveAssistantProviderSetting() {
     enabled: true,
     savedProvider,
   });
+  if (status === "loading" || (providers.length === 1 && selectedProvider))
+    return null;
   const title = t("settings:liveAssistant.providerTitle");
-
-  if (providers.length === 1 && selectedProvider) {
-    return (
-      <Item
-        icon={Cloud}
-        label={title}
-        value={assistantName(selectedProvider)}
-        showChevron={false}
-      />
-    );
-  }
 
   return (
     <>
@@ -778,9 +824,7 @@ function LiveAssistantProviderSetting() {
               className="text-text-muted text-sm"
               accessibilityLiveRegion="polite"
             >
-              {status === "ready"
-                ? t("settings:liveAssistant.noProviders")
-                : t("common:status.loading")}
+              {t("settings:liveAssistant.noProviders")}
             </Text>
           )}
         </View>
@@ -796,6 +840,130 @@ function LiveAssistantProviderSetting() {
         </Text>
       ) : null}
     </>
+  );
+}
+
+function LiveAssistantToolsSetting({ scope }: { scope: string }) {
+  const { t, formatter } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const { selected, setSelected, setEnabled } =
+    useMobileAssistantToolSelection(scope);
+  const groups = [
+    { label: t("settings:liveAssistant.appTools"), names: clientTools },
+    { label: t("settings:liveAssistant.studyTools"), names: serverTools },
+  ];
+  return (
+    <>
+      <Item
+        icon={ListChecks}
+        label={t("settings:liveAssistant.toolTitle")}
+        value={t("settings:liveAssistant.toolCount", {
+          selected: formatter.formatNumber(selected.length),
+          total: formatter.formatNumber(allTools.length),
+        })}
+        expanded={expanded}
+        onPress={() => setExpanded(!expanded)}
+        testID="settings-live-assistant-tools"
+      />
+      {expanded ? (
+        <View className="gap-3 py-3">
+          <Text className="text-sm text-text-secondary">
+            {t("settings:liveAssistant.toolsHint")}
+          </Text>
+          <View className="flex-row flex-wrap gap-2">
+            <SettingsActionButton
+              label={t("settings:liveAssistant.selectAllTools")}
+              disabled={selected.length === allTools.length}
+              onPress={() => setSelected(allTools)}
+            />
+            <SettingsActionButton
+              label={t("settings:liveAssistant.selectNoTools")}
+              disabled={!selected.length}
+              onPress={() => setSelected([])}
+              variant="ghost"
+            />
+          </View>
+          {groups.map(({ label, names }) => (
+            <View key={label} className="gap-1">
+              <Text
+                accessibilityRole="header"
+                className="font-semibold text-text-secondary"
+              >
+                {label}
+              </Text>
+              {names.map((name) => {
+                const checked = selected.includes(name);
+                const toolLabel = t(`settings:liveAssistant.tools.${name}`);
+                return (
+                  <Pressable
+                    key={name}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={toolLabel}
+                    accessibilityState={{ checked }}
+                    onPress={() => setEnabled(name, !checked)}
+                    testID={`settings-live-assistant-tool-${name}`}
+                    className="min-h-12 flex-row items-center justify-between gap-2 px-2 active:bg-surface-subtle"
+                  >
+                    <Text className="flex-1 text-text-primary">
+                      {toolLabel}
+                    </Text>
+                    <View
+                      pointerEvents="none"
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                    >
+                      <ExpoSettingsCheckbox
+                        value={checked}
+                        onValueChange={(on) => setEnabled(name, on)}
+                      />
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+function LiveAssistantSettings({ scope }: { scope: string }) {
+  const { t } = useI18n();
+  const [textChat, setTextChat] = useMobileAssistantTextChat(scope);
+  const showLiveAssistantShortcut = useSettingsStore(
+    (state) => state.showLiveAssistantShortcut,
+  );
+  const setShowLiveAssistantShortcut = useSettingsStore(
+    (state) => state.setShowLiveAssistantShortcut,
+  );
+
+  return (
+    <View className="ms-4" testID="settings-live-assistant-options">
+      <Item
+        icon={Mic}
+        label={t("settings:liveAssistant.showBrowseShortcut")}
+        isSwitch
+        switchValue={showLiveAssistantShortcut}
+        onSwitch={setShowLiveAssistantShortcut}
+        controlTestID="settings-live-assistant-shortcut"
+      />
+      <Text className="text-text-secondary text-sm leading-5 pt-2 pb-1">
+        {t("settings:liveAssistant.browseShortcutHint", {
+          talk: t("settings:liveAssistant.talk"),
+        })}
+      </Text>
+      <LiveAssistantProviderSetting />
+      <LiveAssistantToolsSetting scope={scope} />
+      <Item
+        icon={MessagesSquare}
+        label={t("settings:liveAssistant.textChat")}
+        isSwitch
+        switchValue={textChat}
+        onSwitch={setTextChat}
+        controlTestID="settings-live-assistant-text-chat"
+      />
+    </View>
   );
 }
 
@@ -818,6 +986,31 @@ function PodcastProxyAudioSetting() {
       switchValue={enabled}
       onSwitch={setEnabled}
     />
+  );
+}
+
+// Captions can change the dock height as speech starts. Only update the
+// scroll range, not every settings row, on that timing-sensitive path.
+function SettingsScroll({
+  scrollRef,
+  tabBarInset,
+  children,
+}: {
+  scrollRef: Ref<ScrollView>;
+  tabBarInset: number;
+  children: ReactNode;
+}) {
+  const clearance = useAssistantSettingsDockClearance();
+  const paddingBottom = Math.max(tabBarInset ? tabBarInset + 16 : 0, clearance);
+  return (
+    <ScrollView
+      ref={scrollRef}
+      className="flex-1 px-6 pt-6"
+      contentContainerStyle={{ paddingBottom }}
+      scrollIndicatorInsets={tabBarInset ? { bottom: tabBarInset } : undefined}
+    >
+      {children}
+    </ScrollView>
   );
 }
 
@@ -847,8 +1040,6 @@ function SettingsScreen({
   const logoutPending = useRef(false);
   const reauthenticationEpisode = useReauthenticationEpisode();
   const {
-    showLiveAssistantShortcut,
-    setShowLiveAssistantShortcut,
     theme,
     uiLocalePreference,
     iosDictationLocale = "explanation",
@@ -2083,23 +2274,7 @@ function SettingsScreen({
           syncSelectionWithTheme
           controlTestID="settings-theme-control"
         />
-        <BetaFeaturesSetting />
-        {__DEV__ &&
-        user &&
-        activeServerAddress &&
-        isLocalAssistantOrigin(activeServerAddress) ? (
-          <>
-            <Item
-              icon={MessagesSquare}
-              label={t("settings:developer.showLiveAssistantShortcut")}
-              isSwitch
-              switchValue={showLiveAssistantShortcut}
-              onSwitch={setShowLiveAssistantShortcut}
-              controlTestID="settings-live-assistant-shortcut"
-            />
-            <LiveAssistantProviderSetting />
-          </>
-        ) : null}
+        <BetaFeaturesLink />
         <Item
           icon={Volume2}
           label={t("settings:preferences.autoPronounce")}
@@ -2124,6 +2299,21 @@ function SettingsScreen({
       </UntitledSection>
       <UsageAnalyticsPanel />
       <ClientCacheSettingsPanel />
+    </>
+  );
+
+  const renderBetaFeatures = () => (
+    <>
+      {renderHeader(t("settings:betaFeatures.title"))}
+      <UntitledSection>
+        {featureReleaseStatus.comics === "beta" && <ComicsBetaSetting />}
+        {user &&
+        sessionScope &&
+        activeServerAddress &&
+        isLocalAssistantOrigin(activeServerAddress) ? (
+          <LiveAssistantBetaSetting key={sessionScope} scope={sessionScope} />
+        ) : null}
+      </UntitledSection>
     </>
   );
 
@@ -2489,6 +2679,8 @@ function SettingsScreen({
         return renderAccount();
       case "preferences":
         return renderPreferences();
+      case "beta":
+        return renderBetaFeatures();
       case "learning":
         return renderLearning();
       case "wordbooks":
@@ -2507,18 +2699,12 @@ function SettingsScreen({
 
   return (
     <MobileTabScreen testID={`settings-screen-${screen}`}>
-      <ScrollView
-        ref={settingsScrollViewRef}
-        className="flex-1 px-6 pt-6"
-        contentContainerStyle={
-          tabBarInset ? { paddingBottom: tabBarInset + 16 } : undefined
-        }
-        scrollIndicatorInsets={
-          tabBarInset ? { bottom: tabBarInset } : undefined
-        }
+      <SettingsScroll
+        scrollRef={settingsScrollViewRef}
+        tabBarInset={tabBarInset}
       >
         {renderScreenContent()}
-      </ScrollView>
+      </SettingsScroll>
     </MobileTabScreen>
   );
 }
@@ -2543,6 +2729,14 @@ export function AccountSettingsScreen() {
 
 export function PreferencesSettingsScreen() {
   return <SettingsScreen screen="preferences" />;
+}
+
+export function BetaFeaturesSettingsScreen() {
+  const ready = useClientPolicyReady();
+  const available = useBetaOptInAvailable();
+  if (!ready) return null;
+  if (!available) return <Redirect href="/settings/preferences" />;
+  return <SettingsScreen screen="beta" />;
 }
 
 export function LearningSettingsScreen() {

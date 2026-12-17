@@ -124,7 +124,7 @@
     "dataDone": "Done"
   },
   "betaFeatures": {
-    "title": "Try Beta features",
+    "title": "Try beta features",
     "description": "Show features that are still being tested. This setting syncs across devices on your account. You can turn it off at any time.",
     "label": "{{title}} (Beta)"
   },
@@ -395,6 +395,7 @@
     "activeHighlightedWords": "Active highlighted words: {{formattedCount}}"
   },
   "liveAssistant": {
+    "title": "Live Assistant",
     "open": "Open Assistant",
     "connectWithoutMic": "Connect without mic",
     "minimize": "Minimize Assistant",
@@ -422,6 +423,9 @@
     "idleTimeout": "The call ended after 10 minutes of inactivity.",
     "callRestored": "Reconnected. Some messages may be missing. The mic and camera are off.",
     "audioUnsupported": "This device doesn’t support audio for this call.",
+    "textChat": "Text chat (debug)",
+    "showBrowseShortcut": "Show floating mic button",
+    "browseShortcutHint": "Shows {{talk}} without starting a call. Turning this off ends any active call.",
     "cameraMissingInApp": "This version of the app doesn’t include camera sharing.",
     "cameraUnavailable": "Camera sharing isn’t available for this call.",
     "cameraOn": "Camera on",
@@ -430,6 +434,13 @@
     "stopCamera": "Stop sharing camera",
     "cancelCamera": "Cancel camera request",
     "cameraPreview": "Live camera preview",
+    "toolTitle": "Assistant tools",
+    "toolCount": "{{selected}} of {{total}}",
+    "toolsHint": "Choose what the Assistant can access or control on your next call. Selected tools can share data with your provider.",
+    "appTools": "App controls",
+    "studyTools": "Study data",
+    "selectAllTools": "Select all",
+    "selectNoTools": "Select none",
     "lab": {
       "toolHint": "Show or hide tool input and output",
       "input": "Tool input",
@@ -450,6 +461,28 @@
       "unmute": "Unmute assistant audio",
       "connected": "Connected to {{provider}}",
       "shareCamera": "Share camera with {{provider}}"
+    },
+    "tools": {
+      "device_context": "Read device details",
+      "read_context": "Read current lesson context",
+      "play": "Play lesson audio",
+      "pause": "Pause lesson audio",
+      "previous_sentence": "Go to the previous sentence",
+      "next_sentence": "Go to the next sentence",
+      "seek": "Jump to a playback time",
+      "set_speed": "Change playback speed",
+      "repeat_segment": "Replay a sentence",
+      "lookup_word": "Look up a word",
+      "save_word": "Save a word",
+      "open_destination": "Open a passage or report",
+      "find_highlight": "Find a highlight",
+      "recorded_study_time": "Read recorded study time",
+      "list_highlights": "List saved highlights",
+      "read_chapter": "Read chapter text",
+      "word_activity": "Read vocabulary history",
+      "due_review_words": "Read words due for review",
+      "podcast_history": "Read podcast listening history",
+      "podcast_transcript": "Read a podcast transcript"
     },
     "providerTitle": "Assistant provider",
     "chooseProvider": "Choose a provider",
