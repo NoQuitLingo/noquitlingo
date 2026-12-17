@@ -7,6 +7,7 @@ import {
 } from "expo-audio";
 import { AppState, Platform } from "react-native";
 import type { MediaPort } from "@lumoralingo/shared/assistant";
+import { AssistantPlaybackState } from "./AssistantPlaybackState";
 import {
   CONVERSATION_INPUT_SAMPLE_RATE_HZ,
   normalizePcm16Mono,
@@ -36,9 +37,9 @@ function changeAudio(work: () => Promise<void>) {
 export class MobileLabAudio implements MediaPort {
   speakerphone?: boolean;
   private player?: MobilePcmStreamPlayer;
-  private speakerPlaying = false;
+  readonly playback = new AssistantPlaybackState();
   playing() {
-    return this.speakerPlaying;
+    return this.playback.get();
   }
   private recording?: RoutedAudioStream;
   private buffers?: { remove(): void };
@@ -49,6 +50,7 @@ export class MobileLabAudio implements MediaPort {
   constructor(
     private readonly onSpeakerChange: (speaker: boolean | null) => void,
   ) {}
+
   requestMicrophonePermission = usesLabSpeakerphone
     ? async () => {
         const permission = await requestRecordingPermissionsAsync();
@@ -75,7 +77,7 @@ export class MobileLabAudio implements MediaPort {
         if (this.player === player) onOutputError?.();
       },
       onPlaybackChange: (playing) => {
-        if (this.player === player) this.speakerPlaying = playing;
+        if (this.player === player) this.playback.set(playing);
       },
     });
     this.player = player;
@@ -221,7 +223,7 @@ export class MobileLabAudio implements MediaPort {
     this.releaseCapture();
     const player = this.player;
     this.player = undefined;
-    this.speakerPlaying = false;
+    this.playback.set(false);
     if (player) {
       player.stop();
       void changeAudio(() => player.close()).catch(() => {});

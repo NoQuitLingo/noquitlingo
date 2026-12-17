@@ -34,9 +34,11 @@ import {
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useSettingsStore } from "@lumoralingo/store";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import {
   type AssistantMessageInputProps,
+  assistantName,
   useAssistantConnect,
   cameraGroupLabel,
   cameraPreviewHint,
@@ -68,13 +70,14 @@ export const AssistantToolRow = memo(function AssistantToolRow({
   tool: ToolUse;
   onInspect(): void;
 }) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   return (
     <View>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityHint="Show or hide tool input and output"
+        accessibilityHint={t("settings:liveAssistant.lab.toolHint")}
         onPress={() => {
           if (!expanded) onInspect();
           setExpanded(!expanded);
@@ -86,21 +89,25 @@ export const AssistantToolRow = memo(function AssistantToolRow({
           {tool.name}
         </Text>
         <Text className="text-xs text-text-secondary">
-          {tool.output?.status ?? "running"}
+          {tool.output?.status ?? t("aui:stream.activityStatuses.running")}
         </Text>
       </Pressable>
       {expanded && (
         <View className="gap-1 pb-2">
-          <Text className="font-semibold text-text-secondary">Input</Text>
+          <Text className="font-semibold text-text-secondary">
+            {t("settings:liveAssistant.lab.input")}
+          </Text>
           <Text selectable className="font-mono text-xs text-text-primary">
             {tool.input === undefined
-              ? "Input not received."
+              ? t("settings:liveAssistant.lab.missingInput")
               : JSON.stringify(tool.input, null, 2)}
           </Text>
-          <Text className="font-semibold text-text-secondary">Output</Text>
+          <Text className="font-semibold text-text-secondary">
+            {t("settings:liveAssistant.lab.output")}
+          </Text>
           <Text selectable className="font-mono text-xs text-text-primary">
             {tool.output === undefined
-              ? "Waiting for result…"
+              ? t("settings:liveAssistant.lab.waiting")
               : JSON.stringify(tool.output, null, 2)}
           </Text>
         </View>
@@ -116,6 +123,7 @@ const FrameRow = memo(function FrameRow({
   group: CameraGroup;
   onInspect(): void;
 }) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [fitWidth, setFitWidth] = useState(false);
   const { scale } = useWindowDimensions();
@@ -124,7 +132,7 @@ const FrameRow = memo(function FrameRow({
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityHint="Show or hide sent frames and receipts"
+        accessibilityHint={t("settings:liveAssistant.lab.framesHint")}
         onPress={() => {
           if (!expanded) onInspect();
           setExpanded(!expanded);
@@ -142,7 +150,11 @@ const FrameRow = memo(function FrameRow({
             <View className="items-start gap-1">
               <SettingsActionButton
                 size="sm"
-                label={fitWidth ? "Show actual pixels" : "Fit to width"}
+                label={t(
+                  fitWidth
+                    ? "settings:liveAssistant.lab.actualSize"
+                    : "content:pdf.fitWidth",
+                )}
                 onPress={() => setFitWidth(!fitWidth)}
               />
               <Text className="text-xs text-text-secondary">
@@ -152,7 +164,9 @@ const FrameRow = memo(function FrameRow({
           )}
           {group.count > group.frames.length && (
             <Text className="text-xs text-text-secondary">
-              Showing the latest {group.frames.length} sends.
+              {t("settings:liveAssistant.lab.latestFrames", {
+                total: group.frames.length,
+              })}
             </Text>
           )}
           {group.frames.map((f) => (
@@ -165,7 +179,10 @@ const FrameRow = memo(function FrameRow({
                   source={{ uri: f.preview }}
                   cachePolicy="none"
                   contentFit="contain"
-                  accessibilityLabel={`Sent camera frame, ${f.width} by ${f.height} pixels`}
+                  accessibilityLabel={t("settings:liveAssistant.lab.frame", {
+                    width: f.width,
+                    height: f.height,
+                  })}
                   style={{
                     width: fitWidth ? "100%" : f.width / scale,
                     maxWidth: "100%",
@@ -177,7 +194,7 @@ const FrameRow = memo(function FrameRow({
           ))}
           {group.frames.some((f) => !f.preview) && (
             <Text className="text-xs text-text-secondary">
-              Only the last four previews are kept while sharing.
+              {t("settings:liveAssistant.lab.previewLimit")}
             </Text>
           )}
         </View>
@@ -266,6 +283,7 @@ function HistoryPane({
   lesson: AssistantLesson;
   controller: AssistantController;
 }) {
+  const { t } = useI18n();
   const state = useSyncExternalStore(controller.subscribe, controller.get);
   const { surfaces } = useMobileTheme();
   const scroll = useRef<ScrollView>(null);
@@ -330,7 +348,7 @@ function HistoryPane({
               accessibilityRole="header"
               className="text-lg font-bold text-text-primary"
             >
-              Conversation
+              {t("learning:practice.tabs.conversation")}
             </Text>
             {state.timeline.map((entry) =>
               entry.kind === "message" ? (
@@ -368,7 +386,7 @@ function HistoryPane({
         >
           <SettingsActionButton
             size="sm"
-            label="Jump to latest"
+            label={t("settings:liveAssistant.lab.latestMessage")}
             onPress={jumpToLatest}
           />
         </View>
@@ -384,6 +402,7 @@ export function AssistantMessageInput({
   canInterrupt,
   mute,
 }: AssistantMessageInputProps) {
+  const { t } = useI18n();
   const [message, setMessage] = useState("");
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const send = () => {
@@ -413,13 +432,13 @@ export function AssistantMessageInput({
       {canInterrupt ? (
         <SettingsActionButton
           size="sm"
-          label="Interrupt"
+          label={t("voice:lab.interactiveWeb.interrupt")}
           onPress={() => controller.interrupt()}
         />
       ) : (
         <SettingsActionButton
           size="sm"
-          label="Send"
+          label={t("learning:practice.conversation.send")}
           disabled={pending || !message.trim()}
           onPress={send}
         />
@@ -449,12 +468,13 @@ export function AssistantLabControls({
   onBack(): void;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const { nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(callStyles);
   const ready = state.state === "ready";
   const camera = ready && !!state.camera;
-  const call = labCallControls(state);
+  const call = labCallControls(state, true, t);
   const router = useRouter();
   const savedProvider = useSettingsStore((s) => s.liveAssistantProvider);
   const connect = useAssistantConnect(
@@ -466,6 +486,7 @@ export function AssistantLabControls({
     },
     () => router.push("/settings/preferences"),
   );
+  const provider = assistantName(connect.selectedProvider);
   return (
     <View
       className="flex-1 bg-surface-canvas"
@@ -485,7 +506,10 @@ export function AssistantLabControls({
           className="mx-2 mt-1 shrink-0 flex-row items-center self-start rounded-full"
           style={camera && themedStyles.cameraHeader}
         >
-          <HeaderBackButton accessibilityLabel="Go back" onPress={onBack} />
+          <HeaderBackButton
+            accessibilityLabel={t("common:actions.back")}
+            onPress={onBack}
+          />
           {!!call.status && (
             <Text
               accessibilityLiveRegion="polite"
@@ -515,14 +539,15 @@ export function AssistantLabControls({
         {state.state === "idle" && connect.canConnect && (
           <SettingsActionButton
             size="sm"
-            label={`${connect.label} without mic`}
+            label={t("settings:liveAssistant.lab.connectWithoutMic", {
+              provider,
+            })}
             onPress={() => connect.start()}
           />
         )}
         {ready && call.camera.visible && call.camera.disabled && (
           <Text className="text-center text-sm text-text-secondary">
-            Camera unavailable. Use a camera-enabled local lab server and QA
-            build.
+            {t("settings:liveAssistant.lab.cameraSetup")}
           </Text>
         )}
         {state.state === "idle" ? (
@@ -530,7 +555,9 @@ export function AssistantLabControls({
             variant="primary"
             style={layout.connectButton}
             label={
-              connect.canConnect ? `${connect.label} with mic` : connect.label
+              connect.canConnect
+                ? t("settings:liveAssistant.lab.connectWithMic", { provider })
+                : connect.label
             }
             disabled={connect.disabled}
             onPress={() => connect.start(true)}
@@ -539,11 +566,11 @@ export function AssistantLabControls({
           <View className="w-full flex-row flex-wrap items-center justify-center gap-4">
             {onToggleSpeaker && (
               <CallButton
-                label={
+                label={t(
                   speakerActive
-                    ? "Turn off speakerphone"
-                    : "Turn on speakerphone"
-                }
+                    ? "settings:liveAssistant.useEarpiece"
+                    : "settings:liveAssistant.useSpeaker",
+                )}
                 icon={Volume2}
                 active={speakerActive === true}
                 disabled={!ready || speakerActive === null}

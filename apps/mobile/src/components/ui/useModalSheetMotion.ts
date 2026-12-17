@@ -10,6 +10,7 @@ import {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { useNativePresentation } from "./nativePresentation";
 
 const timing = {
   duration: 180,
@@ -30,6 +31,7 @@ export function useModalSheetMotion(
   distance: number,
   keyboardSheet = false,
 ) {
+  useNativePresentation(visible);
   const [presented, setPresented] = useState(visible);
   const [backdropVisible, setBackdropVisible] = useState(visible);
   const visibleRef = useRef(visible);
@@ -48,7 +50,8 @@ export function useModalSheetMotion(
   const close = useCallback(() => {
     if (closeRequested.current) return;
     closeRequested.current = true;
-    dismissingKeyboard.current = keyboardSheet && Platform.OS === "ios" && Keyboard.isVisible();
+    dismissingKeyboard.current =
+      keyboardSheet && Platform.OS === "ios" && Keyboard.isVisible();
     setBackdropVisible(false);
     // Notify the owner now, not at the end of the visual exit.
     onCloseRef.current();
@@ -70,12 +73,20 @@ export function useModalSheetMotion(
       // Retain the modal until the keyboard has left. The sheet itself
       // must clear the window sooner, before keyboard withdrawal exposes
       // the already dismissed owner's reset content underneath.
-      offset.value = withTiming(distance, timing, (finished) => {
-        if (finished && !waitForKeyboard) scheduleOnRN(finishClose);
-      });
-      backdrop.value = withTiming(0, waitForKeyboard ? keyboardExit : timing, (finished) => {
-        if (finished && waitForKeyboard) scheduleOnRN(finishClose);
-      });
+      const onExit = (finished?: boolean) => {
+        "worklet";
+        if (finished) scheduleOnRN(finishClose);
+      };
+      offset.value = withTiming(
+        distance,
+        timing,
+        waitForKeyboard ? undefined : onExit,
+      );
+      backdrop.value = withTiming(
+        0,
+        waitForKeyboard ? keyboardExit : timing,
+        waitForKeyboard ? onExit : undefined,
+      );
     }
   }, [backdrop, distance, dragClosing, finishClose, offset, visible]);
 

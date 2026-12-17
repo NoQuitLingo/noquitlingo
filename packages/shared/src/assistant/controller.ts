@@ -52,6 +52,19 @@ export interface SessionPorts extends ClientPorts {
   queryServer?(action: Call["action"], signal: AbortSignal): Promise<Outcome>;
   onSessionEnd?(): void;
   notice(message: string): void;
+  /** Floating clients can localize connection feedback without exposing Lab diagnostics. */
+  connectionNotice?(
+    reason:
+      | "connectionFailed"
+      | "callEnded"
+      | "callRestored"
+      | "anotherCall"
+      | "callUnavailable"
+      | "idleTimeout"
+      | "signIn"
+      | "rateLimited"
+      | "audioUnsupported",
+  ): string;
 }
 export type View = {
   state: "idle" | "connecting" | "ready" | "reconnecting" | "recovering";
@@ -112,19 +125,36 @@ function closeNotice(
   reason: string,
   wasConnecting: boolean,
   provider: string,
+  notice?: SessionPorts["connectionNotice"],
 ): string {
   if (code === 4404)
-    return `${provider} is no longer available. Check Assistant provider in Settings.`;
+    return (
+      notice?.("callUnavailable") ??
+      `${provider} is no longer available. Check Assistant provider in Settings.`
+    );
   if (code === 4001 || code === 4401 || code === 4403)
-    return "Access to this conversation ended. Sign in to the local lab again.";
+    return (
+      notice?.("signIn") ??
+      "Access to this conversation ended. Sign in to the local lab again."
+    );
   if (code === 4408 && reason === "idle_timeout")
-    return "The lab closed after 10 minutes without a conversation turn. Connect again to start a new conversation.";
+    return (
+      notice?.("idleTimeout") ??
+      "The lab closed after 10 minutes without a conversation turn. Connect again to start a new conversation."
+    );
+  if (code === 4429)
+    return (
+      notice?.("anotherCall") ??
+      "The lab is busy. End any other open lab conversation, then try again."
+    );
+  if (code === 1013 && reason === "provider_busy")
+    return (
+      notice?.("rateLimited") ??
+      `${provider} is at capacity or its rate limit. Try connecting again later.`
+    );
+  if (notice) return notice(wasConnecting ? "connectionFailed" : "callEnded");
   if (code === 4409)
     return "The lab could not resume the previous conversation. Connect again to start a new one.";
-  if (code === 4429)
-    return "The lab is busy. End any other open lab conversation, then try again.";
-  if (code === 1013 && reason === "provider_busy")
-    return `${provider} is at capacity or its rate limit. Try connecting again later.`;
   if (code === 1011 && reason === "provider_response")
     return `The lab could not read a response from ${provider}. Connect again to start a new conversation.`;
   if (code === 1011 && reason === "session_timeout")
@@ -336,7 +366,8 @@ export class AssistantController {
         !this.ports.media.interruptPlayback)
     ) {
       this.ports.notice(
-        "This audio device cannot report playback to OpenAI Realtime.",
+        this.ports.connectionNotice?.("audioUnsupported") ??
+          `This audio device cannot report playback to ${assistantName(provider)}.`,
       );
       return;
     }
@@ -414,7 +445,8 @@ export class AssistantController {
     } catch {
       if (this.live(g))
         this.fail(
-          "Could not connect to the local lab. Check your sign-in and server, then try again.",
+          this.ports.connectionNotice?.("connectionFailed") ??
+            "Could not connect to the local lab. Check your sign-in and server, then try again.",
         );
     }
   }
@@ -437,7 +469,10 @@ export class AssistantController {
     const valid = () => this.live(g) && ws === this.ws;
     this.timer = setTimeout(() => {
       if (valid())
-        this.fail("The lab did not answer in time. Try connecting again.");
+        this.fail(
+          this.ports.connectionNotice?.("connectionFailed") ??
+            "The lab did not answer in time. Try connecting again.",
+        );
     }, 18000);
     ws.onopen = () => {
       if (!valid()) return;
@@ -464,7 +499,8 @@ export class AssistantController {
         );
       } catch {
         this.fail(
-          "The lab could not start this conversation. Try connecting again.",
+          this.ports.connectionNotice?.("connectionFailed") ??
+            "The lab could not start this conversation. Try connecting again.",
         );
       }
     };
@@ -513,7 +549,8 @@ export class AssistantController {
         if (startMic && valid()) void this.micOn(true);
       } catch {
         this.fail(
-          "The lab could not read a session update. Connect again to start a new conversation.",
+          this.ports.connectionNotice?.("callEnded") ??
+            "The lab could not read a session update. Connect again to start a new conversation.",
         );
       }
     };
@@ -544,7 +581,10 @@ export class AssistantController {
               if (!this.live(g)) return;
               void this.connect(g, mode, true).catch(() => {
                 if (this.live(g))
-                  this.fail("Could not connect to the local lab. Try again.");
+                  this.fail(
+                    this.ports.connectionNotice?.("connectionFailed") ??
+                      "Could not connect to the local lab. Try again.",
+                  );
               });
             },
             Number(grace[1]) + 100,
@@ -558,7 +598,8 @@ export class AssistantController {
         void this.connect(g, "resume").catch(() => {
           if (this.live(g))
             this.fail(
-              "The lab connection could not be restored. Connect again to start a new conversation.",
+              this.ports.connectionNotice?.("callEnded") ??
+                "The lab connection could not be restored. Connect again to start a new conversation.",
             );
         });
       } else {
@@ -568,6 +609,7 @@ export class AssistantController {
             e.reason,
             this.view.state === "connecting",
             assistantName(provider),
+            this.ports.connectionNotice,
           ),
           [4001, 4401, 4403].includes(e.code),
         );
@@ -709,7 +751,8 @@ export class AssistantController {
         this.publish({ state: "ready", textPending: false });
         this.context();
         this.ports.notice(
-          `Reconnected to ${assistantName(this.view.provider)}. Earlier conversation may be lost. The microphone and camera are off.`,
+          this.ports.connectionNotice?.("callRestored") ??
+            `Reconnected to ${assistantName(this.view.provider)}. Earlier conversation may be lost. The microphone and camera are off.`,
         );
         break;
       case "playback.item": {
@@ -808,7 +851,8 @@ export class AssistantController {
       }
       case "session.lost":
         this.fail(
-          `The ${assistantName(this.view.provider)} connection ended. Connect again to start a new conversation.`,
+          this.ports.connectionNotice?.("callEnded") ??
+            `The ${assistantName(this.view.provider)} connection ended. Connect again to start a new conversation.`,
         );
         break;
       default:
@@ -864,7 +908,8 @@ export class AssistantController {
       }
     } catch {
       this.fail(
-        "The lab could not share the updated lesson. Connect again to start a new conversation.",
+        this.ports.connectionNotice?.("callEnded") ??
+          "The lab could not share the updated lesson. Connect again to start a new conversation.",
       );
     }
   }

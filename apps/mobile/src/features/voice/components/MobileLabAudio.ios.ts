@@ -5,6 +5,7 @@ import {
 } from "expo-audio";
 import { AppState } from "react-native";
 import type { MediaPort } from "@lumoralingo/shared/assistant";
+import { AssistantPlaybackState } from "./AssistantPlaybackState";
 import {
   createAssistantCall,
   type AssistantCall,
@@ -43,7 +44,7 @@ export class MobileLabAudio implements MediaPort {
   private captureEpoch = 0;
   private detachInput?: () => void;
   private playbackEpoch = 0;
-  private playingVoice = false;
+  readonly playback = new AssistantPlaybackState();
   private submitted = 0;
   private heard = 0;
   private items: Item[] = [];
@@ -72,7 +73,7 @@ export class MobileLabAudio implements MediaPort {
     });
     call.addListener("playback", ({ epoch, frames, playing }) => {
       if (this.call !== call || epoch !== this.playbackEpoch) return;
-      this.playingVoice = playing;
+      this.playback.set(playing);
       this.heard = Math.max(this.heard, frames);
       this.drain();
     });
@@ -160,7 +161,7 @@ export class MobileLabAudio implements MediaPort {
   }
 
   playing() {
-    return this.playingVoice;
+    return this.playback.get();
   }
 
   beginPlaybackItem(id: string, onDrained: Item["onDrained"]) {
@@ -220,7 +221,7 @@ export class MobileLabAudio implements MediaPort {
   private stopOutput() {
     this.heard = this.call?.stopPlayback() ?? this.heard;
     this.playbackEpoch++;
-    this.playingVoice = false;
+    this.playback.set(false);
   }
 
   private resetItems(next: null | undefined) {

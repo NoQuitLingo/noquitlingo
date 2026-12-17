@@ -5,23 +5,29 @@ import {
   ReadingTocSheet,
   resolveReadingTocItemAction,
 } from "./ReadingTocSheet";
+import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
+import { subscribeToNativePresentations } from "../../../components/ui/nativePresentation";
 import { colorTokensByTheme } from "../../../styles/tokens";
 
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
 }));
 
-jest.mock("../../../components/ui/NativeBottomSheet", () => {
+// Keep the iOS presentation boundary that stops Assistant camera sharing.
+jest.mock("../../../components/ui/NativeBottomSheet.platform", () => {
   const { View } = jest.requireActual("react-native");
   return {
     NativeBottomSheet: ({
       backgroundColor,
       children,
-    }: {
-      backgroundColor?: string;
-      children: React.ReactNode;
-    }) => (
-      <View style={{ backgroundColor }} testID="toc-native-sheet">
+      visible,
+      onDismiss,
+    }: NativeBottomSheetProps) => (
+      <View
+        style={{ backgroundColor }}
+        testID="toc-native-sheet"
+        onDismiss={visible ? undefined : onDismiss}
+      >
         {children}
       </View>
     ),
@@ -100,22 +106,30 @@ describe("ReadingTocSheet", () => {
     });
   });
 
-  it("emits selected source id for mapped rows", () => {
+  it("notifies the Assistant on presentation and navigates only after dismissal", () => {
+    const onPresented = jest.fn();
+    const unsubscribe = subscribeToNativePresentations(onPresented);
     const onSelectSourceId = jest.fn();
-    render(
-      <ReadingTocSheet
-        visible={true}
-        toc={toc}
-        currentSourceId="epub:book:1"
-        onClose={jest.fn()}
-        onSelectSourceId={onSelectSourceId}
-      />,
-    );
-
-    layoutToc();
-    fireEvent.press(screen.getByTestId("toc-press-chapter-1"));
-
-    expect(onSelectSourceId).toHaveBeenCalledWith("epub:book:0", "navigate");
+    try {
+      render(
+        <ReadingTocSheet
+          visible={true}
+          toc={toc}
+          currentSourceId="epub:book:1"
+          onClose={jest.fn()}
+          onSelectSourceId={onSelectSourceId}
+        />,
+      );
+      expect(onPresented).toHaveBeenCalledTimes(1);
+      layoutToc();
+      fireEvent.press(screen.getByTestId("toc-press-chapter-1"));
+      expect(onSelectSourceId).not.toHaveBeenCalled();
+      fireEvent(screen.getByTestId("toc-native-sheet"), "dismiss");
+      expect(onSelectSourceId).toHaveBeenCalledWith("epub:book:0", "navigate");
+      expect(onPresented).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("starts around the current chapter when its TOC page arrives and on reopen", () => {

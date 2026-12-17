@@ -331,19 +331,19 @@ including Gemini, without disabling the provider-free tools.
 
 **Live Assistant** floats over signed-in learning pages on Mobile, Web, and
 connected dev Electron when they use a local or private-network backend.
-Use **Show Live Assistant shortcut** below **Try Beta features** in app preferences
-to show or hide it on the current device. Hiding it ends any active floating
-conversation. **Assistant provider**, immediately below it, is the account’s
-synced choice for both surfaces. When multiple providers are offered, choose
-one before connecting. One available provider can be used without saving a
-preference, but an unavailable saved choice requires an explicit replacement.
-Connect names the recipient and starts the authenticated fixture session with
-the microphone off. Type a message or turn on the microphone. Collapse the panel to
+Use **Show Live Assistant shortcut** in app preferences
+to show or hide the shortcut on this device. Hiding it ends any active floating
+conversation. The assistant provider is the account’s synced choice for both
+surfaces. When multiple providers are offered, choose one before connecting.
+One available provider can be used without saving a preference, but an
+unavailable saved choice requires an explicit replacement.
+On Mobile, **Talk** connects with the mic; **Connect without mic** is available
+with debug text chat. Opening the shortcut alone does not start a call. On Web
+and Electron, Connect starts with the microphone off. Collapse the panel to
 interact with the current page and keep the conversation open. Logout, runtime
 retirement, or backgrounding ends the conversation and withdraws its results.
-The standalone Lab is in **Stats → Assistant Lab** on Mobile and **Voice Lab →
-Assistant Lab** (`/debug/assistant-lab`) on Web and Electron. Opening either
-surface leaves the assistant idle until Connect.
+The standalone Lab is a private development route (`/assistant-lab`) on Mobile
+and **Voice Lab → Assistant Lab** (`/debug/assistant-lab`) on Web and Electron.
 
 Start `uv run python scripts/serve_assistant_fixture.py --port 18084` and sign in
 to that local server. For Web, select the self-hosted server at sign-in, or point
@@ -373,7 +373,12 @@ session is ready. Capture starts only with permission and a ready session.
 Automatic reconnection leaves both sensors off. The standalone Lab offers
 **Share camera with …** as a separate action for the connected provider when
 the [camera gate](#optional-camera-input-manual-acceptance-only) is enabled.
-The floating panel does not negotiate camera input.
+The floating call on Mobile also offers **Share camera** when available. Fresh
+assistant captions still appear while sharing; image and tool rows are not new
+messages. When chat is closed, only the caption subscribes to message changes.
+Opening chat stops sharing and reads the complete current timeline. Closing it
+must not replay a previous message, including later deltas for that message ID.
+The floating panel on Web and Electron does not negotiate camera input.
 
 Expand **tools selected** before connecting to choose from 12 client actions
 and eight server reads. Search by name, identifier, description, or execution
@@ -640,8 +645,8 @@ Do not approve any system prompt on the user's behalf.
 For a controlled Mobile check, open the [two-card camera target](../examples/assistant-v2/camera-target.html)
 **as a local file on a separate screen**. Select either card; F11 hides the
 browser chrome. The target has no scripts, external assets,
-or device access. In the dev app, open **Stats → Assistant Lab** beside Voice
-Lab. This page sends frames to the selected real provider; it is **not** a local-only frame test.
+or device access. Use the mobile development route `/assistant-lab` or the floating mobile call.
+Both send frames to the selected real provider; this is **not** a local-only frame test.
 
 1. For independent, local-only camera acceptance, use a separate authorized QA client
    on the authenticated scripted socket (`/_fixture/assistant/v2/ws`). Its `camera status`

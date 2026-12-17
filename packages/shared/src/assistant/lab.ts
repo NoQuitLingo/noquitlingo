@@ -1,4 +1,5 @@
 import { apiPost, authService, liveAssistantApi } from "@lumoralingo/api";
+import type { I18nRuntime } from "@lumoralingo/i18n";
 import {
   AssistantController,
   isLocalAssistantOrigin,
@@ -31,6 +32,10 @@ export function useAssistantConnect(
             : `Connect to ${assistantName(selectedProvider)}`;
   return {
     label,
+    status,
+    selectedProvider,
+    hasProviders: providers.length > 0,
+    retry,
     disabled: status !== "error" && (status !== "ready" || !providers.length),
     canConnect: !!selectedProvider,
     start(withMicrophone = false) {
@@ -50,40 +55,51 @@ export function useAssistantConnect(
 export function labCallControls(
   view: Omit<View, "timeline">,
   devicesAvailable = true,
+  t?: I18nRuntime["t"],
 ) {
   const ready = view.state === "ready";
   const cameraAvailable = devicesAvailable && !!view.cameraLimits;
   const name = assistantName(view.provider);
   return {
     input: {
-      label: `Message ${name}`,
+      label:
+        t?.("settings:liveAssistant.lab.message", { provider: name }) ??
+        `Message ${name}`,
       pending: view.textPending,
       canInterrupt: view.canInterrupt,
       mute:
         ready && view.profile?.conversation_mode === "full_duplex"
           ? {
               label: view.outputMuted
-                ? "Unmute assistant audio"
-                : "Mute assistant audio",
+                ? (t?.("settings:liveAssistant.lab.unmute") ??
+                  "Unmute assistant audio")
+                : (t?.("settings:liveAssistant.lab.mute") ??
+                  "Mute assistant audio"),
               muted: view.outputMuted,
             }
           : null,
     },
     status: {
       idle: "",
-      connecting: "Connecting…",
-      ready: `Connected to ${name}`,
-      reconnecting: "Reconnecting…",
-      recovering: "Restoring connection…",
+      connecting: t?.("settings:liveAssistant.connecting") ?? "Connecting…",
+      ready:
+        t?.("settings:liveAssistant.lab.connected", { provider: name }) ??
+        `Connected to ${name}`,
+      reconnecting:
+        t?.("settings:liveAssistant.reconnecting") ?? "Reconnecting…",
+      recovering:
+        t?.("settings:liveAssistant.recovering") ?? "Restoring connection…",
     }[view.state],
     mic: {
       label: !devicesAvailable
-        ? "Microphone unavailable"
+        ? (t?.("voice:conversation.errors.microphoneUnavailableTitle") ??
+          "Microphone unavailable")
         : view.mic
-          ? "Turn off microphone"
+          ? (t?.("settings:liveAssistant.disableMic") ?? "Turn off microphone")
           : view.micStarting
-            ? "Cancel microphone request"
-            : "Turn on microphone",
+            ? (t?.("settings:liveAssistant.cancelMic") ??
+              "Cancel microphone request")
+            : (t?.("settings:liveAssistant.enableMic") ?? "Turn on microphone"),
       active: view.mic,
       busy: view.micStarting,
       disabled: !ready || !devicesAvailable,
@@ -92,17 +108,24 @@ export function labCallControls(
       visible: view.profile?.supports_camera ?? !!view.provider,
       label:
         ready && !cameraAvailable
-          ? "Camera unavailable"
+          ? (t?.("settings:liveAssistant.cameraUnavailable") ??
+            "Camera unavailable")
           : view.cameraSharing
-            ? "Stop sharing camera"
+            ? (t?.("settings:liveAssistant.stopCamera") ??
+              "Stop sharing camera")
             : view.camera
-              ? "Cancel camera request"
-              : `Share camera with ${name}`,
+              ? (t?.("settings:liveAssistant.cancelCamera") ??
+                "Cancel camera request")
+              : (t?.("settings:liveAssistant.lab.shareCamera", {
+                  provider: name,
+                }) ?? `Share camera with ${name}`),
       active: view.cameraSharing,
       busy: !!view.camera && !view.cameraSharing,
       disabled: !ready || !cameraAvailable,
     },
-    hangUpLabel: ready ? "End conversation" : "Cancel connection",
+    hangUpLabel: ready
+      ? (t?.("settings:liveAssistant.end") ?? "End conversation")
+      : (t?.("settings:liveAssistant.cancelConnection") ?? "Cancel connection"),
   };
 }
 
@@ -118,6 +141,7 @@ interface LabOptions {
   cameraAvailable: boolean;
   liveAudio: MediaPort;
   notice(message: string): void;
+  connectionNotice?: SessionPorts["connectionNotice"];
   lesson: ClientPorts & { clearEvidence(): void };
   followNavigation?: boolean;
 }
@@ -135,6 +159,7 @@ export function createAssistantLab(options: LabOptions) {
     queryServer: (action, signal) =>
       apiPost<Outcome>("/_fixture/assistant/v2/query", action, { signal }),
     notice: options.notice,
+    connectionNotice: options.connectionNotice,
     socket: async (startEventId) => {
       const { origin } = options;
       if (!isLocalAssistantOrigin(origin) || options.currentOrigin() !== origin)

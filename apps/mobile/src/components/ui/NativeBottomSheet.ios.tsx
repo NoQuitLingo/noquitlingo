@@ -11,12 +11,24 @@ import { useMobileWindowFrame } from "../../lib/mobileWindowInsets";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { NativeBottomSheet as StandardSheet } from "./NativeBottomSheet.platform";
 import type { NativeBottomSheetProps } from "./NativeBottomSheet.types";
+import { useNativePresentation } from "./nativePresentation";
 
 export function NativeBottomSheet(props: NativeBottomSheetProps) {
+  useNativePresentation(props.visible);
   const point = props.snapPoints?.[0];
-  if (props.iosRequestClose && props.snapPoints?.length === 1 &&
-      typeof point === "number" && point > 1) {
-    return <FixedSheet {...props} height={point} onRequestClose={props.iosRequestClose} />;
+  if (
+    props.iosRequestClose &&
+    props.snapPoints?.length === 1 &&
+    typeof point === "number" &&
+    point > 1
+  ) {
+    return (
+      <FixedSheet
+        {...props}
+        height={point}
+        onRequestClose={props.iosRequestClose}
+      />
+    );
   }
   return <StandardSheet {...props} />;
 }
@@ -39,7 +51,9 @@ function FixedSheet({
     <Host style={{ position: "absolute", width }} pointerEvents="none">
       <BottomSheet
         isPresented={visible}
-        onIsPresentedChange={(open) => { if (!open) onRequestClose(); }}
+        onIsPresentedChange={(open) => {
+          if (!open) onRequestClose();
+        }}
         onDismiss={onDismiss}
       >
         <Group
@@ -53,7 +67,10 @@ function FixedSheet({
           ]}
         >
           <RNHostView>
-            <View style={{ flexGrow: 1, height: 0, paddingTop: 16 }} testID={testID}>
+            <View
+              style={{ flexGrow: 1, height: 0, paddingTop: 16 }}
+              testID={testID}
+            >
               {children}
             </View>
           </RNHostView>

@@ -9,7 +9,15 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { Dimensions, I18nManager, Platform, TextInput, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import {
+  Dimensions,
+  I18nManager,
+  Platform,
+  TextInput,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from "react-native";
 import {
   type EdgeInsets,
   type Rect,
@@ -19,6 +27,7 @@ import {
 
 import { measureTabFrame } from "../../modules/mini-player-edge";
 import { ChromeFontScale } from "../components/ui/ChromeText";
+import { MINI_PLAYER_GUTTER } from "../components/ui/miniPlayerDockGeometry";
 import {
   getFloatingTabBarInset,
   getPlayerBarBottomOffset,
@@ -41,7 +50,10 @@ const readWindow = () => Dimensions.get("window");
 // A full-width 2:3 cover fits on a tall phone. In a shorter pane keep the
 // content clear of overlapping controls instead of drawing underneath them.
 // Subscribe to the layout change, not every intermediate rotation width.
-export function isBoundedViewport({ width, height }: Pick<WindowFrame, "width" | "height">) {
+export function isBoundedViewport({
+  width,
+  height,
+}: Pick<WindowFrame, "width" | "height">) {
   return Platform.OS === "ios" && width > 0 && height < width * 1.5;
 }
 
@@ -50,10 +62,15 @@ function needsBoundedViewport() {
 }
 
 function useIosBoundedViewport() {
-  return useSyncExternalStore(subscribeWindow, needsBoundedViewport, needsBoundedViewport);
+  return useSyncExternalStore(
+    subscribeWindow,
+    needsBoundedViewport,
+    needsBoundedViewport,
+  );
 }
 
-export const useBoundedViewport = Platform.OS === "ios" ? useIosBoundedViewport : () => false;
+export const useBoundedViewport =
+  Platform.OS === "ios" ? useIosBoundedViewport : () => false;
 
 const retainFrame = () => () => {};
 function useIOSWindow(frame?: WindowFrame | null): WindowFrame {
@@ -80,7 +97,8 @@ function createPlayerWindowStore(frame: WindowFrame | null) {
 
   function measure(layout: Size) {
     const matches = (size: Size) =>
-      Math.abs(layout.width - size.width) < 1 && Math.abs(layout.height - size.height) < 1;
+      Math.abs(layout.width - size.width) < 1 &&
+      Math.abs(layout.height - size.height) < 1;
     // A matching host event may retry an early measurement, but must not
     // invalidate its result while the main queue is returning it.
     if (!target || !matches(target)) target = layout;
@@ -93,29 +111,49 @@ function createPlayerWindowStore(frame: WindowFrame | null) {
       return;
     }
     if (current && matches(current)) return;
-    measureTabFrame()?.then((next) => {
-      if (request !== target || !next || !matches(next) || current && matches(current)) return;
-      current = { ...next, fontScale: frame.fontScale };
-      listener?.();
-    }, () => { /* The root still delivers the measured frame. */ });
+    measureTabFrame()?.then(
+      (next) => {
+        if (
+          request !== target ||
+          !next ||
+          !matches(next) ||
+          (current && matches(current))
+        )
+          return;
+        current = { ...next, fontScale: frame.fontScale };
+        listener?.();
+      },
+      () => {
+        /* The root still delivers the measured frame. */
+      },
+    );
   }
 
   return {
     getSnapshot: () => current,
     subscribe(notify: () => void) {
       listener = notify;
-      const subscription = Dimensions.addEventListener("change", ({ window }) => {
-        const from = current ?? frame;
-        if (!from) return;
-        // A panel transfer changes the short edge. A focused keyboard can
-        // become visible on the new display before Fabric sends onLayout.
-        // For turns on one panel wait for the host before expanding. When
-        // a focused editor narrows, its host can lag until keyboard re-entry,
-        // leaving both columns clipped even after the window is upright.
-        const shortEdge = (size: Size) => Math.min(size.width, size.height);
-        const narrowingEditor = window.width < from.width - 1 && TextInput.State.currentlyFocusedInput();
-        if (narrowingEditor || Math.abs(shortEdge(from) - shortEdge(window)) >= 1) measure(window);
-      });
+      const subscription = Dimensions.addEventListener(
+        "change",
+        ({ window }) => {
+          const from = current ?? frame;
+          if (!from) return;
+          // A panel transfer changes the short edge. A focused keyboard can
+          // become visible on the new display before Fabric sends onLayout.
+          // For turns on one panel wait for the host before expanding. When
+          // a focused editor narrows, its host can lag until keyboard re-entry,
+          // leaving both columns clipped even after the window is upright.
+          const shortEdge = (size: Size) => Math.min(size.width, size.height);
+          const narrowingEditor =
+            window.width < from.width - 1 &&
+            TextInput.State.currentlyFocusedInput();
+          if (
+            narrowingEditor ||
+            Math.abs(shortEdge(from) - shortEdge(window)) >= 1
+          )
+            measure(window);
+        },
+      );
       return () => {
         subscription.remove();
         target = null;
@@ -136,7 +174,11 @@ export function PlayerWindow({ children }: { children: ReactNode }) {
   const store = useMemo(() => createPlayerWindowStore(frame), [frame]);
   const next = useSyncExternalStore(store.subscribe, store.getSnapshot);
   return (
-    <View style={{ flex: 1 }} className="bg-surface-canvas" onLayout={store.onLayout}>
+    <View
+      style={{ flex: 1 }}
+      className="bg-surface-canvas"
+      onLayout={store.onLayout}
+    >
       <PresentationFrame.Provider value={next ?? frame}>
         <WindowInsets.Provider value={next ?? insets}>
           {children}
@@ -156,16 +198,31 @@ export function useMeasuredTabInsets() {
   return useContext(TabInsets);
 }
 
+// A folded player keeps ownership of playback and its runtime guards. Other
+// floating controls can expose that same transport without opening the player.
+type DockedPlayback = { playing: boolean; toggle: () => void };
+const DockedPlayer = createContext<DockedPlayback | null>(null);
+export const ReportDockedPlayback = createContext<
+  ((value: DockedPlayback | null) => void) | null
+>(null);
+export function useDockedPlayback() {
+  return useContext(DockedPlayer);
+}
+
 const MiniPlayerHeight = createContext(0);
 const UploadHeight = createContext(0);
-export const ReportUploadHeight = createContext<((height: number) => void) | null>(null);
+export const ReportUploadHeight = createContext<
+  ((height: number) => void) | null
+>(null);
 
 export function useUploadClearance() {
   const height = useContext(UploadHeight);
   return height > 0 ? height + 12 : 0;
 }
 
-export const ReportMiniPlayerHeight = createContext<((height: number) => void) | null>(null);
+export const ReportMiniPlayerHeight = createContext<
+  ((height: number) => void) | null
+>(null);
 export const ReportTabInsets = createContext<
   ((insets: EdgeInsets, frame: Rect) => void) | null
 >(null);
@@ -205,7 +262,9 @@ export function MobileWindowInsetProvider({
   const measuredFrame = useRef(frame);
   const sizeKey = `${window.width}:${window.height}`;
   const validFrame = frame.width > 0 && frame.height > 0;
-  const matched = validFrame && Math.abs(window.width - frame.width) < 1 &&
+  const matched =
+    validFrame &&
+    Math.abs(window.width - frame.width) < 1 &&
     Math.abs(window.height - frame.height) < 1;
   useLayoutEffect(() => {
     if (Platform.OS !== "ios" || !matched) return;
@@ -218,32 +277,52 @@ export function MobileWindowInsetProvider({
     cache.set(sizeKey, insets);
   }, [frame, insets, matched, sizeKey]);
 
-  const providerAhead = frame.width !== measuredFrame.current.width ||
+  const providerAhead =
+    frame.width !== measuredFrame.current.width ||
     frame.height !== measuredFrame.current.height;
-  const cached = Platform.OS === "ios" && !matched && !providerAhead
-    ? windows.current.get(sizeKey)
-    : undefined;
+  const cached =
+    Platform.OS === "ios" && !matched && !providerAhead
+      ? windows.current.get(sizeKey)
+      : undefined;
   const [earlyFrame, setEarlyFrame] = useState<{
     key: string;
     insets: EdgeInsets;
     bar: number;
   }>();
-  const unmeasured = Platform.OS === "ios" && !matched && !providerAhead && !cached;
+  const unmeasured =
+    Platform.OS === "ios" && !matched && !providerAhead && !cached;
   useLayoutEffect(() => {
     if (!unmeasured) return;
     let active = true;
     // On a previously unseen panel Dimensions can arrive a full rotation
     // before the root provider. Don't infer the rail from the aspect ratio:
     // even the narrow outer display can have a lateral status bar.
-    measureTabFrame()?.then((next) => {
-      if (!active || !next || Math.abs(next.width - window.width) >= 1 ||
-          Math.abs(next.height - window.height) >= 1) return;
-      const { top, left, bottom, right, bar } = next;
-      setEarlyFrame({ key: sizeKey, insets: { top, left, bottom, right }, bar });
-    }, () => { /* The provider remains authoritative if native measurement fails. */ });
-    return () => { active = false; };
+    measureTabFrame()?.then(
+      (next) => {
+        if (
+          !active ||
+          !next ||
+          Math.abs(next.width - window.width) >= 1 ||
+          Math.abs(next.height - window.height) >= 1
+        )
+          return;
+        const { top, left, bottom, right, bar } = next;
+        setEarlyFrame({
+          key: sizeKey,
+          insets: { top, left, bottom, right },
+          bar,
+        });
+      },
+      () => {
+        /* The provider remains authoritative if native measurement fails. */
+      },
+    );
+    return () => {
+      active = false;
+    };
   }, [sizeKey, unmeasured, window.height, window.width]);
-  const early = unmeasured && earlyFrame?.key === sizeKey ? earlyFrame.insets : undefined;
+  const early =
+    unmeasured && earlyFrame?.key === sizeKey ? earlyFrame.insets : undefined;
   const physical = cached ?? early ?? insets;
   const { width, height } = cached || early || !validFrame ? window : frame;
   const presentation = useMemo(
@@ -251,6 +330,9 @@ export function MobileWindowInsetProvider({
     [height, width, window.fontScale],
   );
   const [playerHeight, setPlayerHeight] = useState(0);
+  const [dockedPlayback, setDockedPlayback] = useState<DockedPlayback | null>(
+    null,
+  );
   const [uploadHeight, setUploadHeight] = useState(0);
   const [measurement, setMeasurement] = useState<{
     window: EdgeInsets;
@@ -262,7 +344,8 @@ export function MobileWindowInsetProvider({
       // Detached screens can report zero or still have the previous bounds
       // for a frame. Neither describes the newly attached tab bar.
       if (
-        localFrame.width <= 0 || localFrame.height <= 0 ||
+        localFrame.width <= 0 ||
+        localFrame.height <= 0 ||
         Math.abs(localFrame.width - frame.width) >= 1 ||
         Math.abs(localFrame.height - frame.height) >= 1 ||
         tab.top < insets.top ||
@@ -287,10 +370,16 @@ export function MobileWindowInsetProvider({
     },
     [frame, insets],
   );
-  const current = measurement?.window === insets && measurement.frame === frame &&
-    !cached && !early ? measurement.tab : null;
+  const current =
+    measurement?.window === insets &&
+    measurement.frame === frame &&
+    !cached &&
+    !early
+      ? measurement.tab
+      : null;
   const key = `${width}:${height}`;
-  const sideRail = physical.top === 0 && Boolean(physical.left || physical.right);
+  const sideRail =
+    physical.top === 0 && Boolean(physical.left || physical.right);
   const extra = current ? current.bottom - physical.bottom : 0;
   useLayoutEffect(() => {
     if (matched && extra > 0 && !sideRail) tabHeights.current.set(key, extra);
@@ -299,11 +388,11 @@ export function MobileWindowInsetProvider({
   // UIKit briefly reports window-only insets while reattaching its bottom
   // bar. Keep the measured *excess*, not the previous window's home inset.
   // Equal insets are genuine on the lateral rail.
-  const provisional = earlyFrame?.key === key
-    ? Math.max(0, earlyFrame.bar - physical.bottom)
-    : 0;
-  const bottom = physical.bottom +
-    (extra || (sideRail ? 0 : tabHeights.current.get(key) ?? provisional));
+  const provisional =
+    earlyFrame?.key === key ? Math.max(0, earlyFrame.bar - physical.bottom) : 0;
+  const bottom =
+    physical.bottom +
+    (extra || (sideRail ? 0 : (tabHeights.current.get(key) ?? provisional)));
   const tabInsets = useMemo(() => {
     if (Platform.OS !== "ios") return current;
     const edges = current ?? physical;
@@ -313,25 +402,33 @@ export function MobileWindowInsetProvider({
   const paneHint = width - pane.left - pane.right;
   return (
     <PresentationFrame.Provider value={presentation}>
-    <WindowInsets.Provider value={physical}>
-      <ReportTabInsets.Provider value={report}>
-        <TabInsets.Provider value={tabInsets}>
-          <ReportMiniPlayerHeight.Provider value={setPlayerHeight}>
-            <MiniPlayerHeight.Provider value={playerHeight}>
-              <SafePaneWidth.Provider value={paneHint}>
-                <ChromeFontScale.Provider value={Platform.OS === "ios" ? window.fontScale : 1}>
-                  <ReportUploadHeight.Provider value={setUploadHeight}>
-                    <UploadHeight.Provider value={uploadHeight}>
-                      {children}
-                    </UploadHeight.Provider>
-                  </ReportUploadHeight.Provider>
-                </ChromeFontScale.Provider>
-              </SafePaneWidth.Provider>
-            </MiniPlayerHeight.Provider>
-          </ReportMiniPlayerHeight.Provider>
-        </TabInsets.Provider>
-      </ReportTabInsets.Provider>
-    </WindowInsets.Provider>
+      <WindowInsets.Provider value={physical}>
+        <ReportTabInsets.Provider value={report}>
+          <TabInsets.Provider value={tabInsets}>
+            <ReportMiniPlayerHeight.Provider value={setPlayerHeight}>
+              <MiniPlayerHeight.Provider value={playerHeight}>
+                <SafePaneWidth.Provider value={paneHint}>
+                  <ChromeFontScale.Provider
+                    value={Platform.OS === "ios" ? window.fontScale : 1}
+                  >
+                    <ReportUploadHeight.Provider value={setUploadHeight}>
+                      <UploadHeight.Provider value={uploadHeight}>
+                        <ReportDockedPlayback.Provider
+                          value={setDockedPlayback}
+                        >
+                          <DockedPlayer.Provider value={dockedPlayback}>
+                            {children}
+                          </DockedPlayer.Provider>
+                        </ReportDockedPlayback.Provider>
+                      </UploadHeight.Provider>
+                    </ReportUploadHeight.Provider>
+                  </ChromeFontScale.Provider>
+                </SafePaneWidth.Provider>
+              </MiniPlayerHeight.Provider>
+            </ReportMiniPlayerHeight.Provider>
+          </TabInsets.Provider>
+        </ReportTabInsets.Provider>
+      </WindowInsets.Provider>
     </PresentationFrame.Provider>
   );
 }
@@ -354,13 +451,15 @@ function useIosTabOverlayHeight(standalone = false) {
 function useIosTabPlayerClearance() {
   const dock = useIosTabOverlayHeight();
   const { bottomOffset } = useMobileOverlayLayout(true);
-  return dock ? bottomOffset - 12 + dock : 0;
+  return dock ? bottomOffset - MINI_PLAYER_GUTTER + dock : 0;
 }
 
 // Android owns its floating bar inset. Inactive tabs need not subscribe to
 // iOS dock, upload or viewport measurements just to return zero clearance.
-export const useTabOverlayHeight = Platform.OS === "ios" ? useIosTabOverlayHeight : () => 0;
-export const useTabPlayerClearance = Platform.OS === "ios" ? useIosTabPlayerClearance : () => 0;
+export const useTabOverlayHeight =
+  Platform.OS === "ios" ? useIosTabOverlayHeight : () => 0;
+export const useTabPlayerClearance =
+  Platform.OS === "ios" ? useIosTabPlayerClearance : () => 0;
 
 /** Full-window modals don't share the presenting tab's system bars. */
 export function useMobileWindowInsets(): EdgeInsets {
@@ -374,7 +473,11 @@ export function useMobileWindowInsets(): EdgeInsets {
 // Preserve normal status-bar scrolling where it owns a separate top inset.
 export function useToolbarScrollsToTop() {
   const window = useContext(WindowInsets);
-  return !(Platform.OS === "ios" && window?.top === 0 && (window.left || window.right));
+  return !(
+    Platform.OS === "ios" &&
+    window?.top === 0 &&
+    (window.left || window.right)
+  );
 }
 
 export function useMobileWindowBottomInset(): number {
@@ -386,10 +489,19 @@ export function useMobileOverlayLayout(isTabScreen: boolean) {
   const window = useMobileWindowInsets();
   const tab = useMeasuredTabInsets();
   const bounded = useBoundedViewport();
-  // The inset of a native tab can be smaller than our original floating
-  // bar. Use it only when a short pane needs to clear the live tab rail.
-  if (isTabScreen && bounded && tab) {
-    return { insets: tab, bottomOffset: tab.bottom + 12, tabBottom: tab.bottom };
+  // Use the native bar's actual top on tall iPhones too. Equal insets can
+  // describe a side rail in a short pane, but not a measured bottom bar.
+  if (
+    Platform.OS === "ios" &&
+    isTabScreen &&
+    tab &&
+    (bounded || tab.bottom > window.bottom)
+  ) {
+    return {
+      insets: tab,
+      bottomOffset: tab.bottom + MINI_PLAYER_GUTTER,
+      tabBottom: tab.bottom,
+    };
   }
   return {
     insets: window,

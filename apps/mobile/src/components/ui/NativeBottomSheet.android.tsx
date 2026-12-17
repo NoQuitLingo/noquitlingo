@@ -6,6 +6,7 @@ import { useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { NativeBottomSheetProps } from "./NativeBottomSheet.types";
+import { useNativePresentation } from "./nativePresentation";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -50,6 +51,7 @@ export function NativeBottomSheet({
   backgroundColor,
   testID,
 }: NativeBottomSheetProps) {
+  useNativePresentation(visible);
   const { colors } = useMobileTheme();
   const resolvedBackgroundColor = backgroundColor ?? colors.surface.card;
   const themedStyles = useThemedStyles(styles);
