@@ -133,13 +133,17 @@ test("Beta settings control cached Home, library and direct comic routes", async
   expect(comicReads).toBe(0);
 
   await page.goto("/settings");
-  const toggle = page.getByRole("button", {
-    name: "Try Beta features",
+  const beta = page.getByRole("button", {
+    name: "Beta features",
     exact: true,
+    expanded: false,
   });
+  const toggle = page.getByRole("button", { name: "Comics", exact: true });
+  await beta.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await toggle.click();
   await page.reload();
+  await beta.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await toggle.scrollIntoViewIfNeeded();
   await page.screenshot({
@@ -163,6 +167,7 @@ test("Beta settings control cached Home, library and direct comic routes", async
   ).toBeVisible();
   await expect.poll(() => comicReads).toBeGreaterThan(0);
   await page.goto("/settings");
+  await beta.click();
   await toggle.click();
   await page.goto("/nav");
   await expect(

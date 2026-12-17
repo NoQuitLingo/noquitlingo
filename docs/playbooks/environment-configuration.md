@@ -657,7 +657,7 @@ BETA_OPT_IN_AVAILABLE=true
   including token issuance and access with previously issued relay tokens.
   Clients use publisher audio or an existing local copy instead. RSS fetching
   remains server-side and is unaffected.
-- `BETA_OPT_IN_AVAILABLE=false` hides **Try Beta features** and disables the
+- `BETA_OPT_IN_AVAILABLE=false` hides **Beta features** and disables the
   client Beta experience. It does not change release channels or clear the
   saved opt-in. This UI policy is not an API authorization mechanism.
 

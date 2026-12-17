@@ -124,7 +124,7 @@
     "dataDone": "Listo"
   },
   "betaFeatures": {
-    "title": "Probar funciones beta",
+    "title": "Funciones beta",
     "description": "Muestra funciones que aún están en prueba. Esta configuración se sincroniza entre los dispositivos de tu cuenta. Puedes desactivarla en cualquier momento.",
     "label": "{{title}} (versión beta)"
   },

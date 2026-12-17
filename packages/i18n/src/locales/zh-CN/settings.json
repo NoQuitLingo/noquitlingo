@@ -124,7 +124,7 @@
     "dataDone": "完成"
   },
   "betaFeatures": {
-    "title": "体验 Beta 功能",
+    "title": "测试版功能",
     "description": "显示仍在测试中的功能。此设置会在同一账号的设备间同步，你可以随时关闭。",
     "label": "{{title}}（测试版）"
   },

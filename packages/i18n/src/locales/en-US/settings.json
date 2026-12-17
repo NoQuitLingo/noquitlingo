@@ -124,7 +124,7 @@
     "dataDone": "Done"
   },
   "betaFeatures": {
-    "title": "Try beta features",
+    "title": "Beta features",
     "description": "Show features that are still being tested. This setting syncs across devices on your account. You can turn it off at any time.",
     "label": "{{title}} (Beta)"
   },

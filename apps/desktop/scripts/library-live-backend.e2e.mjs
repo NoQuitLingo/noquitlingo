@@ -270,13 +270,20 @@ async function run() {
     // requiring the fourth Home destination and category link.
     await page.goto(`${BASE_URL}/settings`, { waitUntil: "domcontentloaded" });
     const beta = page.getByRole("button", {
-      name: "Try Beta features",
+      name: "Beta features",
       exact: true,
     });
     await beta.waitFor({ state: "visible" });
-    if ((await beta.getAttribute("aria-pressed")) !== "true")
-      await beta.click();
-    assert.equal(await beta.getAttribute("aria-pressed"), "true");
+    // Local dev servers group Comics and Live Assistant under a disclosure.
+    const expanded = await beta.getAttribute("aria-expanded");
+    if (expanded === "false") await beta.click();
+    const toggle =
+      expanded === null
+        ? beta
+        : page.getByRole("button", { name: "Comics", exact: true });
+    if ((await toggle.getAttribute("aria-pressed")) !== "true")
+      await toggle.click();
+    assert.equal(await toggle.getAttribute("aria-pressed"), "true");
 
     const processInfo = await electronApp.evaluate(({ BrowserWindow }) => ({
       arguments: process.argv,

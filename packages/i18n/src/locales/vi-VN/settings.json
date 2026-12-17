@@ -124,7 +124,7 @@
     "dataDone": "Xong"
   },
   "betaFeatures": {
-    "title": "Dùng thử tính năng beta",
+    "title": "Tính năng beta",
     "description": "Hiển thị các tính năng đang được thử nghiệm. Cài đặt này được đồng bộ giữa các thiết bị dùng tài khoản của bạn. Bạn có thể tắt bất cứ lúc nào.",
     "label": "{{title}} (bản thử nghiệm)"
   },

@@ -124,7 +124,7 @@
     "dataDone": "Terminé"
   },
   "betaFeatures": {
-    "title": "Essayer les fonctionnalités bêta",
+    "title": "Fonctionnalités bêta",
     "description": "Affiche les fonctionnalités encore en phase de test. Ce réglage est synchronisé entre les appareils de votre compte. Vous pouvez le désactiver à tout moment.",
     "label": "{{title}} (bêta)"
   },

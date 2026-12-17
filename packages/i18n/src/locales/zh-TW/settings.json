@@ -124,7 +124,7 @@
     "dataDone": "完成"
   },
   "betaFeatures": {
-    "title": "體驗 Beta 功能",
+    "title": "測試版功能",
     "description": "顯示仍在測試中的功能。此設定會在同一帳號的裝置間同步，你可以隨時關閉。",
     "label": "{{title}}（測試版）"
   },

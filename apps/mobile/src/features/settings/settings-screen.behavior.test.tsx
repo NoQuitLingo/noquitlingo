@@ -2357,11 +2357,12 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.betaFeaturesEnabled = false;
     const view = renderWithProviders(<PreferencesSettingsScreen />);
     fireEvent.press(
-      await screen.findByRole("button", { name: "Try beta features" }),
+      await screen.findByRole("button", { name: "Beta features" }),
     );
     expect(settingsMocks.push).toHaveBeenCalledWith("/settings/beta");
 
     await view.rerender(<BetaFeaturesSettingsScreen />);
+    expect(screen.getByText("Beta features")).toBeTruthy();
     expect(screen.queryByRole("switch", { name: "Live Assistant" })).toBeNull();
     fireEvent.press(screen.getByRole("switch", { name: "Comics" }));
     await waitFor(() =>

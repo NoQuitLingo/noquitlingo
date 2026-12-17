@@ -124,7 +124,7 @@
     "dataDone": "Concluído"
   },
   "betaFeatures": {
-    "title": "Experimentar recursos beta",
+    "title": "Recursos beta",
     "description": "Mostra recursos que ainda estão em teste. Esta configuração é sincronizada entre os dispositivos da sua conta. Você pode desativá-la a qualquer momento.",
     "label": "{{title}} (versão beta)"
   },

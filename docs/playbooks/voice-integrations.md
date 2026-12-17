@@ -331,7 +331,7 @@ including Gemini, without disabling the provider-free tools.
 
 **Live Assistant** floats over signed-in learning pages on Mobile, Web, and
 connected dev Electron when they use a local or private-network backend.
-Enable **Try beta features → Live Assistant** in Settings. Activation, tool
+Enable **Beta features → Live Assistant** in Settings. Activation, tool
 selection and debug text chat belong to the current account and server on
 this device. Activation and chat default off. **Show floating mic button**
 controls shortcut visibility; hiding it ends any active floating conversation.

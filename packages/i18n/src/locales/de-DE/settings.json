@@ -124,7 +124,7 @@
     "dataDone": "Fertig"
   },
   "betaFeatures": {
-    "title": "Betafunktionen ausprobieren",
+    "title": "Betafunktionen",
     "description": "Zeigt Funktionen an, die noch getestet werden. Diese Einstellung wird zwischen den Geräten deines Kontos synchronisiert. Du kannst sie jederzeit deaktivieren.",
     "label": "{{title}} (Betaversion)"
   },
