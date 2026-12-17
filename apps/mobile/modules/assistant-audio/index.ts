@@ -12,6 +12,8 @@ type CallEvents = {
 export declare class AssistantCall extends SharedObject<CallEvents> {
   prepare(): Promise<void>;
   startCapture(epoch: number): Promise<void>;
+  /** Older dev clients only support the original microphone tap. */
+  startPacketCapture?(epoch: number, packetMs: number): Promise<void>;
   stopCapture(): Promise<void>;
   setSpeakerEnabled(enabled: boolean): void;
   enqueue(pcm: ArrayBuffer, continuous: boolean): void;

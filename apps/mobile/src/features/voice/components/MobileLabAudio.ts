@@ -105,7 +105,11 @@ export class MobileLabAudio implements MediaPort {
     this.player?.stop();
   }
 
-  async capture(send: (pcm: ArrayBuffer) => void, revoke: () => void) {
+  async capture(
+    send: (pcm: ArrayBuffer) => void,
+    revoke: () => void,
+    packetMs?: number,
+  ) {
     this.releaseCapture();
     const generation = this.generation;
     const permission = usesLabSpeakerphone
@@ -119,6 +123,7 @@ export class MobileLabAudio implements MediaPort {
         sampleRate: CONVERSATION_INPUT_SAMPLE_RATE_HZ,
         channels: 1,
         encoding: "int16",
+        ...(packetMs && { androidReadDurationMs: packetMs }),
       });
       this.recording = stream;
       let streamOriginMs = Infinity;

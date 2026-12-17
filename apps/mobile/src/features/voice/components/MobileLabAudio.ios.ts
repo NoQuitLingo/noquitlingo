@@ -97,6 +97,7 @@ export class MobileLabAudio implements MediaPort {
   async capture(
     send: (pcm: ArrayBuffer) => void,
     revoke: (reason?: "capture") => void,
+    packetMs?: number,
   ) {
     this.releaseCapture();
     const epoch = this.captureEpoch;
@@ -131,7 +132,11 @@ export class MobileLabAudio implements MediaPort {
       if (epoch !== this.captureEpoch || this.call !== call) return;
       if (AppState.currentState !== "active")
         throw Error("call_not_foreground");
-      await call.startCapture(epoch);
+      if (packetMs && call.startPacketCapture) {
+        await call.startPacketCapture(epoch, packetMs);
+      } else {
+        await call.startCapture(epoch);
+      }
       if (epoch !== this.captureEpoch) return;
       this.permissionTimer = setInterval(() => {
         void getRecordingPermissionsAsync().then(

@@ -8,6 +8,10 @@ public final class AssistantAudioModule: Module {
       Constructor { AssistantCall() }
       AsyncFunction("prepare") { (call: AssistantCall) in try call.prepare() }
       AsyncFunction("startCapture") { (call: AssistantCall, epoch: Int) in try call.startCapture(epoch) }
+      AsyncFunction("startPacketCapture") { (call: AssistantCall, epoch: Int, packetMs: Int) in
+        guard packetMs == 40 else { throw CallError.inputUnavailable }
+        try call.startCapture(epoch, packetMs: packetMs)
+      }
       AsyncFunction("stopCapture") { (call: AssistantCall) in try call.stopCapture() }
       Function("setSpeakerEnabled") { (call: AssistantCall, enabled: Bool) in try call.setSpeaker(enabled) }
       Function("enqueue") { (call: AssistantCall, data: ArrayBuffer, continuous: Bool) in
@@ -30,7 +34,8 @@ private final class AssistantCall: SharedObject {
   private var opened = false
   private var sessionOptions: AVAudioSession.CategoryOptions = []
   private var engine: AVAudioEngine?
-  private var capture: MicrophoneTap?
+  private var capture: MicrophoneInput?
+  private var packetMs: Int?
   private var rebuildingInput = false
   private var speakerOverride = false
   private var observers: [NSObjectProtocol] = []
@@ -47,9 +52,10 @@ private final class AssistantCall: SharedObject {
     }
   }
 
-  func startCapture(_ epoch: Int) throws {
+  func startCapture(_ epoch: Int, packetMs: Int? = nil) throws {
     try queue.sync {
       guard opened else { throw CallError.inputUnavailable }
+      self.packetMs = packetMs
       rebuildingInput = false
       do { try configure(capture: epoch) }
       catch { disableInput(epoch, reason: "start") }
@@ -96,7 +102,7 @@ private final class AssistantCall: SharedObject {
     guard engine.inputNode.isVoiceProcessingEnabled else { return "input_processing" }
     guard engine.outputNode.isVoiceProcessingEnabled else { return "output_processing" }
     guard !engine.inputNode.isVoiceProcessingBypassed else { return "bypassed" }
-    return nil
+    return capture?.sinkIssue
   }
 
   private func activate(_ mode: AVAudioSession.Mode) throws {
@@ -132,7 +138,7 @@ private final class AssistantCall: SharedObject {
   }
 
   private func start(_ graph: AVAudioEngine, capture epoch: Int?) throws {
-    if let epoch { try installMicrophone(graph.inputNode, epoch: epoch) }
+    if let epoch { try installMicrophone(graph, epoch: epoch) }
     try graph.start()
     output.resume()
     reportRoute()
@@ -144,36 +150,86 @@ private final class AssistantCall: SharedObject {
     }
   }
 
-  private func installMicrophone(_ input: AVAudioInputNode, epoch: Int) throws {
+  private func installMicrophone(_ graph: AVAudioEngine, epoch: Int) throws {
+    let input = graph.inputNode
     let hardware = input.inputFormat(forBus: 0)
     guard hardware.channelCount > 0, hardware.sampleRate.isFinite, hardware.sampleRate > 0 else {
       throw CallError.inputUnavailable
     }
-    let tap = MicrophoneTap(epoch: epoch)
+    let tap = MicrophoneInput(epoch: epoch)
+    if let packetMs {
+      // An AVAudioNode tap can hold ~100 ms even when asked for fewer frames.
+      let format = input.outputFormat(forBus: 0)
+      guard let buffer = LLMicrophoneBuffer(format: format) else { throw CallError.inputUnavailable }
+      let sink = buffer.makeSink()
+      graph.attach(sink)
+      graph.connect(input, to: sink, format: nil)
+      tap.sink = sink
+      capture = tap
+      let timer = DispatchSource.makeTimerSource(queue: queue)
+      timer.schedule(deadline: .now(), repeating: .milliseconds(10), leeway: .milliseconds(1))
+      timer.setEventHandler { [weak self, weak tap] in
+        guard let self, let tap, self.capture === tap else { return }
+        let batch = buffer.readAvailable()
+        guard batch != nil || buffer.failed else { return }
+        if buffer.failed { tap.sinkIssue = "input_buffer" }
+        else if input.outputFormat(forBus: 0) != format { tap.sinkIssue = "input_format" }
+        guard self.inputIssue == nil else {
+          tap.discardPending()
+          self.recoverInput(tap, trigger: "sink")
+          return
+        }
+        guard let batch else { return }
+        do {
+          try tap.packetize(batch, packetMs: packetMs) { data in self.deliver(data, from: tap) }
+        } catch { self.disableInput(epoch, reason: "conversion") }
+      }
+      tap.timer = timer
+      timer.resume()
+      return
+    }
     let frames = AVAudioFrameCount(hardware.sampleRate / 10)
     // Do not pin the input bus to a format observed before Voice I/O settles.
     input.installTap(onBus: 0, bufferSize: frames, format: nil) { [weak self] buffer, _ in
       guard buffer.frameLength > 0 else { return }
       let data: NativeArrayBuffer?
       do {
-        guard let pcm = try tap.convert(buffer) else { return }
-        data = pcm
+        guard let pcm = try tap.convert(buffer), let samples = pcm.int16ChannelData else { return }
+        data = NativeArrayBuffer.copy(of: samples[0], count: Int(pcm.frameLength) * 2)
       } catch { data = nil }
       self?.queue.async { [weak self] in
         guard let self, self.capture === tap else { return }
         if self.inputIssue != nil { self.recoverInput(tap, trigger: "tap"); return }
         guard let data else { self.disableInput(epoch, reason: "conversion"); return }
-        tap.receivedInput = true
-        self.rebuildingInput = false
-        let echo = self.output.echo.map { reference in
-          data.withUnsafeBytes { reference.matches($0.bindMemory(to: Int16.self)) }
-        } ?? false
-        // Keep the provider's input clock running, including during echo-only frames.
-        let frame = echo ? NativeArrayBuffer.allocate(size: data.byteLength) : data
-        self.emit(event: "microphone", payload: ["epoch": epoch, "data": frame])
+        self.deliver(data, from: tap)
       }
     }
     capture = tap
+  }
+
+  private func deliver(_ data: NativeArrayBuffer, from tap: MicrophoneInput) {
+    tap.receivedInput = true
+    rebuildingInput = false
+    let echo = output.echo.map { reference in
+      data.withUnsafeBytes { bytes in
+        let pcm = bytes.bindMemory(to: Int16.self)
+        return tap.sink == nil ? reference.matches(pcm) : reference.matchesPacket(pcm)
+      }
+    } ?? false
+    // Keep the provider's input clock running, including during echo-only frames.
+    let frame = echo ? NativeArrayBuffer.allocate(size: data.byteLength) : data
+    emit(event: "microphone", payload: ["epoch": tap.epoch, "data": frame])
+  }
+
+  private func removeMicrophone(_ graph: AVAudioEngine) {
+    guard let tap = capture else { return }
+    capture = nil
+    if let sink = tap.sink {
+      tap.timer?.cancel()
+      graph.detach(sink)
+    } else {
+      graph.inputNode.removeTap(onBus: 0)
+    }
   }
 
   private func observe(_ graph: AVAudioEngine?) {
@@ -208,11 +264,11 @@ private final class AssistantCall: SharedObject {
     }
   }
 
-  private func recoverInput(_ tap: MicrophoneTap, trigger: String) {
+  private func recoverInput(_ tap: MicrophoneInput, trigger: String) {
     guard !tap.recoveryPending else { return }
     tap.recoveryPending = true
     // A single hardware transition can post both route and configuration changes.
-    // Coalesce them for one tap interval. Mic-off or hang-up invalidates the tap.
+    // Debounce independently of packet duration. Mic-off or hang-up invalidates the input.
     queue.asyncAfter(deadline: .now() + .milliseconds(100)) { [weak self, weak tap] in
       guard let self, let tap, self.capture === tap, let graph = self.engine else { return }
       tap.recoveryPending = false
@@ -230,8 +286,7 @@ private final class AssistantCall: SharedObject {
           // new engine here repeats the very same hardware negotiation on startup.
           self.output.echo = nil
           self.output.unschedule()
-          graph.inputNode.removeTap(onBus: 0)
-          self.capture = nil
+          self.removeMicrophone(graph)
           guard self.session.recordPermission == .granted else { throw CallError.inputUnavailable }
           try self.activate(.voiceChat)
           try self.start(graph, capture: tap.epoch)
@@ -264,9 +319,10 @@ private final class AssistantCall: SharedObject {
     observers = []
     output.echo = nil
     output.detach()
-    if capture != nil { engine?.inputNode.removeTap(onBus: 0) }
-    capture = nil
-    engine?.stop()
+    if let engine {
+      engine.stop()
+      removeMicrophone(engine)
+    }
     engine = nil
   }
 
@@ -291,20 +347,39 @@ private final class AssistantCall: SharedObject {
 }
 
 // Each installation gets its own converter and identity, even when reusing the same input node.
-private final class MicrophoneTap {
+private final class MicrophoneInput {
   let epoch: Int
   // Accessed on the call queue only.
   var receivedInput = false
   var recoveryPending = false
+  var sink: AVAudioSinkNode?
+  var sinkIssue: String?
+  var timer: DispatchSourceTimer?
+  private var pending = Data()
 
   init(epoch: Int) { self.epoch = epoch }
 
-  // Accessed only by this tap's audio callback. Convert the actual negotiated format.
+  func discardPending() {
+    pending.removeAll(keepingCapacity: true)
+    converter = nil
+  }
+
+  func packetize(_ batch: AVAudioPCMBuffer, packetMs: Int, send: (NativeArrayBuffer) -> Void) throws {
+    guard let pcm = try convert(batch), let samples = pcm.int16ChannelData else { return }
+    pending.append(contentsOf: UnsafeRawBufferPointer(start: samples[0], count: Int(pcm.frameLength) * 2))
+    let bytes = packetMs * 16 * MemoryLayout<Int16>.size
+    while pending.count >= bytes {
+      send(try NativeArrayBuffer.copy(data: pending.prefix(bytes)))
+      pending.removeFirst(bytes)
+    }
+  }
+
+  // One producer per installation: the original tap callback OR the packet drain queue.
   private static let mono = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000,
                                           channels: 1, interleaved: true)!
   private var converter: AVAudioConverter?
 
-  func convert(_ buffer: AVAudioPCMBuffer) throws -> NativeArrayBuffer? {
+  func convert(_ buffer: AVAudioPCMBuffer) throws -> AVAudioPCMBuffer? {
     let source = buffer.format
     guard source.channelCount > 0, source.sampleRate.isFinite, source.sampleRate > 0 else {
       throw CallError.inputUnavailable
@@ -325,8 +400,7 @@ private final class MicrophoneTap {
       status.pointee = .haveData
       return buffer
     }
-    guard result != .error, let samples = pcm.int16ChannelData else { throw CallError.inputUnavailable }
-    guard pcm.frameLength > 0 else { return nil }
-    return NativeArrayBuffer.copy(of: samples[0], count: Int(pcm.frameLength) * 2)
+    guard result != .error, pcm.int16ChannelData != nil else { throw CallError.inputUnavailable }
+    return pcm.frameLength > 0 ? pcm : nil
   }
 }

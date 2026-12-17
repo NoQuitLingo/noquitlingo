@@ -10,6 +10,6 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.frameworks = 'AVFoundation', 'Accelerate'
-  s.source_files = 'ios/*.swift'
+  s.source_files = 'ios/*.{swift,h,m}'
   s.swift_version = '5.0'
 end

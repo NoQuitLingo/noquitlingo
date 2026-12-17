@@ -425,11 +425,19 @@ stops both sensors but leaves the answers and tool receipts on the page until th
 conversation or exit. A tool without a result
 is marked unconfirmed, not replayed. Ending the conversation clears its trace and admitted destinations. Leaving or backgrounding the Lab releases the mounted lesson; neither action undoes a saved word.
 
+Mobile Gemini requests [40 ms microphone packets](https://aistudio.google.com/docs/live-api/best-practices#streaming-guidelines)
+(640 mono PCM16 samples at 16 kHz, 1,280 bytes). This is audio duration, not
+an exact callback interval. Android shortens the blocking `AudioRecord` read
+without shrinking recorder capacity. iOS uses a Voice I/O sink and drains its
+preallocated buffer on the call queue, converting to PCM before packetization.
+Other providers and older native clients keep their existing capture path.
+Do not hold audio for the camera or split already-delayed 100 ms callbacks.
+
 On iOS, `MobileLabAudio.ios.ts` uses the local `LumoraAssistantAudio` module.
 Speaker routing belongs to the call, not the microphone. Preparation activates
 the route without starting an engine. The first reply or microphone request
 starts I/O. During capture, one voice-processing engine handles both the input
-tap and the assistant's PCM player. Show the mic as on only after the first
+and the assistant's PCM player. Show the mic as on only after the first
 processed frame. Never send raw mic input if Voice I/O stops or is bypassed.
 A failed capture leaves the call open for typing and mic retry if output is
 available. Revoking microphone permission still ends the conversation.
@@ -440,6 +448,8 @@ or route change only if it previously disabled it. Voice I/O stays enabled.
 `PlaybackEcho` uses confirmed slices as a short, on-device reference for
 residual echo. It compares spectral peaks at a common delay and checks for
 independent speech, including changes in energy across frequency bands.
+For 40 ms packets it includes 20 ms of preceding mic samples for analysis
+only. Echo suppression still requires a match in the new packet.
 Only matched echo is replaced with equal-duration silence. Never mute the mic
 for the whole reply. Drop the reference when leaving speaker capture or
 restarting the graph.

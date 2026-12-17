@@ -27,6 +27,7 @@ final class PlaybackEcho {
   private var lastSimilarity: Float = 0
   private var tailSamples = 0
   private var nearSamples = 0
+  private var micOverlap = [Int16]()
 
   deinit { if let transform { vDSP_DFT_DestroySetup(transform) } }
 
@@ -37,6 +38,7 @@ final class PlaybackEcho {
     if now - lastPlayed > Self.referenceExpiry {
       tailSamples = 0
       nearSamples = 0
+      micOverlap.removeAll(keepingCapacity: true)
       history.removeAll(keepingCapacity: true)
       pending.removeAll(keepingCapacity: true)
     }
@@ -53,13 +55,23 @@ final class PlaybackEcho {
     }
   }
 
+  // A 40 ms packet only fits two windows. Include the prior 20 ms so the
+  // four-window speech guards still work, without waiting for future samples.
+  func matchesPacket(_ pcm: UnsafeBufferPointer<Int16>) -> Bool {
+    let overlap = 4 * Self.hop * 2
+    let samples = micOverlap + pcm
+    micOverlap = Array(pcm.suffix(overlap))
+    guard samples.count == pcm.count + overlap else { return false }
+    return samples.withUnsafeBufferPointer { matches($0, overlap: overlap) }
+  }
+
   // Look for a common acoustic delay across the current 16 kHz mic buffer.
   // Never wait for more audio, change the gain or gate on loudness alone.
-  func matches(_ pcm: UnsafeBufferPointer<Int16>) -> Bool {
+  func matches(_ pcm: UnsafeBufferPointer<Int16>, overlap: Int = 0) -> Bool {
     let followingEcho = tailSamples > 0
     let interrupting = nearSamples > 0
-    tailSamples = max(0, tailSamples - pcm.count)
-    nearSamples = max(0, nearSamples - pcm.count)
+    tailSamples = max(0, tailSamples - (pcm.count - overlap))
+    nearSamples = max(0, nearSamples - (pcm.count - overlap))
     guard !history.isEmpty, ProcessInfo.processInfo.systemUptime - lastPlayed < Self.referenceExpiry,
           pcm.count >= Self.size * 2 else { return false }
     let input = stride(from: 0, through: pcm.count - Self.size * 2, by: Self.hop * 2).map { start in
@@ -99,6 +111,19 @@ final class PlaybackEcho {
       return false
     }
     guard !interrupting else { return false }
+    if overlap > 0 {
+      // An old echo must not silence a new voice or renew its own tail. Require
+      // a match at the same delay in windows entirely inside the new packet.
+      var fresh: Float = 0, level: Float = 0
+      for i in input.indices.dropFirst(overlap / (Self.hop * 2)) {
+        guard let frame = input[i] else { continue }
+        level += frame.level
+        if history.indices.contains(alignment + i), let ref = history[alignment + i] {
+          fresh += frame.level * vDSP.dot(frame.detail, ref.detail)
+        }
+      }
+      guard fresh > level * (similarity > Self.clearMatch ? Self.clearMatch : 0.20) else { return false }
+    }
 
     // A soft interruption can be hidden by a louder echo in the packet average.
     // Look for new harmonic peaks in several windows, not a single gain spike.

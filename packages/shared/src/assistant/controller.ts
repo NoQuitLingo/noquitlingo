@@ -27,6 +27,8 @@ export interface MediaPort {
   capture(
     send: (data: ArrayBuffer) => void,
     revoke: (reason?: "capture") => void,
+    /** Request shorter native reads, not splitting audio after capture. */
+    packetMs?: number,
   ): Promise<void>;
   releaseCapture(): void;
   /** Actual loudspeaker route during processed capture, when observable. */
@@ -1060,6 +1062,9 @@ export class AssistantController {
             "Microphone access changed. The conversation ended.",
           );
         },
+        this.ports.platform === "mobile" && this.view.provider === "gemini"
+          ? 40
+          : undefined,
       );
       if (this.live(g) && epoch === this.captureEpoch)
         this.publish({ mic: true, micStarting: false });

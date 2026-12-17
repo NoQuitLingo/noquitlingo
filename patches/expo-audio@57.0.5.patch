@@ -331,7 +331,7 @@ index f3536d571535db7d6af57f568fce0d7c0b3fb674..fb225760fe6d6f3239b30d8969ca142b
      .build(),
    appContext = appContext,
 diff --git a/android/src/main/java/expo/modules/audio/AudioRecords.kt b/android/src/main/java/expo/modules/audio/AudioRecords.kt
-index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..bb1cc97469eb0f8fbd5dc1aa91a33e242b4aff7b 100644
+index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..814ec9303b0fd14cdeaa64eaaa87aebc433f0f88 100644
 --- a/android/src/main/java/expo/modules/audio/AudioRecords.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioRecords.kt
 @@ -25,6 +25,7 @@ enum class LoopMode(val value: String) : Enumerable {
@@ -342,8 +342,15 @@ index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..bb1cc97469eb0f8fbd5dc1aa91a33e24
    @Field val interruptionMode: InterruptionMode?,
    @Field val allowsBackgroundRecording: Boolean = false,
    @Field val playsInSilentMode: Boolean = true
+@@ -137,4 +138,6 @@ class AudioStreamOptions : Record {
+   @Field var channels: Int = 1
+
+   @Field var encoding: AudioStreamEncoding = AudioStreamEncoding.FLOAT32
++
++  @Field var androidReadDurationMs: Int? = null
+ }
 diff --git a/android/src/main/java/expo/modules/audio/AudioStream.kt b/android/src/main/java/expo/modules/audio/AudioStream.kt
-index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..6f546dfab57d92cb2de87f156ef2ac4e466dda2c 100644
+index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9ea2ef064 100644
 --- a/android/src/main/java/expo/modules/audio/AudioStream.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioStream.kt
 @@ -1,9 +1,15 @@
@@ -442,7 +449,25 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..6f546dfab57d92cb2de87f156ef2ac4e
    }
  
    private fun resolveAudioConfig(): ResolvedAudioConfig {
-@@ -138,24 +172,31 @@
+@@ -125,12 +159,16 @@
+     val desiredBufferSize = sampleRate * channelCount * bytesPerSample * DEFAULT_BUFFER_DURATION_MS / 1000
+     val bufferSize = maxOf(resolvedMinBuffer, desiredBufferSize)
++    // Shorten blocking reads, not the recorder's scheduling headroom.
++    val readSize = options.androidReadDurationMs?.takeIf { it in 1 until DEFAULT_BUFFER_DURATION_MS }?.let {
++      maxOf(1, sampleRate * it / 1000) * channelCount * bytesPerSample
++    } ?: desiredBufferSize
+
+     return ResolvedAudioConfig(
+       sampleRate = sampleRate,
+       channelCount = channelCount,
+       channelConfig = channelConfig,
+       audioEncoding = audioEncoding,
+       bytesPerSample = bytesPerSample,
+       bufferSize = bufferSize,
+-      readSize = desiredBufferSize
++      readSize = readSize
+     )
+@@ -138,24 +176,31 @@
  
    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
    private fun createAudioRecord(config: ResolvedAudioConfig): AudioRecord {
@@ -490,7 +515,7 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..6f546dfab57d92cb2de87f156ef2ac4e
    }
  
    private fun startCaptureLoop(recorder: AudioRecord, config: ResolvedAudioConfig) {
-@@ -184,10 +225,9 @@
+@@ -184,10 +229,9 @@
  
    private fun emitStatus() {
      appContext?.mainQueue?.launch {
@@ -504,7 +529,7 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..6f546dfab57d92cb2de87f156ef2ac4e
      }
    }
  
-@@ -212,3 +252,51 @@
+@@ -212,3 +256,51 @@
      stop()
    }
  }
@@ -872,7 +897,7 @@ index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..32fb8a42e0f021c3beb5c89c89e5427d
       * Unique identifier for the player object.
       */
 diff --git a/build/AudioStream.types.d.ts b/build/AudioStream.types.d.ts
-index da91d060bbf66fe6e5a8c890d12609ef20d1ea93..82cd34170cace8e6dd09c2f1371abb9f4c2d0ecd 100644
+index da91d060bbf66fe6e5a8c890d12609ef20d1ea93..2ee7d0900e6e643a2896a2437eddb1417b06d8b5 100644
 --- a/build/AudioStream.types.d.ts
 +++ b/build/AudioStream.types.d.ts
 @@ -40,6 +40,8 @@
@@ -884,15 +909,16 @@ index da91d060bbf66fe6e5a8c890d12609ef20d1ea93..82cd34170cace8e6dd09c2f1371abb9f
  };
  export type AudioStreamEvents = {
      audioStreamBuffer(buffer: AudioStreamBuffer): void;
-@@ -58,6 +60,7 @@
+@@ -58,6 +60,8 @@
          sampleRate: number;
          channels: number;
          encoding: string;
 +        iosVoiceProcessing?: boolean;
++        androidReadDurationMs?: number;
      });
      id: string;
      /** Actual sample rate being delivered, in Hz. Available after `start()`. */
-@@ -65,6 +68,8 @@
+@@ -65,6 +69,8 @@
      /** Actual number of channels being delivered. Available after `start()`. */
      readonly channels: number;
      readonly isStreaming: boolean;
@@ -3027,7 +3053,7 @@ index 7e7537173d067fecef767a03dc0f1860c8aca7ac..3afecb0c40f22e2480cfab96e9ee88a4
    /**
     * Unique identifier for the player object.
 diff --git a/src/AudioStream.types.ts b/src/AudioStream.types.ts
-index 1f4bc46b849eca460723284c5c48ac95308b21bf..2a088a55cae73684c5c59e8711649f32911c397d 100644
+index 1f4bc46b849eca460723284c5c48ac95308b21bf..072f2df3e46c7a797c04fb4062870e8e118fa6a8 100644
 --- a/src/AudioStream.types.ts
 +++ b/src/AudioStream.types.ts
 @@ -50,6 +50,8 @@
@@ -3039,7 +3065,7 @@ index 1f4bc46b849eca460723284c5c48ac95308b21bf..2a088a55cae73684c5c59e8711649f32
  };
  
  export type AudioStreamEvents = {
-@@ -67,7 +69,12 @@
+@@ -67,7 +69,13 @@
   */
  export declare class AudioStream extends SharedObject<AudioStreamEvents> {
    /** @hidden */
@@ -3049,11 +3075,12 @@ index 1f4bc46b849eca460723284c5c48ac95308b21bf..2a088a55cae73684c5c59e8711649f32
 +    channels: number;
 +    encoding: string;
 +    iosVoiceProcessing?: boolean;
++    androidReadDurationMs?: number;
 +  });
  
    id: string;
  
-@@ -78,6 +85,8 @@
+@@ -78,6 +86,8 @@
    readonly channels: number;
  
    readonly isStreaming: boolean;
