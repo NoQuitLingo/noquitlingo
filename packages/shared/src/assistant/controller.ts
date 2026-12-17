@@ -701,13 +701,9 @@ export class AssistantController {
             ? (msg.camera ?? null)
             : null;
         const stream = msg.profile.playback_mode === "stream";
-        if (stream || cameraLimits) {
-          const providerOnly =
-            this.ports.platform === "mobile" &&
-            (this.view.provider === "openai" ||
-              this.view.provider === "gemini");
+        if ((stream || cameraLimits) && this.view.provider) {
           this.speech ??= new UserSpeechActivity(
-            providerOnly ? "provider" : "hybrid",
+            this.view.provider,
             (active) => {
               this.view.camera?.setSpeaking(active);
               // OpenAI history is keyed by provider utterance, not local VAD.
@@ -836,13 +832,15 @@ export class AssistantController {
         const interrupted = msg.type === "response.interrupted";
         if (interrupted) {
           this.stopPlayback();
-          // Realtime has explicit speech edges; Interrupt is also a button.
+          // Only a Gemini interruption of a current reply can stand in for
+          // START. A late terminal must not reopen a finished camera turn.
           if (
             profile?.playback_mode === "stream" &&
+            this.assistantResponding &&
             this.micSent &&
             !this.bargeObserved
           )
-            this.speech?.interrupted(this.assistantResponding);
+            this.speech?.remote(true);
         } else this.ports.media.flush();
         this.assistantResponding = false;
         this.interruptPending = false;

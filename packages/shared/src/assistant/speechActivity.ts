@@ -1,3 +1,5 @@
+import type { LiveAssistantProviderId } from "@lumoralingo/api";
+
 // Camera and history hints only. These edges never control provider VAD,
 // microphone streaming or turn boundaries. Do not retain the PCM.
 const WINDOW = 320; // 20 ms of 16 kHz mono PCM16
@@ -20,15 +22,20 @@ export class UserSpeechActivity {
   private lastInputAt = -Infinity;
   private lease?: ReturnType<typeof setTimeout>;
 
+  private readonly providerOnly: boolean;
+
   constructor(
-    private readonly mode: "provider" | "hybrid",
+    provider: LiveAssistantProviderId,
     private readonly changed: (active: boolean) => void,
-  ) {}
+  ) {
+    // Only GPT-Live needs local onset detection, regardless of the client.
+    this.providerOnly = provider !== "openai_live";
+  }
 
   pcm(data: ArrayBuffer, assistantResponding: boolean) {
     this.lastInputAt = performance.now();
     // In provider mode, sent audio only keeps the microphone lease fresh.
-    if (this.mode === "provider") return;
+    if (this.providerOnly) return;
     const pcm = new Int16Array(data);
     for (let i = 0; i < pcm.length; i++) {
       this.energy += pcm[i] * pcm[i];
@@ -58,13 +65,13 @@ export class UserSpeechActivity {
 
   remote(active: boolean, offset?: number | null) {
     const stale = performance.now() - this.lastInputAt > INPUT_LEASE_MS;
-    if (this.mode === "hybrid" && stale) return;
+    if (!this.providerOnly && stale) return;
     // Never let an out-of-order END close a newer utterance.
     if (offset != null) {
       if (offset < this.lastRemoteMs) return;
       this.lastRemoteMs = offset;
     }
-    if (this.mode === "provider") {
+    if (this.providerOnly) {
       // Only START requires fresh input. There is no local sample clock or
       // quiet period against which to filter the provider's next utterance.
       if (!active) this.end();
@@ -87,22 +94,6 @@ export class UserSpeechActivity {
     } else if (offset == null || offset >= this.startedAtMs) {
       if (this.loudMs) this.localVoice = true; // don't rediscover the tail of this utterance
       this.end();
-    }
-  }
-
-  interrupted(knownReply: boolean) {
-    if (this.mode === "provider" || !knownReply) {
-      this.remote(true);
-      return;
-    }
-    // This reply was interrupted and has had no other barge-in edge. Don't
-    // suppress a quick interruption just because the previous question ended recently.
-    if (
-      !this.active &&
-      performance.now() - this.lastInputAt <= INPUT_LEASE_MS
-    ) {
-      this.quietMs = 0;
-      this.begin(this.samples / 16);
     }
   }
 

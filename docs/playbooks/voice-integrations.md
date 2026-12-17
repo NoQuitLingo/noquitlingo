@@ -331,17 +331,20 @@ including Gemini, without disabling the provider-free tools.
 
 **Live Assistant** floats over signed-in learning pages on Mobile, Web, and
 connected dev Electron when they use a local or private-network backend.
-On Mobile, use **Try beta features → Live Assistant → Show floating mic button**
-to show or hide the shortcut on this device. Hiding it ends any active floating
-conversation. The assistant provider is the account’s synced choice for both
-surfaces. When multiple providers are offered, choose one before connecting.
-One available provider can be used without saving a preference, but an
-unavailable saved choice requires an explicit replacement.
-On Mobile, **Talk** connects with the mic; **Connect without mic** is available
-with debug text chat. Opening the shortcut alone does not start a call. On Web
-and Electron, Connect starts with the microphone off. Collapse the panel to
-interact with the current page and keep the conversation open. Logout, runtime
-retirement, or backgrounding ends the conversation and withdraws its results.
+Enable **Try beta features → Live Assistant** in Settings. Activation, tool
+selection and debug text chat belong to the current account and server on
+this device. Activation and chat default off. **Show floating mic button**
+controls shortcut visibility; hiding it ends any active floating conversation.
+The provider is the account’s synced choice. When multiple providers are
+offered, choose one before connecting. A sole provider can be used without
+saving a preference, but an unavailable saved choice requires a replacement.
+
+On all three clients, opening the shortcut alone does not start a call.
+**Talk** connects with the microphone; **Connect without mic** is available
+only with debug text chat. Minimize to keep the conversation and microphone
+state while stopping camera sharing. On Web and Electron, Escape closes chat
+or folds the focused controls. Logout, runtime retirement or backgrounding ends
+the conversation and withdraws its results.
 The standalone Lab is a private development route (`/assistant-lab`) on Mobile
 and **Voice Lab → Assistant Lab** (`/debug/assistant-lab`) on Web and Electron.
 
@@ -373,14 +376,17 @@ session is ready. Capture starts only with permission and a ready session.
 Automatic reconnection leaves both sensors off. The standalone Lab offers
 **Share camera with …** as a separate action for the connected provider when
 the [camera gate](#optional-camera-input-manual-acceptance-only) is enabled.
-The floating call on Mobile also offers **Share camera** when available. Fresh
-assistant captions still appear while sharing; image and tool rows are not new
-messages. When chat is closed, only the caption subscribes to message changes.
-Opening chat stops sharing and reads the complete current timeline. Closing it
-must not replay a previous message, including later deltas for that message ID.
-The floating panel on Web and Electron does not negotiate camera input.
+Floating calls also offer **Share camera** when available. Navigation, opening
+chat or presenting a blocking dialog stops sharing. The conversation can
+continue; resuming it does not grant camera access again. When chat is closed,
+only the caption subscribes to message changes. Fresh reply captions appear
+even while sharing; silence, tool rows and image receipts are not messages.
+Closing chat must not replay a previous caption, including later deltas for
+that message ID.
 
-Expand **tools selected** before connecting to choose from 12 client actions
+For floating calls, choose **Assistant tools** in Beta settings. Changes apply
+to the next connection. The standalone Lab has a separate selection:
+expand **tools selected** before connecting to choose from 12 client actions
 and eight server reads. Search by name, identifier, description, or execution
 owner. **Select all** and **Select none** apply to the full catalog. The picker
 stays searchable and read-only during a session. The floating panel negotiates
@@ -431,7 +437,9 @@ an exact callback interval. Android shortens the blocking `AudioRecord` read
 without shrinking recorder capacity. iOS uses a Voice I/O sink and drains its
 preallocated buffer on the call queue, converting to PCM before packetization.
 Other providers and older native clients keep their existing capture path.
-Do not hold audio for the camera or split already-delayed 100 ms callbacks.
+Web and Electron use the same Web Audio worklet with 40 ms buffers and
+resampling to 16 kHz when needed. Do not hold audio for the camera or split
+already-delayed 100 ms callbacks.
 
 On iOS, `MobileLabAudio.ios.ts` uses the local `LumoraAssistantAudio` module.
 Speaker routing belongs to the call, not the microphone. Preparation activates
@@ -626,7 +634,8 @@ Camera is a **second, default-off development gate**. Keep it off on ordinary
 backends. The local lab server must be started with
 `LIVE_ASSISTANT_CAMERA_DEV_ENABLED=true` to offer camera limits in `session.ready`.
 The profile's `supports_camera` denotes provider capability, not a grant.
-The Lab negotiates `camera_version: 2` when its capture runtime is present.
+The Lab and floating calls negotiate `camera_version: 2` when their capture
+runtime is present.
 After an explicit Share gesture, device permission and preview readiness,
 `camera.start` must match the **connected** provider:
 
@@ -675,6 +684,15 @@ Both send frames to the selected real provider; this is **not** a local-only fra
    disconnecting, ending the conversation, and withdrawing permission separately.
    Reattachment must not restart a sensor. A sent frame cannot be recalled.
 
+Web and Electron wait for a new video frame on each request, including in
+the Lab. A `requestVideoFrameCallback` can still present buffered
+video: accept only a finite `captureTime` after the request and no later than
+the callback. Missing timestamps or a one-second timeout stop sharing rather
+than falling back to a cached preview or a paint timestamp. This check does not
+establish the physical exposure start. In the floating **Gemini** call, an
+eligible provider speech edge starts the request immediately. The initial
+Share, cooldown and later samples still use the shared scheduler.
+
 With a rebuilt Mobile client, the floating **Gemini** call uses the optional
 `apps/mobile/modules/assistant-camera` preview. After a request, it waits for
 a newer rear-camera frame rather than reading a cached preview or taking a
@@ -716,15 +734,15 @@ The live lab negotiates camera revision 2: one JPEG after Share, permission and
 preview readiness; one fresh view at the first eligible slot on speech onset
 (including barge-in); then changed views only, at most **one upload per second**
 across triggers ([Gemini Live video](https://aistudio.google.com/docs/live-api/capabilities#send-video)).
-On Android and iOS, OpenAI Realtime and Gemini Live use provider speech events
+On every client, OpenAI Realtime and Gemini Live use provider speech events
 for camera sampling and conversation history. Realtime supplies explicit speech
 edges; its Interrupt button is not speech. Gemini uses
 [`voiceActivity`](https://aistudio.google.com/api-reference/live#VoiceActivity)
-start/end and interruption signals. Both send microphone audio continuously while
-capture is on. Local volume neither starts a turn nor pauses playback. A speech
+start/end and interruption of a current reply, not an unmatched late terminal.
+Both send microphone audio continuously while capture is on. Local volume
+neither starts a turn nor pauses playback. A speech
 onset requires audio sent within the last 900 ms; loss of input ends sampling.
 
-Web and desktop still reconcile local speech detection with provider events.
 GPT-Live uses local onset alone on every platform; neither its continuous output
 nor its captions open a camera turn. Once speech ends, the client stops sampling:
 no timer checks the silent scene, and assistant playback alone is not an image
@@ -732,8 +750,9 @@ trigger. A fresh share during speech also satisfies the opening request. There i
 no motion sensor.
 
 The client compares a 16 × 12 thumbnail against the last **accepted** frame.
-On Android's native path, only a mandatory speech opening defers making that
-thumbnail until immediately after enqueue. Generation is still synchronous:
+On Android's native path and the Web/Electron canvas path, only a mandatory
+speech opening defers making that thumbnail until immediately after enqueue.
+Generation is still synchronous:
 keep the comparison pixels, not the JPEG or a callback, pending receipt. A
 sampling failure there stops sharing but cannot retract the already sent frame.
 Share and all change-detection probes still sample before send. The standalone

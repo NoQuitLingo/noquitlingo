@@ -16,9 +16,8 @@ export class WebLabAudio implements MediaPort {
   output(data: ArrayBuffer, continuous?: boolean) {
     this.player.enqueue(data, continuous);
   }
-  playing() {
-    return this.player.playing;
-  }
+  subscribePlaying = this.player.subscribePlaying;
+  playing = () => this.player.playing;
   beginPlaybackItem(
     id: string,
     onDrained: (id: string, playedMs: number) => void,
@@ -54,14 +53,16 @@ export class WebLabAudio implements MediaPort {
     this.stream = stream;
     const track = stream.getAudioTracks()[0];
     if (!track || track.readyState !== "live") throw Error("no_microphone");
-    track.onended = revoke;
+    track.onended = () => {
+      if (generation === this.generation) revoke();
+    };
     void navigator.permissions
       ?.query({ name: "microphone" as PermissionName })
       .then((p) => {
         if (generation !== this.generation) return;
         this.permission = p;
         p.onchange = () => {
-          if (p.state !== "granted") revoke();
+          if (generation === this.generation && p.state !== "granted") revoke();
         };
         if (p.state === "denied") revoke();
       })

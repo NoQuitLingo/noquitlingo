@@ -1,0 +1,153 @@
+.assistant-dock {
+  --dock-clearance: calc(
+    max(
+        var(--app-player-notice-clearance, 0px),
+        var(--app-reader-notice-clearance, 0px)
+      ) +
+      var(--assistant-nav-height, 0px) +
+      var(--app-upload-notice-clearance, 0px) +
+      env(safe-area-inset-bottom, 0px) + 1rem
+  );
+  position: fixed;
+  inset-inline-end: max(1rem, env(safe-area-inset-right, 0px));
+  bottom: var(--dock-clearance);
+  max-width: calc(
+    100vw - 2rem - env(safe-area-inset-left, 0px) -
+      env(safe-area-inset-right, 0px)
+  );
+  max-height: calc(
+    100dvh - var(--dock-clearance) -
+      max(
+        var(--lumoralingo-titlebar-height, 0px),
+        env(safe-area-inset-top, 0px)
+      ) -
+      1rem
+  );
+  z-index: 65;
+}
+
+.assistant-dock:dir(rtl) {
+  inset-inline-end: max(1rem, env(safe-area-inset-left, 0px));
+}
+
+@media (max-width: 1023px) {
+  .assistant-dock {
+    --assistant-nav-height: var(--app-mobile-bottom-nav-height, 0px);
+  }
+}
+
+.assistant-dock > :not([role="status"]) {
+  pointer-events: auto;
+}
+
+.assistant-dock :is(button, a, input):focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.assistant-ribbons {
+  --glow-strength: 0.6;
+  --glow-width: 0.88;
+  position: fixed;
+  inset: max(
+      var(--lumoralingo-titlebar-height, 0px),
+      env(safe-area-inset-top, 0px)
+    )
+    0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 55;
+}
+
+.assistant-ribbons[data-phase="quiet"] {
+  --glow-strength: 0.36;
+  --glow-width: 0.8;
+}
+.assistant-ribbons[data-phase="listening"] {
+  --glow-strength: 0.86;
+  --glow-width: 0.94;
+}
+.assistant-ribbons[data-phase="replying"] {
+  --glow-strength: 1;
+  --glow-width: 1.08;
+}
+.assistant-ribbons[data-mini="true"] {
+  opacity: 0.8;
+  transform: scaleY(0.8);
+}
+
+.assistant-ribbons::before,
+.assistant-ribbons::after {
+  content: "";
+  width: clamp(2rem, 4vw, 4rem);
+  height: 52%;
+  opacity: var(--glow-strength);
+  background:
+    radial-gradient(
+      ellipse 30% 36% at 0 37%,
+      var(--color-category-voice-bg),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 30% 36% at 0 63%,
+      var(--color-data-studyTime-voice),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 100% 39% at 0 39%,
+      color-mix(in srgb, var(--color-category-voice-bg) 48%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 100% 39% at 0 61%,
+      color-mix(in srgb, var(--color-data-studyTime-voice) 48%, transparent),
+      transparent
+    );
+  transform-origin: left center;
+  scale: var(--glow-width) 1;
+}
+.assistant-ribbons::after {
+  transform-origin: right center;
+  transform: translateX(-100%) scaleX(-1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .assistant-ribbons::before,
+  .assistant-ribbons::after {
+    transition:
+      opacity 360ms ease-in-out,
+      scale 360ms ease-in-out;
+    animation: assistant-drift 7.2s ease-in-out infinite paused;
+  }
+  .assistant-ribbons:is(
+      [data-phase="listening"],
+      [data-phase="replying"]
+    )::before,
+  .assistant-ribbons:is(
+      [data-phase="listening"],
+      [data-phase="replying"]
+    )::after {
+    animation-play-state: running;
+  }
+  .assistant-dock > * {
+    animation: assistant-reveal 160ms ease-out;
+  }
+}
+
+@keyframes assistant-drift {
+  0%,
+  100% {
+    translate: 0 -5%;
+  }
+  50% {
+    translate: 0 5%;
+  }
+}
+@keyframes assistant-reveal {
+  from {
+    opacity: 0;
+    translate: 0 0.35rem;
+  }
+}

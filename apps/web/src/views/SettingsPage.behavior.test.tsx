@@ -509,7 +509,7 @@ describe("SettingsPage Storybook opener", () => {
     const register = business.runtime.registerRecipe.bind(business.runtime);
     vi.spyOn(business.runtime, "registerRecipe").mockImplementation(
       (recipe) => {
-        if (recipe.id === "wordbooks:entries") entryRecipe = recipe;
+        if (recipe.id === "wordbooks:entries:en") entryRecipe = recipe;
         return register(recipe);
       },
     );
@@ -533,9 +533,11 @@ describe("SettingsPage Storybook opener", () => {
             },
           });
         }
+        const learning_language = url.searchParams.get("learning_language");
         if (url.pathname === "/api/settings/wordbooks") {
           const response = await settingsMocks.getWordbooks();
           const items = response.items.map((item: Record<string, unknown>) => ({
+            learning_language,
             lifetime_id: `11111111-1111-4111-8111-${String(item.id).padStart(12, "0")}`,
             phrase_count: 0,
             entry_count: item.word_count ?? 0,
@@ -544,13 +546,14 @@ describe("SettingsPage Storybook opener", () => {
             ...item,
           }));
           for (const item of items) summaries.set(item.id, item);
-          return businessJson({ items });
+          return businessJson({ learning_language, items });
         }
         const book = url.pathname.match(
           /^\/api\/settings\/wordbooks\/(\d+)\/entries$/,
         );
         if (book)
           return businessJson({
+            learning_language,
             book_id: Number(book[1]),
             book_lifetime_id: url.searchParams.get("book_lifetime_id"),
             revision: "fixture-entries-v1",
@@ -561,6 +564,7 @@ describe("SettingsPage Storybook opener", () => {
         if (url.pathname === "/api/settings/wordbooks/local-command") {
           const input = JSON.parse(String(options?.body));
           return businessJson({
+            learning_language: input.learning_language,
             operation_id: input.operation_id,
             book_id: input.book_id,
             book_lifetime_id: input.book_lifetime_id,
@@ -574,10 +578,11 @@ describe("SettingsPage Storybook opener", () => {
                   },
           });
         }
-        if (url.pathname === "/api/vocabulary/highlight-state")
+        if (url.pathname === "/api/learning/highlight-state")
           return businessJson({
-            schema_version: 2,
-            revision: `v2:sha256:${"0".repeat(64)}`,
+            schema_version: 3,
+            learning_language,
+            revision: `v3:sha256:${"0".repeat(64)}`,
             generated_at: "2026-01-01T00:00:00Z",
             wordbook: { words: [], phrases: [] },
             unfamiliar: { words: [], phrases: [] },
@@ -2068,7 +2073,7 @@ describe("SettingsPage Storybook opener", () => {
     await waitFor(async () => {
       const rows = await business.storage.query(cache.getScope()!, {
         collection: "wordbooks",
-        parent: "books",
+        parent: "books:en",
         limit: 10,
       });
       expect(rows.records[0].value).toMatchObject({
@@ -2078,8 +2083,12 @@ describe("SettingsPage Storybook opener", () => {
     });
     await business.runtime.flush();
     expect(
-      (await business.storage.checkpoint(cache.getScope()!, "vocabulary:edits"))
-        ?.snapshot,
+      (
+        await business.storage.checkpoint(
+          cache.getScope()!,
+          "vocabulary:edits:en",
+        )
+      )?.snapshot,
     ).toMatch(/:ack$/);
     expect(
       await business.storage.operations(cache.getScope()!, 10),

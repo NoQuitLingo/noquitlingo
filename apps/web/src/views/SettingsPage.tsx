@@ -135,7 +135,7 @@ import { useDictionarySourceSelection } from "./settings/useDictionarySourceSele
 import { WordbookManagerPanel } from "./settings/WordbookManagerPanel";
 import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
 import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
-import { LiveAssistantProviderSetting } from "./settings/LiveAssistantProviderSetting";
+import { AssistantBetaSettings } from "./settings/AssistantBetaSettings";
 import { NanoPreparationRow } from "./settings/NanoPreparationRow";
 import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
 import { AiPermissionsPanel } from "./settings/AiPermissionsPanel";
@@ -822,7 +822,7 @@ const SortableDictionarySourceRow = ({
 
 const SettingsPage = () => {
   const { formatMessage, formatter, t } = useI18n();
-  const { key: historyKey } = useLocation();
+  const { key: historyKey, hash } = useLocation();
   const { isAuthenticated, revalidateUserProfile } = useAuth();
   const desktopRuntime = useOptionalDesktopRuntime();
   const toast = useOptionalToast();
@@ -1041,13 +1041,16 @@ const SettingsPage = () => {
   );
   const isDesktopApp = Boolean(desktopInfo);
   const desktopLocalOnlyMode = desktopInfo?.desktopRuntimeMode === "local-only";
-  const showLiveAssistantSetting =
+  const assistantScope =
     import.meta.env.DEV &&
+    betaOptInAvailable &&
     isAuthenticated &&
     !desktopRuntime?.loading &&
     (desktopRuntime?.desktopRuntimeMode ?? desktopInfo?.desktopRuntimeMode) !==
       "local-only" &&
-    isLocalAssistantOrigin(resolveBackendOrigin());
+    isLocalAssistantOrigin(resolveBackendOrigin())
+      ? authService.getSessionScope()
+      : null;
   const desktopBackendIsLocal = desktopInfo?.backendIsLocal === true;
   const activeApiOrigin = getActiveApiOrigin();
   const activeApiIsLocal = isLoopbackHttpOrigin(activeApiOrigin);
@@ -1995,8 +1998,10 @@ const SettingsPage = () => {
   useEffect(() => {
     if (!isMobileSettingsViewport) {
       setMobileSettingsGroup(null);
+    } else if (assistantScope && hash === "#live-assistant") {
+      setMobileSettingsGroup("preferences");
     }
-  }, [isMobileSettingsViewport]);
+  }, [isMobileSettingsViewport, assistantScope, hash, historyKey]);
 
   const activateDesktopSection = useCallback((id: DesktopSettingsSectionId) => {
     setActiveDesktopSection(id);
@@ -2434,7 +2439,12 @@ const SettingsPage = () => {
                     }}
                   />
                 </SettingsRow>
-                {betaOptInAvailable ? (
+                {assistantScope ? (
+                  <AssistantBetaSettings
+                    key={assistantScope}
+                    scope={assistantScope}
+                  />
+                ) : betaOptInAvailable ? (
                   <SettingsRow
                     title={t("settings:betaFeatures.title")}
                     description={t("settings:betaFeatures.description")}
@@ -2448,25 +2458,6 @@ const SettingsPage = () => {
                       }
                     />
                   </SettingsRow>
-                ) : null}
-                {showLiveAssistantSetting ? (
-                  <>
-                    <SettingsRow
-                      title={t("settings:developer.showLiveAssistantShortcut")}
-                      layout="inline"
-                    >
-                      <Toggle
-                        ariaLabel={t(
-                          "settings:developer.showLiveAssistantShortcut",
-                        )}
-                        value={settings.showLiveAssistantShortcut}
-                        onChange={(visible) =>
-                          updateSetting("showLiveAssistantShortcut", visible)
-                        }
-                      />
-                    </SettingsRow>
-                    <LiveAssistantProviderSetting />
-                  </>
                 ) : null}
                 <SettingsRow
                   title={t("settings:preferences.autoPronounce")}

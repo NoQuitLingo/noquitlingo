@@ -57,6 +57,18 @@ export class Pcm16StreamPlayer implements InteractivePcmPlayer {
   // undefined: ordinary PCM; null: sealed input waiting for the next item.
   private inputItem?: PlaybackItem | null;
   private nextStartTime = 0;
+  private readonly playbackListeners = new Set<() => void>();
+
+  subscribePlaying = (notify: () => void) => {
+    this.playbackListeners.add(notify);
+    return () => {
+      this.playbackListeners.delete(notify);
+    };
+  };
+
+  private playbackChanged() {
+    for (const notify of this.playbackListeners) notify();
+  }
 
   constructor(
     private readonly createContext: AudioContextFactory = defaultAudioContextFactory,
@@ -136,6 +148,7 @@ export class Pcm16StreamPlayer implements InteractivePcmPlayer {
     source.onended = () => {
       if (!this.sources.delete(source)) return; // stopped or already accounted for
       source.disconnect();
+      if (!this.playing) this.playbackChanged();
       if (item) {
         item.playedSamples += sampleCount;
         this.drainIfComplete(item);
@@ -146,6 +159,7 @@ export class Pcm16StreamPlayer implements InteractivePcmPlayer {
     this.sources.set(source, item && { item, startTime, samples: sampleCount });
     if (item) item.samples += sampleCount;
     this.nextStartTime = startTime + buffer.duration;
+    if (this.sources.size === 1) this.playbackChanged();
   }
 
   interruptPlayback(): { id: string; playedMs: number }[] {
@@ -189,8 +203,10 @@ export class Pcm16StreamPlayer implements InteractivePcmPlayer {
       }
       source.disconnect();
     }
+    const wasPlaying = this.playing;
     this.sources.clear();
     this.nextStartTime = this.context?.currentTime ?? 0;
+    if (wasPlaying) this.playbackChanged();
   }
 
   async close(): Promise<void> {
