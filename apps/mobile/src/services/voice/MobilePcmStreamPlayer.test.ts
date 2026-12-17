@@ -66,6 +66,25 @@ describe("MobilePcmStreamPlayer", () => {
     harness.playlist.trackCount = 0;
   });
 
+  it("ignores a late playing status after an interrupted reply was cleared", async () => {
+    const onPlaybackChange = vi.fn();
+    const player = new MobilePcmStreamPlayer({
+      segmentDurationMs: 1,
+      onPlaybackChange,
+    });
+    await player.prepare();
+    player.enqueue(new Uint8Array(96).buffer);
+    expect(onPlaybackChange).toHaveBeenLastCalledWith(true);
+    player.stop();
+    harness.listeners.get("playlistStatusUpdate")?.({
+      trackCount: 1,
+      currentIndex: 0,
+      playing: true,
+    });
+    expect(onPlaybackChange).toHaveBeenLastCalledWith(false);
+    await player.close();
+  });
+
   it("queues canonical WAV segments and restarts an ended native playlist", async () => {
     const player = new MobilePcmStreamPlayer({
       duplex: true,

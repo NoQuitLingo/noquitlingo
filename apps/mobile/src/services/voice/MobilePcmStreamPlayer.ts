@@ -329,8 +329,10 @@ export class MobilePcmStreamPlayer {
         if (subscriptions !== this.subscriptions || status.trackCount === 0)
           return;
         const current = this.tracks.get(status.currentIndex);
-        this.onPlaybackChange?.(status.playing && !current?.silent);
-        if (this.bytesBeforeStart !== null || !current) return;
+        // A status queued before stop() can arrive after its WAV was cleared.
+        if (!current) return;
+        this.onPlaybackChange?.(status.playing && !current.silent);
+        if (this.bytesBeforeStart !== null) return;
         if (status.didJustFinish) {
           // A new segment may have been added while the terminal event was queued.
           this.playbackEnded = status.currentIndex === playlist.trackCount - 1;
