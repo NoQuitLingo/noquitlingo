@@ -665,8 +665,43 @@ Both send frames to the selected real provider; this is **not** a local-only fra
    disconnecting, ending the conversation, and withdrawing permission separately.
    Reattachment must not restart a sensor. A sent frame cannot be recalled.
 
-The mobile lab turns off Expo’s photo shutter animation and shutter click for
-sampled frames; the visible preview and system camera/microphone indicators remain.
+With a rebuilt Mobile client, the floating **Gemini** call uses the optional
+`apps/mobile/modules/assistant-camera` preview. After a request, it waits for
+a newer rear-camera frame rather than reading a cached preview or taking a
+full photo. When the upload slot is already free, this native preview starts
+the opening request on the provider speech event, before waiting for a UI timer.
+Only provider-driven previews may opt in: a local speech edge must never start
+image work on a microphone callback. Share, cooldowns and later samples still
+use the scheduler. Android compares CameraX timestamps with elapsed realtime on
+`REALTIME` cameras. It leaves the analysis output attached while sharing and
+closes unrequested buffers without reading pixels or timestamps. On Android 13+
+with full-range JFIF YUV and a compatible portrait crop, the requested frame is
+rotated directly into the JPEG encoder's NV21 layout. Other layouts, color spaces
+and oversized results use the bitmap encoder on the **same** exposure. Keep the
+viewport crop exact: a one-row inset needs chroma interpolation, not rounding.
+For clockwise ARM64 frames with compatible interleaved VU planes, the optional
+`assistant_camera` library transposes eight-pixel tiles. Missing libraries or
+unsupported layouts use the portable Kotlin packer. Compare the packed NV21
+bytes on the same exposure when qualifying changes: the Android JPEG encoder
+can produce different bytes across invocations with identical input.
+Only successful Android encodes use an asynchronous main-looper message to avoid
+waiting behind display synchronization. Still check request identity, visibility,
+permission and deadline on main before resolving.
+
+iOS attaches the frame delegate only on demand. It compares the sample timestamp
+with the request and callback times on the same capture clock. When the sample
+reports EXIF exposure time, also reject frames that arrived too soon for that
+exposure to have fit since the request. Continue waiting under the original
+deadline. This rules out known overlaps, not all possible overlap: presentation
+time is not a verified exposure-start timestamp. Neither implementation writes a
+file, opens an audio input or returns a frame after the one-second request deadline.
+
+Older clients, Android cameras without a comparable clock, the standalone Lab
+and other providers use the processed Expo photo path. The fallback is for
+capability, not a retry after a failed or revoked capture. Both paths retain the
+visible preview and system camera/microphone indicators. A JS reload alone
+cannot install or update the native view.
+
 The live lab negotiates camera revision 2: one JPEG after Share, permission and
 preview readiness; one fresh view at the first eligible slot on speech onset
 (including barge-in); then changed views only, at most **one upload per second**
@@ -687,12 +722,25 @@ trigger. A fresh share during speech also satisfies the opening request. There i
 no motion sensor.
 
 The client compares a 16 × 12 thumbnail against the last **accepted** frame.
+On Android's native path, only a mandatory speech opening defers making that
+thumbnail until immediately after enqueue. Generation is still synchronous:
+keep the comparison pixels, not the JPEG or a callback, pending receipt. A
+sampling failure there stops sharing but cannot retract the already sent frame.
+Share and all change-detection probes still sample before send. The standalone
+wire validator preserves Unicode code-point lengths; its build-time helper
+avoids per-character JS loops for long strings without high surrogates (such
+as base64). Never skip validation to improve image latency.
 A receipt releases the one outstanding upload. If a slot is busy, take the _current_
 view when eligible, not the picture that triggered the request. Discard work for an
 ended turn or retired grant. A very short question can end before a slot opens;
 never hold back the microphone to wait for a picture. Gemini's camera revision 1
 remains at one frame per two seconds; both OpenAI paths require Lab revision 2. Both revisions limit JPEGs to 640 px and
 96 KiB; the backend validates and strips metadata before forwarding.
+
+An accepted receipt confirms the backend completed a provider write, **not**
+which frame informed that reply. A client can observe speech END and the first
+assistant text and audio after that receipt even when the answer refers to the
+previous scene.
 
 The collapsed **Camera** rows in Conversation count actual sends, not preview
 refreshes, skipped comparisons or tokens. They show elapsed time since Connect and
@@ -707,7 +755,7 @@ display pixel if the image fits; otherwise the preview scales down. **Fit to
 width** can magnify it but cannot add detail. The server cleans and re-encodes the JPEG at quality 65
 without resizing it, so the preview is not a byte-for-byte copy of provider input.
 
-On Android with `expo-camera` 57.0.6, use processed `takePictureAsync` with
+For the Android `expo-camera` 57.0.6 fallback, use processed `takePictureAsync` with
 quality 0.6, `exif: false` and `skipProcessing: false`. Its JPEG encoder uses
 quality 60. `PictureRef.savePictureAsync` on that version truncates 0.6 to zero
 _before_ scaling, which can visibly degrade both the preview and the upload.

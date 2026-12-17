@@ -754,6 +754,7 @@ export function MobileLiveAssistantHost({
           )}
           <Preview
             capture={state.camera}
+            liveFrames={state.provider === "gemini"}
             label={t("settings:liveAssistant.cameraPreview")}
           />
         </View>

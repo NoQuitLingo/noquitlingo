@@ -1,0 +1,10 @@
+{
+  "platforms": ["android", "apple"],
+  "apple": {
+    "modules": ["AssistantCameraModule"],
+    "podspecPath": "LumoraAssistantCamera.podspec"
+  },
+  "android": {
+    "modules": ["expo.modules.assistantcamera.AssistantCameraModule"]
+  }
+}

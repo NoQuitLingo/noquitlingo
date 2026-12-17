@@ -15,6 +15,10 @@ import {
   cameraThumbnailSize,
   type CameraCapture,
 } from "@lumoralingo/shared/assistant";
+import {
+  AssistantCameraView,
+  type AssistantCameraHandle,
+} from "../../../../modules/assistant-camera";
 
 function thumbnail(jpeg: string) {
   const { width, height } = cameraThumbnailSize;
@@ -136,10 +140,15 @@ async function captureJpeg(
 export function MobileCameraPreview({
   capture,
   label = "Live camera preview",
+  liveFrames = false,
 }: {
   capture: CameraCapture;
   label?: string;
+  liveFrames?: boolean;
 }) {
+  const [unsupportedClock, setUnsupportedClock] = useState(false);
+  const LiveView = liveFrames && !unsupportedClock ? AssistantCameraView : null;
+  const liveView = useRef<AssistantCameraHandle>(null);
   const view = useRef<CameraView>(null);
   const [approved, setApproved] = useState<CameraCapture | null>(null);
   const [ready, setReady] = useState<CameraCapture | null>(null);
@@ -148,6 +157,7 @@ export function MobileCameraPreview({
     if (capture.signal.aborted) return;
     const stop = () => {
       live = false;
+      void liveView.current?.stop().catch(() => {});
       void view.current?.pausePreview().catch(() => {});
     };
     capture.signal.addEventListener("abort", stop, { once: true });
@@ -172,49 +182,81 @@ export function MobileCameraPreview({
     // The shared scheduler calls this only for Share or current speech. Do not
     // take photos to discover whether something moved during silence.
     let notReadyMisses = 0;
-    return capture.attach(async (current) => {
-      const foreground = () => current() && AppState.currentState === "active";
-      if (!foreground()) return null;
-      const permission = await Camera.getCameraPermissionsAsync();
-      if (!permission.granted) {
-        capture.failed(true);
-        return null;
-      }
-      if (!foreground() || !view.current) return null;
-      const capturedAt = performance.now();
-      const image = await captureJpeg(
-        view.current,
-        foreground,
-        capture.limits,
-      ).catch((error) => {
-        // A mounted iOS preview may precede a ready photo output. Let the existing
-        // scheduler take a fresh shot at its next eligible slot, not on a new timer.
-        if (
-          Platform.OS === "ios" &&
-          (error?.code === "ERR_CAMERA_NOT_READY" ||
-            error?.code === "ERR_CAMERA_OUTPUT_NOT_READY") &&
-          ++notReadyMisses <= 2
-        )
-          return null;
-        throw error;
-      });
-      if (!image || !foreground()) return null;
-      notReadyMisses = 0;
-      const { width, height, jpeg } = image;
-      if (Math.max(width, height) > capture.limits.max_edge)
-        throw Error("unsupported_camera_resolution");
-      if (!jpeg) throw Error("camera_encoding_failed");
-      return {
-        capturedAt,
-        width,
-        height,
-        thumbnail: thumbnail(jpeg),
-        jpeg: () => jpeg,
-      };
-    });
-  }, [ready, capture]);
+    return capture.attach(
+      async (current) => {
+        const foreground = () =>
+          current() && AppState.currentState === "active";
+        if (!foreground()) return null;
+        const source = liveView.current;
+        // The live view checks native permission and foreground state both when
+        // requesting the next frame and when delivering it. No cached preview.
+        if (!source) {
+          const permission = await Camera.getCameraPermissionsAsync();
+          if (!permission.granted) {
+            capture.failed(true);
+            return null;
+          }
+          if (!foreground() || !view.current) return null;
+        }
+        const capturedAt = performance.now();
+        const image = await (
+          source
+            ? source.captureNextFrame()
+            : captureJpeg(view.current!, foreground, capture.limits)
+        ).catch((error) => {
+          if (error?.code === "ERR_CAMERA_REVOKED") {
+            capture.failed(true);
+            return null;
+          }
+          // A mounted iOS preview may precede a ready photo output. Let the existing
+          // scheduler take a fresh shot at its next eligible slot, not on a new timer.
+          if (
+            Platform.OS === "ios" &&
+            (error?.code === "ERR_CAMERA_NOT_READY" ||
+              error?.code === "ERR_CAMERA_OUTPUT_NOT_READY") &&
+            ++notReadyMisses <= 2
+          )
+            return null;
+          throw error;
+        });
+        if (!image || !foreground()) return null;
+        notReadyMisses = 0;
+        const { width, height, jpeg } = image;
+        if (Math.max(width, height) > capture.limits.max_edge)
+          throw Error("unsupported_camera_resolution");
+        if (!jpeg) throw Error("camera_encoding_failed");
+        const sample =
+          source && Platform.OS === "android"
+            ? () => thumbnail(jpeg)
+            : thumbnail(jpeg);
+        return {
+          capturedAt,
+          width,
+          height,
+          thumbnail: sample,
+          jpeg: () => jpeg,
+        };
+      },
+      { startOnProviderEdge: !!LiveView },
+    );
+  }, [ready, capture, LiveView]);
 
   if (approved !== capture || capture.signal.aborted) return null;
+  if (LiveView)
+    return (
+      <LiveView
+        ref={liveView}
+        accessibilityLabel={label}
+        style={{ flex: 1 }}
+        onUnsupportedClock={
+          Platform.OS === "android"
+            ? () => setUnsupportedClock(true)
+            : undefined
+        }
+        onCameraReady={() => setReady(capture)}
+        onMountError={() => capture.failed()}
+      />
+    );
   return (
     <CameraView
       ref={view}
