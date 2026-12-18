@@ -1,6 +1,14 @@
 # LumoraLingo
 
+English · [简体中文](README.zh-CN.md)
+
 LumoraLingo helps you learn English with your own books, podcasts, and audiobooks. Look up words as you read, study sentences in context, and review what you've learned.
+
+## Demo
+
+https://github.com/user-attachments/assets/7ba2e26e-55a9-406a-8ee2-5d1e8a29e944
+
+The [LumoraLingo Chrome extension](https://lumoralingo.com/extension) walkthrough starts at **0:40**. [Install the extension from GitHub](https://github.com/lumoralingo/lumoralingo-browser-extension#installation).
 
 ## Installation
 
