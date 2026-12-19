@@ -61,6 +61,7 @@ import {
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import {
   getTranscriptDesktopButtonClass,
+  canShowPodcastTranscriptAction,
   getTranscriptActionMeta,
   getTranscriptBadgeMeta,
   getTranscriptStatusIconKind,
@@ -81,7 +82,10 @@ import {
 } from "../../utils/podcastLocalAdapter";
 import { listDesktopExportedAudioRecordsAsync } from "../../utils/desktopAudioLibrary";
 import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
-import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
+import {
+  runDesktopPodcastTranscription,
+  useDesktopPodcastTranscriptionAvailable,
+} from "./runDesktopPodcastTranscription";
 import {
   mapActiveTranscriptionJobsToTranscriptStatus,
   resolveLocalOnlyTranscriptStatus,
@@ -215,6 +219,7 @@ export default function PodcastDownloadsView() {
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
     desktopRuntime && desktopRuntimeState?.desktopRuntimeMode === "local-only";
+  const canTranscribe = useDesktopPodcastTranscriptionAvailable(localOnlyMode);
   const runtimeReady = !desktopRuntime || !desktopRuntimeState?.loading;
   const [retranscribingEpisodeIds, setRetranscribingEpisodeIds] = useState<
     Record<number, boolean>
@@ -1010,7 +1015,14 @@ export default function PodcastDownloadsView() {
         },
         showProgress: () => {
           closeInteractions();
-          addToast(t("podcast:feed.transcript.progressHint"), "info");
+          addToast(
+            t(
+              canTranscribe
+                ? "podcast:feed.transcript.progressHint"
+                : "podcast:transcription.inProgressMessage",
+            ),
+            "info",
+          );
         },
         startTranscription: (forceRestart) => {
           closeInteractions();
@@ -1023,7 +1035,7 @@ export default function PodcastDownloadsView() {
       });
       const pressController = createTranscriptLongPressController({
         onClick: controller.onPrimaryAction,
-        onLongPress: controller.onLongPressAction,
+        onLongPress: canTranscribe ? controller.onLongPressAction : undefined,
       });
 
       return {
@@ -1049,7 +1061,13 @@ export default function PodcastDownloadsView() {
         },
       };
     },
-    [addToast, handleIntensiveListening, openTranscriptConfirmAction, t],
+    [
+      addToast,
+      canTranscribe,
+      handleIntensiveListening,
+      openTranscriptConfirmAction,
+      t,
+    ],
   );
 
   // Render intensive listening button
@@ -1060,12 +1078,13 @@ export default function PodcastDownloadsView() {
       episode.id,
       episode.transcript_status,
     );
+    if (!canShowPodcastTranscriptAction(status, canTranscribe)) return null;
     const desktopButtonClass = getTranscriptDesktopButtonClass(status);
     const pressHandlers = createTranscriptPressHandlers(episode, status);
     const title =
       status === "none"
         ? t("podcast:feed.transcript.generateForIntensive")
-        : formatMessage(getTranscriptActionMeta(status).title);
+        : formatMessage(getTranscriptActionMeta(status, canTranscribe).title);
 
     return (
       <button
@@ -1275,6 +1294,7 @@ export default function PodcastDownloadsView() {
               );
               const transcriptActionMeta = getTranscriptActionMeta(
                 mobileTranscriptStatus,
+                canTranscribe,
               );
               const transcriptBadgeMeta = getTranscriptBadgeMeta(
                 mobileTranscriptStatus,
@@ -1340,6 +1360,10 @@ export default function PodcastDownloadsView() {
                       compact
                       status={mobileTranscriptStatus}
                     />
+                  ),
+                  show: canShowPodcastTranscriptAction(
+                    mobileTranscriptStatus,
+                    canTranscribe,
                   ),
                   onClick: mobileTranscriptPressHandlers.onClick,
                   onPointerDown: mobileTranscriptPressHandlers.onPointerDown,

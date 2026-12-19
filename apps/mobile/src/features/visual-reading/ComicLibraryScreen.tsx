@@ -6,7 +6,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { ActivityIndicator, Platform, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -23,6 +29,10 @@ import {
   useLibraryCollectionsReadModel,
   useLibraryEntryRemoval,
 } from "@lumoralingo/shared";
+import {
+  refreshCapabilitiesOnRejection,
+  useClientCapabilities,
+} from "@lumoralingo/shared/client-policy";
 import { Images, RefreshCw } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -241,6 +251,9 @@ function ComicLibraryContent({
     [sortedItems],
   );
   const ocrSourceIds = activeInLibraryPager ? sourceIds : NO_COMIC_SOURCE_IDS;
+  const ocr = useClientCapabilities(activeInLibraryPager)?.features.ocr;
+  const canStartOcrJob =
+    ocr?.state === "available" && ocr.comic_item_jobs === true;
 
   useEffect(() => {
     if (!activeCollectionKey || !collections.data.hasDirectory) return;
@@ -306,7 +319,9 @@ function ComicLibraryContent({
       const current = authService.captureRuntimeGuard();
 
       try {
-        const job = await startJob(sourceId, item.title);
+        const job = await refreshCapabilitiesOnRejection(
+          startJob(sourceId, item.title),
+        );
         if (!current()) return;
         if (job) {
           trackEvent({
@@ -412,12 +427,13 @@ function ComicLibraryContent({
             sourceId ? Boolean(startingOcrSourceIds[sourceId]) : false
           }
           onOpen={openComic}
-          onStartOcrJob={startOcrJob}
+          onStartOcrJob={canStartOcrJob ? startOcrJob : undefined}
           onRemove={requestRemoval}
         />
       );
     },
     [
+      canStartOcrJob,
       imageAuthToken,
       ocrJobs,
       openComic,

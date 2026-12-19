@@ -15,6 +15,27 @@ describe("synced preference primitives", () => {
     expect(SYNCED_PREFERENCE_DEFAULTS.uiLocalePreference).toBe("system");
   });
 
+  it("syncs only approved live model IDs or an explicit reset", () => {
+    expect(SYNCED_PREFERENCE_DEFAULTS.liveAssistantModel).toBeNull();
+    expect(extractSyncableSettings({ liveAssistantModel: undefined })).toEqual(
+      {},
+    );
+    for (const liveAssistantModel of [
+      null,
+      "gemini-4-live",
+      "gpt-realtime-2.1-mini",
+      "gpt-realtime-2.1",
+      "gpt-live-1.1",
+    ]) {
+      expect(extractSyncableSettings({ liveAssistantModel })).toEqual({
+        liveAssistantModel,
+      });
+    }
+    expect(() =>
+      normalizeSyncedPreferencePatch({ liveAssistantModel: "openai" }),
+    ).toThrow();
+  });
+
   it("syncs only explicit lookup pronunciation source and safe provider enums", () => {
     expect(SYNCED_PREFERENCE_DEFAULTS.lookupPronunciationSource).toBe("client");
     expect(SYNCED_PREFERENCE_DEFAULTS.lookupPronunciationServerProvider).toBe(

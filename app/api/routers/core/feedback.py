@@ -6,19 +6,10 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import UUID4
 
 from app.api.security.auth_deps import AuthenticatedPrincipal, require_account
-from app.models.core.feedback_schemas import FeedbackCapability, FeedbackReceipt
-from app.services.core import feedback
+from app.models.core.feedback_schemas import FeedbackReceipt
+from app.services.core import feature_access, feedback
 
 router = APIRouter(prefix="/api/feedback", tags=["feedback"])
-
-
-@router.get("/capability", response_model=FeedbackCapability)
-async def capability(
-    response: Response,
-    principal: AuthenticatedPrincipal = Depends(require_account),
-):
-    response.headers["Cache-Control"] = "private, no-store"
-    return FeedbackCapability(enabled=feedback.available())
 
 
 @router.post(
@@ -63,4 +54,6 @@ async def submit(
     principal: AuthenticatedPrincipal = Depends(require_account),
 ):
     response.headers["Cache-Control"] = "private, no-store"
+    if not feature_access.feature_allowed(str(principal.user_id), "feedback"):
+        raise feedback.error("feedback.unavailable", 404)
     return await feedback.relay(request, principal.user_id, submission_id)

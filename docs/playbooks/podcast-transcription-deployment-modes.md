@@ -20,7 +20,7 @@ contract below. The main backend does not need a local inference extra for
 either path.
 
 Mobile never contacts a worker directly or holds provider keys. The authenticated
-`GET /api/podcast/transcription/capability` advertises the independently configured
+[shared response](api-client.md#backend-capabilities) advertises `features.podcast_transcription` with independent
 `mobile_input` and `desktop_executor`; it does not approve provider spending.
 
 - `PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url` (default) sends a JSON job

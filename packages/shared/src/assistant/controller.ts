@@ -1,4 +1,9 @@
-import { authService, type LiveAssistantProviderId } from "@lumoralingo/api";
+import {
+  authService,
+  type LiveAssistantModelId,
+  type LiveAssistantProviderId,
+} from "@lumoralingo/api";
+import type { AssistantSurface } from "./useLiveAssistantModels";
 import {
   isAssistantMessage,
   type components,
@@ -48,10 +53,14 @@ export interface MediaPort {
 export interface SessionPorts extends ClientPorts {
   platform: "web" | "desktop" | "mobile";
   followNavigation?: boolean;
-  socket(startEventId: string): Promise<WebSocket>;
+  socket(startEventId: string, surface: AssistantSurface): Promise<WebSocket>;
   media: MediaPort;
   cameraCapable?(): boolean;
-  queryServer?(action: Call["action"], signal: AbortSignal): Promise<Outcome>;
+  queryServer?(
+    action: Call["action"],
+    signal: AbortSignal,
+    surface: AssistantSurface,
+  ): Promise<Outcome>;
   onSessionEnd?(): void;
   notice(message: string): void;
   /** Floating clients can localize connection feedback without exposing Lab diagnostics. */
@@ -132,7 +141,7 @@ function closeNotice(
   if (code === 4404)
     return (
       notice?.("callUnavailable") ??
-      `${provider} is no longer available. Check Assistant provider in Settings.`
+      `${provider} is no longer available. Check the Assistant model in Settings.`
     );
   if (code === 4001 || code === 4401 || code === 4403)
     return (
@@ -292,7 +301,10 @@ export class AssistantController {
     return true;
   }
   /** Exercise exactly one selected action, without opening a socket or preparing media. */
-  async runLocally(action: Call["action"]): Promise<Outcome> {
+  async runLocally(
+    action: Call["action"],
+    surface?: AssistantSurface,
+  ): Promise<Outcome> {
     if (
       this.view.state !== "idle" ||
       this.localCheck ||
@@ -327,7 +339,9 @@ export class AssistantController {
         };
       } else if (clientTools.includes(action.name))
         result = await this.ports.executeTool(call, abort.signal);
-      else result = await this.ports.queryServer!(action, abort.signal);
+      else if (surface && this.ports.queryServer)
+        result = await this.ports.queryServer(action, abort.signal, surface);
+      else return { status: "denied", code: "not_admitted" };
       if (abort.signal.aborted || !guard())
         return { status: "cancelled", code: "cancelled" };
       const reply = {
@@ -352,10 +366,14 @@ export class AssistantController {
   }
   async start({
     provider,
+    modelId,
+    surface,
     withMicrophone = false,
     onUnavailable,
   }: {
     provider: LiveAssistantProviderId;
+    modelId: LiveAssistantModelId;
+    surface: AssistantSurface;
     withMicrophone?: boolean;
     onUnavailable?(): void;
   }) {
@@ -443,7 +461,10 @@ export class AssistantController {
     }
     if (!this.live(g)) return;
     try {
-      await this.connect(g, withMicrophone ? "start-with-mic" : "start");
+      await this.connect(g, withMicrophone ? "start-with-mic" : "start", {
+        surface,
+        modelId,
+      });
     } catch {
       if (this.live(g))
         this.fail(
@@ -455,11 +476,12 @@ export class AssistantController {
   private async connect(
     g: number,
     mode: "start" | "start-with-mic" | "resume",
+    target: { surface: AssistantSurface; modelId: LiveAssistantModelId },
     waitedForGrace = false,
   ) {
     // Reattachment keeps the journal identity, but gets a new transport ID.
     const startEventId = newLocalEvidenceId();
-    const ws = await this.ports.socket(startEventId);
+    const ws = await this.ports.socket(startEventId, target.surface);
     if (!this.live(g)) {
       ws.close();
       return;
@@ -483,6 +505,7 @@ export class AssistantController {
           {
             type: "session.start",
             provider,
+            model_id: target.modelId,
             platform: this.ports.platform,
             capabilities: this.sessionTools.map((name) => ({
               name,
@@ -567,7 +590,8 @@ export class AssistantController {
       this.playback.clear();
       this.interruptPending = false;
       this.ports.media.silence();
-      if (e.code === 4404) this.onUnavailable?.();
+      if (e.code === 4404 && e.reason === "provider_unavailable")
+        this.onUnavailable?.();
       // A dropped call temporarily owns its journal. Keep this explicit Connect
       // cancellable, without taking over a live call or replaying a turn.
       if (
@@ -581,7 +605,7 @@ export class AssistantController {
           this.timer = setTimeout(
             () => {
               if (!this.live(g)) return;
-              void this.connect(g, mode, true).catch(() => {
+              void this.connect(g, mode, target, true).catch(() => {
                 if (this.live(g))
                   this.fail(
                     this.ports.connectionNotice?.("connectionFailed") ??
@@ -597,7 +621,7 @@ export class AssistantController {
       if (this.view.state === "ready" && [1001, 1006, 1012].includes(e.code)) {
         this.signature = "";
         this.publish({ state: "reconnecting" });
-        void this.connect(g, "resume").catch(() => {
+        void this.connect(g, "resume", target).catch(() => {
           if (this.live(g))
             this.fail(
               this.ports.connectionNotice?.("callEnded") ??

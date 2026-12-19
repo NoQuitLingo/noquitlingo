@@ -5,6 +5,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ProtectedRoute from "./ProtectedRoute";
 import { authService } from "@lumoralingo/api";
+import {
+  bindClientPolicyAdmission,
+  ensureClientCapabilities,
+  setVerificationOnlyClientScope,
+} from "@lumoralingo/shared/client-policy";
+import { getWebClientCache } from "../lib/webClientCache";
+
+vi.mock("../lib/webClientCache", async () => {
+  const { ClientReadCache, createMemoryCacheStorage } =
+    await import("@lumoralingo/shared/client-cache");
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  return { getWebClientCache: () => cache };
+});
 
 const mocks = vi.hoisted(() => ({
   auth: {
@@ -61,6 +74,18 @@ describe("ProtectedRoute Local-Only behavior", () => {
       email_verification_required: true,
     };
     authService.setSessionScope("pending-account");
+    const unbind = bindClientPolicyAdmission(getWebClientCache());
+    setVerificationOnlyClientScope("pending-account");
+    const discovery = vi.spyOn(authService, "authFetch").mockResolvedValueOnce(
+      Response.json({
+        schema_version: 1,
+        backend_version: null,
+        features: { feedback: { state: "available" } },
+      }),
+    );
+    expect((await ensureClientCapabilities())?.features.feedback?.state).toBe(
+      "available",
+    );
     const status = vi
       .spyOn(authService, "getEmailVerificationStatus")
       .mockResolvedValue({
@@ -82,6 +107,10 @@ describe("ProtectedRoute Local-Only behavior", () => {
     expect(screen.queryByText("Learning content")).not.toBeInTheDocument();
     expect(await screen.findByText("Verify your email")).toBeInTheDocument();
     expect(
+      screen.queryByRole("button", { name: "Send feedback" }),
+    ).not.toBeInTheDocument();
+    expect(getWebClientCache().getScope()).toBeNull();
+    expect(
       screen.queryByRole("button", { name: "Log out" }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
@@ -96,6 +125,9 @@ describe("ProtectedRoute Local-Only behavior", () => {
     );
     expect(screen.getByText("Learning content")).toBeInTheDocument();
     status.mockRestore();
+    discovery.mockRestore();
+    unbind();
+    authService.setSessionScope(null);
   });
 
   it("renders the unified nav route for a valid Local-Only profile", () => {

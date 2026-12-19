@@ -10,6 +10,7 @@ import {
 } from "./podcastEpisodeListStyles";
 
 export {
+  canShowPodcastTranscriptAction,
   isTranscriptActiveStatus,
   resolveTranscriptStatus,
   resolveTranscriptVisualState,
@@ -61,7 +62,10 @@ export function getTranscriptBadgeMeta(status: TranscriptVisualState): {
   }
 }
 
-export function getTranscriptActionMeta(status: TranscriptVisualState): {
+export function getTranscriptActionMeta(
+  status: TranscriptVisualState,
+  canTranscribe: boolean,
+): {
   className: string;
   title: MessageDescriptor;
 } {
@@ -69,21 +73,31 @@ export function getTranscriptActionMeta(status: TranscriptVisualState): {
     case "completed":
       return {
         className: "podcast-transcript-ready bg-surface-raised border-border",
-        title: describeMessage("podcast:feed.transcript.openHint"),
+        title: describeMessage(
+          canTranscribe
+            ? "podcast:feed.transcript.openHint"
+            : "podcast:actions.openIntensive",
+        ),
       };
     case "pending":
     case "processing":
       return {
         className:
           "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25",
-        title: describeMessage("podcast:feed.transcript.progressHint"),
+        title: describeMessage(
+          canTranscribe
+            ? "podcast:feed.transcript.progressHint"
+            : "podcast:transcription.inProgressMessage",
+        ),
       };
     case "retranscribing":
       return {
         className:
           "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25",
         title: describeMessage(
-          "podcast:feed.transcript.retranscriptionProgressHint",
+          canTranscribe
+            ? "podcast:feed.transcript.retranscriptionProgressHint"
+            : "podcast:transcription.inProgressMessage",
         ),
       };
     case "failed":

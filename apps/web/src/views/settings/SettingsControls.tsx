@@ -137,6 +137,7 @@ interface SelectProps {
   value: number | string;
   onChange: (value: number | string) => void;
   mode?: "segmented" | "dropdown";
+  wrapLabels?: boolean;
   getOptionLabel?: (value: number | string) => string;
 }
 
@@ -145,6 +146,7 @@ export const Select = ({
   value,
   onChange,
   mode = "segmented",
+  wrapLabels = false,
   getOptionLabel,
 }: SelectProps) => {
   const [open, setOpen] = useState(false);
@@ -262,19 +264,24 @@ export const Select = ({
 
   if (mode === "dropdown") {
     const selectedLabel = renderLabel(value);
+    const labelStyle = wrapLabels ? "min-w-0 break-words" : "truncate";
 
     return (
-      <div className="relative w-full md:w-[240px]">
+      <div
+        className={
+          wrapLabels ? "relative w-full" : "relative w-full md:w-[240px]"
+        }
+      >
         <button
           ref={triggerRef}
           type="button"
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
-          className="h-10 sm:h-11 w-full rounded-lg border border-border bg-surface-card px-3 pe-9 text-start text-sm text-text-primary transition-colors hover:bg-surface-raisedHover active:bg-action-secondary-bgHover focus-visible:outline-none focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+          className={`${wrapLabels ? "min-h-10 py-2 sm:min-h-11" : "h-10 sm:h-11"} w-full rounded-lg border border-border bg-surface-card px-3 pe-9 text-start text-sm text-text-primary transition-colors hover:bg-surface-raisedHover active:bg-action-secondary-bgHover focus-visible:outline-none focus-visible:border-border-focus focus-visible:ring-[3px] focus-visible:ring-focus-ring/50`}
         >
           <span className="flex h-full items-center">
-            <span className="truncate pe-2">{selectedLabel}</span>
+            <span className={`${labelStyle} pe-2`}>{selectedLabel}</span>
           </span>
           <ChevronDown
             className={`pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`}
@@ -312,7 +319,7 @@ export const Select = ({
                             : "text-text-primary hover:bg-surface-raisedHover"
                         }`}
                       >
-                        <span className="truncate">{renderLabel(opt)}</span>
+                        <span className={labelStyle}>{renderLabel(opt)}</span>
                       </button>
                     );
                   })}

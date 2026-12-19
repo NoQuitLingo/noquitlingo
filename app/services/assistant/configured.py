@@ -2,16 +2,26 @@
 
 from dataclasses import dataclass
 
+from app.assistant_config import MODEL_PROFILES, AssistantModelId, ProviderId
 from app.config import settings
-from app.models.assistant import ProviderId, SessionProfile
+from app.models.assistant import (
+    LiveAssistantCapability,
+    LiveAssistantModel,
+    SessionProfile,
+)
+from app.services.core import feature_access
 
 
 @dataclass(frozen=True)
 class AssistantModels:
-    """Pin both halves of a delegated session. Never expose model names in discovery."""
+    """Pin the operator-approved voice model and any private delegate together."""
 
-    voice: str
+    voice: AssistantModelId
     backend: str | None = None
+
+    @property
+    def provider(self) -> ProviderId:
+        return MODEL_PROFILES[self.voice].provider
 
 
 PROFILES: dict[ProviderId, SessionProfile] = {
@@ -39,31 +49,65 @@ PROFILES: dict[ProviderId, SessionProfile] = {
 }
 
 
-def available_models() -> dict[ProviderId, AssistantModels]:
+def assistant_allowed(user_id: str) -> bool:
+    return (
+        settings.USAGE_ENFORCEMENT == "self_hosted"
+        and feature_access.feature_allowed(user_id, "live_assistant")
+    )
+
+
+def configured_models() -> dict[AssistantModelId, AssistantModels]:
+    """Operator ceiling, also checked immediately before an upstream connection."""
     if settings.USAGE_ENFORCEMENT != "self_hosted":
         return {}
-    choices: dict[ProviderId, AssistantModels] = {}
-    for name in settings.LIVE_ASSISTANT_ENABLED_PROVIDERS:
-        if name == "gemini":
-            model = settings.GEMINI_VOICE_MODEL_NAME.strip()
-            if (
+    choices = {}
+    for model_id in settings.LIVE_ASSISTANT_ENABLED_MODELS:
+        provider = MODEL_PROFILES[model_id].provider
+        delegate = None
+        if provider == "gemini":
+            if not (
                 settings.GEMINI_API_KEY.strip()
                 and settings.GEMINI_CONVERSATION_VOICE_NAME.strip()
-                and model == "gemini-4-live"
+                and settings.GEMINI_VOICE_MODEL_NAME.strip() == model_id
             ):
-                choices[name] = AssistantModels(model)
+                continue
         elif not settings.OPENAI_API_KEY.get_secret_value().strip():
             continue
-        elif name == "openai":
-            model = settings.OPENAI_REALTIME_MODEL.strip()
-            if model in {"gpt-realtime-2.1-mini", "gpt-realtime-2.1"}:
-                choices[name] = AssistantModels(model)
-        elif name == "openai_live":
-            model = settings.OPENAI_LIVE_MODEL.strip()
-            backend = settings.OPENAI_LIVE_BACKEND_MODEL.strip()
-            if model == "gpt-live-1.1" and backend in {"gpt-6-luna", "gpt-6-sol"}:
-                choices[name] = AssistantModels(model, backend)
+        elif provider == "openai_live":
+            delegate = settings.OPENAI_LIVE_BACKEND_MODEL.strip()
+            if delegate not in {"gpt-6-luna", "gpt-6-sol"}:
+                continue
+        choices[model_id] = AssistantModels(model_id, delegate)
     return choices
+
+
+def available_models(user_id: str) -> dict[AssistantModelId, AssistantModels]:
+    # Only verified learning subjects reach this boundary. Any future account
+    # restrictions must narrow this set for discovery, start, resume and recovery.
+    if not assistant_allowed(user_id):
+        return {}
+    return configured_models()
+
+
+def assistant_capability(
+    user_id: str, *, fixture: bool
+) -> LiveAssistantCapability | None:
+    models = available_models(user_id)
+    # The loopback fixture also supports provider-free checks and scripted demos.
+    if not models and not (fixture and assistant_allowed(user_id)):
+        return None
+    return LiveAssistantCapability(
+        state="available",
+        surface="fixture" if fixture else "api",
+        models=[
+            LiveAssistantModel(
+                id=model_id,
+                provider=choice.provider,
+                name=MODEL_PROFILES[model_id].name,
+            )
+            for model_id, choice in models.items()
+        ],
+    )
 
 
 async def open_live_session(
@@ -74,7 +118,7 @@ async def open_live_session(
     models: AssistantModels,
     diagnostic_usage=False,
 ):
-    if models is None or available_models().get(name) != models:
+    if models.provider != name or available_models(user_id).get(models.voice) != models:
         raise ValueError("provider_unavailable")
     if name == "openai_live":
         from app.services.voice.realtime_conversation.assistant_live import (

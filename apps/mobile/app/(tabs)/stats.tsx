@@ -22,6 +22,7 @@ import {
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
 import { getLocalDataRuntime } from "@lumoralingo/shared/local-data";
+import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
 import { authFetch, authService } from "@lumoralingo/api";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import { message, type MessageKey } from "@lumoralingo/i18n";
@@ -460,6 +461,11 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const { calendar } = runtime;
+  const development = (globalThis as { __DEV__?: boolean }).__DEV__ === true;
+  const caps = useClientCapabilities(development);
+  const assistant =
+    caps?.features?.live_assistant &&
+    (require("@lumoralingo/shared/assistant") as typeof import("@lumoralingo/shared/assistant"));
   const paddingBottom = useTabScrollPadding(120);
   const scroll = useStatsPeriodScroll(granularity, active, scrollContinuity);
   const scrollsToTop = useToolbarScrollsToTop() && active;
@@ -688,7 +694,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
           paddingBottom,
         }}
       >
-        {(globalThis as { __DEV__?: boolean }).__DEV__ ? (
+        {development ? (
           <View className="mb-8">
             <View className="mt-3 flex-row flex-wrap items-center gap-3">
               {!emptyHistory && (
@@ -723,29 +729,34 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
                   </TouchableOpacity>
                 </>
               )}
-              <TouchableOpacity
-                style={nativeWindFallbacks.borderDefault}
-                className="min-h-11 justify-center rounded-lg border border-border-default px-2"
-                accessibilityRole="button"
-                accessibilityLabel="Open Assistant Lab"
-                onPress={() => {
-                  const { isLocalAssistantOrigin } =
-                    require("@lumoralingo/shared/assistant") as typeof import("@lumoralingo/shared/assistant");
-                  if (!isLocalAssistantOrigin(authService.getBaseUrl())) {
-                    showNativeNotice({
-                      message:
-                        "Select a local test backend to open Assistant Lab.",
-                      tone: "warning",
-                    });
-                    return;
-                  }
-                  router.push(mobileRoutes.assistantLab());
-                }}
-              >
-                <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Assistant Lab
-                </Text>
-              </TouchableOpacity>
+              {assistant?.liveAssistantFeature(caps) && (
+                <TouchableOpacity
+                  style={nativeWindFallbacks.borderDefault}
+                  className="min-h-11 justify-center rounded-lg border border-border-default px-2"
+                  accessibilityRole="button"
+                  accessibilityLabel={t("settings:liveAssistant.lab.open")}
+                  onPress={() => {
+                    if (
+                      !assistant.isLocalAssistantOrigin(
+                        authService.getBaseUrl(),
+                      )
+                    ) {
+                      showNativeNotice({
+                        message: t(
+                          "settings:liveAssistant.lab.selectLocalServer",
+                        ),
+                        tone: "warning",
+                      });
+                      return;
+                    }
+                    router.push(mobileRoutes.assistantLab());
+                  }}
+                >
+                  <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                    {t("settings:liveAssistant.lab.title")}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         ) : null}

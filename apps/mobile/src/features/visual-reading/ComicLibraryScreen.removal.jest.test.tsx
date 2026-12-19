@@ -8,22 +8,40 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 import {
+  ApiError,
+  authService,
+  readClientCapabilities,
+  type ClientCapabilities,
+} from "@lumoralingo/api";
+import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
+import {
   ClientReadCache,
   createMemoryCacheStorage,
 } from "@lumoralingo/shared/client-cache";
 import type { ComicCatalogItemWithProgress } from "./comicApi";
 
 let mockCache: ClientReadCache;
+let unbindCapabilities: () => void;
+const mockCapabilities = jest.mocked(readClientCapabilities);
+const ocrCapabilities = (
+  ocr: ClientCapabilities["features"]["ocr"],
+): ClientCapabilities => ({
+  schema_version: 1,
+  backend_version: null,
+  features: { ocr },
+});
 let mockItems: ComicCatalogItemWithProgress[] = [];
 const mockRemove = jest.fn();
 const mockPush = jest.fn();
 const mockStartOcr = jest.fn();
+const mockGetOcrJob = jest.fn();
 const mockRefresh = jest.fn();
 const mockSuccess = jest.fn();
 const mockReport = jest.fn();
 const mockSyncToken = jest.fn();
 jest.mock("@lumoralingo/api", () => ({
   ...jest.requireActual("@lumoralingo/api"),
+  readClientCapabilities: jest.fn(),
   libraryEntriesApi: { remove: (...args: unknown[]) => mockRemove(...args) },
 }));
 jest.mock("@lumoralingo/shared", () => ({
@@ -81,11 +99,10 @@ jest.mock("../sources/screens/LibraryCollectionOrganizer", () => ({
 jest.mock("../content-upload/MobileContentUploadProvider", () => ({
   useMobileContentUploadActions: () => ({ chooseFiles: jest.fn() }),
 }));
-jest.mock("../nav/useComicOcrItemJobs", () => ({
-  useComicOcrItemJobs: () => ({
-    data: { jobsBySourceId: {}, startingSourceIds: {} },
-    actions: { startJob: mockStartOcr },
-  }),
+jest.mock("./comicApi", () => ({
+  getComicOcrItemJob: (...args: unknown[]) => mockGetOcrJob(...args),
+  startComicOcrItemJob: (...args: unknown[]) => mockStartOcr(...args),
+  subscribeComicOcrItemJobs: () => () => {},
 }));
 jest.mock("./useComicImageAuthToken", () => ({
   useComicImageAuthToken: () => ({
@@ -99,7 +116,9 @@ jest.mock("../../utils/analyticsTracker", () => ({
 }));
 jest.mock("../../utils/mobileActionFailure", () => ({
   reportMobileActionFailure: (...args: unknown[]) => mockReport(...args),
-  getMobileActionFailureFeedback: jest.fn(),
+  getMobileActionFailureFeedback: () => ({
+    messageDescriptor: { key: "content:comic.ocrFailed" },
+  }),
 }));
 jest.mock("../../components/ui/nativeNotice", () => ({
   showNativeNotice: (...args: unknown[]) => mockSuccess(...args),
@@ -123,9 +142,20 @@ beforeEach(() => {
   mockRemove.mockResolvedValue({});
   mockCache = new ClientReadCache(createMemoryCacheStorage());
   mockCache.setScope("account-a");
+  authService.setSessionScope("account-a");
+  mockCapabilities.mockResolvedValue(
+    ocrCapabilities({ state: "available", comic_item_jobs: true }),
+  );
+  unbindCapabilities = bindClientPolicyAdmission(mockCache);
+  mockGetOcrJob.mockResolvedValue({ job: null });
+  mockStartOcr.mockResolvedValue({ status: "queued" });
   mockItems = [comic()];
 });
-afterEach(() => mockCache.dispose());
+afterEach(() => {
+  unbindCapabilities();
+  authService.setSessionScope(null);
+  mockCache.dispose();
+});
 
 it("cancels, confirms the exact comic ID without opening, and retries safe inline failure", async () => {
   let reject!: (error: Error) => void;
@@ -178,7 +208,7 @@ it("offers removal on unreadable comics, but never uses filename or list positio
   const user = userEvent.setup();
   render(<ComicLibraryScreen embeddedInLibraryPager />);
   await user.press(
-    screen.getByRole("button", { name: "More options for No identity" }),
+    await screen.findByRole("button", { name: "More options for No identity" }),
   );
   expect(
     screen.queryByRole("button", { name: /Remove No identity/ }),
@@ -195,6 +225,52 @@ it("offers removal on unreadable comics, but never uses filename or list positio
   expect(mockPush).not.toHaveBeenCalled();
 });
 
+it("keeps existing results and reading without offering unsupported scans or empty menus", async () => {
+  mockCapabilities.mockResolvedValue(
+    ocrCapabilities({ state: "available", comic_item_jobs: false }),
+  );
+  mockItems = [comic(), comic({ id: "", title: "No identity" })];
+  mockGetOcrJob.mockImplementation(async (sourceId) => ({
+    job: sourceId === "comic:comic/exact:id:0" ? { status: "completed" } : null,
+  }));
+  const user = userEvent.setup();
+  render(<ComicLibraryScreen embeddedInLibraryPager />);
+  expect(await screen.findByText("OCR ready")).toBeVisible();
+  expect(screen.queryByLabelText("More options for No identity")).toBeNull();
+  await user.press(screen.getByLabelText("More options for Comic One"));
+  expect(screen.queryByLabelText("Start OCR for Comic One")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: /Remove Comic One/ }),
+  ).toBeEnabled();
+  await user.press(screen.getByLabelText("Comic One"));
+  expect(mockPush).toHaveBeenCalledTimes(1);
+});
+
+it("withdraws the scan offer on server denial without replaying the job", async () => {
+  const user = userEvent.setup();
+  mockStartOcr.mockRejectedValueOnce(
+    new ApiError(403, "Unavailable", undefined, {
+      code: "feature.unavailable",
+      params: {},
+      retryable: false,
+    }),
+  );
+  render(<ComicLibraryScreen embeddedInLibraryPager />);
+  await user.press(screen.getByLabelText("More options for Comic One"));
+  const scan = await screen.findByLabelText("Start OCR for Comic One");
+  mockCapabilities.mockResolvedValue(
+    ocrCapabilities({ state: "locked", comic_item_jobs: true }),
+  );
+  await user.press(scan);
+  await user.press(screen.getByLabelText("More options for Comic One"));
+  expect(
+    screen.getByRole("button", { name: /Remove Comic One/ }),
+  ).toBeEnabled();
+  expect(screen.queryByLabelText("Start OCR for Comic One")).toBeNull();
+  expect(mockCapabilities).toHaveBeenCalledTimes(2);
+  expect(mockStartOcr).toHaveBeenCalledTimes(1);
+});
+
 it("retains the separate OCR and reader actions", async () => {
   const user = userEvent.setup();
   render(<ComicLibraryScreen embeddedInLibraryPager />);
@@ -202,6 +278,7 @@ it("retains the separate OCR and reader actions", async () => {
     screen.getByRole("button", { name: "More options for Comic One" }),
   );
   await user.press(screen.getByLabelText("Start OCR for Comic One"));
+  expect(mockCapabilities).toHaveBeenCalledTimes(1);
   expect(mockStartOcr).toHaveBeenCalledWith(
     "comic:comic/exact:id:0",
     "Comic One",

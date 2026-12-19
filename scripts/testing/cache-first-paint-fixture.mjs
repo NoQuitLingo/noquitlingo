@@ -4,6 +4,24 @@ import { json as readJson } from "node:stream/consumers";
 import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 
+export function fixtureClientCapabilities(features = {}) {
+  return {
+    schema_version: 1,
+    backend_version: "fixture",
+    features: {
+      beta_opt_in: { state: "available" },
+      podcast_audio_relay: { state: "available" },
+      podcast_rss: { state: "available", fetch_mode: "server" },
+      speech_synthesis: {
+        state: "available",
+        default_provider: "edge",
+        providers: ["edge"],
+      },
+      ...features,
+    },
+  };
+}
+
 // Isolated, credential-free fixture for real Electron/native cache journeys.
 // Hold JSON and artwork independently; unknown API calls fail the journey.
 export async function startCacheFirstPaintFixture({ webRoot } = {}) {
@@ -182,7 +200,11 @@ export async function startCacheFirstPaintFixture({ webRoot } = {}) {
         const data = await backgroundFixtureResponse(req.method, url, () =>
           readJson(req),
         );
-        if (data !== undefined) return send(data);
+        if (data !== undefined) {
+          if (url.pathname === "/api/client-capabilities")
+            res.setHeader("Cache-Control", "private, no-store");
+          return send(data);
+        }
         unexpected.push(`${req.method} ${url.pathname}`);
         return send({}, 501);
       }
@@ -310,13 +332,9 @@ export async function backgroundFixtureResponse(method, url, readBody) {
   }
   if (method !== "GET") return;
   switch (url.pathname) {
-    case "/api/client-policy":
+    case "/api/client-capabilities":
       if (url.search) return;
-      return {
-        podcast_audio: { relay_allowed: true },
-        podcast_rss: { fetch_mode: "server" },
-        beta: { opt_in_available: true },
-      };
+      return fixtureClientCapabilities();
     case "/api/settings/ai-consent":
       return { choices: [] };
     case "/api/content/uploads/sessions":

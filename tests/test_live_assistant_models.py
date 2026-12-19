@@ -1,0 +1,228 @@
+"""No upstream calls: exercise the actual v2 start and admission boundary."""
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from fastapi import FastAPI, WebSocketDisconnect
+from fastapi.testclient import TestClient
+from pydantic import SecretStr, ValidationError
+
+from app.api.routers.voice_interfaces import live_assistant
+from app.api.security import websocket_auth
+from app.config import Settings, settings
+from app.services.assistant.configured import assistant_capability
+from app.services.core import feature_access
+from scripts.serve_assistant_fixture import FixtureSession, mount_fixture
+
+MINI = "gpt-realtime-2.1-mini"
+FULL = "gpt-realtime-2.1"
+LIVE = "gpt-live-1.1"
+
+
+@pytest.fixture
+def configured(monkeypatch):
+    monkeypatch.setattr(settings, "USAGE_ENFORCEMENT", "self_hosted")
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr("test-key"))
+    monkeypatch.setattr(settings, "OPENAI_LIVE_BACKEND_MODEL", "gpt-6-sol")
+    monkeypatch.setattr(settings, "LIVE_ASSISTANT_ENABLED_MODELS", [MINI, FULL, LIVE])
+
+
+def test_model_allowlist_accepts_distinct_variants_not_free_form_vendor_ids(
+    monkeypatch,
+):
+    monkeypatch.setenv("LIVE_ASSISTANT_ENABLED_MODELS", f"{MINI}, {FULL}, {MINI}")
+    assert Settings(_env_file=None).LIVE_ASSISTANT_ENABLED_MODELS == [MINI, FULL]
+    monkeypatch.setenv("LIVE_ASSISTANT_ENABLED_MODELS", "unlisted-model")
+    with pytest.raises(ValidationError, match="LIVE_ASSISTANT_ENABLED_MODELS"):
+        Settings(_env_file=None)
+
+
+def test_surface_and_model_choices_follow_server_configuration(configured, monkeypatch):
+    offer = assistant_capability("7", fixture=False)
+    assert offer.surface == "api"
+    assert [(m.id, m.provider) for m in offer.models] == [
+        (MINI, "openai"),
+        (FULL, "openai"),
+        (LIVE, "openai_live"),
+    ]
+    assert "gpt-6-sol" not in offer.model_dump_json()
+    assert "test-key" not in offer.model_dump_json()
+    assert assistant_capability("local:desktop", fixture=False) is None
+
+    with monkeypatch.context() as disabled:
+        disabled.setattr(settings, "LIVE_ASSISTANT_ENABLED_MODELS", [])
+        assert assistant_capability("7", fixture=False) is None
+        assert not assistant_capability("7", fixture=True).models
+    monkeypatch.setattr(settings, "OPENAI_LIVE_BACKEND_MODEL", "unsupported")
+    fixture = assistant_capability("7", fixture=True)
+    assert fixture.surface == "fixture"
+    assert [m.id for m in fixture.models] == [MINI, FULL]
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(""))
+    assert assistant_capability("7", fixture=False) is None
+
+
+def test_fixture_preserves_scripted_checks_without_exposing_product(
+    configured, monkeypatch
+):
+    app = FastAPI()
+    app.include_router(live_assistant.router)
+    mount_fixture(app)
+    monkeypatch.setattr(settings, "LIVE_ASSISTANT_ENABLED_MODELS", [])
+    authenticate = AsyncMock(return_value=SimpleNamespace(id=7))
+    monkeypatch.setattr(websocket_auth, "authenticate_token", authenticate)
+    with TestClient(app) as client:
+        assert client.post("/api/assistant/v2/query", json={}).status_code == 404
+        with pytest.raises(WebSocketDisconnect) as closed:
+            with client.websocket_connect("/api/assistant/v2/ws"):
+                pytest.fail("fixture admitted product socket")
+        assert closed.value.code == 4403
+
+        start = dict(
+            protocol_version=2,
+            type="session.start",
+            generation=1,
+            session_id="s",
+            event_id="start",
+            model_id="gemini-4-live",
+            provider="gemini",
+            permission="allow_google_live_for_session",
+            platform="web",
+            capabilities=[],
+            resume=False,
+            camera_version=1,
+        )
+        protocols = ["lumora-assistant-v2", "bearer.synthetic"]
+        with client.websocket_connect(
+            "/_fixture/assistant/v2/ws", subprotocols=protocols
+        ) as ws:
+            ws.send_json(start)
+            ready = ws.receive_json()
+            assert ready["type"] == "session.ready"
+            assert ready["camera"]["min_interval_ms"] == 2000
+            authenticate.assert_awaited_once_with("synthetic", expected_type="access")
+
+        with client.websocket_connect(
+            "/_fixture/assistant/v2/chat", subprotocols=protocols
+        ) as ws:
+            ws.send_json(start)
+            with pytest.raises(WebSocketDisconnect) as closed:
+                ws.receive_json()
+            assert closed.value.code == 1008  # text-only, never a camera receiver
+
+
+def test_product_handshake_guards_are_independent_of_offers(configured, monkeypatch):
+    app = FastAPI()
+    app.include_router(live_assistant.router)
+    monkeypatch.setattr(settings, "WS_ALLOWED_ORIGINS", ["https://learning.example"])
+    path = "/api/assistant/v2/ws"
+    with TestClient(app) as client:
+
+        def denied(code, url=path, origin="https://learning.example"):
+            with pytest.raises(WebSocketDisconnect) as closed:
+                with client.websocket_connect(url, headers={"Origin": origin}):
+                    pytest.fail("unexpected socket admission")
+            assert closed.value.code == code
+
+        denied(4401)
+        denied(4403, origin="https://untrusted.example")
+        denied(4403, url=path + "?token=synthetic")
+        monkeypatch.setattr(settings, "USAGE_ENFORCEMENT", "on")
+        assert assistant_capability("7", fixture=False) is None
+        assert assistant_capability("7", fixture=True) is None
+        denied(4403)
+
+
+@pytest.mark.asyncio
+async def test_gemini_checkpoint_cannot_restore_withdrawn_access(
+    configured, monkeypatch
+):
+    from app.services.voice.realtime_conversation.assistant_gemini import (
+        AssistantGeminiSession,
+        llm_service,
+    )
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "synthetic")
+    monkeypatch.setattr(settings, "GEMINI_VOICE_MODEL_NAME", "gemini-4-live")
+    monkeypatch.setattr(settings, "GEMINI_CONVERSATION_VOICE_NAME", "Puck")
+    monkeypatch.setattr(settings, "LIVE_ASSISTANT_ENABLED_MODELS", ["gemini-4-live"])
+    client = MagicMock()
+    monkeypatch.setattr(llm_service, "get_voice_client", lambda: client)
+    session = await AssistantGeminiSession.open("7", {})
+    session.checkpoint = "checkpoint"
+    monkeypatch.setattr(feature_access, "feature_allowed", lambda *_: False)
+    with pytest.raises(ValueError, match="provider_unavailable"):
+        await session.renew_if_idle()
+    client.aio.live.connect.assert_called_once()
+
+
+def test_socket_pins_exact_model_and_rechecks_stale_offers(configured, monkeypatch):
+    app = FastAPI()
+    app.include_router(live_assistant.router)
+    monkeypatch.setattr(
+        live_assistant, "require_websocket_auth", AsyncMock(return_value="7")
+    )
+    opening = AsyncMock(return_value=FixtureSession())
+    monkeypatch.setattr(live_assistant, "open_live_session", opening)
+    start = dict(
+        protocol_version=2,
+        type="session.start",
+        generation=1,
+        session_id="s",
+        event_id="start",
+        model_id=FULL,
+        provider="openai",
+        permission="allow_openai_realtime_for_session",
+        platform="web",
+        capabilities=[],
+        resume=False,
+    )
+    with TestClient(app) as client:
+
+        def rejected(code, **changes):
+            with client.websocket_connect("/api/assistant/v2/ws") as ws:
+                ws.send_json({**start, **changes})
+                with pytest.raises(WebSocketDisconnect) as closed:
+                    ws.receive_json()
+                assert closed.value.code == code
+
+        rejected(1008, model_id="invented")
+        rejected(1008, model_id=LIVE)
+        rejected(1008, permission="allow_openai_live_for_session")
+        rejected(
+            1008,
+            model_id="gemini-4-live",
+            provider="gemini",
+            permission="allow_google_live_for_session",
+            camera_version=1,  # scripted fixture only
+        )
+        with monkeypatch.context() as denial:
+            denial.setattr(feature_access, "feature_allowed", lambda *_: False)
+            rejected(4404)
+        monkeypatch.setattr(settings, "LIVE_ASSISTANT_ENABLED_MODELS", [MINI])
+        rejected(4404)
+        opening.assert_not_awaited()
+
+        monkeypatch.setattr(settings, "LIVE_ASSISTANT_ENABLED_MODELS", [MINI, FULL])
+        with client.websocket_connect("/api/assistant/v2/ws") as ws:
+            ws.send_json({**start, "camera_version": 2})
+            ready = ws.receive_json()
+            assert ready["type"] == "session.ready" and ready["camera"]
+            assert opening.await_args.kwargs["models"].voice == FULL
+            rejected(4409, resume=True, model_id=MINI, camera_version=2)
+            opening.assert_awaited_once()
+
+            # Negotiating limits doesn't authorize a different recipient's camera grant.
+            ws.send_json(
+                {
+                    "protocol_version": 2,
+                    "type": "camera.start",
+                    "generation": 1,
+                    "session_id": "s",
+                    "event_id": "share",
+                    "permission": "share_camera_with_google_for_session",
+                }
+            )
+            with pytest.raises(WebSocketDisconnect) as closed:
+                ws.receive_json()
+            assert closed.value.code == 1008

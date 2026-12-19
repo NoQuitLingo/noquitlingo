@@ -12,7 +12,6 @@ from app.models.content.podcast_schemas import (
     FailTranscriptionJobRequest,
     PodcastTranscriptionJobBatchRequest,
     PodcastTranscriptionJobBatchResponse,
-    PodcastTranscriptionCapability,
     PodcastTranscriptionJobResponse,
     PodcastTranscriptVersionResponse,
     SaveTranscriptionResultRequest,
@@ -20,11 +19,16 @@ from app.models.content.podcast_schemas import (
     TranscribeResponse,
 )
 from app.services.content.podcast import podcast_transcription_service
+from app.services.content.podcast.transcription_capabilities import (
+    transcription_capability,
+    transcription_provider_is_disabled,
+    uses_remote_transcription_executor,
+)
+from app.services.core.feature_access import require_feature
+from app.services.core.observability import ApplicationError
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
 )
-from app.services.usage.publisher_transcription import supports_publisher_transcription
-from app.services.usage.service import usage_error
 
 router = APIRouter()
 
@@ -36,34 +40,31 @@ def _setting_or_none(value: str | None) -> str | None:
     return normalized or None
 
 
-def _uses_remote_transcription_executor() -> bool:
-    remote_url = _setting_or_none(settings.TRANSCRIPTION_REMOTE_URL)
-    provider = (_setting_or_none(settings.TRANSCRIPTION_REMOTE_PROVIDER) or "").lower()
-    return bool(remote_url) or provider not in {
-        "",
-        "disabled",
-        "none",
-        "sensevoice",
-        "faster_whisper",
-    }
-
-
-def _staging_base_url() -> str:
-    configured = _setting_or_none(settings.TRANSCRIPTION_STAGING_PUBLIC_BASE_URL)
-    if configured:
-        return configured
-
-    if not _uses_remote_transcription_executor():
-        return DEFAULT_LOCAL_STAGING_PUBLIC_BASE_URL
-
-    raise HTTPException(
-        status_code=503,
-        detail="Transcription staging public base URL is not configured",
+def _transport_unavailable(message: str) -> ApplicationError:
+    return ApplicationError(
+        code="feature.unavailable", status_code=503, safe_message=message, expected=True
     )
 
 
+def _mobile_upload_base_url(user_id: str) -> str:
+    configured = _setting_or_none(settings.TRANSCRIPTION_STAGING_PUBLIC_BASE_URL)
+    routes = transcription_capability(settings, user_id=user_id)
+    if routes.mobile_input == "mobile_upload":
+        return configured or DEFAULT_LOCAL_STAGING_PUBLIC_BASE_URL
+
+    if (
+        settings.PODCAST_MOBILE_TRANSCRIPTION_INPUT == "mobile_upload"
+        and not configured
+        and uses_remote_transcription_executor(settings)
+    ):
+        raise _transport_unavailable(
+            "Transcription staging public base URL is not configured"
+        )
+    raise _transport_unavailable("Podcast transcription audio uploads are disabled")
+
+
 def _transcription_execution_mode() -> str:
-    return "remote" if _uses_remote_transcription_executor() else "local"
+    return "remote" if uses_remote_transcription_executor(settings) else "local"
 
 
 def _transcription_provider_name() -> str:
@@ -75,66 +76,13 @@ def _transcription_provider_name() -> str:
     return _setting_or_none(settings.TRANSCRIPTION_LOCAL_ENGINE) or "disabled"
 
 
-def _transcription_provider_is_disabled() -> bool:
-    if _uses_remote_transcription_executor():
-        return False
-    local_engine = (_setting_or_none(settings.TRANSCRIPTION_LOCAL_ENGINE) or "").lower()
-    return local_engine in {"", "disabled", "none"}
-
-
 def _ensure_transcription_provider_configured() -> None:
-    if _transcription_provider_is_disabled():
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "Transcription provider is disabled. Configure a local or remote "
-                "transcription provider to enable transcription jobs."
-            ),
-        )
+    if transcription_provider_is_disabled(settings):
+        raise _transport_unavailable("Transcription provider is disabled")
 
 
 def _job_response(job) -> PodcastTranscriptionJobResponse:
     return PodcastTranscriptionJobResponse.model_validate(job)
-
-
-def _transcription_capability() -> PodcastTranscriptionCapability:
-    provider = (settings.TRANSCRIPTION_REMOTE_PROVIDER or "").strip().lower()
-    has_provider_key = bool(_setting_or_none(settings.TRANSCRIPTION_REMOTE_API_KEY))
-    publisher_available = has_provider_key and supports_publisher_transcription(
-        provider, settings.TRANSCRIPTION_REMOTE_MODEL
-    )
-    upload_available = (
-        not _transcription_provider_is_disabled()
-        and (provider != "aliyun_official" or has_provider_key)
-        and (
-            not _uses_remote_transcription_executor()
-            or bool(_setting_or_none(settings.TRANSCRIPTION_STAGING_PUBLIC_BASE_URL))
-        )
-    )
-    mobile_input = settings.PODCAST_MOBILE_TRANSCRIPTION_INPUT
-    desktop_executor = settings.PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR
-    return PodcastTranscriptionCapability(
-        mobile_input=(
-            "publisher_url"
-            if mobile_input == "publisher_url" and publisher_available
-            else "mobile_upload"
-            if mobile_input == "mobile_upload" and upload_available
-            else "unavailable"
-        ),
-        desktop_executor=(
-            "unavailable"
-            if desktop_executor == "server" and not publisher_available
-            else desktop_executor
-        ),
-    )
-
-
-@router.get("/transcription/capability", response_model=PodcastTranscriptionCapability)
-async def get_podcast_transcription_capability(
-    _user_id: str = Depends(get_current_user_id),
-):
-    # Choose transport independently of the paid-provider or account gates.
-    return _transcription_capability()
 
 
 @router.post(
@@ -147,8 +95,23 @@ async def start_transcription_job(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    if req.executor != "desktop_local":
+    require_feature(user_id, "podcast_transcription")
+    publisher_mode = req.executor == "publisher_url"
+    if req.executor == "server":
+        # This is the direct server job, not the connected Desktop publisher route.
+        if user_id.startswith("local:"):
+            raise _transport_unavailable("Server transcription is unavailable")
         _ensure_transcription_provider_configured()
+    else:
+        routes = transcription_capability(settings, user_id=user_id)
+        if publisher_mode:
+            if (
+                routes.mobile_input != "publisher_url"
+                and routes.desktop_executor != "server"
+            ):
+                raise _transport_unavailable("Publisher transcription is unavailable")
+        elif routes.desktop_executor != "desktop_local":
+            raise _transport_unavailable("Desktop transcription is unavailable")
     try:
         await podcast_transcription_service.ensure_episode_transcription_access(
             db=db,
@@ -169,16 +132,6 @@ async def start_transcription_job(
                 message="Transcription registered.",
                 job_id=job.id,
             )
-        publisher_mode = req.executor == "publisher_url"
-        if publisher_mode:
-            capability = _transcription_capability()
-            if (
-                capability.mobile_input != "publisher_url"
-                and capability.desktop_executor != "server"
-            ):
-                raise usage_error(
-                    "temporarily_unavailable", feature="audio_transcription"
-                )
         status = await podcast_transcription_service.queue_episode_transcription(
             db=db,
             episode_id=episode_id,
@@ -262,11 +215,8 @@ async def start_mobile_transcription_job(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    _ensure_transcription_provider_configured()
-    if settings.PODCAST_MOBILE_TRANSCRIPTION_INPUT != "mobile_upload":
-        raise HTTPException(
-            status_code=503, detail="Podcast transcription audio uploads are disabled"
-        )
+    require_feature(user_id, "podcast_transcription")
+    base_url = _mobile_upload_base_url(user_id)
     artifact = None
     artifact_owned_by_worker = False
     try:
@@ -293,13 +243,13 @@ async def start_mobile_transcription_job(
                 file=file,
                 episode_id=episode_id,
                 user_id=user_id,
-                base_url=_staging_base_url(),
+                base_url=base_url,
                 max_bytes=settings.TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES,
             )
         )
         transcription_input = (
             {"audio_url_override": artifact.audio_url}
-            if _uses_remote_transcription_executor()
+            if uses_remote_transcription_executor(settings)
             else {"local_file_path": str(artifact.file_path)}
         )
         status = await podcast_transcription_service.queue_episode_transcription(
@@ -498,6 +448,7 @@ async def save_transcription_result(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
+    require_feature(user_id, "podcast_transcription")
     try:
         await podcast_transcription_service.save_episode_transcription_result(
             db=db,
@@ -540,6 +491,7 @@ async def save_transcription_job_result(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
+    require_feature(user_id, "podcast_transcription")
     try:
         job = await podcast_transcription_service.save_transcription_job_result(
             db=db,

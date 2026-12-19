@@ -202,6 +202,7 @@ export function AssistantMicDot({ motion }: { motion: boolean }) {
 export function AssistantFloatingAction({
   mode,
   label,
+  accessibilityHint,
   motion,
   atEdge,
   loading,
@@ -213,6 +214,7 @@ export function AssistantFloatingAction({
 }: {
   mode: "shortcut" | "trigger" | "resume";
   label: string;
+  accessibilityHint?: string;
   motion: boolean;
   atEdge: boolean;
   loading: boolean;
@@ -271,6 +273,7 @@ export function AssistantFloatingAction({
           cancelable
           disabled={loading && trigger}
           accessibilityLabel={label}
+          accessibilityHint={accessibilityHint}
           accessibilityRole="button"
           accessibilityState={{
             disabled: loading && trigger,

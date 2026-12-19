@@ -86,7 +86,6 @@ import {
   type ExplanationLocale,
   type ThemePreference,
 } from "@lumoralingo/shared";
-import { isLocalAssistantOrigin } from "@lumoralingo/shared/assistant";
 import { useGlobalState } from "../context/GlobalContext";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import { authFetch, getAuthBaseUrl } from "../api/auth";
@@ -1042,13 +1041,11 @@ const SettingsPage = () => {
   const isDesktopApp = Boolean(desktopInfo);
   const desktopLocalOnlyMode = desktopInfo?.desktopRuntimeMode === "local-only";
   const assistantScope =
-    import.meta.env.DEV &&
     betaOptInAvailable &&
     isAuthenticated &&
     !desktopRuntime?.loading &&
     (desktopRuntime?.desktopRuntimeMode ?? desktopInfo?.desktopRuntimeMode) !==
-      "local-only" &&
-    isLocalAssistantOrigin(resolveBackendOrigin())
+      "local-only"
       ? authService.getSessionScope()
       : null;
   const desktopBackendIsLocal = desktopInfo?.backendIsLocal === true;

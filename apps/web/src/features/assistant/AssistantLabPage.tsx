@@ -24,9 +24,10 @@ import {
   useAssistantConnect,
   cameraGroupLabel,
   cameraPreviewHint,
-  createAssistantLab,
+  createAssistantSession,
   frameLabel,
   isLocalAssistantOrigin,
+  liveAssistantFeature,
   labCallControls,
   AssistantLesson,
   messageLabel,
@@ -37,7 +38,8 @@ import {
   type View as AssistantView,
 } from "@lumoralingo/shared/assistant";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
-import { getWebClientCache } from "../../lib/webClientCache";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useAuth } from "../../context/AuthContext";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
@@ -116,6 +118,7 @@ export const AssistantToolRow = memo(function AssistantToolRow({
   tool: ToolUse;
   onInspect(): void;
 }) {
+  const { t } = useI18n();
   return (
     <details>
       <summary className="cursor-pointer py-2" onClick={onInspect}>
@@ -125,7 +128,9 @@ export const AssistantToolRow = memo(function AssistantToolRow({
         </span>
       </summary>
       <dl className="space-y-1">
-        <dt className="text-sm font-semibold">Input</dt>
+        <dt className="text-sm font-semibold">
+          {t("settings:liveAssistant.lab.inputLabel")}
+        </dt>
         <dd>
           <pre className={payload}>
             {tool.input === undefined
@@ -133,11 +138,13 @@ export const AssistantToolRow = memo(function AssistantToolRow({
               : JSON.stringify(tool.input, null, 2)}
           </pre>
         </dd>
-        <dt className="text-sm font-semibold">Output</dt>
+        <dt className="text-sm font-semibold">
+          {t("settings:liveAssistant.lab.outputLabel")}
+        </dt>
         <dd>
           <pre className={payload}>
             {tool.output === undefined
-              ? "Waiting for result…"
+              ? t("settings:liveAssistant.lab.waiting")
               : JSON.stringify(tool.output, null, 2)}
           </pre>
         </dd>
@@ -153,6 +160,7 @@ const FrameRow = memo(function FrameRow({
   group: CameraGroup;
   onInspect(): void;
 }) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [fitWidth, setFitWidth] = useState(false);
   return (
@@ -172,7 +180,9 @@ const FrameRow = memo(function FrameRow({
           )}
           {group.count > group.frames.length && (
             <p className="text-xs text-text-secondary">
-              Showing the latest {group.frames.length} sends.
+              {t("settings:liveAssistant.lab.latestSends", {
+                total: group.frames.length,
+              })}
             </p>
           )}
           {group.frames.map((f) => (
@@ -184,7 +194,10 @@ const FrameRow = memo(function FrameRow({
                 <img
                   className="block h-auto max-w-full rounded"
                   src={f.preview}
-                  alt={`Sent camera frame, ${f.width} by ${f.height} pixels`}
+                  alt={t("settings:liveAssistant.lab.sentFrame", {
+                    width: f.width,
+                    height: f.height,
+                  })}
                   width={f.width}
                   height={f.height}
                   style={{
@@ -198,7 +211,7 @@ const FrameRow = memo(function FrameRow({
           ))}
           {group.frames.some((f) => !f.preview) && (
             <p className="text-xs text-text-secondary">
-              Only the last four previews are kept while sharing.
+              {t("settings:liveAssistant.lab.previewLimit")}
             </p>
           )}
         </div>
@@ -218,6 +231,8 @@ function HistoryPane({
   lesson: AssistantLesson;
   controller: AssistantController;
 }) {
+  const { t } = useI18n();
+  const conversation = t("voice:lab.transcriptionTools.conversation");
   const scroll = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const hasRows = state.timeline.length > 0;
@@ -260,7 +275,7 @@ function HistoryPane({
       <div
         ref={scroll}
         role="region"
-        aria-label="Conversation history and available tools"
+        aria-label={t("settings:liveAssistant.lab.history")}
         tabIndex={0}
         className={`min-h-0 overflow-y-auto overscroll-y-contain ${floating ? "p-3" : "flex-1 p-4 md:px-6"}`}
         onScroll={() => readPosition("scroll")}
@@ -272,8 +287,8 @@ function HistoryPane({
             state={state}
           />
           {hasRows && (
-            <section className="space-y-2" aria-label="Conversation">
-              <h2 className="text-lg font-semibold">Conversation</h2>
+            <section className="space-y-2" aria-label={conversation}>
+              <h2 className="text-lg font-semibold">{conversation}</h2>
               <ol className="space-y-2">
                 {state.timeline.map((entry) => (
                   <li key={`${entry.kind}:${entry.id}`}>
@@ -305,7 +320,7 @@ function HistoryPane({
           className={`${button} absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap bg-surface-card shadow-soft`}
           onClick={jumpToLatest}
         >
-          Jump to latest
+          {t("settings:liveAssistant.lab.jumpToLatest")}
         </button>
       )}
     </div>
@@ -313,21 +328,26 @@ function HistoryPane({
 }
 
 export default function AssistantLabPage() {
+  const { t } = useI18n();
   const { isAuthenticated, user } = useAuth();
   const desktop = useDesktopRuntime();
-  if (desktop.loading) return null;
+  const caps = useClientCapabilities();
+  if (desktop.loading || caps === undefined) return null;
   if (
     !import.meta.env.DEV ||
     !isAuthenticated ||
+    (caps && !liveAssistantFeature(caps)) ||
     desktop.desktopRuntimeMode === "local-only"
   )
     return <Navigate to="/nav" replace />;
   const origin = resolveBackendOrigin();
   if (!isLocalAssistantOrigin(origin))
     return (
-      <main aria-label="Assistant Lab" className={card}>
-        <p>Sign in to a local lab server to open this experiment.</p>
-        <Link to="/debug/voice-lab">Back to Voice Lab</Link>
+      <main aria-label={t("settings:liveAssistant.lab.title")} className={card}>
+        <p>{t("settings:liveAssistant.lab.signInLocal")}</p>
+        <Link to="/debug/voice-lab">
+          {t("settings:liveAssistant.lab.backToVoiceLab")}
+        </Link>
       </main>
     );
   return (
@@ -340,6 +360,7 @@ export default function AssistantLabPage() {
 }
 
 function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
+  const { t } = useI18n();
   const { addToast } = useToast();
   const [lesson] = useState(
     () =>
@@ -352,13 +373,17 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
     window.isSecureContext &&
     typeof navigator.mediaDevices?.getUserMedia === "function";
   const [controller] = useState(() =>
-    createAssistantLab({
+    createAssistantSession({
+      mode: "lab",
       platform: desktop ? "desktop" : "web",
       lesson,
       origin,
       currentOrigin: resolveBackendOrigin,
       getToken: getAccessToken,
-      cameraAvailable: canUseDevices,
+      cameraAvailable:
+        canUseDevices &&
+        typeof HTMLVideoElement.prototype.requestVideoFrameCallback ===
+          "function",
       liveAudio: new WebLabAudio(),
       notice: (text) => addToast(text, "warning"),
     }),
@@ -371,11 +396,10 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
   const connect = useAssistantConnect(
     controller,
     {
-      cache: getWebClientCache(),
       enabled: preferencesHydrated !== false && state.state === "idle",
-      savedProvider: settings.liveAssistantProvider,
+      savedModel: settings.liveAssistantModel,
     },
-    () => navigate("/settings"),
+    () => navigate("/settings#live-assistant"),
   );
   useEffect(() => {
     const stop = () => {
@@ -403,10 +427,11 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
 
   const ready = state.state === "ready";
   const camera = ready ? state.camera : undefined;
-  const call = labCallControls(state, canUseDevices);
+  const call = labCallControls(state, canUseDevices, t);
+  const backToVoiceLab = t("settings:liveAssistant.lab.backToVoiceLab");
   return (
     <main
-      aria-label="Assistant Lab"
+      aria-label={t("settings:liveAssistant.lab.title")}
       className="fixed inset-x-0 bottom-0 top-[max(var(--lumoralingo-titlebar-height,0px),env(safe-area-inset-top,0px))] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary"
     >
       <div className="relative isolate flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -416,8 +441,8 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
         >
           <Link
             to="/debug/voice-lab"
-            aria-label="Back to Voice Lab"
-            title="Back to Voice Lab"
+            aria-label={backToVoiceLab}
+            title={backToVoiceLab}
             className="inline-flex h-11 w-11 items-center justify-center rounded-full text-text-secondary hover:bg-action-ghost-bgHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
           >
             <BackChevronIcon size={20} aria-hidden="true" />
@@ -437,7 +462,7 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
         />
       </div>
       <section
-        aria-label="Session controls"
+        aria-label={t("player:session.controls")}
         className="flex shrink-0 flex-col items-center gap-2 border-t border-border-default bg-surface-card px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       >
         {ready && (
@@ -445,20 +470,11 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
         )}
         {ready && !canUseDevices && (
           <p className="text-center text-sm text-text-secondary">
-            {call.camera.visible
+            {state.profile?.supports_camera
               ? "Open the lab on localhost or HTTPS to use your microphone or camera."
               : "Open the lab on localhost or HTTPS to use your microphone."}
           </p>
         )}
-        {ready &&
-          call.camera.visible &&
-          canUseDevices &&
-          call.camera.disabled && (
-            <p className="text-center text-sm text-text-secondary">
-              Camera unavailable. Enable the camera gate on the local lab
-              server.
-            </p>
-          )}
         {state.state === "idle" ? (
           <button
             type="button"
@@ -466,8 +482,7 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
             disabled={connect.disabled}
             onClick={() => connect.start(canUseDevices)}
           >
-            {connect.label}
-            {canUseDevices && connect.canConnect ? " with mic" : ""}
+            {connect.label(t, canUseDevices)}
           </button>
         ) : (
           <div className="flex max-w-full flex-wrap items-center justify-center gap-4">
@@ -503,7 +518,7 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
             type="button"
             onClick={() => connect.start()}
           >
-            {connect.label} without mic
+            {connect.label(t, false)}
           </button>
         )}
       </section>
@@ -518,6 +533,7 @@ export function AssistantMessageInput({
   canInterrupt,
   mute,
 }: AssistantMessageInputProps) {
+  const { t } = useI18n();
   const [message, setMessage] = useState("");
   return (
     <form
@@ -548,7 +564,7 @@ export function AssistantMessageInput({
           className={button}
           onClick={() => controller.interrupt()}
         >
-          Interrupt
+          {t("voice:lab.interactiveWeb.interrupt")}
         </button>
       ) : (
         <button
@@ -556,7 +572,7 @@ export function AssistantMessageInput({
           className={button}
           disabled={pending || !message.trim()}
         >
-          Send
+          {t("learning:practice.conversation.send")}
         </button>
       )}
     </form>

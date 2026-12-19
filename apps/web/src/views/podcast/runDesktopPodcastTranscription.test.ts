@@ -34,8 +34,22 @@ function input(localOnly = false) {
   };
 }
 
-const serverCapability = () =>
-  Response.json({ mobile_input: "mobile_upload", desktop_executor: "server" });
+const ensure = vi.hoisted(() => vi.fn());
+vi.mock("@lumoralingo/shared/client-policy", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/shared/client-policy")>()),
+  ensureClientCapabilities: ensure,
+}));
+function capabilities(desktop_executor: string, state = "available") {
+  return {
+    features: {
+      podcast_transcription: {
+        state,
+        mobile_input: "mobile_upload",
+        desktop_executor,
+      },
+    },
+  };
+}
 
 function job(status: string) {
   return Response.json({ id: "job", episode_id: 42, status });
@@ -43,6 +57,7 @@ function job(status: string) {
 
 beforeEach(() => {
   authService.setSessionScope("podcast-owner");
+  ensure.mockResolvedValue(capabilities("server"));
   localStorage.clear();
   vi.useFakeTimers();
 });
@@ -57,7 +72,6 @@ describe("Desktop podcast transcription", () => {
   it("tracks the publisher job through completion and deduplicates an in-flight episode", async () => {
     const request = vi
       .spyOn(authService, "authFetch")
-      .mockResolvedValueOnce(serverCapability())
       .mockResolvedValueOnce(Response.json({ status: "queued", job_id: "job" }))
       .mockResolvedValueOnce(job("processing"))
       .mockResolvedValueOnce(job("completed"));
@@ -66,15 +80,11 @@ describe("Desktop podcast transcription", () => {
     await expect(runDesktopPodcastTranscription(input())).resolves.toBe(false);
     await vi.advanceTimersByTimeAsync(0);
     expect(callbacks.onAccepted).toHaveBeenCalledOnce();
-    expect(request).toHaveBeenNthCalledWith(
-      1,
-      "/api/podcast/transcription/capability",
-      expect.anything(),
-    );
-    expect(request.mock.calls[1]?.[0]).toBe(
+    expect(ensure).toHaveBeenCalledOnce();
+    expect(request.mock.calls[0]?.[0]).toBe(
       "/api/podcast/episode/42/transcription-job",
     );
-    expect(JSON.parse(String(request.mock.calls[1]?.[1]?.body))).toEqual({
+    expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toEqual({
       force: false,
       executor: "publisher_url",
     });
@@ -82,7 +92,7 @@ describe("Desktop podcast transcription", () => {
     expect(callbacks.onStage).toHaveBeenCalledExactlyOnceWith("transcribing");
     await vi.advanceTimersByTimeAsync(2000);
     await expect(outcome).resolves.toBe(true);
-    expect(request.mock.calls.slice(2).map(([path]) => path)).toEqual([
+    expect(request.mock.calls.slice(1).map(([path]) => path)).toEqual([
       "/api/podcast/transcription-jobs/job",
       "/api/podcast/transcription-jobs/job",
     ]);
@@ -95,20 +105,27 @@ describe("Desktop podcast transcription", () => {
     "uses device transcription in %s mode regardless of Mobile input",
     async (mode) => {
       const request = vi.spyOn(authService, "authFetch");
-      if (mode === "connected")
-        request.mockResolvedValueOnce(
-          Response.json({
-            mobile_input: "publisher_url",
-            desktop_executor: "desktop_local",
-          }),
-        );
+      ensure.mockResolvedValue(
+        mode === "connected"
+          ? {
+              features: {
+                podcast_transcription: {
+                  state: "available",
+                  mobile_input: "publisher_url",
+                  desktop_executor: "desktop_local",
+                },
+              },
+            }
+          : null,
+      );
       request.mockResolvedValueOnce(
         Response.json({ status: "queued", job_id: "local-job" }),
       );
       await expect(
         runDesktopPodcastTranscription(input(mode === "local-only")),
       ).resolves.toBe(true);
-      expect(request).toHaveBeenCalledTimes(mode === "local-only" ? 1 : 2);
+      expect(request).toHaveBeenCalledOnce();
+      expect(ensure).toHaveBeenCalledTimes(mode === "local-only" ? 0 : 1);
       expect(
         JSON.parse(String(request.mock.lastCall?.[1]?.body)).executor,
       ).toBe("desktop_local");
@@ -140,24 +157,26 @@ describe("Desktop podcast transcription", () => {
     expect(runPodcastLocalTranscriptionFlow).not.toHaveBeenCalled();
   });
 
-  it("does not silently run a local job when the Desktop executor is unavailable", async () => {
-    const request = vi.spyOn(authService, "authFetch").mockResolvedValueOnce(
-      Response.json({
-        mobile_input: "publisher_url",
-        desktop_executor: "unavailable",
-      }),
-    );
-    await expect(runDesktopPodcastTranscription(input())).rejects.toMatchObject(
-      { status: 503 },
-    );
-    expect(request).toHaveBeenCalledOnce();
-    expect(runPodcastLocalTranscriptionFlow).not.toHaveBeenCalled();
-  });
+  it.each([
+    null,
+    capabilities("unavailable"),
+    capabilities("desktop_local", "locked"),
+  ])(
+    "does not silently run a local job when Desktop is unsupported",
+    async (snapshot) => {
+      ensure.mockResolvedValue(snapshot);
+      const request = vi.spyOn(authService, "authFetch");
+      await expect(
+        runDesktopPodcastTranscription(input()),
+      ).rejects.toMatchObject({ status: 503 });
+      expect(request).not.toHaveBeenCalled();
+      expect(runPodcastLocalTranscriptionFlow).not.toHaveBeenCalled();
+    },
+  );
 
   it("surfaces server admission failure without falling back to device work", async () => {
     const request = vi
       .spyOn(authService, "authFetch")
-      .mockResolvedValueOnce(serverCapability())
       .mockResolvedValueOnce(
         Response.json({ status: "pending", job_id: "job" }),
       )
@@ -174,13 +193,12 @@ describe("Desktop podcast transcription", () => {
     ).rejects.toMatchObject({ code: "usage.plan.required" });
     await vi.advanceTimersByTimeAsync(2000);
     await result;
-    expect(request).toHaveBeenCalledTimes(3);
+    expect(request).toHaveBeenCalledTimes(2);
     expect(runPodcastLocalTranscriptionFlow).not.toHaveBeenCalled();
   });
 
   it("refreshes the catalogue when a publisher job completes after leaving the surface", async () => {
     vi.spyOn(authService, "authFetch")
-      .mockResolvedValueOnce(serverCapability())
       .mockResolvedValueOnce(
         Response.json({ status: "pending", job_id: "job" }),
       )
@@ -204,7 +222,6 @@ describe("Desktop podcast transcription", () => {
   it("follows the episode status when the server gives no job ID", async () => {
     const request = vi
       .spyOn(authService, "authFetch")
-      .mockResolvedValueOnce(serverCapability())
       .mockResolvedValueOnce(Response.json({ status: "processing" }))
       .mockResolvedValueOnce(
         Response.json([
@@ -223,7 +240,6 @@ describe("Desktop podcast transcription", () => {
   it("retires queued progress after an A to B to A account switch", async () => {
     const request = vi
       .spyOn(authService, "authFetch")
-      .mockResolvedValueOnce(serverCapability())
       .mockResolvedValueOnce(
         Response.json({ status: "queued", job_id: "job" }),
       );
@@ -241,7 +257,7 @@ describe("Desktop podcast transcription", () => {
     authService.setSessionScope("podcast-owner");
     await vi.advanceTimersByTimeAsync(2000);
     await expect(outcome).resolves.toBe(false);
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledOnce();
     expect(callbacks.onStage).not.toHaveBeenCalled();
     expect(cache.refreshScope).not.toHaveBeenCalled();
     expect(getPodcastBackgroundTasks()).toHaveLength(0);

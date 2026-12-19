@@ -17,6 +17,17 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWebLocalFixture } from "../../test/localDataFixture";
 
+vi.mock("@lumoralingo/shared/client-policy", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@lumoralingo/shared/client-policy")
+  >()),
+  useClientCapabilities: () => ({
+    features: {
+      podcast_transcription: { state: "available", desktop_executor: "server" },
+    },
+  }),
+}));
+
 const mocks = vi.hoisted(() => ({
   addToast: vi.fn(),
   usePodcast: vi.fn(),

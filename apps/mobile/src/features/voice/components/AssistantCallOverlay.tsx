@@ -8,7 +8,6 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { Pressable } from "react-native-gesture-handler";
 import {
   Camera,
-  CameraOff,
   ChevronRight,
   MessageCircle,
   Mic,
@@ -280,33 +279,21 @@ export function AssistantCallControls({
             >
               {state.mic && <AssistantMicDot motion={motion} />}
             </Control>
-            <Control
-              icon={
-                !state.cameraLimits
-                  ? CameraOff
-                  : state.cameraSharing
-                    ? Video
-                    : Camera
-              }
-              label={
-                !state.cameraLimits
-                  ? t("settings:liveAssistant.cameraUnavailable")
-                  : state.cameraSharing
+            {state.cameraLimits && (
+              <Control
+                icon={state.cameraSharing ? Video : Camera}
+                label={
+                  state.cameraSharing
                     ? t("settings:liveAssistant.stopCamera")
                     : state.camera
                       ? t("settings:liveAssistant.cancelCamera")
                       : t("settings:liveAssistant.shareCamera")
-              }
-              tone={
-                !state.cameraLimits
-                  ? "dimmed"
-                  : state.cameraSharing
-                    ? "active"
-                    : undefined
-              }
-              busy={!!state.camera && !state.cameraSharing}
-              onPress={onCamera}
-            />
+                }
+                tone={state.cameraSharing ? "active" : undefined}
+                busy={!!state.camera && !state.cameraSharing}
+                onPress={onCamera}
+              />
+            )}
           </>
         ) : (
           <View style={layout.status}>

@@ -11,7 +11,6 @@ from sqlalchemy import select
 
 from app.api.deps.ai_consent import ai_consent_scope
 from app.api.deps.auth import get_current_user_id
-from app.services.core.ai_consent import read_ai_consent
 from app.services.usage.live import UsageVoiceError
 from app.core.db import (
     AsyncSessionFactory,
@@ -22,10 +21,8 @@ from app.models.content.podcast_orm import PodcastEpisode
 from app.models.content.podcast_recent_schemas import PodcastRecentQuestionRequest
 from app.services.content.podcast.recent_questions import stream_segment_question
 from app.models.content.podcast_alignment_schemas import (
-    PodcastAlignmentCapability,
     PodcastAlignmentRequest,
     PodcastAlignmentResponse,
-    PodcastRecentTranscriptionCapability,
     PodcastRecentTranscriptionRequest,
     PodcastRecentTranscriptionResponse,
 )
@@ -34,28 +31,11 @@ from app.services.content.podcast.alignment_service import (
     EpisodeNotFound,
     podcast_alignment_service,
 )
+from app.services.core.feature_access import require_feature
 from app.services.voice.shared.errors import VoiceError
 
 router = APIRouter()
 MAX_BODY_BYTES = 2_570_000
-
-
-@router.get("/alignment/capability", response_model=PodcastAlignmentCapability)
-async def alignment_capability(
-    response: Response,
-    user_id: str = Depends(get_current_user_id),
-    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
-):
-    response.headers["Cache-Control"] = "private, no-store"
-    consent = await read_ai_consent(session_factory, user_id)
-    return PodcastAlignmentCapability(
-        available=any(
-            choice.feature == "live_cc"
-            and choice.enabled
-            and choice.alignment_recipients
-            for choice in consent.choices
-        ),
-    )
 
 
 @router.post(
@@ -81,6 +61,7 @@ async def align_transcript(
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     response.headers["Cache-Control"] = "private, no-store"
+    require_feature(user_id, "podcast_alignment")
     try:
         with podcast_alignment_service.admission(user_id) as operation:
             return await _read_and_align(
@@ -96,21 +77,6 @@ async def align_transcript(
         raise exc.error from exc
     except VoiceError as exc:
         raise HTTPException(503, exc.code) from exc
-
-
-@router.get(
-    "/recent-transcription/capability",
-    response_model=PodcastRecentTranscriptionCapability,
-)
-async def recent_transcription_capability(
-    response: Response,
-    user_id: str = Depends(get_current_user_id),
-):
-    response.headers["Cache-Control"] = "private, no-store"
-    return PodcastRecentTranscriptionCapability(
-        available=podcast_alignment_service.available(),
-        tempo_restoration=bool(podcast_alignment_service.tempo_tool()),
-    )
 
 
 @router.post(
@@ -137,6 +103,7 @@ async def transcribe_recent_audio(
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     response.headers["Cache-Control"] = "private, no-store"
+    require_feature(user_id, "podcast_recent_transcription")
     try:
         # Share the bounded per-account and process admission with alignment.
         with podcast_alignment_service.admission(user_id, clip=True) as operation:

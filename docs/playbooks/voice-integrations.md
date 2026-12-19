@@ -67,7 +67,7 @@ speech fallback. Keep the heavy engine lazy; Settings uses only light catalog
 and preparation imports. Server mode uses
 the authenticated synthesis API with an optional safe provider ID; the
 legacy/unset `default` omits the override. Settings load the
-connection-local `GET /api/speech-synthesis/providers` metadata, show only enabled
+shared `features.speech_synthesis` metadata, show only enabled
 and locally configured providers, and display the actual backend default instead
 of a separate default option. Resolving that display does not write backend
 metadata into synced preferences. Preserve explicit unavailable selections and
@@ -185,7 +185,7 @@ Stable rules:
   `SPEECH_SYNTHESIS_ENABLED_PROVIDERS` (comma-separated or JSON; empty by default).
   A disabled backend cannot be bypassed by an override. Unavailable/unconfigured
   choices fail explicitly; credentials and worker configuration remain local to
-  the server. The authenticated providers endpoint exposes only safe provider IDs
+  the server. The speech capability exposes only safe provider IDs
   and the configured default. It filters missing Deepgram or Kitten credentials
   and invalid worker configuration, and returns no choices when globally disabled. This is
   configuration discovery, not a live upstream availability/readiness probe.
@@ -320,24 +320,29 @@ the retired Web/Desktop practice screen. Preserve those rows and their account
 deletion coverage. The shared saved voice history storage still serves Mobile
 conversation transcripts; previously saved practice cards remain stored.
 
-## Development Live Assistant (protocol v2)
+## Live Assistant Beta (protocol v2)
 
-The assistant is opt-in. A self-hosted backend with
-`LIVE_ASSISTANT_DEV_ENABLED=true` mounts `/api/assistant/v2/providers`,
-`/api/assistant/v2/query` and `/api/assistant/v2/ws`. Use an authenticated local
-development account. [Configure the allowlist and keys](environment-configuration.md#development-live-assistant-v2)
-first. An empty `LIVE_ASSISTANT_ENABLED_PROVIDERS` disables all live calls,
-including Gemini, without disabling the provider-free tools.
+Live Assistant is opt-in on self-hosted deployments. [Configure the allowlist and keys](environment-configuration.md#live-assistant-beta-v2)
+first. The server filters `LIVE_ASSISTANT_ENABLED_MODELS` by provider configuration
+and account access. An empty model list hides the Beta controls and prevents
+live calls. The loopback Lab fixture still permits provider-free checks. Hosted usage enforcement
+and Desktop Local-Only do not admit Assistant sessions.
 
-**Live Assistant** floats over signed-in learning pages on Mobile, Web, and
-connected dev Electron when they use a local or private-network backend.
+**Live Assistant** floats over signed-in learning pages on Mobile, Web and
+connected Electron. Use HTTPS (WSS) for remote backends. Local loopback and
+private-network development servers can also use HTTP. The gateway forwards
+WebSocket upgrades for `/api/assistant/v2/ws`; authentication and Origin checks
+still apply.
 Enable **Beta features → Live Assistant** in Settings. Activation, tool
 selection and debug text chat belong to the current account and server on
 this device. Activation and chat default off. **Show floating mic button**
 controls shortcut visibility; hiding it ends any active floating conversation.
-The provider is the account’s synced choice. When multiple providers are
-offered, choose one before connecting. A sole provider can be used without
-saving a preference, but an unavailable saved choice requires a replacement.
+The account’s synced choice is `liveAssistantModel`. When multiple models are
+offered, choose one before connecting. The same picker shows model names for
+one or more options, independently of the floating shortcut. A sole model can
+be used without saving a preference only after the account has confirmed no
+choice. An unresolved or unavailable saved choice leaves the picker unselected;
+never silently pick another model.
 
 On all three clients, opening the shortcut alone does not start a call.
 **Talk** connects with the microphone; **Connect without mic** is available
@@ -345,8 +350,12 @@ only with debug text chat. Minimize to keep the conversation and microphone
 state while stopping camera sharing. On Web and Electron, Escape closes chat
 or folds the focused controls. Logout, runtime retirement or backgrounding ends
 the conversation and withdraws its results.
-The standalone Lab is a private development route (`/assistant-lab`) on Mobile
+
+The standalone Lab requires a development build and a local or private-network
+backend. Open it at `/assistant-lab` on Mobile
 and **Voice Lab → Assistant Lab** (`/debug/assistant-lab`) on Web and Electron.
+If Beta settings are hidden, the Lab can still run provider-free checks but
+cannot direct the user to a model picker. A live call still requires a resolved model.
 
 Start `uv run python scripts/serve_assistant_fixture.py --port 18084` and sign in
 to that local server. For Web, select the self-hosted server at sign-in, or point
@@ -354,10 +363,14 @@ Vite's `VITE_API_TARGET` at it.
 
 **Browse podcast episodes** lists transcribed episodes with HTTPS audio by title and show. Start with Recently played, or choose Saved episodes or a followed show and browse its pages. Only opening a title fetches the player bundle; browsing never starts playback or transcription. The Lab mounts its own player and transcript; it does not take over the app’s normal player.
 
-The floating panel and Lab discover provider IDs with authenticated
-`GET /_fixture/assistant/v2/providers` and use `/_fixture/assistant/v2/live`.
+The floating panel and Lab use `features.live_assistant` from the
+[shared capability response](api-client.md#backend-capabilities). Each model
+has a public ID, name and provider; delegated model settings remain private.
+The `surface` selects fixed paths: `api` uses `/api/assistant/v2/ws`, while
+`fixture` uses `/_fixture/assistant/v2/live` on a local backend only. Only
+the fixture uses Lab renewal; it rejects product queries and sockets.
 Discovery does not contact providers. Every `session.start`, including a
-reattachment, must explicitly pair `provider` with its `permission`:
+reattachment, must pair the exact `model_id` with its `provider` and `permission`:
 
 | Provider      | Service                            | Session permission                  |
 | ------------- | ---------------------------------- | ----------------------------------- |
@@ -374,8 +387,8 @@ On iPhone and Android, connecting **with mic** checks microphone permission befo
 connecting. On Web and connected Electron it checks permission after the
 session is ready. Capture starts only with permission and a ready session.
 Automatic reconnection leaves both sensors off. The standalone Lab offers
-**Share camera with …** as a separate action for the connected provider when
-the [camera gate](#optional-camera-input-manual-acceptance-only) is enabled.
+**Share camera with …** as a separate action for a connected provider with
+[negotiated camera input](#optional-camera-input).
 Floating calls also offer **Share camera** when available. Navigation, opening
 chat or presenting a blocking dialog stops sharing. The conversation can
 continue; resuming it does not grant camera access again. When chat is closed,
@@ -400,7 +413,8 @@ For provider-free QA, open the standalone Lab, stay disconnected, and expand
 **Try a tool without connecting**. Each of the 20 tools displays its prerequisites.
 **Open a result** uses a passage or report from a preceding check. Inspect the
 result beside the action or expand the full receipt in **Conversation**. Server
-reads use authenticated `POST /_fixture/assistant/v2/query`. Running a tool here
+reads use authenticated `POST /api/assistant/v2/query` or the fixture’s
+`POST /_fixture/assistant/v2/query`. Running a tool here
 uses local client dispatch or the authenticated query with no device capture.
 `save_word` writes to Study Basket. Reopen Study Log or read the authenticated
 Study Basket API to verify persistence.
@@ -507,7 +521,9 @@ reader, player, or Study Basket confirms the effect. The separate scripted
 socket uses synthetic records.
 
 - Author wire models in `app/models/assistant/`. The API type generator also
-  exports this WebSocket contract and builds a standalone runtime validator.
+  exports this WebSocket contract, builds a standalone runtime validator and
+  derives public model-to-provider bindings from `app/assistant_config.py`. These
+  bindings validate the recipient, not the operator's enabled list.
   Run `pnpm turbo gen:types` and check with `node scripts/generate-api-types.mjs --check`.
 - The backend catalog selects trusted playbooks, limits, and execution owners.
   Highlight queries read the learner’s synced Reading Review entries, saved
@@ -598,10 +614,11 @@ Only with explicit approval to make **billable** calls, run one provider at a
 time, for example:
 
 ```bash
-uv run python scripts/diagnose_live_assistant.py --provider openai_live --send-synthetic
+uv run python scripts/diagnose_live_assistant.py --model gpt-live-1.1 --send-synthetic
 ```
 
-Use `--provider openai` for Realtime or `--provider gemini` for Gemini. The
+Use `--model gpt-realtime-2.1-mini` or `--model gpt-realtime-2.1` for Realtime,
+or `--model gemini-4-live` for Gemini. The
 probe replaces `set_speed` with `read_context`, submits synthetic text and
 returns three random words only in the single matching tool result. It requires
 both the phrase in subsequent assistant captions and audio after the result.
@@ -628,14 +645,12 @@ memory. After a tool result, if no fresh idle checkpoint arrives, stop on
 transport loss; do not reuse a pre-tool handle, replay the tool or put its
 result in the recall prompt. Report recall as **unverified**, not failed.
 
-### Optional camera input (manual acceptance only)
+### Optional camera input
 
-Camera is a **second, default-off development gate**. Keep it off on ordinary
-backends. The local lab server must be started with
-`LIVE_ASSISTANT_CAMERA_DEV_ENABLED=true` to offer camera limits in `session.ready`.
-The profile's `supports_camera` denotes provider capability, not a grant.
-The Lab and floating calls negotiate `camera_version: 2` when their capture
-runtime is present.
+Camera sharing starts **off**. Clients with a capture runtime advertise
+`camera_version: 2` for live calls. The server returns limits in `session.ready`
+only when the selected model's session profile supports camera input. The
+profile's `supports_camera` and the limits are capabilities, not permission.
 After an explicit Share gesture, device permission and preview readiness,
 `camera.start` must match the **connected** provider:
 
@@ -668,7 +683,8 @@ or device access. Use the mobile development route `/assistant-lab` or the float
 Both send frames to the selected real provider; this is **not** a local-only frame test.
 
 1. For independent, local-only camera acceptance, use a separate authorized QA client
-   on the authenticated scripted socket (`/_fixture/assistant/v2/ws`). Its `camera status`
+   on the authenticated scripted socket (`/_fixture/assistant/v2/ws`) with
+   `camera_version: 1` and the Gemini grant. Its `camera status`
    command reports zero frames before sharing, increasing counts while sharing, and a
    stable count after stopping. That receiver does not store images or call a model provider.
    If this manual check has not been performed, do not mark it passed.
@@ -762,9 +778,10 @@ as base64). Never skip validation to improve image latency.
 A receipt releases the one outstanding upload. If a slot is busy, take the _current_
 view when eligible, not the picture that triggered the request. Discard work for an
 ended turn or retired grant. A very short question can end before a slot opens;
-never hold back the microphone to wait for a picture. Gemini's camera revision 1
-remains at one frame per two seconds; both OpenAI paths require Lab revision 2. Both revisions limit JPEGs to 640 px and
-96 KiB; the backend validates and strips metadata before forwarding.
+never hold back the microphone to wait for a picture. Live calls use camera
+revision 2 (at most one frame per second). Only the scripted Gemini fixture
+accepts revision 1 (one frame per two seconds). Both revisions limit JPEGs to
+640 px and 96 KiB; the backend validates and strips metadata before forwarding.
 
 An accepted receipt confirms the backend completed a provider write, **not**
 which frame informed that reply. A client can observe speech END and the first
@@ -793,7 +810,7 @@ Only the four latest sent previews are kept in memory while sharing. Stopping
 camera sharing or losing the connection clears previews. The conversation inspector
 never saves a recording or an image history. For cost qualification compare provider-reported image/video input
 tokens per minute under the same timed two-card scenario; missing usage is unknown,
-not zero. The fixture suppresses logging. Keep the camera flag off outside manual QA.
+not zero. The fixture suppresses logging.
 
 This is not a hosted release path. Do not enable it by changing V1, consent,
 pricing or usage enforcement.
@@ -881,11 +898,11 @@ dictation and Live CC
 remain on the caption backend. See
 [Contextual Lookup](contextual-lookup.md#voice-dictation).
 
-- `GET /api/voice/captions/capability` returns only `enabled`,
-  `mode=streaming`, and `max_seconds`. `enabled` means at least one mode is
-  available; the WebSocket still admits the requested mode independently.
-  `/api/voice/captions/dictation/capability` is specific to the consent-bound
-  mobile backend route and only offers Fun-ASR.
+- In the [shared capability response](api-client.md#backend-capabilities),
+  `features.captions` describes continuous Live CC, `features.dictation` Web
+  dictation and `features.lookup_dictation` the Fun-ASR-only Mobile route.
+  Each offer carries its own `max_seconds`. The WebSocket still admits the
+  requested mode independently.
 - `WS /api/voice/captions/ws` accepts JSON controls and PCM16 little-endian,
   16 kHz, mono binary audio.
 - `transcript.partial` is a complete replaceable hypothesis for `segment_id`;

@@ -1,14 +1,20 @@
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 from types import SimpleNamespace
 from sqlalchemy import select
 
 from app.api.routers.content_interfaces import podcast_transcription_routes as router
+from app.api.routers.core.client_capabilities import router as capabilities_router
+from app.api.security.auth_deps import AuthenticatedPrincipal, get_current_user
 from app.config import Settings
 from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.services import desktop_local_mutation_service
+from app.services.core import client_capabilities
+from app.services.core.observability import ApplicationError
 
 
 @pytest.mark.asyncio
@@ -273,14 +279,25 @@ async def test_save_transcription_result_maps_missing_episode(monkeypatch):
     assert exc.value.detail == "Episode not found"
 
 
-@pytest.mark.asyncio
+def _transcription_offer():
+    app = FastAPI()
+    app.include_router(capabilities_router)
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedPrincipal(
+        user_id=42, is_verified=True
+    )
+    with TestClient(app) as client:
+        response = client.get("/api/client-capabilities")
+    assert response.status_code == 200
+    return response.json()["features"]["podcast_transcription"]
+
+
 @pytest.mark.parametrize("usage_policy", ["self_hosted", "on"])
-async def test_default_publisher_capability_is_independent_of_usage_policy(
+def test_default_publisher_capability_is_independent_of_usage_policy(
     monkeypatch, usage_policy
 ):
     monkeypatch.delenv("PODCAST_MOBILE_TRANSCRIPTION_INPUT", raising=False)
     monkeypatch.setattr(
-        router,
+        client_capabilities,
         "settings",
         Settings(
             _env_file=None,
@@ -294,42 +311,51 @@ async def test_default_publisher_capability_is_independent_of_usage_policy(
         ),
     )
 
-    response = await router.get_podcast_transcription_capability("u1")
-
-    assert response.model_dump() == {
+    assert _transcription_offer() == {
+        "state": "available",
         "mobile_input": "publisher_url",
         "desktop_executor": "desktop_local",
     }
 
 
+def test_unsupported_publisher_policy_never_advertises_upload(monkeypatch):
+    monkeypatch.setattr(
+        client_capabilities,
+        "settings",
+        Settings(
+            _env_file=None,
+            PODCAST_MOBILE_TRANSCRIPTION_INPUT="publisher_url",
+            PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR="desktop_local",
+            TRANSCRIPTION_REMOTE_PROVIDER="aliyun_official",
+            TRANSCRIPTION_REMOTE_MODEL="other",
+            TRANSCRIPTION_REMOTE_API_KEY="synthetic",
+            TRANSCRIPTION_STAGING_PUBLIC_BASE_URL="https://app.example.com",
+        ),
+    )
+
+    assert _transcription_offer() == {
+        "state": "available",
+        "mobile_input": "unavailable",
+        "desktop_executor": "desktop_local",
+    }
+
+
 @pytest.mark.asyncio
-async def test_unsupported_publisher_policy_never_advertises_upload(monkeypatch):
-    monkeypatch.setattr(
-        router.settings, "PODCAST_MOBILE_TRANSCRIPTION_INPUT", "publisher_url"
-    )
-    monkeypatch.setattr(
-        router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "aliyun_official"
-    )
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_MODEL", "other")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "synthetic")
-    monkeypatch.setattr(
-        router.settings,
-        "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL",
-        "https://app.example.com",
-    )
-
-    response = await router.get_podcast_transcription_capability("u1")
-
-    assert response.mobile_input == "unavailable"
-
-
-@pytest.mark.asyncio
-async def test_start_self_hosted_publisher_job_without_staging(monkeypatch):
-    from unittest.mock import AsyncMock
-
+@pytest.mark.parametrize(
+    "mobile_input,desktop_executor",
+    [("publisher_url", "desktop_local"), ("disabled", "server")],
+)
+async def test_start_self_hosted_publisher_job_without_staging(
+    monkeypatch, mobile_input, desktop_executor
+):
     monkeypatch.setattr(router.settings, "USAGE_ENFORCEMENT", "self_hosted")
     monkeypatch.setattr(
-        router.settings, "PODCAST_MOBILE_TRANSCRIPTION_INPUT", "publisher_url"
+        router.settings, "PODCAST_MOBILE_TRANSCRIPTION_INPUT", mobile_input
+    )
+    monkeypatch.setattr(
+        router.settings,
+        "PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR",
+        desktop_executor,
     )
     monkeypatch.setattr(
         router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "aliyun_official"
@@ -545,9 +571,52 @@ async def test_start_transcription_job_records_provider_job_outbox(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "user_id,executor",
+    [
+        ("u1", "desktop_local"),
+        ("local:owner", "publisher_url"),
+        ("local:owner", "server"),
+    ],
+)
+async def test_rejects_unoffered_transcription_executor(monkeypatch, user_id, executor):
+    monkeypatch.setattr(
+        router.settings, "PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR", "server"
+    )
+    monkeypatch.setattr(
+        router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "aliyun_official"
+    )
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_MODEL", "fun-asr")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "synthetic")
+    service = router.podcast_transcription_service
+    monkeypatch.setattr(service, "ensure_episode_transcription_access", AsyncMock())
+    start = AsyncMock(side_effect=AssertionError("unoffered job started"))
+    monkeypatch.setattr(service, "create_or_reuse_transcription_job", start)
+    monkeypatch.setattr(service, "queue_episode_transcription", start)
+
+    with pytest.raises(ApplicationError) as exc:
+        await router.start_transcription_job(
+            42,
+            req=router.StartTranscriptionRequest(executor=executor),
+            user_id=user_id,
+            db=object(),
+        )
+
+    assert exc.value.status_code == 503 and exc.value.code == "feature.unavailable"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "user_id,connected_executor", [("u1", "desktop_local"), ("local:owner", "server")]
+)
 async def test_start_transcription_job_registers_desktop_local_without_server_queue(
-    monkeypatch,
+    monkeypatch, user_id, connected_executor
 ):
+    monkeypatch.setattr(
+        router.settings,
+        "PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR",
+        connected_executor,
+    )
     created = {}
 
     async def fake_ensure_episode_transcription_access(**kwargs):
@@ -584,11 +653,11 @@ async def test_start_transcription_job_registers_desktop_local_without_server_qu
     response = await router.start_transcription_job(
         42,
         req=router.StartTranscriptionRequest(force=True, executor="desktop_local"),
-        user_id="u1",
+        user_id=user_id,
         db=object(),
     )
 
-    assert created["user_id"] == "u1"
+    assert created["user_id"] == user_id
     assert created["episode_id"] == 42
     assert created["force"] is True
     assert created["trigger"] == "desktop_local"
@@ -597,7 +666,10 @@ async def test_start_transcription_job_registers_desktop_local_without_server_qu
 
 
 @pytest.mark.asyncio
-async def test_start_transcription_job_requires_configured_provider(monkeypatch):
+@pytest.mark.parametrize("provider", ["", "aliyun_official"])
+async def test_start_transcription_job_requires_configured_provider(
+    monkeypatch, provider
+):
     async def fake_ensure_episode_transcription_access(**kwargs):
         _ = kwargs
         raise AssertionError("access check should not run when provider is disabled")
@@ -607,7 +679,8 @@ async def test_start_transcription_job_requires_configured_provider(monkeypatch)
         raise AssertionError("queue should not run when provider is disabled")
 
     monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_URL", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", provider)
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "")
     monkeypatch.setattr(router.settings, "TRANSCRIPTION_LOCAL_ENGINE", "disabled")
     monkeypatch.setattr(
         router.podcast_transcription_service,
@@ -784,6 +857,42 @@ def mobile_upload_policy(monkeypatch):
     monkeypatch.setattr(
         router.settings, "PODCAST_MOBILE_TRANSCRIPTION_INPUT", "mobile_upload"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("mobile_upload_policy")
+@pytest.mark.parametrize("user_id,key", [("u1", ""), ("local:owner", "synthetic")])
+async def test_unavailable_mobile_upload_rejected_before_staging(
+    monkeypatch, user_id, key
+):
+    monkeypatch.setattr(
+        router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "aliyun_official"
+    )
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", key)
+    monkeypatch.setattr(
+        router.settings,
+        "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL",
+        "https://app.example.com",
+    )
+    service = router.podcast_transcription_service
+    monkeypatch.setattr(service, "ensure_episode_transcription_access", AsyncMock())
+    monkeypatch.setattr(
+        service, "get_current_transcription_job", AsyncMock(return_value=None)
+    )
+    stage = AsyncMock(side_effect=AssertionError("unoffered upload staged"))
+    monkeypatch.setattr(service, "stage_mobile_transcription_upload", stage)
+
+    with pytest.raises(ApplicationError) as exc:
+        await router.start_mobile_transcription_job(
+            42,
+            request=object(),
+            file=object(),
+            force=False,
+            user_id=user_id,
+            db=object(),
+        )
+
+    assert exc.value.status_code == 503 and exc.value.code == "feature.unavailable"
 
 
 @pytest.mark.asyncio

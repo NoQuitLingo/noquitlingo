@@ -25,7 +25,10 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { memo, useCallback, useContext } from "react";
 import { FlatList as GestureFlatList } from "react-native-gesture-handler";
 import { useEventCallback } from "../../hooks/useEventCallback";
-import { ChromeFontScale, ChromeText as Text } from "../../components/ui/ChromeText";
+import {
+  ChromeFontScale,
+  ChromeText as Text,
+} from "../../components/ui/ChromeText";
 import { StateTransition } from "../../components/ui/StateTransition";
 
 import { MobileLibraryEmptyState } from "../../components/library/MobileLibraryEmptyState";
@@ -274,10 +277,17 @@ const PodcastContinueCard = memo(function PodcastContinueCard({
         >
           {item.title}
         </Text>
-        <Text className="mt-0.5 text-text-muted text-[10px]" maxFontSizeMultiplier={1.7} numberOfLines={1}>
+        <Text
+          className="mt-0.5 text-text-muted text-[10px]"
+          maxFontSizeMultiplier={1.7}
+          numberOfLines={1}
+        >
           {item.feedTitle}
         </Text>
-        <Text className="mt-1 text-action-primary-bg text-[10px] font-mono uppercase" maxFontSizeMultiplier={1.7}>
+        <Text
+          className="mt-1 text-action-primary-bg text-[10px] font-mono uppercase"
+          maxFontSizeMultiplier={1.7}
+        >
           {item.remainingLabel}
         </Text>
       </View>
@@ -664,34 +674,36 @@ function PodcastHomeEpisodeRow({
           >
             <ListPlus size={episodeActionIconSize} color={colors.text.muted} />
           </Pressable>
-          <Pressable
-            accessibilityLabel={t("podcast:actions.openNamedIntensive", {
-              title,
-            })}
-            accessibilityHint={formatMessage(
-              transcriptAction.descriptionDescriptor,
-            )}
-            accessibilityRole="button"
-            accessibilityState={{
-              busy: Boolean(transcriptWait),
-              disabled: Boolean(transcriptWait),
-            }}
-            disabled={Boolean(transcriptWait)}
-            hitSlop={7}
-            onPress={onOpenIntensive}
-            style={themedStyles.episodeActionButton}
-          >
-            {transcriptWait ? (
-              <ActivityIndicator
-                accessible={false}
-                color={colors.text.muted}
-                size="small"
-                testID={testID ? `${testID}-transcript-spinner` : undefined}
-              />
-            ) : (
-              <PodcastEpisodeTranscriptIcon kind={transcriptAction.kind} />
-            )}
-          </Pressable>
+          {onOpenIntensive ? (
+            <Pressable
+              accessibilityLabel={t("podcast:actions.openNamedIntensive", {
+                title,
+              })}
+              accessibilityHint={formatMessage(
+                transcriptAction.descriptionDescriptor,
+              )}
+              accessibilityRole="button"
+              accessibilityState={{
+                busy: Boolean(transcriptWait),
+                disabled: Boolean(transcriptWait),
+              }}
+              disabled={Boolean(transcriptWait)}
+              hitSlop={7}
+              onPress={onOpenIntensive}
+              style={themedStyles.episodeActionButton}
+            >
+              {transcriptWait ? (
+                <ActivityIndicator
+                  accessible={false}
+                  color={colors.text.muted}
+                  size="small"
+                  testID={testID ? `${testID}-transcript-spinner` : undefined}
+                />
+              ) : (
+                <PodcastEpisodeTranscriptIcon kind={transcriptAction.kind} />
+              )}
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityLabel={t(
               downloadBusy

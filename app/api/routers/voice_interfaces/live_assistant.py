@@ -1,4 +1,4 @@
-"""Local-development transport only. The enclosing router excludes hosted deployments."""
+"""Authenticated self-hosted Live Assistant transport and local Lab handlers."""
 
 import asyncio
 import time
@@ -11,46 +11,62 @@ from fastapi import (
     Depends,
     HTTPException,
     Request,
-    Response,
     WebSocket,
     WebSocketDisconnect,
+    WebSocketException,
 )
 from pydantic import ValidationError
+from starlette.requests import HTTPConnection
 
 from app.api.deps.auth import (
     AuthenticatedPrincipal,
-    get_current_user_id,
     require_current_user,
 )
 from app.api.security.websocket_auth import require_websocket_auth
+from app.assistant_config import MODEL_PROFILES
 from app.config import settings
 from app.models import assistant as m
 from app.services.assistant.configured import (
-    PROFILES,
+    assistant_allowed,
     available_models,
     open_live_session,
 )
 from app.services.assistant.queries import bind_learning_queries
-from app.services.assistant.session import Conversation, initial_tools, provider_close
+from app.services.assistant.session import (
+    Conversation,
+    initial_tools,
+    negotiate_camera,
+    provider_close,
+)
 from app.services.core.auth import verify_token
 
-router = APIRouter(prefix="/api/assistant/v2", include_in_schema=False)
+
+async def require_product_surface(connection: HTTPConnection) -> None:
+    # The loopback fixture mounts the same handlers separately under /_fixture.
+    if getattr(connection.app.state, "assistant_fixture", False):
+        if connection.scope["type"] == "websocket":
+            raise WebSocketException(code=4403)
+        raise HTTPException(404)
+
+
+router = APIRouter(
+    prefix="/api/assistant/v2",
+    include_in_schema=False,
+    dependencies=[Depends(require_product_surface)],
+)
 _sessions: dict[str, Conversation] = {}
 _opening: set[str] = set()
 
 
-@router.get("/providers")
-async def providers(
-    response: Response, user: str = Depends(get_current_user_id)
-) -> m.Providers:
-    response.headers["Cache-Control"] = "no-store"
-    return m.Providers(providers=list(available_models()))
-
-
 @router.post("/query")
 async def query(
-    action: m.ServerAction, request: Request, user: str = Depends(get_current_user_id)
+    action: m.ServerAction,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(require_current_user),
 ):
+    user = str(principal.user_id)
+    if not assistant_allowed(user):
+        raise HTTPException(403, "assistant_unavailable")
     headers = {
         key: request.headers[key]
         for key in ("authorization", "cookie")
@@ -136,7 +152,8 @@ async def renew_lab_access(
     now = int(time.time())
     expires_at = principal.token_expires_at
     if (
-        principal.token_version != access.token_version
+        available_models(s.user).get(s.start.model_id) != s.models
+        or principal.token_version != access.token_version
         or access.expires_at <= now
         or not expires_at
         or expires_at <= access.expires_at
@@ -202,9 +219,7 @@ async def open_while_connected(ws: WebSocket, start: m.Start, opening):
 
 @router.websocket("/ws")
 async def socket(ws: WebSocket):
-    await serve_socket(
-        ws, scope="product", camera_enabled=settings.LIVE_ASSISTANT_CAMERA_DEV_ENABLED
-    )
+    await serve_socket(ws, scope="product")
 
 
 async def serve_socket(
@@ -212,7 +227,6 @@ async def serve_socket(
     *,
     provider_factory=None,
     scope: str,
-    camera_enabled: bool,
     server_executor=None,
     audio_enabled=True,
 ):
@@ -230,7 +244,7 @@ async def serve_socket(
         if protocol
         else None
     )
-    if ws.query_params:
+    if ws.query_params or settings.USAGE_ENFORCEMENT != "self_hosted":
         await ws.close(code=4403)
         return
     user = await require_websocket_auth(ws, bearer=bearer)
@@ -245,6 +259,9 @@ async def serve_socket(
             ws.app, {"authorization": authorization}
         )
     await ws.accept(subprotocol=protocol)
+    if not assistant_allowed(user):
+        await ws.close(code=4404, reason="provider_unavailable")
+        return
     s = None
     retryable_drop = False
 
@@ -270,28 +287,22 @@ async def serve_socket(
                 await ws.close(code=4401, reason="access_token_expired")
                 return
             access = _LabAccess(start.event_id, claims.token_version, claims.expires_at)
-        if scope == "lab-chat" and start.camera_version is not None:
-            raise ValueError("text_only")
         grant = {
             "gemini": "allow_google_live_for_session",
             "openai": "allow_openai_realtime_for_session",
             "openai_live": "allow_openai_live_for_session",
         }
-        if start.permission != grant[start.provider]:
+        if (
+            MODEL_PROFILES[start.model_id].provider != start.provider
+            or start.permission != grant[start.provider]
+        ):
             raise ValueError("wrong_recipient")
         if scope in {"lab-chat", "lab-scripted"} and start.provider != "gemini":
             raise ValueError("wrong_mode")
-        if start.camera_version is not None and (
-            not PROFILES[start.provider].supports_camera
-            or (
-                start.provider != "gemini"
-                and (scope != "lab-live" or start.camera_version != 2)
-            )
-        ):
-            raise ValueError("camera_not_admitted")
+        camera_limits = negotiate_camera(start, scope)
         models = None
         if scope != "lab-scripted":
-            models = available_models().get(start.provider)
+            models = available_models(user).get(start.model_id)
             if not models:
                 await ws.close(code=4404, reason="provider_unavailable")
                 return
@@ -306,6 +317,7 @@ async def serve_socket(
                 or existing.output_task is None
                 or existing.recovering
                 or existing.models != models
+                or existing.start.model_id != start.model_id
                 or existing.start.provider != start.provider
                 or existing.start.session_id != start.session_id
                 or existing.start.generation != start.generation
@@ -370,7 +382,7 @@ async def serve_socket(
                         diagnostic_usage=scope == "lab-live",
                     )
                 )
-                if scope == "lab-live":
+                if scope in {"lab-live", "product"}:
                     provider = await open_while_connected(ws, start, opening)
                     if provider is None:
                         return
@@ -386,7 +398,7 @@ async def serve_socket(
                     provider,
                     scope=scope,
                     models=models,
-                    camera_enabled=camera_enabled,
+                    camera_limits=camera_limits,
                     server_executor=server_executor,
                     audio_enabled=audio_enabled,
                 )

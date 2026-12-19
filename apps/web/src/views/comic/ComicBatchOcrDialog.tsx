@@ -7,6 +7,7 @@ import {
   subscribeComicOcrItemJob,
   type ContentOcrJobResponse,
 } from "../../api/comic";
+import { refreshCapabilitiesOnRejection } from "@lumoralingo/shared/client-policy";
 import { ConfirmDialog } from "../../components/ui";
 import { useToast } from "../../components/ui/Toast";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
@@ -74,7 +75,9 @@ export function ComicBatchOcrDialog({
     latestStart.current = true;
     setStarting(true);
     try {
-      const accepted = await startComicOcrItemJob(sourceId, title);
+      const accepted = await refreshCapabilitiesOnRejection(
+        startComicOcrItemJob(sourceId, title),
+      );
       if (alive.current) setJob(accepted);
     } catch (error) {
       if (alive.current) showFailure(error);

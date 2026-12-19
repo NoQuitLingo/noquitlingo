@@ -1166,6 +1166,11 @@ export interface components {
              */
             type: "session.start";
             /**
+             * Model Id
+             * @enum {string}
+             */
+            model_id: "gemini-4-live" | "gpt-realtime-2.1-mini" | "gpt-realtime-2.1" | "gpt-live-1.1";
+            /**
              * Provider
              * @enum {string}
              */
@@ -1537,11 +1542,6 @@ export interface components {
              * @constant
              */
             coverage?: "vocabulary_lookup_logs";
-        };
-        /** Providers */
-        Providers: {
-            /** Providers */
-            providers: ("gemini" | "openai" | "openai_live")[];
         };
         AssistantMessage: components["schemas"]["ToolCall"] | components["schemas"]["ToolResult"] | components["schemas"]["Start"] | components["schemas"]["Ready"] | components["schemas"]["Context"] | components["schemas"]["Input"] | components["schemas"]["InputRoute"] | components["schemas"]["Control"] | components["schemas"]["Cancel"] | components["schemas"]["Output"] | components["schemas"]["State"] | components["schemas"]["CameraStart"] | components["schemas"]["CameraFrame"] | components["schemas"]["FrameReceipt"] | components["schemas"]["UserSpeech"] | components["schemas"]["PlaybackItem"] | components["schemas"]["PlaybackReport"];
     };

@@ -4,10 +4,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.deps.auth import get_current_user_id
+from app.api.routers.core.client_capabilities import router as capabilities_router
 from app.api.routers.voice_interfaces import realtime_caption
 from app.api.security import websocket_auth
+from app.api.security.auth_deps import AuthenticatedPrincipal, get_current_user
 from app.config import Settings
+from app.services.voice.realtime_caption import capabilities as caption_capabilities
 from app.services.core.observability import ApplicationError
 from app.services.voice.realtime_caption.configured import (
     ConfiguredRealtimeCaptionProfileResolver,
@@ -27,7 +29,10 @@ class FakeCaptionModule:
 def client(monkeypatch):
     app = FastAPI()
     app.include_router(realtime_caption.router)
-    app.dependency_overrides[get_current_user_id] = lambda: "user-1"
+    app.include_router(capabilities_router)
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedPrincipal(
+        user_id=42, is_verified=True
+    )
     module = FakeCaptionModule()
     monkeypatch.setattr(realtime_caption, "realtime_caption_module", module)
     monkeypatch.setattr(
@@ -40,12 +45,13 @@ def client(monkeypatch):
                 REALTIME_CAPTION_PROVIDER="voxtral",
                 REALTIME_CAPTION_ENABLED_PROVIDERS=["voxtral"],
                 REALTIME_CAPTION_DEFAULT_WS_URL="ws://127.0.0.1:8001/v1/realtime",
-                REALTIME_CAPTION_VOXTRAL_MODEL="fixture",
+                REALTIME_CAPTION_VOXTRAL_MODEL="private-caption-model",
+                REALTIME_CAPTION_MAX_SECONDS=60,
+                REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS=120,
                 REALTIME_CAPTION_USE_PROXY=False,
             )
         ),
     )
-    monkeypatch.setattr(realtime_caption.settings, "REALTIME_CAPTION_MAX_SECONDS", 60)
 
     async def authenticate_token(*_args, **_kwargs):
         return SimpleNamespace(id="user-1")
@@ -60,15 +66,19 @@ def client(monkeypatch):
 
 def test_capability_is_authenticated_and_provider_safe(client):
     test_client, _module = client
-    response = test_client.get("/api/voice/captions/capability")
+    response = test_client.get("/api/client-capabilities")
     assert response.status_code == 200
-    assert response.json() == {
-        "enabled": True,
-        "mode": "streaming",
-        "max_seconds": 60,
-    }
-    assert "provider" not in response.text
-    assert "model" not in response.text
+    features = response.json()["features"]
+    for feature, seconds in (("captions", 120), ("dictation", 60)):
+        assert features[feature] == {
+            "state": "available",
+            "mode": "streaming",
+            "max_seconds": seconds,
+        }
+    assert features.get("lookup_dictation") is None
+    assert "voxtral" not in response.text
+    assert "private-caption-model" not in response.text
+    assert "ws://127.0.0.1:8001" not in response.text
 
 
 def test_shared_capability_offers_a_usable_mode_only_after_exact_hosted_match(
@@ -80,6 +90,7 @@ def test_shared_capability_offers_a_usable_mode_only_after_exact_hosted_match(
     config = Settings(
         _env_file=None,
         REALTIME_CAPTION_ENABLED_PROVIDERS=[],
+        REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS=60,
         REALTIME_ASR={
             "default_profile": "caption",
             "profiles": {
@@ -111,21 +122,25 @@ def test_shared_capability_offers_a_usable_mode_only_after_exact_hosted_match(
             )
 
     monkeypatch.setattr(
-        realtime_caption,
+        caption_capabilities,
         "get_usage_runtime",
         lambda: SimpleNamespace(hosted=True, profile=profile),
     )
-    shared = "/api/voice/captions/capability"
-    assert not test_client.get(shared).json()["enabled"]
+    denied = test_client.get("/api/client-capabilities")
+    assert denied.status_code == 200
+    assert denied.json()["features"].get("captions") is None
     allowed = True
-    assert test_client.get(shared).json() == {
-        "enabled": True,
+    response = test_client.get("/api/client-capabilities")
+    assert response.status_code == 200
+    features = response.json()["features"]
+    assert features["captions"] == {
+        "state": "available",
         "mode": "streaming",
         "max_seconds": 60,
     }
-    assert not test_client.get("/api/voice/captions/dictation/capability").json()[
-        "enabled"
-    ]
+    assert features.get("dictation") is None
+    assert features.get("lookup_dictation") is None
+    assert endpoint not in response.text
     assert (
         matches
         == [

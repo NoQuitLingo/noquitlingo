@@ -13,6 +13,10 @@ import {
   type PodcastRecentTranscriptionResponse,
 } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
+import {
+  refreshCapabilitiesOnRejection,
+  useClientCapabilities,
+} from "../client-policy";
 import type { PodcastAlignmentWindow } from "../utils/podcastTranscriptAlignment";
 import { getActionFailureFeedback } from "../utils/actionFailureFeedback";
 import { newLocalEvidenceId } from "../localData/identity";
@@ -82,18 +86,27 @@ type FrozenCapture = {
   runtimeCurrent: () => boolean;
 };
 
+function canPrepare(window: RecentPodcastAudioWindow, tempo: boolean) {
+  return Boolean(
+    window.captureStage &&
+    window.playbackRate &&
+    (window.captureStage !== "post_speed" ||
+      Math.abs(window.playbackRate - 1) <= 0.001 ||
+      tempo),
+  );
+}
+
 /** One explicit capture. Transcription retries never move its media interval. */
 export function usePodcastRecentTranscription(options: Options) {
-  const latest = useRef(options);
-  useLayoutEffect(() => {
-    latest.current = options;
-  });
+  const feature =
+    useClientCapabilities()?.features?.podcast_recent_transcription;
+  const available =
+    feature?.state === "available" &&
+    (!options.prepareAudio || feature.prepared_audio === true);
+  const tempo = feature?.tempo_restoration === true;
   const active = useRef<AbortController | null>(null);
   const frozen = useRef<FrozenCapture | null>(null);
-  const [capability, setCapability] = useState({
-    available: false,
-    tempo: false,
-  });
+  const latest = useRef({ ...options, available, tempo });
   const [state, setState] = useState<PodcastRecentTranscriptionState>({
     status: "idle",
   });
@@ -105,29 +118,27 @@ export function usePodcastRecentTranscription(options: Options) {
   }, []);
   const scope = authService.getSessionScope();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Withdraw pending work, not already prepared clips or local replay.
+    if (
+      active.current &&
+      (!available ||
+        (options.prepareAudio &&
+          frozen.current &&
+          !canPrepare(frozen.current.window, tempo)))
+    ) {
+      active.current.abort();
+      active.current = null;
+      setState((previous) =>
+        previous.status === "loading" ? { status: "unavailable" } : previous,
+      );
+    }
+    latest.current = { ...options, available, tempo };
+  });
+
+  useLayoutEffect(() => {
     clear();
-    setCapability({ available: false, tempo: false });
-    if (!options.episodeId || !options.identity) return;
-    const controller = new AbortController();
-    const runtimeCurrent = authService.captureRuntimeGuard();
-    void runWithRequestDeadline(
-      (signal) => podcastApi.recentTranscriptionCapability({ signal }),
-      10_000,
-      controller.signal,
-    )
-      .then((value) => {
-        if (!controller.signal.aborted && runtimeCurrent())
-          setCapability({
-            available:
-              value.available &&
-              (!options.prepareAudio || value.prepared_audio === true),
-            tempo: value.tempo_restoration === true,
-          });
-      })
-      .catch(() => undefined);
     return () => {
-      controller.abort();
       active.current?.abort();
       active.current = null;
       frozen.current = null;
@@ -153,14 +164,10 @@ export function usePodcastRecentTranscription(options: Options) {
         captured.canUpload?.() === false
       )
         return;
-      if (
-        !capability.available &&
-        !(captured.waitForCapture && captured.identity)
-      ) {
+      if (!captured.available || !captured.episodeId || !captured.identity) {
         setState({ status: "unavailable" });
         return;
       }
-      if (!captured.episodeId || !captured.identity) return;
       const controller = new AbortController();
       const runtimeCurrent = authService.captureRuntimeGuard();
       active.current = controller;
@@ -173,6 +180,12 @@ export function usePodcastRecentTranscription(options: Options) {
         latest.current.identity === captured.identity &&
         captured.canUpload?.() !== false &&
         (started || trigger?.canStart?.() !== false);
+      const checkPreparation = (window: RecentPodcastAudioWindow) => {
+        if (!captured.prepareAudio || canPrepare(window, latest.current.tempo))
+          return true;
+        setState({ status: "unavailable" });
+        return false;
+      };
       const start = async () => {
         started = true;
         setState({ status: "loading" });
@@ -205,26 +218,17 @@ export function usePodcastRecentTranscription(options: Options) {
             else setState({ status: "notReady" });
             return;
           }
-          if (
-            !capability.available ||
-            (captured.prepareAudio &&
-              (!window.captureStage ||
-                !window.playbackRate ||
-                (window.captureStage === "post_speed" &&
-                  Math.abs(window.playbackRate - 1) > 0.001 &&
-                  !capability.tempo)))
-          ) {
-            setState({ status: "unavailable" });
-            return;
-          }
+          if (!checkPreparation(window)) return;
           trigger?.onCaptured?.();
           if (!started) {
             await start();
-            if (!current() || !window.isCurrent()) return;
+            if (!current() || !window.isCurrent() || !checkPreparation(window))
+              return;
           }
           capture = { captureId: newLocalEvidenceId(), window, runtimeCurrent };
           frozen.current = capture;
         } else {
+          if (!checkPreparation(capture.window)) return;
           if ((await captured.confirmUpload?.()) === false || !current())
             return;
           started = true;
@@ -233,21 +237,23 @@ export function usePodcastRecentTranscription(options: Options) {
         const { window, captureId } = capture;
         const result = await runWithRequestDeadline(
           (signal) =>
-            podcastApi.transcribeRecent(
-              captured.episodeId!,
-              {
-                pcm_base64: window.pcmBase64,
-                media_start_seconds: window.mediaStartSeconds,
-                media_end_seconds: window.mediaEndSeconds,
-                ...(captured.prepareAudio
-                  ? {
-                      prepare_audio: true,
-                      capture_stage: window.captureStage,
-                      capture_playback_rate: window.playbackRate,
-                    }
-                  : {}),
-              },
-              { signal, isCurrent: current },
+            refreshCapabilitiesOnRejection(
+              podcastApi.transcribeRecent(
+                captured.episodeId!,
+                {
+                  pcm_base64: window.pcmBase64,
+                  media_start_seconds: window.mediaStartSeconds,
+                  media_end_seconds: window.mediaEndSeconds,
+                  ...(captured.prepareAudio
+                    ? {
+                        prepare_audio: true,
+                        capture_stage: window.captureStage,
+                        capture_playback_rate: window.playbackRate,
+                      }
+                    : {}),
+                },
+                { signal, isCurrent: current },
+              ),
             ),
           75_000,
           controller.signal,
@@ -304,11 +310,11 @@ export function usePodcastRecentTranscription(options: Options) {
         }
       }
     },
-    [capability, clear],
+    [clear],
   );
 
   return {
-    available: capability.available,
+    available,
     state,
     transcribe,
     clear,

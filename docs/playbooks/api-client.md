@@ -78,6 +78,46 @@ The optional backend relay is disabled by default and is only a bounded network
 fallback. Publisher length may be unknown; a client file hash is not a server
 checksum or proof of equality with independently fetched transcription input.
 
+## Backend capabilities
+
+Web, connected Desktop, Mobile and the Desktop Local-Only sidecar use one
+authenticated `GET /api/client-capabilities`. Sign-in does not depend on it.
+`schema_version: 1` identifies the response; `backend_version` is the running
+`RELEASE_VERSION` or null for an unversioned build. Never infer access from a
+release number, plan name or a saved preference.
+
+```mermaid
+flowchart LR
+    Server["Server configuration"] --> Rules["Feature access rules"]
+    Account["Authenticated subject"] --> Rules
+    Rules --> Snapshot["Client capabilities"]
+    Snapshot --> UI["Web / Desktop / Mobile"]
+    UI -->|User action| Check["Check access, consent and limits"]
+    Rules --> Check
+    Check -->|Allowed| Run["Run action"]
+```
+
+Read `useClientCapabilities()` from `@lumoralingo/shared/client-policy`, or
+`ensureClientCapabilities()` outside React. Only `features.<name>.state ===
+"available"` offers an action. Missing, null and unknown features do not.
+`locked` is reserved for explicit restrictions, not failed reads. The UI
+still checks device support, user choices and applicable consent. Keep detailed
+catalogs, episode eligibility, jobs and current spending limits separate.
+
+The HTTP response is `private, no-store`. One in-memory owner shares the
+in-flight request and a 60-second freshness window across consumers. Admission
+changes retire the owner. Focus and reconnect refresh stale reads. Reconnecting
+after a failed read bypasses the short retry delay. Do not poll, persist a
+snapshot or fetch one per action. Use
+`refreshClientCapabilities()` for an explicit retry or rejected selection,
+never to replay the operation. Local files and published results do not depend
+on a successful discovery response.
+
+Feature modules describe locally configured options without contacting
+providers. Account restrictions can only narrow those options. Reuse those
+checks at HTTP and WebSocket admission; discovery is not authorization.
+Billing and quotas stay with the usage service.
+
 ## Runtime And Account Scope
 
 The active API runtime includes the selected account and normalized backend

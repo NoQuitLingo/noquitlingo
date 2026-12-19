@@ -53,8 +53,12 @@ const ExtensionAuthorizationPage = lazy(
 // modules cannot replace the entire app (including its titlebar) with a spinner.
 import PerformanceReport from "./views/PerformanceReport";
 const VoiceLab = lazy(() => import("./views/VoiceLab"));
-const AssistantLab = import.meta.env.DEV ? lazy(() => import("./features/assistant/AssistantLabPage")) : null;
-const LiveAssistantHost = import.meta.env.DEV ? lazy(() => import("./features/assistant/LiveAssistantHost")) : null;
+const AssistantLab = import.meta.env.DEV
+  ? lazy(() => import("./features/assistant/AssistantLabPage"))
+  : null;
+const LiveAssistantHost = lazy(
+  () => import("./features/assistant/LiveAssistantHost"),
+);
 const AUIStreamingDemo = lazy(() => import("./views/AUIStreamingDemo"));
 const ReadingMode = lazy(() => import("./views/ReadingMode"));
 const NavDashboard = lazy(() => import("./views/NavDashboard"));
@@ -383,7 +387,15 @@ function AppRoutes() {
         />
         <Route
           path="/debug/assistant-lab"
-          element={AssistantLab ? <ProtectedRoute><AssistantLab /></ProtectedRoute> : <Navigate to="/nav" replace />}
+          element={
+            AssistantLab ? (
+              <ProtectedRoute>
+                <AssistantLab />
+              </ProtectedRoute>
+            ) : (
+              <Navigate to="/nav" replace />
+            )
+          }
         />
         <Route
           path="/debug/voice-lab"
@@ -685,7 +697,9 @@ function RuntimeScopedApp() {
       <ProductActivityJourneyBridge />
       {desktopRuntime.isDesktop && <DesktopSessionRecoveryNotice />}
       <AppRoutes />
-      {LiveAssistantHost && <Suspense fallback={null}><LiveAssistantHost /></Suspense>}
+      <Suspense fallback={null}>
+        <LiveAssistantHost />
+      </Suspense>
     </>
   );
 

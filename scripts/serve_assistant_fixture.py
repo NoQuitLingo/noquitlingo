@@ -3,24 +3,20 @@
     uv run python scripts/serve_assistant_fixture.py --port 18082
 
 All lab sockets authenticate normally. Scripted demos use synthetic data; the live Lab uses the learner's records. Only the live
-socket accepts microphone PCM. Camera input requires the separate local development
-gate and a provider-specific sharing grant. The scripted receiver never contacts a provider.
+socket accepts microphone PCM. Camera input requires negotiated limits
+and a provider-specific sharing grant. The scripted receiver never contacts a provider.
 """
 
 import argparse
 import asyncio
 from datetime import date, datetime, timedelta
 from pathlib import Path
-import os
 import re
 import sys
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-if __name__ == "__main__":
-    # Expose lab sockets here, never the product V2 socket/query.
-    os.environ["LIVE_ASSISTANT_DEV_ENABLED"] = "false"  # before importing app settings
 from app.models import assistant as m
 from app.services.assistant.provider import Cancelled, Requested
 from app.services.voice.realtime_conversation.models import (
@@ -218,32 +214,16 @@ class FixtureSession:
             yield await self.out.get()
 
 
-if __name__ == "__main__":
-    import logging
-    import uvicorn
-
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", required=True, type=int)
-    args = parser.parse_args()
-    logging.disable(logging.CRITICAL)
-    from app.config import settings
-
-    if settings.USAGE_ENFORCEMENT != "self_hosted":
-        parser.error("Assistant Lab requires self-hosted mode.")
+def mount_fixture(app):
+    from fastapi import APIRouter
+    from starlette.responses import JSONResponse
+    from starlette.routing import Route, WebSocketRoute
 
     from app.api.routers.voice_interfaces import live_assistant
-    from app.main import app
-    from app.api.deps.auth import get_current_user_id
-    from fastapi import APIRouter, Depends, Request
-    from app.services.assistant.queries import bind_learning_queries
 
+    # Select fixture discovery and reject the product socket and query routes.
+    app.state.assistant_fixture = True
     checks = APIRouter()
-    checks.add_api_route(
-        "/_fixture/assistant/v2/providers",
-        live_assistant.providers,
-        methods=["GET"],
-        include_in_schema=False,
-    )
 
     checks.add_api_route(
         "/_fixture/assistant/v2/renew",
@@ -252,23 +232,15 @@ if __name__ == "__main__":
         include_in_schema=False,
     )
 
-    @checks.post("/_fixture/assistant/v2/query", response_model=m.Success | m.Failure)
-    async def local_query(
-        action: m.ServerAction,
-        request: Request,
-        user: str = Depends(get_current_user_id),
-    ):
-        headers = {
-            k: request.headers[k]
-            for k in ("authorization", "cookie")
-            if k in request.headers
-        }
-        return await bind_learning_queries(app, headers)(action, user)
+    checks.add_api_route(
+        "/_fixture/assistant/v2/query",
+        live_assistant.query,
+        methods=["POST"],
+        response_model=m.Success | m.Failure,
+        include_in_schema=False,
+    )
 
     app.router.routes[0:0] = checks.routes
-
-    from starlette.responses import JSONResponse
-    from starlette.routing import Route, WebSocketRoute
 
     async def fixture_identity(_request):
         return JSONResponse({"provider": "scripted"})
@@ -283,7 +255,6 @@ if __name__ == "__main__":
             ws,
             provider_factory=FixtureSession.open,
             scope="lab-scripted",
-            camera_enabled=settings.LIVE_ASSISTANT_CAMERA_DEV_ENABLED,
             server_executor=lab_server_tool,
             audio_enabled=False,
         )
@@ -293,18 +264,12 @@ if __name__ == "__main__":
         await live_assistant.serve_socket(
             ws,
             scope="lab-chat",
-            camera_enabled=False,
             server_executor=lab_server_tool,
             audio_enabled=False,
         )
 
     async def live(ws):
-        await live_assistant.serve_socket(
-            ws,
-            scope="lab-live",
-            camera_enabled=settings.LIVE_ASSISTANT_CAMERA_DEV_ENABLED,
-            audio_enabled=True,
-        )
+        await live_assistant.serve_socket(ws, scope="lab-live")
 
     app.router.routes.insert(0, WebSocketRoute("/_fixture/assistant/v2/live", live))
     app.router.routes.insert(
@@ -313,6 +278,24 @@ if __name__ == "__main__":
     app.router.routes.insert(
         0, WebSocketRoute("/_fixture/assistant/v2/chat", gemini_chat)
     )
+
+
+if __name__ == "__main__":
+    import logging
+    import uvicorn
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", required=True, type=int)
+    args = parser.parse_args()
+    logging.disable(logging.CRITICAL)
+    from app.config import settings
+
+    if settings.USAGE_ENFORCEMENT != "self_hosted":
+        parser.error("Assistant Lab requires self-hosted mode.")
+
+    from app.main import app
+
+    mount_fixture(app)
     uvicorn.run(
         app, host="127.0.0.1", port=args.port, access_log=False, log_level="critical"
     )

@@ -214,6 +214,7 @@ describe("PodcastDetailView download hydration", () => {
       data: finishedDetail as never,
       onPlayEpisode: jest.fn(),
       onIntensiveEpisode: jest.fn(),
+      canTranscribe: true,
       onProgressFilterChange: jest.fn(),
     };
     const view = render(<PodcastDetailView {...props} progressFilter="all" />);
@@ -274,6 +275,7 @@ describe("PodcastDetailView download hydration", () => {
       data: { ...detail, episodes: [episode, other] } as never,
       onPlayEpisode: jest.fn(),
       onIntensiveEpisode: jest.fn(),
+      canTranscribe: true,
       progressFilter: "all" as const,
       onProgressFilterChange: jest.fn(),
     };
@@ -308,9 +310,15 @@ describe("PodcastDetailView download hydration", () => {
     view.rerender(
       <PodcastDetailView
         {...props}
+        canTranscribe={false}
         transcriptStatus={{ [episode.id]: "processing" }}
       />,
     );
+    expect(
+      screen.queryByRole("button", {
+        name: `Open ${other.title} in Intensive Listening`,
+      }),
+    ).toBeNull();
     const processing = screen.getByRole("button", {
       ...action,
       busy: true,

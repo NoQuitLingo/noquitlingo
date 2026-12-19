@@ -9,10 +9,22 @@ import {
 } from "@lumoralingo/api";
 import {
   AssistantLesson,
-  createAssistantLab,
+  createAssistantSession,
 } from "@lumoralingo/shared/assistant";
 import { ToastProvider } from "../../components/ui/Toast";
 import { LessonWorkbench } from "./LessonWorkbench";
+
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  useClientCapabilities: () => ({
+    features: {
+      live_assistant: {
+        state: "available",
+        surface: "fixture",
+        models: [],
+      },
+    },
+  }),
+}));
 
 afterEach(() => vi.restoreAllMocks());
 it("takes a blocked word tool through a followed show to an actual episode and sentence, without saving anything automatically", async () => {
@@ -21,7 +33,8 @@ it("takes a blocked word tool through a followed show to an actual episode and s
   const forbidden = () => {
     throw Error("Unexpected session or media access");
   };
-  const controller = createAssistantLab({
+  const controller = createAssistantSession({
+    mode: "lab",
     platform: "web",
     lesson: owner,
     origin: "http://localhost",
@@ -78,23 +91,21 @@ it("takes a blocked word tool through a followed show to an actual episode and s
           ],
     }),
   );
-  const player = vi
-    .spyOn(podcastApi, "getPlayerContent")
-    .mockResolvedValue({
-      id: "podcast:21",
-      source_type: "podcast",
-      title: ready.title,
-      audio_url: ready.audio_url,
-      metadata: { transcript_revision: "r1" },
-      blocks: [
-        {
-          type: "audio_segment",
-          start_time: 0,
-          end_time: 3,
-          text: "The lantern glows.",
-        },
-      ],
-    });
+  const player = vi.spyOn(podcastApi, "getPlayerContent").mockResolvedValue({
+    id: "podcast:21",
+    source_type: "podcast",
+    title: ready.title,
+    audio_url: ready.audio_url,
+    metadata: { transcript_revision: "r1" },
+    blocks: [
+      {
+        type: "audio_segment",
+        start_time: 0,
+        end_time: 3,
+        text: "The lantern glows.",
+      },
+    ],
+  });
   const save = vi.spyOn(studyBasketApi, "save").mockImplementation(forbidden);
   render(
     <ToastProvider>
@@ -102,10 +113,11 @@ it("takes a blocked word tool through a followed show to an actual episode and s
     </ToastProvider>,
   );
   await user.click(
-    screen.getByRole("button", { name: "Try a tool without Gemini" }),
+    screen.getByRole("button", { name: "Try a tool without connecting" }),
   );
   const tools = screen.getByRole("combobox", { name: /Tool to try/ });
-  expect(within(tools).getAllByRole("option")).toHaveLength(14);
+  expect(within(tools).getAllByRole("option")).toHaveLength(20);
+  expect(screen.getByRole("button", { name: "Find highlights" })).toBeEnabled();
   await user.selectOptions(tools, "save_word");
   expect(
     screen.getByText(

@@ -20,6 +20,7 @@ import {
   type SocialProvider,
 } from "@lumoralingo/api";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import { setVerificationOnlyClientScope } from "@lumoralingo/shared/client-policy";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -209,6 +210,9 @@ export function AuthProvider({
         (!nextUser.email_verification_required ||
           nextUser.is_verified === true);
       getWebClientCache().setScope(canUseLearning ? scope : null);
+      setVerificationOnlyClientScope(
+        nextUser && !canUseLearning && !retained ? scope : null,
+      );
       if (canUseLearning) {
         void restoreAudiobookDownloadOwnerAdmission(scope);
       }

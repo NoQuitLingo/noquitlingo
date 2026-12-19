@@ -13,7 +13,7 @@ import {
 } from "@lumoralingo/shared/theme";
 import {
   DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH,
-  isLiveAssistantProvider,
+  isLiveAssistantModel,
   isLookupPronunciationSource,
   isLookupPronunciationServerProvider,
   isPodcastClipShakeStrength,
@@ -67,13 +67,13 @@ export const useSettingsStore = create<SettingsState>()(
       showLiveAssistantShortcut: true,
       setShowLiveAssistantShortcut: (showLiveAssistantShortcut) =>
         set({ showLiveAssistantShortcut }),
-      liveAssistantProvider: null,
-      setLiveAssistantProvider: (liveAssistantProvider) => {
+      liveAssistantModel: undefined,
+      setLiveAssistantModel: (liveAssistantModel) => {
         if (
-          liveAssistantProvider === null ||
-          isLiveAssistantProvider(liveAssistantProvider)
+          liveAssistantModel === null ||
+          isLiveAssistantModel(liveAssistantModel)
         ) {
-          set({ liveAssistantProvider });
+          set({ liveAssistantModel });
         }
       },
       theme: DEFAULT_THEME_PREFERENCE,
@@ -200,7 +200,7 @@ export const useSettingsStore = create<SettingsState>()(
       storage: createJSONStorage(() => zustandStorage),
       version: SETTINGS_PERSIST_VERSION,
       // Only the account-scoped preference journal owns the live recipient.
-      partialize: ({ liveAssistantProvider: _, ...settings }) => settings,
+      partialize: ({ liveAssistantModel: _, ...settings }) => settings,
       migrate: (persistedState) =>
         stripDeprecatedSettings(persistedState) as unknown as SettingsState,
       merge: (persisted, current) => {
@@ -208,7 +208,7 @@ export const useSettingsStore = create<SettingsState>()(
         return {
           ...current,
           ...supportedPersisted,
-          liveAssistantProvider: current.liveAssistantProvider,
+          liveAssistantModel: current.liveAssistantModel,
           betaFeaturesEnabled: supportedPersisted.betaFeaturesEnabled === true,
           showLiveAssistantShortcut:
             typeof supportedPersisted.showLiveAssistantShortcut === "boolean"

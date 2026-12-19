@@ -6,14 +6,14 @@ import type {
 } from "@lumoralingo/api";
 import { expect, type Page, type Route } from "@playwright/test";
 import {
-  fulfillClientPolicyRoute,
+  fulfillClientCapabilitiesRoute,
   fulfillJson,
   readJsonBody,
   type ApiRouteHandler,
 } from "./apiMock";
 
 export const interactionIdleGetPaths = [
-  "/api/client-policy",
+  "/api/client-capabilities",
   "/api/podcast-review/local/prepare/new",
   "/api/podcast-review/local/prepare/due",
   "/api/podcast/playlists",
@@ -474,7 +474,7 @@ export function learningProtocol(subjects: SubjectFixture[]) {
 /** Unrelated reads are explicitly enumerated, never fallback 200. */
 export async function fulfillIdleInteractionRoute(route: Route, url: URL) {
   if (route.request().method() !== "GET") return false;
-  if (await fulfillClientPolicyRoute(route, url)) return true;
+  if (await fulfillClientCapabilitiesRoute(route, url)) return true;
   if (
     [
       "/api/podcast-review/local/prepare/new",

@@ -1,4 +1,8 @@
-import { isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
+import {
+  isUsageErrorCode,
+  safeUsageParams,
+  type ClientCapabilities,
+} from "@lumoralingo/api";
 import {
   getSafeVoiceErrorCode,
   getSafeVoiceProtocolId,
@@ -9,10 +13,15 @@ export type RealtimeCaptionMode = "dictation" | "continuous";
 export type RealtimeCaptionConnectionState =
   "disconnected" | "connecting" | "ready" | "finalizing" | "closing";
 
-export interface RealtimeCaptionCapability {
-  enabled: boolean;
-  mode: "streaming";
-  max_seconds: number;
+export function isRealtimeCaptionAvailable(
+  feature: ClientCapabilities["features"]["captions"],
+): boolean {
+  return (
+    feature?.state === "available" &&
+    feature.mode === "streaming" &&
+    Number.isFinite(feature.max_seconds) &&
+    feature.max_seconds > 0
+  );
 }
 
 export interface CaptionSessionReadyEvent {
@@ -83,8 +92,6 @@ export interface RealtimeCaptionClientDependencies {
 }
 
 export const REALTIME_CAPTION_WS_PATH = "/api/voice/captions/ws";
-export const REALTIME_CAPTION_CAPABILITY_PATH =
-  "/api/voice/captions/capability";
 
 const PROTOCOL_VERSION = 1;
 const CONNECTING = 0;

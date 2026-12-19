@@ -14,10 +14,8 @@ from fastapi.routing import APIRoute
 from starlette.types import Receive, Scope, Send
 
 from app.api.deps.auth import get_current_user_id
-from app.models.voice.speech_synthesis_schemas import (
-    SpeechSynthesisProvidersResponse,
-    SpeechSynthesisRequestBody,
-)
+from app.models.voice.speech_synthesis_schemas import SpeechSynthesisRequestBody
+from app.services.core import feature_access
 from app.services.core.observability import ApplicationError
 from app.services.voice.speech_synthesis.configured import (
     speech_synthesis_service,
@@ -132,29 +130,14 @@ def get_speech_synthesis_service() -> SpeechSynthesisService:
     return speech_synthesis_service
 
 
-@router.get("/providers", response_model=SpeechSynthesisProvidersResponse)
-async def list_speech_synthesis_providers(
-    user_id: str = Depends(get_current_user_id),
-    service: SpeechSynthesisService = Depends(get_speech_synthesis_service),
-) -> SpeechSynthesisProvidersResponse:
-    _ = user_id
-    return SpeechSynthesisProvidersResponse(
-        default_provider=(
-            service.provider_id
-            if service.provider_id in {"edge", "deepgram", "kitten", "worker"}
-            else None
-        ),
-        providers=list(service.available_provider_ids),
-    )
-
-
 @router.post("")
 async def synthesize_speech(
     payload: SpeechSynthesisRequestBody,
     user_id: str = Depends(get_current_user_id),
     service: SpeechSynthesisService = Depends(get_speech_synthesis_service),
 ):
-    _ = user_id
+    if not feature_access.feature_allowed(user_id, "speech_synthesis"):
+        raise _application_error("synthesis_disabled")
     request_id = uuid.uuid4().hex[:12]
     started_at = time.monotonic()
     domain_request = payload.to_domain()

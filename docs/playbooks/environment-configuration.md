@@ -452,44 +452,49 @@ session. The V1 client sends PCM16 little-endian, 16 kHz mono microphone frames
 and receives PCM16 little-endian, 24 kHz mono response frames. Provider errors
 never fall back to another provider.
 
-### Development Live Assistant v2
+### Live Assistant Beta v2
 
-Live Assistant uses a separate, self-hosted development allowlist. This does not
+On a self-hosted backend, the model allowlist controls Live Assistant calls. This does not
 change Voice Practice v1, Voice Lab transcription, pronunciation, or the primary
 and fallback chat models.
 
 ```env
-# Example with all three choices. Empty or unset disables all Live Assistant calls.
-LIVE_ASSISTANT_ENABLED_PROVIDERS=gemini,openai,openai_live
-# Backend-only API key shared by the two OpenAI choices.
+# Empty or unset disables all live calls. The local Lab fixture still supports manual checks.
+LIVE_ASSISTANT_ENABLED_MODELS=gemini-4-live,gpt-realtime-2.1-mini,gpt-live-1.1
+# Backend-only API key shared by the OpenAI models.
 OPENAI_API_KEY='<secret>'
-OPENAI_REALTIME_MODEL=gpt-realtime-2.1-mini
-OPENAI_LIVE_MODEL=gpt-live-1.1
 OPENAI_LIVE_BACKEND_MODEL=gpt-6-luna
 ```
 
-List only approved providers (CSV or JSON array). Order selects neither a
-preferred provider nor a fallback. Each session names one provider and needs
-its own matching grant, even when two providers share a key.
+List approved public model IDs (CSV or JSON array). Order selects neither a
+preferred model nor a fallback. Each session names one model and needs its
+matching provider grant, even when two providers share a key.
 
-- `gemini` requires the Gemini key, voice and `gemini-4-live` above.
-- `openai` is OpenAI Realtime. Set `OPENAI_REALTIME_MODEL` to
-  `gpt-realtime-2.1-mini` (default) or `gpt-realtime-2.1`.
-- `openai_live` is GPT-Live. To offer it alone, use
-  `LIVE_ASSISTANT_ENABLED_PROVIDERS=openai_live`. The key needs access to both
+- `gemini-4-live` requires the Gemini key, voice and matching voice model above.
+- `gpt-realtime-2.1-mini` and `gpt-realtime-2.1` are independent OpenAI Realtime
+  options. List either or both.
+- To offer only GPT-Live, use `LIVE_ASSISTANT_ENABLED_MODELS=gpt-live-1.1`.
+  The key needs access to both
   `gpt-live-1.1` for voice and the Responses backend `gpt-6-luna` (default) or
   `gpt-6-sol`. Budget for Live session duration **and** separate Responses
-  calls. Neither OpenAI choice requires a Gemini key.
+  calls. OpenAI models do not require a Gemini key.
 
-A ChatGPT subscription is not an API key. Restart the development backend or
+A ChatGPT subscription is not an API key. Restart the backend or
 fixture after changes. Discovery checks local configuration, not upstream
 model access or quota. The voice and backend models are pinned for the session;
 clients cannot supply a key, endpoint or model override.
 
-Use the [development fixture](voice-integrations.md#development-live-assistant-protocol-v2)
-for current clients. `LIVE_ASSISTANT_DEV_ENABLED=true` separately mounts the
-self-hosted product v2 routes. Neither mode enables hosted access. Remove a
-provider from the allowlist and retire existing sessions to disable it.
+When at least one model is configured and available to the account, enable
+**Beta features → Live Assistant** on the client. Use HTTPS for remote backends.
+The self-hosted gateway must forward WebSocket upgrades for `/api/assistant/v2/ws`.
+For a separate Web or connected Desktop renderer, allow its exact origin in
+`CORS_ALLOWED_ORIGINS` and, if configured, `WS_ALLOWED_ORIGINS`.
+Camera sharing requires a capable session and device, an explicit user action
+and permission, not another environment switch.
+
+Clients select the product or [local fixture](voice-integrations.md#live-assistant-beta-protocol-v2)
+routes from the authenticated capability response. Neither mode enables hosted
+access. Remove a model from the allowlist and retire existing sessions to disable it.
 
 ### Interactive speech synthesis
 
@@ -661,10 +666,9 @@ BETA_OPT_IN_AVAILABLE=true
   client Beta experience. It does not change release channels or clear the
   saved opt-in. This UI policy is not an API authorization mechanism.
 
-Update the backend before rolling out the new clients. Those clients require an
-affirmative policy response; a missing or unavailable response does not grant
-either opt-in. Older clients do not hide their switches based on policy, but the
-server still enforces relay denial for them.
+The [shared capability response](api-client.md#backend-capabilities) advertises
+`features.podcast_audio_relay` and `features.beta_opt_in`. A missing or unavailable
+response does not grant either opt-in. The server also enforces relay denial.
 
 Restart the backend after editing the environment. On installed Self-host, edit
 `/opt/lumoralingo/shared/.env` and [recreate App](#self-host-quoting-and-reload-semantics);

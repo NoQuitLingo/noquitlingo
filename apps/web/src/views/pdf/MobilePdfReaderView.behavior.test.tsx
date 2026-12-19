@@ -265,9 +265,6 @@ describe("MobilePdfReaderView", () => {
           mode: "verified_flat_direct",
           page_count: 1,
         },
-        capabilities: {
-          ocr: { available: true, triggers: ["manual_current_target"] },
-        },
       },
     });
     pdfApiMocks.getPdfProgress.mockResolvedValue({
@@ -999,34 +996,6 @@ describe("MobilePdfReaderView", () => {
   });
 
   it("keeps experimental OCR and auto-fit scale out of reader chrome", async () => {
-    pdfApiMocks.getPdfBundle.mockResolvedValue({
-      id: "pdf:book-one:0",
-      source_type: "pdf",
-      title: "Book One",
-      blocks: [
-        {
-          type: "image",
-          page_index: 0,
-          image_path: "pages/0",
-          image_width: 531,
-          image_height: 666,
-        },
-      ],
-      metadata: {
-        page_count: 1,
-        document_revision: PDF_DOCUMENT_REVISION,
-        document_asset_path: "document",
-        capabilities: {
-          ocr: {
-            available: false,
-            provider: "disabled",
-            triggers: [],
-            reason: "OCR is disabled on this server.",
-          },
-        },
-      },
-    });
-
     render(
       <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
         <Routes>
@@ -1039,7 +1008,6 @@ describe("MobilePdfReaderView", () => {
     expect(
       screen.queryByRole("button", { name: "Scan current page with OCR" }),
     ).toBeNull();
-    expect(screen.queryByText("OCR is disabled on this server.")).toBeNull();
     expect(screen.queryByText(/^\d+%$/)).toBeNull();
     expect(pdfApiMocks.getPdfOcrStatus).not.toHaveBeenCalled();
     expect(pdfApiMocks.scanPdfOcrPage).not.toHaveBeenCalled();

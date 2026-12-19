@@ -20,7 +20,10 @@ import {
   View,
 } from "react-native";
 import { ChromeText as Text } from "../../../components/ui/ChromeText";
-import { useBoundedViewport, useTabPlayerClearance } from "../../../lib/mobileWindowInsets";
+import {
+  useBoundedViewport,
+  useTabPlayerClearance,
+} from "../../../lib/mobileWindowInsets";
 import { BookCoverAnimationProvider } from "../../../components/library/BookCoverAnimation";
 import { useCoverGridRows } from "../../../components/library/useCoverGridLayout";
 import { mobileLibraryToolbarRowStyle } from "../../../components/library/MobileLibraryToolbar";
@@ -28,6 +31,7 @@ import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { onlineManager, useQuery } from "@tanstack/react-query";
 import {
+  canShowPodcastTranscriptAction,
   classifyPodcastSearchInput,
   usePodcastSearch,
 } from "@lumoralingo/shared";
@@ -338,9 +342,12 @@ function PodcastHomeContent() {
   const compactSearch = useWindowDimensions().height < 500 && dockHeight > 0;
   const bounded = useBoundedViewport();
   const gridContentStyle = useMemo(
-    () => bounded ? themedStyles.dockedContent : dockHeight
-      ? { paddingBottom: Math.max(142, dockHeight + 16) }
-      : themedStyles.libraryListContent,
+    () =>
+      bounded
+        ? themedStyles.dockedContent
+        : dockHeight
+          ? { paddingBottom: Math.max(142, dockHeight + 16) }
+          : themedStyles.libraryListContent,
     [bounded, dockHeight, themedStyles],
   );
   const { formatter, t } = useI18n();
@@ -511,7 +518,9 @@ function PodcastHomeContent() {
   const isDiscoverySearchMode = searchQuery.trim().length > 0;
   const discoveryItems = isResolvingRssFeed
     ? []
-    : isDiscoverySearchMode ? searchResults : trending;
+    : isDiscoverySearchMode
+      ? searchResults
+      : trending;
   const discoveryLoading = isDiscoverySearchMode
     ? searchLoading
     : trendingLoading;
@@ -737,13 +746,14 @@ function PodcastHomeContent() {
 
   const isPodcastHomeActive = useCallback(() => isMountedRef.current, []);
 
-  const { openIntensiveListening } = usePodcastIntensiveListeningAction({
-    podcastScopeKey: downloadScopeKey,
-    transcriptStatusByEpisodeId: transcriptStatus,
-    upsertEpisodeTranscriptStatus,
-    isStillActive: isPodcastHomeActive,
-    watchDownloadedTranscripts: activeTab === "downloads",
-  });
+  const { openIntensiveListening, canTranscribe } =
+    usePodcastIntensiveListeningAction({
+      podcastScopeKey: downloadScopeKey,
+      transcriptStatusByEpisodeId: transcriptStatus,
+      upsertEpisodeTranscriptStatus,
+      isStillActive: isPodcastHomeActive,
+      watchDownloadedTranscripts: activeTab === "downloads",
+    });
 
   const downloads = useMemo(
     () => selectScopedPodcastDownloads(downloadMap, downloadScopeKey),
@@ -1587,6 +1597,8 @@ function PodcastHomeContent() {
       const activeDownload = activeDownloadByEpisodeId.get(episodeId);
       const preparingDownload =
         preparingFavoriteDownloads[`${downloadScopeKey}:${episodeId}`];
+      const status =
+        transcriptStatus[episodeId] ?? item.episode.transcript_status;
       const episodeWithFeedArtwork = withFeedImageFallback(
         item.episode,
         resolvePodcastArtworkImageUrl(item.feed, resolveAssetUrl),
@@ -1609,11 +1621,13 @@ function PodcastHomeContent() {
             (preparingDownload ? "pending" : undefined)
           }
           downloadProgress={activeDownload?.progress}
-          transcriptStatus={
-            transcriptStatus[episodeId] ?? item.episode.transcript_status
-          }
+          transcriptStatus={status}
           onAddToPlaylist={() => void handleAddToPlaylist(episodeId)}
-          onOpenIntensive={() => handleOpenIntensive(episodeWithFeedArtwork)}
+          onOpenIntensive={
+            canShowPodcastTranscriptAction(status, canTranscribe)
+              ? () => handleOpenIntensive(episodeWithFeedArtwork)
+              : undefined
+          }
           onPress={(preview) => handlePlay(episodeId, "favorites", preview)}
           onRemoveFavorite={() => void handleToggleFavorite(episodeId, false)}
           onToggleDownload={() => {
@@ -1640,6 +1654,7 @@ function PodcastHomeContent() {
       downloadScopeKey,
       handleAddToPlaylist,
       handleDeleteDownload,
+      canTranscribe,
       handleOpenIntensive,
       handlePlay,
       handleToggleFavorite,
@@ -1674,7 +1689,10 @@ function PodcastHomeContent() {
               <>
                 <View style={mobileLibraryToolbarRowStyle}>
                   {subscriptionsLoaded ? (
-                    <Text className="shrink text-text-muted text-xs" maxFontSizeMultiplier={1.7}>
+                    <Text
+                      className="shrink text-text-muted text-xs"
+                      maxFontSizeMultiplier={1.7}
+                    >
                       {t("podcast:counts.subscription", {
                         count: subscriptions.length,
                         formattedCount: formatter.formatNumber(
@@ -1822,7 +1840,11 @@ function PodcastHomeContent() {
         >
           <View
             className="flex-row items-center"
-            style={compactSearch ? themedStyles.compactSearchGap : themedStyles.discoveryCategories}
+            style={
+              compactSearch
+                ? themedStyles.compactSearchGap
+                : themedStyles.discoveryCategories
+            }
           >
             <SearchInput
               className="flex-1 rounded-2xl px-4 py-0"
@@ -1857,7 +1879,11 @@ function PodcastHomeContent() {
             categories={podcastCategories}
             selectedSlug={selectedPodcastCategorySlug}
             onSelect={setSelectedPodcastCategorySlug}
-            style={compactSearch ? themedStyles.compactSearchGap : themedStyles.discoveryCategories}
+            style={
+              compactSearch
+                ? themedStyles.compactSearchGap
+                : themedStyles.discoveryCategories
+            }
           />
 
           <FlatList
@@ -1882,9 +1908,15 @@ function PodcastHomeContent() {
             contentContainerStyle={gridContentStyle}
             ListHeaderComponent={
               visibleDiscoveryRows.length > 0 && !discoveryBusy ? (
-                <View onLayout={onHeadingLayout} className="pb-5 flex-row items-center">
+                <View
+                  onLayout={onHeadingLayout}
+                  className="pb-5 flex-row items-center"
+                >
                   <View className="mr-3 h-8 w-1.5 rounded-full bg-action-primary-bg" />
-                  <Text className="shrink text-text-primary text-xl font-bold font-serif" maxFontSizeMultiplier={1.7}>
+                  <Text
+                    className="shrink text-text-primary text-xl font-bold font-serif"
+                    maxFontSizeMultiplier={1.7}
+                  >
                     {discoveryTitle}
                   </Text>
                 </View>
@@ -2068,7 +2100,14 @@ function PodcastHomeContent() {
                   onAddToPlaylist={() =>
                     void handleAddToPlaylist(item.episode.id)
                   }
-                  onOpenIntensive={() => handleOpenIntensive(item.episode)}
+                  onOpenIntensive={
+                    canShowPodcastTranscriptAction(
+                      item.episode.transcript_status,
+                      canTranscribe,
+                    )
+                      ? () => handleOpenIntensive(item.episode)
+                      : undefined
+                  }
                   onDelete={() =>
                     handleConfirmDeleteDownload(
                       item.episode.id,
@@ -2092,6 +2131,7 @@ function PodcastHomeContent() {
         handleAddToPlaylist,
         handleCancelDownload,
         handleConfirmDeleteDownload,
+        canTranscribe,
         handleOpenIntensive,
         handlePlay,
         handleRetryDownload,

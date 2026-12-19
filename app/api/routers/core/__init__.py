@@ -6,7 +6,7 @@ from .social_login import router as social_login_router
 from .desktop_local import router as desktop_local_router
 from .preferences import router as preferences_router
 from .ai_consent import router as ai_consent_router
-from .client_policy import router as client_policy_router
+from .client_capabilities import router as client_capabilities_router
 from .readiness import router as readiness_router
 from .deployment import router as deployment_router
 from .operations import router as operations_router
@@ -23,7 +23,7 @@ router.include_router(extension_auth_router)
 router.include_router(desktop_local_router)
 router.include_router(preferences_router)
 router.include_router(ai_consent_router)
-router.include_router(client_policy_router)
+router.include_router(client_capabilities_router)
 router.include_router(readiness_router)
 router.include_router(deployment_router)
 router.include_router(operations_router)

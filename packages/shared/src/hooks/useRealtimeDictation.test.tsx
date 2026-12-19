@@ -23,6 +23,18 @@ import {
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+vi.mock("../client-policy", () => ({
+  useClientCapabilities: () => ({
+    features: {
+      dictation: {
+        state: "available",
+        mode: "streaming",
+        max_seconds: 60,
+      },
+    },
+  }),
+}));
+
 class FakeCaptionClient implements RealtimeDictationClient {
   constructor(
     readonly callbacks: RealtimeCaptionClientCallbacks,
@@ -80,11 +92,7 @@ function Harness({
     useRealtimeDictationViewModel({
       capture,
       createClient,
-      loadCapability: async () => ({
-        enabled: true,
-        mode: "streaming",
-        max_seconds: 60,
-      }),
+      feature: "dictation",
       maxChars: 1_000,
       onChange,
       sessionKey: "lookup-session",

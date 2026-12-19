@@ -1,18 +1,13 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { composeDictationDraft } from "../contextualLookup/dictation";
-import type {
-  CaptionCompletedEvent,
-  CaptionSessionReadyEvent,
-  RealtimeCaptionCapability,
-  RealtimeCaptionClientCallbacks,
-  RealtimeCaptionMode,
+import { useClientCapabilities } from "../client-policy";
+import {
+  isRealtimeCaptionAvailable,
+  type CaptionCompletedEvent,
+  type CaptionSessionReadyEvent,
+  type RealtimeCaptionClientCallbacks,
+  type RealtimeCaptionMode,
 } from "../voice/realtimeCaption";
 import { RealtimeCaptionTranscriptAccumulator } from "../voice/realtimeCaptionTranscript";
 import {
@@ -46,7 +41,7 @@ export interface UseRealtimeDictationOptions {
     callbacks: RealtimeCaptionClientCallbacks,
   ) => RealtimeDictationClient;
   disabled?: boolean;
-  loadCapability: () => Promise<RealtimeCaptionCapability>;
+  feature: "dictation" | "lookup_dictation";
   maxChars: number;
   onChange: (value: string) => void;
   sessionKey: string;
@@ -76,14 +71,17 @@ export function useRealtimeDictationViewModel({
   capture,
   createClient,
   disabled = false,
-  loadCapability,
+  feature,
   maxChars,
   onChange,
   sessionKey,
   value,
 }: UseRealtimeDictationOptions): RealtimeDictationViewModel {
   const { formatMessage, t } = useI18n();
-  const [available, setAvailable] = useState(false);
+  const capabilities = useClientCapabilities(capture.available);
+  const available =
+    capture.available &&
+    isRealtimeCaptionAvailable(capabilities?.features?.[feature]);
   const [phase, setPhase] = useState<RealtimeDictationPhase>("idle");
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
@@ -157,39 +155,9 @@ export function useRealtimeDictationViewModel({
     };
   }, [resetSession]);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!capture.available) {
-      setAvailable(false);
-      return undefined;
-    }
-    void loadCapability()
-      .then((capability) => {
-        if (!cancelled) {
-          setAvailable(
-            capability.enabled &&
-              capability.mode === "streaming" &&
-              capability.max_seconds > 0,
-          );
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          reportSharedActionFailure(error, {
-            operation: "voice.dictation.capability.load",
-            severity: "warning",
-          });
-          setAvailable(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [capture.available, loadCapability]);
-
   useLayoutEffect(() => {
     resetSession(true);
-  }, [resetSession, sessionKey]);
+  }, [available, feature, resetSession, sessionKey]);
 
   const applyTranscript = useCallback(
     (text: string) => {

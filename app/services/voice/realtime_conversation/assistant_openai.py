@@ -1,4 +1,4 @@
-"""OpenAI Realtime GA WebSocket adapter for the development Live Assistant."""
+"""OpenAI Realtime GA WebSocket adapter for Live Assistant."""
 
 import asyncio
 import base64

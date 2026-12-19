@@ -681,6 +681,11 @@ function installApiRoutes(page, sourceAudioBytes, state) {
     const data = await backgroundFixtureResponse(method, url, () =>
       request.postDataJSON(),
     );
+    if (data !== undefined && url.pathname === "/api/client-capabilities")
+      return route.fulfill({
+        headers: { "Cache-Control": "private, no-store" },
+        json: data,
+      });
     if (data !== undefined) return json(route, data);
 
     state.unhandledRequests.push(`${method} ${url.pathname}${url.search}`);

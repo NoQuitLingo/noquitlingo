@@ -12,10 +12,7 @@ import {
   floatTo16BitPcm,
   resampleLinear,
 } from "../api/realtime-caption-audio";
-import {
-  getRealtimeCaptionCapability,
-  RealtimeCaptionClient,
-} from "../api/realtime-captions";
+import { RealtimeCaptionClient } from "../api/realtime-captions";
 
 interface UseRealtimeDictationOptions {
   disabled?: boolean;
@@ -51,7 +48,6 @@ export interface RealtimeDictationViewModel {
 
 const TARGET_SAMPLE_RATE_HZ = 16_000;
 const FLUSH_TIMEOUT_MS = 1_000;
-const loadDictationCapability = () => getRealtimeCaptionCapability("dictation");
 
 export function useRealtimeDictation({
   disabled = false,
@@ -223,7 +219,7 @@ export function useRealtimeDictation({
     capture,
     createClient,
     disabled: disabled || !allowed,
-    loadCapability: loadDictationCapability,
+    feature: "dictation",
     maxChars,
     onChange,
     sessionKey,

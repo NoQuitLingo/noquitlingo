@@ -208,7 +208,7 @@ export function PodcastRecentClipPanel({
                 <Loader2 className="h-5 w-5 animate-spin" />
               ) : null}
               <p role="status">{message}</p>
-              {status !== "loading" ? (
+              {controller.available && status !== "loading" ? (
                 <button
                   type="button"
                   onClick={() => void controller.transcribe()}

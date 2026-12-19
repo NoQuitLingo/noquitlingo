@@ -5,9 +5,11 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import {
   allTools,
   clientTools,
+  canUseLiveAssistant,
   serverTools,
   type Name,
 } from "@lumoralingo/shared/assistant";
+import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
 import { featureReleaseStatus } from "@lumoralingo/shared/feature-release";
 import { useToast } from "../../components/ui/Toast";
 import { useGlobalState } from "../../context/GlobalContext";
@@ -16,7 +18,7 @@ import {
   useAssistantSettings,
   type AssistantSettingsUpdate,
 } from "../../features/assistant/assistantSettings";
-import { LiveAssistantProviderSetting } from "./LiveAssistantProviderSetting";
+import { LiveAssistantModelSetting } from "./LiveAssistantModelSetting";
 import { SettingsRow, Toggle } from "./SettingsControls";
 
 const disclosure =
@@ -121,6 +123,7 @@ export function AssistantBetaSettings({ scope }: { scope: string }) {
     actions: { updateSetting },
   } = useGlobalState();
   const { enabled, tools, textChat } = useAssistantSettings(scope);
+  const assistant = canUseLiveAssistant(useClientCapabilities());
   const { hash, key } = useLocation();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -170,43 +173,39 @@ export function AssistantBetaSettings({ scope }: { scope: string }) {
               </SettingsRow>
             </div>
           )}
-          <div className="pt-3">
-            <SettingsRow title={title} layout="inline">
-              <Toggle
-                ariaLabel={title}
-                value={enabled}
-                onChange={(value) => save({ enabled: value })}
-              />
-            </SettingsRow>
-            {enabled && (
-              <div className="mt-4 border-s-2 border-border-default ps-4">
-                <SettingsRow
-                  title={shortcut}
-                  layout="inline"
-                  description={t("settings:liveAssistant.browseShortcutHint", {
-                    talk: t("settings:liveAssistant.talk"),
-                  })}
-                >
-                  <Toggle
-                    ariaLabel={shortcut}
-                    value={settings.showLiveAssistantShortcut}
-                    onChange={(value) =>
-                      updateSetting("showLiveAssistantShortcut", value)
-                    }
-                  />
-                </SettingsRow>
-                <LiveAssistantProviderSetting />
-                <ToolPermissions selected={tools} onChange={save} />
-                <SettingsRow title={chat} layout="inline">
-                  <Toggle
-                    ariaLabel={chat}
-                    value={textChat}
-                    onChange={(value) => save({ textChat: value })}
-                  />
-                </SettingsRow>
-              </div>
-            )}
-          </div>
+          {assistant && (
+            <div className="pt-3">
+              <SettingsRow title={title} layout="inline">
+                <Toggle
+                  ariaLabel={title}
+                  value={enabled}
+                  onChange={(value) => save({ enabled: value })}
+                />
+              </SettingsRow>
+              <LiveAssistantModelSetting />
+              {enabled && (
+                <div className="mt-4 border-s-2 border-border-default ps-4">
+                  <SettingsRow title={shortcut} layout="inline">
+                    <Toggle
+                      ariaLabel={shortcut}
+                      value={settings.showLiveAssistantShortcut}
+                      onChange={(value) =>
+                        updateSetting("showLiveAssistantShortcut", value)
+                      }
+                    />
+                  </SettingsRow>
+                  <ToolPermissions selected={tools} onChange={save} />
+                  <SettingsRow title={chat} layout="inline">
+                    <Toggle
+                      ariaLabel={chat}
+                      value={textChat}
+                      onChange={(value) => save({ textChat: value })}
+                    />
+                  </SettingsRow>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

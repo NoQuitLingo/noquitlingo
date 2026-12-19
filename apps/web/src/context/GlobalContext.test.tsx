@@ -200,7 +200,11 @@ describe("GlobalContext synced preferences", () => {
       .mockResolvedValue({
         schema_version: 1,
         revision: 2,
-        preferences: { betaFeaturesEnabled: true, autoPronounce: false },
+        preferences: {
+          betaFeaturesEnabled: true,
+          autoPronounce: false,
+          liveAssistantModel: "gpt-live-1.1",
+        },
         field_updated_at: {},
         updated_at: null,
       });
@@ -212,6 +216,10 @@ describe("GlobalContext synced preferences", () => {
         false,
       );
 
+      expect(
+        view.result.current.state.settings.liveAssistantModel,
+      ).toBeUndefined();
+
       // Desktop starts with its runtime unresolved, then restores remote routing
       // for the same saved profile. Its credentials/profile need not change.
       await act(async () => {
@@ -222,7 +230,13 @@ describe("GlobalContext synced preferences", () => {
           true,
         );
         expect(view.result.current.state.settings.autoPronounce).toBe(false);
+        expect(view.result.current.state.settings.liveAssistantModel).toBe(
+          "gpt-live-1.1",
+        );
       });
+      expect(
+        JSON.parse(localStorage.getItem("user_settings")!),
+      ).not.toHaveProperty("liveAssistantModel");
       expect(getPreferences).toHaveBeenCalledTimes(2);
     } finally {
       view.unmount();

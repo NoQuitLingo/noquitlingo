@@ -202,6 +202,7 @@ jest.mock("../../utils/navHelpers", () => ({
 jest.mock("./usePodcastIntensiveListeningAction", () => ({
   isPodcastTranscriptTracked: () => false,
   usePodcastIntensiveListeningAction: () => ({
+    canTranscribe: true,
     openIntensiveListening: mockOpenIntensive,
   }),
 }));

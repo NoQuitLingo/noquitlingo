@@ -55,6 +55,18 @@ describe("lookup pronunciation preference synchronization", () => {
   });
 });
 
+it("distinguishes a cold Assistant preference from a confirmed empty choice", async () => {
+  const { journal } = fixture();
+  await journal.hydrate();
+  expect(journal.getSnapshot().preferences.liveAssistantModel).toBeUndefined();
+  await journal.refresh({
+    getPreferences: async () => snapshot(0, { liveAssistantModel: null }),
+    patchPreferences: vi.fn(),
+  });
+  expect(journal.getSnapshot().preferences.liveAssistantModel).toBeNull();
+  journal.retire();
+});
+
 describe("Beta preference synchronization", () => {
   it("restores an offline toggle after restart without applying it to another account", async () => {
     const { journal, storage } = fixture();

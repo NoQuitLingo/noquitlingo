@@ -2,7 +2,6 @@ import asyncio
 import io
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -12,8 +11,9 @@ from pydantic import SecretStr
 import pytest
 from starlette.responses import JSONResponse
 
+from app.api.routers.core.client_capabilities import router as capabilities_router
 from app.api.routers.core.feedback import router
-from app.api.security.auth_deps import get_current_user
+from app.api.security.auth_deps import AuthenticatedPrincipal, get_current_user
 from app.services.core import feedback
 from app.services.core.observability import ApplicationError
 
@@ -33,7 +33,10 @@ def configured(monkeypatch):
     )
     app = FastAPI()
     app.include_router(router)
-    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+    app.include_router(capabilities_router)
+    # Pending verification blocks learning, not feedback from a real account.
+    monkeypatch.setattr(feedback.settings, "AUTH_EMAIL_VERIFICATION_ENABLED", True)
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedPrincipal(
         user_id=42, is_verified=False
     )
 
@@ -142,9 +145,11 @@ async def test_feedback_relay_injects_verified_identity_and_strips_image_metadat
     async with original(
         transport=ASGITransport(app=configured), base_url="http://local"
     ) as client:
-        capability = await client.get("/api/feedback/capability")
+        capability = await client.get("/api/client-capabilities")
         assert capability.status_code == 200
-        assert capability.json()["enabled"] is True
+        offer = capability.json()["features"]["feedback"]
+        assert offer["state"] == "available"
+        assert offer["max_screenshot_bytes"] == feedback.MAX_IMAGE_BYTES
         assert (
             "test-only-relay-credential-at-least-32-characters" not in capability.text
         )
@@ -173,7 +178,9 @@ async def test_feedback_requires_explicit_flag_and_account(configured, monkeypat
         transport=ASGITransport(app=configured), base_url="http://local"
     ) as client:
         monkeypatch.setattr(feedback.settings, "FEEDBACK_ENABLED", False)
-        assert (await client.get("/api/feedback/capability")).json()["enabled"] is False
+        capability = await client.get("/api/client-capabilities")
+        assert capability.status_code == 200
+        assert capability.json()["features"].get("feedback") is None
         assert (
             await client.post(
                 "/api/feedback",
@@ -183,7 +190,7 @@ async def test_feedback_requires_explicit_flag_and_account(configured, monkeypat
         ).status_code == 404
         monkeypatch.setattr(feedback.settings, "FEEDBACK_ENABLED", True)
         configured.dependency_overrides[get_current_user] = lambda: None
-        assert (await client.get("/api/feedback/capability")).status_code == 401
+        assert (await client.get("/api/client-capabilities")).status_code == 401
         assert (
             await client.post(
                 "/api/feedback",
@@ -212,7 +219,9 @@ async def test_feedback_retains_runtime_guards(configured, monkeypatch, setting,
     async with AsyncClient(
         transport=ASGITransport(app=configured), base_url="http://local"
     ) as client:
-        assert (await client.get("/api/feedback/capability")).json()["enabled"] is False
+        capability = await client.get("/api/client-capabilities")
+        assert capability.status_code == 200
+        assert capability.json()["features"].get("feedback") is None
         response = await client.post(
             "/api/feedback",
             headers={"Idempotency-Key": str(uuid4())},

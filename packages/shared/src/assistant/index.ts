@@ -10,7 +10,10 @@ export {
   type ToolUse,
 } from "./history";
 export * from "./lab";
-export { useLiveAssistantProviders } from "./useLiveAssistantProviders";
+export {
+  liveAssistantFeature,
+  useLiveAssistantModels,
+} from "./useLiveAssistantModels";
 export { ActivityAssistant, useAssistantPlayback } from "./activityAssistant";
 export { useLabToolPicker, type LabToolPickerProps } from "./toolPicker";
 export * from "./lesson";

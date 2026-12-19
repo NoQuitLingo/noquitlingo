@@ -164,6 +164,25 @@ def provider_close(exc):
     return 1011, "provider_ended"
 
 
+def negotiate_camera(start: m.Start, scope: str) -> m.CameraLimits | None:
+    """Negotiate capture support before opening a provider, never grant sharing."""
+    if start.camera_version is None:
+        return None
+    if scope == "lab-chat":
+        raise ValueError("text_only")
+    if not PROFILES[start.provider].supports_camera:
+        return None
+    if start.camera_version == 2 and scope in {"product", "lab-live"}:
+        return m.SPEECH_CAMERA_LIMITS
+    if (
+        start.camera_version == 1
+        and scope == "lab-scripted"
+        and start.provider == "gemini"
+    ):
+        return m.CAMERA_LIMITS
+    raise ValueError("camera_not_admitted")
+
+
 class Conversation:
     def __init__(
         self,
@@ -173,7 +192,7 @@ class Conversation:
         *,
         server_executor,
         models: AssistantModels | None = None,
-        camera_enabled=False,
+        camera_limits: m.CameraLimits | None = None,
         audio_enabled=True,
         scope="product",
     ):
@@ -223,12 +242,7 @@ class Conversation:
         self.writer = asyncio.Lock()
         self.output_task = None
         self.usage = {}
-        self.camera_limits = None
-        if self.profile.supports_camera and camera_enabled:
-            if start.camera_version == 1 and start.provider == "gemini":
-                self.camera_limits = m.CAMERA_LIMITS
-            elif start.camera_version == 2 and scope == "lab-live":
-                self.camera_limits = m.SPEECH_CAMERA_LIMITS
+        self.camera_limits = camera_limits
         self.camera_active = False
         self.last_frame = float("-inf")
         self.camera_frames = self.camera_bytes = 0
@@ -244,7 +258,7 @@ class Conversation:
             and not self.waiting_text
             and not self.playback
             and self.models is not None
-            and available_models().get(self.start.provider) == self.models
+            and available_models(self.user).get(self.start.model_id) == self.models
             and all(
                 e.result is not None
                 and e.result.status != "outcome_unknown"
@@ -732,7 +746,8 @@ class Conversation:
                 elif isinstance(e, UserSpeech):
                     # This observation never grants microphone or camera permission.
                     if self.clocked or (
-                        self.scope == "lab-live" and self.start.camera_version == 2
+                        self.scope in {"lab-live", "product"}
+                        and self.start.camera_version == 2
                     ):
                         identity = (
                             {"utterance_id": e.utterance_id} if e.utterance_id else {}

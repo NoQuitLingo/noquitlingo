@@ -369,7 +369,7 @@ flowchart LR
 - Automatic recovery preserves the current queue, progress, and `PodcastSessionTracker`; duplicate errors from the failed source do not consume the retry budget before the replacement source is assigned. A replacement-source failure becomes explicit `failed` state, and a manual Retry resets the budget.
 - Normal Podcast playback and Podcast Intensive Listening are mutually exclusive. Entering or starting the unified Podcast player must pause `PodcastContext`, and a pending normal source must not auto-play after that handoff.
 - Normal-mode playback should integrate `navigator.mediaSession` handlers and interruption recovery flags (`intendedPlaying`, `resumePending`), with auto-resume only on foreground return (`visibilitychange`/`pageshow`) and never for explicit pause or near-end completion.
-- Relay playback and new relay downloads require the saved opt-in (`podcastProxyPlaybackEnabled`, default off) and `podcast_audio.relay_allowed: true` from authenticated, non-cacheable `GET /api/client-policy`. Without permission, a new source uses publisher audio; existing local copies still take precedence. The policy never rewrites the opt-in. See [Client Policy configuration](environment-configuration.md#client-policy-podcast-audio-and-beta-features).
+- Relay playback and new relay downloads require the saved opt-in (`podcastProxyPlaybackEnabled`, default off) and `features.podcast_audio_relay.state === "available"` from the [shared capability response](api-client.md#backend-capabilities). Without permission, a new source uses publisher audio; existing local copies still take precedence. The policy never rewrites the opt-in. See [Client Policy configuration](environment-configuration.md#client-policy-podcast-audio-and-beta-features).
 - Playback reuses `/api/podcast/episode/{id}/download` with scoped `media_token` values from single/batch playback-token endpoints; browser and native media elements can issue delayed Range requests after network or background interruptions. Turning off the relay rejects token issuance and subsequent relay requests, including GET/HEAD with old tokens and Nginx cache hits. It does not delete downloaded files or bytes already delivered to a player. RSS fetches are independent and remain on the server.
 
 ## Intensive Player Bundle Memory Boundary
@@ -511,7 +511,7 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 
 ### Transcription APIs
 
-- Capability: `GET /api/podcast/transcription/capability` advertises Mobile input
+- `features.podcast_transcription` advertises Mobile input
   and Connected Desktop execution separately from usage policy. For a new
   publisher job, `POST /api/podcast/episode/{id}/transcription-job` accepts the
   episode ID in the route and `executor=publisher_url` in JSON, with no audio.
@@ -551,8 +551,8 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   on tap and does not turn on Live CC. Clips, Dictation, and full-episode
   transcription remain separate.
 - Settings includes `alignment_recipients` on the `live_cc` choice when the
-  route is configured. The private capability endpoint and player require an
-  enabled grant. `POST /api/podcast/episode/{id}/align-transcript` checks the
+  route is configured. `features.podcast_alignment` advertises general support;
+  the player additionally requires an enabled Live CC grant. `POST /api/podcast/episode/{id}/align-transcript` checks the
   initiating grant before reading PCM, before the provider opens, and at each
   provider audio send.
 - Input is a bounded 15/30-media-second window of actual playback PCM16 mono
@@ -618,7 +618,7 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   on narrow screens). Normal playback maintains bounded PCM history without
   polling recognition. No episode download or existing subtitles are required;
   the action does not change episode transcripts or subtitle offsets.
-- Authenticated `GET /api/podcast/recent-transcription/capability` and
+- `features.podcast_recent_transcription` and the authenticated
   `POST /api/podcast/episode/{id}/transcribe-recent` use
   [dedicated Clip settings](environment-configuration.md#podcast-clip-transcription).
   The backend checks Clip consent before reading PCM and rechecks it immediately

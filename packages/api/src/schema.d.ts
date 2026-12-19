@@ -574,15 +574,15 @@ export interface paths {
         patch: operations["patch_ai_consent_api_settings_ai_consent_patch"];
         trace?: never;
     };
-    "/api/client-policy": {
+    "/api/client-capabilities": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Client Policy */
-        get: operations["get_client_policy_api_client_policy_get"];
+        /** Get Client Capabilities */
+        get: operations["get_client_capabilities_api_client_capabilities_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -652,23 +652,6 @@ export interface paths {
         };
         /** Get Preview Diagnostics */
         get: operations["get_preview_diagnostics_api_diagnostics_preview_sessions__session_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/feedback/capability": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Capability */
-        get: operations["capability_api_feedback_capability_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1099,23 +1082,6 @@ export interface paths {
         put?: never;
         /** Scan Content Ocr */
         post: operations["scan_content_ocr_api_content_ocr_scan_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/content/ocr/capability": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Content Ocr Capability */
-        get: operations["get_content_ocr_capability_api_content_ocr_capability_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3052,23 +3018,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/podcast/transcription/capability": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Podcast Transcription Capability */
-        get: operations["get_podcast_transcription_capability_api_podcast_transcription_capability_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/podcast/episode/{episode_id}/transcription-job": {
         parameters: {
             query?: never;
@@ -3222,23 +3171,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/podcast/alignment/capability": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Alignment Capability */
-        get: operations["alignment_capability_api_podcast_alignment_capability_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/podcast/episode/{episode_id}/align-transcript": {
         parameters: {
             query?: never;
@@ -3250,23 +3182,6 @@ export interface paths {
         put?: never;
         /** Align Transcript */
         post: operations["align_transcript_api_podcast_episode__episode_id__align_transcript_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/podcast/recent-transcription/capability": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Recent Transcription Capability */
-        get: operations["recent_transcription_capability_api_podcast_recent_transcription_capability_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5244,40 +5159,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/voice/captions/capability": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Realtime Caption Capability */
-        get: operations["get_realtime_caption_capability_api_voice_captions_capability_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice/captions/dictation/capability": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Lookup Dictation Capability */
-        get: operations["get_lookup_dictation_capability_api_voice_captions_dictation_capability_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/voice-lab/config": {
         parameters: {
             query?: never;
@@ -5352,23 +5233,6 @@ export interface paths {
          * @description Simple LLM wrapper for Voice Lab Conversation Loop.
          */
         post: operations["llm_endpoint_api_voice_lab_llm_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/speech-synthesis/providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Speech Synthesis Providers */
-        get: operations["list_speech_synthesis_providers_api_speech_synthesis_providers_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6267,11 +6131,6 @@ export interface components {
             /** Episode Ids */
             episode_ids: number[];
         };
-        /** BetaPolicy */
-        BetaPolicy: {
-            /** Opt In Available */
-            opt_in_available: boolean;
-        };
         /**
          * BlockType
          * @description Content block types for structured EPUB parsing.
@@ -6410,6 +6269,22 @@ export interface components {
             /** Revision */
             revision?: string | null;
         };
+        /** CaptionFeature */
+        CaptionFeature: {
+            /**
+             * Mode
+             * @default streaming
+             * @constant
+             */
+            mode: "streaming";
+            /** Max Seconds */
+            max_seconds: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "locked";
+        };
         /** Category */
         Category: {
             /** Slug */
@@ -6442,11 +6317,40 @@ export interface components {
             /** Episode Ids */
             episode_ids: number[];
         };
-        /** ClientPolicyResponse */
-        ClientPolicyResponse: {
-            podcast_audio: components["schemas"]["PodcastAudioPolicy"];
-            podcast_rss: components["schemas"]["PodcastRssPolicy"];
-            beta: components["schemas"]["BetaPolicy"];
+        /** ClientCapabilitiesResponse */
+        ClientCapabilitiesResponse: {
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: 1;
+            /** Backend Version */
+            backend_version: string | null;
+            features: components["schemas"]["ClientFeatures"];
+        };
+        /** ClientFeature */
+        ClientFeature: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "locked";
+        };
+        /** ClientFeatures */
+        ClientFeatures: {
+            beta_opt_in?: components["schemas"]["ClientFeature"] | null;
+            podcast_audio_relay?: components["schemas"]["ClientFeature"] | null;
+            podcast_rss?: components["schemas"]["PodcastRssFeature"] | null;
+            feedback?: components["schemas"]["FeedbackFeature"] | null;
+            ocr?: components["schemas"]["OcrFeature"] | null;
+            speech_synthesis?: components["schemas"]["SpeechSynthesisFeature"] | null;
+            captions?: components["schemas"]["CaptionFeature"] | null;
+            dictation?: components["schemas"]["CaptionFeature"] | null;
+            lookup_dictation?: components["schemas"]["CaptionFeature"] | null;
+            podcast_transcription?: components["schemas"]["PodcastTranscriptionFeature"] | null;
+            podcast_recent_transcription?: components["schemas"]["PodcastRecentTranscriptionFeature"] | null;
+            podcast_alignment?: components["schemas"]["PodcastAlignmentFeature"] | null;
+            live_assistant?: components["schemas"]["LiveAssistantCapability"] | null;
         };
         /**
          * CollocationBatchFailure
@@ -7294,11 +7198,6 @@ export interface components {
             width: number;
             /** Height */
             height: number;
-        };
-        /** ContentOcrCapability */
-        ContentOcrCapability: {
-            /** Comic Item Jobs */
-            comic_item_jobs: boolean;
         };
         /** ContentOcrDiagnostics */
         ContentOcrDiagnostics: {
@@ -9233,10 +9132,8 @@ export interface components {
              */
             episode_import_status: "ready" | "pending" | "failed";
         };
-        /** FeedbackCapability */
-        FeedbackCapability: {
-            /** Enabled */
-            enabled: boolean;
+        /** FeedbackFeature */
+        FeedbackFeature: {
             /**
              * Max Message Chars
              * @default 5000
@@ -9257,6 +9154,11 @@ export interface components {
              * @default 30
              */
             retention_days: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "locked";
         };
         /** FeedbackReceipt */
         FeedbackReceipt: {
@@ -9969,6 +9871,36 @@ export interface components {
             /** Last Seq */
             last_seq: number;
         };
+        /** LiveAssistantCapability */
+        LiveAssistantCapability: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "locked";
+            /**
+             * Surface
+             * @enum {string}
+             */
+            surface: "api" | "fixture";
+            /** Models */
+            models: components["schemas"]["LiveAssistantModel"][];
+        };
+        /** LiveAssistantModel */
+        LiveAssistantModel: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "gemini-4-live" | "gpt-realtime-2.1-mini" | "gpt-realtime-2.1" | "gpt-live-1.1";
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "gemini" | "openai" | "openai_live";
+            /** Name */
+            name: string;
+        };
         /** LocalAnnotationCreate */
         LocalAnnotationCreate: {
             /**
@@ -10580,6 +10512,16 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** OcrFeature */
+        OcrFeature: {
+            /** Comic Item Jobs */
+            comic_item_jobs: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "locked";
+        };
         /** OpenItemRequest */
         OpenItemRequest: {
             mode: components["schemas"]["LearningMode"];
@@ -10957,10 +10899,8 @@ export interface components {
             /** Mimetype */
             mimeType?: string | null;
         };
-        /** PodcastAlignmentCapability */
-        PodcastAlignmentCapability: {
-            /** Available */
-            available: boolean;
+        /** PodcastAlignmentFeature */
+        PodcastAlignmentFeature: {
             /**
              * Window Seconds
              * @default 15
@@ -10973,6 +10913,11 @@ export interface components {
              * @constant
              */
             max_window_seconds: 30;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "locked";
         };
         /** PodcastAlignmentResponse */
         PodcastAlignmentResponse: {
@@ -10998,11 +10943,6 @@ export interface components {
             image_url?: string | null;
             /** Version */
             version?: string | null;
-        };
-        /** PodcastAudioPolicy */
-        PodcastAudioPolicy: {
-            /** Relay Allowed */
-            relay_allowed: boolean;
         };
         /** PodcastClipBasis */
         PodcastClipBasis: {
@@ -11824,10 +11764,8 @@ export interface components {
             /** History */
             history?: components["schemas"]["ContextualLookupHistoryMessage"][];
         };
-        /** PodcastRecentTranscriptionCapability */
-        PodcastRecentTranscriptionCapability: {
-            /** Available */
-            available: boolean;
+        /** PodcastRecentTranscriptionFeature */
+        PodcastRecentTranscriptionFeature: {
             /**
              * Window Seconds
              * @default 15
@@ -11844,6 +11782,11 @@ export interface components {
              * @default false
              */
             tempo_restoration: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "locked";
         };
         /** PodcastRecentTranscriptionResponse */
         PodcastRecentTranscriptionResponse: {
@@ -12145,8 +12088,13 @@ export interface components {
             /** Items */
             items: components["schemas"]["PodcastReviewSessionItemResponse"][];
         };
-        /** PodcastRssPolicy */
-        PodcastRssPolicy: {
+        /** PodcastRssFeature */
+        PodcastRssFeature: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "locked";
             /**
              * Fetch Mode
              * @constant
@@ -12169,8 +12117,8 @@ export interface components {
             /** Available */
             available: boolean;
         };
-        /** PodcastTranscriptionCapability */
-        PodcastTranscriptionCapability: {
+        /** PodcastTranscriptionFeature */
+        PodcastTranscriptionFeature: {
             /**
              * Mobile Input
              * @enum {string}
@@ -12181,6 +12129,11 @@ export interface components {
              * @enum {string}
              */
             desktop_executor: "desktop_local" | "server" | "unavailable";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "locked";
         };
         /** PodcastTranscriptionJobBatchRequest */
         PodcastTranscriptionJobBatchRequest: {
@@ -13145,19 +13098,6 @@ export interface components {
             /** Max Simplify Stage */
             max_simplify_stage: number;
         };
-        /** RealtimeCaptionCapabilitySchema */
-        RealtimeCaptionCapabilitySchema: {
-            /** Enabled */
-            enabled: boolean;
-            /**
-             * Mode
-             * @default streaming
-             * @constant
-             */
-            mode: "streaming";
-            /** Max Seconds */
-            max_seconds: number;
-        };
         /** RecordRequest */
         RecordRequest: {
             /**
@@ -13855,15 +13795,17 @@ export interface components {
             /** Target Duration Ms */
             target_duration_ms?: number | null;
         };
-        /**
-         * SpeechSynthesisProvidersResponse
-         * @description Safe configuration metadata, not an upstream health check.
-         */
-        SpeechSynthesisProvidersResponse: {
+        /** SpeechSynthesisFeature */
+        SpeechSynthesisFeature: {
             /** Default Provider */
             default_provider: ("edge" | "deepgram" | "kitten" | "worker") | null;
             /** Providers */
             providers: ("edge" | "deepgram" | "kitten" | "worker")[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "locked";
         };
         /** SpeechSynthesisRequestBody */
         SpeechSynthesisRequestBody: {
@@ -16546,7 +16488,7 @@ export interface operations {
             };
         };
     };
-    get_client_policy_api_client_policy_get: {
+    get_client_capabilities_api_client_capabilities_get: {
         parameters: {
             query?: never;
             header?: {
@@ -16563,7 +16505,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ClientPolicyResponse"];
+                    "application/json": components["schemas"]["ClientCapabilitiesResponse"];
                 };
             };
             /** @description Validation Error */
@@ -16722,26 +16664,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    capability_api_feedback_capability_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeedbackCapability"];
                 };
             };
         };
@@ -17590,37 +17512,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContentOcrResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_content_ocr_capability_api_content_ocr_capability_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ContentOcrCapability"];
                 };
             };
             /** @description Validation Error */
@@ -22061,37 +21952,6 @@ export interface operations {
             };
         };
     };
-    get_podcast_transcription_capability_api_podcast_transcription_capability_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PodcastTranscriptionCapability"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     start_transcription_job_api_podcast_episode__episode_id__transcription_job_post: {
         parameters: {
             query?: never;
@@ -22409,37 +22269,6 @@ export interface operations {
             };
         };
     };
-    alignment_capability_api_podcast_alignment_capability_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PodcastAlignmentCapability"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     align_transcript_api_podcast_episode__episode_id__align_transcript_post: {
         parameters: {
             query?: never;
@@ -22473,37 +22302,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PodcastAlignmentResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    recent_transcription_capability_api_podcast_recent_transcription_capability_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PodcastRecentTranscriptionCapability"];
                 };
             };
             /** @description Validation Error */
@@ -26592,70 +26390,6 @@ export interface operations {
             };
         };
     };
-    get_realtime_caption_capability_api_voice_captions_capability_get: {
-        parameters: {
-            query?: {
-                mode?: ("dictation" | "continuous") | null;
-            };
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RealtimeCaptionCapabilitySchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_lookup_dictation_capability_api_voice_captions_dictation_capability_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RealtimeCaptionCapabilitySchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_config_api_voice_lab_config_get: {
         parameters: {
             query?: never;
@@ -26779,37 +26513,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_speech_synthesis_providers_api_speech_synthesis_providers_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SpeechSynthesisProvidersResponse"];
                 };
             };
             /** @description Validation Error */

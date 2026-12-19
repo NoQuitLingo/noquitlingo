@@ -29,7 +29,7 @@ import { useSettingsStore } from "@lumoralingo/store";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   ActivityAssistant,
-  createAssistantLab,
+  createAssistantSession,
   labCallControls,
   useAssistantConnect,
   type View as AssistantView,
@@ -48,7 +48,6 @@ import {
 } from "../../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { subscribeToNativePresentations } from "../../../components/ui/nativePresentation";
-import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import {
   getSafeSidePadding,
   useMiniPlayerHeight,
@@ -202,18 +201,15 @@ export function MobileLiveAssistantHost({
   const [textChat] = useMobileAssistantTextChat(scope);
   const [speakerActive, setSpeakerActive] = useState<boolean | null>(null);
   const [audio] = useState(() => new MobileLabAudio(setSpeakerActive));
-  const [cameraAvailable] = useState(
-    () => !!requireOptionalNativeModule("ExpoCamera"),
-  );
   const [controller] = useState(() => {
-    const session = createAssistantLab({
+    const session = createAssistantSession({
+      mode: "product",
       platform: "mobile",
       origin,
       currentOrigin: getApiBaseUrl,
       getToken: () => authService.getAccessToken(),
-      cameraAvailable,
+      cameraAvailable: !!requireOptionalNativeModule("ExpoCamera"),
       liveAudio: audio,
-      followNavigation: true,
       notice: assistantNotice,
       connectionNotice: (reason) => {
         const { t } = input.current;
@@ -278,19 +274,17 @@ export function MobileLiveAssistantHost({
   // A failed/disconnected call must never leave a live-looking badge behind.
   const retry = idle && (surface === "call" || surface === "minimized");
   const trigger = surface === "trigger" || retry;
-  const savedProvider = useSettingsStore((s) => s.liveAssistantProvider);
+  const savedModel = useSettingsStore((s) => s.liveAssistantModel);
   const connect = useAssistantConnect(
     controller,
     {
-      cache: getMobileClientCache(),
-      savedProvider,
-      // Folding keeps the current lookup; the passive shortcut never starts one.
+      savedModel,
       enabled: idle && (trigger || surface === "docked"),
     },
     () => {
       setSurface("closed");
       if (pathname === "/settings/beta")
-        assistantNotice(t("settings:liveAssistant.chooseProvider"));
+        assistantNotice(t("settings:liveAssistant.chooseModel"));
       else router.push("/settings/beta");
     },
   );
@@ -468,12 +462,12 @@ export function MobileLiveAssistantHost({
       connect.retry();
       return;
     }
-    if (connect.status === "ready" && !connect.hasProviders) {
+    if (connect.status === "ready" && !connect.hasModels) {
       assistantNotice(t("settings:liveAssistant.callUnavailable"));
       connect.retry();
       return;
     }
-    if (!connect.selectedProvider) {
+    if (!connect.canConnect) {
       connect.start(withMicrophone);
       return;
     }
@@ -499,17 +493,11 @@ export function MobileLiveAssistantHost({
   const toggleCamera = () => {
     if (state.camera) return controller.cameraOff();
     if (AppState.currentState !== "active" || getActiveNativeDialog()) return;
-    if (!state.cameraLimits) {
-      assistantNotice(
-        t(
-          cameraAvailable
-            ? "settings:liveAssistant.cameraUnavailable"
-            : "settings:liveAssistant.cameraMissingInApp",
-        ),
-      );
+    if (
+      !state.cameraLimits ||
+      controller.get().cameraLimits !== state.cameraLimits
+    )
       return;
-    }
-    if (controller.get().cameraLimits !== state.cameraLimits) return;
     Keyboard.dismiss();
     setMessages(false);
     controller.cameraOn();
@@ -538,7 +526,7 @@ export function MobileLiveAssistantHost({
   const discovering = trigger && connect.status === "loading";
   const talkLabel =
     connect.status === "error" ||
-    (connect.status === "ready" && !connect.hasProviders)
+    (connect.status === "ready" && !connect.hasModels)
       ? t("common:actions.retry")
       : connect.status === "ready" && !connect.canConnect
         ? t("common:actions.openSettings")
@@ -687,6 +675,7 @@ export function MobileLiveAssistantHost({
                 <SettingsActionButton
                   busy={discovering}
                   label={t("settings:liveAssistant.connectWithoutMic")}
+                  accessibilityLabel={connect.label(t, false)}
                   onPress={() => start(false)}
                 />
               )}
@@ -699,6 +688,11 @@ export function MobileLiveAssistantHost({
                     : trigger
                       ? talkLabel
                       : t("settings:liveAssistant.open")
+                }
+                accessibilityHint={
+                  trigger && connect.canConnect
+                    ? connect.label(t, true)
+                    : undefined
                 }
                 atEdge={pose.atScreenEdge}
                 motion={motion}

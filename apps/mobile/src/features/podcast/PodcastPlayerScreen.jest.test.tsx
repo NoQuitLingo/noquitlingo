@@ -122,6 +122,16 @@ jest.mock("expo-router", () => ({
     useEffect(effect, [effect]);
   },
 }));
+const mockCapabilities = jest.fn();
+const streaming = {
+  state: "available",
+  mode: "streaming",
+  max_seconds: 60,
+};
+jest.mock("@lumoralingo/shared/client-policy", () => ({
+  ...jest.requireActual("@lumoralingo/shared/client-policy"),
+  useClientCapabilities: () => mockCapabilities(),
+}));
 jest.mock("@lumoralingo/api", () => ({
   ...jest.requireActual("@lumoralingo/api"),
   authService: {
@@ -132,7 +142,6 @@ jest.mock("@lumoralingo/api", () => ({
   aiConsentApi: { read: jest.fn() },
   podcastApi: {
     getEpisode: jest.fn(),
-    recentTranscriptionCapability: jest.fn(),
     transcribeRecent: jest.fn(),
   },
   buildPodcastEpisodeArtworkPath: (id: number, variant: string) =>
@@ -309,6 +318,7 @@ jest.mock("../../currentActivity/mobilePodcastActivityMetadata", () => ({
 }));
 jest.mock("./usePodcastIntensiveListeningAction", () => ({
   usePodcastIntensiveListeningAction: () => ({
+    canTranscribe: true,
     openIntensiveListening: mockOpenIntensiveListening,
   }),
 }));
@@ -512,11 +522,17 @@ describe("PodcastPlayerScreen", () => {
       .mocked(aiConsentApi.read)
       .mockReset()
       .mockResolvedValue(clipChoice(true));
-    jest.mocked(podcastApi.recentTranscriptionCapability).mockResolvedValue({
-      available: true,
-      window_seconds: 15,
-      prepared_audio: true,
-      tempo_restoration: true,
+    mockCapabilities.mockReturnValue({
+      features: {
+        captions: streaming,
+        lookup_dictation: streaming,
+        podcast_recent_transcription: {
+          state: "available",
+          window_seconds: 15,
+          prepared_audio: true,
+          tempo_restoration: true,
+        },
+      },
     });
   });
 
@@ -553,7 +569,6 @@ describe("PodcastPlayerScreen", () => {
       );
       expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
       expect(Accelerometer.isAvailableAsync).not.toHaveBeenCalled();
-      expect(podcastApi.recentTranscriptionCapability).not.toHaveBeenCalled();
       expect(audioService.snapshotRecentAudio).not.toHaveBeenCalled();
       expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
     } finally {
@@ -583,9 +598,6 @@ describe("PodcastPlayerScreen", () => {
     const action = await screen.findByRole("button", {
       name: "Capture and transcribe the last 15 seconds",
     });
-    await waitFor(() =>
-      expect(podcastApi.recentTranscriptionCapability).toHaveBeenCalled(),
-    );
     await act(async () => fireEvent.press(action));
     expect(audioService.snapshotRecentAudio).toHaveBeenCalledWith(15);
     expect(aiConsentApi.read).toHaveBeenCalledTimes(2);
@@ -607,9 +619,6 @@ describe("PodcastPlayerScreen", () => {
         name: "Capture and transcribe the last 15 seconds",
       }),
     ).toBeTruthy();
-    await waitFor(() =>
-      expect(podcastApi.recentTranscriptionCapability).toHaveBeenCalled(),
-    );
     expect(screen.queryByTestId("podcast-recent-clip-sheet")).toBeNull();
     expect(audioService.snapshotRecentAudio).not.toHaveBeenCalled();
     expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
@@ -678,7 +687,6 @@ describe("PodcastPlayerScreen", () => {
     });
     mockPodcastState.currentEpisode = episode;
     const openClip = async () => {
-      jest.mocked(podcastApi.recentTranscriptionCapability).mockClear();
       mockRecentClipTranscript("One more example.");
       const player = renderPlayer();
       const capture = await screen.findByRole("button", {
@@ -688,9 +696,6 @@ describe("PodcastPlayerScreen", () => {
       expect(screen.getByTestId("normal-player-action-rail")).toHaveProp(
         "keyboardShouldPersistTaps",
         "handled",
-      );
-      await waitFor(() =>
-        expect(podcastApi.recentTranscriptionCapability).toHaveBeenCalled(),
       );
       await fireEventAsync.press(capture);
       await screen.findByPlaceholderText("Ask about this Clip…");
@@ -998,6 +1003,25 @@ describe("PodcastPlayerScreen", () => {
       busy: false,
       selected: false,
     });
+  });
+
+  it("offers neither continuous captions nor Clip for a dictation-only server", async () => {
+    mockCapabilities.mockReturnValue({
+      features: { lookup_dictation: streaming },
+    });
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    mockPodcastState.currentEpisode = episode;
+    const { client } = renderPlayer();
+    await waitFor(() =>
+      expect(
+        client.getQueriesData({ queryKey: ["ai-permissions"] })[0]?.[1],
+      ).toEqual(clipChoice(true)),
+    );
+    expect(screen.queryByRole("button", { name: "Live CC" })).toBeNull();
+    expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
+    expect(Accelerometer.isAvailableAsync).not.toHaveBeenCalled();
   });
 
   it("requires its own Live CC permission and stops only captioning when it is withdrawn", async () => {

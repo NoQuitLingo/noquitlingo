@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   getCurrentTranscriptionJob: vi.fn(),
   getTranscriptionJob: vi.fn(),
   getEpisodesBatch: vi.fn(),
-  getTranscriptionCapability: vi.fn(),
+  capabilities: vi.fn(),
   startTranscriptionJob: vi.fn(),
   startMobileTranscriptionJob: vi.fn(),
   downloadEpisode: vi.fn(),
@@ -41,6 +41,23 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@lumoralingo/shared/client-policy", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/shared/client-policy")>()),
+  useClientCapabilities: mocks.capabilities,
+  ensureClientCapabilities: async () => mocks.capabilities(),
+}));
+function offered(mobile_input: string, state = "available") {
+  return {
+    features: {
+      podcast_transcription: {
+        state,
+        mobile_input,
+        desktop_executor: "server",
+      },
+    },
+  };
+}
+
 vi.mock("expo-router", () => ({
   useRouter: () => ({ push: mocks.push }),
   useFocusEffect: (effect: React.EffectCallback) =>
@@ -67,7 +84,6 @@ vi.mock("@lumoralingo/api", async (importOriginal) => ({
     getCurrentTranscriptionJob: mocks.getCurrentTranscriptionJob,
     getTranscriptionJob: mocks.getTranscriptionJob,
     getEpisodesBatch: mocks.getEpisodesBatch,
-    getTranscriptionCapability: mocks.getTranscriptionCapability,
     startTranscriptionJob: mocks.startTranscriptionJob,
     startMobileTranscriptionJob: mocks.startMobileTranscriptionJob,
   },
@@ -185,10 +201,7 @@ describe("usePodcastIntensiveListeningAction", () => {
     mocks.getTranscriptionJob.mockReset();
     mocks.showNativeNotice.mockReturnValue(10);
     mocks.getEpisodesBatch.mockResolvedValue([{ episode }]);
-    mocks.getTranscriptionCapability.mockResolvedValue({
-      mobile_input: "mobile_upload",
-      desktop_executor: "desktop_local",
-    });
+    mocks.capabilities.mockReturnValue(offered("mobile_upload"));
     mocks.startMobileTranscriptionJob.mockResolvedValue({
       status: "pending",
       message: "Uploaded audio queued for transcription.",
@@ -231,6 +244,21 @@ describe("usePodcastIntensiveListeningAction", () => {
       tone: "info",
     });
     expect(mocks.push).toHaveBeenCalledWith("/player/podcast/42");
+  });
+
+  it("does not upload or switch to a publisher job if the upload offer changes during the download", async () => {
+    const downloads = mocks.storeState.downloads;
+    mocks.storeState.downloads = {};
+    mocks.downloadEpisode.mockImplementationOnce(async () => {
+      mocks.storeState.downloads = downloads;
+      mocks.capabilities.mockReturnValue(offered("publisher_url"));
+    });
+
+    await openEpisode(renderAction());
+
+    expect(mocks.downloadEpisode).toHaveBeenCalledOnce();
+    expect(mocks.startMobileTranscriptionJob).not.toHaveBeenCalled();
+    expect(mocks.startTranscriptionJob).not.toHaveBeenCalled();
   });
 
   it("shows a single-line notice when the audio is already downloading", async () => {
@@ -424,10 +452,7 @@ describe("usePodcastIntensiveListeningAction", () => {
     "uses the publisher job without a download and shows a safe notice for %s",
     async (code, notice) => {
       mocks.storeState.downloads = {};
-      mocks.getTranscriptionCapability.mockResolvedValueOnce({
-        mobile_input: "publisher_url",
-        desktop_executor: "desktop_local",
-      });
+      mocks.capabilities.mockReturnValue(offered("publisher_url"));
       mocks.startTranscriptionJob.mockResolvedValueOnce({
         status: "pending",
         job_id: "publisher-42",
@@ -457,10 +482,7 @@ describe("usePodcastIntensiveListeningAction", () => {
   );
 
   it("starts a publisher job without sending the existing Mobile download", async () => {
-    mocks.getTranscriptionCapability.mockResolvedValueOnce({
-      mobile_input: "publisher_url",
-      desktop_executor: "desktop_local",
-    });
+    mocks.capabilities.mockReturnValue(offered("publisher_url"));
     mocks.startTranscriptionJob.mockResolvedValueOnce({ status: "completed" });
 
     await openEpisode(renderAction());
@@ -474,22 +496,23 @@ describe("usePodcastIntensiveListeningAction", () => {
     expect(mocks.push).toHaveBeenCalledOnce();
   });
 
-  it("does not start a job when Mobile input is unavailable", async () => {
-    mocks.getTranscriptionCapability.mockResolvedValueOnce({
-      mobile_input: "unavailable",
-      desktop_executor: "server",
-    });
+  it.each([null, offered("unavailable"), offered("mobile_upload", "locked")])(
+    "does not start a job when Mobile input is unavailable",
+    async (snapshot) => {
+      mocks.capabilities.mockReturnValue(snapshot);
+      const hook = renderAction();
+      expect(hook.result.current.canTranscribe).toBe(false);
+      await openEpisode(hook);
 
-    await openEpisode(renderAction());
-
-    expect(mocks.startTranscriptionJob).not.toHaveBeenCalled();
-    expect(mocks.startMobileTranscriptionJob).not.toHaveBeenCalled();
-    expect(mocks.downloadEpisode).not.toHaveBeenCalled();
-    expect(mocks.showNativeNotice).toHaveBeenCalledExactlyOnceWith({
-      message: { id: "errors:transcription.unavailableTitle" },
-      tone: "warning",
-    });
-  });
+      expect(mocks.startTranscriptionJob).not.toHaveBeenCalled();
+      expect(mocks.startMobileTranscriptionJob).not.toHaveBeenCalled();
+      expect(mocks.downloadEpisode).not.toHaveBeenCalled();
+      expect(mocks.showNativeNotice).toHaveBeenCalledExactlyOnceWith({
+        message: { id: "errors:transcription.unavailableTitle" },
+        tone: "warning",
+      });
+    },
+  );
 
   it("reports an unsupported backend without opening the development LogBox", async () => {
     mocks.startMobileTranscriptionJob.mockRejectedValue({

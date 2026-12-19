@@ -1,4 +1,5 @@
 const STATIC_PREVIEW_DIAGNOSTIC_API_PATHS = new Set([
+  "/api/client-capabilities",
   "/api/content/activity",
   "/api/content/asset",
   "/api/content/bundle",
@@ -20,7 +21,6 @@ const STATIC_PREVIEW_DIAGNOSTIC_API_PATHS = new Set([
   "/api/speech-synthesis",
   "/api/vocabulary/log",
   "/api/vocabulary/logs",
-  "/api/voice/captions/capability",
 ]);
 
 const DYNAMIC_PREVIEW_DIAGNOSTIC_API_PATHS: Array<[RegExp, string]> = [

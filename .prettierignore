@@ -25,6 +25,7 @@ packages/ui-tokens/generated/
 packages/api/src/schema.d.ts
 packages/api/src/assistant-v2.js
 packages/api/src/assistant-v2.d.ts
+packages/api/src/assistant-models.generated.ts
 packages/language-core/src/generated.ts
 packages/language-core/src/contracts.*
 apps/web/src/types/schema.d.ts

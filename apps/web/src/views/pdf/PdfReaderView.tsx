@@ -27,6 +27,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
 import { getVisualReaderNotice, type LookupOrigin } from "@lumoralingo/shared";
+import {
+  refreshCapabilitiesOnRejection,
+  useClientCapabilities,
+} from "@lumoralingo/shared/client-policy";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
 import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 import {
@@ -247,6 +251,8 @@ export default function PdfReaderView() {
     sessionKnownWords.forEach((word) => next.delete(word));
     return next;
   }, [highlightState.studyWordSet, sessionKnownWords]);
+  const canScanPage =
+    useClientCapabilities()?.features.ocr?.state === "available";
   const [ocrStatus, setOcrStatus] = useState<
     | "missing"
     | "checking"
@@ -922,6 +928,7 @@ export default function PdfReaderView() {
 
   const scanCurrentPage = useCallback(async () => {
     if (
+      !canScanPage ||
       !sourceId ||
       currentPageIndex === null ||
       !activeDocumentRevision ||
@@ -935,11 +942,10 @@ export default function PdfReaderView() {
     manualOcrAbortControllerRef.current = abortController;
     setOcrStatus("scanning");
     try {
-      let response = await scanPdfOcrPage(
-        sourceId,
-        currentPageIndex,
-        activeDocumentRevision,
-        { signal: abortController.signal },
+      let response = await refreshCapabilitiesOnRejection(
+        scanPdfOcrPage(sourceId, currentPageIndex, activeDocumentRevision, {
+          signal: abortController.signal,
+        }),
       );
       if (response.status === "queued" || response.status === "scanning") {
         response = await waitForPdfOcrTerminal(
@@ -995,6 +1001,7 @@ export default function PdfReaderView() {
     }
   }, [
     activeDocumentRevision,
+    canScanPage,
     currentPageIndex,
     ocrTargetKey,
     sourceId,
@@ -1065,7 +1072,7 @@ export default function PdfReaderView() {
                 <div
                   role="group"
                   aria-label={t("content:pdf.readerMode")}
-                  className="col-span-2 grid h-8 grid-cols-2 overflow-hidden rounded border border-border-default bg-border-default sm:col-span-1 sm:flex sm:items-center"
+                  className={`${canScanPage ? "col-span-2" : "col-span-3"} grid h-8 grid-cols-2 overflow-hidden rounded border border-border-default bg-border-default sm:col-span-1 sm:flex sm:items-center`}
                 >
                   <button
                     type="button"
@@ -1094,34 +1101,38 @@ export default function PdfReaderView() {
                     {t("content:pdf.scroll")}
                   </button>
                 </div>
-                <div
-                  className="hidden h-5 w-px bg-border-default sm:block"
-                  aria-hidden="true"
-                />
-                <button
-                  type="button"
-                  aria-label={t("content:pdf.scanPageText")}
-                  disabled={
-                    !currentPage ||
-                    ocrStatus === "checking" ||
-                    ocrStatus === "scanning"
-                  }
-                  onClick={() => void scanCurrentPage()}
-                  className="inline-flex h-8 items-center justify-center gap-1 rounded border border-border-default bg-surface-canvas px-2 text-xs font-semibold text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
-                >
-                  {ocrStatus === "scanning" ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <ScanText className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {t(
-                      ocrStatus === "scanning"
-                        ? "content:pdf.scanning"
-                        : "content:pdf.scan",
-                    )}
-                  </span>
-                </button>
+                {canScanPage ? (
+                  <>
+                    <div
+                      className="hidden h-5 w-px bg-border-default sm:block"
+                      aria-hidden="true"
+                    />
+                    <button
+                      type="button"
+                      aria-label={t("content:pdf.scanPageText")}
+                      disabled={
+                        !currentPage ||
+                        ocrStatus === "checking" ||
+                        ocrStatus === "scanning"
+                      }
+                      onClick={() => void scanCurrentPage()}
+                      className="inline-flex h-8 items-center justify-center gap-1 rounded border border-border-default bg-surface-canvas px-2 text-xs font-semibold text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:justify-start"
+                    >
+                      {ocrStatus === "scanning" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ScanText className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {t(
+                          ocrStatus === "scanning"
+                            ? "content:pdf.scanning"
+                            : "content:pdf.scan",
+                        )}
+                      </span>
+                    </button>
+                  </>
+                ) : null}
                 <div
                   className="hidden h-5 w-px bg-border-default sm:block"
                   aria-hidden="true"

@@ -119,14 +119,9 @@ Required top-level shape:
     "progress_unit": "page",
     "page_count": 24,
     "capabilities": {
-      "ocr": {
-        "supported": true,
-        "targets": ["page"],
-        "default_trigger": "manual_current_target",
-        "allowed_triggers": ["manual_current_target"],
-        "presentation_profile": "image_overlay",
-        "direct_word_tap": "requires_provider_geometry"
-      }
+      "has_images": true,
+      "has_text": false,
+      "supports_sentence_study": false
     },
     "page_refs": []
   },
@@ -184,20 +179,22 @@ for authority, Worker and outstanding runtime qualification boundaries.
 
 ## Optional OCR Capability
 
-OCR is exposed through the unified Content OCR API, not through comic asset URLs or raw archive entries. The Comic protocol supports OCR only as optional metadata under `metadata.capabilities.ocr`.
+The bundle describes the document, not the current account's access to OCR.
+Use [Backend capabilities](api-client.md#backend-capabilities) for new scans and
+the [Content OCR API](content-ocr-runtime.md#ownership) for status and results.
 
-V1 rules:
+Page rules:
 
 - Supported target kind is `page` only.
 - Canonical target identity is the same stable source id plus a 0-based page index from `metadata.page_refs`.
-- The normal trigger is `manual_current_target`; whole-comic scanning is not part of v1.
+- The page trigger is `manual_current_target`. Whole-comic jobs use the separate
+  `manual_item_batch` trigger and require `features.ocr.comic_item_jobs`.
 - OCR results may render an image overlay only when normalized geometry is trusted in original-image pixel coordinates.
 - Region/line OCR must use a token chooser before dictionary lookup; direct word taps require provider-backed word geometry.
 - OCR lookup logging starts only after an explicit token or phrase selection and uses the real Comic `source_type` / `source_id` provenance.
 
 Exclusions:
 
-- No whole-item OCR batch in v1.
 - No direct word taps from estimated or recognizer-derived boxes.
 - No client screenshot OCR under the Comic content target cache.
 - No archive entry names, filesystem paths, or provider-local paths in OCR requests or responses.

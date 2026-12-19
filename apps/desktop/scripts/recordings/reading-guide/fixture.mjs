@@ -375,14 +375,6 @@ export async function preparePage(page, appOrigin) {
         await controls.readGate?.promise;
       }
       switch (url.pathname) {
-        case "/api/client-policy":
-          return method === "GET"
-            ? json({
-                podcast_audio: { relay_allowed: true },
-                podcast_rss: { fetch_mode: "server" },
-                beta: { opt_in_available: true },
-              })
-            : null;
         case "/api/settings/ai-consent":
           return method === "GET" ? json({ choices: [] }) : null;
         case "/api/content/index/status":

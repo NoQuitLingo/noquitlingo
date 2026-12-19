@@ -14,6 +14,7 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.assistant_config import AssistantModelId
 from app.db.local_schema import DEFAULT_LOCAL_SCHEMA_MARKER
 from app.realtime_asr_config import RealtimeAsrConfig, parse_realtime_asr
 
@@ -81,20 +82,16 @@ class Settings(BaseSettings):
     LOG_FORMAT: str = "console"
     LOG_LEVEL: str = "INFO"
     DEBUG: bool = False
-    # Local, explicitly opted-in development only. Never opens hosted admission.
-    LIVE_ASSISTANT_DEV_ENABLED: bool = False
-    LIVE_ASSISTANT_CAMERA_DEV_ENABLED: bool = False
-    LIVE_ASSISTANT_ENABLED_PROVIDERS: Annotated[
-        list[Literal["gemini", "openai", "openai_live"]], NoDecode
-    ] = []
+    # Self-hosted Beta: no live calls until the operator lists models.
+    LIVE_ASSISTANT_ENABLED_MODELS: Annotated[list[AssistantModelId], NoDecode] = []
 
-    @field_validator("LIVE_ASSISTANT_ENABLED_PROVIDERS", mode="before")
+    @field_validator("LIVE_ASSISTANT_ENABLED_MODELS", mode="before")
     @classmethod
-    def parse_live_assistant_providers(cls, value):
-        providers = _parse_string_list(value)
-        if not isinstance(providers, list):
-            raise ValueError("Expected an assistant provider list")
-        return list(dict.fromkeys(str(item).strip().lower() for item in providers))
+    def parse_live_assistant_models(cls, value):
+        models = _parse_string_list(value)
+        if not isinstance(models, list):
+            raise ValueError("Expected an assistant model list")
+        return list(dict.fromkeys(str(item).strip().lower() for item in models))
 
     # Server error reports are operator opt-in, never client analytics consent.
     # The environment currently named "prd" is staging; label it explicitly.
@@ -374,8 +371,6 @@ class Settings(BaseSettings):
     GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME: str = "gemini-3.7-flash"
     GEMINI_CONVERSATION_VOICE_NAME: str = "Puck"
     OPENAI_API_KEY: SecretStr = SecretStr("")
-    OPENAI_REALTIME_MODEL: str = "gpt-realtime-2.1-mini"
-    OPENAI_LIVE_MODEL: str = "gpt-live-1.1"
     OPENAI_LIVE_BACKEND_MODEL: str = "gpt-6-luna"
 
     # SenseVoice Settings

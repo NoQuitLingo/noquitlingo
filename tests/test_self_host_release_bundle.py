@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import yaml
@@ -242,7 +243,16 @@ def test_self_host_gateway_bakes_http_https_and_podcast_cache_contracts() -> Non
     assert "voice-lab/tts" not in locations
     assert "^/api/(tts|" not in locations
     assert "context/[^/]+/audio" not in locations
-    assert "voice/captions/ws" in locations
+    ws_location = next(
+        block
+        for block in locations.split("location ~ ")
+        if block.startswith("^/api/") and "limit_req zone=req_ws " in block
+    )
+    ws_pattern = ws_location.split()[0]
+    assert re.match(ws_pattern, "/api/voice/captions/ws")
+    assert re.match(ws_pattern, "/api/assistant/v2/ws")
+    assert not re.match(ws_pattern, "/api/assistant/v2/query")
+    assert "proxy_set_header Upgrade $http_upgrade;" in ws_location
     assert "realtime-captions/ws" not in locations
     assert "TLS certificate is not readable" in entrypoint
     assert "nginx -t" in entrypoint

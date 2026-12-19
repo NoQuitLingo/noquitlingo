@@ -46,6 +46,9 @@ export function accountStorageKeyMatches(key: string, scope: string): boolean {
   if (
     key.endsWith(`::${enc(scope)}`) ||
     key.endsWith(`::${enc(rawScope)}`) ||
+    key === `live-assistant-enabled:v1:${scope}` ||
+    key === `live-assistant-text-chat:v1:${scope}` ||
+    key === `live-assistant-tools:v1:${scope}` ||
     key === `podcast-clip-upload-outbox:v1:${scope}`
   )
     return true;

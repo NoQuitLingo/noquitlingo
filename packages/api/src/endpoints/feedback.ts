@@ -8,8 +8,11 @@ import {
 } from "../auth";
 import { runWithRequestDeadline } from "../requestDeadline";
 import type { components } from "../schema";
+import type { ClientCapabilities } from "./clientPolicy";
 
-export type FeedbackCapability = components["schemas"]["FeedbackCapability"];
+export type FeedbackCapability = NonNullable<
+  ClientCapabilities["features"]["feedback"]
+>;
 export type FeedbackReceipt = components["schemas"]["FeedbackReceipt"];
 export const FEEDBACK_LIMITS = {
   message: 5000,
@@ -53,35 +56,6 @@ export function isFeedbackImageError(error: unknown): boolean {
   return error instanceof ApiError && error.code === "feedback.image.invalid";
 }
 
-async function capability(signal?: AbortSignal): Promise<FeedbackCapability> {
-  const current = authService.captureRuntimeGuard();
-  const response = await authFetch("/api/feedback/capability", {
-    signal,
-    cache: "no-store",
-  });
-  if (!current()) throw new AuthRuntimeChangedError();
-  if (response.status === 404)
-    return {
-      enabled: false,
-      max_message_chars: FEEDBACK_LIMITS.message,
-      max_screenshots: FEEDBACK_LIMITS.screenshots,
-      max_screenshot_bytes: FEEDBACK_LIMITS.imageBytes,
-      retention_days: 30,
-    };
-  if (!response.ok)
-    throw await apiErrorFromResponse(response, "Feedback is unavailable.");
-  const payload: unknown = await response.json();
-  if (!current()) throw new AuthRuntimeChangedError();
-  if (
-    !payload ||
-    typeof payload !== "object" ||
-    !("enabled" in payload) ||
-    typeof payload.enabled !== "boolean"
-  ) {
-    throw new Error("Invalid feedback capability");
-  }
-  return payload as FeedbackCapability;
-}
 async function submit(
   form: FormData,
   id: string,
@@ -131,7 +105,5 @@ async function submit(
   );
 }
 export const feedbackApi = {
-  capability: (signal?: AbortSignal) =>
-    runWithRequestDeadline(capability, 15_000, signal),
   submit,
 };

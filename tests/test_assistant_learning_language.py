@@ -19,6 +19,7 @@ async def test_word_actions_require_a_current_eligible_snapshot():
         session_id="s",
         event_id="start",
         provider="gemini",
+        model_id="gemini-4-live",
         platform="web",
         capabilities=[m.Capability(name="save_word", version=1)],
         permission="allow_google_live_for_session",

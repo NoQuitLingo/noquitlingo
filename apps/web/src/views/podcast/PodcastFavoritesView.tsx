@@ -65,6 +65,7 @@ import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { Dialog, DialogButton, useToast } from "../../components/ui";
 import {
   getTranscriptDesktopButtonClass,
+  canShowPodcastTranscriptAction,
   getTranscriptActionMeta,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
@@ -73,7 +74,10 @@ import {
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { cacheDesktopLocalPodcastEpisode } from "../../utils/podcastLocalAdapter";
 import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
-import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
+import {
+  runDesktopPodcastTranscription,
+  useDesktopPodcastTranscriptionAvailable,
+} from "./runDesktopPodcastTranscription";
 import {
   mapActiveTranscriptionJobsToTranscriptStatus,
   resolveLocalOnlyTranscriptStatus,
@@ -287,6 +291,7 @@ export default function PodcastFavoritesView() {
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
     desktopRuntime && desktopRuntimeState?.desktopRuntimeMode === "local-only";
+  const canTranscribe = useDesktopPodcastTranscriptionAvailable(localOnlyMode);
   const {
     playEpisode,
     currentEpisode,
@@ -870,7 +875,14 @@ export default function PodcastFavoritesView() {
         },
         showProgress: () => {
           closeInteractions();
-          addToast(t("podcast:feed.transcript.progressHint"), "info");
+          addToast(
+            t(
+              canTranscribe
+                ? "podcast:feed.transcript.progressHint"
+                : "podcast:transcription.inProgressMessage",
+            ),
+            "info",
+          );
         },
         startTranscription: (forceRestart) => {
           closeInteractions();
@@ -883,7 +895,7 @@ export default function PodcastFavoritesView() {
       });
       const pressController = createTranscriptLongPressController({
         onClick: controller.onPrimaryAction,
-        onLongPress: controller.onLongPressAction,
+        onLongPress: canTranscribe ? controller.onLongPressAction : undefined,
       });
 
       return {
@@ -909,7 +921,13 @@ export default function PodcastFavoritesView() {
         },
       };
     },
-    [addToast, handleIntensiveListening, openTranscriptConfirmAction, t],
+    [
+      addToast,
+      canTranscribe,
+      handleIntensiveListening,
+      openTranscriptConfirmAction,
+      t,
+    ],
   );
 
   const renderIntensiveListeningButton = useCallback(
@@ -918,12 +936,13 @@ export default function PodcastFavoritesView() {
         episode.id,
         episode.transcript_status,
       );
+      if (!canShowPodcastTranscriptAction(status, canTranscribe)) return null;
       const desktopButtonClass = getTranscriptDesktopButtonClass(status);
       const pressHandlers = createTranscriptPressHandlers(episode, status);
       const actionTitle =
         status === "none"
           ? t("podcast:feed.transcript.generate")
-          : formatMessage(getTranscriptActionMeta(status).title);
+          : formatMessage(getTranscriptActionMeta(status, canTranscribe).title);
 
       return (
         <button
@@ -941,6 +960,7 @@ export default function PodcastFavoritesView() {
       );
     },
     [
+      canTranscribe,
       createTranscriptPressHandlers,
       resolveEpisodeTranscriptStatus,
       formatMessage,
@@ -1066,6 +1086,7 @@ export default function PodcastFavoritesView() {
       );
       const transcriptActionMeta = getTranscriptActionMeta(
         episodeTranscriptStatus,
+        canTranscribe,
       );
       const mobileTranscriptPressHandlers = createTranscriptPressHandlers(
         episode,
@@ -1104,6 +1125,10 @@ export default function PodcastFavoritesView() {
               status={episodeTranscriptStatus}
             />
           ),
+          show: canShowPodcastTranscriptAction(
+            episodeTranscriptStatus,
+            canTranscribe,
+          ),
           onClick: mobileTranscriptPressHandlers.onClick,
           onPointerDown: mobileTranscriptPressHandlers.onPointerDown,
           onPointerUp: mobileTranscriptPressHandlers.onPointerUp,
@@ -1126,7 +1151,9 @@ export default function PodcastFavoritesView() {
               className={`${PODCAST_EPISODE_SWIPE_ICON_CLASS} animate-spin`}
             />
           ) : offlineEpisodes.has(episode.id) ? (
-            <PodcastDownloadedIcon className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
+            <PodcastDownloadedIcon
+              className={PODCAST_EPISODE_SWIPE_ICON_CLASS}
+            />
           ) : isError ? (
             <AlertCircle className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
           ) : (
@@ -1285,6 +1312,7 @@ export default function PodcastFavoritesView() {
       formatter,
       formatMessage,
       t,
+      canTranscribe,
       createTranscriptPressHandlers,
       currentEpisode?.id,
       downloadState,

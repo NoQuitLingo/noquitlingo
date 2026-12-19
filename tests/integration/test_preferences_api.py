@@ -72,6 +72,7 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
             "base_revision": 0,
             "changes": {
                 "betaFeaturesEnabled": True,
+                "liveAssistantModel": "gpt-realtime-2.1",
                 "theme": "system",
                 "uiLocalePreference": "ar-SA",
                 "explanationLocale": "th-TH",
@@ -105,6 +106,10 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
     assert (
         subsequent_client.json()["preferences"]["lookupPronunciationServerProvider"]
         == "kitten"
+    )
+    assert (
+        subsequent_client.json()["preferences"]["liveAssistantModel"]
+        == "gpt-realtime-2.1"
     )
     assert subsequent_client.json()["preferences"]["podcastClipShakeStrength"] == 4
     assert data["field_updated_at"]["lookupPronunciationSource"]
@@ -188,6 +193,7 @@ async def test_preferences_reject_unknown_and_local_only_keys(
     "changes",
     [
         {"betaFeaturesEnabled": "true"},
+        {"liveAssistantModel": "unlisted-model"},
         {"podcastClipShakeEnabled": "false"},
         {"podcastClipShakeStrength": 0},
         {"podcastClipShakeStrength": 6},

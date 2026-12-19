@@ -17,26 +17,8 @@ const {
 }));
 
 vi.mock("../auth", async (importOriginal) => ({
-  throwIfRequestAborted: (await importOriginal<typeof import("../auth")>())
-    .throwIfRequestAborted,
-  ApiError: class ApiError extends Error {
-    readonly status: number;
-    readonly response?: Response;
-
-    constructor(status: number, message: string, response?: Response) {
-      super(message);
-      this.name = "ApiError";
-      this.status = status;
-      this.response = response;
-    }
-  },
+  ...(await importOriginal<typeof import("../auth")>()),
   authService: { captureRuntimeGuard: captureRuntimeGuardMock },
-  AuthRuntimeChangedError: class AuthRuntimeChangedError extends Error {
-    constructor() {
-      super("Authentication runtime changed");
-      this.name = "AuthRuntimeChangedError";
-    }
-  },
   apiDelete: apiDeleteMock,
   apiGet: apiGetMock,
   apiPatch: apiPatchMock,
@@ -571,34 +553,6 @@ describe("podcastApi", () => {
     );
   });
 
-  it("reads separate Mobile input and Desktop executor choices", async () => {
-    apiGetMock.mockResolvedValueOnce({
-      mobile_input: "publisher_url",
-      desktop_executor: "desktop_local",
-    });
-
-    await expect(podcastApi.getTranscriptionCapability()).resolves.toEqual({
-      mobile_input: "publisher_url",
-      desktop_executor: "desktop_local",
-    });
-    expect(apiGetMock).toHaveBeenCalledWith(
-      "/api/podcast/transcription/capability",
-    );
-  });
-
-  it("rejects missing or invalid capabilities rather than assuming upload", async () => {
-    apiGetMock
-      .mockRejectedValueOnce(new ApiError(404, "Not found"))
-      .mockResolvedValueOnce({ publisher_url: false });
-
-    await expect(podcastApi.getTranscriptionCapability()).rejects.toMatchObject(
-      { status: 404 },
-    );
-    await expect(podcastApi.getTranscriptionCapability()).rejects.toThrow(
-      "Invalid podcast transcription capability",
-    );
-  });
-
   it("starts a production-owned podcast transcription job", async () => {
     apiPostMock.mockResolvedValue({
       status: "pending",
@@ -760,12 +714,12 @@ describe("podcastApi", () => {
   });
 
   it("surfaces mobile transcription failure detail and status from the backend", async () => {
-    authFetchMock.mockResolvedValue({
-      ok: false,
-      status: 503,
-      text: async () =>
-        JSON.stringify({ detail: "faster-whisper is not installed" }),
-    });
+    authFetchMock.mockResolvedValue(
+      Response.json(
+        { detail: "faster-whisper is not installed" },
+        { status: 503 },
+      ),
+    );
 
     await expect(
       podcastApi.startMobileTranscriptionJob(
@@ -778,6 +732,35 @@ describe("podcastApi", () => {
       status: 503,
       message: "faster-whisper is not installed",
     });
+  });
+
+  it("preserves a mobile transcription denial without replaying the upload", async () => {
+    authFetchMock.mockResolvedValueOnce(
+      Response.json(
+        {
+          error: "feature.unavailable",
+          params: { feature: "podcast_transcription" },
+          request_id: "request-42",
+        },
+        { status: 403 },
+      ),
+    );
+
+    const request = podcastApi.startMobileTranscriptionJob(
+      42,
+      { fileUri: "file:///downloads/42.mp3" },
+      vi.fn(),
+    );
+
+    await expect(request).rejects.toBeInstanceOf(ApiError);
+    await expect(request).rejects.toMatchObject({
+      status: 403,
+      code: "feature.unavailable",
+      params: { feature: "podcast_transcription" },
+      requestId: "request-42",
+      message: "Failed to start mobile transcription",
+    });
+    expect(authFetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("serializes channel source order for filtered current-list playback", async () => {

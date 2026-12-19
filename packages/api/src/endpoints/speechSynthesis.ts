@@ -1,6 +1,6 @@
 import { authService, type FetchImplementation } from "../auth";
 import type { components } from "../schema";
-import { runWithRequestDeadline } from "../requestDeadline";
+import type { ClientCapabilities } from "./clientPolicy";
 import {
   USAGE_ERROR_MESSAGES,
   safeUsageParams,
@@ -19,16 +19,11 @@ export type SpeechSynthesisRequest = Omit<
   output_format?: GeneratedSpeechSynthesisRequest["output_format"];
 };
 
-export type SpeechSynthesisProviders =
-  components["schemas"]["SpeechSynthesisProvidersResponse"];
+export type SpeechSynthesisProviders = NonNullable<
+  ClientCapabilities["features"]["speech_synthesis"]
+>;
 export type SpeechSynthesisProviderId =
   SpeechSynthesisProviders["providers"][number];
-
-const isProviderId = (value: unknown): value is SpeechSynthesisProviderId =>
-  value === "edge" ||
-  value === "deepgram" ||
-  value === "kitten" ||
-  value === "worker";
 
 export type SpeechSynthesisRequestOptions = {
   signal?: AbortSignal;
@@ -258,34 +253,6 @@ export function buildSpeechSynthesisRequestInit(
 }
 
 export const speechSynthesisApi = {
-  listProviders(
-    options: { signal?: AbortSignal } = {},
-  ): Promise<SpeechSynthesisProviders> {
-    return runWithRequestDeadline(
-      async (signal) => {
-        const data = await authService.get<SpeechSynthesisProviders>(
-          `${SPEECH_SYNTHESIS_PATH}/providers`,
-          { signal },
-        );
-        if (
-          !data ||
-          !Array.isArray(data.providers) ||
-          !data.providers.every(isProviderId) ||
-          (data.default_provider !== null &&
-            !isProviderId(data.default_provider))
-        ) {
-          throw new Error("Invalid speech provider configuration");
-        }
-        return {
-          default_provider: data.default_provider,
-          providers: [...new Set(data.providers)],
-        };
-      },
-      10_000,
-      options.signal,
-    );
-  },
-
   async synthesize(
     request: SpeechSynthesisRequest,
     options: SpeechSynthesisRequestOptions = {},

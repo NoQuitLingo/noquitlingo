@@ -1,4 +1,10 @@
-import { apiPost, authService, liveAssistantApi } from "@lumoralingo/api";
+import {
+  apiPost,
+  authService,
+  liveAssistantApi,
+  type ClientCapabilities,
+  type LiveAssistantModelId,
+} from "@lumoralingo/api";
 import type { I18nRuntime } from "@lumoralingo/i18n";
 import {
   AssistantController,
@@ -8,43 +14,72 @@ import {
   type View,
 } from "./controller";
 import { assistantName, type ClientPorts, type Outcome } from "./domain";
-import { useLiveAssistantProviders } from "./useLiveAssistantProviders";
+import {
+  liveAssistantFeature,
+  useLiveAssistantModels,
+  type AssistantSurface,
+} from "./useLiveAssistantModels";
+import {
+  createBackendResolver,
+  validateBackendOriginInput,
+} from "../utils/backendEndpointResolver";
 
 const TOKEN_RENEWAL_LEAD_MS = 90_000;
 
 /** Only the named Connect action grants access. Inferred choices are never saved. */
 export function useAssistantConnect(
-  controller: AssistantController,
-  options: Parameters<typeof useLiveAssistantProviders>[0],
+  controller: Pick<AssistantController, "start">,
+  {
+    enabled,
+    savedModel,
+  }: { enabled: boolean; savedModel: LiveAssistantModelId | null | undefined },
   openSettings: () => void,
 ) {
-  const { status, providers, selectedProvider, isSelectable, retry } =
-    useLiveAssistantProviders(options);
-  const label =
-    status === "error"
-      ? "Retry provider lookup"
-      : status !== "ready"
-        ? "Checking providers…"
-        : !providers.length
-          ? "No live providers available"
-          : !selectedProvider
-            ? "Choose a provider in Settings"
-            : `Connect to ${assistantName(selectedProvider)}`;
-  return {
-    label,
+  const {
     status,
-    selectedProvider,
-    hasProviders: providers.length > 0,
+    feature,
+    models,
+    selectedModel,
+    pickerAvailable,
+    isSelectable,
     retry,
-    disabled: status !== "error" && (status !== "ready" || !providers.length),
-    canConnect: !!selectedProvider,
+  } = useLiveAssistantModels(savedModel);
+  // The standalone Lab can still run checks when the server hides Beta settings.
+  const canChoose = models.length > 0 && pickerAvailable;
+  return {
+    status: enabled ? status : "idle",
+    hasModels: models.length > 0,
+    retry,
+    disabled: !enabled || (status !== "error" && !selectedModel && !canChoose),
+    canConnect: enabled && !!selectedModel,
+    label(t: I18nRuntime["t"], withMicrophone: boolean) {
+      if (!enabled || status === "loading") return t("common:status.loading");
+      if (status === "error") return t("settings:liveAssistant.retryModels");
+      if (!models.length) return t("settings:liveAssistant.noModels");
+      if (!selectedModel)
+        return canChoose
+          ? t("common:actions.openSettings")
+          : t("voice:lab.errors.liveUnavailableTitle");
+      return t(
+        withMicrophone
+          ? "settings:liveAssistant.lab.connectWithMic"
+          : "settings:liveAssistant.lab.connectWithoutMic",
+        { model: selectedModel.name },
+      );
+    },
     start(withMicrophone = false) {
+      if (!enabled) return;
       if (status === "error") return retry();
-      if (status !== "ready" || !providers.length) return;
-      if (!selectedProvider) return openSettings();
-      if (!isSelectable(selectedProvider)) return retry();
+      if (!feature || !models.length) return;
+      if (!selectedModel) {
+        if (canChoose) openSettings();
+        return;
+      }
+      if (!isSelectable(selectedModel.id)) return;
       void controller.start({
-        provider: selectedProvider,
+        provider: selectedModel.provider,
+        modelId: selectedModel.id,
+        surface: feature.surface,
         withMicrophone,
         onUnavailable: retry,
       });
@@ -105,7 +140,7 @@ export function labCallControls(
       disabled: !ready || !devicesAvailable,
     },
     camera: {
-      visible: view.profile?.supports_camera ?? !!view.provider,
+      visible: !!view.cameraLimits,
       label:
         ready && !cameraAvailable
           ? (t?.("settings:liveAssistant.cameraUnavailable") ??
@@ -133,7 +168,44 @@ export type AssistantMessageInputProps = {
   controller: AssistantController;
 } & ReturnType<typeof labCallControls>["input"];
 
-interface LabOptions {
+type AssistantMode = "product" | "lab";
+
+function allowedOrigin(
+  origin: string,
+  surface: AssistantSurface,
+  mode: AssistantMode,
+) {
+  const parsed = validateBackendOriginInput(origin);
+  if (!parsed.ok) return false;
+  // Neither a remote capability response nor a developer UI can opt a remote
+  // server into fixture paths, diagnostic subprotocols or Lab token renewal.
+  return (
+    isLocalAssistantOrigin(parsed.origin) ||
+    (mode === "product" &&
+      surface === "api" &&
+      parsed.origin.startsWith("https://"))
+  );
+}
+
+// An empty API base on the Web means same-origin requests, not an arbitrary override.
+function authenticatedOrigin() {
+  return authService.getBaseUrl() || globalThis.location?.origin || "";
+}
+
+export function canUseLiveAssistant(
+  caps: ClientCapabilities | null | undefined,
+  origin = authenticatedOrigin(),
+) {
+  const feature = liveAssistantFeature(caps);
+  return (
+    !!feature?.models.length &&
+    origin === authenticatedOrigin() &&
+    allowedOrigin(origin, feature.surface, "product")
+  );
+}
+
+interface AssistantOptions {
+  mode: AssistantMode;
   platform: SessionPorts["platform"];
   origin: string;
   currentOrigin(): string;
@@ -143,30 +215,45 @@ interface LabOptions {
   notice(message: string): void;
   connectionNotice?: SessionPorts["connectionNotice"];
   lesson: ClientPorts & { clearEvidence(): void };
-  followNavigation?: boolean;
 }
-export function createAssistantLab(options: LabOptions) {
-  const { lesson } = options;
+
+export function createAssistantSession(options: AssistantOptions) {
+  const { lesson, origin, mode } = options;
+  const scope = authService.getSessionScope();
+  const bound = () =>
+    !!scope &&
+    authService.getSessionScope() === scope &&
+    authenticatedOrigin() === origin &&
+    options.currentOrigin() === origin;
+  const assertTarget = (surface: AssistantSurface) => {
+    if (!bound() || !allowedOrigin(origin, surface, mode))
+      throw Error("retired");
+  };
   return new AssistantController({
     platform: options.platform,
-    followNavigation: options.followNavigation,
+    followNavigation: mode === "product",
     media: options.liveAudio,
     cameraCapable: () => options.cameraAvailable,
     readContext: lesson.readContext,
     executeTool: (call, signal) => lesson.executeTool(call, signal),
     observeResult: lesson.observeResult,
     onSessionEnd: () => lesson.clearEvidence(),
-    queryServer: (action, signal) =>
-      apiPost<Outcome>("/_fixture/assistant/v2/query", action, { signal }),
+    queryServer: (action, signal, surface) => {
+      assertTarget(surface);
+      const path =
+        surface === "fixture"
+          ? "/_fixture/assistant/v2/query"
+          : "/api/assistant/v2/query";
+      return apiPost<Outcome>(path, action, { signal });
+    },
     notice: options.notice,
     connectionNotice: options.connectionNotice,
-    socket: async (startEventId) => {
-      const { origin } = options;
-      if (!isLocalAssistantOrigin(origin) || options.currentOrigin() !== origin)
-        throw Error("local_only");
+    socket: async (startEventId, surface) => {
+      assertTarget(surface);
       const runtime = authService.captureRuntimeGuard();
-      const current = () => runtime() && options.currentOrigin() === origin;
+      const current = () => runtime() && bound();
       let credential = await authService.getStoredAccessTokenProjection();
+      if (!current()) throw Error("retired");
       if (!credential && !(await options.getToken())) throw Error("retired");
       if (!current()) throw Error("retired");
       // Renew a nearly expired token before the handshake can be interrupted.
@@ -179,15 +266,17 @@ export function createAssistantLab(options: LabOptions) {
       }
       if (!credential || !current()) throw Error("retired");
 
-      const url = new URL("/_fixture/assistant/v2/live", origin).href.replace(
-        /^http/,
-        "ws",
-      );
+      const path =
+        surface === "fixture"
+          ? "/_fixture/assistant/v2/live"
+          : "/api/assistant/v2/ws";
+      const url = createBackendResolver(origin).resolveWsUrl(path);
       const socket = new WebSocket(url, [
-        "lumora-assistant-lab-v2",
+        ...(surface === "fixture" ? ["lumora-assistant-lab-v2"] : []),
         "lumora-assistant-v2",
         `bearer.${credential.accessToken}`,
       ]);
+      if (surface !== "fixture") return socket;
       // Keep authorization out of assistant frames. Only an authenticated
       // acknowledgement for this transport extends its deadline.
       const active = () => current() && socket.readyState === 1;

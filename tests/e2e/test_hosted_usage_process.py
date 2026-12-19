@@ -457,11 +457,11 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 finished = case.wait_job(job.json()["job_id"])
                 assert finished["status"] == "completed", finished
                 calls_before_clip = case.calls()
-                capability = case.request(
-                    "GET", "/api/podcast/recent-transcription/capability"
-                )
+                capability = case.request("GET", "/api/client-capabilities")
+                assert capability.status_code == 200
                 assert (
-                    capability.status_code == 200 and not capability.json()["available"]
+                    capability.json()["features"].get("podcast_recent_transcription")
+                    is None
                 )
                 denied_clip = case.clip()
                 assert denied_clip.status_code == 403, denied_clip.text

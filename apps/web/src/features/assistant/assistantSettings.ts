@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { allTools, type Name } from "@lumoralingo/shared/assistant";
 
-// Unlike the synced provider, these grants belong to one account/server on this device.
+// Unlike the synced model, these grants belong to one account/server on this device.
 interface AssistantSettings {
   enabled: boolean;
   textChat: boolean;

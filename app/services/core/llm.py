@@ -218,12 +218,15 @@ class LLMService:
         self, provider: Literal["openai", "openai_live"], models: AssistantModels
     ):
         """Use the selected voice protocol only, never the chat fallback chain."""
-        from app.services.assistant.configured import available_models
+        from app.services.assistant.configured import configured_models
         from app.services.voice.realtime_caption.providers._connection import (
             FixedEndpointConnect,
         )
 
-        if available_models().get(provider) != models:
+        if (
+            configured_models().get(models.voice) != models
+            or models.provider != provider
+        ):
             raise ValueError("provider_unavailable")
         endpoint = {
             "openai": f"wss://api.openai.com/v1/realtime?model={models.voice}",

@@ -110,7 +110,6 @@ const currentActivityApiMethods = {
     "/api/settings/ai-consent",
     "/api/settings/wordbooks",
     "/api/settings/wordbooks/active-entries",
-    "/api/voice/captions/capability",
     "/api/content/uploads/sessions",
     "/api/content/continue",
     "/api/content/source-summary",
@@ -433,15 +432,6 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
 
   if (url.pathname === "/api/logs") {
     await route.fulfill({ status: 204 });
-    return true;
-  }
-
-  if (url.pathname === "/api/voice/captions/capability") {
-    await fulfillJson(route, {
-      enabled: false,
-      mode: "streaming",
-      max_seconds: 60,
-    });
     return true;
   }
 

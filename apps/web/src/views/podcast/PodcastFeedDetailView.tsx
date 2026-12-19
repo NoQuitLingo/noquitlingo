@@ -92,6 +92,7 @@ import { PodcastEpisodeTranscriptIcon } from "../../components/podcast/PodcastEp
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import {
   getTranscriptDesktopButtonClass,
+  canShowPodcastTranscriptAction,
   getTranscriptActionMeta,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
@@ -104,7 +105,10 @@ import {
   getLocalPodcastEpisodesBatch,
 } from "../../utils/podcastLocalAdapter";
 import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
-import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
+import {
+  runDesktopPodcastTranscription,
+  useDesktopPodcastTranscriptionAvailable,
+} from "./runDesktopPodcastTranscription";
 import { resolveLocalOnlyTranscriptStatus } from "./podcastTranscriptionJobs";
 import { getTerminalDownloadMessage } from "./podcastDownloadPresentation";
 import {
@@ -208,6 +212,7 @@ export default function PodcastFeedDetailView() {
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
     desktopRuntime && desktopRuntimeState?.desktopRuntimeMode === "local-only";
+  const canTranscribe = useDesktopPodcastTranscriptionAvailable(localOnlyMode);
   const runtimeReady = !desktopRuntime || !desktopRuntimeState?.loading;
 
   const cache = getWebClientCache();
@@ -1325,7 +1330,14 @@ export default function PodcastFeedDetailView() {
         },
         showProgress: () => {
           closeInteractions();
-          addToast(t("podcast:feed.transcript.progressHint"), "info");
+          addToast(
+            t(
+              canTranscribe
+                ? "podcast:feed.transcript.progressHint"
+                : "podcast:transcription.inProgressMessage",
+            ),
+            "info",
+          );
         },
         startTranscription: (forceRestart) => {
           closeInteractions();
@@ -1338,7 +1350,7 @@ export default function PodcastFeedDetailView() {
       });
       const pressController = createTranscriptLongPressController({
         onClick: controller.onPrimaryAction,
-        onLongPress: controller.onLongPressAction,
+        onLongPress: canTranscribe ? controller.onLongPressAction : undefined,
       });
 
       return {
@@ -1364,7 +1376,13 @@ export default function PodcastFeedDetailView() {
         },
       };
     },
-    [addToast, handleIntensiveListening, openTranscriptConfirmAction],
+    [
+      addToast,
+      canTranscribe,
+      handleIntensiveListening,
+      openTranscriptConfirmAction,
+      t,
+    ],
   );
 
   // Render intensive listening button
@@ -1378,12 +1396,13 @@ export default function PodcastFeedDetailView() {
     const preparing = preparingTranscripts.has(
       `${renderGeneration}:${episode.id}`,
     );
+    if (!canShowPodcastTranscriptAction(status, canTranscribe)) return null;
     const desktopButtonClass = getTranscriptDesktopButtonClass(status);
     const pressHandlers = createTranscriptPressHandlers(episode, status);
     const title =
       status === "none"
         ? t("podcast:feed.transcript.generateForIntensive")
-        : formatMessage(getTranscriptActionMeta(status).title);
+        : formatMessage(getTranscriptActionMeta(status, canTranscribe).title);
 
     return (
       <button
@@ -1979,6 +1998,7 @@ export default function PodcastFeedDetailView() {
               );
               const transcriptActionMeta = getTranscriptActionMeta(
                 episodeTranscriptStatus,
+                canTranscribe,
               );
               const mobileTranscriptPressHandlers =
                 createTranscriptPressHandlers(
@@ -2028,6 +2048,10 @@ export default function PodcastFeedDetailView() {
                       status={episodeTranscriptStatus}
                       preparing={preparingTranscript}
                     />
+                  ),
+                  show: canShowPodcastTranscriptAction(
+                    episodeTranscriptStatus,
+                    canTranscribe,
                   ),
                   onClick: mobileTranscriptPressHandlers.onClick,
                   onPointerDown: mobileTranscriptPressHandlers.onPointerDown,

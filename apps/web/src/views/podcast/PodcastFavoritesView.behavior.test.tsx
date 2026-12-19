@@ -13,6 +13,14 @@ import { I18nProvider } from "@lumoralingo/i18n/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DownloadItemState } from "../../context/podcast/usePodcastDownloadManager";
 
+const capabilities = vi.hoisted(() => vi.fn());
+vi.mock("@lumoralingo/shared/client-policy", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@lumoralingo/shared/client-policy")
+  >()),
+  useClientCapabilities: capabilities,
+}));
+
 const mocks = vi.hoisted(() => ({
   addToast: vi.fn(),
   getPodcastFavorites: vi.fn(),
@@ -157,6 +165,14 @@ const favoriteItems = [
 describe("PodcastFavoritesView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    capabilities.mockReturnValue({
+      features: {
+        podcast_transcription: {
+          state: "available",
+          desktop_executor: "server",
+        },
+      },
+    });
     mocks.downloadState = {};
     mocks.getPodcastFavorites.mockResolvedValue(favoriteItems);
   });
@@ -186,6 +202,35 @@ describe("PodcastFavoritesView", () => {
     await waitFor(() =>
       expect(mocks.getPodcastFavorites).toHaveBeenCalledTimes(2),
     );
+  });
+
+  it("keeps completed transcripts readable without offering generation, retry or restart when Desktop has no executor", async () => {
+    capabilities.mockReturnValue({
+      features: {
+        podcast_transcription: {
+          state: "available",
+          desktop_executor: "unavailable",
+          mobile_input: "mobile_upload",
+        },
+      },
+    });
+    render(
+      <MemoryRouter>
+        <PodcastFavoritesView />
+      </MemoryRouter>,
+    );
+    await screen.findByText("Transcript not generated");
+    expect(
+      screen.queryByRole("button", { name: "Generate transcript" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: /Tap to retry|hold to retranscribe/i,
+      }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /open intensive listening/i }),
+    ).toBeInTheDocument();
   });
 
   it("uses lightweight desktop rows and keeps transcript state on the book action", async () => {

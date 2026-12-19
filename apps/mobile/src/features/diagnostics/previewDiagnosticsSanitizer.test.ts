@@ -9,9 +9,9 @@ describe("sanitizePreviewDiagnosticApiPath", () => {
         "/api/content/bundle?source_id=epub%3Aprivate-title%3A1",
       ),
     ).toBe("/api/content/bundle");
-    expect(
-      sanitizePreviewDiagnosticApiPath("/api/voice/captions/capability"),
-    ).toBe("/api/voice/captions/capability");
+    expect(sanitizePreviewDiagnosticApiPath("/api/client-capabilities")).toBe(
+      "/api/client-capabilities",
+    );
   });
 
   it("replaces dictionary terms and source ids with route placeholders", () => {

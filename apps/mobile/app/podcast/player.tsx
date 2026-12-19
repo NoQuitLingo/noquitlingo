@@ -46,12 +46,16 @@ import {
 } from "react";
 import { Heart, Download, CircleCheck, ListPlus } from "lucide-react-native";
 import {
+  canShowPodcastTranscriptAction,
   formatPodcastSkipSeconds,
+  isRealtimeCaptionAvailable,
   getPodcastSkipStepsForPlaybackRate,
   useFavoriteEpisodeIds,
   usePodcastMutations,
   usePodcastEpisodeReadModel,
 } from "@lumoralingo/shared";
+import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
+import { useEventCallback } from "../../src/hooks/useEventCallback";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import type { ActivityContributionV1 } from "@lumoralingo/shared/current-activity";
 import {
@@ -115,7 +119,10 @@ import { resolveTranscriptStatus } from "../../src/components/podcast/transcript
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
 import { PodcastTranscriptActionButton } from "../../src/features/podcast/PodcastTranscriptActionButton";
 import { episodeActionIconSize } from "../../src/features/podcast/PodcastControlIcons";
-import { PodcastActionButton, PodcastListenHeader } from "../../src/features/podcast/PodcastListenLayout";
+import {
+  PodcastActionButton,
+  PodcastListenHeader,
+} from "../../src/features/podcast/PodcastListenLayout";
 import {
   createInitialMobileLiveCaptionState,
   reduceMobileLiveCaptionState,
@@ -207,11 +214,19 @@ function PodcastPlayerScreen() {
   );
   const isInvalidEpisodeId = !Number.isFinite(parsedEpisodeId);
   const id = isInvalidEpisodeId ? 0 : parsedEpisodeId;
+  const liveCCOffered = isRealtimeCaptionAvailable(
+    useClientCapabilities(!isInvalidEpisodeId)?.features.captions,
+  );
   const {
     allowed: liveCCAllowed,
-    canUse: canUseLiveCC,
+    canUse: hasLiveCCPermission,
     confirm: confirmLiveCC,
-  } = useAiFeaturePermission("live_cc", !isInvalidEpisodeId);
+  } = useAiFeaturePermission("live_cc", liveCCOffered && !isInvalidEpisodeId);
+  const isLiveCCOffered = useEventCallback(() => liveCCOffered);
+  const canUseLiveCC = useCallback(
+    () => isLiveCCOffered() && hasLiveCCPermission(),
+    [isLiveCCOffered, hasLiveCCPermission],
+  );
   const queryClient = useQueryClient();
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isFocused = useIsFocused();
@@ -455,7 +470,9 @@ function PodcastPlayerScreen() {
   // A scoped download can paint the full player immediately without letting its
   // stale progress start playback. Only routeEpisode drives initialization below.
   const displayEpisode = routeEpisode ?? download?.episode;
-  const showEntryLoading = useDelayedPending(!displayEpisode && isEpisodeFetching);
+  const showEntryLoading = useDelayedPending(
+    !displayEpisode && isEpisodeFetching,
+  );
   const isEpisodeInitializing = Boolean(download && currentEpisode?.id !== id);
   const episodePositionMillis =
     Number(displayEpisode?.position_seconds ?? 0) * 1000;
@@ -653,23 +670,24 @@ function PodcastPlayerScreen() {
     void refetchEpisode();
   }, [id, isActivePlayerRequest, refetchEpisode]);
 
-  const { openIntensiveListening } = usePodcastIntensiveListeningAction({
-    podcastScopeKey: scopeKey,
-    transcriptStatusByEpisodeId:
-      transcriptStatusOverride !== null
-        ? { [id]: transcriptStatusOverride }
-        : undefined,
-    upsertEpisodeTranscriptStatus: (episodeId, status) => {
-      if (episodeId === id) {
-        setTranscriptStatusOverride(status);
-      }
-    },
-    isStillActive: isActivePlayerRequest,
-    onStartingChange: setIsTranscriptionStarting,
-    onTranscriptStatusPolled: () => {
-      void refetchEpisode();
-    },
-  });
+  const { openIntensiveListening, canTranscribe } =
+    usePodcastIntensiveListeningAction({
+      podcastScopeKey: scopeKey,
+      transcriptStatusByEpisodeId:
+        transcriptStatusOverride !== null
+          ? { [id]: transcriptStatusOverride }
+          : undefined,
+      upsertEpisodeTranscriptStatus: (episodeId, status) => {
+        if (episodeId === id) {
+          setTranscriptStatusOverride(status);
+        }
+      },
+      isStillActive: isActivePlayerRequest,
+      onStartingChange: setIsTranscriptionStarting,
+      onTranscriptStatusPolled: () => {
+        void refetchEpisode();
+      },
+    });
 
   useFocusEffect(
     useCallback(() => {
@@ -876,9 +894,9 @@ function PodcastPlayerScreen() {
       // A timing restart can be awaiting disposal with no current controller.
       cancelPendingLiveCaptionReanchor();
       const controller = liveCaptionControllerRef.current;
+      liveCaptionControllerGenerationRef.current += 1;
       if (!controller && !liveCaptionsOpen) return;
       liveCaptionControllerRef.current = null;
-      liveCaptionControllerGenerationRef.current += 1;
       collapseAdjustmentControl();
       liveCaptionDispatch({ type: "clear" });
       void controller?.dispose();
@@ -899,6 +917,7 @@ function PodcastPlayerScreen() {
     collapseAdjustmentControl,
     liveCaptionsOpen,
     liveCCAllowed,
+    liveCCOffered,
     queryClient,
   ]);
 
@@ -1092,6 +1111,7 @@ function PodcastPlayerScreen() {
       return;
     }
 
+    if (!isLiveCCOffered()) return;
     if (!canStartLiveCaptions()) {
       const message = liveCaptionUnavailableMessage;
       liveCaptionDispatch({ type: "unavailable", message });
@@ -1130,6 +1150,7 @@ function PodcastPlayerScreen() {
     canStartLiveCaptions,
     canUseLiveCC,
     confirmLiveCC,
+    isLiveCCOffered,
     id,
     isActivePlayerRequest,
     liveCaptionUnavailableMessage,
@@ -1505,7 +1526,9 @@ function PodcastPlayerScreen() {
                 accessibilityRole="progressbar"
                 accessibilityLabel={t("podcast:player.status.loading")}
               >
-                {showEntryLoading && <ActivityIndicator color={colors.text.primary} />}
+                {showEntryLoading && (
+                  <ActivityIndicator color={colors.text.primary} />
+                )}
               </View>
             }
           />
@@ -1561,9 +1584,9 @@ function PodcastPlayerScreen() {
     );
   }
 
-  const transcriptAction = getPodcastTranscriptAction(
-    transcriptStatusOverride || displayEpisode.transcript_status,
-  );
+  const transcriptStatus =
+    transcriptStatusOverride || displayEpisode.transcript_status;
+  const transcriptAction = getPodcastTranscriptAction(transcriptStatus);
   const liveCaptionButtonUnavailable =
     !liveCaptionsOpen && !liveCaptionAvailability.canStartLiveCaptions;
   const downloadPresentation = getPodcastDownloadActionPresentation({
@@ -1619,21 +1642,23 @@ function PodcastPlayerScreen() {
       }}
       actions={
         <>
-          <PodcastLiveCaptionControl
-            enabled={liveCaptionsOpen}
-            expanded={activeAdjustment === "caption-offset"}
-            connecting={liveCaptions.status === "connecting"}
-            unavailable={liveCaptionButtonUnavailable}
-            unavailableMessage={liveCaptionUnavailableMessage}
-            timingLabel={captionLookaheadLabel}
-            canDecrease={canDecreaseCaptionLookahead}
-            canIncrease={canIncreaseCaptionLookahead}
-            onPress={() => {
-              void handleToggleLiveCaptions();
-            }}
-            onDecrease={() => stepCaptionLookahead(-1)}
-            onIncrease={() => stepCaptionLookahead(1)}
-          />
+          {liveCCOffered ? (
+            <PodcastLiveCaptionControl
+              enabled={liveCaptionsOpen}
+              expanded={activeAdjustment === "caption-offset"}
+              connecting={liveCaptions.status === "connecting"}
+              unavailable={liveCaptionButtonUnavailable}
+              unavailableMessage={liveCaptionUnavailableMessage}
+              timingLabel={captionLookaheadLabel}
+              canDecrease={canDecreaseCaptionLookahead}
+              canIncrease={canIncreaseCaptionLookahead}
+              onPress={() => {
+                void handleToggleLiveCaptions();
+              }}
+              onDecrease={() => stepCaptionLookahead(-1)}
+              onIncrease={() => stepCaptionLookahead(1)}
+            />
+          ) : null}
 
           {displayEpisode ? (
             <PodcastRecentClip
@@ -1727,15 +1752,17 @@ function PodcastPlayerScreen() {
             <ListPlus size={episodeActionIconSize} color={colors.text.muted} />
           </PodcastActionButton>
 
-          <PodcastTranscriptActionButton
-            action={
-              hasPlaybackAuthority
-                ? transcriptAction
-                : { ...transcriptAction, disabled: true }
-            }
-            isStarting={isTranscriptionStarting}
-            onPress={handleTranscriptAction}
-          />
+          {canShowPodcastTranscriptAction(transcriptStatus, canTranscribe) ? (
+            <PodcastTranscriptActionButton
+              action={
+                hasPlaybackAuthority
+                  ? transcriptAction
+                  : { ...transcriptAction, disabled: true }
+              }
+              isStarting={isTranscriptionStarting}
+              onPress={handleTranscriptAction}
+            />
+          ) : null}
         </>
       }
       progress={

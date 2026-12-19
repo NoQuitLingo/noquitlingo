@@ -44,6 +44,10 @@ import {
   type VisualReaderNotice,
 } from "@lumoralingo/shared";
 import {
+  refreshCapabilitiesOnRejection,
+  useClientCapabilities,
+} from "@lumoralingo/shared/client-policy";
+import {
   comicActivity,
   createVisualTextRegionActivityContribution,
 } from "@lumoralingo/shared/current-activity";
@@ -711,6 +715,8 @@ function ComicReaderContent({
 
   const bundle = model.data.manifest;
   const documentRevision = bundle?.metadata?.document_revision;
+  const canScanPage =
+    useClientCapabilities()?.features.ocr?.state === "available";
   const { version: ocrRefreshVersion, refresh: refreshOcr } = useOcrReadRefresh(
     getWebClientCache(),
     documentRevision ? `${sourceId}:${documentRevision}` : null,
@@ -1687,7 +1693,8 @@ function ComicReaderContent({
   );
 
   const handleRequestOcrScan = useCallback(async () => {
-    if (!readerActiveRef.current || pageCountRef.current <= 0) return;
+    if (!canScanPage || !readerActiveRef.current || pageCountRef.current <= 0)
+      return;
     const pageIndex = currentPageRef.current;
     const requestSeq = ocrRequestSeqRef.current + 1;
     ocrRequestSeqRef.current = requestSeq;
@@ -1695,20 +1702,19 @@ function ComicReaderContent({
     setOcrStatusMessage(describeMessage("content:comic.ocrScanningCurrent"));
 
     try {
-      const response = await scanComicOcrPage(
-        sourceId,
-        pageIndex,
-        undefined,
-        documentRevision,
+      const response = await refreshCapabilitiesOnRejection(
+        scanComicOcrPage(sourceId, pageIndex, undefined, documentRevision),
       );
       if (ocrRequestSeqRef.current !== requestSeq) return;
       applyOcrResponse(response, "scan");
     } catch (error) {
       if (ocrRequestSeqRef.current !== requestSeq) return;
 
-      await handleDocumentFailure(error);
+      const featureDenied =
+        error instanceof ApiError && error.code === "feature.unavailable";
+      if (!featureDenied) await handleDocumentFailure(error);
       setOcrStatus(
-        usageFailureFromPayload(error)
+        featureDenied || usageFailureFromPayload(error)
           ? currentOcrResult
             ? "ready"
             : "idle"
@@ -1720,6 +1726,7 @@ function ComicReaderContent({
     }
   }, [
     applyOcrResponse,
+    canScanPage,
     documentRevision,
     handleDocumentFailure,
     sourceId,
@@ -1795,7 +1802,7 @@ function ComicReaderContent({
         ocrStatus={ocrStatus}
         ocrStatusMessage={ocrStatusMessage}
         studyWordSet={studyWordSet}
-        onRequestOcrScan={handleRequestOcrScan}
+        onRequestOcrScan={canScanPage ? handleRequestOcrScan : undefined}
         onOcrTokenLookup={handleOcrTokenLookup}
         onBack={() => navigateBackOr(navigate, "/comic")}
         onBackToLibrary={() => navigate("/comic")}

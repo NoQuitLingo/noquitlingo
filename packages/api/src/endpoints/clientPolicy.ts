@@ -1,18 +1,17 @@
-import {
-  ApiError,
-  apiGet,
-  authService,
-  AuthRuntimeChangedError,
-} from "../auth";
+import { apiGet, authService, AuthRuntimeChangedError } from "../auth";
 import { runWithRequestDeadline } from "../requestDeadline";
 import type { components } from "../schema";
 
-export type ClientPolicy = components["schemas"]["ClientPolicyResponse"];
+export type ClientCapabilities =
+  components["schemas"]["ClientCapabilitiesResponse"];
 
-export function readClientPolicy(
+export const CLIENT_CAPABILITIES_TIMEOUT_MS = 4_000;
+
+export function readClientCapabilities(
   scope: string,
   parent?: AbortSignal,
-): Promise<ClientPolicy | null> {
+  timeoutMs = CLIENT_CAPABILITIES_TIMEOUT_MS,
+): Promise<ClientCapabilities> {
   const current = authService.captureRuntimeGuard();
   return runWithRequestDeadline(
     async (signal) => {
@@ -26,21 +25,27 @@ export function readClientPolicy(
         }
       };
       assertCurrent();
-      try {
-        const policy = await apiGet<ClientPolicy>("/api/client-policy", {
+      const capabilities = await apiGet<ClientCapabilities>(
+        "/api/client-capabilities",
+        {
           signal,
           cache: "no-store",
-        });
-        assertCurrent();
-        return policy;
-      } catch (error) {
-        assertCurrent();
-        // Older servers don't advertise a policy. That does not grant opt-ins.
-        if (error instanceof ApiError && error.is(404)) return null;
-        throw error;
+        },
+      );
+      assertCurrent();
+      if (
+        capabilities?.schema_version !== 1 ||
+        (capabilities.backend_version !== null &&
+          typeof capabilities.backend_version !== "string") ||
+        !capabilities.features ||
+        typeof capabilities.features !== "object" ||
+        Array.isArray(capabilities.features)
+      ) {
+        throw new Error("Invalid client capabilities");
       }
+      return capabilities;
     },
-    2_500,
+    timeoutMs,
     parent,
   );
 }

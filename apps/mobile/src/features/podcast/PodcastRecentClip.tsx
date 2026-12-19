@@ -170,6 +170,7 @@ function PermittedPodcastRecentClip({
     (settings) => settings.podcastClipShakeStrength,
   );
   const canListen =
+    controller.available &&
     shakeEnabled &&
     clipShakeEnabled &&
     Boolean(identity) &&
@@ -284,24 +285,26 @@ function PermittedPodcastRecentClip({
   };
   return (
     <>
-      <PodcastActionButton
-        testID="podcast-recent-clip-action"
-        label={t("player:actions.clip")}
-        accessibilityLabel={t("player:recentTranscription.action")}
-        onPress={() => {
-          if (!canUse()) return;
-          if (sourceIdentity && currentEpisodeId !== episodeId)
-            showPlaybackHint();
-          else
-            void controller.transcribe({
-              onAccepted: () => {
-                pendingDelay.current = null;
-              },
-            });
-        }}
-      >
-        <AudioLines size={18} color={colors.text.muted} />
-      </PodcastActionButton>
+      {controller.available ? (
+        <PodcastActionButton
+          testID="podcast-recent-clip-action"
+          label={t("player:actions.clip")}
+          accessibilityLabel={t("player:recentTranscription.action")}
+          onPress={() => {
+            if (!canUse()) return;
+            if (sourceIdentity && currentEpisodeId !== episodeId)
+              showPlaybackHint();
+            else
+              void controller.transcribe({
+                onAccepted: () => {
+                  pendingDelay.current = null;
+                },
+              });
+          }}
+        >
+          <AudioLines size={18} color={colors.text.muted} />
+        </PodcastActionButton>
+      ) : null}
       {state.status !== "idle" && state.status !== "notReady" ? (
         <RecentClipSheet
           controller={controller}

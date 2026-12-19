@@ -121,11 +121,10 @@ import {
 } from "@lumoralingo/shared";
 import {
   allTools,
-  assistantName,
   clientTools,
-  isLocalAssistantOrigin,
+  canUseLiveAssistant,
   serverTools,
-  useLiveAssistantProviders,
+  useLiveAssistantModels,
 } from "@lumoralingo/shared/assistant";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
 import { featureReleaseStatus } from "@lumoralingo/shared/feature-release";
@@ -136,6 +135,7 @@ import {
 } from "../../../modules/local-dictionaries";
 import {
   useBetaOptInAvailable,
+  useClientCapabilities,
   useClientPolicyReady,
   usePodcastAudioRelayAllowed,
 } from "@lumoralingo/shared/client-policy";
@@ -734,7 +734,7 @@ function BetaFeaturesLink() {
 
 function ComicsBetaSetting() {
   const { t } = useI18n();
-  // Comics keeps the existing account preference, independent of the local Assistant.
+  // Comics keeps its account preference, independent of the Assistant opt-in.
   const enabled = useSettingsStore((state) => state.betaFeaturesEnabled);
   const setEnabled = useSettingsStore((state) => state.setBetaFeaturesEnabled);
   return (
@@ -762,84 +762,57 @@ function LiveAssistantBetaSetting({ scope }: { scope: string }) {
         onSwitch={setEnabled}
         controlTestID="settings-beta-live-assistant"
       />
+      <LiveAssistantModelSetting />
       {enabled && <LiveAssistantSettings scope={scope} />}
     </>
   );
 }
 
-function LiveAssistantProviderSetting() {
+function LiveAssistantModelSetting() {
   const { t } = useI18n();
-  const savedProvider = useSettingsStore(
-    (state) => state.liveAssistantProvider,
-  );
-  const setProvider = useSettingsStore(
-    (state) => state.setLiveAssistantProvider,
-  );
-  const {
-    status,
-    providers,
-    selectedProvider,
-    unavailableSelection,
-    isSelectable,
-    retry,
-  } = useLiveAssistantProviders({
-    cache: getMobileClientCache(),
-    enabled: true,
-    savedProvider,
-  });
-  if (status === "loading" || (providers.length === 1 && selectedProvider))
-    return null;
-  const title = t("settings:liveAssistant.providerTitle");
+  const savedModel = useSettingsStore((state) => state.liveAssistantModel);
+  const setModel = useSettingsStore((state) => state.setLiveAssistantModel);
+  const { status, models, selectedModel, isSelectable, retry } =
+    useLiveAssistantModels(savedModel);
+  if (status === "loading") return null;
+  const title = t("settings:liveAssistant.modelTitle");
+  if (models.length > 0) {
+    return (
+      <Item
+        icon={Cloud}
+        label={title}
+        pickerValue={selectedModel?.id ?? ""}
+        pickerPlaceholder={t("settings:liveAssistant.chooseModel")}
+        pickerOptions={models.map((model) => ({
+          value: model.id,
+          label: model.name,
+        }))}
+        onPickerChange={(value: unknown) => {
+          if (isSelectable(value)) setModel(value);
+        }}
+        controlTestID="settings-live-assistant-model-picker"
+      />
+    );
+  }
 
   return (
-    <>
-      {providers.length > 0 ? (
-        <Item
-          icon={Cloud}
-          label={title}
-          pickerValue={selectedProvider ?? ""}
-          pickerPlaceholder={t("settings:liveAssistant.chooseProvider")}
-          pickerOptions={providers.map((value) => ({
-            value,
-            label: assistantName(value),
-          }))}
-          onPickerChange={(value: unknown) => {
-            if (isSelectable(value)) setProvider(value);
-          }}
-          controlTestID="settings-live-assistant-provider-picker"
+    <View className="py-3 gap-2">
+      <Text className="text-text-primary font-medium">{title}</Text>
+      {status === "error" ? (
+        <ReadFailureRow
+          message={t("settings:liveAssistant.modelsLoadFailed")}
+          retryAccessibilityLabel={t("settings:liveAssistant.retryModels")}
+          onRetry={retry}
         />
       ) : (
-        <View className="py-3 gap-2">
-          <Text className="text-text-primary font-medium">{title}</Text>
-          {status === "error" ? (
-            <ReadFailureRow
-              message={t("settings:liveAssistant.providersLoadFailed")}
-              retryAccessibilityLabel={t(
-                "settings:liveAssistant.retryProviders",
-              )}
-              onRetry={retry}
-            />
-          ) : (
-            <Text
-              className="text-text-muted text-sm"
-              accessibilityLiveRegion="polite"
-            >
-              {t("settings:liveAssistant.noProviders")}
-            </Text>
-          )}
-        </View>
-      )}
-      {unavailableSelection && savedProvider ? (
         <Text
-          className="text-text-muted text-xs leading-5 pt-2"
+          className="text-text-muted text-sm"
           accessibilityLiveRegion="polite"
         >
-          {t("settings:liveAssistant.providerUnavailable", {
-            provider: assistantName(savedProvider),
-          })}
+          {t("settings:liveAssistant.noModels")}
         </Text>
-      ) : null}
-    </>
+      )}
+    </View>
   );
 }
 
@@ -948,12 +921,6 @@ function LiveAssistantSettings({ scope }: { scope: string }) {
         onSwitch={setShowLiveAssistantShortcut}
         controlTestID="settings-live-assistant-shortcut"
       />
-      <Text className="text-text-secondary text-sm leading-5 pt-2 pb-1">
-        {t("settings:liveAssistant.browseShortcutHint", {
-          talk: t("settings:liveAssistant.talk"),
-        })}
-      </Text>
-      <LiveAssistantProviderSetting />
       <LiveAssistantToolsSetting scope={scope} />
       <Item
         icon={MessagesSquare}
@@ -1032,6 +999,7 @@ function SettingsScreen({
       : 0;
   const themedStyles = useThemedStyles(styles);
   const { logout, user, sessionScope, refreshUser } = useAuthStore();
+  const betaCapabilities = useClientCapabilities(screen === "beta");
   // The runtime binds the API URL before publishing the account scope.
   // Do not show the device-wide sign-in override between account bindings.
   const activeServerAddress = sessionScope
@@ -2310,7 +2278,7 @@ function SettingsScreen({
         {user &&
         sessionScope &&
         activeServerAddress &&
-        isLocalAssistantOrigin(activeServerAddress) ? (
+        canUseLiveAssistant(betaCapabilities, activeServerAddress) ? (
           <LiveAssistantBetaSetting key={sessionScope} scope={sessionScope} />
         ) : null}
       </UntitledSection>

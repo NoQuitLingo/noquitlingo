@@ -174,6 +174,26 @@ describe("mobile account/cache runtime", () => {
     },
   );
 
+  it("withholds learning admission while the account still requires email verification", async () => {
+    const app = await runtime();
+    const admission = await app.authService.getCurrentUserWithAdmission();
+    vi.mocked(
+      app.authService.getCurrentUserWithAdmission,
+    ).mockResolvedValueOnce({
+      ...admission,
+      user: {
+        ...admission.user!,
+        is_verified: false,
+        email_verification_required: true,
+      },
+    });
+    await app.state()._initialize();
+    expect(app.state().user?.email_verification_required).toBe(true);
+    expect(cache.setScope).not.toHaveBeenCalledWith(app.scope("a"));
+    await app.state().refreshUser();
+    expect(cache.setScope).toHaveBeenLastCalledWith(app.scope("a"));
+  });
+
   it("binds the actual backend/account and enables cache only after admission", async () => {
     const app = await runtime();
     expect(app.authService.getSessionScope()).toBe(app.scope("a"));
@@ -186,12 +206,20 @@ describe("mobile account/cache runtime", () => {
   it("suspends old display synchronously before switching two accounts on one backend", async () => {
     const app = await runtime();
     await app.state()._initialize();
+    const { useSettingsStore } = await import("@lumoralingo/store");
+    app.applySyncedPreferencesToSettingsStore({
+      liveAssistantModel: "gpt-live-1.1",
+    });
+    expect(useSettingsStore.getState().liveAssistantModel).toBe("gpt-live-1.1");
     const switching = app.activateMobileAccountById("b");
+    expect(useSettingsStore.getState().liveAssistantModel).toBeUndefined();
     expect(app.state().user).toBeNull();
     expect(cache.setScope).toHaveBeenLastCalledWith(null);
     expect(bindNativeCacheOwner).toHaveBeenLastCalledWith(null);
     await switching;
     expect(app.authService.getSessionScope()).toBe(app.scope("b"));
+    // The second account has no cached snapshot and its first read is pending.
+    expect(useSettingsStore.getState().liveAssistantModel).toBeUndefined();
     expect(app.state().user).toBeNull();
   });
 

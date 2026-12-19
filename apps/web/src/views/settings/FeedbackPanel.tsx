@@ -8,6 +8,7 @@ import {
   FEEDBACK_LIMITS,
   isFeedbackImageError,
 } from "@lumoralingo/api";
+import { refreshCapabilitiesOnRejection } from "@lumoralingo/shared/client-policy";
 import { useCacheAdmission, useFeedbackCapability } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { Dialog, DialogButton } from "../../components/ui/Dialog";
@@ -52,7 +53,7 @@ export function FeedbackPanel() {
   const admission = useCacheAdmission(getWebClientCache());
   const scope =
     user && !user.isLocalProfile ? authService.getSessionScope() : null;
-  return <ScopedFeedback key={admission.epoch} scope={scope} />;
+  return <ScopedFeedback key={`${scope}:${admission.epoch}`} scope={scope} />;
 }
 function ScopedFeedback({ scope }: { scope: string | null }) {
   const { t, formatter } = useI18n();
@@ -122,7 +123,9 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
     setPending(true);
     setError(null);
     try {
-      await feedbackApi.submit(form, attempt.id, { signal: controller.signal });
+      await refreshCapabilitiesOnRejection(
+        feedbackApi.submit(form, attempt.id, { signal: controller.signal }),
+      );
       if (!mounted.current || !current()) return;
       setSent(true);
       setMessage("");

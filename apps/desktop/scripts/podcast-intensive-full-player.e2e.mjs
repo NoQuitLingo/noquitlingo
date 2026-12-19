@@ -327,20 +327,6 @@ async function handleApiRoute(req, res, url, state) {
     return true;
   }
 
-  if (url.pathname === "/api/podcast/alignment/capability") {
-    sendJson(res, {
-      available: false,
-      window_seconds: 15,
-      max_window_seconds: 30,
-    });
-    return true;
-  }
-
-  if (url.pathname === "/api/voice/captions/capability") {
-    sendJson(res, { enabled: false, mode: "streaming", max_seconds: 120 });
-    return true;
-  }
-
   if (url.pathname === `/api/content/player/podcast/${podcastEpisodeId}`) {
     sendJson(
       res,
@@ -518,7 +504,14 @@ async function handleApiRoute(req, res, url, state) {
     readRequestJson(req),
   );
   if (data === undefined) return false;
-  sendJson(res, data);
+  sendJson(
+    res,
+    data,
+    200,
+    url.pathname === "/api/client-capabilities"
+      ? { "Cache-Control": "private, no-store" }
+      : {},
+  );
   return true;
 }
 

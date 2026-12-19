@@ -8,7 +8,7 @@ import {
 import { usePathname, useSegments } from "expo-router";
 import { useMMKVBoolean } from "react-native-mmkv";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
-import { useBetaOptInAvailable } from "@lumoralingo/shared/client-policy";
+import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
 import { mobileMMKV } from "../../lib/mmkvStorage";
 import { getApiBaseUrl } from "../../lib/platform-init";
 import { isTabNavigatorPath } from "../../navigation/routes";
@@ -64,13 +64,13 @@ const AssistantSlot = memo(function AssistantSlot() {
   const pathname = usePathname();
   const segments = useSegments();
   const setupVisible = useIsHomeSetupVisible();
-  const betaAvailable = useBetaOptInAvailable();
+  const caps = useClientCapabilities();
   const [enabled] = useMobileAssistantEnabled(scope);
   const showShortcut = useSettingsStore((s) => s.showLiveAssistantShortcut);
   // Hiding the mic unmounts the host, ending any call and discarding its surface.
   if (
     !scope ||
-    !betaAvailable ||
+    caps?.features?.beta_opt_in?.state !== "available" ||
     !enabled ||
     !showShortcut ||
     setupVisible ||
@@ -79,9 +79,9 @@ const AssistantSlot = memo(function AssistantSlot() {
     return null;
 
   const origin = getApiBaseUrl();
-  const { isLocalAssistantOrigin } =
+  const { canUseLiveAssistant } =
     require("@lumoralingo/shared/assistant") as typeof import("@lumoralingo/shared/assistant");
-  if (!isLocalAssistantOrigin(origin)) return null;
+  if (!canUseLiveAssistant(caps, origin)) return null;
 
   return (
     <ScopedAssistantSlot

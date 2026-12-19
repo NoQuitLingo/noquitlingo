@@ -4,13 +4,15 @@ import { requireOptionalNativeModule } from "expo";
 import { Redirect, useIsFocused, useRouter } from "expo-router";
 import { authService } from "@lumoralingo/api";
 import { useAuthStore } from "@lumoralingo/store";
+import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   AssistantLesson,
   type AssistantController,
   type View as AssistantView,
-  createAssistantLab,
+  createAssistantSession,
   isLocalAssistantOrigin,
+  liveAssistantFeature,
 } from "@lumoralingo/shared/assistant";
 import { getApiBaseUrl } from "../../../lib/platform-init";
 import { tabNavigatorRoutes } from "../../../navigation/routes";
@@ -25,7 +27,14 @@ export function AssistantLabScreen() {
   const focused = useIsFocused();
   const scope = useAuthStore((s) => s.user && s.sessionScope);
   const origin = getApiBaseUrl();
-  if (!__DEV__ || !scope || !isLocalAssistantOrigin(origin))
+  const caps = useClientCapabilities();
+  if (caps === undefined) return null;
+  if (
+    !__DEV__ ||
+    !scope ||
+    !isLocalAssistantOrigin(origin) ||
+    (caps && !liveAssistantFeature(caps))
+  )
     return <Redirect href="/" />;
   return focused ? (
     <Session key={`${scope}:${origin}`} origin={origin} />
@@ -46,7 +55,8 @@ function Session({ origin }: { origin: string }) {
   );
   const [audio] = useState(() => new MobileLabAudio(setSpeakerActive));
   const [controller] = useState(() =>
-    createAssistantLab({
+    createAssistantSession({
+      mode: "lab",
       platform: "mobile",
       lesson,
       origin,
@@ -115,6 +125,7 @@ const LabSession = memo(function LabSession({
   speakerActive: boolean | null;
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   const Preview = state.camera
     ? (
         require("../components/MobileCameraPreview") as typeof import("../components/MobileCameraPreview")
@@ -135,8 +146,7 @@ const LabSession = memo(function LabSession({
                 audio.setSpeakerEnabled(!route);
               } catch {
                 showNativeNotice({
-                  message:
-                    "Could not switch audio output. Tap Speaker to try again.",
+                  message: t("settings:liveAssistant.lab.speakerRetry"),
                   tone: "warning",
                   dedupeKey: "assistant-lab-speaker",
                 });

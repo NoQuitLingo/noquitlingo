@@ -17,7 +17,6 @@ class FeedbackContext(BaseModel):
 
 
 class FeedbackCapability(BaseModel):
-    enabled: bool
     max_message_chars: int = 5000
     max_screenshots: int = 3
     max_screenshot_bytes: int = 5 * 1024 * 1024

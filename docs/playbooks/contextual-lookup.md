@@ -103,7 +103,7 @@ The compact composer starts at one text line while retaining multiline input and
 
 ### Voice dictation
 
-The product composer exposes a microphone immediately before the rightmost Send action. **iOS uses Apple speech recognition; Android and Web use the caption backend.** This is an explicit platform choice, not a fallback between engines. On Android/Web, local capture and the authenticated `GET /api/voice/captions/capability` response must permit dictation; a disabled or incomplete backend profile renders no dead microphone control.
+The product composer exposes a microphone immediately before the rightmost Send action. **iOS uses Apple speech recognition; Android and Web use the caption backend.** This is an explicit platform choice, not a fallback between engines. On Android/Web, local capture and the [shared capability response](api-client.md#backend-capabilities) (`lookup_dictation` on Android, `dictation` on Web) must permit dictation; a disabled or incomplete backend profile renders no dead microphone control.
 
 - Mobile's `useLookupDictation` platform entry selects `useNativeDictation` on iOS and `useRealtimeDictation` elsewhere. The backend Mobile adapter uses `expo-audio` capture and the shared dictation view model. Web capture uses `AudioWorklet`.
 - Android/Web send PCM16 little-endian, 16 kHz, mono frames over the authenticated, provider-neutral `/api/voice/captions/ws` WebSocket in `dictation` mode. The session-start message uses `language: "auto"`; actual language support depends on the configured backend provider/model. Provider/model/key/URL never enter product requests or client settings. Do not add `expo-av`, MediaRecorder/Base64 uploads, or vendor protocols to this composer.

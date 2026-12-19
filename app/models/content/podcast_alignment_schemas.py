@@ -84,7 +84,6 @@ class PodcastRecentTranscriptionResponse(BaseModel):
 
 
 class PodcastRecentTranscriptionCapability(BaseModel):
-    available: bool
     window_seconds: Literal[15] = 15
     prepared_audio: bool = True
     tempo_restoration: bool = False
@@ -116,6 +115,5 @@ class PodcastAlignmentResponse(BaseModel):
 
 
 class PodcastAlignmentCapability(BaseModel):
-    available: bool
     window_seconds: Literal[15] = 15
     max_window_seconds: Literal[30] = 30

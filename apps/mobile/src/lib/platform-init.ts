@@ -52,6 +52,7 @@ import { flushPendingPreviewDiagnostics } from "../features/diagnostics/previewD
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 import { getResolvedMobileUiLocale } from "../i18n/mobileI18n";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import { setVerificationOnlyClientScope } from "@lumoralingo/shared/client-policy";
 import { getMobileClientCache } from "./mobileClientCache";
 import { bindPodcastPlaybackCacheOwner } from "../features/podcast/podcastPlaybackCache";
 import {
@@ -225,9 +226,9 @@ function retireMobilePreferences() {
   runtime.activeMobilePreferences.unsubscribe();
   runtime.activeMobilePreferences.owner.retire();
   runtime.activeMobilePreferences = null;
-  if (useSettingsStore.getState().liveAssistantProvider != null) {
-    // Withdraw the previous account's recipient without journaling a reset.
-    applySyncedPreferencesToSettingsStore({ liveAssistantProvider: null });
+  if (useSettingsStore.getState().liveAssistantModel !== undefined) {
+    // Undefined withdraws the choice; null would enable sole-model inference.
+    useSettingsStore.setState({ liveAssistantModel: undefined });
   }
 }
 
@@ -666,13 +667,20 @@ export function initializePlatformAdapters() {
       if (state.user && state.sessionScope) {
         bindPodcastPlaybackCacheOwner(state.sessionScope);
       }
-      const admittedScope =
+      const verificationOnly =
+        state.user?.email_verification_required &&
+        state.user.is_verified !== true;
+      const activeScope =
         state.user &&
         (state.retainedLocalAccess ||
           (state.displayUntil && state.displayUntil > Date.now()))
           ? state.sessionScope
           : null;
+      const admittedScope = verificationOnly ? null : activeScope;
       getMobileClientCache().setScope(admittedScope);
+      setVerificationOnlyClientScope(
+        verificationOnly && !state.retainedLocalAccess ? activeScope : null,
+      );
       if (
         admittedScope &&
         admittedScope === runtime.pendingVerifiedOwnerScope

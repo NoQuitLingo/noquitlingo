@@ -34,6 +34,10 @@ it("erases only exact scoped bookmark, preference and delegated keys", async () 
     prefix + "epub:book:write:one",
     "synced_preferences:https%3A%2F%2Fapi.test:a:default",
     `offline_episodes::${encodeURIComponent(scope)}`,
+    `live-assistant-enabled:v1:${scope}`,
+    `live-assistant-text-chat:v1:${scope}`,
+    `live-assistant-tools:v1:${scope}`,
+    `live-assistant-enabled:v1:${createCacheScope("https://other.test", "a")}`,
     "unrelated-global-setting",
     prefix.replace(":a:", ":aa:") + "epub:book",
   ];
@@ -51,7 +55,7 @@ it("erases only exact scoped bookmark, preference and delegated keys", async () 
     keys,
     scope,
   );
-  expect([...values.keys()]).toEqual(keys.slice(4));
+  expect([...values.keys()]).toEqual(keys.slice(7));
   expect(
     accountStorageKeyMatches(
       keys[0],

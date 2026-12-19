@@ -8,13 +8,13 @@ import {
   type Page,
   type Response,
 } from "@playwright/test";
-import { enableBetaFeatures } from "./helpers/apiMock";
+import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
 import { removeLibraryEntryThroughUi } from "./helpers/libraryRemoval";
 
 // The historical environment name now identifies a shared, Python-owned fixture:
 // fresh SQLite, content, actual App, accounts and Vite/backend process lifetimes.
-// enableBetaFeatures only sets the local user_settings preference; authentication,
-// HTTP, upload workers, image decoding and readers are real, with no interception.
+// Account preferences, authentication, HTTP, upload workers, image decoding
+// and readers are real, with no interception.
 const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(!root, "Run tests/e2e/test_managed_audiobook_browser.py");
 test.use({
@@ -27,6 +27,7 @@ test.use({
 test.setTimeout(210_000);
 
 const catalogPath = "/api/content/catalog/comic";
+const manifestPath = "/api/content/local-manifest";
 const sessionsPath = "/api/content/uploads/sessions";
 type Headers = Record<string, string>;
 type ComicFixture = {
@@ -62,6 +63,7 @@ type QualifiedComic = {
   catalog: CatalogItem;
   bundle: ComicBundle;
   bundleUrl: string;
+  manifestUrl: string;
   assets: Array<{ url: string; validator: string }>;
 };
 
@@ -107,6 +109,7 @@ function observe(page: Page) {
       [
         "/api/content/asset",
         "/api/content/bundle",
+        manifestPath,
         "/api/content/progress",
         "/api/content/progress/sync",
       ].includes(pathname) ||
@@ -163,7 +166,7 @@ async function account(request: APIRequestContext, name: "alice" | "bob") {
     password: `${id}!Aa9`,
   };
   const created = await request.post("/api/auth/register", {
-    data: credentials,
+    data: { ...credentials, terms_version: SIGNUP_TERMS_VERSION },
     timeout: 15_000,
   });
   expect(created.status()).toBe(201);
@@ -173,14 +176,20 @@ async function account(request: APIRequestContext, name: "alice" | "bob") {
   });
   expect(login.status()).toBe(200);
   const { access_token } = await login.json();
-  return { credentials, headers: { Authorization: `Bearer ${access_token}` } };
+  const headers = { Authorization: `Bearer ${access_token}` };
+  const preferences = await request.patch("/api/settings/preferences", {
+    headers,
+    data: { changes: { betaFeaturesEnabled: true } },
+    timeout: 15_000,
+  });
+  expect(preferences.status()).toBe(200);
+  return { credentials, headers };
 }
 
 async function signIn(
   page: Page,
   credentials: Awaited<ReturnType<typeof account>>["credentials"],
 ) {
-  await enableBetaFeatures(page);
   await page.goto("/login");
   await page.locator('input[type="email"]').fill(credentials.email);
   await page.locator('input[type="password"]').fill(credentials.password);
@@ -195,9 +204,7 @@ async function signIn(
   expect(catalog.status()).toBe(200);
   expect((await catalog.json()).items).toEqual([]);
   await expect(
-    page.getByText("Add comics or image-page EPUBs to start visual reading.", {
-      exact: true,
-    }),
+    page.getByRole("heading", { name: "No comics yet", exact: true }),
   ).toBeVisible();
 }
 
@@ -321,6 +328,20 @@ async function refreshedItem(
   return item;
 }
 
+function originalImageHeaders(
+  upload: ReadyComic,
+  bundle: ComicBundle,
+  assetPath: string,
+) {
+  return {
+    "cache-control": "private, max-age=0",
+    "x-lumora-local-retention": "v1",
+    "x-lumora-content-key": `original-image/${upload.source_item_id}/${assetPath}`,
+    "x-lumora-content-revision": bundle.metadata.document_revision,
+    etag: expect.stringMatching(/^"[a-f0-9]{64}"$/),
+  };
+}
+
 async function readComic(
   page: Page,
   request: APIRequestContext,
@@ -350,7 +371,8 @@ async function readComic(
     page.waitForResponse((response) => {
       const url = new URL(response.url());
       return (
-        url.pathname === "/api/content/bundle" &&
+        response.request().method() === "GET" &&
+        url.pathname === manifestPath &&
         url.searchParams.get("source_id") === sourceId
       );
     }),
@@ -425,7 +447,12 @@ async function readComic(
     }
     const label = `Page ${index + 1}/2`;
     await expect(
-      page.getByRole("banner").getByText(label, { exact: true }),
+      page
+        .getByRole("button", {
+          name: `Jump to comic page. ${label}`,
+          exact: true,
+        })
+        .getByText(label, { exact: true }),
     ).toBeVisible();
     const image = page.getByRole("img", { name: label, exact: true });
     await expect(image).toBeVisible();
@@ -447,10 +474,8 @@ async function readComic(
       (element) => (element as HTMLImageElement).currentSrc,
     );
     expect(presented.startsWith("blob:")).toBe(true);
-    const selected = new URL(
-      hints![bundle.metadata.page_refs[index].asset_path],
-      page.url(),
-    );
+    const assetPath = bundle.metadata.page_refs[index].asset_path;
+    const selected = new URL(hints![assetPath], page.url());
     const reads = imageResponses.filter(
       (response) => response.url() === selected.href,
     );
@@ -458,11 +483,13 @@ async function readComic(
     const read = reads[0];
     expect(read.status()).toBe(200);
     expect(read.request().resourceType()).toBe("fetch");
-    expect(read.request().headers()["x-lumora-accept-delivery"]).toBe("v2");
+    expect(read.request().headers()["x-lumora-accept-delivery"]).toBe("v3");
     expect(
       Boolean(read.request().headers().authorization?.startsWith("Bearer ")),
     ).toBe(true);
-    expect(read.headers()["cache-control"]).toBe("private, no-store");
+    expect(read.headers()).toMatchObject(
+      originalImageHeaders(upload, bundle, assetPath),
+    );
     expect(read.headers()["content-type"]).toMatch(/^image\/(png|jpeg|webp)/);
     expect(Number(read.headers()["content-length"])).toBeGreaterThan(0);
     expect(Number(read.headers()["content-length"])).toBeLessThanOrEqual(
@@ -516,6 +543,10 @@ test("real Comic destination choice, shelf refresh, image reader and private wit
     });
     accessChecks.push({ phase, method, status: response.status(), url });
     expect(response.status(), `${phase} ${method} ${url}`).toBe(status);
+    if (status === 404 && url.startsWith("/api/content/delivery/image/")) {
+      expect(response.headers()["cache-control"]).toBe("private, no-store");
+      expect(response.headers()["x-lumora-local-retention"]).toBeUndefined();
+    }
     return response;
   };
   try {
@@ -586,15 +617,19 @@ test("real Comic destination choice, shelf refresh, image reader and private wit
           source_id: bundle.id,
           document_revision: bundle.metadata.document_revision,
         };
+        // Check access to both the reader's projection and the full bundle.
+        const manifestUrl = `${manifestPath}?${new URLSearchParams({ source_id: bundle.id })}`;
         const bundleUrl = `/api/content/bundle?${new URLSearchParams(identity)}`;
         const assets = bundle.metadata.page_refs.map((ref) => ({
           url: `/api/content/asset?${new URLSearchParams({ ...identity, path: ref.asset_path })}`,
-          // Small display-page responses are no-store and need not have an ETag.
+          // A wildcard conditional read must still enforce access to raw pages.
           validator: "*",
         }));
         // Keep legacy raw-route checks and independently qualify the new exact
         // original lane, including matching validators after the browser warmed it.
-        for (const url of Object.values(bundle.metadata.image_delivery_urls!)) {
+        for (const [assetPath, url] of Object.entries(
+          bundle.metadata.image_delivery_urls!,
+        )) {
           const head = await check(
             "Alice warm original",
             "HEAD",
@@ -602,16 +637,20 @@ test("real Comic destination choice, shelf refresh, image reader and private wit
             alice.headers,
             200,
           );
+          const expected = originalImageHeaders(item.upload, bundle, assetPath);
+          expect(head.headers()).toMatchObject(expected);
           const validator = head.headers().etag;
-          expect(validator).toBeTruthy();
-          expect(head.headers()["cache-control"]).toBe("private, no-store");
-          await check(
+          const unchanged = await check(
             "Alice matching original validator",
             "GET",
             url,
             { ...alice.headers, "If-None-Match": validator },
             304,
           );
+          expect(unchanged.headers()).toMatchObject({
+            ...expected,
+            etag: validator,
+          });
           assets.push({ url, validator });
         }
         // The actual catalog supplies the cover path. Its prepared immutable
@@ -643,20 +682,22 @@ test("real Comic destination choice, shelf refresh, image reader and private wit
           304,
         );
         assets.push({ url: coverUrl, validator });
-        comics.push({ ...item, bundle, bundleUrl, assets });
+        comics.push({ ...item, bundle, bundleUrl, manifestUrl, assets });
       });
     }
 
     const bob = await account(request, "bob");
     await signIn(peer, bob.credentials);
     for (const comic of comics) {
-      await check(
-        "Bob before independent upload",
-        "GET",
-        comic.bundleUrl,
-        bob.headers,
-        404,
-      );
+      for (const url of [comic.bundleUrl, comic.manifestUrl]) {
+        await check(
+          "Bob before independent upload",
+          "GET",
+          url,
+          bob.headers,
+          404,
+        );
+      }
       for (const asset of comic.assets) {
         await check(
           "Bob before independent upload",
@@ -723,7 +764,6 @@ test("real Comic destination choice, shelf refresh, image reader and private wit
               (await getJson(request, progressUrl, alice.headers)).anchor,
           )
           .toEqual({ kind: "page", index: 1 });
-        const beforeCatalogs = aliceEvidence.catalogs.length;
         await removeLibraryEntryThroughUi({
           page,
           kind: "comic",
@@ -747,27 +787,16 @@ test("real Comic destination choice, shelf refresh, image reader and private wit
               .click();
           },
         });
+        // Removal updates the mounted shelf from a local membership marker,
+        // not a mandatory refetch. Check the server catalog independently.
+        const remaining = comics.find((other) => other !== comic)!;
         await expect(comicCard(page, comic.upload.title)).toHaveCount(0);
-        await expect
-          .poll(() =>
-            aliceEvidence.catalogs
-              .slice(beforeCatalogs)
-              .some(
-                (catalog) =>
-                  catalog.status === 200 &&
-                  !catalog.items.some(
-                    (item) => item.id === comic.upload.item_id,
-                  ),
-              ),
-          )
-          .toBe(true);
-        await check(
-          "Alice after withdrawal",
-          "GET",
-          comic.bundleUrl,
-          alice.headers,
-          404,
-        );
+        await expect(comicCard(page, remaining.upload.title)).toBeVisible();
+        const catalog = await getJson(request, catalogPath, alice.headers);
+        expect(catalog.items).toMatchObject([{ id: remaining.upload.item_id }]);
+        for (const url of [comic.bundleUrl, comic.manifestUrl]) {
+          await check("Alice after withdrawal", "GET", url, alice.headers, 404);
+        }
         for (const asset of comic.assets) {
           await check(
             "Alice after withdrawal",

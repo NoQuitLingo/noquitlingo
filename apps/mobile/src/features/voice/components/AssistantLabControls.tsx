@@ -35,10 +35,8 @@ import {
 import { useRouter } from "expo-router";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import {
   type AssistantMessageInputProps,
-  assistantName,
   useAssistantConnect,
   cameraGroupLabel,
   cameraPreviewHint,
@@ -476,17 +474,15 @@ export function AssistantLabControls({
   const camera = ready && !!state.camera;
   const call = labCallControls(state, true, t);
   const router = useRouter();
-  const savedProvider = useSettingsStore((s) => s.liveAssistantProvider);
+  const savedModel = useSettingsStore((s) => s.liveAssistantModel);
   const connect = useAssistantConnect(
     controller,
     {
-      cache: getMobileClientCache(),
       enabled: state.state === "idle",
-      savedProvider,
+      savedModel,
     },
     () => router.push("/settings/beta"),
   );
-  const provider = assistantName(connect.selectedProvider);
   return (
     <View
       className="flex-1 bg-surface-canvas"
@@ -539,26 +535,15 @@ export function AssistantLabControls({
         {state.state === "idle" && connect.canConnect && (
           <SettingsActionButton
             size="sm"
-            label={t("settings:liveAssistant.lab.connectWithoutMic", {
-              provider,
-            })}
+            label={connect.label(t, false)}
             onPress={() => connect.start()}
           />
-        )}
-        {ready && call.camera.visible && call.camera.disabled && (
-          <Text className="text-center text-sm text-text-secondary">
-            {t("settings:liveAssistant.lab.cameraSetup")}
-          </Text>
         )}
         {state.state === "idle" ? (
           <SettingsActionButton
             variant="primary"
             style={layout.connectButton}
-            label={
-              connect.canConnect
-                ? t("settings:liveAssistant.lab.connectWithMic", { provider })
-                : connect.label
-            }
+            label={connect.label(t, true)}
             disabled={connect.disabled}
             onPress={() => connect.start(true)}
           />

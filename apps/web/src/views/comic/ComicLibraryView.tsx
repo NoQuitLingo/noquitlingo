@@ -7,7 +7,7 @@ import {
   ScanText,
   Trash2,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -31,10 +31,7 @@ import {
   type VisualReadingProblemReason,
 } from "@lumoralingo/shared";
 
-import {
-  getComicOcrCapability,
-  refreshVisualReadingIndex,
-} from "../../api/comic";
+import { refreshVisualReadingIndex } from "../../api/comic";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { ComicBatchOcrDialog } from "./ComicBatchOcrDialog";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
@@ -109,19 +106,9 @@ export default function ComicLibraryView() {
     !desktop.loading &&
     (desktop.desktopRuntimeMode === "cloud" ||
       desktop.desktopRuntimeMode === "self-hosted");
-  const ocrCapability = useQuery(
-    {
-      queryKey: ["comic-ocr-capability", scope, epoch],
-      queryFn: ({ signal }) => getComicOcrCapability(signal),
-      enabled: Boolean(scope && connected),
-      staleTime: 30_000,
-      retry: false,
-    },
-    getWebClientReadQueryClient(),
-  );
-  const canOcrComic = Boolean(
-    connected && scope && ocrCapability.data === true && !ocrCapability.isError,
-  );
+  const ocr = useClientCapabilities(Boolean(scope && connected))?.features.ocr;
+  const canOcrComic =
+    ocr?.state === "available" && ocr.comic_item_jobs === true;
   const [ocrItem, setOcrItem] = useState<{
     id: string;
     title: string;

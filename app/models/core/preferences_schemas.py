@@ -5,7 +5,7 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, Field
 
-from app.models.assistant import ProviderId
+from app.assistant_config import AssistantModelId
 from app.models.core.language_schemas import (
     DEFAULT_LEARNING_LANGUAGE,
     LearningLanguage,
@@ -72,7 +72,7 @@ def normalize_explanation_locale(value: Any) -> str | None:
 
 PreferenceKey = Literal[
     "betaFeaturesEnabled",
-    "liveAssistantProvider",
+    "liveAssistantModel",
     "theme",
     "uiLocalePreference",
     "ttsRate",
@@ -103,7 +103,7 @@ PreferenceKey = Literal[
 
 SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "betaFeaturesEnabled": False,
-    "liveAssistantProvider": None,
+    "liveAssistantModel": None,
     "theme": "system",
     "uiLocalePreference": DEFAULT_UI_LOCALE_PREFERENCE,
     "ttsRate": 1.0,
@@ -222,8 +222,8 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(value, str) or value not in allowed:
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value
-        elif key == "liveAssistantProvider":
-            if value is not None and value not in get_args(ProviderId):
+        elif key == "liveAssistantModel":
+            if value is not None and value not in get_args(AssistantModelId):
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value
         elif key == "lookupPronunciationClientVoice":

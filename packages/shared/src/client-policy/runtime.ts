@@ -1,27 +1,32 @@
 import { useSyncExternalStore } from "react";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import {
+  ApiError,
   authService,
-  readClientPolicy,
-  type ClientPolicy,
+  CLIENT_CAPABILITIES_TIMEOUT_MS,
+  readClientCapabilities,
+  SpeechSynthesisApiError,
+  type ClientCapabilities,
 } from "@lumoralingo/api";
 
 type Admission = { readonly scope: string | null; readonly epoch: number };
 
-type PolicyOwner = {
+type CapabilitiesOwner = {
   scope: string;
+  verificationOnly: boolean;
   current: () => boolean;
   controller: AbortController;
   // undefined until the first read settles; null means unavailable.
-  policy: ClientPolicy | null | undefined;
+  capabilities: ClientCapabilities | null | undefined;
   readAfter: number;
-  flight?: Promise<ClientPolicy | null>;
+  flight?: Promise<ClientCapabilities | null>;
+  refreshing?: boolean;
 };
 
 const freshForMs = 60_000;
 const retryAfterMs = 5_000;
 const listeners = new Set<() => void>();
-let owner: PolicyOwner | null = null;
+let owner: CapabilitiesOwner | null = null;
 let unbind: (() => void) | undefined;
 let stopLifecycle: (() => void) | undefined;
 
@@ -33,6 +38,32 @@ function currentOwner() {
 
 function publish() {
   listeners.forEach((listener) => listener());
+}
+
+function replaceOwner(scope: string | null, verificationOnly = false) {
+  owner?.controller.abort();
+  owner = scope
+    ? {
+        scope,
+        verificationOnly,
+        current: authService.captureLocalAdmissionGuard(),
+        controller: new AbortController(),
+        capabilities: undefined,
+        readAfter: 0,
+      }
+    : null;
+  publish();
+  if (listeners.size) void ensureClientCapabilities();
+}
+
+/** Called after the learning cache is withdrawn. Verification is not a cache admission. */
+export function setVerificationOnlyClientScope(scope: string | null) {
+  if (!unbind) return;
+  if (scope) {
+    if (scope !== authService.getSessionScope()) return;
+    if (owner?.verificationOnly && currentOwner()?.scope === scope) return;
+  } else if (!owner?.verificationOnly) return;
+  replaceOwner(scope, true);
 }
 
 /** Bind once at the renderer's admission seam. No preferences or disk cache. */
@@ -51,22 +82,38 @@ export function bindClientPolicyAdmission(source: {
     )
       return;
     previous = next;
-    owner?.controller.abort();
-    owner = next.scope
+    replaceOwner(next.scope);
+  };
+  const unsubscribe = source.subscribe(reconcile);
+  const offRetirement = authService.subscribeRuntimeRetirement(() => {
+    if (!owner) return;
+    // Expiry retires HTTP permissions even when local files remain admitted.
+    // A later token notification can resume that same local owner.
+    const retained = currentOwner();
+    owner.controller.abort();
+    owner = retained
       ? {
-          scope: next.scope,
-          current: authService.captureLocalAdmissionGuard(),
+          ...retained,
           controller: new AbortController(),
-          policy: undefined,
-          readAfter: 0,
+          capabilities: null,
+          flight: undefined,
+          readAfter: Infinity,
         }
       : null;
     publish();
-    if (listeners.size > 0) void ensureClientPolicy();
-  };
-  const unsubscribe = source.subscribe(reconcile);
+  });
+  const offToken = authService.subscribeAccessToken((token) => {
+    // An account can become admitted before its credentials are ready.
+    const active = currentOwner();
+    if (!token || !active) return;
+    active.readAfter = 0;
+    if (active.flight) restartRead(active);
+    else if (listeners.size) void ensureClientCapabilities();
+  });
   const dispose = () => {
     unsubscribe();
+    offRetirement();
+    offToken();
     if (unbind !== dispose) return;
     unbind = undefined;
     owner?.controller.abort();
@@ -78,46 +125,130 @@ export function bindClientPolicyAdmission(source: {
   return dispose;
 }
 
-export async function ensureClientPolicy(): Promise<ClientPolicy | null> {
+export function getClientCapabilitiesSnapshot() {
   const active = currentOwner();
-  if (!active) return null;
-  if (active.flight) return active.flight;
-  if (Date.now() < active.readAfter) return active.policy ?? null;
+  return active ? active.capabilities : null;
+}
 
-  active.flight = (async () => {
-    let policy: ClientPolicy | null = null;
-    let lifetime = freshForMs;
+// An older background read cannot settle a refresh requested after a permission
+// change. All waiters follow the replacement, including an in-flight token renewal.
+function restartRead(active: CapabilitiesOwner) {
+  active.controller.abort();
+  active.controller = new AbortController();
+}
+
+async function read(
+  active: CapabilitiesOwner,
+): Promise<ClientCapabilities | null> {
+  const deadline = performance.now() + CLIENT_CAPABILITIES_TIMEOUT_MS;
+  let capabilities: ClientCapabilities | null = null;
+  // Allow one replacement, not a new deadline on every token renewal.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const signal = active.controller.signal;
+    const remainingMs = Math.ceil(deadline - performance.now());
+    if (remainingMs <= 0) break;
     try {
-      policy = await readClientPolicy(active.scope, active.controller.signal);
+      capabilities = await readClientCapabilities(
+        active.scope,
+        signal,
+        remainingMs,
+      );
     } catch {
-      lifetime = retryAfterMs;
+      // Fail closed; explicitly retryable regardless of the normal backoff.
     }
     if (currentOwner() !== active) return null;
-    active.policy = policy;
-    active.readAfter = Date.now() + lifetime;
+    if (!signal.aborted) break;
+    capabilities = null;
+  }
+  if (capabilities && active.verificationOnly) {
+    // Verification may finish on another device before /me admits learning.
+    capabilities = {
+      ...capabilities,
+      features: { feedback: capabilities.features.feedback },
+    };
+  }
+  active.flight = undefined;
+  active.capabilities = capabilities;
+  active.readAfter = Date.now() + (capabilities ? freshForMs : retryAfterMs);
+  publish();
+  return capabilities;
+}
+
+async function requestCapabilities(
+  refresh: boolean,
+): Promise<ClientCapabilities | null> {
+  const active = currentOwner();
+  if (!active || active.readAfter === Infinity) return null;
+  if (active.flight) {
+    if (refresh && !active.refreshing && active.capabilities) {
+      active.refreshing = true;
+      restartRead(active);
+    }
+    return active.flight;
+  }
+  if (!refresh && Date.now() < active.readAfter)
+    return active.capabilities ?? null;
+  active.refreshing = refresh;
+  active.flight = read(active);
+  if (active.capabilities === null) {
+    active.capabilities = undefined;
     publish();
-    return policy;
-  })().finally(() => {
-    active.flight = undefined;
-  });
+  }
   return active.flight;
+}
+
+export function ensureClientCapabilities(): Promise<ClientCapabilities | null> {
+  return requestCapabilities(false);
+}
+
+/** Bypass freshness after a rejected choice or an explicit retry. Never replay the action. */
+export function refreshClientCapabilities(): Promise<ClientCapabilities | null> {
+  return requestCapabilities(true);
+}
+
+/** Observe a single submitted action. Refresh only the originating account's
+ * offers, never retry the operation or swallow the original application error. */
+export async function refreshCapabilitiesOnRejection<T>(
+  action: Promise<T>,
+): Promise<T> {
+  const active = currentOwner();
+  try {
+    return await action;
+  } catch (error) {
+    if (
+      active?.capabilities &&
+      currentOwner() === active &&
+      ((error instanceof ApiError &&
+        (error.code === "feature.unavailable" ||
+          error.code === "feedback.unavailable" ||
+          error.code === "content.ocr.unavailable")) ||
+        (error instanceof SpeechSynthesisApiError &&
+          (error.code === "speech.synthesis.disabled" ||
+            error.code === "speech.synthesis.provider.not.configured" ||
+            error.code === "speech.synthesis.capability.unsupported")))
+    )
+      void refreshClientCapabilities();
+    throw error;
+  }
 }
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
   if (listeners.size === 1) {
     const offFocus = focusManager.subscribe((focused) => {
-      if (focused) void ensureClientPolicy();
+      if (focused) void ensureClientCapabilities();
     });
     const offOnline = onlineManager.subscribe((online) => {
-      if (online) void ensureClientPolicy();
+      // A real reconnect invalidates the short failure backoff, not a fresh offer.
+      if (online)
+        void requestCapabilities(getClientCapabilitiesSnapshot() === null);
     });
     stopLifecycle = () => {
       offFocus();
       offOnline();
     };
   }
-  void ensureClientPolicy();
+  void ensureClientCapabilities();
   return () => {
     listeners.delete(listener);
     if (!listeners.size) {
@@ -127,6 +258,18 @@ function subscribe(listener: () => void) {
   };
 }
 
+const noSubscription = () => () => {};
+const noCapabilities = () => null;
+
+/** Undefined while loading; null without admission or after an unsuccessful read. */
+export function useClientCapabilities(enabled = true) {
+  return useSyncExternalStore(
+    enabled ? subscribe : noSubscription,
+    enabled ? getClientCapabilitiesSnapshot : noCapabilities,
+    noCapabilities,
+  );
+}
+
 const unavailable = () => false;
 const readyWithoutOwner = () => true;
 
@@ -134,20 +277,17 @@ const readyWithoutOwner = () => true;
 export function useClientPolicyReady(): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => {
-      const active = currentOwner();
-      return !active || active.policy !== undefined;
-    },
+    () => getClientCapabilitiesSnapshot() !== undefined,
     readyWithoutOwner,
   );
 }
 
 export function useClientPolicyFlag(
-  select: (policy: ClientPolicy | null) => boolean,
+  select: (capabilities: ClientCapabilities | null) => boolean,
 ): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => select(currentOwner()?.policy ?? null),
+    () => select(getClientCapabilitiesSnapshot() ?? null),
     unavailable,
   );
 }

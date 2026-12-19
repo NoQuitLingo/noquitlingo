@@ -79,6 +79,7 @@ const mockAudiobookProgress = {
 const mockParams = { sourceType: "podcast", contentId: "810" };
 const mockRouter = { back: jest.fn(), replace: jest.fn(), push: jest.fn() };
 let mockSubtitleCache: ClientReadCache;
+let mockAlignmentOffered = true;
 let subtitleChoices: AiConsentRead;
 
 function subtitleConsent(enabled: boolean, available: boolean): AiConsentRead {
@@ -239,6 +240,20 @@ jest.mock("expo-router", () => ({
   useRouter: () => mockRouter,
   useFocusEffect: () => undefined,
   useIsFocused: () => true,
+}));
+jest.mock("@lumoralingo/shared/client-policy", () => ({
+  ...jest.requireActual("@lumoralingo/shared/client-policy"),
+  useClientCapabilities: () => ({
+    features: mockAlignmentOffered
+      ? {
+          podcast_alignment: {
+            state: "available",
+            window_seconds: 15,
+            max_window_seconds: 30,
+          },
+        }
+      : {},
+  }),
 }));
 jest.mock("@lumoralingo/shared", () => ({
   ...jest.requireActual("@lumoralingo/shared"),
@@ -537,6 +552,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockSubtitleCache = new ClientReadCache(createMemoryCacheStorage());
   mockSubtitleCache.setScope("player-subtitle-fixture");
+  mockAlignmentOffered = true;
   subtitleChoices = subtitleConsent(false, true);
   jest
     .spyOn(aiConsentApi, "read")
@@ -1090,11 +1106,24 @@ it("toggles replay and final context without removing the count choices", async 
 
 it.each([
   { reason: "permission is off", optedIn: false, route: true, capture: true },
-  { reason: "no ASR route", optedIn: true, route: false, capture: true },
+  {
+    reason: "no alignment recipient",
+    optedIn: true,
+    route: false,
+    capture: true,
+  },
+  {
+    reason: "no service",
+    optedIn: true,
+    route: true,
+    capture: true,
+    offered: false,
+  },
   { reason: "no playback capture", optedIn: true, route: true, capture: false },
 ])(
   "keeps only manual offset controls when $reason",
-  async ({ optedIn, route, capture }) => {
+  async ({ optedIn, route, capture, offered = true }) => {
+    mockAlignmentOffered = offered;
     subtitleChoices = subtitleConsent(optedIn, route);
     mockAudio.canCaptureRecentAudio = capture;
     await renderPlayer();

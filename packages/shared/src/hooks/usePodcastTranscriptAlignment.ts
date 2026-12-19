@@ -7,6 +7,10 @@ import {
   usageFailureFromPayload,
 } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
+import {
+  refreshCapabilitiesOnRejection,
+  useClientCapabilities,
+} from "../client-policy";
 import { getActionFailureFeedback } from "../utils/actionFailureFeedback";
 import type { PodcastAlignmentWindow } from "../utils/podcastTranscriptAlignment";
 import type { AiFeaturePermission } from "./useAiPermissions";
@@ -30,20 +34,23 @@ type Options = {
 
 /** Explicit user action only. No automatic uploads, retries or offset persistence. */
 export function usePodcastTranscriptAlignment(options: Options) {
-  const latest = useRef(options);
-  useLayoutEffect(() => {
-    latest.current = options;
-  }, [options]);
   const active = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const { episodeId, identity, transcriptRevision } = options;
+  const alignment = useClientCapabilities(Boolean(episodeId && identity))
+    ?.features.podcast_alignment;
   const available = Boolean(
+    alignment?.state === "available" &&
     options.permission.allowed &&
     episodeId &&
     identity &&
     transcriptRevision &&
     transcriptRevision !== "missing",
   );
+  const latest = useRef({ ...options, available });
+  useLayoutEffect(() => {
+    latest.current = { ...options, available };
+  }, [options, available]);
   const cancel = useCallback(() => {
     active.current?.abort();
     active.current = null;
@@ -59,7 +66,7 @@ export function usePodcastTranscriptAlignment(options: Options) {
     useCallback(async (): Promise<PodcastAlignmentFeedback | null> => {
       if (active.current) return null;
       const captured = latest.current;
-      if (!available) return null;
+      if (!captured.available) return null;
       const controller = new AbortController();
       const runtimeIsCurrent = authService.captureRuntimeGuard();
       active.current = controller;
@@ -92,15 +99,17 @@ export function usePodcastTranscriptAlignment(options: Options) {
           if (!canSend() || !window.isCurrent()) return null;
           const result = await runWithRequestDeadline(
             (signal) =>
-              podcastApi.alignTranscript(
-                captured.episodeId!,
-                {
-                  transcript_revision: captured.transcriptRevision!,
-                  pcm_base64: window.pcmBase64,
-                  media_start_seconds: window.mediaStartSeconds,
-                  media_end_seconds: window.mediaEndSeconds,
-                },
-                { signal },
+              refreshCapabilitiesOnRejection(
+                podcastApi.alignTranscript(
+                  captured.episodeId!,
+                  {
+                    transcript_revision: captured.transcriptRevision!,
+                    pcm_base64: window.pcmBase64,
+                    media_start_seconds: window.mediaStartSeconds,
+                    media_end_seconds: window.mediaEndSeconds,
+                  },
+                  { signal },
+                ),
               ),
             75_000,
             controller.signal,
@@ -140,7 +149,7 @@ export function usePodcastTranscriptAlignment(options: Options) {
           setBusy(false);
         }
       }
-    }, [available]);
+    }, []);
 
   return {
     align,

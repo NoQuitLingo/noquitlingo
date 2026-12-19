@@ -4,6 +4,7 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import Field, TypeAdapter
 
+from app.assistant_config import AssistantModelId, ProviderId
 from app.models.core.language_schemas import LearningLanguage
 
 from .learning import ActivePage, LearningAction, LearningResult
@@ -307,15 +308,21 @@ class ToolResult(Envelope):
     result: Success | Failure
 
 
-ProviderId = Literal["gemini", "openai", "openai_live"]
+class LiveAssistantModel(Wire):
+    id: AssistantModelId
+    provider: ProviderId
+    name: str
 
 
-class Providers(Wire):
-    providers: list[ProviderId]
+class LiveAssistantCapability(Wire):
+    state: Literal["available", "locked"]
+    surface: Literal["api", "fixture"]
+    models: list[LiveAssistantModel]
 
 
 class Start(Envelope):
     type: Literal["session.start"]
+    model_id: AssistantModelId
     provider: ProviderId
     platform: Literal["web", "desktop", "mobile"]
     capabilities: Annotated[list[Capability], Field(max_length=TOOL_COUNT)]

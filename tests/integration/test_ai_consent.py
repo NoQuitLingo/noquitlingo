@@ -93,6 +93,13 @@ def word_request():
     }
 
 
+async def client_features(client, headers):
+    reply = await client.get("/api/client-capabilities", headers=headers)
+    assert reply.status_code == 200
+    assert reply.headers["cache-control"] == "private, no-store"
+    return reply.json()["features"]
+
+
 async def snapshot(client, headers):
     reply = await client.get(PATH, headers=headers)
     assert reply.status_code == 200, reply.text
@@ -674,8 +681,12 @@ async def test_mobile_dictation_checks_its_own_grant_before_provider_and_audio(
         AsyncMock(return_value=str(token.user_id)),
     )
     monkeypatch.setattr(settings, "REALTIME_CAPTION_PROVIDER", "fun_asr")
-    capability = "/api/voice/captions/dictation/capability"
-    assert (await client.get(capability, headers=headers)).json()["enabled"]
+    offer = (await client_features(client, headers))["lookup_dictation"]
+    assert offer == {
+        "state": "available",
+        "mode": "streaming",
+        "max_seconds": settings.REALTIME_CAPTION_MAX_SECONDS,
+    }
 
     async def no_results_yet():
         await asyncio.Event().wait()
@@ -755,7 +766,7 @@ async def test_mobile_dictation_checks_its_own_grant_before_provider_and_audio(
         config.setattr(settings, "REALTIME_CAPTION_ENABLED_PROVIDERS", ["voxtral"])
         config.setattr(settings, "REALTIME_CAPTION_DEFAULT_WS_URL", "ws://caption.test")
         config.setattr(settings, "REALTIME_CAPTION_VOXTRAL_MODEL", "fixture")
-        assert not (await client.get(capability, headers=headers)).json()["enabled"]
+        assert (await client_features(client, headers)).get("lookup_dictation") is None
         assert (await dictate())[0]["code"] == "provider_disabled"
         upstream_open.assert_awaited_once()
 
@@ -765,7 +776,7 @@ async def test_mobile_dictation_checks_its_own_grant_before_provider_and_audio(
     assert named["enabled"]
     assert named["recipients"] == choices["dictation"]["recipients"]
     assert named["disclosure_version"] != version
-    assert (await client.get(capability, headers=headers)).json()["enabled"]
+    assert (await client_features(client, headers))["lookup_dictation"] == offer
     retired = await dictate(revoke_after_ready=True)
     assert retired[0]["type"] == "session.ready"
     assert retired[-1]["code"] == "ai.consent.required"
@@ -957,6 +968,10 @@ async def test_qwen_clip_keeps_saved_permission_and_checks_it_before_sending(
     monkeypatch.setattr(settings, "REALTIME_ASR", config.REALTIME_ASR)
     monkeypatch.setattr(settings, "PODCAST_ALIGNMENT_ENABLED", False)
     headers = await account(client)
+    recent = (await client_features(client, headers))["podcast_recent_transcription"]
+    assert recent["state"] == "available" and "available" not in recent
+    assert recent["window_seconds"] == 15 and recent["prepared_audio"] is True
+    assert isinstance(recent["tempo_restoration"], bool)
     before = await snapshot(client, headers)
     assert (
         await change(
@@ -1077,13 +1092,13 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
     }.items():
         monkeypatch.setattr(settings, key, value)
     headers = await account(client)
-    capability = "/api/podcast/alignment/capability"
 
     async def check_capability(expected):
-        result = await client.get(capability, headers=headers)
-        assert result.status_code == 200
-        assert result.headers["cache-control"] == "private, no-store"
-        assert result.json()["available"] is expected
+        offer = (await client_features(client, headers)).get("podcast_alignment")
+        if expected:
+            assert offer["state"] == "available"
+        else:
+            assert offer is None
 
     prior = await snapshot(client, headers)
     prior_version = prior["live_cc"]["disclosure_version"]
@@ -1102,7 +1117,8 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
     assert subtitle["enabled"] is False
     assert subtitle["recipients"] == ["LumoraLingo"]
     assert subtitle["alignment_recipients"] == ["Alibaba Cloud"]
-    await check_capability(False)
+    # Discovery describes the configured route, not consent to submit audio.
+    await check_capability(True)
     # New opt-ins must use the current disclosure; existing grants stay valid.
     assert (
         await change(client, headers, "live_cc", True, prior_version)

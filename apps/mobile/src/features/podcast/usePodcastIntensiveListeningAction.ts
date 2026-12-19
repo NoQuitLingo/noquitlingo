@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import { File } from "expo-file-system";
-import { authService, podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import {
+  authService,
+  podcastApi,
+  type ClientCapabilities,
+  type PodcastEpisode,
+} from "@lumoralingo/api";
+import {
+  ensureClientCapabilities,
+  refreshCapabilitiesOnRejection,
+  useClientCapabilities,
+} from "@lumoralingo/shared/client-policy";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -52,6 +62,13 @@ type TranscriptActivity = {
   sourceId: string;
   resource: ActivityResourceRef;
 };
+
+function mobileInput(capabilities: ClientCapabilities | null | undefined) {
+  const feature = capabilities?.features.podcast_transcription;
+  if (feature?.state !== "available") return null;
+  const input = feature.mobile_input;
+  return input === "publisher_url" || input === "mobile_upload" ? input : null;
+}
 
 const alwaysActive = () => true;
 const transcriptRequests = new Map<string, () => boolean>();
@@ -118,6 +135,7 @@ export function usePodcastIntensiveListeningAction({
   watchDownloadedTranscripts = false,
 }: UsePodcastIntensiveListeningActionOptions) {
   const router = useRouter();
+  const canTranscribe = mobileInput(useClientCapabilities()) !== null;
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
   const mounted = useRef(true);
@@ -456,6 +474,12 @@ export function usePodcastIntensiveListeningAction({
           return;
         }
 
+        const unavailable = () => {
+          showNativeNotice({
+            message: describeMessage("errors:transcription.unavailableTitle"),
+            tone: "warning",
+          });
+        };
         const startFromDownload = async () => {
           let downloadedAudio = getScopedPodcastDownload(
             downloadMap,
@@ -494,6 +518,14 @@ export function usePodcastIntensiveListeningAction({
             if (!isSurfaceCurrent()) {
               return;
             }
+            // A long download can outlive the upload offer. Never silently
+            // substitute a different input for this explicit request.
+            const currentInput = mobileInput(await ensureClientCapabilities());
+            if (!isSurfaceCurrent()) return;
+            if (currentInput !== "mobile_upload") {
+              unavailable();
+              return;
+            }
             downloadedAudio = getScopedPodcastDownload(
               useDownloadStore.getState().downloads,
               actionEpisodeId,
@@ -511,31 +543,31 @@ export function usePodcastIntensiveListeningAction({
             throw new Error("Downloaded podcast audio is unavailable");
           }
 
-          return podcastApi.startMobileTranscriptionJob(
-            actionEpisodeId,
-            { fileUri: transcriptionFile.uri, force: action.force },
-            nativeMultipartFetch,
+          return refreshCapabilitiesOnRejection(
+            podcastApi.startMobileTranscriptionJob(
+              actionEpisodeId,
+              { fileUri: transcriptionFile.uri, force: action.force },
+              nativeMultipartFetch,
+            ),
           );
         };
 
         starting = true;
         onStartingChange?.(true);
-        const { mobile_input: input } =
-          await podcastApi.getTranscriptionCapability();
+        const input = mobileInput(await ensureClientCapabilities());
         if (!isSurfaceCurrent()) return;
-        if (input === "unavailable") {
-          showNativeNotice({
-            message: describeMessage("errors:transcription.unavailableTitle"),
-            tone: "warning",
-          });
+        if (!input) {
+          unavailable();
           return;
         }
         const publisherUrl = input === "publisher_url";
         const response = publisherUrl
-          ? await podcastApi.startTranscriptionJob(actionEpisodeId, {
-              force: action.force,
-              executor: "publisher_url",
-            })
+          ? await refreshCapabilitiesOnRejection(
+              podcastApi.startTranscriptionJob(actionEpisodeId, {
+                force: action.force,
+                executor: "publisher_url",
+              }),
+            )
           : await startFromDownload();
         if (!response || !request.isCurrent()) return;
 
@@ -633,6 +665,7 @@ export function usePodcastIntensiveListeningAction({
   );
 
   return {
+    canTranscribe,
     openIntensiveListening,
   };
 }

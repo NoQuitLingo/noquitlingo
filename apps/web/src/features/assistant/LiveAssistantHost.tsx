@@ -26,20 +26,18 @@ import { authService } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   ActivityAssistant,
-  assistantName,
-  createAssistantLab,
-  isLocalAssistantOrigin,
+  canUseLiveAssistant,
+  createAssistantSession,
   labCallControls,
   useAssistantConnect,
   type View,
 } from "@lumoralingo/shared/assistant";
-import { useBetaOptInAvailable } from "@lumoralingo/shared/client-policy";
+import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
 import { subscribeCurrentActivity } from "@lumoralingo/shared/current-activity";
 import { useAuth } from "../../context/AuthContext";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useToast } from "../../components/ui/Toast";
-import { getWebClientCache } from "../../lib/webClientCache";
 import { getAccessToken } from "../../api/auth";
 import { resolveBackendOrigin } from "../../utils/backendEndpoint";
 import {
@@ -140,12 +138,12 @@ export default function LiveAssistantHost() {
   } = useGlobalState();
   const desktop = useDesktopRuntime();
   const { pathname } = useLocation();
-  const available = useBetaOptInAvailable();
+  const caps = useClientCapabilities();
   const scope = isAuthenticated ? authService.getSessionScope() : null;
   const preferences = useAssistantSettings(scope);
   if (
     !scope ||
-    !available ||
+    caps?.features?.beta_opt_in?.state !== "available" ||
     !preferences.enabled ||
     !settings.showLiveAssistantShortcut ||
     desktop.loading ||
@@ -154,7 +152,7 @@ export default function LiveAssistantHost() {
   )
     return null;
   const origin = resolveBackendOrigin();
-  if (!isLocalAssistantOrigin(origin)) return null;
+  if (!canUseLiveAssistant(caps, origin)) return null;
   return (
     <AssistantPanel
       key={JSON.stringify([origin, scope])}
@@ -202,14 +200,17 @@ function AssistantPanel({
     let readingEntry = 0;
     const audio = new WebLabAudio();
     const platform = desktop ? "desktop" : "web";
-    const controller = createAssistantLab({
+    const controller = createAssistantSession({
+      mode: "product",
       platform,
       origin,
       currentOrigin: resolveBackendOrigin,
       getToken: getAccessToken,
-      cameraAvailable: devices,
+      cameraAvailable:
+        devices &&
+        typeof HTMLVideoElement.prototype.requestVideoFrameCallback ===
+          "function",
       liveAudio: audio,
-      followNavigation: true,
       notice: (message) =>
         addToast(message, "warning", undefined, undefined, "top"),
       connectionNotice: (reason) => {
@@ -286,8 +287,7 @@ function AssistantPanel({
   const connect = useAssistantConnect(
     controller,
     {
-      cache: getWebClientCache(),
-      savedProvider: settings.liveAssistantProvider,
+      savedModel: settings.liveAssistantModel,
       enabled: preferencesHydrated !== false && trigger,
     },
     openSettings,
@@ -350,9 +350,9 @@ function AssistantPanel({
   const waiting = connect.status === "loading" || connect.status === "idle";
   const retry =
     connect.status === "error" ||
-    (connect.status === "ready" && !connect.hasProviders);
+    (connect.status === "ready" && !connect.hasModels);
   const choose =
-    connect.status === "ready" && connect.hasProviders && !connect.canConnect;
+    connect.status === "ready" && connect.hasModels && !connect.canConnect;
   const talk = t(
     retry
       ? "common:actions.retry"
@@ -420,10 +420,7 @@ function AssistantPanel({
   function toggleCamera() {
     if (state.camera) return controller.cameraOff();
     if (document.hidden || document.querySelector(blockingDialog)) return;
-    if (
-      call.camera.disabled ||
-      !HTMLVideoElement.prototype.requestVideoFrameCallback
-    ) {
+    if (call.camera.disabled) {
       addToast(
         t("settings:liveAssistant.cameraUnavailable"),
         "warning",
@@ -502,12 +499,8 @@ function AssistantPanel({
               aria-busy={waiting}
               aria-disabled={waiting}
               onClick={() => start(true)}
-              title={
-                connect.selectedProvider
-                  ? t("settings:liveAssistant.lab.connectWithMic", {
-                      provider: assistantName(connect.selectedProvider),
-                    })
-                  : talk
+              aria-description={
+                connect.canConnect ? connect.label(t, true) : undefined
               }
             >
               <TalkIcon
@@ -521,6 +514,7 @@ function AssistantPanel({
               <button
                 className="min-h-11 min-w-0 rounded-full px-1.5 text-sm font-medium [overflow-wrap:anywhere] hover:bg-action-secondary-bg sm:px-3"
                 type="button"
+                aria-label={connect.label(t, false)}
                 onClick={() => start(false)}
               >
                 {t("settings:liveAssistant.connectWithoutMic")}
@@ -602,13 +596,15 @@ function AssistantPanel({
                       else if (!document.hidden) void controller.micOn();
                     }}
                   />
-                  <Control
-                    icon={state.camera ? Video : VideoOff}
-                    label={call.camera.label}
-                    active={call.camera.active}
-                    busy={call.camera.busy}
-                    onClick={toggleCamera}
-                  />
+                  {call.camera.visible && (
+                    <Control
+                      icon={state.camera ? Video : VideoOff}
+                      label={call.camera.label}
+                      active={call.camera.active}
+                      busy={call.camera.busy}
+                      onClick={toggleCamera}
+                    />
+                  )}
                 </>
               )}
               <Control

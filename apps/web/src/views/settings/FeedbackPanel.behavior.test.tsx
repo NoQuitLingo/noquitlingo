@@ -1,38 +1,44 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ApiError } from "@lumoralingo/api";
+import { ApiError, authService } from "@lumoralingo/api";
+import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 const state = vi.hoisted(() => ({
   submit: vi.fn(),
   capability: vi.fn(),
-  epoch: 1,
   local: false,
-  current: true,
 }));
 vi.mock("@lumoralingo/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/api")>()),
-  authService: {
-    getSessionScope: () => "a",
-    captureRuntimeGuard: () => () => state.current,
-  },
-  feedbackApi: { submit: state.submit, capability: state.capability },
-}));
-vi.mock("@lumoralingo/shared", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
-  useCacheAdmission: () => ({ epoch: state.epoch }),
+  readClientCapabilities: state.capability,
+  feedbackApi: { submit: state.submit },
 }));
 vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({ user: { id: 1, isLocalProfile: state.local } }),
 }));
-vi.mock("../../lib/webClientCache", () => ({ getWebClientCache: () => null }));
+let cache: ClientReadCache;
+let unbind: () => void;
+vi.mock("../../lib/webClientCache", () => ({ getWebClientCache: () => cache }));
 import { FeedbackPanel } from "./FeedbackPanel";
+
+const available = {
+  schema_version: 1,
+  backend_version: null,
+  features: { feedback: { state: "available" } },
+};
 
 beforeEach(() => {
   document.documentElement.lang = "en-US";
-  state.epoch = 1;
   state.local = false;
-  state.current = true;
   state.submit.mockReset();
-  state.capability.mockReset().mockResolvedValue({ enabled: true });
+  state.capability.mockReset().mockResolvedValue(available);
+  authService.setSessionScope("a");
+  cache = new ClientReadCache(createMemoryCacheStorage());
+  cache.setScope("a");
+  unbind = bindClientPolicyAdmission(cache);
 });
 it("keeps the draft and submission identity after a failed send, then clears only on receipt", async () => {
   state.submit
@@ -73,6 +79,9 @@ it("keeps the draft and submission identity after a failed send, then clears onl
   expect(dialog.queryByLabelText("Your feedback")).not.toBeInTheDocument();
 });
 afterEach(() => {
+  unbind();
+  cache.dispose();
+  authService.setSessionScope(null);
   vi.unstubAllGlobals();
 });
 
@@ -132,18 +141,22 @@ it("keeps the original HEIC attached on preview failure and removes only its til
 });
 
 it("removes the previous account draft and hides disabled servers", async () => {
-  const view = render(<FeedbackPanel />);
+  render(<FeedbackPanel />);
   fireEvent.click(await screen.findByRole("button", { name: "Send feedback" }));
   fireEvent.change(screen.getByLabelText("Your feedback"), {
     target: { value: "Private account draft" },
   });
-  state.epoch++;
-  view.rerender(<FeedbackPanel />);
+  act(() => {
+    cache.setScope(null);
+    cache.setScope("a");
+  });
   fireEvent.click(await screen.findByRole("button", { name: "Send feedback" }));
   expect(screen.getByLabelText("Your feedback")).toHaveValue("");
-  state.epoch++;
-  state.capability.mockResolvedValue({ enabled: false });
-  await act(async () => view.rerender(<FeedbackPanel />));
+  state.capability.mockResolvedValue({ ...available, features: {} });
+  await act(async () => {
+    cache.setScope(null);
+    cache.setScope("a");
+  });
   expect(
     screen.queryByRole("button", { name: "Send feedback" }),
   ).not.toBeInTheDocument();
@@ -159,7 +172,7 @@ it("retries an unavailable capability without exposing the form until it is admi
     .mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          checked = () => resolve({ enabled: true });
+          checked = () => resolve(available);
         }),
     );
   render(<FeedbackPanel />);

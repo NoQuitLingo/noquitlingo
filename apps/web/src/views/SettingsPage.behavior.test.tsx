@@ -9,8 +9,11 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, type ReactElement } from "react";
-import { authService, feedbackApi, userSettingsApi } from "@lumoralingo/api";
-import { usePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
+import { authService, userSettingsApi } from "@lumoralingo/api";
+import {
+  bindClientPolicyAdmission,
+  usePodcastAudioRelayAllowed,
+} from "@lumoralingo/shared/client-policy";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -29,6 +32,7 @@ import {
 } from "../test/localDataFixture";
 let business: WebLocalFixture;
 let cache: ClientReadCache;
+let unbindCapabilities: () => void;
 let removeVocabulary: () => void;
 let entryRecipe: PreparationRecipe | undefined;
 const summaries = new Map<number, Record<string, unknown>>();
@@ -79,7 +83,8 @@ import { ToastProvider } from "../components/ui/Toast";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@lumoralingo/shared/client-policy", async (load) => ({
+  ...(await load<typeof import("@lumoralingo/shared/client-policy")>()),
   useBetaOptInAvailable: () => false,
   usePodcastAudioRelayAllowed: vi.fn(),
 }));
@@ -136,7 +141,7 @@ const settingsMocks = vi.hoisted(() => ({
   dictionaryCancelLocalImportJob: vi.fn(),
   dictionaryRetryLocalImportJob: vi.fn(),
   revalidateUserProfile: vi.fn(),
-  listSpeechProviders: vi.fn(),
+  capabilities: vi.fn(),
 }));
 
 // Cache lifecycle/clearing has real-owner coverage in the dedicated panel tests.
@@ -268,12 +273,16 @@ function renderSettingsPage() {
 }
 
 function mockFeedbackCapability(enabled: boolean) {
-  return vi.spyOn(feedbackApi, "capability").mockResolvedValue({
-    enabled,
-    max_message_chars: 5_000,
-    max_screenshots: 3,
-    max_screenshot_bytes: 5 * 1024 * 1024,
-    retention_days: 30,
+  return settingsMocks.capabilities.mockResolvedValue({
+    feedback: enabled
+      ? {
+          state: "available",
+          max_message_chars: 5_000,
+          max_screenshots: 3,
+          max_screenshot_bytes: 5 * 1024 * 1024,
+          retention_days: 30,
+        }
+      : null,
   });
 }
 
@@ -406,6 +415,7 @@ function createLocalBackupPayload(overrides: Record<string, unknown> = {}) {
 describe("SettingsPage Storybook opener", () => {
   afterEach(() => {
     cleanup();
+    unbindCapabilities();
     removeVocabulary();
     business.dispose();
     cache.dispose();
@@ -469,10 +479,7 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.dictionaryCancelLocalImportJob.mockReset();
     settingsMocks.dictionaryRetryLocalImportJob.mockReset();
     settingsMocks.revalidateUserProfile.mockReset();
-    settingsMocks.listSpeechProviders.mockReset().mockResolvedValue({
-      default_provider: "edge",
-      providers: ["edge", "deepgram"],
-    });
+    settingsMocks.capabilities.mockReset().mockResolvedValue({});
 
     settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
     settingsMocks.getActiveWordbookEntries.mockResolvedValue({
@@ -503,6 +510,7 @@ describe("SettingsPage Storybook opener", () => {
     const scope = createCacheScope("http://127.0.0.1:8000", "account-1");
     cache.setScope(scope);
     authService.setSessionScope(scope);
+    unbindCapabilities = bindClientPolicyAdmission(cache);
     business = await createWebLocalFixture(cache);
     summaries.clear();
     entryRecipe = undefined;
@@ -516,8 +524,12 @@ describe("SettingsPage Storybook opener", () => {
     vi.spyOn(authService, "authFetch").mockImplementation(
       async (path, options) => {
         const url = new URL(path, "http://127.0.0.1:8000");
-        if (url.pathname === "/api/speech-synthesis/providers")
-          return businessJson(await settingsMocks.listSpeechProviders());
+        if (url.pathname === "/api/client-capabilities")
+          return businessJson({
+            schema_version: 1,
+            backend_version: null,
+            features: await settingsMocks.capabilities(),
+          });
         if (url.pathname === "/api/dictionary/sources") {
           const response = await settingsMocks.dictionaryListSources();
           if (response instanceof Response) return response;
@@ -1078,9 +1090,12 @@ describe("SettingsPage Storybook opener", () => {
 
   it("selects the actual server default and offers Kitten when available", async () => {
     settingsMocks.globalSettings.lookupPronunciationSource = "server";
-    settingsMocks.listSpeechProviders.mockResolvedValueOnce({
-      default_provider: "edge",
-      providers: ["edge", "deepgram", "kitten"],
+    settingsMocks.capabilities.mockResolvedValueOnce({
+      speech_synthesis: {
+        state: "available",
+        default_provider: "edge",
+        providers: ["edge", "deepgram", "kitten"],
+      },
     });
     const user = userEvent.setup();
     renderSettingsPage();
@@ -1102,9 +1117,12 @@ describe("SettingsPage Storybook opener", () => {
   it("requires a new explicit choice when a synced provider is unavailable", async () => {
     settingsMocks.globalSettings.lookupPronunciationSource = "server";
     settingsMocks.globalSettings.lookupPronunciationServerProvider = "worker";
-    settingsMocks.listSpeechProviders.mockResolvedValue({
-      default_provider: "edge",
-      providers: ["edge"],
+    settingsMocks.capabilities.mockResolvedValue({
+      speech_synthesis: {
+        state: "available",
+        default_provider: "edge",
+        providers: ["edge"],
+      },
     });
     const user = userEvent.setup();
     renderSettingsPage();
@@ -1127,13 +1145,9 @@ describe("SettingsPage Storybook opener", () => {
 
   it("shows safe provider-load feedback with retry and an empty-server state", async () => {
     settingsMocks.globalSettings.lookupPronunciationSource = "server";
-    settingsMocks.listSpeechProviders.mockRejectedValueOnce(
+    settingsMocks.capabilities.mockRejectedValueOnce(
       new Error("private provider detail"),
     );
-    settingsMocks.listSpeechProviders.mockResolvedValue({
-      default_provider: null,
-      providers: [],
-    });
     const user = userEvent.setup();
     renderSettingsPage();
     expect(

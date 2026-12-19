@@ -23,6 +23,7 @@ import {
   FEEDBACK_LIMITS,
   isFeedbackImageError,
 } from "@lumoralingo/api";
+import { refreshCapabilitiesOnRejection } from "@lumoralingo/shared/client-policy";
 import { useCacheAdmission, useFeedbackCapability } from "@lumoralingo/shared";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -44,7 +45,12 @@ import { mobileRoutes } from "../../navigation/routes";
 export default function FeedbackScreen() {
   const admission = useCacheAdmission(getMobileClientCache());
   const { sessionScope } = useAuthStore();
-  return <FeedbackForm key={admission.epoch} scope={sessionScope} />;
+  return (
+    <FeedbackForm
+      key={`${sessionScope}:${admission.epoch}`}
+      scope={sessionScope}
+    />
+  );
 }
 
 function FeedbackForm({ scope }: { scope: string | null }) {
@@ -155,10 +161,12 @@ function FeedbackForm({ scope }: { scope: string | null }) {
           type: image.mimeType,
         } as unknown as Blob);
       }
-      await feedbackApi.submit(form, id, {
-        signal: controller.signal,
-        fetchImplementation: nativeMultipartFetch,
-      });
+      await refreshCapabilitiesOnRejection(
+        feedbackApi.submit(form, id, {
+          signal: controller.signal,
+          fetchImplementation: nativeMultipartFetch,
+        }),
+      );
       if (!mounted.current || !current()) return;
       setMessage("");
       setImages([]);

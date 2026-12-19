@@ -11,7 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
-import type { LiveAssistantProviderId } from "@lumoralingo/api";
+import type { LiveAssistantModelId } from "@lumoralingo/api";
 import {
   DEFAULT_UI_LOCALE_PREFERENCE,
   normalizeUiLocalePreference,
@@ -64,7 +64,7 @@ import {
 export interface GlobalSettings {
   betaFeaturesEnabled: boolean;
   showLiveAssistantShortcut: boolean;
-  liveAssistantProvider: LiveAssistantProviderId | null;
+  liveAssistantModel: LiveAssistantModelId | null | undefined;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   autoPronounce: boolean;
@@ -116,7 +116,7 @@ const GlobalContext = createContext<GlobalContextValue | null>(null);
 export const DEFAULT_SETTINGS = {
   betaFeaturesEnabled: false,
   showLiveAssistantShortcut: true,
-  liveAssistantProvider: null,
+  liveAssistantModel: undefined,
   theme: DEFAULT_THEME_PREFERENCE,
   uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
   autoPronounce: true,
@@ -198,7 +198,7 @@ function filterDeviceSettings(
   delete settings.realtimeCaptionProvider;
   delete settings.realtimeCaptionWsUrl;
   // Never restore a conversation recipient from an unscoped device snapshot.
-  delete settings.liveAssistantProvider;
+  delete settings.liveAssistantModel;
   return settings;
 }
 
@@ -357,7 +357,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   // Save settings to localStorage whenever they change
   useEffect(() => {
     try {
-      const { liveAssistantProvider: _, ...deviceSettings } = settings;
+      const { liveAssistantModel: _, ...deviceSettings } = settings;
       localStorage.setItem(
         WEB_SETTINGS_STORAGE_KEY,
         JSON.stringify(deviceSettings),
@@ -387,7 +387,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
     setSettings((prev) => ({
       ...prev,
       // Withdraw the previous account's choice before the new journal hydrates.
-      liveAssistantProvider: null,
+      liveAssistantModel: undefined,
       activeWordbookWords: cached?.words || [],
       activeWordbookPhrases: cached?.phrases || [],
     }));

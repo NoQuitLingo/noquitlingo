@@ -12,6 +12,17 @@ import {
 
 import { usePodcastLiveCaptions } from "./usePodcastLiveCaptions";
 
+const capabilities = vi.hoisted(() => vi.fn());
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  useClientCapabilities: capabilities,
+}));
+vi.mock("../../hooks/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    allowed: true,
+    canUse: () => true,
+    confirm: async () => true,
+  }),
+}));
 const liveCaptionMocks = vi.hoisted(() => ({
   storage: null as unknown as ReturnType<typeof createMemoryCacheStorage>,
   cache: null as unknown as ClientReadCache,
@@ -54,6 +65,7 @@ vi.mock("./PodcastRealtimeCaptionController", () => ({
 
 describe("usePodcastLiveCaptions", () => {
   beforeEach(() => {
+    capabilities.mockReturnValue(null);
     liveCaptionMocks.storage = createMemoryCacheStorage();
     liveCaptionMocks.cache = new ClientReadCache(liveCaptionMocks.storage, {
       now: () => Date.now(),
@@ -101,6 +113,42 @@ describe("usePodcastLiveCaptions", () => {
     title: "Episode",
     metadata: { transcript_revision: "legacy" },
     blocks: [{ type: "audio_segment", text, start_time: 0, end_time: 5 }],
+  });
+
+  it("stops a realtime session and does not use dictation as a fallback when continuous captions disappear", async () => {
+    const streaming = {
+      state: "available",
+      mode: "streaming",
+      max_seconds: 60,
+    };
+    capabilities.mockReturnValue({ features: { captions: streaming } });
+    const audioRef = {
+      current: { currentTime: 1, paused: false } as HTMLAudioElement,
+    };
+    const { result, rerender } = renderHook(() =>
+      usePodcastLiveCaptions({ audioRef, addToast: vi.fn() }),
+    );
+    await act(async () => {
+      await result.current.actions.prepareForEpisode(1);
+      result.current.actions.setAudioSource("cache", "blob:downloaded-audio");
+    });
+    await act(() => result.current.actions.start());
+    expect(result.current.data.liveCaptions.source).toBe("realtime");
+    capabilities.mockReturnValue({
+      features: {
+        dictation: streaming,
+        captions: { ...streaming, state: "locked" },
+      },
+    });
+    rerender();
+    expect(liveCaptionMocks.controllerDispose).toHaveBeenCalledOnce();
+    expect(result.current.data.liveCaptions).toMatchObject({
+      isAvailable: false,
+      requiresDownload: false,
+      source: null,
+    });
+    await act(() => result.current.actions.start());
+    expect(liveCaptionMocks.controllerConstructed).toHaveBeenCalledOnce();
   });
 
   it("expires displayed captions on schedule even when validation remains pending", async () => {

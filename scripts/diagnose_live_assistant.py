@@ -13,13 +13,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 logging.disable(logging.CRITICAL)
 
+from app.assistant_config import MODEL_PROFILES  # noqa: E402
+
 
 def contains_phrase(spoken: str, phrase: str) -> bool:
     words = " ".join("".join(c if c.isalpha() else " " for c in spoken.lower()).split())
     return f" {phrase} " in f" {words} "
 
 
-async def run(*, provider, resume=False):
+async def run(*, model_id, resume=False):
     from app.models import assistant as m
     from app.services.assistant.catalog import CATALOG
     from app.services.assistant.configured import (
@@ -51,8 +53,9 @@ async def run(*, provider, resume=False):
             ["velvet", "marble", "sunset", "garden", "pebble", "willow"], 3
         )
     )
+    provider = MODEL_PROFILES[model_id].provider
     duplex = PROFILES[provider].conversation_mode == "full_duplex"
-    models = available_models().get(provider)
+    models = available_models("synthetic").get(model_id)
     receipt = {
         "provider": provider,
         "model": models.voice if models else None,
@@ -208,17 +211,15 @@ async def run(*, provider, resume=False):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("--send-synthetic", action="store_true", required=True)
-    p.add_argument(
-        "--provider", choices=["gemini", "openai", "openai_live"], required=True
-    )
+    p.add_argument("--model", choices=list(MODEL_PROFILES), required=True)
     p.add_argument(
         "--resume",
         action="store_true",
         help="Rotate at a provider-acknowledged idle checkpoint and verify the same synthetic conversation.",
     )
     args = p.parse_args()
-    if args.resume and args.provider != "gemini":
+    if args.resume and MODEL_PROFILES[args.model].provider != "gemini":
         p.error("--resume requires Gemini's idle checkpoint")
     raise SystemExit(
-        0 if asyncio.run(run(provider=args.provider, resume=args.resume)) else 1
+        0 if asyncio.run(run(model_id=args.model, resume=args.resume)) else 1
     )

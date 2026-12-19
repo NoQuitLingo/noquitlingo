@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.api.routers.content_interfaces import content_ocr
+from app.config import settings
 from app.models.content.content_orm import (
     ContentOcrJob,
     ContentOcrResultRecord,
@@ -43,6 +44,11 @@ from tests.integration.test_managed_reading_upload import (
 from tests.integration.test_managed_pdf_routes import product_app
 
 pytestmark = pytest.mark.integration
+
+
+@pytest.fixture(autouse=True)
+def configured_ocr_provider(monkeypatch):
+    monkeypatch.setattr(settings, "CONTENT_OCR_PROVIDER", "fake")
 
 
 def result():

@@ -1,9 +1,5 @@
 export type TranscriptStatus =
-  | "none"
-  | "pending"
-  | "processing"
-  | "completed"
-  | "failed";
+  "none" | "pending" | "processing" | "completed" | "failed";
 
 export type TranscriptVisualState = TranscriptStatus | "retranscribing";
 
@@ -26,6 +22,16 @@ export function resolveTranscriptStatus(
   }
 
   return "none";
+}
+
+/** Existing transcripts and accepted jobs remain accessible without a new-job offer. */
+export function canShowPodcastTranscriptAction(
+  status: string | null | undefined,
+  canTranscribe: boolean,
+): boolean {
+  if (canTranscribe || status === "retranscribing") return true;
+  const resolved = resolveTranscriptStatus(status);
+  return resolved === "completed" || isTranscriptActiveStatus(resolved);
 }
 
 export function resolveTranscriptVisualState({

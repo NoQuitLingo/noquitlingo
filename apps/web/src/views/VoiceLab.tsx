@@ -8,6 +8,8 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useCacheAdmission } from "@lumoralingo/shared";
+import { liveAssistantFeature } from "@lumoralingo/shared/assistant";
+import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
 import { authService } from "@lumoralingo/api";
 import { getWebClientCache } from "../lib/webClientCache";
 
@@ -117,6 +119,9 @@ const VoiceLab = () => {
   const navigate = useNavigate();
 
   const admission = useCacheAdmission(getWebClientCache());
+  const assistant = liveAssistantFeature(
+    useClientCapabilities(import.meta.env.DEV),
+  );
 
   const [activeTab, setActiveTab] = useState<VoiceLabTab>("loop");
   const [deepgramSubTab, setDeepgramSubTab] = useState<DeepgramSubTab>("live");
@@ -225,7 +230,14 @@ const VoiceLab = () => {
               {t("voice:lab.descriptionWeb")}
             </p>
           </div>
-          {import.meta.env.DEV && <Link className="rounded-lg border border-border px-3 py-2 text-sm text-text-primary" to="/debug/assistant-lab">Assistant Lab</Link>}
+          {import.meta.env.DEV && assistant && (
+            <Link
+              className="rounded-lg border border-border px-3 py-2 text-sm text-text-primary"
+              to="/debug/assistant-lab"
+            >
+              {t("settings:liveAssistant.lab.title")}
+            </Link>
+          )}
         </div>
 
         {/* Tabs */}

@@ -13,7 +13,10 @@ import { Linking, Platform, StyleSheet } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 import { createI18nRuntime, type UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared";
-import { useBetaOptInAvailable } from "@lumoralingo/shared/client-policy";
+import {
+  bindClientPolicyAdmission,
+  useBetaOptInAvailable,
+} from "@lumoralingo/shared/client-policy";
 import type {
   DeviceCatalog,
   DeviceSource,
@@ -27,7 +30,6 @@ import {
 import {
   authFetch,
   authService,
-  feedbackApi,
   userSettingsApi,
   type DictionaryRuntimeState,
   type DictionarySourceSummary,
@@ -55,8 +57,10 @@ import { getMobileTheme } from "../../theme/mobileTheme";
 import { MobileThemeContext } from "../../theme/mobileThemeContext";
 import { getDocumentAsync } from "expo-document-picker";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
+import * as assistantEntry from "../voice/mobileLiveAssistantEntry";
 
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@lumoralingo/shared/client-policy", async (load) => ({
+  ...(await load<typeof import("@lumoralingo/shared/client-policy")>()),
   useBetaOptInAvailable: vi.fn(),
   useClientPolicyReady: () => true,
   usePodcastAudioRelayAllowed: () => false,
@@ -76,7 +80,8 @@ const settingsMocks = vi.hoisted(() => ({
   runtimeEpoch: 0,
   tokenListeners: new Set<(token: string | null) => void>(),
   getAccessToken: vi.fn(),
-  listSpeechProviders: vi.fn(),
+  capabilities: vi.fn(),
+  setLiveAssistantModel: vi.fn(),
   isTokenExpired: vi.fn(),
   refreshAccessToken: vi.fn(),
   avatarFetch: vi.fn(),
@@ -266,6 +271,7 @@ const storeMockState = vi.hoisted(() => ({
     notificationsEnabled: false,
     reminderTime: "09:00",
     betaFeaturesEnabled: false,
+    liveAssistantModel: null,
     autoPronounce: false,
     lookupPronunciationSource: "client" as "client" | "server",
     lookupPronunciationServerProvider: "default",
@@ -315,6 +321,7 @@ vi.mock("expo-document-picker", () => ({
 }));
 
 vi.mock("lucide-react-native", () => ({
+  AudioLines: () => null,
   ArrowLeftRight: () => null,
   Bell: () => null,
   BookOpen: () => null,
@@ -910,10 +917,11 @@ vi.mock("@lumoralingo/api", async (original) => {
       throw new Error(`Unexpected settings acquisition: ${path}`);
     }),
     apiPost: settingsMocks.apiPost,
-    speechSynthesisApi: {
-      ...actual.speechSynthesisApi,
-      listProviders: settingsMocks.listSpeechProviders,
-    },
+    readClientCapabilities: async () => ({
+      schema_version: 1,
+      backend_version: null,
+      features: await settingsMocks.capabilities(),
+    }),
     authFetch: vi.fn(async (path: string) => {
       if (path !== "/api/dictionary/sources") {
         throw new Error(`Unexpected settings snapshot: ${path}`);
@@ -1006,6 +1014,7 @@ vi.mock("@lumoralingo/store", async () => {
       notifySettingsListeners();
     },
     setTtsRate: settingsMocks.setTtsRate,
+    setLiveAssistantModel: settingsMocks.setLiveAssistantModel,
     setPodcastSpeed: vi.fn(),
     setPodcastClipShakeEnabled: (podcastClipShakeEnabled: boolean) => {
       storeMockState.settings = {
@@ -1252,12 +1261,16 @@ function renderWithProviders(element: React.ReactElement) {
 }
 
 function mockFeedbackCapability(enabled: boolean) {
-  return vi.spyOn(feedbackApi, "capability").mockResolvedValue({
-    enabled,
-    max_message_chars: 5_000,
-    max_screenshots: 3,
-    max_screenshot_bytes: 5 * 1024 * 1024,
-    retention_days: 30,
+  return settingsMocks.capabilities.mockResolvedValue({
+    feedback: enabled
+      ? {
+          state: "available",
+          max_message_chars: 5_000,
+          max_screenshots: 3,
+          max_screenshot_bytes: 5 * 1024 * 1024,
+          retention_days: 30,
+        }
+      : null,
   });
 }
 
@@ -1306,8 +1319,10 @@ async function settleAsyncStateUpdates() {
 }
 
 describe("SettingsScreen saved accounts", () => {
+  let unbindCapabilities: () => void;
   afterEach(async () => {
     await cleanupAsync();
+    unbindCapabilities();
     removeVocabulary?.();
     local?.dispose();
     settingsMocks.cache?.dispose();
@@ -1325,12 +1340,10 @@ describe("SettingsScreen saved accounts", () => {
     settingsMocks.cache.setScope(accountScope("account-a"));
     settingsMocks.runtimeEpoch = 0;
     settingsMocks.tokenListeners.clear();
+    unbindCapabilities = bindClientPolicyAdmission(settingsMocks.cache);
     settingsMocks.user = { email: "reader@test.com", avatar_url: null };
     settingsMocks.getAccessToken.mockReset().mockResolvedValue("avatar-token");
-    settingsMocks.listSpeechProviders.mockReset().mockResolvedValue({
-      default_provider: "edge",
-      providers: ["edge", "deepgram"],
-    });
+    settingsMocks.capabilities.mockReset().mockResolvedValue({});
     settingsMocks.isTokenExpired.mockReset().mockResolvedValue(false);
     settingsMocks.refreshAccessToken.mockReset().mockResolvedValue(undefined);
     settingsMocks.avatarFetch.mockReset().mockImplementation(
@@ -2352,7 +2365,7 @@ describe("SettingsScreen saved accounts", () => {
     ).toBeTruthy();
   });
 
-  it("opens beta settings and keeps Comics separate from the local-only Assistant", async () => {
+  it("keeps Comics available in Beta settings when the server offers no Assistant", async () => {
     vi.mocked(useBetaOptInAvailable).mockReturnValue(true);
     storeMockState.settings.betaFeaturesEnabled = false;
     const view = renderWithProviders(<PreferencesSettingsScreen />);
@@ -2371,6 +2384,33 @@ describe("SettingsScreen saved accounts", () => {
     fireEvent.press(screen.getByRole("switch", { name: "Comics" }));
     await waitFor(() =>
       expect(storeMockState.settings.betaFeaturesEnabled).toBe(false),
+    );
+  });
+
+  it("offers a sole model on a remote HTTPS server and only saves it on explicit selection", async () => {
+    vi.mocked(useBetaOptInAvailable).mockReturnValue(true);
+    vi.spyOn(authService, "getBaseUrl").mockReturnValue(
+      "https://learning.example",
+    );
+    vi.spyOn(assistantEntry, "useMobileAssistantEnabled").mockReturnValue([
+      false,
+      vi.fn(),
+    ]);
+    settingsMocks.capabilities.mockResolvedValue({
+      live_assistant: {
+        state: "available",
+        surface: "api",
+        models: [
+          { id: "gemini-4-live", provider: "gemini", name: "Gemini 4 Live" },
+        ],
+      },
+    });
+    renderWithProviders(<BetaFeaturesSettingsScreen />);
+    const option = await screen.findByText("Gemini 4 Live");
+    expect(settingsMocks.setLiveAssistantModel).not.toHaveBeenCalled();
+    fireEvent.press(option);
+    expect(settingsMocks.setLiveAssistantModel).toHaveBeenCalledWith(
+      "gemini-4-live",
     );
   });
 
@@ -2423,14 +2463,17 @@ describe("SettingsScreen saved accounts", () => {
   it("resolves the backend default and saves Kitten only when selected", async () => {
     const originalPlatform = Platform.OS;
     Platform.OS = "ios";
-    settingsMocks.listSpeechProviders.mockResolvedValueOnce({
-      default_provider: "edge",
-      providers: ["edge", "deepgram", "kitten"],
+    settingsMocks.capabilities.mockResolvedValueOnce({
+      speech_synthesis: {
+        state: "available",
+        default_provider: "edge",
+        providers: ["edge", "deepgram", "kitten"],
+      },
     });
     try {
       renderWithProviders(<LearningSettingsScreen />);
       expect(screen.queryByText("Server speech provider")).toBeNull();
-      expect(settingsMocks.listSpeechProviders).not.toHaveBeenCalled();
+      expect(settingsMocks.capabilities).not.toHaveBeenCalled();
       fireEvent.press(await screen.findByText("On the server"));
       expect(settingsMocks.setLookupPronunciationSource).toHaveBeenCalledWith(
         "server",
@@ -2460,9 +2503,12 @@ describe("SettingsScreen saved accounts", () => {
     Platform.OS = "ios";
     storeMockState.settings.lookupPronunciationSource = "server";
     storeMockState.settings.lookupPronunciationServerProvider = "worker";
-    settingsMocks.listSpeechProviders.mockResolvedValue({
-      default_provider: "edge",
-      providers: ["edge"],
+    settingsMocks.capabilities.mockResolvedValue({
+      speech_synthesis: {
+        state: "available",
+        default_provider: "edge",
+        providers: ["edge"],
+      },
     });
     try {
       renderWithProviders(<LearningSettingsScreen />);
@@ -2493,13 +2539,9 @@ describe("SettingsScreen saved accounts", () => {
 
   it("allows retrying provider discovery without inventing a provider choice", async () => {
     storeMockState.settings.lookupPronunciationSource = "server";
-    settingsMocks.listSpeechProviders.mockRejectedValueOnce(
+    settingsMocks.capabilities.mockRejectedValueOnce(
       new Error("private provider detail"),
     );
-    settingsMocks.listSpeechProviders.mockResolvedValue({
-      default_provider: null,
-      providers: [],
-    });
     renderWithProviders(<LearningSettingsScreen />);
     expect(
       await screen.findByText(

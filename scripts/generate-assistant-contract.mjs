@@ -17,9 +17,11 @@ export async function generateAssistantContract(root, check) {
     },
   );
   if (result.status !== 0) throw new Error("Assistant schema export failed");
-  const schema = JSON.parse(result.stdout);
+  const { "x-model-providers": providers, ...schema } = JSON.parse(
+    result.stdout,
+  );
   const { $defs, ...message } = JSON.parse(
-    result.stdout.replaceAll("#/$defs/", "#/components/schemas/"),
+    JSON.stringify(schema).replaceAll("#/$defs/", "#/components/schemas/"),
   );
   const ast = await openapiTS(
     {
@@ -59,8 +61,20 @@ export async function generateAssistantContract(root, check) {
     minify: true,
     target: "es2020",
   });
+  // Preferences validate the public ID without loading the full socket validator.
+  const modelIds = schema.$defs.Start.properties.model_id.enum;
+  if (
+    modelIds.length !== Object.keys(providers).length ||
+    !modelIds.every((id) => Object.hasOwn(providers, id))
+  )
+    throw new Error("Assistant model IDs and provider bindings differ");
   for (const [file, value] of [
     ["assistant-v2.d.ts", declarations],
+    [
+      "assistant-models.generated.ts",
+      "// Generated from app/models/assistant; do not edit.\n" +
+        `export const assistantModelProviders = ${JSON.stringify(providers, null, 2)} as const;\n`,
+    ],
     [
       "assistant-v2.js",
       "// Generated from app/models/assistant; do not edit.\n" +

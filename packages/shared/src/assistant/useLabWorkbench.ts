@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { authService } from "@lumoralingo/api";
 import type { AssistantController, View } from "./controller";
-import type { Name } from "./domain";
+import { clientTools, type Name } from "./domain";
+import { useClientCapabilities } from "../client-policy";
+import { getClientCapabilitiesSnapshot } from "../client-policy/runtime";
+import { liveAssistantFeature } from "./useLiveAssistantModels";
 import type { AssistantLesson } from "./lesson";
 import {
   describeLabCheck,
@@ -27,6 +30,8 @@ export function useLabWorkbench(
   notice: (message: string) => void,
 ) {
   const view = useSyncExternalStore(lesson.subscribe, lesson.get);
+  const caps = useClientCapabilities();
+  const surface = liveAssistantFeature(caps)?.surface;
   const [chooser, setChooser] = useState<Chooser | null>(null);
   const [checks, setChecks] = useState(false);
   const [name, setName] = useState<Name>("find_highlight");
@@ -121,7 +126,10 @@ export function useLabWorkbench(
     if (!work) return;
     setResult(null);
     try {
-      const outcome = await controller.runLocally(action);
+      const outcome = await controller.runLocally(
+        action,
+        getClientCapabilitiesSnapshot() === caps ? surface : undefined,
+      );
       if (!work.current()) return;
       if (outcome.status !== "succeeded") {
         notice(
@@ -131,7 +139,14 @@ export function useLabWorkbench(
       }
       const d = outcome.data;
       setResult({
-        text: [describeLabResult(d), "next_cursor" in d && d.next_cursor ? `Continuation: ${d.next_cursor}` : ""].filter(Boolean).join("\n\n"),
+        text: [
+          describeLabResult(d),
+          "next_cursor" in d && d.next_cursor
+            ? `Continuation: ${d.next_cursor}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
         canOpen:
           d.name === "recorded_study_time" ||
           (d.name === "find_highlight" && d.entries.length > 0),
@@ -181,7 +196,12 @@ export function useLabWorkbench(
       name === "save_word" && check.action?.name === "save_word"
         ? `Save “${check.action.word}” to lesson vocabulary`
         : (runLabels[name] ?? labToolCopy[name].title),
-    canRun: idle && enabled && !busy && !!check.action,
+    canRun:
+      idle &&
+      enabled &&
+      !busy &&
+      !!check.action &&
+      (!!surface || clientTools.includes(name)),
     lobby: snapshot.scene === "lobby",
     toggleChooser: (at: Chooser) =>
       setChooser((prev) => (prev === at ? null : at)),

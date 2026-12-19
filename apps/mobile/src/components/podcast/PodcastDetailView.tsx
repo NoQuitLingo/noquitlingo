@@ -49,6 +49,7 @@ import { resolveAssetUrl } from "../../utils/navHelpers";
 import { usePodcastEpisodeTitleStyle, usePodcastStyles } from "./podcastStyles";
 import { usePodcastEpisodeFinished } from "../../features/podcast/usePodcastEpisodeFinished";
 import { rgbaToken } from "../../styles/tokens";
+import { canShowPodcastTranscriptAction } from "@lumoralingo/shared";
 import {
   getPodcastTranscriptAction,
   isPodcastTranscriptActionPressDisabled,
@@ -88,6 +89,7 @@ interface Props {
   loadingMore?: boolean;
   loadMoreFailed?: boolean;
   onLoadMore?: () => void;
+  canTranscribe?: boolean;
   transcriptStatus?: Record<number, string>;
   preparingTranscriptEpisodeIds?: ReadonlySet<number>;
   currentEpisodeId?: number | null;
@@ -727,6 +729,7 @@ export const PodcastDetailView = ({
   loadingMore,
   loadMoreFailed,
   onLoadMore,
+  canTranscribe = false,
   transcriptStatus,
   preparingTranscriptEpisodeIds,
   currentEpisodeId,
@@ -1037,7 +1040,14 @@ export const PodcastDetailView = ({
             isFavoriteLoading={!!favoriteLoading?.[item.id]}
             onPlayEpisode={onPlayEpisode}
             onDownloadEpisode={onDownloadEpisode}
-            onIntensiveEpisode={onIntensiveEpisode}
+            onIntensiveEpisode={
+              canShowPodcastTranscriptAction(
+                transcriptStatus?.[item.id] || item.transcript_status,
+                canTranscribe,
+              )
+                ? onIntensiveEpisode
+                : undefined
+            }
             onToggleFavorite={onToggleFavorite}
             onAddToPlaylist={onAddToPlaylist}
           />
@@ -1064,6 +1074,7 @@ export const PodcastDetailView = ({
       onPlayEpisode,
       onToggleFavorite,
       preparingTranscriptEpisodeIds,
+      canTranscribe,
       transcriptStatus,
     ],
   );

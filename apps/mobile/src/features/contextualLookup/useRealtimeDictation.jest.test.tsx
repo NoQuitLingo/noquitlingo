@@ -4,7 +4,16 @@ import type { RealtimeCaptionClientCallbacks } from "@lumoralingo/shared";
 
 import { useRealtimeDictation } from "./useRealtimeDictation";
 
-const mockLoadCapability = jest.fn();
+const mockCapabilities = jest.fn();
+const streaming = {
+  state: "available",
+  mode: "streaming",
+  max_seconds: 60,
+};
+jest.mock("@lumoralingo/shared/client-policy", () => ({
+  ...jest.requireActual("@lumoralingo/shared/client-policy"),
+  useClientCapabilities: () => mockCapabilities(),
+}));
 const mockPermission = { granted: true, canAskAgain: true, status: "granted" };
 const mockGetPermission = jest.fn(async () => mockPermission);
 const mockRequestPermission = jest.fn(async () => mockPermission);
@@ -46,7 +55,6 @@ jest.mock("expo-audio", () => ({
   },
 }));
 jest.mock("../../services/voice/RealtimeCaptionClient", () => ({
-  getLookupDictationCapability: () => mockLoadCapability(),
   createLookupDictationClient: (callbacks: RealtimeCaptionClientCallbacks) => {
     mockCallbacks = callbacks;
     return mockClient;
@@ -96,10 +104,8 @@ beforeEach(() => {
     configurable: true,
     value: "active",
   });
-  mockLoadCapability.mockResolvedValue({
-    enabled: true,
-    mode: "streaming",
-    max_seconds: 60,
+  mockCapabilities.mockReturnValue({
+    features: { lookup_dictation: streaming },
   });
 });
 
@@ -119,7 +125,7 @@ it("requires app opt-in and device access before connecting or recording", async
   const { result, rerender } = setup(false);
   expect(result.current.available).toBe(false);
   await act(() => result.current.start());
-  expect(mockLoadCapability).not.toHaveBeenCalled();
+  expect(mockClient.connect).not.toHaveBeenCalled();
   expect(mockGetPermission).not.toHaveBeenCalled();
 
   rerender({ allowed: true, sessionKey: "backend-lookup" });
@@ -217,17 +223,31 @@ it("uses the caption backend for microphone audio and editable transcripts", asy
 });
 
 it("does not fall back to native recognition when the backend is unavailable", async () => {
-  mockLoadCapability.mockResolvedValue({
-    enabled: false,
-    mode: "streaming",
-    max_seconds: 0,
+  mockCapabilities.mockReturnValue({
+    features: {
+      captions: streaming,
+      dictation: streaming,
+      lookup_dictation: { ...streaming, state: "locked" },
+    },
   });
   const { result } = setup();
-  await waitFor(() => expect(mockLoadCapability).toHaveBeenCalled());
   await act(() => result.current.start());
   expect(result.current.available).toBe(false);
   expect(mockClient.connect).not.toHaveBeenCalled();
   expect(mockStream.start).not.toHaveBeenCalled();
+});
+
+it("stops an active microphone when lookup dictation is withdrawn", async () => {
+  const { result, rerender } = setup();
+  await act(() => result.current.start());
+  expect(result.current.phase).toBe("listening");
+
+  mockCapabilities.mockReturnValue({ features: { dictation: streaming } });
+  rerender({ allowed: true, sessionKey: "backend-lookup" });
+  expect(result.current.available).toBe(false);
+  expect(result.current.phase).toBe("idle");
+  expect(mockClient.disconnect).toHaveBeenCalledTimes(1);
+  expect(mockStream.stop).toHaveBeenCalled();
 });
 
 it("keeps backend dictation through transient inactivity but cancels on background", async () => {

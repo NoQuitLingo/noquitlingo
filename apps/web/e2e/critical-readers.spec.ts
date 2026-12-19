@@ -635,6 +635,7 @@ async function mockComicApis(page: Page) {
         await fulfillJson(route, {
           status: "missing",
           source_id: comicSourceId,
+          target: { kind: "page", id: url.searchParams.get("target_id") },
           result: null,
         });
         return true;
