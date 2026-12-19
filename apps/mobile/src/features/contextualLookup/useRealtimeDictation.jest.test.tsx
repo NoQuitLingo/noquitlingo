@@ -13,6 +13,7 @@ const streaming = {
 jest.mock("@lumoralingo/shared/client-policy", () => ({
   ...jest.requireActual("@lumoralingo/shared/client-policy"),
   useClientCapabilities: () => mockCapabilities(),
+  getClientCapabilitiesSnapshot: () => mockCapabilities(),
 }));
 const mockPermission = { granted: true, canAskAgain: true, status: "granted" };
 const mockGetPermission = jest.fn(async () => mockPermission);
@@ -152,7 +153,10 @@ it("can retry after a connection failure without asking for the microphone again
 
   await act(() => result.current.start());
   expect(mockRequestPermission).toHaveBeenCalledTimes(1);
-  expect(mockClient.connect).toHaveBeenCalledWith("dictation");
+  expect(mockClient.connect).toHaveBeenCalledWith(
+    "dictation",
+    expect.any(Function),
+  );
   expect(mockStream.start).not.toHaveBeenCalled();
   expect(result.current.error).toBe("Voice input failed. Try again.");
   expect(result.current.canStart).toBe(true);
@@ -196,7 +200,10 @@ it("uses the caption backend for microphone audio and editable transcripts", asy
   const { result, onChange } = setup();
   await waitFor(() => expect(result.current.available).toBe(true));
   await act(() => result.current.start());
-  expect(mockClient.connect).toHaveBeenCalledWith("dictation");
+  expect(mockClient.connect).toHaveBeenCalledWith(
+    "dictation",
+    expect.any(Function),
+  );
   expect(mockStream.start).toHaveBeenCalledTimes(1);
 
   const pcm = new Uint8Array([0, 0, 1, 0, 255, 127]);

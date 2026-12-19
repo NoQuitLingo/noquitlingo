@@ -168,6 +168,7 @@ function CallLighting({
 }
 
 export function MobileLiveAssistantHost({
+  offered,
   route,
   origin,
   scope,
@@ -177,6 +178,7 @@ export function MobileLiveAssistantHost({
   surface,
   setSurface,
 }: {
+  offered: boolean;
   route: string;
   origin: string;
   scope: string;
@@ -279,7 +281,7 @@ export function MobileLiveAssistantHost({
     controller,
     {
       savedModel,
-      enabled: idle && (trigger || surface === "docked"),
+      enabled: offered && idle && (trigger || surface === "docked"),
     },
     () => {
       setSurface("closed");
@@ -315,7 +317,7 @@ export function MobileLiveAssistantHost({
     insets.right,
     Platform.OS === "ios" ? 500 : undefined,
   );
-  const visible = active || minimized || !keyboardVisible;
+  const visible = active || minimized || (offered && !keyboardVisible);
   // Reading has a lookup handle mid-screen and a Top button at the foot. The
   // full player and review own their transport at the bottom instead.
   const inReader = pathname.startsWith("/reading/");
@@ -457,16 +459,7 @@ export function MobileLiveAssistantHost({
       connect.status === "loading"
     )
       return;
-    if (connect.status === "error") {
-      assistantNotice(t("voice:conversation.errors.notStartedMessage"));
-      connect.retry();
-      return;
-    }
-    if (connect.status === "ready" && !connect.hasModels) {
-      assistantNotice(t("settings:liveAssistant.callUnavailable"));
-      connect.retry();
-      return;
-    }
+    if (!offered || !connect.hasModels) return;
     if (!connect.canConnect) {
       connect.start(withMicrophone);
       return;
@@ -525,12 +518,9 @@ export function MobileLiveAssistantHost({
   });
   const discovering = trigger && connect.status === "loading";
   const talkLabel =
-    connect.status === "error" ||
-    (connect.status === "ready" && !connect.hasModels)
-      ? t("common:actions.retry")
-      : connect.status === "ready" && !connect.canConnect
-        ? t("common:actions.openSettings")
-        : t("settings:liveAssistant.talk");
+    connect.status === "ready" && !connect.canConnect
+      ? t("common:actions.openSettings")
+      : t("settings:liveAssistant.talk");
   const Preview =
     state.camera && active
       ? (

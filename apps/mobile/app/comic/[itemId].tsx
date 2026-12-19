@@ -8,7 +8,7 @@ export default function ComicReaderRoute() {
   const resolvedItemId = Array.isArray(itemId) ? itemId[0] : itemId;
 
   return (
-    <FeatureRoute feature="comics">
+    <FeatureRoute feature="comics" workflowKey={resolvedItemId}>
       <ComicReaderScreen itemId={resolvedItemId || ""} />
     </FeatureRoute>
   );

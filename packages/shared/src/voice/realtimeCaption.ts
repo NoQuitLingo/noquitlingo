@@ -108,6 +108,12 @@ export class RealtimeCaptionClientError extends Error {
   }
 }
 
+const cancelled = () =>
+  new RealtimeCaptionClientError(
+    "Realtime caption connection was cancelled.",
+    "cancelled",
+  );
+
 const permissionError = () =>
   new RealtimeCaptionClientError(
     "Turn on this feature in Settings → AI permissions to use it.",
@@ -144,7 +150,12 @@ export class ProviderNeutralRealtimeCaptionClient {
     return this.state;
   }
 
-  async connect(mode: RealtimeCaptionMode): Promise<CaptionSessionReadyEvent> {
+  // A new offer is needed through dispatch of session.start, not for the
+  // lifetime of a session. Consent (canUse) still applies to every frame.
+  async connect(
+    mode: RealtimeCaptionMode,
+    canOpen?: () => boolean,
+  ): Promise<CaptionSessionReadyEvent> {
     if (this.socket || this.state !== "disconnected") {
       throw new RealtimeCaptionClientError(
         "Realtime captions are already connected.",
@@ -159,17 +170,13 @@ export class ProviderNeutralRealtimeCaptionClient {
     let url: string;
     try {
       url = await this.resolveUrl(REALTIME_CAPTION_WS_PATH);
+      if (canOpen?.() === false) throw cancelled();
       if (!this.canUse()) throw permissionError();
     } catch (error) {
       if (this.generation === generation) this.setState("disconnected");
       throw error;
     }
-    if (this.generation !== generation) {
-      throw new RealtimeCaptionClientError(
-        "Realtime caption connection was cancelled.",
-        "cancelled",
-      );
-    }
+    if (this.generation !== generation) throw cancelled();
 
     const socket = this.createWebSocket(url);
     this.socket = socket;
@@ -187,6 +194,10 @@ export class ProviderNeutralRealtimeCaptionClient {
 
       socket.onopen = () => {
         if (this.generation !== generation) return;
+        if (canOpen?.() === false) {
+          this.failConnection(cancelled(), false);
+          return;
+        }
         if (!this.canUse()) {
           this.failConnection(permissionError(), false);
           return;

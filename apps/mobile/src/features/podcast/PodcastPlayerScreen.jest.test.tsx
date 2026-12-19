@@ -131,6 +131,7 @@ const streaming = {
 jest.mock("@lumoralingo/shared/client-policy", () => ({
   ...jest.requireActual("@lumoralingo/shared/client-policy"),
   useClientCapabilities: () => mockCapabilities(),
+  getClientCapabilitiesSnapshot: () => mockCapabilities(),
 }));
 jest.mock("@lumoralingo/api", () => ({
   ...jest.requireActual("@lumoralingo/api"),

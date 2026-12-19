@@ -2541,40 +2541,15 @@ const SettingsPage = () => {
                         <NanoPreparationRow />
                       </>
                     )}
-                    {settings.lookupPronunciationSource === "server" && (
-                      <SettingsRow
-                        title={t("settings:lookupPronunciation.providerTitle")}
-                      >
-                        <div className="flex w-full flex-col gap-2 md:w-[240px]">
-                          {speechProviders.status === "loading" && (
-                            <p
-                              role="status"
-                              className="text-sm text-text-muted"
-                            >
-                              {t("common:status.loading")}
-                            </p>
+                    {settings.lookupPronunciationSource === "server" &&
+                      speechProviders.status === "ready" && (
+                        <SettingsRow
+                          title={t(
+                            "settings:lookupPronunciation.providerTitle",
                           )}
-                          {speechProviders.status === "error" && (
-                            <>
-                              <p
-                                role="status"
-                                className="text-sm text-text-muted"
-                              >
-                                {t(
-                                  "settings:lookupPronunciation.providersLoadFailed",
-                                )}
-                              </p>
-                              <button
-                                type="button"
-                                onClick={speechProviders.retry}
-                                className="text-sm text-text-primary underline"
-                              >
-                                {t("common:actions.retry")}
-                              </button>
-                            </>
-                          )}
-                          {speechProviders.status === "ready" &&
-                            (speechProviders.providers.length ? (
+                        >
+                          <div className="flex w-full flex-col gap-2 md:w-[240px]">
+                            {speechProviders.providers.length ? (
                               <>
                                 {speechProviders.unavailableSelection && (
                                   <p
@@ -2607,10 +2582,10 @@ const SettingsPage = () => {
                               >
                                 {t("settings:lookupPronunciation.noProviders")}
                               </p>
-                            ))}
-                        </div>
-                      </SettingsRow>
-                    )}
+                            )}
+                          </div>
+                        </SettingsRow>
+                      )}
                     <SettingsRow
                       title={t("settings:language.explanationTitle")}
                       description={t(

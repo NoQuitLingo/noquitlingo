@@ -7,7 +7,10 @@ import {
   ScanText,
   Trash2,
 } from "lucide-react";
-import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
+import {
+  useClientCapabilities,
+  useContinuingClientOffer,
+} from "@lumoralingo/shared/client-policy";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -115,6 +118,10 @@ export default function ComicLibraryView() {
     scope: string;
     epoch: number;
   } | null>(null);
+  const keepOcrDialog = useContinuingClientOffer(
+    canOcrComic,
+    connected && ocrItem ? ocrItem.id : null,
+  );
   const removal = useLibraryEntryRemoval({
     cache: getWebClientCache(),
     onRemoved: (target) => {
@@ -683,12 +690,13 @@ export default function ComicLibraryView() {
         </LibraryHubContent>
       </div>
       <LibraryEntryRemovalDialog removal={removal} />
-      {canOcrComic &&
+      {keepOcrDialog &&
       ocrItem &&
       ocrItem.scope === scope &&
       ocrItem.epoch === epoch ? (
         <ComicBatchOcrDialog
           key={ocrItem.id}
+          canSubmit={canOcrComic}
           sourceId={`comic:${ocrItem.id}:0`}
           title={ocrItem.title}
           onClose={() => setOcrItem(null)}

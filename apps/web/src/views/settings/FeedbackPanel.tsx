@@ -58,8 +58,8 @@ export function FeedbackPanel() {
 function ScopedFeedback({ scope }: { scope: string | null }) {
   const { t, formatter } = useI18n();
   const limitsId = useId();
-  const capability = useFeedbackCapability(scope);
   const [open, setOpen] = useState(false);
+  const capability = useFeedbackCapability(scope, open);
   const [message, setMessage] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [pending, setPending] = useState(false);
@@ -81,28 +81,9 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
     setSent(false);
     setError(null);
   };
-  if (!scope) return null;
-  if (capability.error || capability.retrying) {
-    return (
-      <section className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 text-sm">
-        <p className="text-text-secondary" role="status">
-          {t("settings:feedback.mobile.loadFailed")}
-        </p>
-        <button
-          type="button"
-          disabled={capability.retrying}
-          aria-busy={capability.retrying}
-          className={`${buttonClass} border border-border-default text-text-primary enabled:hover:bg-surface-raisedHover`}
-          onClick={capability.reload}
-        >
-          {t("settings:feedback.mobile.reload")}
-        </button>
-      </section>
-    );
-  }
-  if (!capability.data?.enabled) return null;
+  if (!scope || !capability.keepOpen) return null;
   const send = async () => {
-    if (pending || !message.trim()) return;
+    if (!capability.data?.enabled || pending || !message.trim()) return;
     const current = authService.captureRuntimeGuard();
     const controller = new AbortController();
     request.current = controller;
@@ -124,7 +105,10 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
     setError(null);
     try {
       await refreshCapabilitiesOnRejection(
-        feedbackApi.submit(form, attempt.id, { signal: controller.signal }),
+        feedbackApi.submit(form, attempt.id, {
+          signal: controller.signal,
+          isCurrent: capability.canSubmit,
+        }),
       );
       if (!mounted.current || !current()) return;
       setSent(true);
@@ -132,7 +116,12 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
       setFiles([]);
       submission.current = null;
     } catch (cause) {
-      if (mounted.current && current() && !controller.signal.aborted)
+      if (
+        mounted.current &&
+        current() &&
+        !controller.signal.aborted &&
+        capability.canSubmit()
+      )
         setError(isFeedbackImageError(cause) ? "image" : "send");
     } finally {
       if (mounted.current) setPending(false);
@@ -298,7 +287,7 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
             ) : null}
             <button
               type="submit"
-              disabled={pending || !message.trim()}
+              disabled={!capability.data?.enabled || pending || !message.trim()}
               aria-busy={pending}
               className={
                 buttonClass +

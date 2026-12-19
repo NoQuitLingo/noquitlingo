@@ -53,6 +53,34 @@ function readyEvent(overrides: Record<string, unknown> = {}) {
 }
 
 describe("RealtimeCaptionClient", () => {
+  it.each(["credentials", "handshake"])(
+    "cancels silently when the offer expires during %s",
+    async (phase) => {
+      let offered = true;
+      const socket = new FakeWebSocket("wss://example.invalid");
+      const createWebSocket = vi.fn(() => socket as unknown as WebSocket);
+      const onDisconnect = vi.fn();
+      const client = new RealtimeCaptionClient(
+        { onDisconnect },
+        {
+          createWebSocket,
+          resolveUrl: async () => socket.url,
+        },
+      );
+      const connecting = client.connect("continuous", () => offered);
+      if (phase === "handshake")
+        await vi.waitFor(() => expect(createWebSocket).toHaveBeenCalledOnce());
+      offered = false;
+      if (phase === "handshake") socket.open();
+      await expect(connecting).rejects.toMatchObject({ code: "cancelled" });
+      expect(client.connectionState).toBe("disconnected");
+      if (phase === "credentials")
+        expect(createWebSocket).not.toHaveBeenCalled();
+      expect(socket.sent).toEqual([]);
+      expect(onDisconnect).not.toHaveBeenCalled();
+    },
+  );
+
   it("uses the authenticated provider-neutral binary PCM protocol", async () => {
     const partial = vi.fn();
     const final = vi.fn();

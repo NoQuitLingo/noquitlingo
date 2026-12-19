@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { authService } from "@lumoralingo/api";
 import {
@@ -18,7 +18,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("discards a retired response, allows explicit retry, and hides locked feedback", async () => {
+it("discards a retired response, recovers silently and hides locked feedback", async () => {
   const cache = new ClientReadCache(createMemoryCacheStorage());
   cache.setScope("same-owner");
   authService.setSessionScope("same-owner");
@@ -45,19 +45,18 @@ it("discards a retired response, allows explicit retry, and hides locked feedbac
     .mockResolvedValueOnce(response("locked"));
   const view = renderHook(() => useFeedbackCapability("same-owner"));
   expect(view.result.current.data).toBeNull();
-  expect(view.result.current.error).toBe(false);
   epoch++;
   await act(async () => {
     resolve(response("available"));
   });
-  await waitFor(() => expect(view.result.current.error).toBe(true));
   expect(view.result.current.data).toBeNull();
-  await act(async () => view.result.current.reload());
+  await act(async () => {
+    await refreshClientCapabilities();
+  });
   expect(view.result.current.data?.enabled).toBe(true);
-  expect(view.result.current.error).toBe(false);
   await act(async () => {
     await refreshClientCapabilities();
   });
   expect(view.result.current.data?.enabled).toBe(false);
-  expect(view.result.current.error).toBe(false);
+  expect(view.result.current.keepOpen).toBe(false);
 });

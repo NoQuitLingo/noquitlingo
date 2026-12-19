@@ -1,6 +1,5 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useLiveAssistantModels } from "@lumoralingo/shared/assistant";
-import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { useGlobalState } from "../../context/GlobalContext";
 import { Select, SettingsRow } from "./SettingsControls";
 
@@ -10,8 +9,9 @@ export function LiveAssistantModelSetting() {
     state: { settings },
     actions: { updateSetting },
   } = useGlobalState();
-  const { status, models, selectedModel, isSelectable, retry } =
+  const { status, models, selectedModel, isSelectable } =
     useLiveAssistantModels(settings.liveAssistantModel);
+  if (status !== "ready") return null;
   const title = t("settings:liveAssistant.modelTitle");
 
   return (
@@ -21,19 +21,7 @@ export function LiveAssistantModelSetting() {
         aria-label={title}
         className="flex w-full items-center gap-2 text-sm text-text-muted md:w-[240px] md:justify-end"
       >
-        {status === "error" ? (
-          <>
-            <span role="status">
-              {t("settings:liveAssistant.modelsLoadFailed")}
-            </span>
-            <RetryIconButton
-              label={t("settings:liveAssistant.retryModels")}
-              onClick={retry}
-            />
-          </>
-        ) : status !== "ready" ? (
-          <span role="status">{t("common:status.loading")}</span>
-        ) : !models.length ? (
+        {!models.length ? (
           <span role="status">{t("settings:liveAssistant.noModels")}</span>
         ) : (
           <Select

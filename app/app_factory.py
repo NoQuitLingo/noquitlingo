@@ -78,6 +78,7 @@ DIAGNOSTIC_EXPOSE_HEADERS = [
     "Content-Length",
     "Content-Range",
     "Accept-Ranges",
+    "Retry-After",
     "ETag",
     "Last-Modified",
     "X-Lumora-Synthesis-Provider",

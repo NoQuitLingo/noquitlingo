@@ -294,6 +294,7 @@ def test_configure_cors_and_mount_frontend(monkeypatch, tmp_path):
     cors = [m for m in app.user_middleware if m.cls.__name__ == "CORSMiddleware"]
     assert cors
     assert cors[0].kwargs["allow_origins"] == ["*"]
+    assert "Retry-After" in cors[0].kwargs["expose_headers"]
     assert "ETag" in cors[0].kwargs["expose_headers"]
     assert "Last-Modified" in cors[0].kwargs["expose_headers"]
     assert "X-Lumora-Audio-Sample-Rate-Hz" in cors[0].kwargs["expose_headers"]

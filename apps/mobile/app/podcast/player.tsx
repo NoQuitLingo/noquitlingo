@@ -54,7 +54,11 @@ import {
   usePodcastMutations,
   usePodcastEpisodeReadModel,
 } from "@lumoralingo/shared";
-import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
+import {
+  getClientCapabilitiesSnapshot,
+  useClientCapabilities,
+  useContinuingClientOffer,
+} from "@lumoralingo/shared/client-policy";
 import { useEventCallback } from "../../src/hooks/useEventCallback";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import type { ActivityContributionV1 } from "@lumoralingo/shared/current-activity";
@@ -214,18 +218,38 @@ function PodcastPlayerScreen() {
   );
   const isInvalidEpisodeId = !Number.isFinite(parsedEpisodeId);
   const id = isInvalidEpisodeId ? 0 : parsedEpisodeId;
+  const [liveCaptions, liveCaptionDispatch] = useReducer(
+    reduceMobileLiveCaptionState,
+    undefined,
+    createInitialMobileLiveCaptionState,
+  );
+  const liveCaptionsActive =
+    liveCaptions.status === "connecting" ||
+    liveCaptions.status === "listening" ||
+    liveCaptions.status === "paused";
   const liveCCOffered = isRealtimeCaptionAvailable(
     useClientCapabilities(!isInvalidEpisodeId)?.features.captions,
+  );
+  const liveCCStreaming = useContinuingClientOffer(
+    liveCCOffered,
+    liveCaptionsActive ? id : null,
   );
   const {
     allowed: liveCCAllowed,
     canUse: hasLiveCCPermission,
     confirm: confirmLiveCC,
-  } = useAiFeaturePermission("live_cc", liveCCOffered && !isInvalidEpisodeId);
-  const isLiveCCOffered = useEventCallback(() => liveCCOffered);
+  } = useAiFeaturePermission("live_cc", liveCCStreaming && !isInvalidEpisodeId);
+  const isLiveCCOffered = useEventCallback(
+    () =>
+      liveCCOffered &&
+      isRealtimeCaptionAvailable(
+        getClientCapabilitiesSnapshot()?.features.captions,
+      ),
+  );
+  const isLiveCCStreaming = useEventCallback(() => liveCCStreaming);
   const canUseLiveCC = useCallback(
-    () => isLiveCCOffered() && hasLiveCCPermission(),
-    [isLiveCCOffered, hasLiveCCPermission],
+    () => isLiveCCStreaming() && hasLiveCCPermission(),
+    [isLiveCCStreaming, hasLiveCCPermission],
   );
   const queryClient = useQueryClient();
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
@@ -253,11 +277,6 @@ function PodcastPlayerScreen() {
     "error" | "info"
   >("info");
   const [isTranscriptionStarting, setIsTranscriptionStarting] = useState(false);
-  const [liveCaptions, liveCaptionDispatch] = useReducer(
-    reduceMobileLiveCaptionState,
-    undefined,
-    createInitialMobileLiveCaptionState,
-  );
   const [transcriptStatusOverride, setTranscriptStatusOverride] = useState<
     string | null
   >(null);
@@ -746,10 +765,6 @@ function PodcastPlayerScreen() {
       ? "podcast:player.liveCaptions.requiresSourceMessage"
       : "podcast:player.liveCaptions.unavailableMessage",
   );
-  const liveCaptionsActive =
-    liveCaptions.status === "connecting" ||
-    liveCaptions.status === "listening" ||
-    liveCaptions.status === "paused";
   const liveCaptionsOpen = liveCaptionsActive || liveCaptions.stageVisible;
   const activityCaptionStatus =
     liveCaptions.status === "unavailable" ? "error" : liveCaptions.status;
@@ -917,7 +932,7 @@ function PodcastPlayerScreen() {
     collapseAdjustmentControl,
     liveCaptionsOpen,
     liveCCAllowed,
-    liveCCOffered,
+    liveCCStreaming,
     queryClient,
   ]);
 
@@ -933,7 +948,8 @@ function PodcastPlayerScreen() {
 
   const startMobileLiveCaptions = useCallback(
     async (lookaheadSeconds?: number) => {
-      if (!canUseLiveCC() || !isActivePlayerRequest(id)) return;
+      if (!isLiveCCOffered() || !canUseLiveCC() || !isActivePlayerRequest(id))
+        return;
       const effectiveLookaheadSeconds = normalizeCaptionLookahead(
         lookaheadSeconds ?? captionLookaheadSeconds,
       );
@@ -948,6 +964,7 @@ function PodcastPlayerScreen() {
 
       controller = new MobileLiveCaptionController({
         canStartLiveCaptions,
+        canOpen: isLiveCCOffered,
         canUse: canUseLiveCC,
         isPlaybackActive: () => {
           const state = usePodcastStore.getState();
@@ -1048,6 +1065,7 @@ function PodcastPlayerScreen() {
       isActivePlayerRequest,
       canStartLiveCaptions,
       canUseLiveCC,
+      isLiveCCOffered,
       liveCaptionUnavailableMessage,
       liveCaptionAudioUri,
       captionLookaheadSeconds,
@@ -1056,7 +1074,7 @@ function PodcastPlayerScreen() {
 
   const hardReanchorMobileLiveCaptions = useCallback(
     async (lookaheadSeconds: number, generation: number) => {
-      if (!isActivePlayerRequest(id)) return;
+      if (!isLiveCCOffered() || !isActivePlayerRequest(id)) return;
 
       const controller = liveCaptionControllerRef.current;
       liveCaptionControllerRef.current = null;
@@ -1074,7 +1092,7 @@ function PodcastPlayerScreen() {
       liveCaptionDispatch({ type: "clear" });
       await startMobileLiveCaptions(lookaheadSeconds);
     },
-    [id, isActivePlayerRequest, startMobileLiveCaptions],
+    [id, isActivePlayerRequest, isLiveCCOffered, startMobileLiveCaptions],
   );
 
   const scheduleLiveCaptionReanchor = useCallback(
@@ -1132,6 +1150,7 @@ function PodcastPlayerScreen() {
       generation !== liveCaptionControllerGenerationRef.current
     )
       return;
+    if (!isLiveCCOffered()) return;
     if (!permitted || !canUseLiveCC()) {
       showNativeNotice({
         message: describeMessage("settings:aiConsent.permissionRequired"),
@@ -1642,7 +1661,7 @@ function PodcastPlayerScreen() {
       }}
       actions={
         <>
-          {liveCCOffered ? (
+          {liveCCStreaming ? (
             <PodcastLiveCaptionControl
               enabled={liveCaptionsOpen}
               expanded={activeAdjustment === "caption-offset"}

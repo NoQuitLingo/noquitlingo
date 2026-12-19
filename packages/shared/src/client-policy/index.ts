@@ -1,13 +1,21 @@
 import type { ClientCapabilities } from "@lumoralingo/api";
-import { ensureClientCapabilities, useClientPolicyFlag } from "./runtime";
+import {
+  ensureClientCapabilities,
+  useClientPolicyFlag,
+  useContinuingClientOffer,
+} from "./runtime";
 
 export {
+  adoptProfileCapabilities,
   bindClientPolicyAdmission,
   ensureClientCapabilities,
+  getClientCapabilitiesSnapshot,
   refreshClientCapabilities,
   refreshCapabilitiesOnRejection,
   setVerificationOnlyClientScope,
   useClientCapabilities,
+  useContinuingClientOffer,
+  watchClientOffer,
   useClientPolicyReady,
 } from "./runtime";
 
@@ -24,6 +32,11 @@ export async function ensurePodcastAudioRelayAllowed(): Promise<boolean> {
   return relayAllowed(await ensureClientCapabilities());
 }
 
-export function useBetaOptInAvailable(): boolean {
-  return useClientPolicyFlag(betaOptInAvailable);
+export function useBetaOptInAvailable(
+  workflowKey: string | null = null,
+): boolean {
+  return useContinuingClientOffer(
+    useClientPolicyFlag(betaOptInAvailable),
+    workflowKey,
+  );
 }

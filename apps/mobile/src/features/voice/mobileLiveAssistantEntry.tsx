@@ -8,7 +8,10 @@ import {
 import { usePathname, useSegments } from "expo-router";
 import { useMMKVBoolean } from "react-native-mmkv";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
-import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
+import {
+  useClientCapabilities,
+  useContinuingClientOffer,
+} from "@lumoralingo/shared/client-policy";
 import { mobileMMKV } from "../../lib/mmkvStorage";
 import { getApiBaseUrl } from "../../lib/platform-init";
 import { isTabNavigatorPath } from "../../navigation/routes";
@@ -67,25 +70,27 @@ const AssistantSlot = memo(function AssistantSlot() {
   const caps = useClientCapabilities();
   const [enabled] = useMobileAssistantEnabled(scope);
   const showShortcut = useSettingsStore((s) => s.showLiveAssistantShortcut);
-  // Hiding the mic unmounts the host, ending any call and discarding its surface.
-  if (
-    !scope ||
-    caps?.features?.beta_opt_in?.state !== "available" ||
-    !enabled ||
-    !showShortcut ||
-    setupVisible ||
-    exclusiveRoute.test(pathname)
-  )
-    return null;
-
   const origin = getApiBaseUrl();
-  const { canUseLiveAssistant } =
-    require("@lumoralingo/shared/assistant") as typeof import("@lumoralingo/shared/assistant");
-  if (!canUseLiveAssistant(caps, origin)) return null;
+  const eligible =
+    !!scope &&
+    enabled &&
+    showShortcut &&
+    !setupVisible &&
+    !exclusiveRoute.test(pathname);
+  const offered =
+    eligible &&
+    caps?.features?.beta_opt_in?.state === "available" &&
+    (
+      require("@lumoralingo/shared/assistant") as typeof import("@lumoralingo/shared/assistant")
+    ).canUseLiveAssistant(caps, origin);
+  const key = JSON.stringify([scope, origin]);
+  const keepHost = useContinuingClientOffer(!!offered, eligible ? key : null);
+  if (!eligible || !scope || !keepHost) return null;
 
   return (
     <ScopedAssistantSlot
-      key={JSON.stringify([scope, origin])}
+      key={key}
+      offered={!!offered}
       origin={origin}
       scope={scope}
       pathname={pathname}
@@ -96,12 +101,14 @@ const AssistantSlot = memo(function AssistantSlot() {
 });
 
 function ScopedAssistantSlot({
+  offered,
   origin,
   scope,
   pathname,
   route,
   isTabScreen,
 }: {
+  offered: boolean;
   origin: string;
   scope: string;
   pathname: string;
@@ -123,6 +130,7 @@ function ScopedAssistantSlot({
     require("./screens/MobileLiveAssistantHost") as typeof import("./screens/MobileLiveAssistantHost");
   return (
     <MobileLiveAssistantHost
+      offered={offered}
       origin={origin}
       scope={scope}
       pathname={pathname}

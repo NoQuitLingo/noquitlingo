@@ -53,7 +53,11 @@ export interface MediaPort {
 export interface SessionPorts extends ClientPorts {
   platform: "web" | "desktop" | "mobile";
   followNavigation?: boolean;
-  socket(startEventId: string, surface: AssistantSurface): Promise<WebSocket>;
+  socket(
+    startEventId: string,
+    surface: AssistantSurface,
+    canOpen: () => boolean,
+  ): Promise<WebSocket | null>;
   media: MediaPort;
   cameraCapable?(): boolean;
   queryServer?(
@@ -221,6 +225,7 @@ export class AssistantController {
   private playback = new Set<string>();
   private interruptPending = false;
   private onUnavailable?: () => void;
+  private unwatchOffer?: () => void;
   private captionTimer?: ReturnType<typeof setTimeout>;
   private history = new ConversationHistory((timeline, captionDelta) =>
     this.publish({ timeline }, captionDelta),
@@ -370,12 +375,16 @@ export class AssistantController {
     surface,
     withMicrophone = false,
     onUnavailable,
+    canStart,
+    watchOffer,
   }: {
     provider: LiveAssistantProviderId;
     modelId: LiveAssistantModelId;
     surface: AssistantSurface;
     withMicrophone?: boolean;
     onUnavailable?(): void;
+    canStart?(): boolean;
+    watchOffer?(withdraw: () => void): () => void;
   }) {
     if (this.view.state !== "idle") return;
     if (this.localCheck) return;
@@ -417,6 +426,7 @@ export class AssistantController {
     this.signature = "";
     this.onUnavailable = onUnavailable;
     this.history.start(provider);
+    this.unwatchOffer = watchOffer?.(() => this.stop());
     this.off ??= authService.subscribeRuntimeRetirement(() => this.stop());
     const media = this.ports.media;
     this.publish({
@@ -464,6 +474,7 @@ export class AssistantController {
       await this.connect(g, withMicrophone ? "start-with-mic" : "start", {
         surface,
         modelId,
+        canStart,
       });
     } catch {
       if (this.live(g))
@@ -476,12 +487,24 @@ export class AssistantController {
   private async connect(
     g: number,
     mode: "start" | "start-with-mic" | "resume",
-    target: { surface: AssistantSurface; modelId: LiveAssistantModelId },
+    target: {
+      surface: AssistantSurface;
+      modelId: LiveAssistantModelId;
+      canStart?(): boolean;
+    },
     waitedForGrace = false,
   ) {
     // Reattachment keeps the journal identity, but gets a new transport ID.
     const startEventId = newLocalEvidenceId();
-    const ws = await this.ports.socket(startEventId, target.surface);
+    // A resume reattaches the already authorized session, still fenced by
+    // the exact-offer watcher. An initial handshake needs a live choice.
+    const canOpen = () =>
+      this.live(g) && (mode === "resume" || target.canStart?.() !== false);
+    const ws = await this.ports.socket(startEventId, target.surface, canOpen);
+    if (!ws) {
+      if (this.live(g)) this.stop();
+      return;
+    }
     if (!this.live(g)) {
       ws.close();
       return;
@@ -500,6 +523,7 @@ export class AssistantController {
     }, 18000);
     ws.onopen = () => {
       if (!valid()) return;
+      if (!canOpen()) return this.stop();
       try {
         this.send(
           {
@@ -1125,6 +1149,8 @@ export class AssistantController {
   }
   private end(retain: boolean) {
     // A retired runtime must not send content, including context or pending results.
+    this.unwatchOffer?.();
+    this.unwatchOffer = undefined;
     this.localCheck?.abort();
     this.localCheck = null;
     this.cameraOff();

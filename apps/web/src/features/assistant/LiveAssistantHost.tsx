@@ -32,7 +32,10 @@ import {
   useAssistantConnect,
   type View,
 } from "@lumoralingo/shared/assistant";
-import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
+import {
+  useClientCapabilities,
+  useContinuingClientOffer,
+} from "@lumoralingo/shared/client-policy";
 import { subscribeCurrentActivity } from "@lumoralingo/shared/current-activity";
 import { useAuth } from "../../context/AuthContext";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
@@ -141,21 +144,24 @@ export default function LiveAssistantHost() {
   const caps = useClientCapabilities();
   const scope = isAuthenticated ? authService.getSessionScope() : null;
   const preferences = useAssistantSettings(scope);
-  if (
-    !scope ||
-    caps?.features?.beta_opt_in?.state !== "available" ||
-    !preferences.enabled ||
-    !settings.showLiveAssistantShortcut ||
-    desktop.loading ||
-    desktop.desktopRuntimeMode === "local-only" ||
-    /^\/(?:login|register|auth|welcome|debug|voice)(?:\/|$)/.test(pathname)
-  )
-    return null;
   const origin = resolveBackendOrigin();
-  if (!canUseLiveAssistant(caps, origin)) return null;
+  const eligible =
+    !!scope &&
+    preferences.enabled &&
+    settings.showLiveAssistantShortcut &&
+    !desktop.loading &&
+    desktop.desktopRuntimeMode !== "local-only" &&
+    !/^\/(?:login|register|auth|welcome|debug|voice)(?:\/|$)/.test(pathname);
+  const offered =
+    caps?.features?.beta_opt_in?.state === "available" &&
+    canUseLiveAssistant(caps, origin);
+  const key = JSON.stringify([origin, scope]);
+  const keepHost = useContinuingClientOffer(offered, eligible ? key : null);
+  if (!eligible || !scope || !keepHost) return null;
   return (
     <AssistantPanel
-      key={JSON.stringify([origin, scope])}
+      key={key}
+      offered={offered}
       origin={origin}
       desktop={desktop.isDesktop}
       scope={scope}
@@ -167,11 +173,13 @@ export default function LiveAssistantHost() {
 type Surface = "shortcut" | "trigger" | "call" | "minimized";
 
 function AssistantPanel({
+  offered,
   origin,
   desktop,
   scope,
   textChat,
 }: {
+  offered: boolean;
   origin: string;
   desktop: boolean;
   scope: string;
@@ -288,7 +296,7 @@ function AssistantPanel({
     controller,
     {
       savedModel: settings.liveAssistantModel,
-      enabled: preferencesHydrated !== false && trigger,
+      enabled: offered && preferencesHydrated !== false && trigger,
     },
     openSettings,
   );
@@ -346,19 +354,14 @@ function AssistantPanel({
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [trigger]);
 
+  // An expired offer may keep the same call mounted, never a new launcher.
+  if (idle && !offered) return null;
   const call = labCallControls(state, devices, t);
   const waiting = connect.status === "loading" || connect.status === "idle";
-  const retry =
-    connect.status === "error" ||
-    (connect.status === "ready" && !connect.hasModels);
   const choose =
     connect.status === "ready" && connect.hasModels && !connect.canConnect;
   const talk = t(
-    retry
-      ? "common:actions.retry"
-      : choose
-        ? "common:actions.openSettings"
-        : "settings:liveAssistant.talk",
+    choose ? "common:actions.openSettings" : "settings:liveAssistant.talk",
   );
   const focusControl = () =>
     requestAnimationFrame(() =>
@@ -379,17 +382,7 @@ function AssistantPanel({
     // Storage events from another tab may not have reached React yet.
     const grants = readAssistantSettings(scope);
     if (!grants.enabled || (!mic && !grants.textChat)) return;
-    if (retry) {
-      addToast(
-        t("settings:liveAssistant.callUnavailable"),
-        "warning",
-        undefined,
-        undefined,
-        "top",
-      );
-      connect.retry();
-      return;
-    }
+    if (!offered || !connect.hasModels) return;
     if (choose) return openSettings();
     if (mic && !devices) {
       addToast(

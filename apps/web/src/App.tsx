@@ -227,7 +227,7 @@ function BooksLibraryRoute() {
 }
 
 function AppRoutes() {
-  const comicsEnabled = useFeatureEnabled("comics");
+  const comicsEnabled = useFeatureEnabled("comics", "comic-ocr-runtime");
   useEffect(() => {
     if (!comicsEnabled) resetWebComicOcrRuntime();
   }, [comicsEnabled]);

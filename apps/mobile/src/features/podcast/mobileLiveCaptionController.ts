@@ -3,6 +3,7 @@ import { RealtimeCaptionTranscriptAccumulator } from "@lumoralingo/shared";
 
 import {
   RealtimeCaptionClient,
+  RealtimeCaptionClientError,
   type CaptionCompletedEvent,
   type RealtimeCaptionClientCallbacks,
   type RealtimeCaptionConnectionState,
@@ -45,7 +46,7 @@ export type MobileLiveCaptionSampleSubscription = {
 
 interface CaptionClient {
   readonly connectionState: RealtimeCaptionConnectionState;
-  connect: (mode: "continuous") => Promise<unknown>;
+  connect: (mode: "continuous", canOpen?: () => boolean) => Promise<unknown>;
   disconnect: () => void;
   finishInput: () => Promise<CaptionCompletedEvent>;
   sendAudio: (audio: ArrayBuffer) => void;
@@ -65,6 +66,8 @@ type MobileLiveCaptionControllerOptions = {
     | null
     | Promise<MobileLiveCaptionSampleSubscription | null>;
   canStartLiveCaptions?: () => boolean;
+  /** A fresh socket needs an offer, even after pause or seek. */
+  canOpen?: () => boolean;
   canUse?: () => boolean;
   isPlaybackActive?: () => boolean;
   unavailableMessage?: string;
@@ -164,8 +167,7 @@ export class MobileLiveCaptionController {
     if (this.disposed || !this.paused || this.options.canUse?.() === false)
       return;
     this.paused = false;
-    this.sampleSubscription?.resume?.();
-    void this.restartCaptionSession();
+    void this.restartCaptionSession(true);
   }
 
   setPlaybackRate(rate: number): void {
@@ -189,6 +191,9 @@ export class MobileLiveCaptionController {
   }
 
   async stop(): Promise<void> {
+    // Retire pending credentials before native sample teardown can yield.
+    if (this.captionClient?.connectionState !== "ready")
+      this.retireCaptionClient();
     const subscription = this.sampleSubscription;
     this.sampleSubscription = null;
     await subscription?.remove();
@@ -223,7 +228,8 @@ export class MobileLiveCaptionController {
   }
 
   private async startInternal(): Promise<void> {
-    if (this.options.canUse?.() === false) return;
+    if (this.options.canUse?.() === false || this.options.canOpen?.() === false)
+      return;
     this.paused = this.options.isPlaybackActive?.() === false;
     this.transcript.reset();
     if (!this.options.canStartLiveCaptions()) {
@@ -291,7 +297,16 @@ export class MobileLiveCaptionController {
       this.options.onStatus("listening");
     } catch (error) {
       // Closing a pending connection on pause/seek must not fail its successor.
-      if (isActive()) throw error;
+      if (!isActive()) return;
+      if (
+        error instanceof RealtimeCaptionClientError &&
+        error.code === "cancelled"
+      ) {
+        this.options.onStatus("idle");
+        await this.dispose();
+        return;
+      }
+      throw error;
     }
   }
 
@@ -346,12 +361,23 @@ export class MobileLiveCaptionController {
       },
     });
     this.captionClient = client;
-    await client.connect("continuous");
+    await client.connect(
+      "continuous",
+      () =>
+        this.isCurrentClient(client, generation) &&
+        this.options.canOpen?.() !== false,
+    );
   }
 
-  private async restartCaptionSession(): Promise<void> {
+  private async restartCaptionSession(resuming = false): Promise<void> {
     if (this.disposed || this.paused || this.options.canUse?.() === false)
       return;
+    if (this.options.canOpen?.() === false) {
+      this.options.onStatus("idle");
+      await this.dispose();
+      return;
+    }
+    if (resuming) this.sampleSubscription?.resume?.();
     this.retireCaptionClient();
     this.transcript.reset();
     this.previousSampleTimestamp = null;

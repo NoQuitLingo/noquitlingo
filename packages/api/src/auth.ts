@@ -66,7 +66,10 @@ const ACCESS_TOKEN_KEY = "access_token";
 const TOKEN_EXPIRY_KEY = "token_expiry";
 const REFRESH_TOKEN_KEY = "refresh_token";
 type RequestHeadersProvider = () => HeadersInit | Promise<HeadersInit>;
-export type AccessTokenListener = (token: string | null) => void;
+export type AccessTokenListener = (
+  token: string | null,
+  source?: "renewal",
+) => void;
 
 export interface VerifiedAccountResolution {
   scope: string;
@@ -80,11 +83,19 @@ export type VerifiedAccountResolver = (context: {
   isCurrent: () => boolean;
 }) => Promise<VerifiedAccountResolution | null>;
 
+// Order both snapshot transports even when the device clock has coarse resolution.
+let capabilityRequestId = 0;
+export function nextCapabilityRequestId() {
+  return ++capabilityRequestId;
+}
+
 /** A fresh /me result plus its operation-owned canonical-scope handoff. */
 export interface VerifiedUserAdmission {
   user: UserProfile | null;
   scope: string | null;
   reboundFrom: string | null;
+  /** Ephemeral /me offer. Never part of UserProfile or its durable lease. */
+  capabilities?: { value: unknown; requestId: number };
   isCurrent: () => boolean;
 }
 
@@ -271,7 +282,9 @@ export class AuthService {
 
   subscribeRuntimeRetirement(listener: () => void) {
     this.retirementListeners.add(listener);
-    return () => { this.retirementListeners.delete(listener); };
+    return () => {
+      this.retirementListeners.delete(listener);
+    };
   }
   private runtimeGeneration = 0;
   private localAdmissionGeneration = 0;
@@ -286,7 +299,7 @@ export class AuthService {
   private reauthenticationListeners = new Set<() => void>();
   private accessTokenProjectionRevision = 0;
   private accessTokenWrites = 0;
-  private providerTokenWrite: Promise<void> | null = null;
+  private loginTokenWrite: Promise<void> | null = null;
   private retainedWrites: Promise<void> = Promise.resolve();
   private revokedLocalScopes = new Set<string>();
   private verifiedAccountResolver: VerifiedAccountResolver | null = null;
@@ -506,6 +519,11 @@ export class AuthService {
     };
   }
 
+  /** The Desktop Local-Only sidecar remains reachable without internet. */
+  hasHostLocalSubject(): boolean {
+    return this.hostLocalSubject?.generation === this.localAdmissionGeneration;
+  }
+
   /** Verified identity projection for an admitted local owner. This never
    * performs HTTP or exposes credentials/profile privileges to consumers. */
   async getVerifiedLocalSubject(
@@ -578,7 +596,11 @@ export class AuthService {
   private invalidateCredentials() {
     this.runtimeGeneration++;
     for (const listener of this.retirementListeners) {
-      try { listener(); } catch { /* Lifecycle observers cannot block withdrawal. */ }
+      try {
+        listener();
+      } catch {
+        /* Lifecycle observers cannot block withdrawal. */
+      }
     }
     this.refreshPromise = null;
     // Expiry cannot remove the admitted host handler: during asynchronous token
@@ -673,13 +695,18 @@ export class AuthService {
     await removal;
   }
 
-  private async rememberVerifiedUser(user: UserProfile, generation: number) {
-    this.assertRuntime(generation);
+  private async rememberVerifiedUser(
+    user: UserProfile,
+    assertCurrent: () => void,
+  ) {
+    assertCurrent();
     const scope = this.sessionScope;
     if (!scope || !isCacheableSessionUser(user)) return;
     const token = await this.getAccessToken();
-    this.assertRuntime(generation);
-    if (tokenSubject(token) !== user.id) return;
+    assertCurrent();
+    const subject = tokenSubject(token);
+    if (subject && subject !== user.id) throw new AuthRuntimeChangedError();
+    if (!subject) return;
     // Project only profile fields, never credentials or arbitrary response extras.
     const {
       id,
@@ -722,7 +749,7 @@ export class AuthService {
     } catch {
       /* Persistence must not fail a verified online session. */
     }
-    this.assertRuntime(generation);
+    assertCurrent();
     if (this.retainedLocalAccessEnabled) {
       const storage = this.storage;
       if (email_verification_required && is_verified !== true) {
@@ -730,13 +757,13 @@ export class AuthService {
         const removal = this.retainedWrites
           .catch(() => undefined)
           .then(async () => {
-            this.assertRuntime(generation);
+            assertCurrent();
             try {
               await storage.removeItem(retainedLocalAccessKey(scope));
             } catch {
               /* The in-memory fence still denies local admission. */
             }
-            this.assertRuntime(generation);
+            assertCurrent();
             this.revokedLocalScopes.add(scope);
           });
         this.retainedWrites = removal.catch(() => undefined);
@@ -746,7 +773,7 @@ export class AuthService {
       const write = this.retainedWrites
         .catch(() => undefined)
         .then(async () => {
-          this.assertRuntime(generation);
+          assertCurrent();
           await storage.setItem(
             retainedLocalAccessKey(scope),
             JSON.stringify({
@@ -755,12 +782,12 @@ export class AuthService {
               user: { ...snapshot.user, role: "user" },
             }),
           );
-          this.assertRuntime(generation);
+          assertCurrent();
           this.revokedLocalScopes.delete(scope);
         });
       this.retainedWrites = write.catch(() => undefined);
       await write.catch(() => undefined);
-      this.assertRuntime(generation);
+      assertCurrent();
     }
   }
 
@@ -792,10 +819,11 @@ export class AuthService {
     };
   }
 
-  private notifyAccessTokenListeners(token: string | null) {
+  private notifyAccessTokenListeners(token: string | null, renewed = false) {
     this.accessTokenListeners.forEach((listener) => {
       try {
-        listener(token);
+        if (renewed) listener(token, "renewal");
+        else listener(token);
       } catch {
         // Token persistence and refresh must not fail because a UI subscriber did.
       }
@@ -955,7 +983,7 @@ export class AuthService {
    * Get stored access token
    */
   async getAccessToken(): Promise<string | null> {
-    if (this.providerTokenWrite) await this.providerTokenWrite;
+    if (this.loginTokenWrite) await this.loginTokenWrite;
     return await this.storage.getItem(ACCESS_TOKEN_KEY);
   }
 
@@ -990,7 +1018,7 @@ export class AuthService {
   }
 
   async getRefreshToken(): Promise<string | null> {
-    if (this.providerTokenWrite) await this.providerTokenWrite;
+    if (this.loginTokenWrite) await this.loginTokenWrite;
     const token = await this.storage.getItem(REFRESH_TOKEN_KEY);
     if (!token) {
       return null;
@@ -1006,6 +1034,7 @@ export class AuthService {
     token: string,
     expiresIn: number,
     refreshToken?: string,
+    source?: "login" | "renewal",
   ) {
     const generation = this.runtimeGeneration;
     this.accessTokenProjectionRevision++;
@@ -1019,6 +1048,10 @@ export class AuthService {
       if (typeof refreshToken === "string" && refreshToken.trim()) {
         await this.storage.setItem(REFRESH_TOKEN_KEY, refreshToken.trim());
         this.assertRuntime(generation);
+      } else if (source === "login") {
+        // A cookie-only login must not inherit a previous subject's proof.
+        await this.storage.removeItem(REFRESH_TOKEN_KEY);
+        this.assertRuntime(generation);
       }
       this.tokenClearReason = null;
     } finally {
@@ -1026,7 +1059,7 @@ export class AuthService {
       this.accessTokenProjectionRevision++;
     }
     this.setReauthenticationRequired(false);
-    this.notifyAccessTokenListeners(token);
+    this.notifyAccessTokenListeners(token, source === "renewal");
   }
 
   /**
@@ -1228,19 +1261,27 @@ export class AuthService {
       tokenSubject(session.refresh_token) !== String(session.user_id)
     )
       throw new AuthRuntimeChangedError();
-    this.invalidateCredentials();
-    // Scope activation can kick off a concurrent /me. Do not expose an access
-    // token before its expiry and refresh token are committed to that scope.
-    const write = this.setAccessToken(
+    await this.installLoginTokens(
       session.access_token,
       session.expires_in,
       session.refresh_token,
     );
-    this.providerTokenWrite = write;
+  }
+
+  private async installLoginTokens(
+    token: string,
+    expiresIn: number,
+    refreshToken?: string,
+  ) {
+    // A new login, unlike renewal, can change subjects in the selected scope.
+    // Retire any older /me and do not expose a partially written login.
+    this.invalidateCredentials();
+    const write = this.setAccessToken(token, expiresIn, refreshToken, "login");
+    this.loginTokenWrite = write;
     try {
       await write;
     } finally {
-      if (this.providerTokenWrite === write) this.providerTokenWrite = null;
+      if (this.loginTokenWrite === write) this.loginTokenWrite = null;
     }
   }
 
@@ -1290,7 +1331,7 @@ export class AuthService {
     ) {
       throw new AuthRuntimeChangedError();
     }
-    await this.setAccessToken(
+    await this.installLoginTokens(
       data.access_token,
       data.expires_in,
       data.refresh_token,
@@ -1364,6 +1405,7 @@ export class AuthService {
             data.access_token,
             data.expires_in,
             data.refresh_token,
+            "renewal",
           );
           return data;
         }
@@ -1495,9 +1537,13 @@ export class AuthService {
       );
       return result(null);
     }
+    const requestId = nextCapabilityRequestId();
     let response: Response;
     try {
-      response = await this.authFetch(`${API_BASE}/me`, { signal });
+      response = await this.authFetch(`${API_BASE}/me`, {
+        signal,
+        cache: "no-store",
+      });
     } catch (error) {
       if (error instanceof AuthSessionExpiredError) return result(null);
       throw error;
@@ -1519,8 +1565,13 @@ export class AuthService {
       await this.clearTokens("revoked");
       return result(null);
     }
-    const user = normalizeSessionUser(responseUser);
+    const { client_capabilities, ...profile } = isRecord(responseUser)
+      ? responseUser
+      : {};
+    const user = normalizeSessionUser(profile);
     if (!user) throw new ApiError(502, "Session verification unavailable");
+    const subject = tokenSubject(token);
+    if (subject && subject !== user.id) throw new AuthRuntimeChangedError();
     let reboundFrom: string | null = null;
     if (sourceScope && this.verifiedAccountResolver) {
       const initiatingGeneration = generation;
@@ -1553,11 +1604,20 @@ export class AuthService {
         }
       }
     }
-    if (signal.aborted) throw new RequestTimeoutError();
-    if (!selected()) throw new AuthRuntimeChangedError();
-    await this.rememberVerifiedUser(user, generation);
-    if (!selected()) throw new AuthRuntimeChangedError();
-    return result(user, reboundFrom);
+    const assertCurrent = () => {
+      this.assertRuntime(generation);
+      if (signal.aborted) throw new RequestTimeoutError();
+      if (!selected()) throw new AuthRuntimeChangedError();
+    };
+    await this.rememberVerifiedUser(user, assertCurrent);
+    assertCurrent();
+    const admission = result(user, reboundFrom);
+    return client_capabilities == null
+      ? admission
+      : {
+          ...admission,
+          capabilities: { value: client_capabilities, requestId },
+        };
   }
 
   /**

@@ -6,6 +6,7 @@ Designed for future public deployment with proper validation.
 from datetime import datetime
 from typing import Literal, Optional
 from app.config import settings
+from app.models.core.client_capabilities_schemas import ClientCapabilitiesResponse
 from pydantic import BaseModel, EmailStr, Field, field_validator
 import re
 
@@ -224,6 +225,14 @@ class UserResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class CurrentUserResponse(UserResponse):
+    """Only a fresh authenticated profile can carry this optional snapshot."""
+
+    client_capabilities: ClientCapabilitiesResponse | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class TokenResponse(BaseModel):

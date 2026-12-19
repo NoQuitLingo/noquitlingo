@@ -15,6 +15,7 @@ import { createI18nRuntime, type UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared";
 import {
   bindClientPolicyAdmission,
+  refreshClientCapabilities,
   useBetaOptInAvailable,
 } from "@lumoralingo/shared/client-policy";
 import type {
@@ -2381,10 +2382,16 @@ describe("SettingsScreen saved accounts", () => {
     await waitFor(() =>
       expect(storeMockState.settings.betaFeaturesEnabled).toBe(true),
     );
+    vi.mocked(useBetaOptInAvailable).mockImplementation(
+      (key) => key === "beta-settings",
+    );
+    await view.rerender(<BetaFeaturesSettingsScreen />);
     fireEvent.press(screen.getByRole("switch", { name: "Comics" }));
     await waitFor(() =>
       expect(storeMockState.settings.betaFeaturesEnabled).toBe(false),
     );
+    await view.rerender(<BetaFeaturesSettingsScreen />);
+    expect(screen.queryByRole("switch", { name: "Comics" })).toBeNull();
   });
 
   it("offers a sole model on a remote HTTPS server and only saves it on explicit selection", async () => {
@@ -2537,19 +2544,18 @@ describe("SettingsScreen saved accounts", () => {
     }
   });
 
-  it("allows retrying provider discovery without inventing a provider choice", async () => {
+  it("silently recovers provider discovery without inventing a provider choice", async () => {
     storeMockState.settings.lookupPronunciationSource = "server";
     settingsMocks.capabilities.mockRejectedValueOnce(
       new Error("private provider detail"),
     );
     renderWithProviders(<LearningSettingsScreen />);
-    expect(
-      await screen.findByText(
-        "Couldn\'t load this server\'s speech providers. Try again.",
-      ),
-    ).toBeTruthy();
+    await waitFor(() => expect(settingsMocks.capabilities).toHaveBeenCalled());
     expect(screen.queryByText("private provider detail")).toBeNull();
-    fireEvent.press(screen.getByText("Try again"));
+    expect(screen.queryByText("Try again")).toBeNull();
+    await act(async () => {
+      await refreshClientCapabilities();
+    });
     expect(
       await screen.findByText(
         "No speech providers are available on this server.",

@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { ActivityIndicator, View } from "react-native";
 import { Redirect } from "expo-router";
 import {
   featureReleaseStatus,
@@ -10,28 +9,19 @@ import {
   useFeatureEnabled,
 } from "../hooks/useFeatureEnabled";
 import { mobileRoutes } from "../navigation/routes";
-import { useMobileTheme } from "../theme/mobileThemeContext";
 
 export function FeatureRoute({
   feature,
   children,
+  workflowKey,
 }: {
   feature: FeatureId;
+  workflowKey?: string;
   children: ReactNode;
 }) {
-  const { surfaces } = useMobileTheme();
-  const enabled = useFeatureEnabled(feature);
+  const enabled = useFeatureEnabled(feature, workflowKey);
   const ready = useBetaFeatureReleaseReady();
-  if (featureReleaseStatus[feature] === "beta" && !ready) {
-    return (
-      <View
-        className="flex-1 items-center justify-center bg-surface-canvas"
-        style={surfaces.page}
-      >
-        <ActivityIndicator />
-      </View>
-    );
-  }
+  if (featureReleaseStatus[feature] === "beta" && !ready) return null;
   return enabled ? (
     children
   ) : (

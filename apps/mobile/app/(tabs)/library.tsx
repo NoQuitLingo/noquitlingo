@@ -36,7 +36,7 @@ export default function LibraryTabRoute() {
     libraryEntry?: string | string[];
   }>();
   const { t } = useI18n();
-  const comicsEnabled = useFeatureEnabled("comics");
+  const comicsOffered = useFeatureEnabled("comics");
   const betaReleaseReady = useBetaFeatureReleaseReady();
   const parsedCategory = resolveLibraryTabCategory(category);
   const categoryReady =
@@ -44,9 +44,13 @@ export default function LibraryTabRoute() {
     featureReleaseStatus.comics !== "beta" ||
     betaReleaseReady;
   const requestedCategory =
-    parsedCategory === "comics" && !comicsEnabled ? "books" : parsedCategory;
+    parsedCategory === "comics" && !comicsOffered ? "books" : parsedCategory;
   const [selectedCategory, setActiveCategory] =
     useState<LibraryTabCategory>(requestedCategory);
+  const comicsEnabled = useFeatureEnabled(
+    "comics",
+    selectedCategory === "comics" ? "library-comics" : undefined,
+  );
   const activeCategory =
     selectedCategory === "comics" && !comicsEnabled
       ? "books"
@@ -139,7 +143,11 @@ export default function LibraryTabRoute() {
   );
 
   return (
-    <MobileTabScreen preferNavigatorTopInset avoidBottomTabs testID="library-screen">
+    <MobileTabScreen
+      preferNavigatorTopInset
+      avoidBottomTabs
+      testID="library-screen"
+    >
       <MobileNavBackdrop />
       <MobileTopTabPager
         activeTab={activeCategory}

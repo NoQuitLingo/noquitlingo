@@ -737,13 +737,17 @@ function ComicsBetaSetting() {
   // Comics keeps its account preference, independent of the Assistant opt-in.
   const enabled = useSettingsStore((state) => state.betaFeaturesEnabled);
   const setEnabled = useSettingsStore((state) => state.setBetaFeaturesEnabled);
+  const offered = useBetaOptInAvailable();
+  if (!enabled && !offered) return null;
   return (
     <Item
       icon={BookOpen}
       label={t("navigation:dashboard.collections.visualReading.title")}
       isSwitch
       switchValue={enabled}
-      onSwitch={setEnabled}
+      onSwitch={(next) => {
+        if (!next || offered) setEnabled(next);
+      }}
       controlTestID="settings-beta-comics"
     />
   );
@@ -772,9 +776,9 @@ function LiveAssistantModelSetting() {
   const { t } = useI18n();
   const savedModel = useSettingsStore((state) => state.liveAssistantModel);
   const setModel = useSettingsStore((state) => state.setLiveAssistantModel);
-  const { status, models, selectedModel, isSelectable, retry } =
+  const { status, models, selectedModel, isSelectable } =
     useLiveAssistantModels(savedModel);
-  if (status === "loading") return null;
+  if (status !== "ready") return null;
   const title = t("settings:liveAssistant.modelTitle");
   if (models.length > 0) {
     return (
@@ -798,20 +802,12 @@ function LiveAssistantModelSetting() {
   return (
     <View className="py-3 gap-2">
       <Text className="text-text-primary font-medium">{title}</Text>
-      {status === "error" ? (
-        <ReadFailureRow
-          message={t("settings:liveAssistant.modelsLoadFailed")}
-          retryAccessibilityLabel={t("settings:liveAssistant.retryModels")}
-          onRetry={retry}
-        />
-      ) : (
-        <Text
-          className="text-text-muted text-sm"
-          accessibilityLiveRegion="polite"
-        >
-          {t("settings:liveAssistant.noModels")}
-        </Text>
-      )}
+      <Text
+        className="text-text-muted text-sm"
+        accessibilityLiveRegion="polite"
+      >
+        {t("settings:liveAssistant.noModels")}
+      </Text>
     </View>
   );
 }
@@ -2323,68 +2319,56 @@ function SettingsScreen({
             <NanoPreparationRow />
           </>
         )}
-        {lookupPronunciationSource === "server" && (
-          <>
-            {speechProviders.status === "ready" &&
-            speechProviders.providers.length > 0 ? (
-              <Item
-                icon={Cloud}
-                label={t("settings:lookupPronunciation.providerTitle")}
-                pickerValue={speechProviders.selectedProvider ?? ""}
-                pickerPlaceholder={t(
-                  "settings:lookupPronunciation.chooseProvider",
-                )}
-                pickerOptions={speechProviders.providers.map((value) => ({
-                  value,
-                  label:
-                    value === "worker"
-                      ? t("settings:lookupPronunciation.worker")
-                      : value === "edge"
-                        ? "Edge"
-                        : value === "kitten"
-                          ? "Kitten"
-                          : "Deepgram",
-                }))}
-                onPickerChange={(value: unknown) => {
-                  if (speechProviders.isSelectable(value))
-                    setLookupPronunciationServerProvider(value);
-                }}
-              />
-            ) : (
-              <View className="px-4 py-3 gap-2">
-                <Text className="text-text-primary font-medium">
-                  {t("settings:lookupPronunciation.providerTitle")}
-                </Text>
+        {lookupPronunciationSource === "server" &&
+          speechProviders.status === "ready" && (
+            <>
+              {speechProviders.providers.length > 0 ? (
+                <Item
+                  icon={Cloud}
+                  label={t("settings:lookupPronunciation.providerTitle")}
+                  pickerValue={speechProviders.selectedProvider ?? ""}
+                  pickerPlaceholder={t(
+                    "settings:lookupPronunciation.chooseProvider",
+                  )}
+                  pickerOptions={speechProviders.providers.map((value) => ({
+                    value,
+                    label:
+                      value === "worker"
+                        ? t("settings:lookupPronunciation.worker")
+                        : value === "edge"
+                          ? "Edge"
+                          : value === "kitten"
+                            ? "Kitten"
+                            : "Deepgram",
+                  }))}
+                  onPickerChange={(value: unknown) => {
+                    if (speechProviders.isSelectable(value))
+                      setLookupPronunciationServerProvider(value);
+                  }}
+                />
+              ) : (
+                <View className="px-4 py-3 gap-2">
+                  <Text className="text-text-primary font-medium">
+                    {t("settings:lookupPronunciation.providerTitle")}
+                  </Text>
+                  <Text
+                    className="text-text-muted text-sm"
+                    accessibilityLiveRegion="polite"
+                  >
+                    {t("settings:lookupPronunciation.noProviders")}
+                  </Text>
+                </View>
+              )}
+              {speechProviders.unavailableSelection && (
                 <Text
-                  className="text-text-muted text-sm"
+                  className="text-text-muted text-xs leading-5 px-4 pt-2"
                   accessibilityLiveRegion="polite"
                 >
-                  {speechProviders.status === "loading"
-                    ? t("common:status.loading")
-                    : speechProviders.status === "error"
-                      ? t("settings:lookupPronunciation.providersLoadFailed")
-                      : t("settings:lookupPronunciation.noProviders")}
+                  {t("settings:lookupPronunciation.providerUnavailable")}
                 </Text>
-                {speechProviders.status === "error" && (
-                  <SettingsActionButton
-                    label={t("common:actions.retry")}
-                    onPress={speechProviders.retry}
-                    variant="secondary"
-                    size="sm"
-                  />
-                )}
-              </View>
-            )}
-            {speechProviders.unavailableSelection && (
-              <Text
-                className="text-text-muted text-xs leading-5 px-4 pt-2"
-                accessibilityLiveRegion="polite"
-              >
-                {t("settings:lookupPronunciation.providerUnavailable")}
-              </Text>
-            )}
-          </>
-        )}
+              )}
+            </>
+          )}
         <Item
           icon={Languages}
           label={t("settings:language.explanationTitle")}
@@ -2701,7 +2685,7 @@ export function PreferencesSettingsScreen() {
 
 export function BetaFeaturesSettingsScreen() {
   const ready = useClientPolicyReady();
-  const available = useBetaOptInAvailable();
+  const available = useBetaOptInAvailable("beta-settings");
   if (!ready) return null;
   if (!available) return <Redirect href="/settings/preferences" />;
   return <SettingsScreen screen="beta" />;

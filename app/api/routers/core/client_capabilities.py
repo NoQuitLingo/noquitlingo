@@ -1,6 +1,7 @@
 """Single private discovery read for an account or Desktop Local-Only profile."""
 
 from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps.auth import AuthenticatedPrincipal, get_current_user
 from app.api.routers.voice_interfaces.realtime_caption import (
@@ -43,7 +44,9 @@ async def get_client_capabilities(
         user_id = str(principal.user_id)
         access = "verification_only"
 
-    return client_capabilities(
+    # Local executable lookups must not stall unrelated requests, including /me.
+    return await run_in_threadpool(
+        client_capabilities,
         user_id,
         access=access,
         fixture=bool(getattr(request.app.state, "assistant_fixture", False)),

@@ -13,6 +13,7 @@ from PIL import Image
 from app.api.routers.core import auth as auth_router
 from app.main import app
 from app.models.auth.user_orm import AuthRetryLimit, User
+from app.services.core import client_capabilities
 from app.services.core.signup_invites import issue_signup_invite, revoke_signup_invite
 from app.services.policy.contract import Decision, Policies
 from scripts import user_admin
@@ -89,11 +90,27 @@ async def test_register_login_and_me_flow(db_only_client, db_session, monkeypatc
     token = login_response.json()["access_token"]
     assert token
 
-    me_response = await db_only_client.get(
-        "/api/auth/me", headers={"Authorization": f"Bearer {token}"}
+    # Avoid a host-specific PATH search in this comparison of the two transports.
+    monkeypatch.setattr(
+        client_capabilities.podcast_alignment_service, "tempo_tool", lambda: None
     )
+    headers = {"Authorization": f"Bearer {token}"}
+    me_response = await db_only_client.get("/api/auth/me", headers=headers)
     assert me_response.status_code == 200
     assert me_response.json()["email"] == email
+    assert me_response.headers["cache-control"] == "private, no-store"
+    discovery = await db_only_client.get("/api/client-capabilities", headers=headers)
+    assert discovery.status_code == 200
+    assert me_response.json()["client_capabilities"] == discovery.json()
+
+    def fail_discovery(*args, **kwargs):
+        raise RuntimeError("optional discovery is unavailable")
+
+    monkeypatch.setattr(client_capabilities, "client_capabilities", fail_discovery)
+    plain = await db_only_client.get("/api/auth/me", headers=headers)
+    assert plain.status_code == 200
+    assert plain.json()["email"] == email
+    assert "client_capabilities" not in plain.json()
     assert (await db_session.execute(acceptance)).one() == (version, accepted)
     permissions = await db_only_client.get(
         "/api/settings/ai-consent", headers={"Authorization": f"Bearer {token}"}

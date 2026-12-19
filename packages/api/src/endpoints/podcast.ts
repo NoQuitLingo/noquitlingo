@@ -641,7 +641,7 @@ export const podcastApi = {
   alignTranscript(
     episodeId: number,
     request: PodcastAlignmentRequest,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; isCurrent?: () => boolean },
   ) {
     return apiPost<PodcastAlignmentResponse>(
       `/api/podcast/episode/${episodeId}/align-transcript`,

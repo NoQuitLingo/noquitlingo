@@ -8175,6 +8175,45 @@ export interface components {
              */
             due_at: string;
         };
+        /**
+         * CurrentUserResponse
+         * @description Only a fresh authenticated profile can carry this optional snapshot.
+         */
+        CurrentUserResponse: {
+            /** Id */
+            id: number;
+            /** Email */
+            email: string;
+            /** Username */
+            username?: string | null;
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /**
+             * Role
+             * @default user
+             */
+            role: string;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Is Verified
+             * @default false
+             */
+            is_verified: boolean;
+            /** Passwordless Provider */
+            passwordless_provider?: ("google" | "apple") | null;
+            /** Email Verification Required */
+            email_verification_required?: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            client_capabilities?: components["schemas"]["ClientCapabilitiesResponse"] | null;
+        };
         /** DeliveryResolution */
         DeliveryResolution: {
             /**
@@ -15776,7 +15815,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserResponse"];
+                    "application/json": components["schemas"]["CurrentUserResponse"];
                 };
             };
         };

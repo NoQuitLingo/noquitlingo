@@ -7,6 +7,10 @@ import {
 } from "@lumoralingo/api";
 import type { I18nRuntime } from "@lumoralingo/i18n";
 import {
+  getClientCapabilitiesSnapshot,
+  watchClientOffer,
+} from "../client-policy/runtime";
+import {
   AssistantController,
   isLocalAssistantOrigin,
   type MediaPort,
@@ -49,12 +53,10 @@ export function useAssistantConnect(
   return {
     status: enabled ? status : "idle",
     hasModels: models.length > 0,
-    retry,
-    disabled: !enabled || (status !== "error" && !selectedModel && !canChoose),
+    disabled: !enabled || (!selectedModel && !canChoose),
     canConnect: enabled && !!selectedModel,
     label(t: I18nRuntime["t"], withMicrophone: boolean) {
       if (!enabled || status === "loading") return t("common:status.loading");
-      if (status === "error") return t("settings:liveAssistant.retryModels");
       if (!models.length) return t("settings:liveAssistant.noModels");
       if (!selectedModel)
         return canChoose
@@ -68,18 +70,32 @@ export function useAssistantConnect(
       );
     },
     start(withMicrophone = false) {
-      if (!enabled) return;
-      if (status === "error") return retry();
+      if (!enabled || status !== "ready") return;
       if (!feature || !models.length) return;
       if (!selectedModel) {
         if (canChoose) openSettings();
         return;
       }
       if (!isSelectable(selectedModel.id)) return;
+      const { id: modelId, provider } = selectedModel;
+      const { surface } = feature;
+      const offered = (
+        snapshot: Parameters<typeof liveAssistantFeature>[0],
+      ) => {
+        const next = liveAssistantFeature(snapshot);
+        return (
+          next?.surface === surface &&
+          next.models.some(
+            (model) => model.id === modelId && model.provider === provider,
+          )
+        );
+      };
       void controller.start({
-        provider: selectedModel.provider,
-        modelId: selectedModel.id,
-        surface: feature.surface,
+        provider,
+        modelId,
+        surface,
+        canStart: () => offered(getClientCapabilitiesSnapshot()),
+        watchOffer: (withdraw) => watchClientOffer(offered, withdraw),
         withMicrophone,
         onUnavailable: retry,
       });
@@ -248,7 +264,7 @@ export function createAssistantSession(options: AssistantOptions) {
     },
     notice: options.notice,
     connectionNotice: options.connectionNotice,
-    socket: async (startEventId, surface) => {
+    socket: async (startEventId, surface, canOpen) => {
       assertTarget(surface);
       const runtime = authService.captureRuntimeGuard();
       const current = () => runtime() && bound();
@@ -271,6 +287,7 @@ export function createAssistantSession(options: AssistantOptions) {
           ? "/_fixture/assistant/v2/live"
           : "/api/assistant/v2/ws";
       const url = createBackendResolver(origin).resolveWsUrl(path);
+      if (!canOpen()) return null;
       const socket = new WebSocket(url, [
         ...(surface === "fixture" ? ["lumora-assistant-lab-v2"] : []),
         "lumora-assistant-v2",

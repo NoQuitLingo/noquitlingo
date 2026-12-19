@@ -1,7 +1,6 @@
 import { authService, type SpeechSynthesisProviderId } from "@lumoralingo/api";
 import {
   getClientCapabilitiesSnapshot,
-  refreshClientCapabilities,
   useClientCapabilities,
 } from "../client-policy/runtime";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
@@ -64,9 +63,5 @@ export function useSpeechSynthesisProviders({
     selectedProvider,
     unavailableSelection: Boolean(providers.length && !selectedProvider),
     isSelectable,
-    retry: () => {
-      if (current() && cache.getAdmission() === admission)
-        void refreshClientCapabilities();
-    },
   };
 }

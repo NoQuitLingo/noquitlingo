@@ -159,6 +159,44 @@ it("does not retrieve credentials for a remote Lab, a remote fixture or a retire
   expect(token).not.toHaveBeenCalled();
 });
 
+it.each(["credentials", "open"] as const)(
+  "cancels a new call when the offer expires during %s",
+  async (phase) => {
+    const controller = session("product", remote);
+    let offered = true;
+    vi.spyOn(
+      api.authService,
+      "getStoredAccessTokenProjection",
+    ).mockImplementation(async () => {
+      if (phase === "credentials") offered = false;
+      return { accessToken: "test", expiresAt: Date.now() + 180_000 };
+    });
+    const send = vi.fn();
+    const sockets: { onopen: () => void }[] = [];
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        send = send;
+        close = vi.fn();
+        onopen!: () => void;
+        constructor() {
+          sockets.push(this);
+        }
+      },
+    );
+    await controller.start({
+      surface: "api",
+      modelId: "gemini-4-live",
+      provider: "gemini",
+      canStart: () => offered,
+    });
+    expect(sockets).toHaveLength(phase === "open" ? 1 : 0);
+    offered = false;
+    sockets[0]?.onopen();
+    expect(send).not.toHaveBeenCalled();
+  },
+);
+
 it.each(["api", "fixture"] as const)(
   "pins the %s surface, model, provider grant and camera negotiation through reattachment",
   async (surface) => {

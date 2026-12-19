@@ -28,7 +28,10 @@ jest.mock("@lumoralingo/store", () => ({
 }));
 jest.mock("@lumoralingo/shared", () => ({
   useCacheAdmission: () => ({ epoch: mockEpoch }),
-  useFeedbackCapability: () => ({ data: { enabled: true } }),
+  useFeedbackCapability: () => ({
+    data: { enabled: true },
+    canSubmit: () => true,
+  }),
 }));
 jest.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => null,

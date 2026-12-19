@@ -1,6 +1,7 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   renderHook,
   screen,
@@ -33,6 +34,7 @@ import {
   saveAssistantSettings,
 } from "./assistantSettings";
 import LiveAssistantHost from "./LiveAssistantHost";
+import { WebLabAudio } from "./WebLabAudio";
 
 const origin = "https://learning.example";
 const scope = createCacheScope(origin, "profile");
@@ -96,6 +98,7 @@ afterEach(() => {
   desktopMode = undefined;
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   localStorage.clear();
 });
 
@@ -158,6 +161,65 @@ it("reveals Talk without calling and connects text-only with just the selected t
       tools: ["device_context"],
     }),
   );
+});
+
+it("keeps the same call through discovery expiry but honors explicit withdrawal", async () => {
+  vi.useFakeTimers();
+  await admit({
+    state: "available",
+    surface: "api",
+    models: [{ id: "gemini-4-live", provider: "gemini", name: "Gemini 4" }],
+  });
+  saveAssistantSettings(scope, { enabled: true, textChat: true });
+  // Hold the real controller in connecting without opening a device or socket.
+  const prepare = vi
+    .spyOn(WebLabAudio.prototype, "prepare")
+    .mockImplementation(() => new Promise(() => {}));
+  const stop = vi.spyOn(AssistantController.prototype, "stop");
+  render(
+    <MemoryRouter initialEntries={["/settings"]}>
+      <ToastProvider>
+        <LiveAssistantHost />
+      </ToastProvider>
+    </MemoryRouter>,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Connect to Gemini 4 without mic" }),
+  );
+  const cancel = screen.getByRole("button", { name: "Cancel connection" });
+  vi.mocked(authService.authFetch).mockRejectedValue(new TypeError("blocked"));
+  await act(() => vi.advanceTimersByTimeAsync(300_000));
+  expect(cancel).toBeVisible();
+  expect(stop).not.toHaveBeenCalled();
+  expect(prepare).toHaveBeenCalledOnce();
+  vi.mocked(authService.authFetch).mockResolvedValueOnce(
+    Response.json({
+      schema_version: 1,
+      backend_version: null,
+      features: {
+        beta_opt_in: { state: "available" },
+        live_assistant: {
+          state: "available",
+          surface: "api",
+          models: [
+            {
+              id: "gpt-realtime-2.1-mini",
+              provider: "openai",
+              name: "Realtime Mini",
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await act(async () => {
+    await refreshClientCapabilities();
+  });
+  expect(
+    screen.queryByRole("button", { name: "Cancel connection" }),
+  ).toBeNull();
+  expect(stop).toHaveBeenCalled();
+  expect(prepare).toHaveBeenCalledOnce();
 });
 
 it("withdraws the connected Desktop shortcut in Local-Only even with a retained offer", async () => {

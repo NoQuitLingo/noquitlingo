@@ -382,6 +382,9 @@ The socket checks the allowlist, model selection and grant before sending
 selected context or tool results. The two OpenAI services share a backend key,
 not consent. A missing or mismatched choice cannot start a call. Changing
 Settings cannot redirect an active session; there is no provider fallback.
+A failed discovery read or an expired hint must not disconnect an authorized
+call. Recheck the exact model and surface for new work. A successful response
+withdrawing the active choice, an opt-out or account retirement ends the call.
 
 On iPhone and Android, connecting **with mic** checks microphone permission before
 connecting. On Web and connected Electron it checks permission after the

@@ -12,6 +12,7 @@ import { StrictMode, type ReactElement } from "react";
 import { authService, userSettingsApi } from "@lumoralingo/api";
 import {
   bindClientPolicyAdmission,
+  refreshClientCapabilities,
   usePodcastAudioRelayAllowed,
 } from "@lumoralingo/shared/client-policy";
 import {
@@ -1143,20 +1144,18 @@ describe("SettingsPage Storybook opener", () => {
     );
   });
 
-  it("shows safe provider-load feedback with retry and an empty-server state", async () => {
+  it("silently recovers provider discovery without inventing a provider choice", async () => {
     settingsMocks.globalSettings.lookupPronunciationSource = "server";
     settingsMocks.capabilities.mockRejectedValueOnce(
       new Error("private provider detail"),
     );
-    const user = userEvent.setup();
     renderSettingsPage();
-    expect(
-      await screen.findByText(
-        "Couldn\'t load this server\'s speech providers. Try again.",
-      ),
-    ).toBeTruthy();
+    await waitFor(() => expect(settingsMocks.capabilities).toHaveBeenCalled());
     expect(screen.queryByText("private provider detail")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.queryByText("Try again")).toBeNull();
+    await act(async () => {
+      await refreshClientCapabilities();
+    });
     expect(
       await screen.findByText(
         "No speech providers are available on this server.",

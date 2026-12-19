@@ -218,7 +218,7 @@ function offlineAudiobookRoute(pathname: string): {
 }
 
 function RootContent() {
-  const comicsEnabled = useFeatureEnabled("comics");
+  const comicsEnabled = useFeatureEnabled("comics", "comic-ocr-runtime");
   useEffect(() => {
     if (!comicsEnabled) resetMobileComicOcrRuntime();
   }, [comicsEnabled]);

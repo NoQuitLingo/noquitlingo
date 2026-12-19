@@ -60,7 +60,10 @@ export function LibraryCategoryNav({
 }) {
   const router = useRouter();
   const { t } = useI18n();
-  const comicsEnabled = useFeatureEnabled("comics");
+  const comicsEnabled = useFeatureEnabled(
+    "comics",
+    activeCategory === "comics" ? "comic-library" : undefined,
+  );
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(categoryNavStyles);
   const openCategory = useCallback(

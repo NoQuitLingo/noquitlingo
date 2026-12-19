@@ -1,3 +1,4 @@
+import threading
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -38,6 +39,37 @@ def _account(app, user_id=7, *, verified=True):
     app.dependency_overrides[get_current_user] = lambda: AuthenticatedPrincipal(
         user_id=user_id, is_verified=verified
     )
+
+
+@pytest.mark.asyncio
+async def test_slow_discovery_is_omitted_from_the_profile(monkeypatch):
+    release = threading.Event()
+    workers = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(client_capabilities, "_profile_workers", workers)
+    calls = []
+
+    def blocked(user_id, **kwargs):
+        calls.append(user_id)
+        return release.wait(timeout=2)
+
+    monkeypatch.setattr(client_capabilities, "client_capabilities", blocked)
+    try:
+        assert (
+            await client_capabilities.profile_capabilities(
+                "7", verification_only=False, fixture=False
+            )
+            is None
+        )
+        # The first call timed out, but its worker is still busy.
+        assert (
+            await client_capabilities.profile_capabilities(
+                "8", verification_only=False, fixture=False
+            )
+            is None
+        )
+        assert calls == ["7"]
+    finally:
+        release.set()
 
 
 def test_single_discovery_is_private_and_not_an_extension_permission():

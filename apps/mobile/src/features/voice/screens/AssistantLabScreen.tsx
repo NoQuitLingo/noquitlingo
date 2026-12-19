@@ -4,7 +4,10 @@ import { requireOptionalNativeModule } from "expo";
 import { Redirect, useIsFocused, useRouter } from "expo-router";
 import { authService } from "@lumoralingo/api";
 import { useAuthStore } from "@lumoralingo/store";
-import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
+import {
+  useClientCapabilities,
+  useContinuingClientOffer,
+} from "@lumoralingo/shared/client-policy";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   AssistantLesson,
@@ -28,12 +31,16 @@ export function AssistantLabScreen() {
   const scope = useAuthStore((s) => s.user && s.sessionScope);
   const origin = getApiBaseUrl();
   const caps = useClientCapabilities();
+  const admitted = useContinuingClientOffer(
+    !!liveAssistantFeature(caps),
+    focused && scope ? scope : null,
+  );
   if (caps === undefined) return null;
   if (
     !__DEV__ ||
     !scope ||
     !isLocalAssistantOrigin(origin) ||
-    (caps && !liveAssistantFeature(caps))
+    (focused && !admitted)
   )
     return <Redirect href="/" />;
   return focused ? (

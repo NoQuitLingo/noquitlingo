@@ -31,13 +31,18 @@ export function useBetaFeatureReleaseReady(): boolean {
   return settingsReady && policyReady;
 }
 
-export function useBetaFeaturesEnabled(): boolean {
+export function useBetaFeaturesEnabled(workflowKey?: string): boolean {
   const ready = useFeatureSettingsReady();
-  const available = useBetaOptInAvailable();
   const enabled = useSettingsStore((state) => state.betaFeaturesEnabled);
+  const available = useBetaOptInAvailable(
+    ready && enabled ? workflowKey : null,
+  );
   return ready && available && enabled === true;
 }
 
-export function useFeatureEnabled(feature: FeatureId): boolean {
-  return isFeatureEnabled(feature, useBetaFeaturesEnabled());
+export function useFeatureEnabled(
+  feature: FeatureId,
+  workflowKey?: string,
+): boolean {
+  return isFeatureEnabled(feature, useBetaFeaturesEnabled(workflowKey));
 }

@@ -2,7 +2,17 @@
 
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
+import {
+  authService,
+  nextCapabilityRequestId,
+  type VerifiedUserAdmission,
+} from "@lumoralingo/api";
+import {
+  bindClientPolicyAdmission,
+  ensureClientCapabilities,
+} from "@lumoralingo/shared/client-policy";
+import { getWebClientCache } from "../lib/webClientCache";
+import { getCurrentUserWithAdmission } from "../api/auth";
 import { AuthProvider, useAuth } from "./AuthContext";
 
 const mocks = vi.hoisted(() => ({
@@ -30,10 +40,10 @@ vi.mock("../api/auth", () => ({
   bindDesktopLocalAuthProfile: async () => {},
   initializeAuthBaseUrlFromStorage: vi.fn(),
   getAccessToken: async () => "unused",
-  getCurrentUserWithAdmission: async () => {
+  getCurrentUserWithAdmission: vi.fn(async () => {
     const isCurrent = authService.captureRuntimeGuard();
     return { user: await mocks.getCurrentUser(), isCurrent };
-  },
+  }),
   getCachedCurrentUser: mocks.getCachedCurrentUser,
   login: vi.fn(),
   logout: vi.fn(),
@@ -137,6 +147,41 @@ it("does not use a saved session from another origin on the auth-only entry", as
     expect(mocks.getCurrentUser).not.toHaveBeenCalled();
   } finally {
     mocks.runtime.isDesktop = true;
+  }
+});
+
+it("recovers a blocked capability read only when the fresh Desktop profile arrives", async () => {
+  const unbind = bindClientPolicyAdmission(getWebClientCache());
+  const read = vi
+    .spyOn(authService, "authFetch")
+    .mockResolvedValue(new Response(null, { status: 403 }));
+  const profile = deferred<VerifiedUserAdmission>();
+  vi.mocked(getCurrentUserWithAdmission).mockReturnValueOnce(profile.promise);
+  const offer = {
+    schema_version: 1,
+    backend_version: null,
+    features: { beta_opt_in: { state: "available" } },
+  };
+  try {
+    const view = renderHook(() => useAuth(), { wrapper: AuthProvider });
+    await waitFor(() =>
+      expect(view.result.current.user?.username).toBe("a cached"),
+    );
+    expect(await ensureClientCapabilities()).toBeNull();
+    await act(async () =>
+      profile.resolve({
+        user: user("a"),
+        scope: scope("a"),
+        reboundFrom: null,
+        isCurrent: authService.captureRuntimeGuard(),
+        capabilities: { value: offer, requestId: nextCapabilityRequestId() },
+      }),
+    );
+    expect(view.result.current.user?.username).toBe("a");
+    expect(await ensureClientCapabilities()).toEqual(offer);
+    expect(read).toHaveBeenCalledOnce();
+  } finally {
+    unbind();
   }
 });
 

@@ -80,7 +80,7 @@ describe("connection-local speech provider choices", () => {
     expect(result.current.status).toBe("ready");
   });
 
-  it("rejects unsafe provider IDs and distinguishes a missing offer after retry", async () => {
+  it("rejects unsafe provider IDs and distinguishes a missing offer after refresh", async () => {
     offer.mockResolvedValueOnce({
       ...metadata,
       providers: ["edge", "https://private.worker"],
@@ -89,7 +89,9 @@ describe("connection-local speech provider choices", () => {
     await waitFor(() => expect(result.current.status).toBe("error"));
     expect(result.current.providers).toEqual([]);
     offer.mockResolvedValueOnce(null);
-    act(() => result.current.retry());
+    await act(async () => {
+      await refreshClientCapabilities();
+    });
     await waitFor(() => expect(result.current.status).toBe("ready"));
     expect(result.current.selectedProvider).toBeNull();
     expect(result.current.unavailableSelection).toBe(false);

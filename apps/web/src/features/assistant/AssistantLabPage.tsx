@@ -39,7 +39,10 @@ import {
 } from "@lumoralingo/shared/assistant";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
+import {
+  useClientCapabilities,
+  useContinuingClientOffer,
+} from "@lumoralingo/shared/client-policy";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useAuth } from "../../context/AuthContext";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
@@ -332,11 +335,15 @@ export default function AssistantLabPage() {
   const { isAuthenticated, user } = useAuth();
   const desktop = useDesktopRuntime();
   const caps = useClientCapabilities();
+  const admitted = useContinuingClientOffer(
+    !!liveAssistantFeature(caps),
+    user ? String(user.id) : null,
+  );
   if (desktop.loading || caps === undefined) return null;
   if (
     !import.meta.env.DEV ||
     !isAuthenticated ||
-    (caps && !liveAssistantFeature(caps)) ||
+    !admitted ||
     desktop.desktopRuntimeMode === "local-only"
   )
     return <Navigate to="/nav" replace />;
@@ -476,14 +483,16 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
           </p>
         )}
         {state.state === "idle" ? (
-          <button
-            type="button"
-            className={`${callButton} ${callTone.primary} w-full max-w-sm px-4 text-sm font-semibold`}
-            disabled={connect.disabled}
-            onClick={() => connect.start(canUseDevices)}
-          >
-            {connect.label(t, canUseDevices)}
-          </button>
+          connect.status === "ready" && (
+            <button
+              type="button"
+              className={`${callButton} ${callTone.primary} w-full max-w-sm px-4 text-sm font-semibold`}
+              disabled={connect.disabled}
+              onClick={() => connect.start(canUseDevices)}
+            >
+              {connect.label(t, canUseDevices)}
+            </button>
+          )
         ) : (
           <div className="flex max-w-full flex-wrap items-center justify-center gap-4">
             <CallButton

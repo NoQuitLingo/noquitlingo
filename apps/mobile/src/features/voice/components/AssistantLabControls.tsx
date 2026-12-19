@@ -540,13 +540,15 @@ export function AssistantLabControls({
           />
         )}
         {state.state === "idle" ? (
-          <SettingsActionButton
-            variant="primary"
-            style={layout.connectButton}
-            label={connect.label(t, true)}
-            disabled={connect.disabled}
-            onPress={() => connect.start(true)}
-          />
+          connect.status === "ready" && (
+            <SettingsActionButton
+              variant="primary"
+              style={layout.connectButton}
+              label={connect.label(t, true)}
+              disabled={connect.disabled}
+              onPress={() => connect.start(true)}
+            />
+          )
         ) : (
           <View className="w-full flex-row flex-wrap items-center justify-center gap-4">
             {onToggleSpeaker && (

@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
   ApiError,
+  AuthRuntimeChangedError,
   authService,
   podcastApi,
   runWithRequestDeadline,
@@ -8,8 +9,10 @@ import {
 } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import {
+  getClientCapabilitiesSnapshot,
   refreshCapabilitiesOnRejection,
   useClientCapabilities,
+  useContinuingClientOffer,
 } from "../client-policy";
 import { getActionFailureFeedback } from "../utils/actionFailureFeedback";
 import type { PodcastAlignmentWindow } from "../utils/podcastTranscriptAlignment";
@@ -39,14 +42,16 @@ export function usePodcastTranscriptAlignment(options: Options) {
   const { episodeId, identity, transcriptRevision } = options;
   const alignment = useClientCapabilities(Boolean(episodeId && identity))
     ?.features.podcast_alignment;
-  const available = Boolean(
-    alignment?.state === "available" &&
+  const offered = alignment?.state === "available";
+  const continuing = useContinuingClientOffer(offered, identity);
+  const eligible = Boolean(
     options.permission.allowed &&
     episodeId &&
     identity &&
     transcriptRevision &&
     transcriptRevision !== "missing",
   );
+  const available = eligible && offered;
   const latest = useRef({ ...options, available });
   useLayoutEffect(() => {
     latest.current = { ...options, available };
@@ -59,7 +64,7 @@ export function usePodcastTranscriptAlignment(options: Options) {
 
   useLayoutEffect(
     () => cancel,
-    [available, episodeId, identity, transcriptRevision, cancel],
+    [eligible, continuing, episodeId, identity, transcriptRevision, cancel],
   );
 
   const align =
@@ -96,7 +101,9 @@ export function usePodcastTranscriptAlignment(options: Options) {
         )
           windows.push(long);
         for (const window of windows) {
-          if (!canSend() || !window.isCurrent()) return null;
+          // An older POST may finish, but a longer-window upload requires a current offer.
+          if (!latest.current.available || !canSend() || !window.isCurrent())
+            return null;
           const result = await runWithRequestDeadline(
             (signal) =>
               refreshCapabilitiesOnRejection(
@@ -108,7 +115,14 @@ export function usePodcastTranscriptAlignment(options: Options) {
                     media_start_seconds: window.mediaStartSeconds,
                     media_end_seconds: window.mediaEndSeconds,
                   },
-                  { signal },
+                  {
+                    signal,
+                    isCurrent: () =>
+                      canSend() &&
+                      window.isCurrent() &&
+                      getClientCapabilitiesSnapshot()?.features
+                        .podcast_alignment?.state === "available",
+                  },
                 ),
               ),
             75_000,
@@ -137,7 +151,7 @@ export function usePodcastTranscriptAlignment(options: Options) {
         }
         return "noMatch";
       } catch (error) {
-        if (!canSend()) return null;
+        if (!canSend() || error instanceof AuthRuntimeChangedError) return null;
         if (error instanceof ApiError && error.code === "ai.consent.required")
           return null;
         return usageFailureFromPayload(error)

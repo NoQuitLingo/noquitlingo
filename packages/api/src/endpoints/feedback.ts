@@ -61,6 +61,7 @@ async function submit(
   id: string,
   options: {
     signal?: AbortSignal;
+    isCurrent?: () => boolean;
     fetchImplementation?: FetchImplementation;
   } = {},
 ): Promise<FeedbackReceipt> {
@@ -73,6 +74,7 @@ async function submit(
           method: "POST",
           body: form,
           signal,
+          isCurrent: options.isCurrent,
           cache: "no-store",
           headers: { "Idempotency-Key": id, Accept: "application/json" },
           mutationNotification: "none",

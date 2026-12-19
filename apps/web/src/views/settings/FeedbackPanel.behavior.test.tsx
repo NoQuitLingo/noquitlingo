@@ -1,7 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError, authService } from "@lumoralingo/api";
-import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
+import {
+  bindClientPolicyAdmission,
+  ensureClientCapabilities,
+  refreshClientCapabilities,
+} from "@lumoralingo/shared/client-policy";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -79,6 +83,7 @@ it("keeps the draft and submission identity after a failed send, then clears onl
   expect(dialog.queryByLabelText("Your feedback")).not.toBeInTheDocument();
 });
 afterEach(() => {
+  vi.useRealTimers();
   unbind();
   cache.dispose();
   authService.setSessionScope(null);
@@ -165,32 +170,40 @@ it("removes the previous account draft and hides disabled servers", async () => 
   ).not.toBeInTheDocument();
 });
 
-it("retries an unavailable capability without exposing the form until it is admitted", async () => {
-  let checked!: () => void;
-  state.capability
-    .mockRejectedValueOnce(new Error("offline"))
-    .mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          checked = () => resolve(available);
-        }),
-    );
+it("keeps the draft but not submission eligibility while the last offer has expired", async () => {
+  vi.useFakeTimers();
+  await ensureClientCapabilities();
   render(<FeedbackPanel />);
-  const reload = await screen.findByRole("button", {
-    name: "Reload feedback form",
+  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("Your feedback"), {
+    target: { value: "Draft" },
+  });
+  state.capability.mockRejectedValue(new TypeError("blocked"));
+  await act(() => vi.advanceTimersByTimeAsync(300_000));
+  expect(dialog.getByLabelText("Your feedback")).toHaveValue("Draft");
+  expect(dialog.getByRole("button", { name: "Send feedback" })).toBeDisabled();
+  state.capability.mockResolvedValue(available);
+  await act(async () => {
+    await refreshClientCapabilities();
+  });
+  expect(dialog.getByRole("button", { name: "Send feedback" })).toBeEnabled();
+  expect(state.submit).not.toHaveBeenCalled();
+});
+
+it("silently recovers feedback without a reload control or resubmission", async () => {
+  vi.useFakeTimers();
+  state.capability.mockRejectedValueOnce(new Error("offline"));
+  await act(async () => {
+    render(<FeedbackPanel />);
   });
   expect(
-    screen.queryByRole("button", { name: "Send feedback" }),
-  ).not.toBeInTheDocument();
-  fireEvent.click(reload);
-  expect(reload).toBeDisabled();
-  expect(reload).toHaveAttribute("aria-busy", "true");
-  expect(screen.queryByLabelText("Your feedback")).not.toBeInTheDocument();
-  await act(async () => checked());
-  expect(
     screen.queryByRole("button", { name: "Reload feedback form" }),
-  ).not.toBeInTheDocument();
+  ).toBeNull();
+  expect(screen.queryByRole("button", { name: "Send feedback" })).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(2_300));
   expect(screen.getByRole("button", { name: "Send feedback" })).toBeEnabled();
+  expect(state.submit).not.toHaveBeenCalled();
 });
 
 it("does not probe the feedback service for Local-Only profiles", () => {

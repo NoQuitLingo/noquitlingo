@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import {
+  AuthRuntimeChangedError,
   authService,
   podcastApi,
   runWithRequestDeadline,
@@ -14,8 +15,10 @@ import {
 } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import {
+  getClientCapabilitiesSnapshot,
   refreshCapabilitiesOnRejection,
   useClientCapabilities,
+  useContinuingClientOffer,
 } from "../client-policy";
 import type { PodcastAlignmentWindow } from "../utils/podcastTranscriptAlignment";
 import { getActionFailureFeedback } from "../utils/actionFailureFeedback";
@@ -104,6 +107,8 @@ export function usePodcastRecentTranscription(options: Options) {
     feature?.state === "available" &&
     (!options.prepareAudio || feature.prepared_audio === true);
   const tempo = feature?.tempo_restoration === true;
+  const continuing = useContinuingClientOffer(available, options.identity);
+  const submitted = useRef<AbortController | null>(null);
   const active = useRef<AbortController | null>(null);
   const frozen = useRef<FrozenCapture | null>(null);
   const latest = useRef({ ...options, available, tempo });
@@ -122,15 +127,19 @@ export function usePodcastRecentTranscription(options: Options) {
     // Withdraw pending work, not already prepared clips or local replay.
     if (
       active.current &&
-      (!available ||
-        (options.prepareAudio &&
+      (!continuing ||
+        (!available && submitted.current !== active.current) ||
+        (available &&
+          options.prepareAudio &&
           frozen.current &&
           !canPrepare(frozen.current.window, tempo)))
     ) {
       active.current.abort();
       active.current = null;
       setState((previous) =>
-        previous.status === "loading" ? { status: "unavailable" } : previous,
+        previous.status === "loading"
+          ? { status: continuing && !available ? "idle" : "unavailable" }
+          : previous,
       );
     }
     latest.current = { ...options, available, tempo };
@@ -164,7 +173,8 @@ export function usePodcastRecentTranscription(options: Options) {
         captured.canUpload?.() === false
       )
         return;
-      if (!captured.available || !captured.episodeId || !captured.identity) {
+      if (!captured.available) return;
+      if (!captured.episodeId || !captured.identity) {
         setState({ status: "unavailable" });
         return;
       }
@@ -235,6 +245,7 @@ export function usePodcastRecentTranscription(options: Options) {
           setState({ status: "loading" });
         }
         const { window, captureId } = capture;
+        submitted.current = controller;
         const result = await runWithRequestDeadline(
           (signal) =>
             refreshCapabilitiesOnRejection(
@@ -252,7 +263,21 @@ export function usePodcastRecentTranscription(options: Options) {
                       }
                     : {}),
                 },
-                { signal, isCurrent: current },
+                {
+                  signal,
+                  isCurrent: () => {
+                    const offer =
+                      getClientCapabilitiesSnapshot()?.features
+                        .podcast_recent_transcription;
+                    return (
+                      current() &&
+                      offer?.state === "available" &&
+                      (!captured.prepareAudio ||
+                        (offer.prepared_audio === true &&
+                          canPrepare(window, offer.tempo_restoration === true)))
+                    );
+                  },
+                },
               ),
             ),
           75_000,
@@ -292,7 +317,7 @@ export function usePodcastRecentTranscription(options: Options) {
           ...(segment ? { segment } : {}),
         });
       } catch (error) {
-        if (current())
+        if (current() && !(error instanceof AuthRuntimeChangedError))
           setState(
             error instanceof Error && error.message === "capture_unavailable"
               ? { status: "unavailable" }
@@ -302,6 +327,7 @@ export function usePodcastRecentTranscription(options: Options) {
                 },
           );
       } finally {
+        if (submitted.current === controller) submitted.current = null;
         if (active.current === controller) {
           active.current = null;
           setState((previous) =>

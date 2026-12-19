@@ -9,6 +9,7 @@ import {
 } from "../../api/realtime-caption-audio";
 import {
   RealtimeCaptionClient,
+  RealtimeCaptionClientError,
   type CaptionCompletedEvent,
   type RealtimeCaptionClientCallbacks,
   type RealtimeCaptionConnectionState,
@@ -27,6 +28,7 @@ interface RealtimeAudioGraph {
 
 interface PodcastRealtimeCaptionControllerOptions {
   audio: HTMLAudioElement;
+  canOpen?: () => boolean;
   canUse?: () => boolean;
   createCaptionClient?: CreateCaptionClient;
   createAudioGraph?: (audio: HTMLAudioElement) => Promise<RealtimeAudioGraph>;
@@ -38,7 +40,7 @@ interface PodcastRealtimeCaptionControllerOptions {
 
 interface CaptionClient {
   readonly connectionState: RealtimeCaptionConnectionState;
-  connect: (mode: "continuous") => Promise<unknown>;
+  connect: (mode: "continuous", canOpen?: () => boolean) => Promise<unknown>;
   disconnect: () => void;
   finishInput: () => Promise<CaptionCompletedEvent>;
   sendAudio: (audio: ArrayBuffer) => void;
@@ -380,7 +382,7 @@ export class PodcastRealtimeCaptionController {
     this.captionClient = client;
 
     try {
-      await client.connect("continuous");
+      await client.connect("continuous", this.options.canOpen);
       if (
         this.disposed ||
         this.captionClient !== client ||
@@ -406,6 +408,15 @@ export class PodcastRealtimeCaptionController {
       });
       this.options.onStatus("listening");
     } catch (error) {
+      if (
+        error instanceof RealtimeCaptionClientError &&
+        error.code === "cancelled"
+      ) {
+        if (!this.disposed && this.captionClient === client)
+          this.options.onStatus("idle");
+        await this.dispose();
+        return;
+      }
       await this.dispose();
       throw error;
     }

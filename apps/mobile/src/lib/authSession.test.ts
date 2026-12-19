@@ -2,10 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   authService,
   CACHED_SESSION_LEASE_MS,
+  nextCapabilityRequestId,
   type UserProfile,
   type VerifiedUserAdmission,
 } from "@lumoralingo/api";
 import { useAuthStore } from "@lumoralingo/store";
+import {
+  bindClientPolicyAdmission,
+  ensureClientCapabilities,
+} from "@lumoralingo/shared/client-policy";
 
 const user: UserProfile = {
   id: "reader",
@@ -95,6 +100,32 @@ describe("mobile session display admission", () => {
     resolve({});
     await rejected;
     expect(login).not.toHaveBeenCalled();
+  });
+
+  it("adopts the fresh profile offer only after publishing its canonical owner", async () => {
+    const scope = authService.getSessionScope();
+    const snapshot = { schema_version: 1, backend_version: null, features: {} };
+    const read = vi
+      .spyOn(authService, "authFetch")
+      .mockRejectedValue(new Error("blocked"));
+    const unbind = bindClientPolicyAdmission({
+      getAdmission: () => ({
+        scope: state().remoteAdmission ? scope : null,
+        epoch: 1,
+      }),
+      subscribe: useAuthStore.subscribe,
+    });
+    try {
+      vi.mocked(authService.getCurrentUserWithAdmission).mockResolvedValueOnce({
+        ...admission(user),
+        capabilities: { value: snapshot, requestId: nextCapabilityRequestId() },
+      });
+      await state()._initialize();
+      expect(await ensureClientCapabilities()).toEqual(snapshot);
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      unbind();
+    }
   });
 
   it("publishes a scoped lease before a suspended online verification", async () => {

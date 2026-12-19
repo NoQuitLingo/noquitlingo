@@ -2,14 +2,22 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import {
   ApiError,
+  AuthRuntimeChangedError,
   authService,
+  feedbackApi,
+  nextCapabilityRequestId,
   type ClientCapabilities,
+  type VerifiedUserAdmission,
 } from "@lumoralingo/api";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useFeedbackCapability } from "../hooks/useFeedbackCapability";
+import { usePodcastRecentTranscription } from "../hooks/usePodcastRecentTranscription";
+import { usePodcastTranscriptAlignment } from "../hooks/usePodcastTranscriptAlignment";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import {
+  adoptProfileCapabilities,
   bindClientPolicyAdmission,
   ensureClientCapabilities,
   ensurePodcastAudioRelayAllowed,
@@ -18,6 +26,7 @@ import {
   setVerificationOnlyClientScope,
   useBetaOptInAvailable,
   useClientCapabilities,
+  useContinuingClientOffer,
   useClientPolicyReady,
   usePodcastAudioRelayAllowed,
 } from "./index";
@@ -39,6 +48,24 @@ function admit(scope: string) {
   cache.setScope(scope);
 }
 
+function profile(value: unknown): VerifiedUserAdmission {
+  return {
+    user: {
+      id: "1",
+      email: "user@example.com",
+      username: null,
+      avatar_url: null,
+      role: "user",
+      is_active: true,
+      created_at: "2026-01-01",
+    },
+    scope: authService.getSessionScope(),
+    reboundFrom: null,
+    capabilities: { value, requestId: nextCapabilityRequestId() },
+    isCurrent: authService.captureRuntimeGuard(),
+  };
+}
+
 beforeEach(() => {
   cache = new ClientReadCache(createMemoryCacheStorage());
   unbind = bindClientPolicyAdmission(cache);
@@ -51,6 +78,8 @@ afterEach(() => {
   unbind();
   cache.dispose();
   authService.setSessionScope(null);
+  onlineManager.setOnline(true);
+  focusManager.setFocused(undefined);
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -263,6 +292,376 @@ describe("client capabilities admission", () => {
     }
   });
 
+  it("does not restart a timed-out discovery when its token renewal finishes late", async () => {
+    vi.useFakeTimers();
+    admit("server-a:account-1");
+    vi.mocked(authService.authFetch).mockRestore();
+    await authService.setAccessToken("initial", 900);
+    let reads = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (String(url).endsWith("/refresh")) {
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
+        return Response.json({ access_token: "renewed", expires_in: 900 });
+      }
+      return ++reads === 1
+        ? new Response(null, { status: 401 })
+        : Response.json(available);
+    });
+    try {
+      const view = renderHook(() => useClientCapabilities());
+      await act(() => vi.advanceTimersByTimeAsync(5_200));
+      expect(await authService.getAccessToken()).toBe("renewed");
+      expect(reads).toBe(1);
+      await act(() => vi.advanceTimersByTimeAsync(1_100));
+      expect(view.result.current).toEqual(available);
+      expect(reads).toBe(2);
+    } finally {
+      localStorage.clear();
+    }
+  });
+
+  it("seeds only the current profile and rejects late, invalid, and ABA responses", async () => {
+    vi.useFakeTimers();
+    admit("server-a:account-1");
+    const original = profile(available);
+    adoptProfileCapabilities(original);
+    expect(await ensureClientCapabilities()).toEqual(available);
+    expect(request).not.toHaveBeenCalled();
+    const late = profile(available);
+    const restricted = { ...available, features: {} };
+    request.mockResolvedValueOnce(Response.json(restricted));
+    await refreshClientCapabilities();
+    adoptProfileCapabilities(late);
+    adoptProfileCapabilities(profile({ ...available, schema_version: 2 }));
+    expect(await ensureClientCapabilities()).toEqual(restricted);
+    admit("server-b:account-2");
+    admit("server-a:account-1");
+    adoptProfileCapabilities(original);
+    request.mockResolvedValueOnce(Response.json(restricted));
+    expect(await ensureClientCapabilities()).toEqual(restricted);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("accepts a verified fallback during discovery without letting an older flight overwrite it", async () => {
+    vi.useFakeTimers();
+    const scope = "server-a:account-1";
+    authService.setSessionScope(scope);
+    setVerificationOnlyClientScope(scope);
+    let complete!: (value: Response) => void;
+    request.mockReturnValueOnce(
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+    );
+    const pending = ensureClientCapabilities();
+    const feedback = { state: "available" };
+    adoptProfileCapabilities(
+      profile({ ...available, features: { ...available.features, feedback } }),
+    );
+    const view = renderHook(() => useClientCapabilities());
+    expect(view.result.current?.features).toEqual({ feedback });
+    complete(Response.json(available));
+    expect((await pending)?.features).toEqual({ feedback });
+  });
+
+  it("shares three silent retries and waits for a fresh trigger after the budget", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    admit("server-a:account-1");
+    request.mockImplementation(async () => new Response(null, { status: 503 }));
+    const view = renderHook(() => [
+      useClientCapabilities(),
+      useClientPolicyReady(),
+    ]);
+    await act(async () => {
+      await ensureClientCapabilities();
+    });
+    for (const [i, delay] of [2_000, 5_000, 15_000].entries()) {
+      await act(() => vi.advanceTimersByTimeAsync(delay - 1));
+      expect(request).toHaveBeenCalledTimes(i + 1);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(view.result.current).toEqual([null, true]);
+    }
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(request).toHaveBeenCalledTimes(4);
+    request.mockResolvedValueOnce(Response.json(available));
+    focusManager.setFocused(false);
+    await act(async () => {
+      focusManager.setFocused(true);
+    });
+    expect(view.result.current).toEqual([available, true]);
+    expect(request).toHaveBeenCalledTimes(5);
+  });
+
+  it("does not lose a retry when a native timer fires just before its deadline", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    admit("server-a:account-1");
+    request.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const view = renderHook(() => useClientCapabilities());
+    await act(async () => {
+      await ensureClientCapabilities();
+    });
+    // The wall clock crosses the deadline while the early callback runs.
+    const justBeforeDeadline = Date.now() + 1_999;
+    vi.spyOn(Date, "now").mockReturnValueOnce(justBeforeDeadline);
+    await act(() => vi.advanceTimersByTimeAsync(2_001));
+    expect(view.result.current).toEqual(available);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts a mount that beats an overdue timer against the same retry budget", async () => {
+    vi.useFakeTimers();
+    admit("server-a:account-1");
+    request.mockImplementation(async () => new Response(null, { status: 503 }));
+    renderHook(() => useClientCapabilities());
+    await act(async () => {
+      await ensureClientCapabilities();
+    });
+    vi.setSystemTime(Date.now() + 3_000);
+    renderHook(() => useClientCapabilities());
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+
+  it("waits offline, honors Retry-After across refresh and reconnect, then recovers", async () => {
+    vi.useFakeTimers();
+    onlineManager.setOnline(false);
+    admit("server-a:account-1");
+    request.mockResolvedValueOnce(
+      new Response(null, { status: 429, headers: { "Retry-After": "30" } }),
+    );
+    const view = renderHook(() => useClientCapabilities());
+    expect(request).not.toHaveBeenCalled();
+    await act(async () => {
+      onlineManager.setOnline(true);
+    });
+    onlineManager.setOnline(false);
+    await act(async () => {
+      onlineManager.setOnline(true);
+      await refreshClientCapabilities();
+      await vi.advanceTimersByTimeAsync(29_999);
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(view.result.current).toEqual(available);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("expires failed hints at five minutes but keeps only the admitted workflow until withdrawal", async () => {
+    vi.useFakeTimers();
+    admit("server-a:account-1");
+    await ensureClientCapabilities();
+    const view = renderHook(
+      (id: string) => {
+        const offered = useBetaOptInAvailable();
+        return { offered, continued: useContinuingClientOffer(offered, id) };
+      },
+      { initialProps: "book:1" },
+    );
+    request.mockRejectedValue(new TypeError("offline"));
+    await act(async () => {
+      adoptProfileCapabilities(profile(available));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await ensureClientCapabilities()).toEqual(available);
+      await vi.advanceTimersByTimeAsync(239_999);
+    });
+    expect(view.result.current).toEqual({ offered: true, continued: true });
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(view.result.current).toEqual({ offered: false, continued: true });
+    view.rerender("book:2");
+    expect(view.result.current.continued).toBe(false);
+    request.mockResolvedValueOnce(Response.json(available));
+    await act(async () => {
+      await refreshClientCapabilities();
+    });
+    expect(view.result.current.continued).toBe(true);
+    request.mockResolvedValueOnce(
+      Response.json({ ...available, features: {} }),
+    );
+    await act(async () => {
+      await refreshClientCapabilities();
+    });
+    expect(view.result.current.continued).toBe(false);
+  });
+
+  it.each(["credentials", "response"])(
+    "expires upload offers while waiting for %s without replaying work",
+    async (phase) => {
+      vi.useFakeTimers();
+      vi.mocked(authService.authFetch).mockRestore();
+      const scope = "server-a:account-1";
+      admit(scope);
+      adoptProfileCapabilities(
+        profile({
+          ...available,
+          features: {
+            feedback: { state: "available" },
+            podcast_alignment: {
+              state: "available",
+              window_seconds: 15,
+              max_window_seconds: 30,
+            },
+            podcast_recent_transcription: {
+              state: "available",
+              window_seconds: 15,
+              prepared_audio: true,
+              tempo_restoration: true,
+            },
+          },
+        }),
+      );
+      let release!: () => void;
+      const wait = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const token = vi
+        .spyOn(authService, "getAccessToken")
+        .mockImplementation(async () => {
+          if (phase === "credentials") await wait;
+          return null;
+        });
+      const receipt = {
+        received: true,
+        id: "11111111-1111-4111-8111-111111111111",
+      };
+      const send = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (url) => {
+          await wait;
+          if (String(url).endsWith("/feedback")) return Response.json(receipt);
+          return Response.json(
+            String(url).endsWith("/align-transcript")
+              ? {
+                  status: "matched",
+                  transcript_revision: "r1",
+                  offset_seconds: 3,
+                }
+              : { text: "clip" },
+          );
+        });
+      const input = {
+        episodeId: 1,
+        identity: "episode",
+        snapshot: async () => ({
+          pcmBase64: "sample",
+          mediaStartSeconds: 0,
+          mediaEndSeconds: 15,
+          isCurrent: () => true,
+        }),
+      };
+      const { result, rerender } = renderHook(() => ({
+        clip: usePodcastRecentTranscription(input),
+        alignment: usePodcastTranscriptAlignment({
+          ...input,
+          transcriptRevision: "r1",
+          currentOffset: 0,
+          onAligned: vi.fn(),
+          permission: {
+            allowed: true,
+            canUse: () => true,
+            confirm: async () => true,
+          },
+        }),
+        feedback: useFeedbackCapability(scope, true),
+      }));
+      const sent = phase === "response";
+      await act(async () => {
+        const { clip, alignment, feedback } = result.current;
+        const pending = Promise.all([
+          clip.transcribe(),
+          alignment.align(),
+          feedbackApi
+            .submit(new FormData(), receipt.id, {
+              isCurrent: feedback.canSubmit,
+            })
+            .catch((error) => error),
+        ]);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(token).toHaveBeenCalledTimes(3);
+        expect(send).toHaveBeenCalledTimes(sent ? 3 : 0);
+        // A suspended renderer may not have published timer expiry at dispatch.
+        vi.setSystemTime(Date.now() + 300_000);
+        if (sent) rerender();
+        release();
+        const [, aligned, feedbackResult] = await pending;
+        expect(aligned).toBe(sent ? "aligned" : null);
+        if (sent) expect(feedbackResult).toEqual(receipt);
+        else expect(feedbackResult).toBeInstanceOf(AuthRuntimeChangedError);
+      });
+      expect(send).toHaveBeenCalledTimes(sent ? 3 : 0);
+      expect(result.current.clip.state.status).toBe(sent ? "ready" : "idle");
+      expect(result.current.alignment.busy).toBe(false);
+    },
+  );
+
+  it("re-arms the remaining delay when the first subscriber arrives during backoff", async () => {
+    vi.useFakeTimers();
+    admit("server-a:account-1");
+    request.mockResolvedValueOnce(
+      new Response(null, { status: 503, headers: { "Retry-After": "10" } }),
+    );
+    expect(await ensureClientCapabilities()).toBeNull();
+    vi.advanceTimersByTime(7_000);
+    const view = renderHook(() => useClientCapabilities());
+    await act(() => vi.advanceTimersByTimeAsync(2_999));
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(view.result.current).toEqual(available);
+  });
+
+  it("keeps a blocked discovery path distinct from confirmed account denial", async () => {
+    admit("server-a:account-1");
+    const view = renderHook(() => useBetaOptInAvailable("book:1"));
+    await act(async () => {
+      await ensureClientCapabilities();
+    });
+    request.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await act(async () => {
+      await refreshClientCapabilities();
+    });
+    expect(view.result.current).toBe(true);
+    const earlier = profile(available);
+    request.mockResolvedValueOnce(
+      Response.json({ error: "auth.account.deleted" }, { status: 403 }),
+    );
+    await act(async () => {
+      await refreshClientCapabilities();
+    });
+    act(() => adoptProfileCapabilities(earlier));
+    expect(view.result.current).toBe(false);
+  });
+
+  it("keeps the host-bound Local-Only sidecar reachable offline and ignores account offers", async () => {
+    onlineManager.setOnline(false);
+    authService.setTokenRefreshOwner("host");
+    try {
+      admit("desktop:local");
+      authService.bindHostLocalSubject("desktop:local", "local:reader");
+      adoptProfileCapabilities(profile(available));
+      request.mockResolvedValueOnce(
+        Response.json({ ...available, features: {} }),
+      );
+      expect(await ensurePodcastAudioRelayAllowed()).toBe(false);
+      expect(request).toHaveBeenCalledOnce();
+    } finally {
+      authService.setTokenRefreshOwner("client");
+    }
+  });
+
+  it("retires retry timers when the admission is withdrawn", async () => {
+    vi.useFakeTimers();
+    admit("server-a:account-1");
+    request.mockRejectedValueOnce(new Error("blocked"));
+    renderHook(() => useClientCapabilities());
+    await act(async () => {
+      await ensureClientCapabilities();
+    });
+    act(() => authService.invalidateRuntime());
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it("revalidates stale mounted offers on focus and reconnect, not on a timer", async () => {
     vi.useFakeTimers();
     admit("server-a:account-1");
@@ -279,8 +678,8 @@ describe("client capabilities admission", () => {
       await act(async () => {
         focusManager.setFocused(true);
       });
-      expect(view.result.current).toBe(false);
-      // Reconnect before the five-second failure backoff expires.
+      expect(view.result.current).toBe(true);
+      // Reconnect before the automatic retry, keeping the last valid offer.
       onlineManager.setOnline(false);
       await act(async () => {
         onlineManager.setOnline(true);
@@ -294,23 +693,25 @@ describe("client capabilities admission", () => {
     }
   });
 
-  it("fails closed on unknown response versions and retries failures sooner than valid answers", async () => {
-    vi.useFakeTimers();
-    admit("server-a:account-1");
-    request.mockResolvedValueOnce(
-      Response.json({ ...available, schema_version: 2 }),
-    );
-    await expect(ensureClientCapabilities()).resolves.toBeNull();
-    await expect(ensurePodcastAudioRelayAllowed()).resolves.toBe(false);
-    expect(request).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(5_000);
-    await expect(ensurePodcastAudioRelayAllowed()).resolves.toBe(true);
-    vi.advanceTimersByTime(5_000);
-    await expect(ensurePodcastAudioRelayAllowed()).resolves.toBe(true);
-    expect(request).toHaveBeenCalledTimes(2);
-    vi.advanceTimersByTime(55_000);
-    request.mockRejectedValueOnce(new Error("offline"));
-    await expect(ensurePodcastAudioRelayAllowed()).resolves.toBe(false);
-    await expect(refreshClientCapabilities()).resolves.toEqual(available);
-  });
+  it.each([401, 403, 404, 200])(
+    "does not loop on rejected or invalid discovery (%i)",
+    async (status) => {
+      vi.useFakeTimers();
+      admit("server-a:account-1");
+      request.mockResolvedValueOnce(
+        Response.json({ ...available, schema_version: 2 }, { status }),
+      );
+      const view = renderHook(() => useClientCapabilities());
+      await act(async () => {
+        await ensureClientCapabilities();
+      });
+      expect(view.result.current).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(request).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await ensureClientCapabilities();
+      });
+      expect(view.result.current).toEqual(available);
+    },
+  );
 });

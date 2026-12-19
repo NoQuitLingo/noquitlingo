@@ -1,7 +1,9 @@
 """Build a private, typed snapshot without probing providers or admitting work."""
 
+import asyncio
 import logging
 from collections.abc import Callable
+from threading import BoundedSemaphore
 from typing import Literal
 
 from pydantic import BaseModel
@@ -96,6 +98,55 @@ def _alignment(
     except VoiceError:
         return None
     return PodcastAlignmentFeature(state="available")
+
+
+# Cancelling an asyncio waiter does not stop a running thread. Keep the limit
+# inside the worker so stalled optional probes cannot occupy the login pool.
+_profile_workers = BoundedSemaphore(2)
+
+
+def _profile_snapshot(
+    user_id: str, verification_only: bool, fixture: bool
+) -> ClientCapabilitiesResponse | None:
+    if not _profile_workers.acquire(blocking=False):
+        return None
+    try:
+        from app.services.voice.realtime_caption.configured import (
+            realtime_caption_profile_resolver,
+        )
+        from app.services.voice.speech_synthesis.configured import (
+            speech_synthesis_service,
+        )
+
+        return client_capabilities(
+            user_id,
+            access="verification_only" if verification_only else "account",
+            fixture=fixture,
+            speech=speech_synthesis_service,
+            captions=realtime_caption_profile_resolver,
+        )
+    finally:
+        _profile_workers.release()
+
+
+async def profile_capabilities(
+    user_id: str, *, verification_only: bool, fixture: bool
+) -> ClientCapabilitiesResponse | None:
+    """Best-effort /me bootstrap. Optional discovery cannot fail profile admission."""
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(_profile_snapshot, user_id, verification_only, fixture),
+            # Local executable discovery can take tens of milliseconds on Windows.
+            timeout=0.2,
+        )
+    except Exception as error:
+        log_event(
+            logger,
+            "profile_capabilities_unavailable",
+            level=logging.WARNING,
+            fields={"error": type(error).__name__},
+        )
+        return None
 
 
 def client_capabilities(
