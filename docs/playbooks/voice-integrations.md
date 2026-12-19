@@ -614,10 +614,11 @@ Only with explicit approval to make **billable** calls, run one provider at a
 time, for example:
 
 ```bash
-uv run python scripts/diagnose_live_assistant.py --model gpt-live-1.1 --send-synthetic
+uv run python scripts/diagnose_live_assistant.py --model gpt-live-1.2 --send-synthetic
 ```
 
-Use `--model gpt-realtime-2.1-mini` or `--model gpt-realtime-2.1` for Realtime,
+Use `--model gpt-live-1.1` to check GPT-Live 1.1 on the same WebSocket path,
+`--model gpt-realtime-2.1-mini` or `--model gpt-realtime-2.1` for Realtime,
 or `--model gemini-4-live` for Gemini. The
 probe replaces `set_speed` with `read_context`, submits synthetic text and
 returns three random words only in the single matching tool result. It requires

@@ -49,7 +49,7 @@ it("rejects the entire offer instead of auto-selecting the remaining valid model
   const second = {
     id: "gpt-live-1.1",
     provider: "openai_live",
-    name: "GPT Live",
+    name: "GPT-Live 1.1",
   };
   const feature = (models: unknown) =>
     liveAssistantFeature({
@@ -64,6 +64,11 @@ it("rejects the entire offer instead of auto-selecting the remaining valid model
       },
     });
   expect(feature([])?.models).toEqual([]);
+  const liveModels = [
+    second,
+    { ...second, id: "gpt-live-1.2", name: "GPT-Live 1.2" },
+  ];
+  expect(feature(liveModels)?.models).toEqual(liveModels);
   for (const bad of [
     null,
     valid,

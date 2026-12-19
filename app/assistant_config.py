@@ -4,7 +4,11 @@ from typing import Literal, NamedTuple
 
 ProviderId = Literal["gemini", "openai", "openai_live"]
 AssistantModelId = Literal[
-    "gemini-4-live", "gpt-realtime-2.1-mini", "gpt-realtime-2.1", "gpt-live-1.1"
+    "gemini-4-live",
+    "gpt-realtime-2.1-mini",
+    "gpt-realtime-2.1",
+    "gpt-live-1.1",
+    "gpt-live-1.2",
 ]
 
 
@@ -18,4 +22,5 @@ MODEL_PROFILES: dict[AssistantModelId, ModelProfile] = {
     "gpt-realtime-2.1-mini": ModelProfile("openai", "GPT Realtime 2.1 Mini"),
     "gpt-realtime-2.1": ModelProfile("openai", "GPT Realtime 2.1"),
     "gpt-live-1.1": ModelProfile("openai_live", "GPT-Live 1.1"),
+    "gpt-live-1.2": ModelProfile("openai_live", "GPT-Live 1.2"),
 }

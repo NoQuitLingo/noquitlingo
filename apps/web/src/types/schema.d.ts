@@ -9892,7 +9892,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "gemini-4-live" | "gpt-realtime-2.1-mini" | "gpt-realtime-2.1" | "gpt-live-1.1";
+            id: "gemini-4-live" | "gpt-realtime-2.1-mini" | "gpt-realtime-2.1" | "gpt-live-1.1" | "gpt-live-1.2";
             /**
              * Provider
              * @enum {string}

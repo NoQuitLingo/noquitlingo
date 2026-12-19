@@ -26,6 +26,7 @@ describe("synced preference primitives", () => {
       "gpt-realtime-2.1-mini",
       "gpt-realtime-2.1",
       "gpt-live-1.1",
+      "gpt-live-1.2",
     ]) {
       expect(extractSyncableSettings({ liveAssistantModel })).toEqual({
         liveAssistantModel,

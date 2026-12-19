@@ -17,7 +17,15 @@ from scripts.serve_assistant_fixture import FixtureSession, mount_fixture
 
 MINI = "gpt-realtime-2.1-mini"
 FULL = "gpt-realtime-2.1"
-LIVE = "gpt-live-1.1"
+LIVE_11 = "gpt-live-1.1"
+LIVE_12 = "gpt-live-1.2"
+
+REALTIME = dict(
+    model_id=FULL, provider="openai", permission="allow_openai_realtime_for_session"
+)
+LIVE = dict(
+    model_id=LIVE_12, provider="openai_live", permission="allow_openai_live_for_session"
+)
 
 
 @pytest.fixture
@@ -25,7 +33,9 @@ def configured(monkeypatch):
     monkeypatch.setattr(settings, "USAGE_ENFORCEMENT", "self_hosted")
     monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr("test-key"))
     monkeypatch.setattr(settings, "OPENAI_LIVE_BACKEND_MODEL", "gpt-6-sol")
-    monkeypatch.setattr(settings, "LIVE_ASSISTANT_ENABLED_MODELS", [MINI, FULL, LIVE])
+    monkeypatch.setattr(
+        settings, "LIVE_ASSISTANT_ENABLED_MODELS", [MINI, FULL, LIVE_11, LIVE_12]
+    )
 
 
 def test_model_allowlist_accepts_distinct_variants_not_free_form_vendor_ids(
@@ -41,10 +51,11 @@ def test_model_allowlist_accepts_distinct_variants_not_free_form_vendor_ids(
 def test_surface_and_model_choices_follow_server_configuration(configured, monkeypatch):
     offer = assistant_capability("7", fixture=False)
     assert offer.surface == "api"
-    assert [(m.id, m.provider) for m in offer.models] == [
-        (MINI, "openai"),
-        (FULL, "openai"),
-        (LIVE, "openai_live"),
+    assert [(m.id, m.provider, m.name) for m in offer.models] == [
+        (MINI, "openai", "GPT Realtime 2.1 Mini"),
+        (FULL, "openai", "GPT Realtime 2.1"),
+        (LIVE_11, "openai_live", "GPT-Live 1.1"),
+        (LIVE_12, "openai_live", "GPT-Live 1.2"),
     ]
     assert "gpt-6-sol" not in offer.model_dump_json()
     assert "test-key" not in offer.model_dump_json()
@@ -156,13 +167,21 @@ async def test_gemini_checkpoint_cannot_restore_withdrawn_access(
     client.aio.live.connect.assert_called_once()
 
 
-def test_socket_pins_exact_model_and_rechecks_stale_offers(configured, monkeypatch):
+@pytest.mark.parametrize(
+    "choice, alternate_id, other_service",
+    [(REALTIME, MINI, LIVE), (LIVE, LIVE_11, REALTIME)],
+)
+def test_socket_pins_exact_model_and_rechecks_stale_offers(
+    configured, monkeypatch, choice, alternate_id, other_service
+):
     app = FastAPI()
     app.include_router(live_assistant.router)
     monkeypatch.setattr(
         live_assistant, "require_websocket_auth", AsyncMock(return_value="7")
     )
-    opening = AsyncMock(return_value=FixtureSession())
+    provider = FixtureSession()
+    provider.discard_input = AsyncMock()  # Realtime resets input on reattachment.
+    opening = AsyncMock(return_value=provider)
     monkeypatch.setattr(live_assistant, "open_live_session", opening)
     start = dict(
         protocol_version=2,
@@ -170,9 +189,7 @@ def test_socket_pins_exact_model_and_rechecks_stale_offers(configured, monkeypat
         generation=1,
         session_id="s",
         event_id="start",
-        model_id=FULL,
-        provider="openai",
-        permission="allow_openai_realtime_for_session",
+        **choice,
         platform="web",
         capabilities=[],
         resume=False,
@@ -187,8 +204,8 @@ def test_socket_pins_exact_model_and_rechecks_stale_offers(configured, monkeypat
                 assert closed.value.code == code
 
         rejected(1008, model_id="invented")
-        rejected(1008, model_id=LIVE)
-        rejected(1008, permission="allow_openai_live_for_session")
+        rejected(1008, model_id=other_service["model_id"])
+        rejected(1008, permission=other_service["permission"])
         rejected(
             1008,
             model_id="gemini-4-live",
@@ -199,17 +216,23 @@ def test_socket_pins_exact_model_and_rechecks_stale_offers(configured, monkeypat
         with monkeypatch.context() as denial:
             denial.setattr(feature_access, "feature_allowed", lambda *_: False)
             rejected(4404)
-        monkeypatch.setattr(settings, "LIVE_ASSISTANT_ENABLED_MODELS", [MINI])
-        rejected(4404)
+        with monkeypatch.context() as stale:
+            stale.setattr(settings, "LIVE_ASSISTANT_ENABLED_MODELS", [alternate_id])
+            rejected(4404)
         opening.assert_not_awaited()
 
-        monkeypatch.setattr(settings, "LIVE_ASSISTANT_ENABLED_MODELS", [MINI, FULL])
+        start["camera_version"] = 2
         with client.websocket_connect("/api/assistant/v2/ws") as ws:
-            ws.send_json({**start, "camera_version": 2})
+            ws.send_json(start)
             ready = ws.receive_json()
             assert ready["type"] == "session.ready" and ready["camera"]
-            assert opening.await_args.kwargs["models"].voice == FULL
-            rejected(4409, resume=True, model_id=MINI, camera_version=2)
+            assert opening.await_args.kwargs["models"].voice == choice["model_id"]
+            ws.close(code=1012)  # Leave a resumable session, not a busy socket.
+
+        rejected(4409, resume=True, model_id=alternate_id)
+        with client.websocket_connect("/api/assistant/v2/ws") as ws:
+            ws.send_json({**start, "resume": True})
+            assert ws.receive_json()["type"] == "session.ready"
             opening.assert_awaited_once()
 
             # Negotiating limits doesn't authorize a different recipient's camera grant.

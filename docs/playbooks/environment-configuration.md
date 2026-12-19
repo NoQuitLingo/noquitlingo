@@ -460,7 +460,7 @@ and fallback chat models.
 
 ```env
 # Empty or unset disables all live calls. The local Lab fixture still supports manual checks.
-LIVE_ASSISTANT_ENABLED_MODELS=gemini-4-live,gpt-realtime-2.1-mini,gpt-live-1.1
+LIVE_ASSISTANT_ENABLED_MODELS=gemini-4-live,gpt-realtime-2.1-mini,gpt-live-1.1,gpt-live-1.2
 # Backend-only API key shared by the OpenAI models.
 OPENAI_API_KEY='<secret>'
 OPENAI_LIVE_BACKEND_MODEL=gpt-6-luna
@@ -473,11 +473,12 @@ matching provider grant, even when two providers share a key.
 - `gemini-4-live` requires the Gemini key, voice and matching voice model above.
 - `gpt-realtime-2.1-mini` and `gpt-realtime-2.1` are independent OpenAI Realtime
   options. List either or both.
-- To offer only GPT-Live, use `LIVE_ASSISTANT_ENABLED_MODELS=gpt-live-1.1`.
-  The key needs access to both
-  `gpt-live-1.1` for voice and the Responses backend `gpt-6-luna` (default) or
-  `gpt-6-sol`. Budget for Live session duration **and** separate Responses
-  calls. OpenAI models do not require a Gemini key.
+- Offer `gpt-live-1.1`, `gpt-live-1.2`, or both. To offer just these two, use
+  `LIVE_ASSISTANT_ENABLED_MODELS=gpt-live-1.1,gpt-live-1.2`. Update clients before
+  enabling 1.2: clients that do not recognize a model reject the entire model list.
+  The key needs access to each enabled voice model and the Responses backend
+  `gpt-6-luna` (default) or `gpt-6-sol`. Budget for Live session duration **and**
+  separate Responses calls. OpenAI models do not require a Gemini key.
 
 A ChatGPT subscription is not an API key. Restart the backend or
 fixture after changes. Discovery checks local configuration, not upstream
