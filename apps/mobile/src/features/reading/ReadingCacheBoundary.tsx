@@ -36,7 +36,8 @@ type Props = {
   onBack: () => void;
   children: (
     reader: CachedMobileReader,
-    onEntryReadyChange?: (ready: boolean) => void,
+    onEntryReadyChange: ((ready: boolean) => void) | undefined,
+    visible: boolean,
   ) => React.ReactNode;
 };
 
@@ -139,7 +140,9 @@ function ScopedReadingCacheBoundary({
       (Platform.OS === "ios" &&
         getResumeAnchor(reader.article)?.kind === "sentence"));
   if (!resume && !retainReview) {
-    return reader.stateReady ? children(reader) : entryState;
+    return reader.stateReady
+      ? children(reader, undefined, !preloadOnly && !reviewSelectionPending)
+      : entryState;
   }
 
   // Keep the entry indicator mounted through native layout. After entry,
@@ -163,7 +166,7 @@ function ScopedReadingCacheBoundary({
         importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
       >
         {mountReader && !reviewSelectionPending
-          ? children(reader, setEntryReady)
+          ? children(reader, setEntryReady, visible)
           : null}
       </View>
       {!visible && !preloadOnly ? (

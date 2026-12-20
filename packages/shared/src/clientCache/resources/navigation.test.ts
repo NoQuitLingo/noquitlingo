@@ -209,6 +209,22 @@ describe("navigation read resources", () => {
     ).toThrow();
   });
 
+  it("retains book dismissals even when the server has no visible cards", () => {
+    const visibility = { revision: 3, hidden: { "epub:lake": "hide-1" } };
+    expect(
+      projectNavigationContinue({
+        items: [],
+        visibility: { ...visibility, debug: "private" },
+      }),
+    ).toEqual({ items: [], visibility });
+    expect(() =>
+      projectNavigationContinue({
+        items: [],
+        visibility: { revision: 4, hidden: { "epub:lake@u8:1": "hide-2" } },
+      }),
+    ).toThrow();
+  });
+
   it("shares locale-independent core while isolating preview window, collection and device-local variants", () => {
     const request = vi.fn();
     const base = { locale: "en-US", previewLimit: 12 };

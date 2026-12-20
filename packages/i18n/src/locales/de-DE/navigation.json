@@ -275,6 +275,8 @@
       }
     },
     "continue": {
+      "hideBook": "„{{title}}“ aus „Weiterlernen“ ausblenden",
+      "hideFailed": "Das Buch konnte nicht ausgeblendet werden. Versuche es erneut.",
       "types": {
         "reading": "Lesen",
         "podcast": "Podcast",

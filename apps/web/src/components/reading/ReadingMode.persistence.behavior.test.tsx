@@ -28,6 +28,7 @@ import { webUsageActivity } from "../../telemetry/invitationActivity";
 const cacheFixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
   trackers: [] as ReadingTracker[],
+  reopenContinueBook: vi.fn().mockResolvedValue(undefined),
 }));
 const apiAuthMocks = vi.hoisted(() => ({
   authFetch: vi.fn(),
@@ -178,6 +179,7 @@ vi.mock("../../hooks/useWordExplainer", () => ({
 }));
 vi.mock("@lumoralingo/shared", async (original) => ({
   ...(await original<typeof import("@lumoralingo/shared")>()),
+  reopenContinueBook: cacheFixture.reopenContinueBook,
   // Library artwork ownership is separate from this content/progress fixture.
   useReadingBookItem: () => undefined,
   useCollocationLoader: () => ({
@@ -234,6 +236,7 @@ const readingBundle = (
 beforeEach(() => {
   window.localStorage.clear();
   cacheFixture.trackers = [];
+  cacheFixture.reopenContinueBook.mockClear();
   cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage());
   const scope = createCacheScope("https://reader.test", "account-a");
   cacheFixture.cache.setScope(scope);
@@ -559,10 +562,12 @@ describe("real cache and progress lifecycle", () => {
       screen.queryByTestId("reading-cached-preview"),
     ).not.toBeInTheDocument();
     expect(cacheFixture.trackers).toHaveLength(0);
+    expect(cacheFixture.reopenContinueBook).not.toHaveBeenCalled();
     failedRead.mockRestore();
     await userEvent.click(retry);
     await ready();
     expect(cacheFixture.trackers).toHaveLength(1);
+    expect(cacheFixture.reopenContinueBook).toHaveBeenCalledExactlyOnceWith(id);
   });
 
   it("updates same-version live decorations without restarting the tracker or changing its restore seed", async () => {
@@ -735,6 +740,7 @@ describe("real cache and progress lifecycle", () => {
     );
     await waitFor(() => expect(cacheFixture.trackers).toHaveLength(2));
     await ready();
+    expect(cacheFixture.reopenContinueBook).toHaveBeenCalledExactlyOnceWith(id);
     expect(screen.getByTestId("resume-anchor")).toHaveTextContent('"index":0');
     expect(
       screen.queryByTestId("reading-progress-conflict"),

@@ -281,6 +281,8 @@
       }
     },
     "continue": {
+      "hideBook": "Ocultar {{title}} de «Seguir aprendiendo»",
+      "hideFailed": "No se pudo ocultar el libro. Inténtalo de nuevo.",
       "types": {
         "reading": "Lectura",
         "podcast": "Podcast",

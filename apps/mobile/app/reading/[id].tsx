@@ -117,6 +117,7 @@ import {
   ReadingCacheBoundary,
   type CachedMobileReader,
 } from "../../src/features/reading/ReadingCacheBoundary";
+import { useReopenContinueBook } from "../../src/features/reading/useReopenContinueBook";
 import { primeAuthenticatedSseHeaderFromToken } from "../../src/lib/sseAuthCache";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
 import {
@@ -501,9 +502,10 @@ function ScopedReadingScreen() {
         else router.back();
       }}
     >
-      {(reader, onEntryReadyChange) => (
+      {(reader, onEntryReadyChange, visible) => (
         <ReadyReadingScreen
           reader={reader}
+          entryVisible={visible}
           preloadEntry={preloadEntry}
           onEntryReadyChange={onEntryReadyChange}
         />
@@ -527,10 +529,12 @@ function ScopedReadingScreen() {
 
 function ReadyReadingScreen({
   reader,
+  entryVisible,
   preloadEntry,
   onEntryReadyChange,
 }: {
   reader: CachedMobileReader;
+  entryVisible: boolean;
   preloadEntry?: ReviewWorkspaceEntry;
   onEntryReadyChange?: (ready: boolean) => void;
 }) {
@@ -2497,6 +2501,18 @@ function ReadyReadingScreen({
     preparingResume ||
     preparingReviewTarget ||
     positioningOpeningReview,
+  );
+  useReopenContinueBook(
+    entryVisible &&
+      !preparingEntry &&
+      !isContentReviewMode &&
+      readerBootstrapReady &&
+      article?.source_type === "epub" &&
+      (!isPageReader || activityReadyPageSource === articleSourceId)
+      ? articleSourceId
+      : undefined,
+    "reading",
+    restoreRequestKey,
   );
   const warmReaderSpeech = useCallback(() => {
     // A native scroll/blur can arrive before the React effect cleans up.

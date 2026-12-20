@@ -594,7 +594,10 @@ async def test_audiobook_progress_refreshes_warm_continue(indexed_audio, monkeyp
                 db=db, user_id="u1", limit=20, include_device_local=True
             )
 
-    assert await read_home() == {"items": []}
+    assert await read_home() == {
+        "items": [],
+        "visibility": {"revision": 0, "hidden": {}},
+    }
 
     async with indexed_audio() as db:
         await router.upsert_audiobook_progress(

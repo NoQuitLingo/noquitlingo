@@ -31,6 +31,7 @@ import {
   type ReadingProgressBinding,
 } from "@lumoralingo/shared";
 import { SentenceStudyCacheBoundary } from "../../src/features/reading/SentenceStudyCacheBoundary";
+import { useReopenContinueBook } from "../../src/features/reading/useReopenContinueBook";
 import { SentenceStudyCompletedView } from "../../src/features/reading/SentenceStudyCompletedView";
 import {
   buildSentenceStudyObservationAnalyticsEvent,
@@ -315,6 +316,15 @@ function ReadyStudyScreen({
     captureSessionGuard,
     captureItemGuard,
   } = useSentenceStudy(content, { binding, onPermissionDenied: onDenied });
+  useReopenContinueBook(
+    content.core.source_type === "epub" &&
+      view === "STUDYING" &&
+      currentSentence &&
+      binding.isCurrent()
+      ? sourceId
+      : undefined,
+    "sentence_study",
+  );
   const readingText = useMemo(
     () => ({ learningLanguage, revision: content.core.core_revision }),
     [learningLanguage, content.core.core_revision],

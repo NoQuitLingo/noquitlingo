@@ -9,7 +9,9 @@ import {
   recordObject,
 } from "../records";
 
-const bookPointerId = (itemId: string) => `reading:book-item:${itemId}`;
+export const bookPointerId = (itemId: string) => `reading:book-item:${itemId}`;
+export const removedReadingItemId = (itemId: string) =>
+  `removed:reading:${itemId}`;
 
 /** The admitted Library target already links its canonical identity and reader
  * filename. Retain that bounded link without duplicating the book metadata. */

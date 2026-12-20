@@ -631,7 +631,11 @@ async def test_continue_checks_membership_before_projection_and_cross_worker_cac
         await include_verified_item(db, user_id="bob", item_id=foreign)
         await db.commit()
 
-    async def domain_items(*, db, user_id, include_device_local):
+    async def domain_items(*, db, user_id, include_device_local, visibility=None):
+        if kind == "epub":
+            return await service._build_epub_continue_items(
+                db, user_id, visibility=visibility
+            )
         if kind == "audiobook":
             item = await service._build_audiobook_continue_item(db, user_id)
             return [item] if item else []

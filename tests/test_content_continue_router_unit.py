@@ -9,7 +9,12 @@ def membership_snapshot(monkeypatch):
         assert db == "request-db" and user_id == "u1"
         return "members-v1"
 
+    async def visibility(db, user_id):
+        assert db == "request-db" and user_id == "u1"
+        return content_continue.ContinueVisibilityState(revision=4)
+
     monkeypatch.setattr(content_continue, "continue_membership_cache_token", token)
+    monkeypatch.setattr(content_continue, "read_continue_visibility", visibility)
 
 
 class _FakeCacheService:
@@ -49,7 +54,10 @@ class _StaleSwrCache:
         self.refresh_calls = []
 
     async def get(self, key):
-        return {"items": [{"id": "cached"}]}, "stale"
+        return {
+            "items": [{"id": "cached"}],
+            "visibility": {"revision": 4, "hidden": {}},
+        }, "stale"
 
     async def refresh_in_background(
         self,
@@ -68,8 +76,10 @@ async def test_continue_swr_miss_uses_request_db_session(monkeypatch):
     swr = _MissSwrCache()
     build_calls = []
 
-    async def fake_build_continue_items(*, db, user_id, include_device_local):
-        build_calls.append((db, user_id, include_device_local))
+    async def fake_build_continue_items(
+        *, db, user_id, include_device_local, visibility
+    ):
+        build_calls.append((db, user_id, include_device_local, visibility.revision))
         return [{"id": "item-1", "updated_at": "2026-05-01T00:00:00"}]
 
     monkeypatch.setattr(content_continue, "cache_service", _FakeCacheService())
@@ -88,13 +98,14 @@ async def test_continue_swr_miss_uses_request_db_session(monkeypatch):
     )
 
     assert response == {
-        "items": [{"id": "item-1", "updated_at": "2026-05-01T00:00:00"}]
+        "items": [{"id": "item-1", "updated_at": "2026-05-01T00:00:00"}],
+        "visibility": {"revision": 4, "hidden": {}},
     }
-    assert build_calls == [("request-db", "u1", True)]
+    assert build_calls == [("request-db", "u1", True, 4)]
     assert swr.set_calls == [
         (
-            "content:continue:private-library-v1:membership:members-v1:u:u1:ver:7:lim:5:device_local:1",
-            {"items": [{"id": "item-1", "updated_at": "2026-05-01T00:00:00"}]},
+            "content:continue:private-library-v1:membership:members-v1:visibility:4:u:u1:ver:7:lim:5:device_local:1",
+            response,
             30,
             900,
         )
@@ -106,8 +117,10 @@ async def test_continue_swr_stale_refresh_uses_new_db_session(monkeypatch):
     swr = _StaleSwrCache()
     build_calls = []
 
-    async def fake_build_continue_items(*, db, user_id, include_device_local):
-        build_calls.append((db, user_id, include_device_local))
+    async def fake_build_continue_items(
+        *, db, user_id, include_device_local, visibility
+    ):
+        build_calls.append((db, user_id, include_device_local, visibility.revision))
         return [{"id": "refreshed"}]
 
     monkeypatch.setattr(content_continue, "cache_service", _FakeCacheService())
@@ -130,11 +143,14 @@ async def test_continue_swr_stale_refresh_uses_new_db_session(monkeypatch):
         db="request-db",
     )
 
-    assert response == {"items": [{"id": "cached"}]}
-    assert build_calls == [("refresh-db", "u1", False)]
+    assert response == {
+        "items": [{"id": "cached"}],
+        "visibility": {"revision": 4, "hidden": {}},
+    }
+    assert build_calls == [("refresh-db", "u1", False, 4)]
     assert swr.refresh_calls == [
         (
-            "content:continue:private-library-v1:membership:members-v1:u:u1:ver:7:lim:5:device_local:0",
+            "content:continue:private-library-v1:membership:members-v1:visibility:4:u:u1:ver:7:lim:5:device_local:0",
             30,
             900,
         )

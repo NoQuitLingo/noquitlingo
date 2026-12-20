@@ -61,6 +61,7 @@ import {
   isSentenceStudyCapableBundle,
   type LookupOrigin,
   loadSentenceStudyContent,
+  reopenContinueBook,
   parseResumeAnchor,
   createReadingProgressBinding,
   createReadingBookmarkController,
@@ -182,6 +183,13 @@ interface LastSession {
   source_id?: string;
 }
 
+// A retry must retain whether this was a chosen chapter or a passive restore.
+interface StudyTarget {
+  sourceId: string;
+  intent: "open" | "restore" | "refresh";
+  initialIndex?: number;
+}
+
 interface CollocationResponse {
   collocations?: Collocation[];
 }
@@ -217,7 +225,7 @@ const ScopedSentenceStudy = () => {
   const cache = getWebClientCache();
   const [cachedPreview, setCachedPreview] = useState<ReadingCore | null>(null);
   const readAbortRef = useRef<AbortController | null>(null);
-  const studyTargetRef = useRef<string | null>(null);
+  const studyTargetRef = useRef<StudyTarget | null>(null);
   const studyReadBusyRef = useRef(false);
   const studyRefreshQueuedRef = useRef(false);
   const studyOwnerRef = useRef<{
@@ -415,16 +423,7 @@ const ScopedSentenceStudy = () => {
   const collocationOwner = useRef<{ sourceId: string; paused: boolean } | null>(
     null,
   );
-  const startStudyingRef = useRef<
-    (
-      sourceId: string,
-      options?: {
-        background?: boolean;
-        initialIndex?: number;
-        forcePreparation?: boolean;
-      },
-    ) => Promise<void>
-  >(async () => {});
+  const startStudyingRef = useRef<typeof startStudying>(async () => {});
   const advanceToNextRef = useRef<
     (
       result: "clear" | "unclear",
@@ -946,7 +945,9 @@ const ScopedSentenceStudy = () => {
                   });
               });
           }
-          await startStudyingRef.current(urlSourceId, {
+          await startStudyingRef.current({
+            sourceId: urlSourceId,
+            intent: "open",
             initialIndex: sentenceIndex ?? undefined,
           });
           return;
@@ -967,7 +968,10 @@ const ScopedSentenceStudy = () => {
           lastSourceId &&
           getSentenceStudySourceType(lastSourceId) === "plain_text"
         ) {
-          await startStudyingRef.current(lastSourceId);
+          await startStudyingRef.current({
+            sourceId: lastSourceId,
+            intent: "restore",
+          });
           return;
         }
 
@@ -1006,7 +1010,10 @@ const ScopedSentenceStudy = () => {
           lastSourceId &&
           sorted.some((article) => article.source_id === lastSourceId)
         ) {
-          await startStudyingRef.current(lastSourceId);
+          await startStudyingRef.current({
+            sourceId: lastSourceId,
+            intent: "restore",
+          });
         }
       } catch (e) {
         if (cancelled) return;
@@ -1215,20 +1222,18 @@ const ScopedSentenceStudy = () => {
   ]);
 
   async function startStudying(
-    sourceId: string,
-    options: {
-      background?: boolean;
-      initialIndex?: number;
-      forcePreparation?: boolean;
-    } = {},
+    target: StudyTarget,
+    options: { forcePreparation?: boolean } = {},
   ) {
+    const { sourceId, intent } = target;
+    const background = intent === "refresh";
     const sessionEpoch = nextSessionEpoch();
     readAbortRef.current?.abort();
     const controller = new AbortController();
     readAbortRef.current = controller;
-    studyTargetRef.current = sourceId;
+    studyTargetRef.current = target;
     studyReadBusyRef.current = true;
-    if (!options.background) studyRefreshQueuedRef.current = false;
+    if (!background) studyRefreshQueuedRef.current = false;
     const admission = cache.getAdmission();
     const scope = admission.scope;
     const runtimeCurrent = authService.captureLocalAdmissionGuard();
@@ -1292,7 +1297,7 @@ const ScopedSentenceStudy = () => {
           if (!readCurrent()) return;
           const owner = studyOwnerRef.current;
           if (
-            options.background &&
+            background &&
             owner?.id === snapshot.data.id &&
             owner.revision === snapshot.data.core_revision &&
             owner.binding.isCurrent()
@@ -1320,7 +1325,7 @@ const ScopedSentenceStudy = () => {
           return pending?.request ?? null;
         },
         prepareProgress: async (source, signal) => {
-          if (options.background && !retired) return false;
+          if (background && !retired) return false;
           await stoppingPrevious;
           return createReadingProgressPreparer({
             storage: getWebReadingProgressStorage(),
@@ -1366,7 +1371,7 @@ const ScopedSentenceStudy = () => {
 
       article.highlightSet = buildCurrentHighlightsRef.current(article);
       if (
-        options.background &&
+        background &&
         !retired &&
         studyOwnerRef.current?.id === article.id &&
         studyOwnerRef.current.binding.isCurrent()
@@ -1399,11 +1404,11 @@ const ScopedSentenceStudy = () => {
       setPhraseClicks([]);
 
       const initialIndex =
-        options.initialIndex !== undefined
+        target.initialIndex !== undefined
           ? Math.max(
               0,
               Math.min(
-                Math.floor(options.initialIndex),
+                Math.floor(target.initialIndex),
                 Math.max(0, totalSentences - 1),
               ),
             )
@@ -1501,6 +1506,14 @@ const ScopedSentenceStudy = () => {
       setCurrentIndex(initialIndex);
       setStartTime(Date.now());
       setView(VIEW_STATES.STUDYING);
+      if (intent === "open" && owner.sourceType === "epub") {
+        void reopenContinueBook(owner.id).catch((error) => {
+          reportWebActionFailure(error, {
+            operation: "sentence_study.continue.reopen",
+            severity: "warning",
+          });
+        });
+      }
     } catch (e) {
       if (!readCurrent()) {
         return;
@@ -1511,7 +1524,7 @@ const ScopedSentenceStudy = () => {
         ["unauthorized", "forbidden", "not-found", "revision-changed"].includes(
           e.code,
         );
-      if (options.background && studyOwnerRef.current && !withdrawal) return;
+      if (background && studyOwnerRef.current && !withdrawal) return;
       if (withdrawal) {
         retireStudyOwner();
         closeInspector();
@@ -1548,7 +1561,10 @@ const ScopedSentenceStudy = () => {
           queueMicrotask(() => {
             const owner = studyOwnerRef.current;
             if (owner)
-              void startStudyingRef.current(owner.id, { background: true });
+              void startStudyingRef.current({
+                sourceId: owner.id,
+                intent: "refresh",
+              });
           });
         }
       }
@@ -1568,7 +1584,7 @@ const ScopedSentenceStudy = () => {
         studyRefreshQueuedRef.current = true;
         return;
       }
-      void startStudyingRef.current(owner.id, { background: true });
+      void startStudyingRef.current({ sourceId: owner.id, intent: "refresh" });
     };
     const unsubscribe = cache.subscribe((change) => {
       if (
@@ -2159,11 +2175,7 @@ const ScopedSentenceStudy = () => {
 
   const retryLoad = () => {
     if (studyTargetRef.current) {
-      void startStudying(studyTargetRef.current, {
-        background: true,
-        forcePreparation: true,
-      });
-      return;
+      return startStudying(studyTargetRef.current, { forcePreparation: true });
     }
     setLoading(true);
     initialLoadDoneRef.current = false;
@@ -2176,11 +2188,7 @@ const ScopedSentenceStudy = () => {
       return (
         <ReadingEntryState
           error={loadError}
-          onRetry={() => {
-            const sourceId = studyTargetRef.current;
-            if (sourceId)
-              return startStudying(sourceId, { forcePreparation: true });
-          }}
+          onRetry={retryLoad}
           onBack={() => {
             void handleBack();
           }}
@@ -2264,7 +2272,9 @@ const ScopedSentenceStudy = () => {
             articles={articles}
             loading={loading && articles.length === 0}
             onBack={handleBack}
-            onSelectArticle={startStudying}
+            onSelectArticle={(sourceId) =>
+              void startStudying({ sourceId, intent: "open" })
+            }
             books={displayedBooks}
             onSelectBook={selectBook}
           />

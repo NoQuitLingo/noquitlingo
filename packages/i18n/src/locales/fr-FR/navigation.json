@@ -281,6 +281,8 @@
       }
     },
     "continue": {
+      "hideBook": "Masquer « {{title}} » dans « Reprendre l’apprentissage »",
+      "hideFailed": "Impossible de masquer le livre. Réessayez.",
       "types": {
         "reading": "Lecture",
         "podcast": "Podcast",

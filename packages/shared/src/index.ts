@@ -169,6 +169,10 @@ export * from "./hooks/useLibraryEntryWarmup";
 export * from "./hooks/useReadingBookItem";
 export * from "./utils/bookFinale";
 export * from "./hooks/useNavigationReadModel";
+export {
+  hideContinueBook,
+  reopenContinueBook,
+} from "./localData/features/continueVisibility";
 export * from "./hooks/useCacheAdmission";
 export * from "./hooks/useAiPermissions";
 export * from "./utils/aiConsentDisclosure";

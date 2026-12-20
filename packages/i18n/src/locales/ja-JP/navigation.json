@@ -269,6 +269,8 @@
       }
     },
     "continue": {
+      "hideBook": "「学習を続ける」から『{{title}}』を非表示にする",
+      "hideFailed": "本を非表示にできませんでした。もう一度お試しください。",
       "types": {
         "reading": "リーディング",
         "podcast": "Podcast",

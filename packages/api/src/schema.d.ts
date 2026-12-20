@@ -1037,6 +1037,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/continue/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Continue Visibility */
+        post: operations["post_continue_visibility_api_content_continue_visibility_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/continue": {
         parameters: {
             query?: never;
@@ -8124,6 +8141,50 @@ export interface components {
             history?: components["schemas"]["ContextualLookupHistoryMessage"][];
             /** Question */
             question: string;
+        };
+        /** ContinueItemsResponse */
+        ContinueItemsResponse: {
+            /** Items */
+            items: {
+                [key: string]: unknown;
+            }[];
+            visibility: components["schemas"]["ContinueVisibility"];
+        };
+        /** ContinueVisibility */
+        ContinueVisibility: {
+            /** Revision */
+            revision: number;
+            /** Hidden */
+            hidden: {
+                [key: string]: string;
+            };
+        };
+        /** ContinueVisibilityCommand */
+        ContinueVisibilityCommand: {
+            /** Operation Id */
+            operation_id: string;
+            /** Source Id */
+            source_id: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "hide" | "reopen";
+            /** Hide Id */
+            hide_id?: string | null;
+        };
+        /** ContinueVisibilityReceipt */
+        ContinueVisibilityReceipt: {
+            /** Operation Id */
+            operation_id: string;
+            /** Book Id */
+            book_id: string;
+            /** Revision */
+            revision: number;
+            /** Hidden By */
+            hidden_by: string | null;
+            /** Reopened At */
+            reopened_at: string | null;
         };
         /** CoverResource */
         CoverResource: {
@@ -17458,6 +17519,41 @@ export interface operations {
             };
         };
     };
+    post_continue_visibility_api_content_continue_visibility_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContinueVisibilityCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContinueVisibilityReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_continue_items_api_content_continue_get: {
         parameters: {
             query?: {
@@ -17478,7 +17574,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ContinueItemsResponse"];
                 };
             };
             /** @description Validation Error */

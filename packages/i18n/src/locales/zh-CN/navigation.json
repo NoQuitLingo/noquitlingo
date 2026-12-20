@@ -269,6 +269,8 @@
       }
     },
     "continue": {
+      "hideBook": "从“继续学习”中隐藏《{{title}}》",
+      "hideFailed": "未能隐藏此书，请重试。",
       "types": {
         "reading": "阅读",
         "podcast": "播客",

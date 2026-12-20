@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { BookOpen } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -26,6 +26,7 @@ describe("StackedContinueCard", () => {
 
     const { container } = render(
       <StackedContinueCard
+        onOpen={vi.fn()}
         item={{
           ...chapters[0],
           stackedItems: chapters,
@@ -60,6 +61,7 @@ describe("StackedContinueCard", () => {
 
     const { container } = render(
       <StackedContinueCard
+        onOpen={vi.fn()}
         item={{
           ...chapters[0],
           stackedItems: chapters,
@@ -99,6 +101,8 @@ describe("StackedContinueCard", () => {
     };
     const rendered = render(
       <StackedContinueCard
+        onOpen={vi.fn()}
+        book={{ sourceId: "epub:test-book@u8:1", title: "A Test Book" }}
         item={{
           ...next,
           stackedItems: [completed, next],
@@ -132,9 +136,53 @@ describe("StackedContinueCard", () => {
     }
   });
 
+  it("reveals on touch hold, consumes release, and cancels a drag without breaking the next tap", () => {
+    vi.useFakeTimers();
+    const open = vi.fn();
+    const view = render(
+      <StackedContinueCard
+        item={continueItem(1)}
+        book={{ sourceId: "epub:test-book@u8:0", title: "A Test Book" }}
+        onOpen={open}
+      />,
+    );
+    try {
+      const cover = screen.getByRole("button", { name: /Ch 1/ });
+      const hide = screen.getByRole("button", { name: /^Hide A Test Book/ });
+      const touch = {
+        pointerType: "touch",
+        isPrimary: true,
+        clientX: 50,
+        clientY: 50,
+      };
+      fireEvent.pointerDown(cover, touch);
+      fireEvent.pointerMove(cover, { ...touch, clientX: 15 });
+      act(() => vi.advanceTimersByTime(500));
+      fireEvent.pointerUp(cover, touch);
+      expect(hide).not.toBeVisible();
+
+      fireEvent.pointerDown(cover, touch);
+      act(() => vi.advanceTimersByTime(500));
+      fireEvent.pointerUp(cover, touch);
+      fireEvent.click(cover);
+      expect(hide).toBeVisible();
+      expect(open).not.toHaveBeenCalled();
+      fireEvent.pointerDown(document.body);
+      expect(hide).not.toBeVisible();
+
+      fireEvent.pointerDown(cover, touch);
+      fireEvent.pointerUp(cover, touch);
+      fireEvent.click(cover);
+      expect(open).toHaveBeenCalledOnce();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it("renders a normal cover for a single continue item", () => {
     const { container } = render(
-      <StackedContinueCard item={continueItem(1)} />,
+      <StackedContinueCard item={continueItem(1)} onOpen={vi.fn()} />,
     );
 
     expect(screen.queryByTestId("stacked-continue-card")).toBeNull();

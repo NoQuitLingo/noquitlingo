@@ -2133,6 +2133,8 @@ export const MESSAGE_KEYS = [
   "navigation:dashboard.continue.chapter",
   "navigation:dashboard.continue.chapterFallback",
   "navigation:dashboard.continue.handoff",
+  "navigation:dashboard.continue.hideBook",
+  "navigation:dashboard.continue.hideFailed",
   "navigation:dashboard.continue.next",
   "navigation:dashboard.continue.nextBadge",
   "navigation:dashboard.continue.nextChapterFallback",

@@ -1,4 +1,5 @@
 import type {
+  ContinueVisibility,
   SourceSummaryResponse,
   SourceSummaryPreviewItem,
 } from "@lumoralingo/api";
@@ -46,6 +47,8 @@ export interface NavigationContinueItem {
 }
 export interface NavigationContinueResponse {
   items: NavigationContinueItem[];
+  /** Each book maps to the specific hide that a reopen can clear. */
+  visibility?: ContinueVisibility;
 }
 export interface NavigationPreview extends SourceSummaryPreviewItem {
   canonical_id?: string | null;
@@ -209,12 +212,28 @@ export function projectNavigationSummary(value: unknown): NavigationSummary {
   return result;
 }
 
+function projectContinueVisibility(value: unknown) {
+  const input = record(value);
+  const revision = number(input.revision);
+  if (!Number.isSafeInteger(revision) || revision < 0) invalid();
+  const hidden: Record<string, string> = {};
+  for (const [bookId, operation] of Object.entries(record(input.hidden))) {
+    const hideId = string(operation);
+    if (!/^epub:[^:\s]+$/.test(bookId) || !hideId) invalid();
+    hidden[bookId] = hideId;
+  }
+  return { revision, hidden };
+}
+
 export function projectNavigationContinue(
   value: unknown,
 ): NavigationContinueResponse {
   const input = record(value);
   if (!Array.isArray(input.items)) invalid();
   return {
+    ...(input.visibility !== undefined && {
+      visibility: projectContinueVisibility(input.visibility),
+    }),
     items: input.items.map((value) => {
       const item = record(value);
       const path = string(item.path);

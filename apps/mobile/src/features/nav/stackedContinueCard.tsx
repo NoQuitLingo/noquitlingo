@@ -7,17 +7,26 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
-import { ChromeFontScale, ChromeText as Text } from "../../components/ui/ChromeText";
+import {
+  ChromeFontScale,
+  ChromeText as Text,
+} from "../../components/ui/ChromeText";
 
+import { X } from "lucide-react-native";
 import { CoverCard } from "../../components/nav/NavCards";
+import { StyledPressable } from "../../components/ui/StyledPressable";
 import { rgbaToken } from "../../styles/tokens";
 import type { ContinueItem } from "./navTypes";
-import { useThemedStyles } from "../../theme/mobileThemeContext";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
 
 interface StackedContinueCardProps {
   imageAuthToken?: string | null;
   isActive: boolean;
+  hideRevealed?: boolean;
   item: ContinueItem;
   recyclingKey: string;
   resolveCoverUri: (uri?: string) => string | undefined;
@@ -28,7 +37,7 @@ interface ContinueCardCopyProps {
   item: ContinueItem;
 }
 
-const styles = createThemedStyles(({ colors }) => ({
+const styles = createThemedStyles(({ colors, shadows }) => ({
   container: {
     aspectRatio: 2 / 3,
     overflow: "visible",
@@ -68,6 +77,34 @@ const styles = createThemedStyles(({ colors }) => ({
   handoffCompletedLayer: {
     zIndex: 2,
   },
+  hideLayer: {
+    position: "absolute",
+    alignSelf: "center",
+    top: 0,
+    aspectRatio: 2 / 3,
+    transformOrigin: "bottom",
+  },
+  hideTarget: {
+    position: "absolute",
+    end: 0,
+    top: 0,
+    width: 48,
+    height: 48,
+    alignItems: "flex-end",
+    padding: 7,
+  },
+  hideDisc: {
+    ...shadows.soft,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.surface.inverse,
+    borderWidth: 1,
+    borderColor: rgbaToken(colors.surface.cardRgb, 0.65),
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  hidePressed: { opacity: 0.74 },
   countPill: {
     backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.82),
     borderColor: rgbaToken(colors.overlay.whiteRgb, 0.35),
@@ -121,6 +158,57 @@ export const getContinueCardSlotWidth = (
   return cardWidth;
 };
 
+/** A sibling of the open target, with the same origin and fan as the front cover. */
+export function ContinueBookHideButton({
+  item,
+  width,
+  label,
+  onHide,
+  onDismiss,
+}: {
+  item: ContinueItem;
+  width: number;
+  label: string;
+  onHide: () => void;
+  onDismiss: () => void;
+}) {
+  const themed = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
+  const count = isNextChapterHandoffItem(item)
+    ? 1
+    : getVisibleContinueCardCount(item);
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[
+        themed.hideLayer,
+        { width },
+        count === 3 && themed.threeCardFrontLayer,
+        count === 2 && themed.twoCardFrontLayer,
+      ]}
+    >
+      <StyledPressable
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onAccessibilityEscape={onDismiss}
+        onTouchStart={(event) => event.stopPropagation()}
+        onPress={onHide}
+        style={themed.hideTarget}
+      >
+        {({ pressed }) => (
+          <View
+            pointerEvents="none"
+            style={[themed.hideDisc, pressed && themed.hidePressed]}
+          >
+            <X size={16} strokeWidth={2.5} color={colors.text.inverse} />
+          </View>
+        )}
+      </StyledPressable>
+    </View>
+  );
+}
+
 export const ContinueCardCopyMobile = memo(function ContinueCardCopyMobile({
   item,
 }: ContinueCardCopyProps) {
@@ -128,7 +216,10 @@ export const ContinueCardCopyMobile = memo(function ContinueCardCopyMobile({
   const themedStyles = useThemedStyles(styles);
   return (
     <View style={themedStyles.copy} testID="continue-card-copy">
-      <Text className="text-text-primary text-xs font-bold" numberOfLines={lines}>
+      <Text
+        className="text-text-primary text-xs font-bold"
+        numberOfLines={lines}
+      >
         {item.title}
       </Text>
       <Text className="text-text-muted text-[11px]" numberOfLines={1}>
@@ -142,6 +233,7 @@ export const StackedContinueCardMobile = memo(
   function StackedContinueCardMobile({
     imageAuthToken,
     isActive,
+    hideRevealed = false,
     item,
     recyclingKey,
     resolveCoverUri,
@@ -166,6 +258,12 @@ export const StackedContinueCardMobile = memo(
         handoffStarted.current = false;
         handoffProgress.setValue(0);
       }
+      if (hideRevealed && handoffIdentity) {
+        // Keep the actionable cover still under the separate hide target.
+        handoffStarted.current = true;
+        handoffProgress.setValue(1);
+        return undefined;
+      }
       if (!isActive) {
         // Finish an interrupted reveal while hidden; returning must not put the
         // already-dismissed chapter/badge back on top of the next chapter.
@@ -187,7 +285,7 @@ export const StackedContinueCardMobile = memo(
         clearTimeout(timer);
         handoffProgress.stopAnimation();
       };
-    }, [handoffProgress, isActive, handoffIdentity]);
+    }, [handoffProgress, isActive, handoffIdentity, hideRevealed]);
 
     const renderCover = (layerItem: ContinueItem, key: string) => (
       <CoverCard
@@ -199,8 +297,16 @@ export const StackedContinueCardMobile = memo(
         toneIndex={toneIndex}
         typeLabel={layerItem.type}
         sourceType={layerItem.sourceType}
-        modeBadge={layerItem.modeBadge}
-        chapterBadge={layerItem.chapterBadge}
+        modeBadge={
+          hideRevealed && layerItem.id === item.id
+            ? undefined
+            : layerItem.modeBadge
+        }
+        chapterBadge={
+          hideRevealed && layerItem.id === item.id
+            ? undefined
+            : layerItem.chapterBadge
+        }
         // The handoff already identifies the completed chapter. A second
         // progress badge collides with the next one and looks like a reset.
         progress={key === "handoff-completed" ? undefined : layerItem.progress}

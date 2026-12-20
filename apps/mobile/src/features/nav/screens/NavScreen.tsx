@@ -22,14 +22,23 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { canAnchorViewport, ReadingAnchor } from "../../../../modules/reading-end-anchor";
+import {
+  canAnchorViewport,
+  ReadingAnchor,
+} from "../../../../modules/reading-end-anchor";
 import { ChromeText as Text } from "../../../components/ui/ChromeText";
+import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { GestureDetector } from "react-native-gesture-handler";
 import Reanimated from "react-native-reanimated";
 import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
 import { useHomeLookupPull } from "../useHomeLookupPull";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
-import { useBoundedViewport, useMeasuredTabInsets, useMobileWindowFrame, useTabPlayerClearance } from "../../../lib/mobileWindowInsets";
+import {
+  useBoundedViewport,
+  useMeasuredTabInsets,
+  useMobileWindowFrame,
+  useTabPlayerClearance,
+} from "../../../lib/mobileWindowInsets";
 import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
 import {
   Redirect,
@@ -95,10 +104,12 @@ import {
 } from "../navDashboardBuilders";
 import type { CollectionId, ContinueItem, SourceCard } from "../navTypes";
 import {
+  ContinueBookHideButton,
   ContinueCardCopyMobile,
   getContinueCardSlotWidth,
   StackedContinueCardMobile,
 } from "../stackedContinueCard";
+import { useContinueBookHide } from "../useContinueBookHide";
 import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
 
 import {
@@ -127,6 +138,7 @@ let nextLibraryEntry = 0;
 
 const HOME_SCROLL_BOTTOM_PADDING = 120;
 const CONTINUE_CARD_GAP = 12;
+const continueCoverUri = (uri?: string) => uri;
 const HOME_HORIZONTAL_GUTTERS = 40;
 // Top padding, heading, gap, and setup action.
 const EMPTY_HOME_CHROME_HEIGHT = 8 + 44 + 8 + 48;
@@ -150,6 +162,7 @@ const navScreenStyles = createThemedStyles(({ colors }) => ({
   continueCardSlot: {
     marginEnd: CONTINUE_CARD_GAP,
   },
+  continuePressed: { opacity: 0.72 },
   continueLoadingFrame: {
     alignItems: "center",
     justifyContent: "center",
@@ -318,8 +331,11 @@ const NavDashboard = memo(function NavDashboard({
   const [resolvingAudiobookId, setResolvingAudiobookId] = useState<
     string | null
   >(null);
-  const { width: viewportWidth, height: viewportHeight, fontScale } =
-    useMobileWindowFrame();
+  const {
+    width: viewportWidth,
+    height: viewportHeight,
+    fontScale,
+  } = useMobileWindowFrame();
   const isNavScreenFocused = useIsFocused();
   const [refreshingSetupSources, setRefreshingSetupSources] = useState(false);
   const [sourcePreviewSeed] = useState(() =>
@@ -336,15 +352,26 @@ const NavDashboard = memo(function NavDashboard({
   );
   // Leave room for the 2:3 cover, heading and two lines of copy above
   // the player, even with the camera rail on the short landscape pane.
-  const extraCopy = Math.max(0, (fontScale - 1) * 30) + Math.max(0, fontScale * 28 - 44);
-  const cardHeightBudget = viewportHeight - insets.top - (dockHeight || insets.bottom) - 132 - extraCopy;
+  const extraCopy =
+    Math.max(0, (fontScale - 1) * 30) + Math.max(0, fontScale * 28 - 44);
+  const cardHeightBudget =
+    viewportHeight -
+    insets.top -
+    (dockHeight || insets.bottom) -
+    132 -
+    extraCopy;
   // Four regular cards across the short edge also leave room for Books in
   // landscape. Keep that same size in portrait: resizing this first rail
   // shifts every scrolled collection, even when Continue is offscreen.
   const shortEdge = Math.min(viewportWidth, viewportHeight);
   const fourAcross =
     Platform.OS === "ios" && shortEdge >= 600 && fontScale <= 1.15
-      ? Math.max(140, Math.floor((shortEdge - HOME_HORIZONTAL_GUTTERS - 3 * CONTINUE_CARD_GAP) / 4))
+      ? Math.max(
+          140,
+          Math.floor(
+            (shortEdge - HOME_HORIZONTAL_GUTTERS - 3 * CONTINUE_CARD_GAP) / 4,
+          ),
+        )
       : Infinity;
   const continueCardWidth = Math.min(
     fourAcross,
@@ -352,7 +379,12 @@ const NavDashboard = memo(function NavDashboard({
     Math.max(150, contentWidth * 0.46),
     // With accessibility text a legible title is more useful than fitting
     // more tiny cards. The rail can scroll and the page owns vertical overflow.
-    Platform.OS === "ios" ? Math.max(fontScale > 1.5 ? 182 : 106, Math.floor(cardHeightBudget * 2 / 3)) : Infinity,
+    Platform.OS === "ios"
+      ? Math.max(
+          fontScale > 1.5 ? 182 : 106,
+          Math.floor((cardHeightBudget * 2) / 3),
+        )
+      : Infinity,
   );
   const sourceCardWidth = Math.max(120, (contentWidth - 14) / 2);
 
@@ -520,11 +552,17 @@ const NavDashboard = memo(function NavDashboard({
   // a layout/clamp event. A new drag detaches the native marker immediately.
   const [endGesture, setEndGesture] = useState<number | null>(null);
   const releaseEnd = useCallback(() => setEndGesture(null), []);
-  const captureEnd = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-    const end = contentSize.height - layoutMeasurement.height;
-    setEndGesture(end > 1 && contentOffset.y >= end - 1 ? event.timeStamp : null);
-  }, []);
+  const captureEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } =
+        event.nativeEvent;
+      const end = contentSize.height - layoutMeasurement.height;
+      setEndGesture(
+        end > 1 && contentOffset.y >= end - 1 ? event.timeStamp : null,
+      );
+    },
+    [],
+  );
 
   const openPath = useCallback(
     (path: string, origin = "nav", libraryEntry?: number, cover?: string) => {
@@ -532,8 +570,14 @@ const NavDashboard = memo(function NavDashboard({
         origin === "continue_card" ? mapBackendRouteToMobile(path) : path;
       // Reuse the already admitted Continue cover, never a raw URL or
       // another episode's artwork. Preserve source and resume parameters.
-      if (Platform.OS === "ios" && cover && mobilePath.startsWith("/podcast/player?")) {
-        const episodeId = Number(new URLSearchParams(mobilePath.split("?")[1]).get("episodeId"));
+      if (
+        Platform.OS === "ios" &&
+        cover &&
+        mobilePath.startsWith("/podcast/player?")
+      ) {
+        const episodeId = Number(
+          new URLSearchParams(mobilePath.split("?")[1]).get("episodeId"),
+        );
         if (Number.isSafeInteger(episodeId) && episodeId > 0) {
           const preview = preparePodcastArtworkPreview(episodeId, cover);
           if (preview) mobilePath += `&artworkPreview=${preview}`;
@@ -578,7 +622,9 @@ const NavDashboard = memo(function NavDashboard({
       try {
         const playback = audiobookPlaybackService.getSnapshot();
         if (Platform.OS === "ios") {
-          setOpeningAudiobook?.(playback.activeBookId === bookId ? null : bookId);
+          setOpeningAudiobook?.(
+            playback.activeBookId === bookId ? null : bookId,
+          );
         }
         if (playback.activeBookId === bookId) {
           if (!playback.isAudioPlaying && !playback.isAudioBuffering)
@@ -736,6 +782,7 @@ const NavDashboard = memo(function NavDashboard({
     () => focusManager.isFocused(),
     () => true,
   );
+  const bookHide = useContinueBookHide(isNavScreenFocused && isAppFocused);
   const waitingForForeground = !isAppFocused && isOnline;
   const continueLoading =
     !continueQuery.value &&
@@ -847,7 +894,10 @@ const NavDashboard = memo(function NavDashboard({
   );
 
   const dashboardStatus = loading ? (
-    <NavHomeLoadingSkeleton contentWidth={contentWidth} continueCardWidth={continueCardWidth} />
+    <NavHomeLoadingSkeleton
+      contentWidth={contentWidth}
+      continueCardWidth={continueCardWidth}
+    />
   ) : error ? (
     <>
       <HomeReadRecovery
@@ -886,23 +936,42 @@ const NavDashboard = memo(function NavDashboard({
       <MobileNavBackdrop />
       {/* Padding on the iOS scroller itself can shift both gutters to the
           left in RTL. Bound the viewport before the scroll origin is applied. */}
-      <View style={styles.body} className={Platform.OS === "ios" ? "px-5" : undefined}>
+      <View
+        style={styles.body}
+        className={Platform.OS === "ios" ? "px-5" : undefined}
+        onTouchStart={bookHide.cancel}
+        onTouchCancel={bookHide.cancel}
+      >
         <GestureDetector gesture={lookup.gesture}>
           <Reanimated.ScrollView
             onScroll={lookup.onScroll}
-            onScrollBeginDrag={canAnchorViewport ? releaseEnd : undefined}
+            onScrollBeginDrag={() => {
+              bookHide.cancel();
+              if (canAnchorViewport) releaseEnd();
+            }}
             onScrollToTop={canAnchorViewport ? releaseEnd : undefined}
             onScrollEndDrag={canAnchorViewport ? captureEnd : undefined}
             onMomentumScrollEnd={canAnchorViewport ? captureEnd : undefined}
             scrollEventThrottle={16}
             testID="mobile-home-scroll"
-            className={Platform.OS === "ios" ? "relative flex-1 pt-2" : "relative flex-1 px-5 pt-2"}
+            className={
+              Platform.OS === "ios"
+                ? "relative flex-1 pt-2"
+                : "relative flex-1 px-5 pt-2"
+            }
             style={surfaces.pageBackground}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[
-              bounded ? { paddingBottom: 16 } : dockHeight
-                ? { paddingBottom: Math.max(HOME_SCROLL_BOTTOM_PADDING, dockHeight + 16) }
-                : styles.scrollContent,
+              bounded
+                ? { paddingBottom: 16 }
+                : dockHeight
+                  ? {
+                      paddingBottom: Math.max(
+                        HOME_SCROLL_BOTTOM_PADDING,
+                        dockHeight + 16,
+                      ),
+                    }
+                  : styles.scrollContent,
               showEmptyHome && styles.fillEmpty,
             ]}
           >
@@ -983,6 +1052,8 @@ const NavDashboard = memo(function NavDashboard({
                       )}
                       <ScrollView
                         horizontal
+                        testID="mobile-home-continue-rail"
+                        onScrollBeginDrag={bookHide.cancel}
                         showsHorizontalScrollIndicator={false}
                         contentContainerStyle={styles.continueRailContent}
                       >
@@ -996,6 +1067,34 @@ const NavDashboard = memo(function NavDashboard({
                                   record.content_id,
                                 )
                               : mapBackendRouteToMobile(item.path);
+                          const { press, button } = bookHide.forCard(
+                            item,
+                            record,
+                            () => {
+                              if (record?.mode === "audiobook_casual")
+                                void resumeAudiobook(record.content_id);
+                              else
+                                openPath(
+                                  item.path,
+                                  "continue_card",
+                                  undefined,
+                                  item.coverImage,
+                                );
+                              deferNavSideEffect(() => {
+                                trackEvent({
+                                  event_name: "nav_continue_open",
+                                  module: "nav",
+                                  action: "open_continue_item",
+                                  source_type: item.type,
+                                  content_id: item.id,
+                                  attributes: {
+                                    mode_badge: item.modeBadge,
+                                    path,
+                                  },
+                                });
+                              });
+                            },
+                          );
                           return (
                             <View
                               key={item.id}
@@ -1004,41 +1103,36 @@ const NavDashboard = memo(function NavDashboard({
                                 continueCardLayoutStyles.slots.get(item.id),
                               ]}
                             >
-                              <TouchableOpacity
-                                activeOpacity={0.72}
+                              <StyledPressable
+                                accessible
+                                accessibilityRole="button"
+                                style={({ pressed }) =>
+                                  pressed && styles.continuePressed
+                                }
                                 disabled={
                                   resolvingAudiobookId === record?.content_id
                                 }
-                                onPress={() => {
-                                  if (record?.mode === "audiobook_casual")
-                                    void resumeAudiobook(record.content_id);
-                                  else openPath(item.path, "continue_card", undefined, item.coverImage);
-                                  deferNavSideEffect(() => {
-                                    trackEvent({
-                                      event_name: "nav_continue_open",
-                                      module: "nav",
-                                      action: "open_continue_item",
-                                      source_type: item.type,
-                                      content_id: item.id,
-                                      attributes: {
-                                        mode_badge: item.modeBadge,
-                                        path,
-                                      },
-                                    });
-                                  });
-                                }}
+                                {...press}
                               >
                                 <View style={continueCardLayoutStyles.content}>
                                   <StackedContinueCardMobile
                                     item={item}
                                     isActive={isNavScreenFocused}
+                                    hideRevealed={Boolean(button)}
                                     recyclingKey={item.id}
-                                    resolveCoverUri={(uri) => uri}
+                                    resolveCoverUri={continueCoverUri}
                                     toneIndex={index + 1}
                                   />
                                   <ContinueCardCopyMobile item={item} />
                                 </View>
-                              </TouchableOpacity>
+                              </StyledPressable>
+                              {button ? (
+                                <ContinueBookHideButton
+                                  {...button}
+                                  item={item}
+                                  width={continueCardWidth}
+                                />
+                              ) : null}
                             </View>
                           );
                         })}

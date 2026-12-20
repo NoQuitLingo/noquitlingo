@@ -26,7 +26,10 @@ import {
 } from "../records";
 import { defineFeatureData } from "../registry";
 import type { LocalDataRuntime } from "../runtime";
-import { readingBookIdentityRecords } from "./readingBook";
+import {
+  readingBookIdentityRecords,
+  removedReadingItemId,
+} from "./readingBook";
 
 import {
   registerDedicatedShelfPreparation,
@@ -447,10 +450,20 @@ export async function synchronizeLibraryPage(
     origin: "remote",
     ifCheckpoint: { id: "library:removals", snapshot: removalFence ?? null },
     upserts: records,
-    removals: source.items.map((item) => ({
-      collection: "library-memberships" as const,
-      id: `removed:${item.item_db_id}`,
-    })),
+    removals: source.items.flatMap((item) => [
+      {
+        collection: "library-memberships" as const,
+        id: `removed:${item.item_db_id}`,
+      },
+      ...(source.source_id === "builtin:reading:local"
+        ? [
+            {
+              collection: "library-memberships" as const,
+              id: removedReadingItemId(item.item_id),
+            },
+          ]
+        : []),
+    ]),
     checkpoint: {
       id,
       recipe: 1,
@@ -659,13 +672,17 @@ export function registerLibraryPreparation(
         const removed = page.records.filter(
           (row) => (row.value as { item_id: string }).item_id === itemId,
         );
-        if (removed.length)
+        const markers = removed.map((row) => `removed:${row.id}`);
+        // A chapter bookmark may predate any saved shelf page or DB-ID pointer.
+        if (!after && match[1] === "reading")
+          markers.push(removedReadingItemId(itemId));
+        if (markers.length)
           await context.commit({
             origin: "remote",
-            upserts: removed.map((row) =>
+            upserts: markers.map((id) =>
               projectedRecord(
                 "library-memberships",
-                `removed:${row.id}`,
+                id,
                 { removed: true },
                 { parent: "removed" },
               ),

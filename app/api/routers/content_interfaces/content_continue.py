@@ -3,10 +3,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import AsyncSessionLocal, get_db
+from app.models.content.continue_schemas import (
+    ContinueItemsResponse,
+    ContinueVisibilityCommand,
+    ContinueVisibilityReceipt,
+)
 from app.services.content.core.continue_items_service import (
     build_continue_items,
     continue_membership_cache_token,
     sort_continue_items,
+)
+from app.services.content.core.continue_visibility import (
+    ContinueVisibilityState,
+    apply_continue_visibility,
+    read_continue_visibility,
 )
 from app.services.core.cache_service import cache_service
 from app.services.core.swr_cache import swr_cache
@@ -26,15 +36,16 @@ async def _build_continue_response_in_new_session(
     user_id: str,
     limit: int,
     include_device_local: bool,
+    visibility: ContinueVisibilityState,
 ) -> dict:
     async with AsyncSessionLocal() as db:
-        items = await build_continue_items(
-            db=db,
+        return await _build_continue_response(
+            db,
             user_id=user_id,
+            limit=limit,
             include_device_local=include_device_local,
+            visibility=visibility,
         )
-    ordered_items = sort_continue_items(items)
-    return {"items": ordered_items[:limit]}
 
 
 async def _build_continue_response(
@@ -43,17 +54,31 @@ async def _build_continue_response(
     user_id: str,
     limit: int,
     include_device_local: bool,
+    visibility: ContinueVisibilityState,
 ) -> dict:
     items = await build_continue_items(
         db=db,
         user_id=user_id,
         include_device_local=include_device_local,
+        visibility=visibility,
     )
     ordered_items = sort_continue_items(items)
-    return {"items": ordered_items[:limit]}
+    return {
+        "items": ordered_items[:limit],
+        "visibility": visibility.public().model_dump(),
+    }
 
 
-@router.get("/api/content/continue")
+@router.post("/api/content/continue/visibility")
+async def post_continue_visibility(
+    command: ContinueVisibilityCommand,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ContinueVisibilityReceipt:
+    return await apply_continue_visibility(db, user_id, command)
+
+
+@router.get("/api/content/continue", response_model=ContinueItemsResponse)
 async def get_continue_items(
     limit: int = 5,
     include_device_local: bool = False,
@@ -63,6 +88,7 @@ async def get_continue_items(
     clamped_limit = max(1, min(limit, 20))
 
     membership = await continue_membership_cache_token(db, user_id=user_id)
+    visibility = await read_continue_visibility(db, user_id)
     content_ver = await cache_service.get_version("content", user_id)
     cache_key = cache_service.namespaced(
         "content",
@@ -70,6 +96,8 @@ async def get_continue_items(
         "private-library-v1",
         "membership",
         membership,
+        "visibility",
+        str(visibility.revision),
         "u",
         user_id,
         "ver",
@@ -89,6 +117,7 @@ async def get_continue_items(
                 user_id=user_id,
                 limit=clamped_limit,
                 include_device_local=include_device_local,
+                visibility=visibility,
             ),
             fresh_seconds=CONTINUE_CACHE_FRESH_SECONDS,
             stale_seconds=CONTINUE_CACHE_STALE_SECONDS,
@@ -100,6 +129,7 @@ async def get_continue_items(
         user_id=user_id,
         limit=clamped_limit,
         include_device_local=include_device_local,
+        visibility=visibility,
     )
     await swr_cache.set(
         cache_key,

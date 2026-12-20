@@ -18,6 +18,7 @@ export * from "./podcast-clip-local";
 export * from "./reading-review";
 export * from "./study-basket";
 export * from "./contentProgress";
+export * from "./continueVisibility";
 export * from "./contentNotes";
 export * from "./content-annotations";
 export * from "./contentUploads";

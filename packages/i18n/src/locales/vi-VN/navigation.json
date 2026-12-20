@@ -269,6 +269,8 @@
       }
     },
     "continue": {
+      "hideBook": "Ẩn {{title}} khỏi mục Học tiếp",
+      "hideFailed": "Không thể ẩn sách. Hãy thử lại.",
       "types": {
         "reading": "Đọc",
         "podcast": "Podcast",

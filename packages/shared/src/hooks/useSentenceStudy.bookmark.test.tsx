@@ -981,12 +981,12 @@ describe("Study canonical bookmark and committed learning integration", () => {
         expect.objectContaining({
           source_id: id,
           title: "Lake",
-          progress_percent: (100 * 2) / 24,
+          progress_percent: 8,
         }),
         expect.objectContaining({
           source_id: second.id,
           title: "Earlier Lake chapter",
-          progress_percent: (100 * 4) / 24,
+          progress_percent: 17,
         }),
       ]),
     );

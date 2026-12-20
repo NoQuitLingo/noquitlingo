@@ -122,6 +122,7 @@ import {
   ReadingTextContext,
   ReadingWordWiseContext,
   loadReadingContent,
+  reopenContinueBook,
   readReadingState,
   readingStateMatchesCore,
   combineReadingCoreState,
@@ -2085,10 +2086,7 @@ const ScopedReadingMode = ({
             throw error;
           }
 
-          if (
-            isUnmountedRef.current ||
-            loadEpoch !== articleLoadEpochRef.current
-          ) {
+          if (!readCurrent()) {
             await tracker.end();
             return;
           }
@@ -2103,6 +2101,18 @@ const ScopedReadingMode = ({
         };
         lookupScope.current = lookupOwner;
         setSelectedArticle(data);
+        if (
+          !options.background &&
+          !isContentReviewMode &&
+          data.source_type === "epub"
+        ) {
+          void reopenContinueBook(data.id).catch((error) => {
+            reportWebActionFailure(error, {
+              operation: "reading.continue.reopen",
+              severity: "warning",
+            });
+          });
+        }
         refreshDecorations();
         setCachedReadingPreview(null);
         collocationFilterCacheRef.current.clear();

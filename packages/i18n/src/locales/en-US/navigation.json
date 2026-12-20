@@ -275,6 +275,8 @@
       }
     },
     "continue": {
+      "hideBook": "Hide {{title}} from Continue learning",
+      "hideFailed": "Couldn’t hide the book. Try again.",
       "types": {
         "reading": "Reading",
         "podcast": "Podcast",

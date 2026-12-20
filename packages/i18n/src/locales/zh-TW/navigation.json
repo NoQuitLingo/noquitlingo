@@ -269,6 +269,8 @@
       }
     },
     "continue": {
+      "hideBook": "從「繼續學習」隱藏《{{title}}》",
+      "hideFailed": "無法隱藏這本書，請再試一次。",
       "types": {
         "reading": "閱讀",
         "podcast": "Podcast",

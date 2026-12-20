@@ -179,6 +179,7 @@ const readingTrackerMocks = vi.hoisted(() => ({
 }));
 
 const sharedMocks = vi.hoisted(() => ({
+  reopenContinueBook: vi.fn().mockResolvedValue(undefined),
   useReadingBookItem: vi.fn(),
   useWordExplainer: vi.fn(),
   handleWordClick: vi.fn(),
@@ -523,6 +524,7 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
     ...actual,
     // Library persistence is exercised by the shared readingBook SQL tests.
     useReadingBookItem: sharedMocks.useReadingBookItem,
+    reopenContinueBook: sharedMocks.reopenContinueBook,
     // Workspace orchestration only. Real content/progress ownership is covered
     // by ReadingMode.persistence.behavior.test.tsx.
     loadReadingContent: async (
@@ -582,6 +584,7 @@ describe("ReadingMode behavior", () => {
   beforeEach(() => {
     apiAuthMocks.authFetch.mockReset();
     sharedMocks.useReadingBookItem.mockReset();
+    sharedMocks.reopenContinueBook.mockClear();
     cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage());
     const scope = createCacheScope("https://reader.test", "account-a");
     cacheFixture.cache.setScope(scope);
@@ -1621,6 +1624,10 @@ describe("ReadingMode behavior", () => {
       "epub:book-one:2",
     );
     expect(chapterTwoTracker?.setAnchor).not.toHaveBeenCalled();
+    expect(sharedMocks.reopenContinueBook.mock.calls).toEqual([
+      ["epub:book-one:0"],
+      ["epub:book-one:2"],
+    ]);
     expect(readingTrackerMocks.construct).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: "epub:book-one:2" }),
       expect.anything(),
@@ -1723,6 +1730,9 @@ describe("ReadingMode behavior", () => {
     );
 
     expect(failedTracker?.setAnchor).not.toHaveBeenCalled();
+    expect(sharedMocks.reopenContinueBook).not.toHaveBeenCalledWith(
+      "epub:book-one:1",
+    );
     expect(screen.queryByRole("heading", { name: "Chapter Two" })).toBeNull();
   });
 
@@ -2467,6 +2477,7 @@ describe("ReadingMode behavior", () => {
       settings: null,
     });
     expect(readingApiMocks.getReadingBundle).not.toHaveBeenCalled();
+    expect(sharedMocks.reopenContinueBook).not.toHaveBeenCalled();
     expect((await screen.findAllByText("Completed")).length).toBeGreaterThan(0);
   });
 
