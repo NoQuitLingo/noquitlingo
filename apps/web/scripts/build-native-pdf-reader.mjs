@@ -33,6 +33,8 @@ const options = {
   metafile: true,
   define: {
     "process.env.NODE_ENV": '"production"',
+    // Let esbuild eliminate browser-only cache imports before resolution.
+    "import.meta.env.MODE": '"native-pdf"',
     "import.meta.env": JSON.stringify({
       MODE: "native-pdf",
       BASE_URL: "/",
@@ -166,6 +168,7 @@ if (
   !reader.inputs.includes("native-pdf:worker") ||
   !reader.inputs.includes("src/lib/nativePdfClientCache.ts") ||
   reader.inputs.includes("src/lib/webClientCache.ts") ||
+  reader.inputs.includes("src/views/pdf/webPdfPages.ts") ||
   !worker.code.includes("lumoraVerifiedPageTree")
 )
   throw new Error("Missing native PDF catalogs or patched worker");

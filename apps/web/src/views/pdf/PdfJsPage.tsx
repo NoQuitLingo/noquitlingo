@@ -267,8 +267,8 @@ interface PdfJsPageProps {
   fallbackTextPage?: PdfTextPage | null;
   onSavedHighlightClick?: (event: PdfSavedHighlightClick) => void;
   onRenderError?: (error: unknown) => void;
-  onRenderSuccess?: () => void;
-  onCanvasRenderSuccess?: () => void;
+  onRenderSuccess?: (hasSelectableText: boolean) => void;
+  onCanvasRenderSuccess?: () => void | (() => void);
   onCanvasRenderError?: (error: unknown) => void;
 }
 
@@ -537,11 +537,15 @@ const renderStructuredTextLayer = (
   const runs = Array.from(textLayer.querySelectorAll("span"), (word) => {
     range.selectNodeContents(word);
     const width = range.getBoundingClientRect().width;
-    return { word, fit: width > 0 ? word.getBoundingClientRect().width / width : 1 };
+    return {
+      word,
+      fit: width > 0 ? word.getBoundingClientRect().width / width : 1,
+    };
   });
   for (const { word, fit } of runs) {
     if (fit <= 0 || !Number.isFinite(fit)) continue;
-    word.style.transformOrigin = word.parentElement?.dir === "rtl" ? "100% 0" : "0 0";
+    word.style.transformOrigin =
+      word.parentElement?.dir === "rtl" ? "100% 0" : "0 0";
     word.style.transform = `scaleX(${fit})`;
   }
 };
@@ -773,11 +777,14 @@ export function PdfJsPage({
   const touchEndReportTimerRef = useRef<number | null>(null);
   // Size mounted pages in the same commit as their unmounted placeholders.
   // Waiting for getPage() leaves the old canvas holding the previous height.
-  const [paint, setPaint] = useState<(PdfPageGeometry & {
-    document: PdfDocumentProxyLike;
-    pageNumber: number;
-    scale: number;
-  }) | null>(null);
+  const [paint, setPaint] = useState<
+    | (PdfPageGeometry & {
+        document: PdfDocumentProxyLike;
+        pageNumber: number;
+        scale: number;
+      })
+    | null
+  >(null);
   // Project both directions of the same transform. A saved quad must
   // follow its glyphs even before PDF.js repaints at the new resolution.
   const pageGeometry = useMemo<PdfPageGeometry | null>(() => {
@@ -837,6 +844,7 @@ export function PdfJsPage({
   useEffect(() => {
     let cancelled = false;
     let renderTask: PdfRenderTask | null = null;
+    let releasePaint: void | (() => void);
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -936,7 +944,7 @@ export function PdfJsPage({
           front.drawImage(buffer, 0, 0);
         }
         paintedPage.current = { document: pdfDocument, pageNumber };
-        onCanvasRenderSuccessRef.current?.();
+        releasePaint = onCanvasRenderSuccessRef.current?.();
         setRenderedPage({
           document: pdfDocument,
           pageNumber,
@@ -960,6 +968,7 @@ export function PdfJsPage({
 
     return () => {
       cancelled = true;
+      releasePaint?.();
       renderTask?.cancel?.();
       // Release the backing store promptly on eviction, but leave the
       // previous image on screen while the same canvas is being resized.
@@ -976,9 +985,10 @@ export function PdfJsPage({
   const sourceWidth = fallbackTextPage?.coordinate_space?.width;
   const sourceHeight = fallbackTextPage?.coordinate_space?.height;
   const textSpace = useMemo(
-    () => sourceWidth && sourceHeight && sourceWidth > 0 && sourceHeight > 0
-      ? { width: sourceWidth, height: sourceHeight }
-      : null,
+    () =>
+      sourceWidth && sourceHeight && sourceWidth > 0 && sourceHeight > 0
+        ? { width: sourceWidth, height: sourceHeight }
+        : null,
     [sourceWidth, sourceHeight],
   );
 
@@ -986,8 +996,11 @@ export function PdfJsPage({
     let cancelled = false;
     let textLayerTask: PdfTextLayerRenderTask | null = null;
     const layer = structuredLayer.current;
-    const reuseText = textSpace && layer?.source === fallbackTextPage &&
-      layer?.document === pdfDocument && layer.pageNumber === pageNumber;
+    const reuseText =
+      textSpace &&
+      layer?.source === fallbackTextPage &&
+      layer?.document === pdfDocument &&
+      layer.pageNumber === pageNumber;
     setOverlayRects([]);
     if (!reuseText) {
       structuredLayer.current = null;
@@ -1017,8 +1030,16 @@ export function PdfJsPage({
             .join(" ");
           pageTextRef.current = nextPageText;
           if (!reuseText) {
-            renderStructuredTextLayer(textLayer, fallbackTextPage, textSpace ?? viewport);
-            structuredLayer.current = { document: pdfDocument, pageNumber, source: fallbackTextPage };
+            renderStructuredTextLayer(
+              textLayer,
+              fallbackTextPage,
+              textSpace ?? viewport,
+            );
+            structuredLayer.current = {
+              document: pdfDocument,
+              pageNumber,
+              source: fallbackTextPage,
+            };
             enableTextNodePointerEvents(textLayer);
           }
           requestAnimationFrame(() => {
@@ -1030,7 +1051,7 @@ export function PdfJsPage({
                   studyWords,
                 ),
               );
-              onRenderSuccessRef.current?.();
+              onRenderSuccessRef.current?.(nextPageText.length > 0);
             }
           });
           return;
@@ -1064,7 +1085,7 @@ export function PdfJsPage({
                 studyWords,
               ),
             );
-            onRenderSuccessRef.current?.();
+            onRenderSuccessRef.current?.(nextPageText.length > 0);
           }
         });
       } catch (error) {
@@ -1221,7 +1242,8 @@ export function PdfJsPage({
         clearDomSelection();
         return;
       }
-      const live = options.clearAfterReport === false ? selection?.getRangeAt(0) : null;
+      const live =
+        options.clearAfterReport === false ? selection?.getRangeAt(0) : null;
       if (live) {
         setLiveRange(true);
         if (activeSelection?.matchesRange?.(live)) return;
@@ -1241,7 +1263,8 @@ export function PdfJsPage({
           )
         : undefined;
       const pageContext = normalizeSelectionContext(pageTextRef.current);
-      const { startContainer, startOffset, endContainer, endOffset } = live ?? range;
+      const { startContainer, startOffset, endContainer, endOffset } =
+        live ?? range;
       onTextSelection({
         matchesRange: live
           ? (current) =>
@@ -1349,15 +1372,23 @@ export function PdfJsPage({
     const handleSelectionChange = () => {
       if (activeSelection?.matchesRange) {
         const selection = window.getSelection?.();
-        setLiveRange(Boolean(selection && !selection.isCollapsed &&
-          textLayerRef.current?.contains(selection.anchorNode)));
+        setLiveRange(
+          Boolean(
+            selection &&
+            !selection.isCollapsed &&
+            textLayerRef.current?.contains(selection.anchorNode),
+          ),
+        );
       }
       if (selectionTimer !== null) window.clearTimeout(selectionTimer);
-      selectionTimer = window.setTimeout(() => {
-        selectionTimer = null;
-        if (touchSelectionRef.current) return;
-        reportTextSelection(null, { clearAfterReport: false });
-      }, activeSelection ? 60 : TOUCH_SELECTION_STABLE_DELAY_MS);
+      selectionTimer = window.setTimeout(
+        () => {
+          selectionTimer = null;
+          if (touchSelectionRef.current) return;
+          reportTextSelection(null, { clearAfterReport: false });
+        },
+        activeSelection ? 60 : TOUCH_SELECTION_STABLE_DELAY_MS,
+      );
       if (touchSelectionRef.current) {
         touchSelectionRef.current.selectionChanged = true;
       }

@@ -7,6 +7,7 @@ import {
   ClientReadCache,
   pdfManifestResource,
   CLIENT_CACHE_LIMITS,
+  PDF_PAGE_PART_BYTES,
   type CacheEntry,
 } from "@lumoralingo/shared/client-cache";
 import {
@@ -41,7 +42,7 @@ const key = createCacheKey({
   domain: "visual-content",
   representation: "pdf-manifest-v1",
   id: session.sourceId,
-  parameters: { locale: "en-US" },
+  parameters: {},
 });
 beforeEach(() => {
   native.active = true;
@@ -194,7 +195,16 @@ describe("embedded PDF native storage transport", () => {
 
   it("persists and restores through the host, with no browser IndexedDB and no network on a fresh read", async () => {
     const disk = createMemoryCacheStorage();
+    // Force a second packet and a non-aligned final slice.
+    const png = atob("iVBORw0KGgoAAAAN").padEnd(PDF_PAGE_PART_BYTES + 7, "\0");
+    const readPagePart = vi.fn(
+      async (_revision: string, _page: number, offset: number) => ({
+        size: png.length,
+        data: btoa(png.slice(offset, offset + PDF_PAGE_PART_BYTES)),
+      }),
+    );
     const host = createPdfReaderCacheHost({
+      readPagePart,
       session,
       isCurrent: () => native.active,
       canRestore: () => true,
@@ -227,7 +237,8 @@ describe("embedded PDF native storage transport", () => {
       session.sourceId,
       "en-US",
     );
-    const cache = new ClientReadCache(createNativePdfCacheStorage(session));
+    const storage = createNativePdfCacheStorage(session);
+    const cache = new ClientReadCache(storage);
     cache.setScope(session.scope);
     expect(await cache.read(resource)).toMatchObject({ source: "network" });
     const fetch = vi.spyOn(resource, "fetch");
@@ -237,6 +248,20 @@ describe("embedded PDF native storage transport", () => {
     });
     expect(fetch).not.toHaveBeenCalled();
     expect(await disk.usage()).toMatchObject({ entries: 1 });
+    const revision = `sha256:${"a".repeat(64)}`;
+    const { signal } = new AbortController();
+    expect(
+      await storage.readPage(`sha256:${"b".repeat(64)}`, 0, signal),
+    ).toBeNull();
+    expect(await storage.readPage(revision, 1, signal)).toBeNull();
+    expect(readPagePart).not.toHaveBeenCalled();
+    expect(await storage.readPage(revision, 0, signal)).toMatchObject({
+      type: "image/png",
+      size: png.length,
+    });
+    await disk.invalidate(session.scope, ["visual-content"]);
+    expect(await storage.readPage(revision, 0, signal)).toBeNull();
+    expect(readPagePart).toHaveBeenCalledTimes(2);
     cache.dispose();
     host.dispose();
   });

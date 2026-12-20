@@ -100,6 +100,12 @@ change. Use the same provider client for a given flow and environment.
 
    A provider missing from only one channel usually means its Apple Services ID or App ID is missing. If both providers are absent, check the public origin and the backend environment (never dump secrets). If mobile buttons alone are missing, check that the installed build has the native modules, that the configured scheme matches, and that the phone can reach the API.
 
+   On Mobile, verify a signed-out cold launch as well as logout. Discovery is
+   scoped to the focused screen and selected origin. The public provider and
+   legacy status reads share at most two transient retries; reconnect or
+   foreground can wake a pending retry. Do not replay sign-in, assume permission
+   to register, or treat provider visibility as proof of authorization.
+
 3. On Mobile and Web, test a first login and a returning login after logout for each available provider. Cancel once and verify password login still works. Test an existing password account with the same email: provider sign-in must not take it over. For Apple, also test **Hide My Email** and signing into the same account on iOS and on Web or Android. On Android, tap **Return to LumoraLingo** when the browser shows the return page. For a redirect mismatch, compare the registered and deployed origins and exact callback paths; for Apple’s native sheet, check the app ID, key association, entitlement and installed provisioning profile.
 4. On Connected Desktop, sign in to the same account used on Mobile. Verify that a cancelled or expired attempt leaves the existing account selection intact. Expire the Desktop session and confirm that signing in again restores the same account and returns to the original screen.
 5. Delete a disposable provider account from Settings. The app asks for a fresh sign-in with the same provider account, not for a nonexistent password. Apple revocation is attempted before the stored data is purged; an unavailable revocation endpoint does not prevent deletion. Check the resulting signed-out state and verify that the old application session no longer works. Treat Apple revocation warnings as operational signals, not a reason to retain the user’s data.

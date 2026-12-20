@@ -1,6 +1,14 @@
-export function createTwoPagePdfBytes(paddingBytes = 0, nested = false) {
-  const stream = (label: string) => {
-    const text = `BT /F1 18 Tf 40 500 Td (${label}) Tj ET\n${" ".repeat(paddingBytes)}`;
+export function createTwoPagePdfBytes(
+  paddingBytes = 0,
+  nested = false,
+  secondPage: "text" | "graphic" = "text",
+) {
+  const stream = (label: string | null) => {
+    const paint =
+      label === null
+        ? "0.3 g 40 500 190 18 re f"
+        : `BT /F1 18 Tf 40 500 Td (${label}) Tj ET`;
+    const text = `${paint}\n${" ".repeat(paddingBytes)}`;
     return `<< /Length ${Buffer.byteLength(text)} >>\nstream\n${text}endstream`;
   };
   const objects = [
@@ -14,7 +22,7 @@ export function createTwoPagePdfBytes(paddingBytes = 0, nested = false) {
         : `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Resources << /Font << /F1 7 0 R >> >> /Contents ${content} 0 R >>`,
     ),
     stream("Cached PDF first page"),
-    stream("Cached PDF second page"),
+    stream(secondPage === "text" ? "Cached PDF second page" : null),
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ...(nested
       ? [3, 4].map(

@@ -46,6 +46,7 @@ export type PdfReaderErrorOperation =
 
 export type PdfReaderToNativeMessage =
   | { type: "PDF_RELOAD"; sourceId: string }
+  | { type: "PDF_OFFLINE_PAGE"; sourceId: string; readable: boolean }
   | {
       type: "PDF_PAGE_RENDERED";
       sourceId: string;
@@ -114,6 +115,7 @@ export type NativeToPdfReaderMessage =
       retry?: boolean;
     }
   | { type: "GO_TO_PAGE"; pageIndex: number }
+  | { type: "PDF_CONNECTIVITY"; online: boolean }
   | { type: "REFRESH_ANNOTATIONS" }
   | { type: "PDF_HIGHLIGHTS"; action: "attach" | "toggle" }
   | {
@@ -162,6 +164,10 @@ export const parseNativeToPdfReaderMessage = (
         };
       }
       return null;
+    case "PDF_CONNECTIVITY":
+      return typeof parsed.online === "boolean"
+        ? { type: "PDF_CONNECTIVITY", online: parsed.online }
+        : null;
     case "GO_TO_PAGE":
       return isFiniteNumber(parsed.pageIndex)
         ? { type: "GO_TO_PAGE", pageIndex: parsed.pageIndex }

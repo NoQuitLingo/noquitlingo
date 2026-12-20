@@ -1,5 +1,6 @@
 import { message, type MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import type { AnnotationIssue } from "./usePdfAnnotationState";
 
 /** Recovery stays in the existing reader, never behind an offline-mode control.
@@ -25,23 +26,21 @@ export function PdfAnnotationNotice({
   return (
     <div
       role="status"
-      className="rounded border border-border-default bg-surface-card p-2 text-xs text-text-secondary"
+      data-pdf-recovery-action="true"
+      className="flex items-center justify-between gap-2 rounded border border-border-default bg-surface-card p-2 text-xs text-text-secondary"
     >
       <p>{formatMessage(descriptor)}</p>
-      <button
-        type="button"
-        className="mt-1 font-semibold underline"
+      <RetryIconButton
+        label={t(
+          issue === "conflict"
+            ? "content:pdf.highlightReload"
+            : "content:pdf.retryHighlights",
+        )}
         onClick={() => {
           if (issue === "conflict") window.location.reload();
           else void onRetry();
         }}
-      >
-        {t(
-          issue === "conflict"
-            ? "content:pdf.highlightReload"
-            : "common:actions.retry",
-        )}
-      </button>
+      />
     </div>
   );
 }

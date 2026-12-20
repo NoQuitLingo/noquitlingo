@@ -90,7 +90,14 @@ import { ToolsToggleButton } from "../../components/ui/ToolsToggleButton";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
-import { getMobileClientCache } from "../../lib/mobileClientCache";
+import {
+  getMobileClientCache,
+  getMobilePageImageCache,
+} from "../../lib/mobileClientCache";
+import { mobileWifiSignal } from "../../lib/queryLifecycle";
+import { mobilePdfPageResource } from "../pdf-webview/mobilePdfPages";
+import { schedulePdfPageCache } from "@lumoralingo/shared/pdf-reader";
+import { getLocalDataRuntime } from "@lumoralingo/shared/pdf-annotations";
 import {
   useMobileComicReadModel,
   useMobilePdfReadModel,
@@ -639,6 +646,7 @@ function ScrollComicPage({
   imageAuthToken,
   assetRetryKey,
   isLoaded,
+  cacheOnly,
   measuredShape,
   ocrOverlay,
   renderOcrOverlay,
@@ -656,6 +664,7 @@ function ScrollComicPage({
   imageAuthToken: string | null;
   assetRetryKey: number;
   isLoaded: boolean;
+  cacheOnly: boolean;
   measuredShape?: ComicPageMeasuredShape | null;
   ocrOverlay?: ComicOcrOverlayResult | null;
   renderOcrOverlay: (params: {
@@ -703,6 +712,8 @@ function ScrollComicPage({
       />
       {isLoaded && imageSource && !failed ? (
         <CachedPageImage
+          key={cacheOnly ? "preview" : "page"}
+          cacheOnly={cacheOnly}
           source={imageSource}
           style={{ width, height }}
           contentFit={contentFit}
@@ -909,6 +920,10 @@ function VisualPageReaderScreen({
     [model.data.scope],
   );
   const dirtyProgressRef = useRef(false);
+  const [paintedPdfPage, setPaintedPdfPage] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    setPaintedPdfPage(null);
+  }, [currentPage, readerMode, assetRetryKey, imageRetryKey]);
   const activityTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastInteractionAtRef = useRef<number | null>(null);
   const activityBuffer = useRef(new ContentActivityBuffer()).current;
@@ -1249,6 +1264,7 @@ function VisualPageReaderScreen({
   const flushProgress = useCallback(
     async (pageIndex = currentPageRef.current) => {
       const canWrite = documentActions.current.canWrite;
+      if (config.sourceType === "pdf" && paintedPdfPage !== pageIndex) return;
       if (!isLiveReader() || !canWrite() || !dirtyProgressRef.current) {
         return;
       }
@@ -1286,6 +1302,7 @@ function VisualPageReaderScreen({
     [
       bundle?.metadata?.document_revision,
       config,
+      paintedPdfPage,
       handleDocumentStatus,
       isLiveReader,
       sourceId,
@@ -1998,8 +2015,42 @@ function VisualPageReaderScreen({
     };
   }, []);
 
+  // The visual fallback already fetched its displayed image. Like the
+  // WebView, it must not save a failed navigation or warm a cold neighbor.
+  useEffect(() => {
+    if (paintedPdfPage === currentPage) void flushProgress(currentPage);
+  }, [currentPage, flushProgress, paintedPdfPage]);
+
   useEffect(() => {
     if (!currentPageData) return;
+    if (config.sourceType === "pdf") {
+      if (
+        paintedPdfPage !== currentPage ||
+        !documentRevision ||
+        !mobileWifiSignal()
+      )
+        return;
+      const target = { sourceId, baseUrl: authService.getBaseUrl() };
+      const cache = getMobileClientCache();
+      const admission = cache.getAdmission();
+      if (!admission.scope) return;
+      const { scope } = admission;
+      return schedulePdfPageCache(
+        { revision: documentRevision, pageIndex: currentPage, pageCount },
+        {
+          images: getMobilePageImageCache(),
+          displayedAsImage: true,
+          resource: (page) =>
+            mobilePdfPageResource(target, page.revision, page.pageIndex),
+          canAcquire: () =>
+            isLiveReader() &&
+            cache.getAdmission() === admission &&
+            cache.canRestoreScope(scope) &&
+            (getLocalDataRuntime(cache)?.canSynchronize() ?? false),
+          wifiSignal: mobileWifiSignal,
+        },
+      );
+    }
     const controller = new AbortController();
     const adjacentPages = getAdjacentComicPageIndexes(currentPage, pageCount)
       .filter((index) => index !== currentPage)
@@ -2026,6 +2077,8 @@ function VisualPageReaderScreen({
     };
   }, [
     assetRetryKey,
+    config.sourceType,
+    paintedPdfPage,
     currentPage,
     currentPageData,
     documentRevision,
@@ -2371,8 +2424,11 @@ function VisualPageReaderScreen({
                 contentFit="contain"
                 transition={150}
                 onLoad={(event) => {
+                  if (currentPageRef.current !== currentPage) return;
                   rememberMeasuredPageShape(currentPageData.assetPath, event);
                   setCurrentPageImageReady(true);
+                  if (config.sourceType === "pdf")
+                    setPaintedPdfPage(currentPage);
                 }}
                 onError={() => {
                   void handleComicImageLoadError({ showPagedError: true });
@@ -2660,13 +2716,24 @@ function VisualPageReaderScreen({
                         imageAuthToken={imageAuthToken}
                         assetRetryKey={assetRetryKey}
                         isLoaded={scrollLoadedPageIndexes.has(index)}
+                        cacheOnly={
+                          config.sourceType === "pdf" && currentPage !== index
+                        }
                         measuredShape={measuredPageShapes[item.assetPath]}
                         ocrOverlay={mapContentOcrResultToComicOverlay(
                           ocrResponses[item.index]?.result,
                         )}
                         renderOcrOverlay={renderComicOcrOverlay}
                         onBlankPress={toggleControlsFromBlankArea}
-                        onImageLoad={rememberMeasuredPageShape}
+                        onImageLoad={(path, event) => {
+                          rememberMeasuredPageShape(path, event);
+                          if (
+                            config.sourceType === "pdf" &&
+                            currentPage === index &&
+                            currentPageRef.current === index
+                          )
+                            setPaintedPdfPage(index);
+                        }}
                         onRetryImage={retryPageImages}
                         onImageError={(pageIndex) => {
                           void handleComicImageLoadError({ pageIndex });

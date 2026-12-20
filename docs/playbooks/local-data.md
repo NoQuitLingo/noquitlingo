@@ -467,10 +467,12 @@ that bridge. Source implementation and native qualification remain separate gate
 
 Visual manifests use an explicit content-only projection. Exact-revision page
 images bind source, page, document revision and byte digest; PDF raster fallback
-uses the same image owner as preparation. Full documents remain with their existing
-file/delivery owners. Nearby preparation reads completed OCR via GET and never
-starts a scan. Memory-pressure original Comic fallbacks without retention metadata
-remain temporary and must not produce a durable-ready receipt.
+uses the same image owner as preparation. [PDF reader policy](pdf-runtime.md#automatic-pdf-page-cache)
+owns full-page acquisition; the general visual job checks only the current
+PDF image locally. It still prepares nearby comic images. Full documents remain
+with their existing file/delivery owners. Preparation reads completed OCR via
+GET and never starts a scan. Memory-pressure original Comic fallbacks without
+retention metadata remain temporary and must not produce a durable-ready receipt.
 
 Audiobook chapter pages stage by revision before publishing their book pointer.
 RSS transcripts bind both source and selected transcript revisions and omit job

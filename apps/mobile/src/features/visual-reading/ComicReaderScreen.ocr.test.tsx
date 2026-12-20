@@ -1418,6 +1418,12 @@ describe("ComicReaderScreen OCR", () => {
         ),
       );
       fireEvent.press(screen.getByTestId("comic-reader-next-page"));
+      if (kind === "pdf") {
+        expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
+        fireEvent(screen.getByTestId("visual-page-image"), "load", {
+          source: { width: 1200, height: 1800 },
+        });
+      }
       await waitFor(
         () =>
           expect(contentProgressApi.putProgress).toHaveBeenCalledWith(
@@ -1504,6 +1510,15 @@ describe("ComicReaderScreen OCR", () => {
         ),
       );
       fireEvent.press(screen.getByTestId("comic-reader-next-page"));
+      if (kind === "pdf") {
+        await settleSaveTimer();
+        expect(
+          [...bookmarks.values()].map((raw) => JSON.parse(raw).pageIndex),
+        ).not.toContain(1);
+        fireEvent(screen.getByTestId("visual-page-image"), "load", {
+          source: { width: 1200, height: 1800 },
+        });
+      }
       await settleSaveTimer();
       expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
       expect([...bookmarks.values()].map((raw) => JSON.parse(raw))).toEqual([

@@ -33,6 +33,60 @@ export interface PdfResumePreview extends PdfPreviewPage {
   height: number;
 }
 
+/** The only automatic network work for a settled PDF location. A Wi-Fi
+ * association supplies a revocable signal, not an estimate of link speed. */
+export function schedulePdfPageCache(
+  page: PdfPreviewPage,
+  options: {
+    images: MediaReadCache;
+    resource(page: PdfPreviewPage): Promise<MediaResource | null>;
+    canAcquire(): boolean;
+    /** The visual fallback already acquired the current image to display it. */
+    displayedAsImage?: boolean;
+    wifiSignal?(): AbortSignal | undefined;
+  },
+) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const current = () => !signal.aborted && options.canAcquire();
+  const cancel = () => controller.abort();
+  const prepare = async () => {
+    let wifi: AbortSignal | undefined;
+    try {
+      const end = Math.min(page.pageCount, page.pageIndex + 3);
+      for (let index = page.pageIndex; index < end; index++) {
+        if (!current()) return;
+        if (index === page.pageIndex + 1) {
+          wifi = options.wifiSignal?.();
+          if (!wifi || wifi.aborted) return;
+          wifi.addEventListener("abort", cancel, { once: true });
+        }
+        const resource = await options.resource({ ...page, pageIndex: index });
+        if (!resource || !current()) return;
+        const result = await options.images.read(
+          resource,
+          options.displayedAsImage && index === page.pageIndex
+            ? { signal, cacheOnly: true }
+            : { signal },
+        );
+        result.file?.release();
+        if (!result.file || result.refreshFailed || result.transient) return;
+      }
+    } finally {
+      wifi?.removeEventListener("abort", cancel);
+    }
+  };
+  const timer = setTimeout(() => {
+    void prepare().catch(() => {
+      // A failed optional read never blocks the reader or starts a retry loop.
+    });
+  }, 500);
+  return () => {
+    clearTimeout(timer);
+    cancel();
+  };
+}
+
 /** A loading-only projection of existing raster bytes. No bookmark writes,
  * learning events, document downloads or independent persistence owner. */
 export function createPdfResumePreview(options: {
@@ -40,6 +94,7 @@ export function createPdfResumePreview(options: {
   isCurrent(): boolean;
   /** Authenticated reachability for speculative reads, not local admission. */
   canAcquire?(): boolean;
+  wifiSignal?(): AbortSignal | undefined;
   restoreManifest(): Promise<PdfManifest | null>;
   progressStore: PageProgressStore;
   images: MediaReadCache;
@@ -57,8 +112,7 @@ export function createPdfResumePreview(options: {
   let document: PdfPreviewDocument | null = null;
   let selectedPage = 0;
   let selectionObserved = false;
-  let prefetch: AbortController | null = null;
-  let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
+  let prefetch: (() => void) | null = null;
   let scheduledKey: string | null = null;
   const listeners = new Set<() => void>();
   const current = () =>
@@ -87,9 +141,7 @@ export function createPdfResumePreview(options: {
     if (snapshot) publish(null);
   };
   const cancelPrefetch = () => {
-    clearTimeout(prefetchTimer);
-    prefetchTimer = undefined;
-    prefetch?.abort();
+    prefetch?.();
     prefetch = null;
     scheduledKey = null;
   };
@@ -229,28 +281,16 @@ export function createPdfResumePreview(options: {
       if (scheduledKey === key) return;
       cancelPrefetch();
       scheduledKey = key;
-      const controller = new AbortController();
-      prefetch = controller;
-      prefetchTimer = setTimeout(() => {
-        prefetchTimer = undefined;
-        void (async () => {
-          if (!current() || controller.signal.aborted || !canAcquire()) return;
-          const resource = await options.resource(identity);
-          if (
-            !resource ||
-            !current() ||
-            controller.signal.aborted ||
-            !canAcquire()
-          )
-            return;
-          const result = await images.read(resource, {
-            signal: controller.signal,
-          });
-          result.file?.release();
-        })().catch(() => {
-          /* Optional bounded prefetch; never a reader error. */
-        });
-      }, 500);
+      prefetch = schedulePdfPageCache(identity, {
+        images,
+        resource: options.resource,
+        canAcquire: () => current() && canAcquire(),
+        wifiSignal: options.wifiSignal,
+      });
+    },
+    showOfflinePage() {
+      hide();
+      cancelPrefetch();
     },
     failed() {
       const resourceKey = snapshot?.resourceKey;

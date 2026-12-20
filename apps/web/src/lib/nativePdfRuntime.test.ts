@@ -176,7 +176,7 @@ describe("native PDF runtime", () => {
       new MessageEvent("message", { data: wrapPdfReaderMessage(owner, reply) }),
     );
     expect(await authService.getAccessToken()).toBeNull();
-    const next = runtime.refreshNativePdfAuthentication();
+    const next = runtime.reconnectNativePdfSession();
     const nextId = JSON.parse(post.mock.calls[1][0]).message.requestId;
     window.dispatchEvent(
       new MessageEvent("message", {
@@ -185,6 +185,8 @@ describe("native PDF runtime", () => {
     );
     await next;
     expect(await authService.getAccessToken()).toBe("new-token");
+    await runtime.reconnectNativePdfSession();
+    expect(post).toHaveBeenCalledTimes(2);
     expect(localStorage.length).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
   });

@@ -34,6 +34,13 @@ function finishAuthRequest(error?: Error) {
   else pending.resolve();
 }
 
+/** Only a reconnect or explicit retry may turn a tokenless local reader into
+ * a network client. Ordinary reads stay offline until the same host replies. */
+export async function reconnectNativePdfSession() {
+  if (getNativePdfSession()?.version === 2 && !credentials.get("access_token"))
+    await refreshNativePdfAuthentication();
+}
+
 /** JSON and PDF.js HTTP requests join one native-owned credential renewal. */
 export function refreshNativePdfAuthentication(
   rejectedToken?: string,

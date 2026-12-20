@@ -24,6 +24,14 @@ export function getWebClientCache(): ClientReadCache {
   return cache;
 }
 
+export async function readNativePdfPage(
+  revision: string,
+  pageIndex: number,
+  signal: AbortSignal,
+) {
+  return storage?.readPage(revision, pageIndex, signal) ?? null;
+}
+
 export function primeNativePdfManifest(key: string) {
   const session = getNativePdfSession();
   if (session && cache?.getScope() === session.scope) storage?.prime(key);

@@ -3,6 +3,17 @@ import { focusManager, onlineManager } from "@tanstack/react-query";
 import { useAuthStore } from "@lumoralingo/store";
 
 let refreshConnectivity: (() => void) | undefined;
+let wifi: AbortController | undefined;
+
+/** Only explicit, current Wi-Fi evidence permits speculative transfers. */
+export function mobileWifiSignal() {
+  return wifi?.signal;
+}
+
+function clearWifi() {
+  wifi?.abort();
+  wifi = undefined;
+}
 
 /** Retry must also repair a stale offline snapshot, not just queue another read. */
 export function refreshMobileQueryConnectivity() {
@@ -35,17 +46,25 @@ export function startMobileQueryLifecycle() {
       verify();
       // Native reconnect events may be missed while Android suspends JS.
       refresh();
-    }
+    } else clearWifi();
     focusManager.setFocused(state === "active");
   });
   // Lazy native loading keeps an old development shell functional until rebuilt.
   void import("expo-network")
     .then((network) => {
       if (disposed) return;
-      const update = (state: { isConnected?: boolean }) => {
+      const update = (state: import("expo-network").NetworkState) => {
         if (disposed) return;
         // A local/self-host server may work without Android's public Internet
         // validation. Only an explicitly disconnected interface pauses requests.
+        if (
+          state.isConnected === true &&
+          state.type === network.NetworkStateType.WIFI &&
+          state.isInternetReachable !== false &&
+          AppState.currentState === "active"
+        ) {
+          wifi ??= new AbortController();
+        } else clearWifi();
         const online = state.isConnected !== false;
         if (online && !onlineManager.isOnline()) verify();
         onlineManager.setOnline(online);
@@ -71,6 +90,7 @@ export function startMobileQueryLifecycle() {
     .catch(() => undefined);
   return () => {
     disposed = true;
+    clearWifi();
     appState.remove();
     removeNetwork?.();
     if (refreshConnectivity === refresh) refreshConnectivity = undefined;

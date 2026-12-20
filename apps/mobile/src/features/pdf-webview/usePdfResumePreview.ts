@@ -17,8 +17,8 @@ import {
   subscribeMobileCacheStorage,
 } from "../../lib/mobileClientCache";
 import { mobilePageProgressStore } from "../../lib/mobilePageProgress";
-import { createMobileImageResource } from "../../lib/mobileImageResource";
-import { buildMobileContentAssetUrl } from "../visual-reading/comicAssetUrl";
+import { mobileWifiSignal } from "../../lib/queryLifecycle";
+import { mobilePdfPageResource } from "./mobilePdfPages";
 
 type PreviewOwner = ReturnType<typeof createPdfResumePreview>;
 
@@ -55,15 +55,8 @@ export function usePdfResumePreview(options: {
       progressStore: mobilePageProgressStore,
       images: getMobilePageImageCache(),
       resource: (page) =>
-        createMobileImageResource(
-          buildMobileContentAssetUrl(
-            session.sourceId,
-            `pages/${page.pageIndex}`,
-            { documentRevision: page.revision },
-          ),
-          session.baseUrl,
-          "pages",
-        ),
+        mobilePdfPageResource(session, page.revision, page.pageIndex),
+      wifiSignal: mobileWifiSignal,
     });
     ownerRef.current = owner;
     const unsubscribe = owner.subscribe(() => setData(owner.getSnapshot()));
@@ -105,6 +98,9 @@ export function usePdfResumePreview(options: {
         if (documentRevision)
           ownerRef.current?.rendered({ revision: documentRevision, pageIndex });
         else ownerRef.current?.retire(); // Older Web shell: no exact-byte proof for prefetch.
+      },
+      showOfflinePage() {
+        ownerRef.current?.showOfflinePage();
       },
       failed() {
         ownerRef.current?.failed();

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { CacheDenialReason } from "@lumoralingo/shared/client-cache";
 
 import type { PdfLoadPolicy } from "../../api/pdf";
 import type { PdfDocumentProxyLike } from "./PdfJsPage";
@@ -8,18 +9,20 @@ import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 type UsePdfDocumentResourceOptions = {
   sourceId: string | null;
   scopeKey?: string | null;
+  offline?: boolean;
+  retryGeneration?: number;
   documentAssetPath: string | null | undefined;
   documentRevision?: string | null;
   deliveryUrl?: string | null;
   loadPolicy?: PdfLoadPolicy | null;
-  onAccessDenied?: (
-    reason: "unauthorized" | "forbidden" | "not-found",
-  ) => void | Promise<void>;
+  onAccessDenied?: (reason: CacheDenialReason) => void | Promise<void>;
 };
 
 export const usePdfDocumentResource = ({
   sourceId,
   scopeKey,
+  offline,
+  retryGeneration,
   documentAssetPath,
   documentRevision,
   deliveryUrl,
@@ -29,6 +32,8 @@ export const usePdfDocumentResource = ({
   const loadPolicyJson = JSON.stringify(loadPolicy ?? null);
   const identity = JSON.stringify([
     scopeKey,
+    offline,
+    retryGeneration,
     sourceId,
     documentAssetPath,
     documentRevision,
@@ -42,6 +47,31 @@ export const usePdfDocumentResource = ({
   );
   const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
 
+  const [unreachable, setUnreachable] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const classifyFailure = useCallback(
+    (error: unknown, render = false) => {
+      const status = (error as { status?: number } | null)?.status;
+      const denial =
+        status === 401
+          ? "unauthorized"
+          : status === 403
+            ? "forbidden"
+            : status === 404 || status === 410
+              ? "not-found"
+              : status === 409
+                ? "revision-changed"
+                : null;
+      setDenied(Boolean(denial));
+      if (denial) void onAccessDenied?.(denial);
+      setUnreachable(
+        error instanceof TypeError ||
+          (!status && !render) ||
+          (status !== undefined && status >= 500),
+      );
+    },
+    [onAccessDenied],
+  );
   const reportPdfRenderError = useCallback(
     (renderError: unknown) => {
       reportWebActionFailure(renderError, {
@@ -50,17 +80,20 @@ export const usePdfDocumentResource = ({
       });
       setPdfLoadError("PDF rendering unavailable.");
       setFailureIdentity(identity);
+      classifyFailure(renderError, true);
     },
-    [identity],
+    [classifyFailure, identity],
   );
 
   useEffect(() => {
-    if (!sourceId || !documentAssetPath) return;
+    if (!sourceId || !documentAssetPath || offline) return;
 
     let cancelled = false;
     let loadedDocument: PdfDocumentProxyLike | null = null;
     const abortController = new AbortController();
     setPdfLoadError(null);
+    setDenied(false);
+    setUnreachable(false);
     setPdfDocument(null);
 
     loadPdfDocument(sourceId, documentAssetPath, {
@@ -87,22 +120,7 @@ export const usePdfDocumentResource = ({
           setPdfDocument(null);
           setPdfLoadError("PDF rendering unavailable.");
           setFailureIdentity(identity);
-          const status = (loadError as { status?: unknown } | null)?.status;
-          const denial =
-            status === 401
-              ? "unauthorized"
-              : status === 403
-                ? "forbidden"
-                : status === 404 || status === 410
-                  ? "not-found"
-                  : null;
-          if (denial && onAccessDenied)
-            void Promise.resolve()
-              .then(() => {
-                if (!cancelled && !abortController.signal.aborted)
-                  return onAccessDenied(denial);
-              })
-              .catch(() => undefined);
+          classifyFailure(loadError);
           reportWebActionFailure(loadError, {
             operation: "pdf.document.render_load",
             severity: "warning",
@@ -131,7 +149,8 @@ export const usePdfDocumentResource = ({
     loadPolicyJson,
     sourceId,
     identity,
-    onAccessDenied,
+    offline,
+    classifyFailure,
   ]);
 
   const documentError = failureIdentity === identity ? pdfLoadError : null;
@@ -141,6 +160,8 @@ export const usePdfDocumentResource = ({
         ? pdfDocument
         : null,
     pdfLoadError: documentError,
+    documentDenied: Boolean(documentError && denied),
+    documentUnreachable: Boolean(documentError && unreachable),
     reportPdfRenderError,
   };
 };

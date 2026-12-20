@@ -8,6 +8,10 @@ import {
   PDF_CACHE_BRIDGE_DEADLINE_MS,
   PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS,
   PDF_CACHE_BRIDGE_MAX_PENDING,
+  PDF_PAGE_PART_BYTES,
+  PAGE_IMAGE_CACHE_LIMITS,
+  sniffCachedImage,
+  type PdfPagePart,
   type CacheInvalidation,
   type CacheStorageSnapshot,
   type ClientCacheStorage,
@@ -23,7 +27,15 @@ import {
  * fails closed to online reads, never to WebView IndexedDB or cookie auth. */
 export function createNativePdfCacheStorage(
   session: PdfReaderSession,
-): ClientCacheStorage & { prime(key: string): void; dispose(): void } {
+): ClientCacheStorage & {
+  prime(key: string): void;
+  dispose(): void;
+  readPage(
+    revision: string,
+    pageIndex: number,
+    signal: AbortSignal,
+  ): Promise<Blob | null>;
+} {
   let initial: {
     key: string;
     expiresAt: number;
@@ -31,6 +43,7 @@ export function createNativePdfCacheStorage(
   } | null = null;
   let serial = 0;
   let retired = false;
+  let pageEpoch = 0;
   const listeners = new Set<(change: CacheInvalidation) => void>();
   const pending = new Map<
     number,
@@ -79,6 +92,7 @@ export function createNativePdfCacheStorage(
       )
         return;
       initial = null;
+      pageEpoch++;
       // The bridge never represents other domains, even for an account-wide clear.
       listeners.forEach((listener) =>
         listener({
@@ -163,6 +177,40 @@ export function createNativePdfCacheStorage(
     request<CacheStorageSnapshot>(scope, { operation: "read", key });
   return {
     dispose,
+    async readPage(revision, pageIndex, signal) {
+      const epoch = pageEpoch;
+      let bytes: Uint8Array<ArrayBuffer> | undefined;
+      let offset = 0;
+      do {
+        if (signal.aborted || !current() || epoch !== pageEpoch) return null;
+        const result = await request<PdfPagePart | null>(session.scope, {
+          operation: "page",
+          revision,
+          pageIndex,
+          part: offset / PDF_PAGE_PART_BYTES,
+        });
+        if (!result || signal.aborted || !current() || epoch !== pageEpoch)
+          return null;
+        const { size, data } = result;
+        if (
+          !Number.isSafeInteger(size) ||
+          size <= offset ||
+          size > PAGE_IMAGE_CACHE_LIMITS.maxEntryBytes ||
+          (bytes && size !== bytes.length) ||
+          typeof data !== "string" ||
+          data.length > 4 * Math.ceil(PDF_PAGE_PART_BYTES / 3)
+        )
+          throw unavailable();
+        const decoded = atob(data);
+        if (decoded.length !== Math.min(PDF_PAGE_PART_BYTES, size - offset))
+          throw unavailable();
+        bytes ??= new Uint8Array(size);
+        for (let i = 0; i < decoded.length; i++)
+          bytes[offset++] = decoded.charCodeAt(i);
+      } while (offset < bytes.length);
+      const type = sniffCachedImage(bytes, PAGE_IMAGE_CACHE_LIMITS);
+      return type ? new Blob([bytes], { type }) : null;
+    },
     // Overlap a single native read with the initial React mount. This is not
     // a second cache: the ordinary reader still validates age and admission.
     prime(key) {

@@ -12,7 +12,8 @@ import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
 import { createTwoPagePdfBytes } from "./helpers/pdfFixture";
 
 // Real authentication, picker/intake, native PDF import, SQL, HTTP, PDF.js and
-// stream teardown. No route interception. Local/server, not live CF or native OS.
+// stream teardown. Only the offline/cache-miss phases block requests; no
+// synthetic responses. Local/server, not live CF or native OS.
 const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(!root, "Run tests/e2e/test_managed_pdf_browser.py");
 test.describe.configure({ retries: 0 });
@@ -355,6 +356,19 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
         (await response.body()).equals(bytes.subarray(start, end + 1)),
       ).toBe(true);
     }
+    // Make only page two retainable. The first PDF.js canvas must still work.
+    const pageAsset = (url: URL, index: number) =>
+      url.pathname === "/api/content/asset" &&
+      url.searchParams.get("source_id") === sourceId &&
+      url.searchParams.get("path") === `pages/${index}`;
+    await page.route(
+      (url) => pageAsset(url, 0),
+      (route) => route.abort("failed"),
+    );
+    let secondPageReads = 0;
+    page.on("request", (request) => {
+      if (pageAsset(new URL(request.url()), 1)) secondPageReads++;
+    });
     phase = "first-canvas";
     const route = `/pdf/${encodeURIComponent(book.id)}`;
     await page.goto(route);
@@ -365,8 +379,14 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
       true,
     );
     phase = "next-page-and-reopen";
+    expect(secondPageReads).toBe(0);
+    const cachedSecond = page.waitForResponse(
+      (reply) => pageAsset(new URL(reply.url()), 1) && reply.ok(),
+      { timeout: 30_000 },
+    );
     await page.getByRole("button", { name: "Next page", exact: true }).click();
     await rendered(page, 2);
+    await (await cachedSecond).finished();
     const progressUrl = `/api/content/progress?${new URLSearchParams({ source_type: "pdf", source_id: sourceId })}`;
     await expect
       .poll(
@@ -405,6 +425,82 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
           (body.eof || body.consumerCancelled || body.aborted),
       ),
     ).toBe(true);
+    phase = "page-cache-offline-reopen";
+    const beforeOffline = requests.length;
+    // Start new reader lifetimes with only the app shell and identity services
+    // available. Content HTTP, including PDF bytes and page images, is blocked.
+    await page.addInitScript(() => {
+      if (
+        location.protocol !== "http:" ||
+        sessionStorage.getItem("pdfOffline") !== "1"
+      )
+        return;
+      Object.defineProperty(navigator, "onLine", {
+        configurable: true,
+        value: false,
+      });
+    });
+    await page.evaluate(() => sessionStorage.setItem("pdfOffline", "1"));
+    await page.route("**/api/content/**", (request) =>
+      request.abort("internetdisconnected"),
+    );
+    const reopen = async () => {
+      await page.goto("about:blank");
+      await page.goto(route);
+      const image = page.locator('img[data-pdf-cached-page="1"]');
+      await expect(image).toBeVisible({ timeout: 15_000 });
+      await expect
+        .poll(() =>
+          image.evaluate((node) => {
+            const img = node as HTMLImageElement;
+            if (
+              !img.complete ||
+              !img.naturalWidth ||
+              !img.src.startsWith("blob:")
+            )
+              return false;
+            const canvas = document.createElement("canvas");
+            canvas.width = 400;
+            canvas.height = 600;
+            const ctx = canvas.getContext("2d")!;
+            ctx.drawImage(img, 0, 0, 400, 600);
+            return (
+              ctx
+                .getImageData(0, 0, 400, 600)
+                .data.filter((value, i) => i % 4 === 0 && value < 200).length >
+              100
+            );
+          }),
+        )
+        .toBe(true);
+    };
+    const miss = async () => {
+      await page
+        .getByRole("button", { name: "Previous page", exact: true })
+        .click();
+      await expect(
+        page.getByText("Page 1 isn’t available offline."),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Reload page 1" }),
+      ).toHaveText("");
+    };
+    await reopen();
+    await miss();
+    // A missing page must not overwrite the durable page-two bookmark.
+    await reopen();
+    await miss();
+    expect(requests).toHaveLength(beforeOffline);
+    phase = "page-cache-reconnect";
+    await page.unroute("**/api/content/**");
+    await page.evaluate(() => {
+      sessionStorage.removeItem("pdfOffline");
+      Reflect.deleteProperty(navigator, "onLine");
+      window.dispatchEvent(new Event("online"));
+    });
+    await rendered(page, 1);
+    await page.goto("about:blank");
+    await expect.poll(async () => (await streamCounts()).active).toBe(0);
     phase = "withdrawal";
     const removed = await fetchSafe(
       probes,

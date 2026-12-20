@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { useAuthStore } from "@lumoralingo/store";
 import {
+  mobileWifiSignal,
   refreshMobileQueryConnectivity,
   startMobileQueryLifecycle,
 } from "./queryLifecycle";
@@ -18,11 +19,13 @@ const network = vi.hoisted(() => ({
   remove: vi.fn(),
 }));
 vi.mock("expo-network", () => ({
+  NetworkStateType: { WIFI: "WIFI" },
   getNetworkStateAsync: network.get,
   addNetworkStateListener: network.listen,
 }));
 let emitApp: (state: AppStateStatus) => void;
 let emitNetwork: (state: {
+  type?: string;
   isConnected: boolean;
   isInternetReachable?: boolean;
 }) => void;
@@ -63,6 +66,17 @@ afterEach(() => {
 });
 
 describe("mobile query lifecycle", () => {
+  it("requires confirmed Wi-Fi and aborts speculation on handover", async () => {
+    stop = startMobileQueryLifecycle();
+    await settle();
+    expect(mobileWifiSignal()).toBeUndefined();
+    emitNetwork({ isConnected: true, type: "WIFI" });
+    const signal = mobileWifiSignal();
+    expect(signal?.aborted).toBe(false);
+    emitNetwork({ isConnected: true, type: "CELLULAR" });
+    expect(signal?.aborted).toBe(true);
+    expect(mobileWifiSignal()).toBeUndefined();
+  });
   it("leaves the first user publication to a sign-in already in progress", async () => {
     useAuthStore.setState({ isLoading: true });
     stop = startMobileQueryLifecycle();

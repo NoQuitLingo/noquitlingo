@@ -266,7 +266,9 @@ test("PDF restores local progress during held HTTP, reports only local save fail
   expect(reads).toHaveLength(deniedReads);
   expect(writes).toHaveLength(0);
   phase = "asset-denied";
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Reload PDF reader", exact: true })
+    .click();
   await expect.poll(() => deniedAssetReads).toBeGreaterThanOrEqual(1);
   await expect(
     page.getByRole("heading", { name: "Cached PDF document" }),

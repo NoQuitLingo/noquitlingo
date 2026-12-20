@@ -56,6 +56,7 @@ export type PdfSelectionHeaderState = {
 
 export type PdfReaderBridgeMessage =
   | { type: "PDF_RELOAD"; sourceId: string }
+  | { type: "PDF_OFFLINE_PAGE"; sourceId: string; readable: boolean }
   | { type: "PDF_AUTH_REQUIRED"; sourceId: string; requestId: number }
   | {
       type: "PDF_PAGE_RENDERED";
@@ -138,6 +139,7 @@ export type NativePdfReaderMessage =
   | { type: "PDF_AUTH_FAILED"; requestId: number; status: 401 | 503 }
   | { type: "RETIRE" }
   | { type: "GO_TO_PAGE"; pageIndex: number }
+  | { type: "PDF_CONNECTIVITY"; online: boolean }
   | { type: "REFRESH_ANNOTATIONS" }
   | { type: "PDF_HIGHLIGHTS"; action: "attach" | "toggle" }
   | {
@@ -266,6 +268,15 @@ export const parsePdfReaderBridgeMessage = (
             type: "PDF_AUTH_REQUIRED",
             sourceId: expectedSourceId,
             requestId: Number(parsed.requestId),
+          }
+        : null;
+    case "PDF_OFFLINE_PAGE":
+      return parsed.sourceId === expectedSourceId &&
+        typeof parsed.readable === "boolean"
+        ? {
+            type: "PDF_OFFLINE_PAGE",
+            sourceId: expectedSourceId,
+            readable: parsed.readable,
           }
         : null;
     case "PDF_PAGE_RENDERED":

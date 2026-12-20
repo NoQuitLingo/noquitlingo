@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { OverflowMarquee } from "../../components/ui/OverflowMarquee";
+import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { useToast } from "../../components/ui/Toast";
 import { useScrollReaderChrome } from "../../hooks/useScrollReaderChrome";
 import { CollapsibleReaderChrome } from "../../components/reading/CollapsibleReaderChrome";
@@ -36,7 +37,10 @@ import {
   PdfAnnotationStatus,
 } from "./PdfAnnotationNotice";
 
-import { applyNativePdfAuthToken } from "../../lib/nativePdfRuntime";
+import {
+  applyNativePdfAuthToken,
+  reconnectNativePdfSession,
+} from "../../lib/nativePdfRuntime";
 import { applyWebTheme } from "../../theme/webTheme";
 import {
   getNativePdfSession,
@@ -50,6 +54,14 @@ import {
 import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
+import { usePdfResumeGuard } from "./usePdfContinuousNavigation";
+import { PdfOfflinePage } from "./PdfOfflinePage";
+import {
+  usePdfConnection,
+  usePdfPagePaint,
+  usePdfSlowOpen,
+  useWebPdfPageCache,
+} from "./usePdfPages";
 import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 import { usePdfTextWindows } from "./usePdfTextWindows";
 import { type PdfBundle, type PdfLoadPolicy } from "../../api/pdf";
@@ -178,9 +190,11 @@ function MobilePdfReaderLifetime({
   }, [denyAccess, markRevisionChanged]);
   const bundle: PdfBundle | null = reader.data.manifest ?? null;
   const loading =
+    Boolean(sourceId) &&
     !bundle &&
     (reader.data.loading || reader.data.refreshing || !reader.data.scope);
   const aliveRef = useRef(true);
+  const resumeInterruptedRef = usePdfResumeGuard(reader.data.identity);
   const navigationIntentRef = useRef(false);
   const saveScrollChanges = useRef(false);
   const [hasNavigationIntent, setHasNavigationIntent] = useState(false);
@@ -200,6 +214,11 @@ function MobilePdfReaderLifetime({
   const initialRestoreIndexRef = useRef<number | null>(null);
   const initialRestoreScrolledRef = useRef(false);
   const programmaticTargetRef = useRef<number | null>(null);
+  const resizeAnchor = useRef<{
+    page: HTMLElement;
+    fraction: number;
+    restoredTop?: number;
+  } | null>(null);
   const currentSourceIdRef = useRef<string | null>(sourceId);
   const documentRevisionRef = useRef<string | null>(null);
   const sourceGenerationRef = useRef(0);
@@ -248,8 +267,10 @@ function MobilePdfReaderLifetime({
     retry?: () => Promise<void>;
   } | null>(null);
   const [authRetryGeneration, setAuthRetryGeneration] = useState(0);
-  const [renderedPageIndexes, setRenderedPageIndexes] = useState<Set<number>>(
-    () => new Set(),
+  const { offline, generation, retryDocument, setOnline } = usePdfConnection();
+  const [rasterFallback, setRasterFallback] = useState(false);
+  const [renderedPageText, setRenderedPageText] = useState(
+    () => new Map<number, boolean>(),
   );
   const [viewportWidth, setViewportWidth] = useState(0);
   const emptyStudyWords = useMemo(() => new Set<string>(), []);
@@ -264,7 +285,12 @@ function MobilePdfReaderLifetime({
   const readerMode = isReadOnlyMode ? "read-only" : "learning";
 
   const activeBundle = bundle?.id === sourceId ? bundle : null;
-  const loadNotice = activeBundle ? error : null;
+  const loadNotice =
+    !loading && error
+      ? offline && error.id === "content:pdf.unavailableShort"
+        ? describeMessage("content:pdf.documentOffline")
+        : error
+      : null;
   const activeDocumentRevision =
     activeBundle?.metadata?.document_revision ?? null;
   const annotationModel = usePdfAnnotationState(
@@ -292,8 +318,6 @@ function MobilePdfReaderLifetime({
     activeBundle && revisionChanged
       ? t("content:pdf.documentChanged")
       : undefined,
-    reloadDocument,
-    reloadLabel,
   );
   const bookmarkNotice =
     activeBundle && !revisionChanged && reader.data.localSaveFailed
@@ -306,7 +330,8 @@ function MobilePdfReaderLifetime({
   usePdfReaderNotice(bookmarkNotice);
   const annotationError = selectionError?.message ?? annotationModel.data.error;
   usePdfReaderNotice(
-    revisionChanged
+    revisionChanged ||
+      (highlightsOpen && (!selectionError || annotationRestricted))
       ? undefined
       : annotationRestricted
         ? t("content:pdf.highlightRestricted")
@@ -314,7 +339,7 @@ function MobilePdfReaderLifetime({
     selectionError && !annotationRestricted
       ? selectionError.retry
       : annotationModel.actions.refresh,
-    retryLabel,
+    selectionError ? retryLabel : t("content:pdf.retryHighlights"),
     "retry",
   );
   // Cache validation may deserialize the same proof again. Preserve its value
@@ -339,6 +364,43 @@ function MobilePdfReaderLifetime({
       activeBundle.metadata?.page_count ||
       0
     : 0;
+  const slowOpen = usePdfSlowOpen(
+    Boolean(
+      activeBundle && !pdfDocument && !error && !offline && !rasterFallback,
+    ),
+    reader.data.identity,
+  );
+  const showCachedPages = Boolean(
+    activeBundle &&
+    !pdfDocument &&
+    !error &&
+    !reader.data.revisionChanged &&
+    (offline || rasterFallback || slowOpen),
+  );
+  const { readable, markPainted, recoveryIndex } = usePdfPagePaint(
+    reader.data.identity,
+    pdfDocument,
+    pageIndex,
+    pageCount,
+  );
+  const selectedPageReady =
+    appliedResumeIndex !== null ||
+    hasNavigationIntent ||
+    reader.data.resumeUnavailable;
+  useWebPdfPageCache(
+    reader.data.scope,
+    sourceId,
+    activeDocumentRevision,
+    pageIndex,
+    pageCount,
+    Boolean(
+      selectedPageReady &&
+      pdfDocument &&
+      readable &&
+      !reader.data.revisionChanged &&
+      !offline,
+    ),
+  );
   const scrollPageIndexes = useMemo(
     () => Array.from({ length: pageCount }, (_, index) => index),
     [pageCount],
@@ -379,8 +441,11 @@ function MobilePdfReaderLifetime({
     ) => {
       const details = classifyPdfReaderError(nextError, options);
       if (!aliveRef.current) return details;
-      if (details.code === "document_revision_changed")
-        failureActionsRef.current.markRevisionChanged();
+      if (details.code === "document_revision_changed") {
+        if (options.operation === "document" || options.operation === "page")
+          void failureActionsRef.current.denyAccess("revision-changed");
+        else failureActionsRef.current.markRevisionChanged();
+      }
       if (details.code === "auth_required")
         void failureActionsRef.current.denyAccess("unauthorized");
       else if (details.code === "access_denied")
@@ -406,11 +471,19 @@ function MobilePdfReaderLifetime({
 
   const handleDocumentFailure = useCallback(
     (failure: unknown, operation: "document" | "page") => {
+      const status = (failure as { status?: number } | null)?.status;
+      if (!status || status >= 500) {
+        setPdfDocument(null);
+        setRasterFallback(true);
+        return;
+      }
       // HTTP authentication has already had its one scoped retry. Do not
       // turn a terminal byte failure into another credential/document loop.
       const result = reportPdfReaderError(failure, {
         operation,
-        fallbackMessageDescriptor: describeMessage("content:pdf.displayFailed"),
+        fallbackMessageDescriptor: describeMessage(
+          "content:pdf.couldNotOpenTitle",
+        ),
         fatal: operation === "document",
       });
       setError(result.messageDescriptor);
@@ -443,18 +516,21 @@ function MobilePdfReaderLifetime({
     // Resolve the real resume and paint it before optional extraction competes
     // for backend/connection time. Never start an incidental page-zero window.
     enabled: Boolean(
-      (appliedResumeIndex !== null ||
-        hasNavigationIntent ||
-        Boolean(reader.data.progressError)) &&
-      pdfDocument &&
-      firstPaintedDocument === pdfDocument,
+      selectedPageReady && pdfDocument && firstPaintedDocument === pdfDocument,
     ),
     onFailure: handleTextWindowFailure,
   });
   const textLayerPages = textWindow.pages;
+  // An offline window can fail before PDF.js finishes its own text layer.
+  // Offer retry only if the visible page actually finished without text.
+  const showTextRetry =
+    !loadNotice &&
+    !revisionChanged &&
+    Boolean(textWindow.error) &&
+    renderedPageText.get(pageIndex) === false;
   const chrome = useScrollReaderChrome(
     sourceId ?? "",
-    highlightsOpen || Boolean(loadNotice) || Boolean(textWindow.error),
+    highlightsOpen || Boolean(loadNotice) || showTextRetry,
   );
 
   useLayoutEffect(() => {
@@ -490,7 +566,9 @@ function MobilePdfReaderLifetime({
       { status },
       {
         operation: reader.data.error ? "bundle" : "progress",
-        fallbackMessageDescriptor: describeMessage("content:pdf.openFailed"),
+        fallbackMessageDescriptor: describeMessage(
+          "content:pdf.unavailableShort",
+        ),
         fatal: !bundle,
       },
     );
@@ -502,17 +580,39 @@ function MobilePdfReaderLifetime({
     reportPdfReaderError,
   ]);
 
-  useEffect(() => {
-    if (!reader.data.resume || resumeAppliedRef.current) return;
+  const resumeIndex = reader.data.resume?.pageIndex;
+  useLayoutEffect(() => {
+    if (appliedResumeIndex !== null && reader.data.progressConflict)
+      resumeInterruptedRef.current = true;
+    if (
+      resumeIndex === undefined ||
+      resumeIndex === appliedResumeIndex ||
+      pageCount <= 0 ||
+      reader.data.revisionChanged
+    )
+      return;
+    const interrupted =
+      navigationIntentRef.current || resumeInterruptedRef.current;
+    if (interrupted && appliedResumeIndex !== null) return;
     resumeAppliedRef.current = true;
-    setAppliedResumeIndex(reader.data.resume.pageIndex);
-    if (navigationIntentRef.current) return;
-    const index = clampPageIndex(reader.data.resume.pageIndex, pageCount);
-    initialRestoreIndexRef.current = index > 0 ? index : null;
-    initialRestoreScrolledRef.current = index === 0;
-    programmaticTargetRef.current = index > 0 ? index : null;
+    setAppliedResumeIndex(resumeIndex);
+    if (interrupted) return;
+    const index = clampPageIndex(resumeIndex, pageCount);
+    // A live correction can also move backward to the first page.
+    const align = index > 0 || appliedResumeIndex !== null;
+    resizeAnchor.current = null;
+    initialRestoreIndexRef.current = align ? index : null;
+    initialRestoreScrolledRef.current = !align;
+    programmaticTargetRef.current = initialRestoreIndexRef.current;
     setPageIndex(index);
-  }, [pageCount, reader.data.resume]);
+  }, [
+    appliedResumeIndex,
+    pageCount,
+    reader.data.progressConflict,
+    reader.data.revisionChanged,
+    resumeIndex,
+    resumeInterruptedRef,
+  ]);
 
   const savedHighlights = useMemo<PdfSavedHighlight[]>(() => {
     return annotations
@@ -565,11 +665,6 @@ function MobilePdfReaderLifetime({
 
   // A raw scrollTop points at a different page once every preceding page
   // changes scale. Capture the visible page while its old layout still exists.
-  const resizeAnchor = useRef<{
-    page: HTMLElement;
-    fraction: number;
-    restoredTop?: number;
-  } | null>(null);
   useLayoutEffect(() => {
     let measuredWidth = 0;
     let measuredHeight = 0;
@@ -630,7 +725,8 @@ function MobilePdfReaderLifetime({
     // restore the top line before WebKit presents a narrowed scrollport
     // containing the previous (potentially much wider) pages.
     const observer = new ResizeObserver(() => flushSync(measure));
-    observer.observe(element);
+    // Header notices change padding, not the viewport bounds measured above.
+    observer.observe(element, { box: "border-box" });
     return () => observer.disconnect();
   }, []);
 
@@ -662,7 +758,7 @@ function MobilePdfReaderLifetime({
     setHighlightsOpen(false);
     setPendingDeleteHighlightId(null);
     setSelectionError(null);
-    setRenderedPageIndexes(new Set());
+    setRenderedPageText(new Map());
     clearDomSelection();
   }, [
     activeDocumentRevision,
@@ -680,20 +776,34 @@ function MobilePdfReaderLifetime({
       initialRestoreScrolledRef.current = false;
     }
     setPdfDocument(null);
-    setRenderedPageIndexes(new Set());
-    if (!sourceId || !documentAssetPath) return;
+    setRenderedPageText(new Map());
+    if (offline) setRasterFallback(true);
+    if (!sourceId || !documentAssetPath || offline) return;
     let cancelled = false;
     let loadedDocument: PdfDocumentProxyLike | null = null;
     const requestGeneration = sourceGenerationRef.current;
     const abortController = new AbortController();
-    loadPdfDocument(sourceId, documentAssetPath, {
-      signal: abortController.signal,
-      documentRevision: activeBundle?.metadata?.document_revision,
-      deliveryUrl: reader.data.manifest?.metadata.document_delivery_url,
-      loadPolicy,
-      mobileWebView: true,
-    })
+    const open = async () => {
+      if (generation && getNativePdfSession()?.version === 2) {
+        await reconnectNativePdfSession();
+        if (
+          cancelled ||
+          !aliveRef.current ||
+          sourceGenerationRef.current !== requestGeneration
+        )
+          return null;
+      }
+      return loadPdfDocument(sourceId, documentAssetPath, {
+        signal: abortController.signal,
+        documentRevision: activeBundle?.metadata?.document_revision,
+        deliveryUrl: reader.data.manifest?.metadata.document_delivery_url,
+        loadPolicy,
+        mobileWebView: true,
+      });
+    };
+    void open()
       .then((documentProxy) => {
+        if (!documentProxy) return;
         const nextDocument = documentProxy as unknown as PdfDocumentProxyLike;
         loadedDocument = nextDocument;
         if (
@@ -715,6 +825,7 @@ function MobilePdfReaderLifetime({
           // PdfJsPage awaits the same promise and owns error reporting.
           void nextDocument.getPage(target + 1).catch(() => undefined);
         }
+        setRasterFallback(false);
         setPdfDocument(nextDocument);
       })
       .catch((loadError) => {
@@ -741,13 +852,15 @@ function MobilePdfReaderLifetime({
     activeBundle?.metadata?.document_revision,
     reader.data.manifest?.metadata.document_delivery_url,
     loadPolicy,
+    offline,
+    generation,
     authRetryGeneration,
     handleDocumentFailure,
     sourceId,
   ]);
 
   useEffect(() => {
-    if (!sourceId || !activeBundle || pageCount <= 0) return;
+    if (!sourceId || !activeBundle || pageCount <= 0 || error) return;
     postPdfReaderMessage({
       type: "PDF_READY",
       contentLanguage: activeBundle.metadata?.content_language,
@@ -763,6 +876,7 @@ function MobilePdfReaderLifetime({
   }, [
     activeBundle,
     annotations.length,
+    error,
     pageCount,
     readerMode,
     runtimeCapabilities.readOnlyReason,
@@ -859,31 +973,45 @@ function MobilePdfReaderLifetime({
     );
     pageElementsRef.current.forEach((element) => observer.observe(element));
     return () => observer.disconnect();
-  }, [pageCount, pdfDocument, sourceId]);
+  }, [pageCount, pdfDocument, showCachedPages, sourceId]);
 
-  useEffect(() => {
-    if (!pdfDocument || pageCount <= 0 || initialRestoreScrolledRef.current)
+  useLayoutEffect(() => {
+    if (
+      (!pdfDocument && !showCachedPages) ||
+      pageCount <= 0 ||
+      initialRestoreScrolledRef.current
+    )
       return;
     const restoreIndex = initialRestoreIndexRef.current;
-    if (restoreIndex === null) {
-      initialRestoreScrolledRef.current = true;
-      return;
-    }
-    const frame = window.requestAnimationFrame(() => {
+    if (restoreIndex !== null && restoreIndex !== pageIndex) return;
+    if (restoreIndex !== null)
       pageElementsRef.current
         .get(restoreIndex)
         ?.scrollIntoView({ block: "start" });
-      initialRestoreScrolledRef.current = true;
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [pageCount, pageIndex, pdfDocument]);
+    initialRestoreScrolledRef.current = true;
+  }, [appliedResumeIndex, pageCount, pageIndex, pdfDocument, showCachedPages]);
 
   useEffect(() => {
     if (!sourceId || pageCount <= 0 || !aliveRef.current) return;
-    if (!navigationIntentRef.current && appliedResumeIndex === null) return;
-    postPdfReaderMessage({ type: "PAGE_CHANGED", sourceId, pageIndex });
+    if (selectedPageReady)
+      postPdfReaderMessage({ type: "PAGE_CHANGED", sourceId, pageIndex });
+    if (showCachedPages)
+      postPdfReaderMessage({ type: "PDF_OFFLINE_PAGE", sourceId, readable });
+    else if (
+      readable &&
+      pdfDocument &&
+      selectedPageReady &&
+      !reader.data.revisionChanged
+    )
+      postPdfReaderMessage({
+        type: "PDF_PAGE_RENDERED",
+        sourceId,
+        pageIndex,
+        documentRevision: activeDocumentRevision ?? undefined,
+      });
     if (
       !activeDocumentRevision ||
+      !readable ||
       pageToSaveRef.current !== pageIndex ||
       !canWrite()
     )
@@ -902,9 +1030,13 @@ function MobilePdfReaderLifetime({
   }, [
     activeDocumentRevision,
     canWrite,
+    pdfDocument,
+    readable,
+    showCachedPages,
     reader.actions,
     reader.data.localReady,
-    appliedResumeIndex,
+    reader.data.revisionChanged,
+    selectedPageReady,
     pageCount,
     pageIndex,
     reportPdfReaderError,
@@ -1361,6 +1493,9 @@ function MobilePdfReaderLifetime({
         case "SET_AUTH":
           void applyNativeAuth(message);
           break;
+        case "PDF_CONNECTIVITY":
+          setOnline(message.online);
+          break;
         case "GO_TO_PAGE":
           scrollToPage(message.pageIndex);
           break;
@@ -1372,6 +1507,7 @@ function MobilePdfReaderLifetime({
           // Only an admitted host with its own button takes over the action.
           if (message.action === "attach") setHighlightsInToolbar(true);
           else {
+            resumeInterruptedRef.current = true;
             setPendingDeleteHighlightId(null);
             setHighlightsOpen((open) => !open);
           }
@@ -1395,6 +1531,7 @@ function MobilePdfReaderLifetime({
             )
               break;
           }
+          resumeInterruptedRef.current = true;
           if (message.action === "lookup") handleSelectionLookup();
           else if (message.action === "clear") clearSelection();
           else if (message.action === "highlight")
@@ -1438,8 +1575,10 @@ function MobilePdfReaderLifetime({
     nativeSelectionHeader,
     refreshAnnotations,
     reportPdfReaderError,
+    resumeInterruptedRef,
     retry,
     scrollToPage,
+    setOnline,
     textSelection,
   ]);
 
@@ -1493,7 +1632,7 @@ function MobilePdfReaderLifetime({
               pageCount > 0 ? clampPageIndex(pageIndex, pageCount) + 1 : 0,
             pageCount,
             zoomPercent: Math.round(pageScale(pageIndex) * 100),
-            renderedPages: Array.from(renderedPageIndexes)
+            renderedPages: Array.from(renderedPageText.keys())
               .sort((a, b) => a - b)
               .slice(0, 8)
               .map((index) => index + 1),
@@ -1538,62 +1677,60 @@ function MobilePdfReaderLifetime({
                 testId="mobile-pdf-title"
               />
             </h1>
-            <p
-              data-testid="mobile-pdf-page-label"
-              className="min-h-4 text-xs font-semibold tabular-nums text-text-muted"
-            >
-              {pageCount > 0 &&
-              (reader.data.resume ||
-                hasNavigationIntent ||
-                reader.data.progressError)
-                ? t("content:pdf.pageOf", {
-                    page: formatter.formatNumber(
-                      clampPageIndex(
-                        !hasNavigationIntent && appliedResumeIndex === null
-                          ? (reader.data.resume?.pageIndex ?? pageIndex)
-                          : pageIndex,
-                        pageCount,
-                      ) + 1,
-                    ),
-                    total: formatter.formatNumber(pageCount),
-                  })
-                : t("content:pdf.loading")}
-            </p>
+            {!loadNotice && !revisionChanged ? (
+              <p
+                data-testid="mobile-pdf-page-label"
+                className="min-h-4 text-xs font-semibold tabular-nums text-text-muted"
+              >
+                {pageCount > 0 && (reader.data.resume || selectedPageReady)
+                  ? t("content:pdf.pageOf", {
+                      page: formatter.formatNumber(
+                        clampPageIndex(
+                          !hasNavigationIntent && appliedResumeIndex === null
+                            ? (reader.data.resume?.pageIndex ?? pageIndex)
+                            : pageIndex,
+                          pageCount,
+                        ) + 1,
+                      ),
+                      total: formatter.formatNumber(pageCount),
+                    })
+                  : t("content:pdf.loading")}
+              </p>
+            ) : null}
           </header>
         ) : null}
 
         {loadNotice ? (
           <div
             role="alert"
-            className="shrink-0 border-b border-border-default bg-surface-card px-3 py-2 text-sm text-text-secondary"
+            data-pdf-recovery-action="true"
+            className="flex items-center justify-between gap-2 border-b border-border-default bg-surface-card px-4 py-2 text-sm text-text-secondary"
           >
             <span>{formatMessage(loadNotice)}</span>
-            <button
-              type="button"
-              className="ms-3 underline"
-              onClick={() => {
-                setError(null);
-                setAuthRetryGeneration((value) => value + 1);
-                void retry();
-              }}
-            >
-              {t("common:actions.retry")}
-            </button>
+            {sourceId ? (
+              <RetryIconButton
+                label={t("content:pdf.reloadReader")}
+                onClick={() => {
+                  if (activeBundle) {
+                    setError(null);
+                    setAuthRetryGeneration((value) => value + 1);
+                  }
+                  void retry();
+                }}
+              />
+            ) : null}
           </div>
-        ) : null}
-        {textWindow.error ? (
+        ) : showTextRetry ? (
           <div
             role="alert"
-            className="mx-3 mb-3 rounded-md border border-border-default bg-surface-card px-3 py-2 text-sm text-text-muted"
+            data-pdf-recovery-action="true"
+            className="mx-3 mb-3 flex items-center justify-between gap-2 rounded-md border border-border-default bg-surface-card px-3 py-2 text-sm text-text-muted"
           >
-            {t("content:pdf.selectableTextUnavailable")}
-            <button
-              type="button"
+            <span>{t("content:pdf.selectableTextUnavailable")}</span>
+            <RetryIconButton
+              label={t("content:pdf.retryText")}
               onClick={textWindow.retry}
-              className="ms-3 underline"
-            >
-              {t("common:actions.retry")}
-            </button>
+            />
           </div>
         ) : null}
       </CollapsibleReaderChrome>
@@ -1741,7 +1878,9 @@ function MobilePdfReaderLifetime({
             )}
           </div>
         </aside>
-      ) : !highlightsInToolbar ? (
+      ) : activeBundle &&
+        !highlightsInToolbar &&
+        (!loadNotice || pdfDocument) ? (
         <button
           type="button"
           aria-label={t("content:pdf.highlights")}
@@ -1814,28 +1953,14 @@ function MobilePdfReaderLifetime({
             {t("content:pdf.readOnlyMode")}
           </div>
         ) : null}
-        {loading ? (
+        {(loadNotice || reader.data.revisionChanged) &&
+        !pdfDocument ? null : loading ||
+          (activeBundle && !pdfDocument && !showCachedPages) ? (
           <div className="flex h-full items-center justify-center text-sm font-semibold text-text-muted">
             <Loader2 className="me-2 h-4 w-4 animate-spin" />
             {t("content:pdf.loading")}
           </div>
-        ) : error && !activeBundle ? (
-          <div className="mx-4 rounded-md border border-border-default bg-surface-card p-3 text-sm font-semibold text-status-danger-fg">
-            {formatMessage(error)}
-            <button
-              type="button"
-              className="ms-3 underline"
-              onClick={() => void retry()}
-            >
-              {t("common:actions.retry")}
-            </button>
-          </div>
-        ) : activeBundle && !pdfDocument ? (
-          <div className="flex h-full items-center justify-center text-sm font-semibold text-text-muted">
-            <Loader2 className="me-2 h-4 w-4 animate-spin" />
-            {t("content:pdf.loading")}
-          </div>
-        ) : pdfDocument && pageCount > 0 ? (
+        ) : (pdfDocument || showCachedPages) && pageCount > 0 ? (
           <div className="flex flex-col gap-2 pb-5">
             {scrollPageIndexes.map((index) => (
               <div
@@ -1850,7 +1975,24 @@ function MobilePdfReaderLifetime({
                   minHeight: getRenderedPageHeight(index),
                 }}
               >
-                {mountedPageIndexes.has(index) ? (
+                {showCachedPages &&
+                sourceId &&
+                reader.data.scope &&
+                activeDocumentRevision &&
+                Math.abs(index - pageIndex) <= 1 ? (
+                  <PdfOfflinePage
+                    scope={reader.data.scope}
+                    sourceId={sourceId}
+                    revision={activeDocumentRevision}
+                    index={index}
+                    onPaint={markPainted}
+                    onRetry={retryDocument}
+                    recoveryIndex={recoveryIndex}
+                    offline={offline}
+                    pending={!offline && !rasterFallback}
+                    style={{ height: getRenderedPageHeight(index) }}
+                  />
+                ) : pdfDocument && mountedPageIndexes.has(index) ? (
                   <div className="relative mx-auto w-fit">
                     {firstPaintedDocument === pdfDocument ||
                     index === pageIndex ? (
@@ -1863,7 +2005,7 @@ function MobilePdfReaderLifetime({
                           // Saved marks need the real canvas geometry, not the
                           // asynchronous text layer. Include them in the first
                           // live frame after the native preview is retired.
-                          renderedPageIndexes.has(index) ||
+                          renderedPageText.has(index) ||
                           (firstPaint?.document === pdfDocument &&
                             firstPaint.index === index)
                             ? savedHighlights
@@ -1889,16 +2031,9 @@ function MobilePdfReaderLifetime({
                             firstPaintedDocument !== pdfDocument
                           )
                             setFirstPaint({ document: pdfDocument, index });
-                          if (sourceId)
-                            postPdfReaderMessage({
-                              type: "PDF_PAGE_RENDERED",
-                              sourceId,
-                              documentRevision:
-                                activeDocumentRevision ?? undefined,
-                              pageIndex: index,
-                            });
+                          return markPainted(index);
                         }}
-                        onRenderSuccess={() => {
+                        onRenderSuccess={(hasSelectableText) => {
                           if (
                             !aliveRef.current ||
                             pdfDocumentRef.current !== pdfDocument
@@ -1909,12 +2044,11 @@ function MobilePdfReaderLifetime({
                             firstPaintedDocument !== pdfDocument
                           )
                             setFirstPaint({ document: pdfDocument, index });
-                          setRenderedPageIndexes((previous) => {
-                            if (previous.has(index)) return previous;
-                            const next = new Set(previous);
-                            next.add(index);
-                            return next;
-                          });
+                          setRenderedPageText((previous) =>
+                            previous.get(index) === hasSelectableText
+                              ? previous
+                              : new Map(previous).set(index, hasSelectableText),
+                          );
                         }}
                         onSavedHighlightClick={(event) => {
                           if (isReadOnlyMode) return;
@@ -1924,13 +2058,28 @@ function MobilePdfReaderLifetime({
                           setTextSelection(null);
                           setSelectionError(null);
                         }}
+                        onCanvasRenderError={(renderError) => {
+                          if (
+                            !aliveRef.current ||
+                            pdfDocumentRef.current !== pdfDocument
+                          )
+                            return;
+                          if (
+                            index === pageIndexRef.current ||
+                            (renderError as { status?: number })?.status
+                          )
+                            handleDocumentFailure(renderError, "page");
+                        }}
                         onRenderError={(renderError) => {
                           if (
                             !aliveRef.current ||
                             pdfDocumentRef.current !== pdfDocument
                           )
                             return;
-                          handleDocumentFailure(renderError, "page");
+                          handleTextWindowFailure(
+                            renderError,
+                            index === pageIndexRef.current,
+                          );
                         }}
                       />
                     ) : null}

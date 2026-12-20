@@ -44,6 +44,7 @@ function normalizeLoopbackBaseUrl(value: unknown): string | null {
 interface DesktopLocalContentPlane {
   baseUrl: string;
   sharesActiveBackend: boolean;
+  allowLocalProbe: boolean;
 }
 
 async function getDesktopLocalContentPlane(): Promise<DesktopLocalContentPlane | null> {
@@ -75,6 +76,12 @@ async function getDesktopLocalContentPlane(): Promise<DesktopLocalContentPlane |
       // against the API client's resolved origin first so cloud accounts do
       // not accidentally classify the independent loopback plane as shared.
       sharesActiveBackend: activeBackendOrigin === baseUrl,
+      // Connected Desktop starts a loopback service without a local profile.
+      // Its private SQL catalog cannot supply books to a credentialless probe,
+      // even if this origin is also the selected authenticated backend.
+      allowLocalProbe:
+        runtimeInfo.backendMode === "external" ||
+        runtimeInfo.desktopRuntimeMode === "local-only",
     };
   } catch {
     return null;
@@ -155,7 +162,7 @@ async function tryGetDesktopLocalJson<T>(
   sharesActiveBackend: boolean;
 } | null> {
   const contentPlane = await getDesktopLocalContentPlane();
-  if (!contentPlane) {
+  if (!contentPlane?.allowLocalProbe) {
     return null;
   }
   const { baseUrl } = contentPlane;

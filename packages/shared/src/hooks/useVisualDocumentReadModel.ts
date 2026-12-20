@@ -12,7 +12,7 @@ import {
 } from "@tanstack/react-query";
 import { useCacheAdmission } from "./useCacheAdmission";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
-import type { CacheResource } from "../clientCache/types";
+import type { CacheDenialReason, CacheResource } from "../clientCache/types";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { useClientReadQuery } from "./useClientReadQuery";
 import {
@@ -30,6 +30,7 @@ type VisualDocumentDirectory = PdfManifest | ComicManifest;
 const empty: PageProgressState = {
   ready: false,
   resume: undefined,
+  resumeUnavailable: false,
   completed: false,
   localSaveFailed: false,
   revisionChanged: false,
@@ -152,15 +153,15 @@ export function useVisualDocumentReadModel<T extends VisualDocumentDirectory>({
       ).catch(() => undefined);
   }, [cache, state.ready, state.resume?.pageIndex, manifest.data]);
   const denyAccess = useCallback(
-    async (reason: "unauthorized" | "forbidden" | "not-found") => {
-      if (scope)
+    async (reason: CacheDenialReason) => {
+      if (scope && cache.getAdmission() === admission)
         await cache.invalidateScope(
           scope,
           ["visual-content", "ocr-result"],
           reason,
         );
     },
-    [cache, scope],
+    [admission, cache, scope],
   );
   useEffect(() => {
     if (state.denied) void denyAccess(state.denied);
@@ -199,6 +200,8 @@ export function useVisualDocumentReadModel<T extends VisualDocumentDirectory>({
       scope,
       manifest: manifest.data,
       resume: state.resume,
+      resumeUnavailable:
+        !state.resume && (state.resumeUnavailable || state.localSaveFailed),
       completed: state.completed,
       localReady: state.ready,
       localSaveFailed: state.localSaveFailed,

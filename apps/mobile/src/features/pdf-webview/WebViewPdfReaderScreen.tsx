@@ -94,6 +94,8 @@ import {
   useLearningAttempt,
 } from "../../telemetry/useActiveLearning";
 import { usePdfResumePreview } from "./usePdfResumePreview";
+import { readMobilePdfPagePart } from "./mobilePdfPages";
+import { onlineManager } from "@tanstack/react-query";
 import { PdfResumePreviewOverlay } from "./PdfResumePreviewOverlay";
 import {
   buildNativePdfReaderScript,
@@ -286,6 +288,7 @@ function NativePdfReaderLifetime({
     null,
   );
   const [pageRendered, setPageRendered] = useState(false);
+  const [offlinePage, setOfflinePage] = useState(false);
   const [error, setError] = useState<MessageDescriptor | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [focusedRegionText, setFocusedRegionText] = useState("");
@@ -541,6 +544,8 @@ function NativePdfReaderLifetime({
       isCurrent,
       canRestore: () => cache.canRestoreScope(session.scope),
       getStorage: openMobileCacheStorage,
+      readPagePart: (revision, pageIndex, offset) =>
+        readMobilePdfPagePart(session, revision, pageIndex, offset),
       invalidate: (reason, mode) =>
         cache.invalidateScope(session.scope, ["visual-content"], reason, mode),
       postMessage: sendToReader,
@@ -682,6 +687,14 @@ function NativePdfReaderLifetime({
       unsubscribeDenial();
     };
   }, [cache, isCurrent, sendToReader, session]);
+
+  useEffect(() => {
+    if (!readerReady) return;
+    const update = (online: boolean) =>
+      sendToReader({ type: "PDF_CONNECTIVITY", online });
+    if (!onlineManager.isOnline()) update(false);
+    return onlineManager.subscribe(update);
+  }, [readerReady, sendToReader]);
 
   const preview = usePdfResumePreview({
     session,
@@ -963,7 +976,13 @@ function NativePdfReaderLifetime({
         case "PDF_AUTH_REQUIRED":
           void recoverReaderAuthentication(message.requestId);
           break;
+        case "PDF_OFFLINE_PAGE":
+          previewActions.showOfflinePage();
+          setOfflinePage(true);
+          setPageRendered(message.readable);
+          break;
         case "PDF_PAGE_RENDERED":
+          setOfflinePage(false);
           previewActions.rendered(message.documentRevision, message.pageIndex);
           setPageRendered(true);
           break;
@@ -1331,7 +1350,7 @@ function NativePdfReaderLifetime({
         ) : null}
         {!failure &&
         !preview.data &&
-        (loadingToken || !readerReady || !pageRendered) ? (
+        (loadingToken || !readerReady || (!pageRendered && !offlinePage)) ? (
           <View style={themedStyles.loadingOverlay} pointerEvents="auto">
             <ActivityIndicator color={colors.action.primaryBg} />
             <Text style={themedStyles.loadingText}>

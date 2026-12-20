@@ -49,6 +49,11 @@ const mocks = vi.hoisted(() => ({
   alert: vi.fn(),
   serial: 0,
   imageResource: vi.fn(async (): Promise<MediaResource | null> => null),
+  readFile: vi.fn<() => Promise<string>>(),
+}));
+vi.mock("expo-file-system/legacy", () => ({
+  EncodingType: { Base64: "base64" },
+  readAsStringAsync: mocks.readFile,
 }));
 vi.mock("react-native-webview", () => ({
   WebView: forwardRef((props: any, ref) => {
@@ -289,6 +294,54 @@ describe("native PDF host lifetime", () => {
     mocks.imageResource.mockResolvedValue({ key: "c".repeat(64), fetch });
     return { revision, read, fetch, release, sourceId };
   }
+
+  it("serves an offline page from its native lease and leaves a miss navigable without the preview overlay", async () => {
+    const h = await seedResumePreview();
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    await screen.findByTestId("native-pdf-resume-preview-loading");
+    const props = mocks.props;
+    const data = btoa("x".repeat(1000));
+    mocks.readFile.mockResolvedValueOnce(data);
+    await act(async () => {
+      message(props, {
+        type: "PDF_READY",
+        sourceId: h.sourceId,
+        pageCount: 3,
+        documentRevision: h.revision,
+      });
+      message(props, {
+        type: "PDF_CACHE_REQUEST",
+        requestId: 1,
+        operation: "page",
+        revision: h.revision,
+        pageIndex: 1,
+        part: 0,
+        expiresAt: Date.now() + 1500,
+      });
+    });
+    await waitFor(() =>
+      expect(mocks.inject).toHaveBeenCalledWith(expect.stringContaining(data)),
+    );
+    expect(mocks.readFile).toHaveBeenCalledWith("file:owned-preview", {
+      encoding: "base64",
+      position: 0,
+      length: 1000,
+    });
+    await act(async () => {
+      message(props, {
+        type: "PDF_OFFLINE_PAGE",
+        sourceId: h.sourceId,
+        readable: false,
+      });
+    });
+    expect(
+      screen.queryByTestId("native-pdf-resume-preview-loading"),
+    ).toBeNull();
+    expect(screen.queryByText("Loading PDF…")).toBeNull();
+    expect(screen.getByTestId("native-pdf-webview")).toBeTruthy();
+    expect(h.fetch).not.toHaveBeenCalled();
+    expect(h.release).toHaveBeenCalledTimes(2);
+  });
 
   it("shows an admitted cached page as loading-only until the matching real canvas, not merely READY", async () => {
     const h = await seedResumePreview();

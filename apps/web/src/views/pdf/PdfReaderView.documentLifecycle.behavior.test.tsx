@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   getPdfReadModelTestCache,
   restartPdfReadModelTestRuntime,
@@ -309,6 +309,12 @@ describe("PdfReaderView document lifecycle and progress", () => {
     );
     expect(screen.queryByText("Loading PDF document…")).toBeNull();
     expect(screen.queryByLabelText("PDF page 1 canvas")).toBeNull();
+
+    fireEvent.error(screen.getByAltText("Page 1"));
+    const retry = screen.getByRole("button", { name: "Reload page 1" });
+    expect(retry).toHaveTextContent(/^$/);
+    fireEvent.click(retry);
+    expect(screen.getByAltText("Page 1")).toBeVisible();
   });
 
   it("loads the PDF.js document asset from bundle metadata", async () => {
@@ -516,6 +522,26 @@ describe("PdfReaderView document lifecycle and progress", () => {
         PDF_DOCUMENT_REVISION,
       ),
     );
+  });
+
+  it("withdraws the offline directory when the document bytes reject its revision", async () => {
+    pdfDocumentLoaderMocks.loadPdfDocument.mockRejectedValueOnce({
+      status: 409,
+    });
+    renderReader();
+    const retry = await screen.findByRole("button", {
+      name: "Reload PDF reader",
+    });
+    expect(retry).toHaveTextContent(/^$/);
+    expect(screen.queryByText(/Loading PDF/)).toBeNull();
+    await waitFor(async () =>
+      expect(
+        (await getPdfReadModelTestCache().usage(undefined, ["visual-content"]))
+          .entries,
+      ).toBe(0),
+    );
+    expect(screen.queryByText("Sample PDF")).toBeNull();
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
   });
 
   it("withdraws a rendered preview when its live resume read reports forbidden access", async () => {

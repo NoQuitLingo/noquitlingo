@@ -197,6 +197,7 @@ describe("PDF directory and live resume", () => {
     await mount();
     expect(model.data.manifest?.title).toBe("Saved PDF");
     expect(model.data.resume).toBeUndefined();
+    expect(model.data.resumeUnavailable).toBe(true);
     expect(model.data.localSaveFailed).toBe(false);
     expect(model.actions.canWrite()).toBe(true);
     request.mockImplementation(async (path) => response(path));
@@ -205,23 +206,27 @@ describe("PDF directory and live resume", () => {
     });
     await flush();
     expect(model.data.resume?.pageIndex).toBe(1);
+    expect(model.data.resumeUnavailable).toBe(false);
   });
-  it("withdraws the directory on permission denial from the independent progress read", async () => {
-    request.mockImplementation(async (path) =>
-      path.includes("/progress?")
-        ? new Response(null, { status: 403 })
-        : response(path),
-    );
-    await mount();
-    expect(model.data.manifest).toBeUndefined();
-    expect(model.data.resume).toBeUndefined();
-    expect((await storage.usage(alice)).entries).toBe(0);
-    const count = request.mock.calls.length;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
-    expect(request).toHaveBeenCalledTimes(count);
-  });
+  it.each([403, 409])(
+    "withdraws the directory on a terminal %i from the revision-bound progress read",
+    async (status) => {
+      request.mockImplementation(async (path) =>
+        path.includes("/progress?")
+          ? new Response(null, { status })
+          : response(path),
+      );
+      await mount();
+      expect(model.data.manifest).toBeUndefined();
+      expect(model.data.resume).toBeUndefined();
+      expect((await storage.usage(alice)).entries).toBe(0);
+      const count = request.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(request).toHaveBeenCalledTimes(count);
+    },
+  );
   it("rejects a resume for different indexed bytes even when the source ID is unchanged", async () => {
     request.mockImplementation(async (path) =>
       path.includes("/progress?")

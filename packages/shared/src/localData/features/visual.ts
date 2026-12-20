@@ -20,7 +20,7 @@ export const visualData = defineFeatureData({
     mode: "coordinated",
     owner: "registerVisualPreparation",
     detail:
-      "Prepare nearby revision-bound pages and completed OCR through the content/image owners; never start scans.",
+      "Prepare nearby comic pages and completed OCR; the PDF reader owns its paint- and Wi-Fi-gated page images.",
   },
   resources: [
     {
@@ -105,7 +105,8 @@ export function registerVisualPreparation(
         await readRecord(context, "open-targets", "visual:active")
       )?.value as unknown as ActiveVisual | undefined;
       if (!active) return false;
-      const resource = active.sourceId.startsWith("pdf:")
+      const pdf = active.sourceId.startsWith("pdf:");
+      const resource = pdf
         ? pdfManifestResource(request, active.sourceId, "en-US")
         : comicManifestResource(request, active.sourceId, "en-US");
       const manifest = await cache.read<PdfManifest | ComicManifest>(resource, {
@@ -121,8 +122,8 @@ export function registerVisualPreparation(
           ? Number(marker.cursor)
           : 0;
       const pages = manifest.data.metadata.page_refs.slice(
-        Math.max(0, active.pageIndex - 1),
-        active.pageIndex + 3,
+        pdf ? active.pageIndex : Math.max(0, active.pageIndex - 1),
+        active.pageIndex + (pdf ? 1 : 3),
       );
       const page = pages[offset];
       if (!page) return false;
@@ -136,7 +137,15 @@ export function registerVisualPreparation(
         active.revision,
         hints,
       );
-      const ready = await images.prepare(uri, "pages", context.signal);
+      // A remembered bookmark isn't evidence of paint or a Wi-Fi connection.
+      // For PDFs only verify the reader's entry; never start an image GET here.
+      const ready = await images.prepare(
+        uri,
+        "pages",
+        context.signal,
+        undefined,
+        { localOnly: pdf },
+      );
       // GET only reads an already completed result; it never schedules OCR.
       const ocr = pageOcrResource(request, {
         sourceId: active.sourceId,

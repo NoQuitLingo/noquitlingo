@@ -36,6 +36,10 @@ Related contracts:
   player, media and transcription requests check admission before file work.
   RSS editions live under `builtin:audiobook:rss`; local scans must never
   deactivate RSS books or chapters.
+- In Connected Desktop, use the authenticated backend library. A managed
+  loopback sidecar does not imply a local SQL profile. Only Local-Only and
+  external backend modes can run the additional credentialless audiobook
+  probe. Separate sidecar startup diagnostics from actual catalog requests.
 - Local audio/cover capabilities bind account, book, purpose and track; managed
   capabilities additionally bind the exact accepted-package revision. Every
   GET/HEAD/Range/conditional request checks live membership; a token cannot

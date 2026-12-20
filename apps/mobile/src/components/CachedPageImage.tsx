@@ -9,11 +9,17 @@ import { useMobileCachedImage } from "../hooks/useMobileCachedImage";
 
 type Props = Omit<ImageProps, "source"> & {
   source: ImageSource & { uri: string };
+  cacheOnly?: boolean;
 };
 
 /** Visible full-page rasters use the native page owner, not Expo's URL-keyed disk
  * cache. Online fallback still works if SQLite or a file cannot be used. */
-export function CachedPageImage({ source, onError, ...props }: Props) {
+export function CachedPageImage({
+  source,
+  onError,
+  cacheOnly = false,
+  ...props
+}: Props) {
   const backend = authService.getBaseUrl();
   const descriptor =
     createOriginalImageDescriptor(source.uri, backend) ??
@@ -31,13 +37,17 @@ export function CachedPageImage({ source, onError, ...props }: Props) {
     undefined,
     "pages",
     allowOnlineFallback,
+    cacheOnly,
   );
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   useEffect(() => {
-    if (model.data.status === "denied" || model.data.status === "unavailable")
+    if (
+      !cacheOnly &&
+      (model.data.status === "denied" || model.data.status === "unavailable")
+    )
       onErrorRef.current?.({ error: "page_image_unavailable" });
-  }, [model.data.status]);
+  }, [cacheOnly, model.data.status]);
   const identity = JSON.stringify([model.admission, descriptor ?? source.uri]);
   const uri = model.data.uri;
   const owned =

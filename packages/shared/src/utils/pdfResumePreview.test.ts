@@ -64,6 +64,7 @@ const retainedSession: PdfReaderSession = {
 function harness(
   readerSession: PdfReaderSession = session,
   canAcquire?: () => boolean,
+  wifiSignal?: () => AbortSignal,
 ) {
   const listeners = new Set<(change: MediaCacheChange) => void>();
   let admission = { scope: session.scope, epoch: 1 };
@@ -97,6 +98,7 @@ function harness(
     session: readerSession,
     isCurrent,
     canAcquire,
+    wifiSignal,
     restoreManifest,
     progressStore,
     images,
@@ -292,6 +294,51 @@ describe("PDF loading preview", () => {
     h.owner.rendered({ revision, pageIndex: 1 });
     await vi.advanceTimersByTimeAsync(500);
     expect(h.read).toHaveBeenCalledTimes(1);
+  });
+  it("warms only a settled page and the next two over confirmed Wi-Fi, releasing each lease", async () => {
+    const wifi = new AbortController();
+    const h = harness(session, undefined, () => wifi.signal);
+    h.owner.setDocument({ revision, pageCount: 30 });
+    h.owner.setPage(4);
+    h.owner.rendered({ revision, pageIndex: 4 });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.resource.mock.calls).toEqual(
+      [4, 5, 6].map((pageIndex) => [{ pageIndex, revision, pageCount: 30 }]),
+    );
+    expect(h.release).toHaveBeenCalledTimes(3);
+  });
+  it("cancels look-ahead on cellular handover and never speculates from a cached fallback", async () => {
+    const wifi = new AbortController();
+    const h = harness(session, undefined, () => wifi.signal);
+    h.owner.setDocument({ revision, pageCount: 30 });
+    h.owner.setPage(0);
+    h.read
+      .mockImplementationOnce(async () => ({
+        file: h.file,
+        source: "disk",
+        updatedAt: 1,
+        refreshFailed: false,
+      }))
+      .mockImplementationOnce(async () => {
+        wifi.abort();
+        return {
+          file: h.file,
+          source: "disk",
+          updatedAt: 1,
+          refreshFailed: false,
+        };
+      });
+    h.owner.rendered({ revision, pageIndex: 0 });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.read).toHaveBeenCalledTimes(2);
+    expect(h.read).toHaveBeenLastCalledWith(expect.anything(), {
+      signal: expect.objectContaining({ aborted: true }),
+    });
+    h.owner.setPage(1);
+    h.owner.rendered({ revision, pageIndex: 1 });
+    h.owner.showOfflinePage();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.read).toHaveBeenCalledTimes(2);
   });
   it("cancels obsolete prefetch when navigation changes and never prefetches adjacent canvas callbacks", async () => {
     const h = harness();
