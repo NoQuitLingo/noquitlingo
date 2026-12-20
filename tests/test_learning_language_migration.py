@@ -212,7 +212,7 @@ async def desktop(tmp_path):
                 "ALTER TABLE podcast_review_clips DROP COLUMN timed_spans"
             )
             await connection.exec_driver_sql(
-                "DELETE FROM local_schema_migrations WHERE revision=47"
+                "DELETE FROM local_schema_migrations WHERE revision>=47"
             )
             await connection.run_sync(seed_legacy_learning)
         yield engine, path

@@ -94,6 +94,7 @@ import { registerActivityIpcHandlers } from "./activityIpcHandlers";
 import { createDesktopTaskStore } from "./desktopTaskStore";
 import {
   DESKTOP_PROTOCOL,
+  DESKTOP_PROVIDER_RETURN,
   findDeepLinkFromArgs,
   handleDeepLink,
   registerProtocolClient,
@@ -2212,26 +2213,22 @@ if (!lockAcquired) {
   app.quit();
 }
 
-app.on("second-instance", (_event, argv) => {
-  if (!mainWindow) {
-    return;
-  }
-  if (mainWindow.isMinimized()) {
-    mainWindow.restore();
-  }
-  mainWindow.focus();
+function dispatchDeepLink(rawDeepLink: string) {
+  void handleDeepLink({
+    rawDeepLink,
+    resolveAppUrl,
+    logDesktop,
+    getMainWindow: () => mainWindow,
+    createMainWindow,
+  });
+}
 
+app.on("second-instance", (_event, argv) => {
+  if (!mainWindow) return;
   const deepLink = findDeepLinkFromArgs(argv);
-  if (deepLink) {
-    void handleDeepLink({
-      rawDeepLink: deepLink,
-      protocol: DESKTOP_PROTOCOL,
-      resolveAppUrl,
-      logDesktop,
-      getMainWindow: () => mainWindow,
-      createMainWindow,
-    });
-  }
+  if (deepLink) return dispatchDeepLink(deepLink);
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
 });
 
 app.whenReady().then(async () => {
@@ -2384,29 +2381,15 @@ app.whenReady().then(async () => {
     }
   });
 
+  // A cold launch has no in-memory provider attempt. Keep ready-to-show in charge.
   const startupDeepLink = findDeepLinkFromArgs(process.argv);
-  if (startupDeepLink) {
-    void handleDeepLink({
-      rawDeepLink: startupDeepLink,
-      protocol: DESKTOP_PROTOCOL,
-      resolveAppUrl,
-      logDesktop,
-      getMainWindow: () => mainWindow,
-      createMainWindow,
-    });
-  }
+  if (startupDeepLink && startupDeepLink !== DESKTOP_PROVIDER_RETURN)
+    dispatchDeepLink(startupDeepLink);
 });
 
 app.on("open-url", (event, url) => {
   event.preventDefault();
-  void handleDeepLink({
-    rawDeepLink: url,
-    protocol: DESKTOP_PROTOCOL,
-    resolveAppUrl,
-    logDesktop,
-    getMainWindow: () => mainWindow,
-    createMainWindow,
-  });
+  dispatchDeepLink(url);
 });
 
 app.on("window-all-closed", () => {

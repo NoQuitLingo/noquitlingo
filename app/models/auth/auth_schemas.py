@@ -185,9 +185,9 @@ class SocialLoginStart(BaseModel):
 
 
 class SocialLoginStarted(BaseModel):
-    attempt_id: str
-    authorization_url: str | None = None
-    nonce: str | None = None
+    attempt_id: str = Field(repr=False)
+    authorization_url: str | None = Field(default=None, repr=False)
+    nonce: str | None = Field(default=None, repr=False)
 
 
 class DesktopSocialLoginFinish(BaseModel):
@@ -238,8 +238,8 @@ class CurrentUserResponse(UserResponse):
 class TokenResponse(BaseModel):
     """JWT token pair response."""
 
-    access_token: str
-    refresh_token: str
+    access_token: str = Field(repr=False)
+    refresh_token: str = Field(repr=False)
     token_type: str = "bearer"
     expires_in: int  # Seconds until access_token expires
 

@@ -87,7 +87,11 @@ import { classifyPdfReaderError } from "./pdfReaderErrors";
 import { normalizePdfPages } from "./pdfReaderState";
 import { pdfActivity } from "@lumoralingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
-import { synchronizeWebUiLocale } from "../../i18n/webI18n";
+import {
+  applyWebLocaleMetadata,
+  getWebI18nRuntime,
+  synchronizeWebUiLocale,
+} from "../../i18n/webI18n";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 const PAGE_RENDER_BUFFER = 1;
@@ -278,7 +282,10 @@ function MobilePdfReaderLifetime({
     !revisionChanged &&
     !annotationRestricted &&
     !isReadOnlyMode;
-  const reloadDocument = useCallback(() => window.location.reload(), []);
+  const reloadDocument = useCallback(() => {
+    if (import.meta.env.MODE !== "native-pdf") window.location.reload();
+    else if (sourceId) postPdfReaderMessage({ type: "PDF_RELOAD", sourceId });
+  }, [sourceId]);
   const reloadLabel = t("content:pdf.highlightReload");
   const retryLabel = t("common:actions.retry");
   usePdfReaderNotice(
@@ -1389,7 +1396,20 @@ function MobilePdfReaderLifetime({
           applyWebTheme(document.documentElement, message.colorScheme);
           break;
         case "SET_LOCALE":
-          void synchronizeWebUiLocale(message.locale).catch((localeError) => {
+          // Packaged readers have no browser preferences or PWA manifest.
+          void (
+            import.meta.env.MODE === "native-pdf"
+              ? getWebI18nRuntime()
+                  .changeLocale(message.locale)
+                  .then(() => {
+                    applyWebLocaleMetadata(
+                      getWebI18nRuntime(),
+                      document,
+                      false,
+                    );
+                  })
+              : synchronizeWebUiLocale(message.locale)
+          ).catch((localeError) => {
             reportWebActionFailure(localeError, {
               operation: "pdf.locale.synchronize",
               severity: "warning",

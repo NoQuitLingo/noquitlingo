@@ -42,8 +42,10 @@ Web / Electron
 
 Mobile native app
   native PDF screen
-    └─ dedicated WebView at /mobile-pdf/:itemId
-         └─ PDF.js pages; no desktop thumbnail sidebar
+    └─ WebView with the packaged PDF reader shell
+         └─ PDF.js pages from the selected account's API
+
+Older mobile builds still load /mobile-pdf/:itemId on the website.
 ```
 
 Web/Desktop PDF and native-hosted Mobile PDF fold top chrome on downward scroll and reveal it on reverse travel. EPUB uses the same focused `@lumoralingo/shared/reader-chrome` direction owner, including native prose/image-page renderers and the native PDF visual fallback. Chrome is a translated overlay over a stable reader viewport, not an animated grid row/height. Reserve its measured height once in scrollable content (never toggle that inset on collapse), so folding cannot resize, rescale, or reposition pages. Only user wheel/touch/keyboard/scrollbar input owns folding; programmatic resume and page jumps must not hide the header. Open tools remain visible, and Web Tab/Escape reveals controls for keyboard access. Fold chrome without unmounting the reader, changing page identity, or writing progress.
@@ -81,13 +83,20 @@ Every bridge operation retains finite deadlines, bounds, session/source checks a
 native epoch fences; explicit RETIRE/pagehide/logout/revocation still retire all
 ports. Raster restoration is cache-only. Speculative preview acquisition needs a
 current native token and synchronizable runtime; retained admission alone cannot
-start it. This does not install an offline WebView shell or persist PDF.js full bytes.
+start it. Admission and a packaged shell do not make PDF.js bytes available offline.
 
-The native shell request uses `Cache-Control: no-cache` to revalidate deployable
-HTML rather than indefinitely reuse WebKit's old HTML/asset graph across upgrades.
-This does not clear native content, annotations, bookmarks or the instant preview;
-missing shell recovery retains its existing visual fallback. Suppress WebView's
-built-in diagnostic error page; the translated native overlay owns Retry, visual
+Metro runs `apps/mobile/scripts/prepare-native-pdf-reader.cjs` to build a
+self-contained reader from `NativePdfReaderApp`, including its worker, CSS,
+translations, decoders, fonts, CMaps and licenses. The native loader verifies the
+packaged size and SHA-256 before admitting the HTML. The profile's backend origin
+sets the WebView's logical same-origin base, not the source of the HTML.
+Navigation outside the initial shell is denied. Only this document's scoped API calls use the profile's backend;
+never fetch the shell from that backend or fall back to the website. Keep the
+website's `/mobile-pdf` route for older binaries.
+
+Test a packaged build with the website unavailable, then block the API separately
+to distinguish retained metadata/preview from missing document bytes. Suppress
+WebView's built-in diagnostic error page; the native overlay owns Retry, visual
 fallback and Back without exposing native domains, URLs or descriptions.
 PDF.js text spans must opt back into pointer events inside the inert text-layer
 root. Each page wrapper is `select-none`, with the text layer explicitly

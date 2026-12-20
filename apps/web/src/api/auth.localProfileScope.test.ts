@@ -61,6 +61,7 @@ vi.mock("../utils/desktopFileSystem", () => ({
 
 let storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 beforeEach(() => {
+  vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", "https://native.test");
   mocks.cache = new ClientReadCache(createMemoryCacheStorage());
   const values = new Map<string, string>();
   storage = {
@@ -83,6 +84,7 @@ afterEach(async () => {
   authService.setSessionScope(null);
   mocks.cache.dispose();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("Desktop Local-Only central auth runtime", () => {

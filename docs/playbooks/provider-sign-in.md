@@ -12,6 +12,7 @@ Place the following on the **backend** (`.env` or your service’s secret store)
 
 ```dotenv
 AUTH_SOCIAL_PUBLIC_ORIGIN=https://app.example.com
+AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN=
 AUTH_SOCIAL_MOBILE_SCHEME=lumoralingo
 AUTH_SOCIAL_ALLOW_REGISTRATION=false
 AUTH_SOCIAL_GOOGLE_CLIENT_ID=
@@ -54,6 +55,36 @@ Reference: [Google OpenID Connect](https://developers.google.com/identity/openid
 4. Regenerate the iOS provisioning profile with the entitlement if you manage signing yourself. Build and install new iOS **and** Android binaries; the entitlement and native Apple/browser modules cannot be delivered by OTA alone. If mail is sent to Apple private relay addresses, also register the sender/domain in Apple Developer and configure the mail provider’s sender authentication.
 
 References: [Configure Sign in with Apple for the Web](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web/), [Create a Sign in with Apple private key](https://developer.apple.com/help/account/capabilities/create-a-sign-in-with-apple-private-key/), [Configure private email relay](https://developer.apple.com/help/account/capabilities/configure-private-email-relay-service/).
+
+## Optional: Separate native API origin
+
+Leave `AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN` empty to keep the existing surface. For
+an opt-in build, set it to a separate HTTPS origin such as `https://api.example.com`.
+Keep `AUTH_SOCIAL_PUBLIC_ORIGIN` on the website. Add the same two provider callback
+paths on the new origin alongside the web callbacks. For Apple that includes the
+new domain in the Services ID; the native iOS entitlement and audience do not
+change. Use the same provider client for a given flow and environment.
+
+- Expose the app only through trusted ingress. Preserve the selected HTTP `Host`
+  and verify TLS/SNI to the origin. Do not use a forwarded host to select a surface.
+  Admit and authenticate the intended CDN and direct proxy peers separately. Shared
+  CDN source ranges alone do not authenticate your deployment; do not trust a
+  client-supplied address or retry a write onto another endpoint.
+- Bypass CDN caching and browser challenges on the native API. Keep app admission,
+  signup challenges, rate limits, and protected byte ranges in place. The native
+  host does not serve the SPA or `/mobile-pdf`; new mobile builds bundle that shell.
+  Keep the hosted reader and challenge page available on the website.
+- Deploy the additive migration before opt-in traffic. Retire old API workers
+  before enabling either surface with the new binding; in-flight pre-upgrade
+  attempts must be restarted. Stored accounts, provider subjects and grants are
+  unchanged. The desktop deep link only focuses the app; approval must still be
+  claimed with the verifier. If a mobile browser blocks the return, retry from
+  the app rather than treating a closed browser as approval.
+- Build a fresh isolated profile with `EXPO_PUBLIC_API_BASE_URL` (Mobile) or
+  `VITE_LUMORALINGO_CLOUD_API_ORIGIN` (Desktop) set to the origin, without `/api`.
+  Keep the existing build defaults and website/extension profiles unchanged. To
+  stop enrollment, remove the pilot build setting for **new** profiles. Keep both
+  live origins until pilot accounts drain; do not relabel or copy their local state.
 
 ## 4. Deploy and verify in staging
 

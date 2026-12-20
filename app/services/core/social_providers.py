@@ -7,8 +7,9 @@ import hmac
 import json
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -33,6 +34,9 @@ APPLE_TOKEN = f"{APPLE_ISSUER}/auth/token"
 APPLE_KEYS = f"{APPLE_ISSUER}/auth/keys"
 APPLE_REVOKE = f"{APPLE_ISSUER}/auth/revoke"
 
+Surface = Literal["web", "native"]
+Flow = Literal["browser", "apple_native"]
+
 
 def social_error(code: str, status: int, message: str) -> ApplicationError:
     return ApplicationError(
@@ -54,22 +58,26 @@ def invalid() -> ApplicationError:
     )
 
 
-def public_origin() -> str | None:
-    value = settings.AUTH_SOCIAL_PUBLIC_ORIGIN.strip().rstrip("/")
+def public_origin(surface: Surface = "web") -> str | None:
+    configured = (
+        settings.AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN
+        if surface == "native"
+        else settings.AUTH_SOCIAL_PUBLIC_ORIGIN
+    )
+    value = configured.strip().rstrip("/").lower()
     try:
         url = urlsplit(value)
         if (
             not url.hostname
             or url.username is not None
-            or url.path
-            or url.query
-            or url.fragment
+            or value != f"{url.scheme}://{url.netloc}"
             or not re.fullmatch(r"[a-z0-9.\-]+(?::[0-9]{1,5})?", url.netloc)
             or (url.port is not None and url.port < 1)
         ):
             return None
         if url.scheme == "https" or (
-            settings.DEBUG
+            surface == "web"
+            and settings.DEBUG
             and url.scheme == "http"
             and url.hostname in {"localhost", "127.0.0.1"}
         ):
@@ -159,6 +167,11 @@ class Provider:
     name: SocialProvider
     client_id: str
     redirect_uri: str | None
+    surface: Surface
+
+    @property
+    def flow(self) -> Flow:
+        return "apple_native" if self.redirect_uri is None else "browser"
 
     @property
     def token_url(self) -> str:
@@ -202,29 +215,47 @@ def _google_verifier(state: str) -> str:
     )
 
 
-def provider_config(name: SocialProvider, channel: SocialChannel) -> Provider | None:
-    origin = public_origin()
-    if origin is None or (channel in {"ios", "android"} and mobile_redirect() is None):
-        return None
+def configured_client_id(name: SocialProvider, flow: Flow) -> str | None:
+    """Check that the bound client is still enabled without rebuilding its redirect."""
     try:
         _cipher()
     except (TypeError, ValueError):
         return None
-    callback = f"{origin}/api/auth/social/{name}/callback"
-    if name == "google":
-        client_id = settings.AUTH_SOCIAL_GOOGLE_CLIENT_ID
-        if client_id and settings.AUTH_SOCIAL_GOOGLE_CLIENT_SECRET.get_secret_value():
-            return Provider(name, client_id, callback)
-    elif _apple_ready():
-        if channel == "ios" and settings.AUTH_SOCIAL_APPLE_IOS_CLIENT_ID:
-            return Provider(name, settings.AUTH_SOCIAL_APPLE_IOS_CLIENT_ID, None)
-        if (
-            channel != "ios"
-            and origin.startswith("https://")
-            and settings.AUTH_SOCIAL_APPLE_SERVICES_ID
-        ):
-            return Provider(name, settings.AUTH_SOCIAL_APPLE_SERVICES_ID, callback)
+    if name == "google" and flow == "browser":
+        if settings.AUTH_SOCIAL_GOOGLE_CLIENT_SECRET.get_secret_value():
+            return settings.AUTH_SOCIAL_GOOGLE_CLIENT_ID or None
+    elif name == "apple" and _apple_ready():
+        if flow == "apple_native":
+            return settings.AUTH_SOCIAL_APPLE_IOS_CLIENT_ID or None
+        if flow == "browser":
+            return settings.AUTH_SOCIAL_APPLE_SERVICES_ID or None
     return None
+
+
+def browser_provider(name: SocialProvider, surface: Surface) -> Provider | None:
+    origin = public_origin(surface)
+    if origin is None or (name == "apple" and not origin.startswith("https://")):
+        return None
+    client_id = configured_client_id(name, "browser")
+    if not client_id:
+        return None
+    callback = f"{origin}/api/auth/social/{name}/callback"
+    return Provider(name, client_id, callback, surface)
+
+
+def provider_config(
+    name: SocialProvider, channel: SocialChannel, *, surface: Surface
+) -> Provider | None:
+    if surface == "native" and channel == "web":
+        return None
+    if channel in {"ios", "android"} and mobile_redirect() is None:
+        return None
+    if name == "apple" and channel == "ios":
+        client_id = configured_client_id(name, "apple_native")
+        if not client_id or public_origin(surface) is None:
+            return None
+        return Provider(name, client_id, None, surface)
+    return browser_provider(name, surface)
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,7 +263,7 @@ class ProviderIdentity:
     subject: str
     email: str | None
     email_authoritative: bool
-    apple_refresh_token: str | None = None
+    apple_refresh_token: str | None = field(default=None, repr=False)
 
 
 # Fixed endpoints only. Refresh once on unfamiliar signing keys, and retry on a

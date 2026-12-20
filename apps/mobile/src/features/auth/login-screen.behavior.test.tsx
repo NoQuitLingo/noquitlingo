@@ -219,6 +219,7 @@ describe("LoginScreen behavior", () => {
   beforeEach(() => {
     resetNativeDialogsForTests();
     resetNativeNoticesForTests();
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
     loginMocks.signedInUser = { email: "reader@test.com" };
     loginMocks.login.mockReset();
     loginMocks.reauthenticate.mockReset().mockResolvedValue(undefined);
@@ -263,6 +264,7 @@ describe("LoginScreen behavior", () => {
     resetNativeDialogsForTests();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it("uses the chosen server's confirmed sign-up policy and supports older servers", async () => {
@@ -541,6 +543,49 @@ describe("LoginScreen behavior", () => {
         backendBaseUrl: origin,
         email: "reader@test.com",
       });
+    },
+  );
+
+  it.each([
+    ["reader@test.com", "https://web.test/tenant"],
+    ["new@test.com", "https://native.test"],
+  ])(
+    "selects the password backend for %s after a pilot upgrade",
+    async (email, expected) => {
+      vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test/");
+      loginMocks.signedInUser = null;
+      loginMocks.readMobileAccountRegistry.mockResolvedValue({
+        version: 1,
+        activeAccountId: "saved",
+        migratedLegacy: true,
+        tokensByAccountId: {},
+        accounts: [
+          {
+            id: "saved",
+            email: "Reader@test.com",
+            backendBaseUrl: "https://web.test/tenant",
+          },
+        ],
+      });
+      renderWithProviders(<LoginScreen />);
+      fireEvent.changeText(screen.getByLabelText("Email address"), email);
+      fireEvent.changeText(
+        screen.getByLabelText("Password"),
+        "fixture-password",
+      );
+      fireEvent.press(screen.getByTestId("login-submit-button"));
+
+      await waitFor(() => expect(loginMocks.login).toHaveBeenCalledOnce());
+      expect(loginMocks.beginMobileLoginAccountAttempt).toHaveBeenCalledWith({
+        email,
+        backendBaseUrl: expected,
+      });
+      if (email === "new@test.com") {
+        expect(loginMocks.fetch).toHaveBeenCalledWith(
+          "https://native.test/api/auth/registration-status",
+          expect.objectContaining({ credentials: "omit" }),
+        );
+      }
     },
   );
 

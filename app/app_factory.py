@@ -22,6 +22,7 @@ from starlette.requests import ClientDisconnect
 
 from app.api.router import api_router
 from app.config import settings
+from app.core.native_api import NativeApiMiddleware
 from app.core.outbound_tls import verified_env_tls_context, verified_public_tls_context
 from app.models.core.schemas import ErrorResponse, RemoteLog
 from app.services.core.access_log_filter import (
@@ -1465,4 +1466,10 @@ def create_app() -> FastAPI:
     include_routers(app)
     register_remote_log_route(app)
     mount_frontend(app)
+    if settings.AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN:
+        app.add_middleware(
+            NativeApiMiddleware,
+            native_origin=settings.AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN,
+            web_origin=settings.AUTH_SOCIAL_PUBLIC_ORIGIN,
+        )
     return app

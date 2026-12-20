@@ -557,6 +557,10 @@ def _validate_database(
             if revision < 7:
                 required.pop("content_upload_claims")
                 required.pop("content_upload_assets")
+            if revision < 48:
+                from app.db.social_login_v2 import BINDING_COLUMNS
+
+                required["social_login_attempts"].difference_update(BINDING_COLUMNS)
             if revision < 47:
                 from app.db.learning_language_v1 import ADDED_COLUMNS
 

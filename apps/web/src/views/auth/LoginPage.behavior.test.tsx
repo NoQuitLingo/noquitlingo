@@ -960,6 +960,43 @@ describe("LoginPage behavior", () => {
     );
   });
 
+  it("keeps a returning Desktop password login at its selected deployment", async () => {
+    window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+    vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", "https://pilot.example");
+    const registry = authMocks.readAccountRegistry();
+    authMocks.readAccountRegistry.mockReturnValue({
+      ...registry,
+      activeAccountId: "legacy-reader",
+      accounts: [
+        {
+          id: "legacy-reader",
+          email: "reader@test.com",
+          backendBaseUrl: "https://legacy.example/learn",
+        },
+      ],
+    });
+    try {
+      const user = userEvent.setup();
+      render(
+        <MemoryRouter>
+          <LoginPage />
+        </MemoryRouter>,
+      );
+      await user.type(
+        screen.getByLabelText(/email address/i),
+        "reader@test.com",
+      );
+      await user.type(screen.getByLabelText("Password"), "Password123");
+      await user.click(screen.getByRole("button", { name: /^sign in$/i }));
+      expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
+        email: "reader@test.com",
+        backendBaseUrl: "https://legacy.example/learn",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it.each(["https://official.example", ""])(
     "resolves the official Desktop choice from the build configuration (%s)",
     async (officialOrigin) => {

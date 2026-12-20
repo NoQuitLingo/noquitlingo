@@ -6,8 +6,7 @@ export interface BackendResolver {
 }
 
 export type BackendOriginInputResult =
-  | { ok: true; origin: string }
-  | { ok: false; reason: "empty" | "invalid" };
+  { ok: true; origin: string } | { ok: false; reason: "empty" | "invalid" };
 
 function ensureLeadingSlash(path: string): string {
   if (!path) {
@@ -25,11 +24,12 @@ function isAbsoluteWsUrl(value: string): boolean {
 }
 
 function toWebSocketOrigin(httpOrigin: string): string {
-  const parsed = new URL(httpOrigin);
-  const wsProtocol = parsed.protocol === "https:" ? "wss:" : "ws:";
-  return `${wsProtocol}//${parsed.host}`;
+  // The HTTP base is already normalized. Keep its deployment prefix.
+  return httpOrigin.replace(/^http/, "ws");
 }
 
+/** Normalize a trusted deployment base, including any existing mount path.
+ * New server selections still require a bare origin via validateBackendOriginInput. */
 export function normalizeBackendOrigin(input: string): string {
   const trimmedInput = input.trim();
   if (!trimmedInput) {
@@ -41,7 +41,11 @@ export function normalizeBackendOrigin(input: string): string {
     throw new Error("Backend origin must use http or https protocol");
   }
 
-  return `${url.protocol}//${url.host}`;
+  if (url.username || url.password || url.search || url.hash) {
+    throw new Error("Invalid backend deployment URL");
+  }
+
+  return url.origin + url.pathname.replace(/\/+$/, "");
 }
 
 /**

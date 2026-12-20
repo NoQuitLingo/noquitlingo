@@ -1,3 +1,4 @@
+import { pdfReaderDocumentGuard } from "./pdfWebOrigin";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -54,6 +55,7 @@ export type PdfSelectionHeaderState = {
 };
 
 export type PdfReaderBridgeMessage =
+  | { type: "PDF_RELOAD"; sourceId: string }
   | { type: "PDF_AUTH_REQUIRED"; sourceId: string; requestId: number }
   | {
       type: "PDF_PAGE_RENDERED";
@@ -215,11 +217,13 @@ export const isAllowedPdfReaderUrl = (
   expectedReaderUrl: string,
 ) => {
   try {
-    const current = new URL(url);
     const expected = new URL(expectedReaderUrl);
     return (
-      current.origin === expected.origin &&
-      current.pathname === expected.pathname
+      /^https?:$/.test(expected.protocol) &&
+      !expected.username &&
+      !expected.password &&
+      !expected.search &&
+      url.split("#")[0] === expectedReaderUrl
     );
   } catch {
     return false;
@@ -250,6 +254,10 @@ export const parsePdfReaderBridgeMessage = (
   if (!isRecord(parsed) || typeof parsed.type !== "string") return null;
 
   switch (parsed.type) {
+    case "PDF_RELOAD":
+      return parsed.sourceId === expectedSourceId
+        ? { type: "PDF_RELOAD", sourceId: expectedSourceId }
+        : null;
     case "PDF_AUTH_REQUIRED":
       return parsed.sourceId === expectedSourceId &&
         Number.isSafeInteger(parsed.requestId) &&
@@ -461,6 +469,7 @@ export const buildNativePdfReaderScript = (
   session: PdfReaderSession,
 ) => `
   (function () {
+    if (!(${pdfReaderDocumentGuard(session)})) return;
     window.dispatchEvent(new MessageEvent('message', { data: ${JSON.stringify(wrapPdfReaderMessage(session, message))} }));
   })();
   true;

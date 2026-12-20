@@ -15,7 +15,6 @@ import {
   Text,
   View,
 } from "react-native";
-import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { BookOpen, Highlighter, X } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -37,7 +36,6 @@ import { useAuthStore } from "@lumoralingo/store";
 import { randomUUID } from "expo-crypto";
 import {
   DEFAULT_UI_LOCALE,
-  UI_LOCALE_BOOTSTRAP_STORAGE_KEY,
   isSupportedUiLocale,
   message as describeMessage,
   type MessageDescriptor,
@@ -109,7 +107,8 @@ import {
   type NativePdfReaderMessage,
   type PdfSelectionHeaderState,
 } from "./pdfBridge";
-import { resolveMobilePdfWebOrigin } from "./pdfWebOrigin";
+import { pdfReaderBaseUrl, pdfReaderDocumentGuard } from "./pdfWebOrigin";
+import { readBundledPdfReader } from "./bundledPdfReader";
 import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivitySource";
 import {
   useMobileTheme,
@@ -128,16 +127,15 @@ const selectionColors = ["yellow", "green", "blue", "pink", "purple"] as const;
 
 const createBootstrapScript = (
   accessToken: string | null,
-  session: PdfReaderSession | null,
+  session: PdfReaderSession,
   locale: SupportedUiLocale,
   colorScheme: "light" | "dark",
 ) => {
   return `
     (function () {
-      window.__lumoraNativePdfBootstrap = ${JSON.stringify({ session, accessToken, colorScheme, nativeSelectionHeader: true })};
-      try {
-        localStorage.setItem(${JSON.stringify(UI_LOCALE_BOOTSTRAP_STORAGE_KEY)}, ${JSON.stringify(locale)});
-      } catch (error) {}
+      if (!(${pdfReaderDocumentGuard(session)}) || window.__lumoraPdfBootstrapped) return;
+      window.__lumoraPdfBootstrapped = true;
+      window.__lumoraNativePdfBootstrap = ${JSON.stringify({ session, accessToken, colorScheme, locale, nativeSelectionHeader: true })};
     })();
     true;
   `;
@@ -273,6 +271,8 @@ function NativePdfReaderLifetime({
   const accessTokenRef = useRef<string | null>(null);
   const visualFallbackRequestedRef = useRef(false);
   const documentLoadStartedRef = useRef(false);
+  const bridgeStartedRef = useRef(false);
+  const [readerHtml, setReaderHtml] = useState<string | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loadingToken, setLoadingToken] = useState(true);
   const [readerReady, setReaderReady] = useState(false);
@@ -396,26 +396,19 @@ function NativePdfReaderLifetime({
       : null,
   );
 
-  const apiBaseUrl = session?.baseUrl ?? "";
   const isDevelopmentBuild = typeof __DEV__ !== "undefined" ? __DEV__ : false;
-  const webOrigin = useMemo(
+  const readerUrl = session ? pdfReaderBaseUrl(session, itemId) : "";
+  const readerSource = useMemo(
     () =>
-      resolveMobilePdfWebOrigin({
-        apiBaseUrl,
-        configuredWebBaseUrl: process.env.EXPO_PUBLIC_WEB_BASE_URL,
-        expoHostUri: Constants.expoConfig?.hostUri,
-        isDev: isDevelopmentBuild,
-      }),
-    [apiBaseUrl, isDevelopmentBuild],
-  );
-  const readerUrl = useMemo(
-    () => `${webOrigin}/mobile-pdf/${encodeURIComponent(itemId)}`,
-    [itemId, webOrigin],
+      readerHtml && readerUrl ? { html: readerHtml, baseUrl: readerUrl } : null,
+    [readerHtml, readerUrl],
   );
   const readerLocale = isSupportedUiLocale(locale) ? locale : DEFAULT_UI_LOCALE;
-  const injectedJavaScriptBeforeContentLoaded = useMemo(
+  const injectedJavaScript = useMemo(
     () =>
-      createBootstrapScript(accessToken, session, readerLocale, colorScheme),
+      session
+        ? createBootstrapScript(accessToken, session, readerLocale, colorScheme)
+        : undefined,
     [accessToken, session, readerLocale, colorScheme],
   );
 
@@ -750,6 +743,36 @@ function NativePdfReaderLifetime({
     [isCurrent, isDevelopmentBuild, onReaderUnavailable, requestVisualFallback],
   );
 
+  useEffect(() => {
+    if (!session || !readerUrl || !isCurrent()) return;
+    let live = true;
+    void readBundledPdfReader()
+      .then((html) => {
+        if (live && isCurrent())
+          setReaderHtml(html.replace("__PDF_HOST__", session.id));
+      })
+      .catch(() => {
+        if (live)
+          handleReaderShellFailure({ code: "pdf_reader_asset_unavailable" });
+      });
+    return () => {
+      live = false;
+    };
+  }, [session, readerUrl, isCurrent, handleReaderShellFailure]);
+
+  useEffect(() => {
+    if (!readerSource || loadingToken || error) return;
+    // A WebView can report a successful load even when module evaluation or
+    // bootstrap failed. Bound that case, not the first network or canvas paint.
+    const timer = setTimeout(() => {
+      if (!bridgeStartedRef.current && isCurrent()) {
+        setReaderHtml(null);
+        handleReaderShellFailure({ code: "pdf_reader_bootstrap_failed" });
+      }
+    }, 15_000);
+    return () => clearTimeout(timer);
+  }, [readerSource, loadingToken, error, isCurrent, handleReaderShellFailure]);
+
   const recoverReaderAuthentication = useCallback(
     async (requestId: number) => {
       if (!isCurrent()) return;
@@ -885,6 +908,19 @@ function NativePdfReaderLifetime({
     [openLookup, sourceId],
   );
 
+  const restartDocument = useCallback(() => {
+    if (!session || !isCurrent()) return;
+    aliveRef.current = false;
+    readerGenerationRef.current += 1;
+    authRecoveryRef.current = null;
+    previewActions.retire();
+    webViewRef.current?.injectJavaScript(
+      buildNativePdfReaderScript({ type: "RETIRE" }, session),
+    );
+    webViewRef.current?.stopLoading();
+    onRestart();
+  }, [isCurrent, onRestart, previewActions, session]);
+
   const handleMessage = useCallback(
     (event: WebViewMessageEvent) => {
       if (
@@ -895,6 +931,8 @@ function NativePdfReaderLifetime({
       )
         return;
       const payload = unwrapPdfReaderMessage(event.nativeEvent.data, session);
+      if (!payload) return;
+      bridgeStartedRef.current = true;
       if (
         cacheHostRef.current?.handle(payload) ||
         progressHostRef.current?.handle(payload) ||
@@ -919,6 +957,9 @@ function NativePdfReaderLifetime({
       }
 
       switch (message.type) {
+        case "PDF_RELOAD":
+          restartDocument();
+          break;
         case "PDF_AUTH_REQUIRED":
           void recoverReaderAuthentication(message.requestId);
           break;
@@ -1003,6 +1044,7 @@ function NativePdfReaderLifetime({
     [
       openPdfLookup,
       recoverReaderAuthentication,
+      restartDocument,
       recordActiveLearning,
       recordReadingInteraction,
       sourceId,
@@ -1015,9 +1057,10 @@ function NativePdfReaderLifetime({
     ],
   );
 
-  const failure = itemId
-    ? error
-    : describeMessage("content:pdf.unavailableShort");
+  const failure =
+    itemId && (!session || readerUrl)
+      ? error
+      : describeMessage("content:pdf.unavailableShort");
   const selection = !failure && pageRendered ? selectionHeader : null;
   const showPalette =
     selection?.canHighlight && paletteSelectionId === selection.id;
@@ -1179,25 +1222,21 @@ function NativePdfReaderLifetime({
           },
         ]}
       >
-        {itemId &&
+        {readerSource &&
         !loadingToken &&
         session &&
         (accessToken || session.version === 2) &&
         isCurrent() ? (
           <WebView
             ref={webViewRef}
-            // Revalidate the deployable reader shell instead of keeping an old
-            // HTML/asset graph in WebKit's heuristic cache across app upgrades.
-            // Document bytes, annotations and the instant preview keep native owners.
-            source={{
-              uri: readerUrl,
-              headers: { "Cache-Control": "no-cache" },
-            }}
+            source={readerSource}
             style={themedStyles.webView}
-            originWhitelist={["http://*", "https://*"]}
-            injectedJavaScriptBeforeContentLoaded={
-              injectedJavaScriptBeforeContentLoaded
-            }
+            // RN WebView opens non-whitelisted schemes with OS Linking before
+            // our callback. Send *every* scheme to the deny-by-default guard.
+            originWhitelist={["*"]}
+            // Document-end injection lets us verify the local lifetime marker
+            // before handing over a bearer. Never inject into a remote page.
+            injectedJavaScript={injectedJavaScript}
             onMessage={handleMessage}
             onLoadStart={(event) => {
               // Android also emits this callback for same-document history
@@ -1215,18 +1254,20 @@ function NativePdfReaderLifetime({
               // A document reload resets all renderer port request IDs. Replace
               // its native lifetime too, rather than reusing the surviving hosts'
               // monotonic counters or admitting late work into the new document.
-              aliveRef.current = false;
-              readerGenerationRef.current += 1;
-              authRecoveryRef.current = null;
-              previewActions.retire();
-              webViewRef.current?.injectJavaScript(
-                buildNativePdfReaderScript({ type: "RETIRE" }, session),
-              );
-              webViewRef.current?.stopLoading();
-              onRestart();
+              restartDocument();
             }}
             onShouldStartLoadWithRequest={(request) => {
-              const allowed = isAllowedPdfReaderUrl(request.url, readerUrl);
+              if (!isCurrent()) return false;
+              const allowed =
+                request.isTopFrame !== false &&
+                isAllowedPdfReaderUrl(request.url, readerUrl);
+              // Only admit the original static HTML load, never a navigation
+              // to the logical URL. Explicit reloads use a scoped PDF_RELOAD.
+              if (
+                allowed &&
+                (documentLoadStartedRef.current || bridgeStartedRef.current)
+              )
+                return false;
               if (!allowed) {
                 reportMobileActionFailure(
                   { code: "pdf_reader_navigation_blocked" },
@@ -1240,10 +1281,18 @@ function NativePdfReaderLifetime({
               }
               return allowed;
             }}
-            setSupportMultipleWindows={false}
+            onOpenWindow={() => {
+              // Never open links outside the reader.
+            }}
+            javaScriptCanOpenWindowsAutomatically={false}
+            allowFileAccess={false}
+            allowFileAccessFromFileURLs={false}
+            allowUniversalAccessFromFileURLs={false}
+            thirdPartyCookiesEnabled={false}
+            mixedContentMode="never"
             allowsBackForwardNavigationGestures={false}
             javaScriptEnabled
-            domStorageEnabled
+            domStorageEnabled={false}
             // WebView's default error page prints native URLs and diagnostics.
             // The translated native error overlay below owns recovery instead.
             renderError={() => <View />}

@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../lib/webClientCache";
-import { createOrUpdateAccountProfile } from "../auth/accountProfiles";
+import {
+  createOrUpdateAccountProfile,
+  readAccountRegistry,
+} from "../auth/accountProfiles";
+import { resolveApiUrl, resolveWsUrl } from "../utils/backendEndpoint";
+import { getRuntimeOrigin, isWebsiteAuthBackend } from "../utils/runtimeOrigin";
 
 vi.mock("../lib/webClientCache", async () => {
   const { ClientReadCache, createMemoryCacheStorage } =
@@ -13,6 +18,7 @@ vi.mock("../lib/webClientCache", async () => {
 
 import {
   activateAccountById,
+  apiPost,
   getResolvedBackendOriginFromSettings,
   getResolvedBackendOriginFromStorage,
   persistStoredBackendOverrideSettings,
@@ -20,16 +26,141 @@ import {
   removeAccountById,
   getAuthSessionScope,
   initializeAuthBaseUrlFromStorage,
+  resolveAuthenticatedWebSocketUrl,
   subscribeAuthSessionScope,
 } from "./auth";
 
+function pilotRenderer() {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+    removeItem: (key: string) => {
+      values.delete(key);
+    },
+  };
+  vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", "https://native.test/");
+  vi.stubGlobal("location", new URL("https://web.test/login"));
+  vi.stubGlobal("window", { lumoraDesktop: {}, localStorage: storage });
+  return storage;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   authService.setSessionScope(null);
   getWebClientCache().setScope(null);
 });
 
 describe("api/auth multi-account routing", () => {
+  it("uses the pilot only on fresh Desktop, never as the website or extension origin", () => {
+    const storage = pilotRenderer();
+    expect(initializeAuthBaseUrlFromStorage(storage)).toBe(
+      "https://native.test",
+    );
+    expect(getAuthSessionScope()).toBeNull();
+    expect(getRuntimeOrigin()).toBe("https://web.test");
+    expect(isWebsiteAuthBackend("https://native.test")).toBe(false);
+    expect(isWebsiteAuthBackend("https://web.test")).toBe(true);
+    expect(
+      getResolvedBackendOriginFromSettings({
+        backendOverrideEnabled: true,
+        backendBaseUrl: "https://custom.test/",
+      }),
+    ).toBe("https://custom.test");
+
+    vi.stubGlobal("window", { localStorage: storage });
+    expect(initializeAuthBaseUrlFromStorage(storage)).toBe("");
+  });
+
+  it("pins pre-registry credentials to their old same-origin address", async () => {
+    const storage = pilotRenderer();
+    storage.setItem("access_token", "old-session");
+    expect(initializeAuthBaseUrlFromStorage(storage)).toBe("https://web.test");
+    expect(readAccountRegistry(storage).accounts[0]?.backendBaseUrl).toBe(
+      "https://web.test",
+    );
+    expect(await authService.getAccessToken()).toBe("old-session");
+  });
+
+  it("preserves old scopes and rejects stale HTTP and sockets across switch and logout", async () => {
+    const storage = pilotRenderer();
+    const scopeA = createCacheScope("https://web.test", "a");
+    const scopeB = createCacheScope("https://custom.test/learn", "b");
+    storage.setItem(
+      "auth_account_registry_v1",
+      JSON.stringify({
+        version: 1,
+        activeAccountId: "a",
+        migratedLegacy: true,
+        accounts: [
+          { id: "a", email: "a@example.test", backendBaseUrl: "" },
+          {
+            id: "b",
+            email: "b@example.test",
+            backendBaseUrl: "https://custom.test/learn/",
+          },
+        ],
+        tokensByAccountId: {
+          a: { accessToken: "fixture-a", tokenExpiry: Date.now() + 3600000 },
+          b: { accessToken: "fixture-b", tokenExpiry: Date.now() + 3600000 },
+        },
+      }),
+    );
+    storage.setItem(`downloads:${scopeA}`, "retained");
+    storage.setItem(`pending:${scopeB}`, "unsent");
+    expect(initializeAuthBaseUrlFromStorage()).toBe("https://web.test");
+    expect(getAuthSessionScope()).toBe(scopeA);
+
+    const delayed = Promise.withResolvers<Response>();
+    const fetch = vi.fn(async (url: RequestInfo | URL) =>
+      String(url).endsWith("/logout") ? new Response(null) : delayed.promise,
+    );
+    vi.stubGlobal("fetch", fetch);
+    const write = expect(apiPost("/api/sync", {})).rejects.toBeInstanceOf(
+      AuthRuntimeChangedError,
+    );
+    const socket = expect(
+      resolveAuthenticatedWebSocketUrl("/api/voice/ws"),
+    ).rejects.toBeInstanceOf(AuthRuntimeChangedError);
+    expect(activateAccountById("b")).toBe("https://custom.test/learn");
+    expect(getAuthSessionScope()).toBe(scopeB);
+    expect(resolveApiUrl("/api/files/7")).toBe(
+      "https://custom.test/learn/api/files/7",
+    );
+    expect(resolveWsUrl("/api/voice/ws")).toBe(
+      "wss://custom.test/learn/api/voice/ws",
+    );
+    activateAccountById("a");
+    await Promise.all([write, socket]);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(getAuthSessionScope()).toBe(scopeA);
+    expect(await authService.getAccessToken()).toBe("fixture-a");
+
+    const stale = expect(
+      authService.authFetch("/api/files/7", {
+        headers: { Range: "bytes=0-9" },
+      }),
+    ).rejects.toBeInstanceOf(AuthRuntimeChangedError);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    await authService.logout();
+    delayed.resolve(new Response("late"));
+    await stale;
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "https://web.test/api/files/7",
+      "https://web.test/api/auth/logout",
+    ]);
+    expect(initializeAuthBaseUrlFromStorage()).toBe("https://web.test");
+    expect(await authService.getAccessToken()).toBeNull();
+    expect(getAuthSessionScope()).toBe(scopeA);
+    activateAccountById("b");
+    expect(await authService.getAccessToken()).toBe("fixture-b");
+    expect(storage.getItem(`downloads:${scopeA}`)).toBe("retained");
+    expect(storage.getItem(`pending:${scopeB}`)).toBe("unsent");
+  });
+
   it("reconnects a removed production login to its verified original owner before admission", async () => {
     const values = new Map<string, string>();
     const storage = {

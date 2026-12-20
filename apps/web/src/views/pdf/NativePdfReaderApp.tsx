@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, Route, Routes } from "react-router-dom";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   isNativePdfSessionActive,
@@ -16,11 +16,18 @@ export default function NativePdfReaderApp() {
     isNativePdfSessionActive,
   );
   if (!active) return <div role="alert">{t("content:pdf.sessionExpired")}</div>;
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
-      </Routes>
-    </BrowserRouter>
+  const routes = (
+    <Routes>
+      <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+    </Routes>
+  );
+  // Inline WebViews have no navigable server document. Use exactly the path
+  // already admitted by nativePdfSession, without writing browser history.
+  return import.meta.env.MODE === "native-pdf" ? (
+    <MemoryRouter initialEntries={[window.location.pathname]}>
+      {routes}
+    </MemoryRouter>
+  ) : (
+    <BrowserRouter>{routes}</BrowserRouter>
   );
 }

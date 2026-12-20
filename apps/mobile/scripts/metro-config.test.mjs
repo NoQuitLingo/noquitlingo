@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -37,6 +38,50 @@ function isBlocked(blockList, filePath) {
 loadMetroConfig();
 
 describe("mobile Metro config", () => {
+  it("prepares a verified, self-contained Android/iOS PDF reader before asset resolution", () => {
+    const { resolver } = loadMetroConfig();
+    const file = path.join(mobileRoot, ".expo/native-pdf-reader.bin");
+    expect(resolver.assetExts).toContain("bin");
+    expect(isBlocked(resolver.blockList, file)).toBe(false);
+    const html = fs.readFileSync(file, "utf8");
+    const manifest = JSON.parse(
+      fs.readFileSync(
+        path.join(mobileRoot, ".expo/native-pdf-reader-manifest.json"),
+        "utf8",
+      ),
+    );
+    expect(manifest.bytes).toBe(Buffer.byteLength(html));
+    expect(manifest.sha256).toBe(
+      createHash("sha256").update(html).digest("hex"),
+    );
+    expect(html.match(/__PDF_HOST__/g)).toHaveLength(1);
+    const markup = html.replace(/(<script\b[^>]*>)[^]*?(<\/script>)/gi, "$1$2");
+    expect(/<script\b[^>]+\bsrc\s*=|<link\b|@import\b/i.test(markup)).toBe(
+      false,
+    );
+    const script = /<script type="module">([^]*?)<\/script>/.exec(html)[1];
+    expect(html).toContain(
+      `'sha256-${createHash("sha256").update(script).digest("base64")}'`,
+    );
+    expect(manifest.locales).toEqual(
+      expect.arrayContaining(["en-US", "ar-SA", "zh-CN"]),
+    );
+    for (const name of [
+      "LICENSE",
+      "cmaps/Adobe-Japan1-UCS2.bcmap",
+      "standard_fonts/LiberationSans-Regular.ttf",
+      "iccs/CGATS001Compat-v2-micro.icc",
+      "wasm/jbig2.wasm",
+      "wasm/openjpeg.wasm",
+      "wasm/openjpeg_nowasm_fallback.js",
+      "wasm/LICENSE_QCMS",
+    ]) {
+      const key = `/${manifest.pdfjs}${name}`;
+      expect(manifest.assets[key].bytes).toBeGreaterThan(0);
+      expect(html).toContain(key);
+    }
+  });
+
   it("watches source workspaces without watching hoisted node_modules or sibling apps", () => {
     const config = loadMetroConfig();
     const watchFolders = new Set(config.watchFolders.map(normalizePath));

@@ -1,5 +1,6 @@
 """Credential-free provider journeys with real HTTP endpoints, JWT checks and database."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 import hashlib
 import json
@@ -7,26 +8,41 @@ import re
 import secrets
 from urllib.parse import parse_qs, urlsplit
 
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
 import pytest
-from sqlalchemy import select
+import pytest_asyncio
+from sqlalchemy import insert, select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.api.routers.core.social_login import router
+from app.app_factory import register_exception_handlers
 from app.config import settings
+from app.core.db import Base, get_async_session_factory
+from app.core.native_api import NativeApiMiddleware
+from app.db.social_login_v2 import downgrade_social_login_v2, upgrade_social_login_v2
 from app.main import app
-from app.models.auth.social_login_orm import SocialIdentity
+from app.models.auth.social_login_orm import SocialIdentity, SocialLoginAttempt
+from app.models.auth.user_orm import AuthRetryLimit
+from app.models.core.managed_storage_orm import ManagedObject
 from app.models.orm import User
-from app.services.core import social_providers
+from app.services.core import social_login, social_providers
 from app.services.core.auth import create_token_pair, get_password_hash
 from app.services.core.signup_invites import issue_signup_invite
 from app.services.policy.contract import Decision, Policies
+from tests.helpers import library_runtime
 from tests.helpers.social_provider_fixtures import (
     APPLE_IOS,
     APPLE_WEB,
+    GOOGLE_CLIENT,
     SyntheticProviders,
     encode,
 )
 
 pytestmark = pytest.mark.integration
-ORIGIN = "https://app.example.com"
+library_database = library_runtime.library_database
+ORIGIN = "https://web.test"
+NATIVE = "https://native.test"
 
 
 @pytest.fixture
@@ -34,6 +50,7 @@ def provider_edge(monkeypatch):
     fake = SyntheticProviders(ORIGIN)
     for name, value in fake.settings().items():
         monkeypatch.setattr(settings, name, value)
+    monkeypatch.setattr(settings, "AUTH_INVITE_SIGNUP_ENABLED", False)
     monkeypatch.setattr(social_providers, "_http", fake.client)
     monkeypatch.setattr(social_providers, "_key_sets", {})
     return fake
@@ -57,12 +74,12 @@ async def start(client, provider, channel="web", *, terms_version="1.0"):
     }
 
 
-async def return_from_browser(
-    client, provider, started, *, cancelled=False, channel="web", **code_fields
+def browser_payload(
+    provider, started, *, origin=ORIGIN, cancelled=False, **code_fields
 ):
     url = urlsplit(started["authorization_url"])
     fields = {key: values[0] for key, values in parse_qs(url.query).items()}
-    assert fields["redirect_uri"] == f"{ORIGIN}/api/auth/social/{provider}/callback"
+    assert fields["redirect_uri"] == f"{origin}/api/auth/social/{provider}/callback"
     assert fields["state"] == started["attempt_id"]
     if provider == "google":
         assert (
@@ -85,10 +102,17 @@ async def return_from_browser(
     cancellation = (
         "access_denied" if provider == "google" else "user_cancelled_authorize"
     )
-    payload = {
+    return {
         "state": fields["state"],
         **({"error": cancellation} if cancelled else {"code": code}),
     }
+
+
+async def return_from_browser(
+    client, provider, started, *, cancelled=False, channel="web", **code_fields
+):
+    payload = browser_payload(provider, started, cancelled=cancelled, **code_fields)
+    code = payload["error"] if cancelled else payload["code"]
     path = f"/api/auth/social/{provider}/callback"
     response = (
         await client.get(path, params=payload)
@@ -124,7 +148,7 @@ async def return_from_browser(
         )
         return parse_qs(target.query)["receipt"][0]
     assert (target.netloc, target.path, target.query) == (
-        "app.example.com",
+        "web.test",
         "/login",
         "mode=add-account",
     )
@@ -262,6 +286,8 @@ async def test_provider_signup_uses_version_bound_to_browser_attempt(
     # cannot claim to have displayed a newer version.
     invalid = await finish(client, proof, callback_receipt=receipt, terms_version="1.0")
     assert invalid.status_code == 422
+    assert "no-store" in invalid.headers["cache-control"]
+    assert receipt not in invalid.text and proof["verifier"] not in invalid.text
     before = datetime.now(UTC)
     result = await finish(client, proof, callback_receipt=receipt)
     assert result.status_code == expected
@@ -559,3 +585,258 @@ async def test_cancel_and_unconfigured_providers_do_not_exchange_or_sign_in(
         json={"provider": "apple", "channel": "ios", "challenge": "0" * 64},
     )
     assert not_configured.status_code == 503
+
+
+@pytest_asyncio.fixture(loop_scope="function")
+async def social_clients(library_database, provider_edge, monkeypatch):
+    """Fresh ASGI and SQL owners sharing only the disposable database and settings."""
+    engine, _ = library_database
+    models = (ManagedObject, User, AuthRetryLimit, SocialIdentity, SocialLoginAttempt)
+    async with engine.begin() as conn:
+        await conn.run_sync(
+            Base.metadata.create_all, tables=[model.__table__ for model in models]
+        )
+    monkeypatch.setattr(settings, "AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN", NATIVE)
+    provider_edge.origin = NATIVE
+
+    def client(origin=NATIVE):
+        sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+        service = FastAPI()
+        register_exception_handlers(service)
+        service.include_router(router)
+        service.add_middleware(
+            NativeApiMiddleware, native_origin=NATIVE, web_origin=ORIGIN
+        )
+        service.dependency_overrides[get_async_session_factory] = lambda: sessions
+        return AsyncClient(transport=ASGITransport(app=service), base_url=origin)
+
+    return client
+
+
+def rejected_callback(response, *, native=True):
+    assert response.status_code == 400
+    assert "location" not in response.headers and "set-cookie" not in response.headers
+    assert "no-store" in response.headers["cache-control"]
+    assert response.headers["referrer-policy"] == "no-referrer"
+    if native:
+        assert "html" not in response.headers["content-type"]
+    assert "lumoralingo://" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_wrong_surface_cannot_claim_web_or_native_desktop_after_restart(
+    social_clients, provider_edge, library_database, monkeypatch
+):
+    google = "/api/auth/social/google/callback"
+    desktop = "/api/auth/social/desktop/finish"
+    async with social_clients(ORIGIN) as web, social_clients() as native:
+        discovery = "/api/auth/social/providers?channel=web"
+        assert (await native.get(discovery)).json()["providers"] == []
+        assert (await web.get(discovery)).json()["providers"] == ["google", "apple"]
+        options = await native.get("/api/auth/social/providers?channel=desktop")
+        assert options.json()["providers"] == ["google", "apple"]
+        assert options.json()["provider_registration_allowed"] is False
+        unsupported = await native.post(
+            "/api/auth/social/start",
+            json={"provider": "google", "channel": "web", "challenge": "a" * 64},
+        )
+        assert unsupported.status_code == 503
+        invalid = await native.post(desktop, json={"verifier": "private-proof"})
+        assert invalid.status_code == 422 and "private-proof" not in invalid.text
+        assert "no-store" in invalid.headers["cache-control"]
+
+        # Enrol on the website. A forged forwarding header cannot select a popup.
+        provider_edge.origin = ORIGIN
+        started, proof = await start(web, "google")
+        rejected_callback(
+            await native.get(
+                google,
+                params=browser_payload("google", started),
+                headers={"X-Forwarded-Host": "web.test"},
+            )
+        )
+        receipt = await return_from_browser(web, "google", started)
+        assert (
+            await finish(native, proof, callback_receipt=receipt)
+        ).status_code == 400
+        account = await finish(web, proof, callback_receipt=receipt)
+        assert account.status_code == 200
+        provider_edge.origin = NATIVE
+
+        started, proof = await start(native, "google", "desktop", terms_version=None)
+        payload = browser_payload("google", started, origin=NATIVE)
+        wrong = await web.get(
+            google, params=payload, headers={"X-Forwarded-Host": "native.test"}
+        )
+        rejected_callback(wrong, native=False)
+        assert payload["code"] not in wrong.text and payload["state"] not in wrong.text
+        rejected_callback(
+            await native.post("/api/auth/social/apple/callback", data=payload)
+        )
+        rejected_callback(
+            await native.get(google, params={**payload, "state": "z" * 43})
+        )
+        for field, value in (
+            ("AUTH_SOCIAL_GOOGLE_CLIENT_ID", "other-client"),
+            ("AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN", "https://other.test"),
+        ):
+            with monkeypatch.context() as changed:
+                changed.setattr(settings, field, value)
+                rejected_callback(await native.get(google, params=payload))
+        pending = await native.post(desktop, json=proof)
+        assert pending.status_code == 200 and pending.json() is None
+        callback = await native.get(google, params=payload)
+        assert callback.status_code == 303 and callback.content == b""
+        assert callback.headers["location"] == "lumoralingo://auth/complete"
+        assert "set-cookie" not in callback.headers
+        assert "no-store" in callback.headers["cache-control"]
+        rejected_callback(await native.get(google, params=payload))
+        assert (await web.post(desktop, json=proof)).status_code == 400
+        with monkeypatch.context() as changed:
+            changed.setattr(settings, "AUTH_SOCIAL_GOOGLE_CLIENT_ID", "other-client")
+            assert (await native.post(desktop, json=proof)).status_code == 503
+        assert (
+            await native.post(desktop, json={**proof, "verifier": "0" * 64})
+        ).status_code == 400
+
+    # No deep link needs to be opened. Reopen SQL and build separate API workers.
+    engine, _ = library_database
+    await engine.dispose()
+    monkeypatch.setattr(social_providers, "_key_sets", {})
+    # The admitted listener is the same; a new default may not rewrite the token POST.
+    monkeypatch.setattr(
+        settings, "AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN", "https://next.test"
+    )
+    async with social_clients() as first, social_clients() as second:
+        results = await asyncio.gather(
+            first.post(desktop, json=proof), second.post(desktop, json=proof)
+        )
+        assert sorted(result.status_code for result in results) == [200, 400]
+        session = next(result.json() for result in results if result.status_code == 200)
+        assert session["user_id"] == account.json()["user_id"]
+        assert session["account_created"] is False
+        assert (await first.post(desktop, json=proof)).status_code == 400
+    assert provider_edge.exchanged == [("google", GOOGLE_CLIENT)] * 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("provider", "channel"), [("google", "ios"), ("apple", "android")]
+)
+async def test_native_mobile_requires_one_bound_receipt(
+    social_clients, provider, channel
+):
+    async with social_clients() as native, social_clients(ORIGIN) as web:
+        started, proof = await start(native, provider, channel)
+        payload = browser_payload(provider, started, origin=NATIVE)
+        path = f"/api/auth/social/{provider}/callback"
+        callback = (
+            await native.get(path, params=payload)
+            if provider == "google"
+            else await native.post(path, data=payload)
+        )
+        assert callback.status_code == 303 and callback.content == b""
+        match = re.fullmatch(
+            r"lumoralingo://auth/provider-return\?receipt=([A-Za-z0-9_-]{43})",
+            callback.headers["location"],
+        )
+        assert match and "no-store" in callback.headers["cache-control"]
+        proof["callback_receipt"] = match[1]
+        assert (await finish(web, proof)).status_code == 400
+        assert (await finish(native, proof, verifier="x" * 32)).status_code == 400
+        assert (await finish(native, proof)).status_code == 200
+        assert (await finish(native, proof)).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_native_apple_sheet_rejects_browser_and_other_surface(
+    social_clients, provider_edge
+):
+    async with social_clients() as native, social_clients(ORIGIN) as web:
+        started, proof = await start(native, "apple", "ios")
+        assert started["authorization_url"] is None and started["nonce"]
+        code = encode(json.dumps({"nonce": started["nonce"]}).encode())
+        rejected_callback(
+            await native.post(
+                "/api/auth/social/apple/callback",
+                data={"state": proof["attempt_id"], "code": code},
+            )
+        )
+        assert (await finish(web, proof, native_code=code)).status_code == 400
+        assert (await finish(native, proof, native_code=code)).status_code == 200
+    assert provider_edge.exchanged == [("apple", APPLE_IOS)]
+
+
+@pytest.mark.asyncio
+async def test_native_failed_or_expired_callbacks_never_launch_or_sign_in(
+    social_clients, provider_edge, monkeypatch
+):
+    now = datetime.now(UTC)
+    monkeypatch.setattr(social_login, "utc_now", lambda: now)
+    callback = "/api/auth/social/google/callback"
+    desktop = "/api/auth/social/desktop/finish"
+    async with social_clients() as native:
+        for error, expected in (
+            ("access_denied", "auth.social.cancelled"),
+            ("server_error", "auth.social.unavailable"),
+        ):
+            _, proof = await start(native, "google", "desktop")
+            response = await native.get(
+                callback, params={"state": proof["attempt_id"], "error": error}
+            )
+            rejected_callback(response)
+            assert proof["attempt_id"] not in response.text
+            assert error not in response.text
+            poll = await native.post(desktop, json=proof)
+            assert poll.json()["error"] == expected
+        started, proof = await start(native, "google", "android")
+        returned = await native.get(
+            callback, params=browser_payload("google", started, origin=NATIVE)
+        )
+        receipt = parse_qs(urlsplit(returned.headers["location"]).query)["receipt"][0]
+        waiting, desktop_proof = await start(native, "google", "desktop")
+        now += timedelta(minutes=2)
+        assert (
+            await finish(native, proof, callback_receipt=receipt)
+        ).status_code == 400
+        now += timedelta(minutes=8)
+        rejected_callback(
+            await native.get(
+                callback, params=browser_payload("google", waiting, origin=NATIVE)
+            )
+        )
+        assert (await native.post(desktop, json=desktop_proof)).status_code == 400
+    assert provider_edge.exchanged == []
+
+
+@pytest.mark.asyncio
+async def test_upgrade_never_guesses_a_surface_for_an_old_handoff(
+    social_clients, library_database, provider_edge
+):
+    engine, _ = library_database
+    proof = {"attempt_id": "a" * 43, "verifier": "b" * 64}
+    async with engine.begin() as conn:
+        await conn.run_sync(downgrade_social_login_v2)
+        await conn.execute(
+            insert(SocialLoginAttempt.__table__).values(
+                id=proof["attempt_id"],
+                provider="google",
+                channel="desktop",
+                nonce="n" * 43,
+                challenge=hashlib.sha256(proof["verifier"].encode()).hexdigest(),
+                expires_at=datetime.now(UTC) + timedelta(minutes=5),
+            )
+        )
+        await conn.run_sync(upgrade_social_login_v2)
+    for origin in (ORIGIN, NATIVE):
+        async with social_clients(origin) as client:
+            rejected_callback(
+                await client.get(
+                    "/api/auth/social/google/callback",
+                    params={"state": proof["attempt_id"], "code": "legacy-code"},
+                ),
+                native=origin == NATIVE,
+            )
+            poll = await client.post("/api/auth/social/desktop/finish", json=proof)
+            assert poll.status_code == 400
+    assert provider_edge.exchanged == []

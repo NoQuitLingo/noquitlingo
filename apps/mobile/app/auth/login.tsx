@@ -19,6 +19,7 @@ import {
 import { message, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
+  getReturningLoginBackend,
   getSignInErrorFeedback,
   signupInviteErrorKey,
   socialSignInErrorKey,
@@ -124,6 +125,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     null,
   );
   const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false);
+  const [serverChanged, setServerChanged] = useState(false);
   const [advancedDismissPending, setAdvancedDismissPending] = useState(false);
 
   const params = useLocalSearchParams<{
@@ -339,7 +341,17 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     }
   }, [params.maestroLogin, setBackendBaseUrl, setBackendOverrideEnabled]);
 
-  const resolveTargetBackendOrigin = () => {
+  const resolveTargetBackendOrigin = async () => {
+    if (!isAddAccountMode && !serverChanged) {
+      // Do not let a slow initial registry read turn a returning login into a
+      // fresh connection on a different build default.
+      const current = authService.captureRuntimeGuard();
+      const registry =
+        savedAccountRegistry ?? (await readMobileAccountRegistry());
+      if (!current()) throw new AuthRuntimeChangedError();
+      const saved = getReturningLoginBackend(registry, email);
+      if (saved) return saved;
+    }
     if ("reason" in selectedServer) {
       throw new SignInConfigurationError(
         selectedServer.reason === "empty"
@@ -464,7 +476,14 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   };
 
   const handleLogin = async () => {
-    if (!email || !password || loading || providerAbort.current) return;
+    if (
+      !email ||
+      !password ||
+      loading ||
+      switchingAccountId ||
+      providerAbort.current
+    )
+      return;
 
     if (signInNoticeId.current !== undefined) {
       dismissNativeNotice(signInNoticeId.current);
@@ -487,7 +506,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           });
         });
       } else {
-        const targetBackendOrigin = resolveTargetBackendOrigin();
+        const targetBackendOrigin = await resolveTargetBackendOrigin();
         loginAttempt = await beginMobileLoginAccountAttempt({
           email: email.trim(),
           backendBaseUrl: targetBackendOrigin,
@@ -502,6 +521,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       }
       navigateAfterLogin();
     } catch (caughtError: unknown) {
+      if (caughtError instanceof AuthRuntimeChangedError) return;
       if (loginAttempt) {
         try {
           await rollbackMobileLoginAccountAttempt(loginAttempt);
@@ -512,7 +532,6 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           });
         }
       }
-      if (caughtError instanceof AuthRuntimeChangedError) return;
       if (caughtError instanceof SignInConfigurationError) {
         setConnectionError(t(caughtError.messageId));
         setAdvancedOptionsOpen(true);
@@ -656,6 +675,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
               : mobileRoutes.authRegister()) as never,
           ),
         selectBackendMode: (custom) => {
+          setServerChanged(true);
           setConnectionError(null);
           setBackendOverrideEnabled(custom);
         },

@@ -13,14 +13,17 @@ import {
 } from "@lumoralingo/api";
 import {
   createAccountAwareTokenStorage,
+  createBackendResolver,
   normalizeBackendOrigin,
   resolveVerifiedAccountOwner,
 } from "@lumoralingo/shared/accounts";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../lib/webClientCache";
-import { getRuntimeOrigin } from "../utils/runtimeOrigin";
 import {
-  getActiveAccountBackendOrigin,
+  getOfficialCloudApiOrigin,
+  getRuntimeOrigin,
+} from "../utils/runtimeOrigin";
+import {
   migrateLegacySingleAccount,
   readAccountRegistry,
   removeAccountProfile,
@@ -33,7 +36,6 @@ import {
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
-import { resolveWsUrl } from "../utils/backendEndpoint";
 import { getWebI18nRuntime } from "../i18n/webI18n";
 import {
   getDesktopLocalAuthRuntime,
@@ -268,23 +270,23 @@ function getActiveAccountBackendOriginFromStorage(
     return "";
   }
 
-  const activeOrigin = getActiveAccountBackendOrigin(resolvedStorage);
-  if (!activeOrigin) {
-    return "";
-  }
-
-  try {
-    return normalizeBackendOrigin(activeOrigin);
-  } catch {
-    return "";
-  }
+  const registry = readAccountRegistry(resolvedStorage);
+  const active = registry.accounts.find(
+    (item) => item.id === registry.activeAccountId,
+  );
+  if (!active) return "";
+  // Even an implicit v1 entry belongs to the pre-pilot renderer origin.
+  // A malformed saved address must not fall through to the cloud setting.
+  return normalizeBackendOrigin(
+    active.backendBaseUrl.trim() || getRuntimeOrigin(),
+  );
 }
 
 function getSettingsBackendOrigin(
   settings?: BackendOverrideSettingsLike | null,
 ): string {
   if (!settings?.backendOverrideEnabled) {
-    return "";
+    return isDesktopRuntime() ? getOfficialCloudApiOrigin() : "";
   }
 
   const rawBaseUrl = settings.backendBaseUrl?.trim();
@@ -326,12 +328,8 @@ export function getResolvedBackendOriginFromStorage(
     return activeOrigin;
   }
 
-  if (!resolvedStorage) {
-    return "";
-  }
-
   return getSettingsBackendOrigin(
-    readStoredBackendOverrideSettings(resolvedStorage),
+    resolvedStorage ? readStoredBackendOverrideSettings(resolvedStorage) : null,
   );
 }
 
@@ -482,18 +480,36 @@ export const changePassword = authService.changePassword.bind(authService);
 export async function resolveAuthenticatedWebSocketUrl(
   path: string,
 ): Promise<string> {
+  const current = authService.captureRuntimeGuard();
+  const check = () => {
+    if (!current() || getDesktopLocalAuthRuntime() === null)
+      throw new AuthRuntimeChangedError();
+  };
+  check();
+  // Resolve against the same admitted runtime as the credentials, not a
+  // second snapshot of storage that might already name another account.
+  if (!path.startsWith("/") || path.startsWith("//"))
+    throw new Error("Expected a backend WebSocket path.");
+  const resolver = createBackendResolver(
+    getAuthBaseUrl() || getRuntimeOrigin(),
+  );
+  const socketUrl = new URL(resolver.resolveWsUrl(path));
   let token = await getAccessToken();
+  check();
   if (token?.trim() && (await isTokenExpired())) {
+    check();
     await refreshAccessToken();
+    check();
     token = await getAccessToken();
   }
-  const socketUrl = new URL(resolveWsUrl(path));
+  check();
   if (token?.trim()) {
     socketUrl.searchParams.set("token", token);
     return socketUrl.toString();
   }
 
   const localHeaders = await getDesktopLocalProfileHeaders();
+  check();
   const localProfileId = localHeaders[LOCAL_PROFILE_ID_HEADER]?.trim();
   if (localProfileId) {
     socketUrl.searchParams.set("local_profile_id", localProfileId);
@@ -582,7 +598,9 @@ export async function fetchProtectedAvatar(
 async function withDesktopLocalProfileHeader(
   options?: RequestInit,
 ): Promise<RequestInit> {
+  const current = authService.captureRuntimeGuard();
   const localHeaders = await getDesktopLocalProfileHeaders();
+  if (!current()) throw new AuthRuntimeChangedError();
   if (!Object.keys(localHeaders).length) {
     return options || {};
   }

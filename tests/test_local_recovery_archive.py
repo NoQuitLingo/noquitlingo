@@ -285,6 +285,9 @@ def _record_older_schema(database, revision):
         if revision < 7:
             db.execute("DROP TABLE content_upload_claims")
             db.execute("DROP TABLE content_upload_assets")
+        if revision < 48:
+            for column in ("surface", "flow", "client_id", "redirect_uri"):
+                db.execute(f"ALTER TABLE social_login_attempts DROP COLUMN {column}")
         if revision <= 45:
             db.execute("DROP TABLE signup_invites")
         if revision == 45:
@@ -368,7 +371,23 @@ def _record_older_schema(database, revision):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "revision",
-    [3, 4, 5, 28, 29, 30, 31, 32, 33, 34, 43, 44, 45, LOCAL_SCHEMA_REVISIONS[-1][0]],
+    [
+        3,
+        4,
+        5,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        43,
+        44,
+        45,
+        47,
+        LOCAL_SCHEMA_REVISIONS[-1][0],
+    ],
 )
 async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
     recovery_source,
@@ -424,6 +443,9 @@ async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
         ).fetchall()
         assert history[: len(original_history)] == original_history
         assert [tuple(row[:2]) for row in history] == list(LOCAL_SCHEMA_REVISIONS)
+        assert {"surface", "flow", "client_id", "redirect_uri"} <= {
+            row[1] for row in db.execute("PRAGMA table_info(social_login_attempts)")
+        }
         assert db.execute("SELECT count(*) FROM signup_invites").fetchone() == (0,)
         assert [
             (row[1], row[5]) for row in db.execute("PRAGMA table_info(signup_invites)")

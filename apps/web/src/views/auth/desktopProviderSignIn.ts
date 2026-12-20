@@ -5,6 +5,7 @@ import {
   startSocialLogin,
   type SocialProvider,
 } from "@lumoralingo/api";
+import { getDesktopLocalAuthRuntime } from "../../utils/desktopLocalAuthRuntime";
 import { createProviderAttemptProof } from "./browserProviderSignIn";
 
 const HANDOFF_DEADLINE_MS = 10 * 60 * 1000;
@@ -39,7 +40,11 @@ export async function signInWithDesktopProvider({
   return runWithRequestDeadline(
     async (ownedSignal) => {
       const assertCurrent = () => {
-        if (ownedSignal.aborted || !isCurrent())
+        if (
+          ownedSignal.aborted ||
+          getDesktopLocalAuthRuntime() !== undefined ||
+          !isCurrent()
+        )
           throw new AuthRuntimeChangedError();
       };
       const { verifier, challenge } = await createProviderAttemptProof();
@@ -56,6 +61,7 @@ export async function signInWithDesktopProvider({
       ) {
         throw new Error("Desktop provider browser unavailable.");
       }
+      // The OS prompt is optional. Only a finish response can complete this attempt.
       for (;;) {
         await waitForProvider(ownedSignal);
         assertCurrent();

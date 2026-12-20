@@ -45,6 +45,7 @@ export type PdfReaderErrorOperation =
   | "progress";
 
 export type PdfReaderToNativeMessage =
+  | { type: "PDF_RELOAD"; sourceId: string }
   | {
       type: "PDF_PAGE_RENDERED";
       sourceId: string;
