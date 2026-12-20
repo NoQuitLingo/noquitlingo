@@ -9,8 +9,8 @@ import { IPC_CHANNELS } from "../shared/ipc";
 import { desktopColorTokens } from "./designTokens";
 import { createContextInspectorPointer } from "./contextInspectorPointer";
 import {
-  resolveContextInspectorHtmlPath,
   resolveContextInspectorPreloadPath,
+  resolveContextInspectorUrl,
 } from "./paths";
 
 export interface ContextInspectorWindowControllerOptions {
@@ -24,6 +24,7 @@ export interface ContextInspectorWindowControllerOptions {
 }
 
 export interface ContextInspectorWindowController {
+  readonly url: string;
   create: () => BrowserWindow;
   show: () => BrowserWindow;
   destroy: () => void;
@@ -60,6 +61,7 @@ export function createContextInspectorWindowController({
   getUiLocale,
   logDesktop,
 }: ContextInspectorWindowControllerOptions): ContextInspectorWindowController {
+  const url = resolveContextInspectorUrl();
   let inspectorWindow: BrowserWindow | null = null;
   let attachedMainWindow: BrowserWindow | null = null;
   let displayListenersAttached = false;
@@ -233,7 +235,7 @@ export function createContextInspectorWindowController({
 
     attachDisplayListeners();
     attachMainWindowListeners();
-    void win.loadFile(resolveContextInspectorHtmlPath());
+    void win.loadURL(url);
     return win;
   };
 
@@ -252,6 +254,7 @@ export function createContextInspectorWindowController({
   };
 
   return {
+    url,
     create,
     getState: () => toInspectorState(getState()),
     show: create,

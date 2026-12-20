@@ -1,6 +1,7 @@
 import { app } from "electron";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export function getDesktopIconsDir(): string {
   if (app.isPackaged) {
@@ -55,8 +56,20 @@ export function resolveContextInspectorPreloadPath(): string {
   return candidates[0];
 }
 
-export function resolveContextInspectorHtmlPath(): string {
-  return join(__dirname, "../renderer/context-inspector/index.html");
+export function resolveContextInspectorUrl(): string {
+  const entry = "context-inspector/index.html";
+  const devServer = process.env.ELECTRON_RENDERER_URL;
+  if (!app.isPackaged && devServer) {
+    const url = URL.parse(`/${entry}`, devServer);
+    if (
+      url &&
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    ) {
+      return url.href;
+    }
+  }
+  return pathToFileURL(join(__dirname, "../renderer", entry)).href;
 }
 
 export function getDesktopLogPath(): string {

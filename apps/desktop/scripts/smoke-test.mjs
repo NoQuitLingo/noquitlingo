@@ -21,7 +21,7 @@ assert.doesNotMatch(
   "Sandboxed preload cannot load external workspace packages",
 );
 
-function startFixtureServer() {
+function startFixtureServer(port) {
   const server = http.createServer((_, res) => {
     res.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8",
@@ -34,11 +34,11 @@ function startFixtureServer() {
 
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(PORT, HOST, () => resolve(server));
+    server.listen(port, HOST, () => resolve(server));
   });
 }
 
-async function runDesktopSmoke() {
+async function runDesktopSmoke(rendererUrl) {
   const userDataDir = mkdtempSync(join(tmpdir(), "lumoralingo-desktop-smoke-"));
   let electronApp;
 
@@ -46,6 +46,9 @@ async function runDesktopSmoke() {
     const localMediaPath = join(userDataDir, "smoke-local-audio.mp3");
     writeFileSync(localMediaPath, Buffer.from("ID3lumoralingo-smoke-audio"));
 
+    const env = { ...process.env };
+    delete env.LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR;
+    delete env.LUMORALINGO_DESKTOP_AUTO_LAUNCH;
     electronApp = await electron.launch({
       args: [
         ...getElectronTestSandboxArgs(),
@@ -57,8 +60,10 @@ async function runDesktopSmoke() {
         mainEntry,
       ],
       env: {
-        ...process.env,
+        ...env,
+        LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
         LUMORALINGO_DESKTOP_WEB_URL: TARGET_URL,
+        ELECTRON_RENDERER_URL: rendererUrl,
         LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
         LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
         LUMORALINGO_DESKTOP_TRAY: "false",
@@ -229,6 +234,25 @@ async function runDesktopSmoke() {
     assert.equal(localMediaResult.status, 206);
     assert.match(localMediaResult.contentRange || "", /^bytes 0-2\//);
     assert.equal(localMediaResult.body, "ID3");
+
+    // In dev the Inspector is served by electron-vite, not the Web app.
+    const [inspector] = await Promise.all([
+      electronApp.waitForEvent("window", { timeout: 5_000 }),
+      window.evaluate(() =>
+        window.lumoraDesktop.patchSettingsSnapshot({
+          contextInspectorEnabled: true,
+        }),
+      ),
+    ]);
+    await inspector.waitForURL(`${rendererUrl}/context-inspector/index.html`, {
+      timeout: 5_000,
+    });
+    assert.ok(
+      await inspector.evaluate(async () =>
+        Boolean((await window.lumoraContextInspector.getState()).context),
+      ),
+      "The dev Inspector page must be authorized to read activity state",
+    );
   } finally {
     if (electronApp) {
       await electronApp.close();
@@ -237,11 +261,13 @@ async function runDesktopSmoke() {
   }
 }
 
-const server = await startFixtureServer();
+const server = await startFixtureServer(PORT);
+const renderer = await startFixtureServer(0);
 
 try {
-  await runDesktopSmoke();
+  await runDesktopSmoke(`http://${HOST}:${renderer.address().port}`);
   process.stdout.write("Desktop smoke test passed.\n");
 } finally {
+  await new Promise((resolve) => renderer.close(resolve));
   await new Promise((resolve) => server.close(resolve));
 }
