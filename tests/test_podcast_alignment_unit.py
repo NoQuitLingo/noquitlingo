@@ -3,24 +3,23 @@ import base64
 from dataclasses import asdict
 from io import BytesIO
 import json
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 import wave
 
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, MockTransport, Response
-from pydantic import SecretStr
 import pytest
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.deps.auth import get_current_user_id
 from app.api.routers.content_interfaces import podcast_alignment_routes as routes
+from app.asr_config import parse_asr_profiles
+from app.config import Settings
 from app.models.content.podcast_alignment_schemas import PodcastAlignmentRequest
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.core.ai_consent_schemas import AiConsentUpdate
 from app.models.core.preferences_orm import UserPreference
-from app.realtime_asr_config import RealtimeAsrConfig
 from app.services.content.podcast.alignment import TimedText, estimate_alignment
 from app.services.content.podcast import alignment_service, clip_asr
 from app.services.content.podcast.alignment_service import (
@@ -28,15 +27,13 @@ from app.services.content.podcast.alignment_service import (
     PodcastAlignmentService,
 )
 from app.services.core import ai_consent
-from app.services.voice.realtime_caption.models import (
-    CaptionProviderTerminal,
-    CaptionTranscriptFinal,
-    CaptionWord,
-)
+from app.services.voice.realtime_caption.models import CaptionWord
+from app.services.voice.realtime_caption.providers import fun_asr
 from app.services.voice.realtime_caption.providers.fun_asr_words import (
     project_final_words,
 )
 from app.services.voice.shared.errors import ProviderProtocolError, VoiceError
+from tests.voice.captions._upstream import FunAsrUpstream
 
 
 FLASH_URL = "https://fixture.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
@@ -147,28 +144,24 @@ def payload(**overrides):
     )
 
 
-def config():
-    return SimpleNamespace(
-        PODCAST_ALIGNMENT_ENABLED=True,
-        PODCAST_CLIP_ASR_ENDPOINT=FLASH_URL,
-        PODCAST_CLIP_ASR_API_KEY=SecretStr("test-flash"),
-        PODCAST_CLIP_ASR_MODEL=clip_asr.FUN_ASR_FLASH,
-        USAGE_ENFORCEMENT="self_hosted",
+def config(*, hosted=False, **overrides):
+    return Settings(
+        _env_file=None,
+        USAGE_ENFORCEMENT="on" if hosted else "self_hosted",
         PROXY_URL="",
-        REALTIME_ASR=RealtimeAsrConfig.model_validate(
+        ASR_PROFILES=parse_asr_profiles(
             {
-                "default_profile": "main",
-                "profiles": {
-                    "main": {
-                        "provider": "fun_asr",
-                        "model": "fun-asr-realtime",
-                        "endpoint": "wss://fixture.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference",
-                        "api_key_env": "ASR_MAIN_API_KEY",
-                    }
-                },
-                "use_profiles_for": ["podcast_alignment"],
+                "ASR_TIMED_PROVIDER": "aliyun",
+                "ASR_TIMED_WORKSPACE_HOST": "timed.ap-southeast-1.maas.aliyuncs.com",
+                "ASR_TIMED_API_KEY": "test-alignment",
+                "ASR_TIMED_FEATURES": "live_cc,podcast_alignment",
+                "ASR_SHORT_PROVIDER": "aliyun",
+                "ASR_SHORT_WORKSPACE_HOST": "fixture.cn-beijing.maas.aliyuncs.com",
+                "ASR_SHORT_API_KEY": "test-flash",
+                "ASR_SHORT_FEATURES": "clip",
+                **overrides,
             }
-        ).with_keys({"ASR_MAIN_API_KEY": SecretStr("test-alignment")}),
+        ),
         REALTIME_CAPTION_USE_PROXY=False,
         TRANSCRIPTION_FFMPEG_PATH="",
     )
@@ -177,18 +170,17 @@ def config():
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"PODCAST_CLIP_ASR_ENDPOINT": ""},
-        {"PODCAST_CLIP_ASR_ENDPOINT": FLASH_URL.replace(".com/", ".com.invalid/")},
-        {"PODCAST_CLIP_ASR_API_KEY": SecretStr("")},
-        {"USAGE_ENFORCEMENT": "on"},
-        {"PODCAST_CLIP_ASR_MODEL": "unsupported"},
+        {"ASR_SHORT_WORKSPACE_HOST": ""},
+        {"ASR_SHORT_WORKSPACE_HOST": "fixture.cn-beijing.maas.aliyuncs.com.invalid"},
+        {"ASR_SHORT_API_KEY": ""},
+        {"hosted": True},
+        {"ASR_SHORT_CLIP_MODEL": "unsupported"},
     ],
     ids=["missing-endpoint", "untrusted-endpoint", "missing-key", "hosted", "model"],
 )
 def test_unavailable_clip_never_uses_the_configured_alignment_recognizer(overrides):
-    values = config()
-    vars(values).update(overrides)
-    service = PodcastAlignmentService(config=values)
+    service = PodcastAlignmentService(config=config(**overrides))
+    assert service.alignment_destination() is not None
     assert not service.available()
     with (
         pytest.raises(VoiceError, match="not enabled"),
@@ -197,45 +189,66 @@ def test_unavailable_clip_never_uses_the_configured_alignment_recognizer(overrid
         pytest.fail("Clip should not fall back to the timestamp alignment provider")
 
 
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"ASR_TIMED_FEATURES": "podcast_alignment"},
+        {"ASR_TIMED_FEATURES": "live_cc"},
+        {
+            "ASR_TIMED_FEATURES": "live_cc",
+            "ASR_LOCAL_PROVIDER": "voxtral",
+            "ASR_LOCAL_ENDPOINT": "ws://localhost:8001/captions",
+            "ASR_LOCAL_FEATURES": "podcast_alignment",
+        },
+    ],
+    ids=["missing-live-disclosure", "missing-timed-route", "text-only"],
+)
+def test_alignment_requires_both_disclosed_live_cc_and_timed_words(overrides):
+    service = PodcastAlignmentService(config=config(**overrides))
+    assert service.alignment_destination() is None
+    assert service.available()
+    with pytest.raises(VoiceError, match="not enabled"), service.admission("u"):
+        pytest.fail("Alignment must not use the Live CC or Clip route")
+
+
 @pytest.mark.asyncio
-async def test_recognizer_uses_final_native_times_and_always_closes(monkeypatch):
-    monkeypatch.setattr(alignment_service, "require_live_consent", AsyncMock())
-
-    class Session:
-        closed = False
-        finished = False
-        chunks = []
-
-        async def send_audio(self, chunk):
-            self.chunks.append(chunk)
-
-        async def finish_input(self):
-            self.finished = True
-
-        async def events(self):
-            yield CaptionTranscriptFinal(
-                TEXT,
-                tuple(
-                    CaptionWord(w.text, w.start_time, w.end_time) for w in recognized()
-                ),
-            )
-            yield CaptionProviderTerminal()
-
-        async def close(self):
-            self.closed = True
-
-    session = Session()
-
-    class Adapter:
-        async def open(self, settings, metadata):
-            assert settings.sample_rate_hz == 16000
-            return session
-
-    service = PodcastAlignmentService(config=config(), adapter=Adapter())
-    route = service._alignment_route()
-    assert await service._recognize(b"\0" * 480_000, 15, route) == recognized()
-    assert session.closed and session.finished
-    assert len(session.chunks) == 150
+@pytest.mark.parametrize("timing", [True, False], ids=["word-times", "text-only"])
+async def test_recognizer_uses_final_native_times_and_always_closes(
+    monkeypatch, timing
+):
+    consent = AsyncMock()
+    monkeypatch.setattr(alignment_service, "require_live_consent", consent)
+    endpoint = "wss://timed.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference"
+    sentence = {"text": TEXT, "sentence_end": True}
+    if timing:
+        sentence["words"] = [
+            {"text": w, "begin_time": i * 1000, "end_time": i * 1000 + 500}
+            for i, w in enumerate(WORDS)
+        ]
+    socket = FunAsrUpstream(sentence)
+    connect = AsyncMock(return_value=socket)
+    monkeypatch.setattr(fun_asr, "FixedEndpointConnect", connect)
+    settings = config()
+    service = PodcastAlignmentService(config=settings)
+    profile = service.alignment_profile()
+    # A later configuration cannot redirect a prepared window or substitute a key.
+    settings.ASR_PROFILES = config(ASR_TIMED_API_KEY="rotated").ASR_PROFILES
+    pcm = b"\x01\x00" * 240_000
+    if timing:
+        assert await service._recognize(pcm, 15, profile) == recognized()
+    else:
+        with pytest.raises(ProviderProtocolError):
+            await service._recognize(pcm, 15, profile)
+    connect.assert_awaited_once()
+    assert connect.await_args.args == (endpoint,)
+    assert connect.await_args.kwargs["additional_headers"] == {
+        "Authorization": "Bearer test-alignment"
+    }
+    assert consent.await_args.kwargs["destination"] == (endpoint, "fun-asr-realtime")
+    assert json.loads(socket.sent[0])["payload"]["model"] == "fun-asr-realtime"
+    frames = socket.sent[1:-1]
+    assert socket.closed and len(frames) == 150
+    assert b"".join(frames) == pcm
 
 
 @pytest.mark.asyncio
@@ -344,7 +357,7 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
         "current_disclosures",
         lambda: {
             "clip": ai_consent.Disclosure(
-                "reviewed", ("Test",), ((FLASH_URL, clip_asr.FUN_ASR_FLASH),)
+                "reviewed", ("Test",), ((FLASH_URL, "fun-asr-flash-2026-06-15"),)
             )
         },
     )
@@ -384,6 +397,7 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
     def upstream(request):
         assert engine.pool.checkedout() == 0
         assert str(request.url) == FLASH_URL
+        assert request.headers["Authorization"] == "Bearer test-flash"
         assert request.headers["X-DashScope-SSE"] == "enable"
         body = json.loads(request.content)
         assert body["model"] == "fun-asr-flash-2026-06-15"
@@ -460,6 +474,7 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
             assert response.status_code == 200
             assert response.headers["cache-control"] == "private, no-store"
             assert response.json() == {
+                "content_language": "und",
                 "text": "I'd listen again. Wouldn't you?",
                 "media_start_seconds": 137,
                 "media_end_seconds": 152,

@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { isAbsolute, join, resolve } from "node:path";
+import { isolatedChildEnv } from "./isolatedChildEnv.mjs";
 import {
   spawnOwnedSidecar,
   stopOwnedProcess,
@@ -153,7 +154,7 @@ export function runLocalRecoveryCommand(
       shell: false,
       windowsHide: true,
       detached: process.platform !== "win32",
-      env: { ...process.env, PYTHONUTF8: "1" },
+      env: { ...isolatedChildEnv(process.env), PYTHONUTF8: "1" },
     });
     let settled = false;
     let aborting = false;

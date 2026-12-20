@@ -6,10 +6,8 @@ Uses DashScope official async file transcription API.
 
 from __future__ import annotations
 
-import logging
-from typing import Any, Optional
-
-import httpx
+import asyncio
+from typing import Any
 
 from app.config import settings
 from app.models.content.transcript_timing import (
@@ -17,11 +15,9 @@ from app.models.content.transcript_timing import (
     timed_spans_from_words,
 )
 
+from . import fun_asr_file
 from .base import BaseTranscriptionEngine, TranscriptionError
 from .schemas import AudioInput, TranscriptionResult, TranscriptionSegment
-
-logger = logging.getLogger(__name__)
-ALIYUN_FILE_TRANSCRIPTION_PATH = "/services/audio/asr/transcription"
 
 
 def project_aliyun_word_times(
@@ -46,14 +42,16 @@ class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
 
     supports_url_input = True
 
-    def __init__(self, api_key: str, model: Optional[str] = None):
-        self.api_key = (api_key or "").strip()
-        self.model = (model or "fun-asr").strip() or "fun-asr"
-        self._base_url = settings.TRANSCRIPTION_ALIYUN_BASE_URL
+    def __init__(self, *, api_key: str, model: str, base_url: str):
+        if model != fun_asr_file.MODEL:
+            raise ValueError("Unsupported Aliyun file model")
+        self.api_key = api_key
+        self.model = model
+        self._base_url = base_url
 
     @property
     def submission_endpoint(self) -> str:
-        return f"{self._base_url}{ALIYUN_FILE_TRANSCRIPTION_PATH}"
+        return f"{self._base_url}{fun_asr_file.ALIYUN_FILE_TRANSCRIPTION_PATH}"
 
     @property
     def name(self) -> str:
@@ -68,121 +66,129 @@ class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
 
         source_url = (audio.source_url or "").strip()
         if not source_url:
-            local_path = audio.to_local_path()
             raise TranscriptionError(
-                (
-                    "Aliyun official async transcription requires a public audio URL. "
-                    f"Got local file: {local_path}"
-                ),
+                "Aliyun file transcription requires a public audio URL.",
                 engine=self.name,
             )
 
-        try:
-            import dashscope
-        except ImportError as exc:
-            raise TranscriptionError(
-                "dashscope dependency missing. Please install project dependencies.",
-                engine=self.name,
-                cause=exc,
-            )
-
-        try:
-            task_response = dashscope.audio.asr.Transcription.async_call(
-                model=self.model,
-                file_urls=[source_url],
-                api_key=self.api_key,
-                base_address=self._base_url,
-            )
-            task_id = self._extract_task_id(task_response)
+        async def submitted(task_id: str) -> None:
             if on_submitted is not None:
                 on_submitted(task_id)
 
-            wait_response = dashscope.audio.asr.Transcription.wait(
-                task=task_id,
-                api_key=self.api_key,
-                base_address=self._base_url,
+        async def run() -> dict:
+            task, _ = await fun_asr_file.submit_and_wait(
+                self._base_url,
+                self.api_key,
+                source_url,
+                on_submitted=submitted,
+                single_track=False,
             )
-            transcription_url = self._extract_transcription_url(wait_response)
+            return await fun_asr_file.read_result(
+                task, proxy=settings.PROXY_URL.strip() or None
+            )
 
-            payload = self._download_transcription_payload(transcription_url)
-            return self.parse_transcription_payload(payload)
+        # This synchronous interface runs on the transcription worker thread.
+        try:
+            return self.parse_transcription_payload(asyncio.run(run()))
         except TranscriptionError:
             raise
-        except Exception as exc:
+        except Exception:
             raise TranscriptionError(
-                f"Aliyun transcription failed: {exc}",
-                engine=self.name,
-                cause=exc,
-            )
+                "Aliyun transcription failed", engine=self.name
+            ) from None
 
     def is_available(self) -> bool:
         return bool(self.api_key)
 
     @staticmethod
     def parse_transcription_payload(payload: dict[str, Any]) -> TranscriptionResult:
-        transcripts = payload.get("transcripts") or []
-        properties = payload.get("properties") or {}
+        transcripts = payload.get("transcripts")
+        properties = payload.get("properties", {})
+        if not isinstance(transcripts, list) or not isinstance(properties, dict):
+            raise TranscriptionError(
+                "Invalid Fun-ASR transcript", engine=fun_asr_file.MODEL
+            )
 
         segments: list[TranscriptionSegment] = []
         fallback_texts: list[str] = []
 
         for transcript in transcripts:
             if not isinstance(transcript, dict):
-                continue
+                raise TranscriptionError(
+                    "Invalid Fun-ASR transcript", engine=fun_asr_file.MODEL
+                )
 
-            transcript_text = str(transcript.get("text") or "").strip()
-            if transcript_text:
-                fallback_texts.append(transcript_text)
+            transcript_text = transcript.get("text")
+            if isinstance(transcript_text, str) and transcript_text.strip():
+                fallback_texts.append(transcript_text.strip())
 
-            sentences = transcript.get("sentences") or []
+            sentences = transcript.get("sentences", [])
             if not isinstance(sentences, list):
-                continue
+                raise TranscriptionError(
+                    "Invalid Fun-ASR sentences", engine=fun_asr_file.MODEL
+                )
 
             for sentence in sentences:
-                if not isinstance(sentence, dict):
-                    continue
-                text = str(sentence.get("text") or "").strip()
+                if not isinstance(sentence, dict) or not isinstance(
+                    sentence.get("text"), str
+                ):
+                    raise TranscriptionError(
+                        "Invalid Fun-ASR sentence", engine=fun_asr_file.MODEL
+                    )
+                text = sentence["text"].strip()
                 if not text:
                     continue
-                begin_ms = float(sentence.get("begin_time") or 0.0)
-                end_ms = float(sentence.get("end_time") or begin_ms)
-                start_time = max(0.0, begin_ms / 1000.0)
-                end_time = max(start_time, end_ms / 1000.0)
+                begin_ms = sentence.get("begin_time")
+                end_ms = sentence.get("end_time")
+                if not (
+                    type(begin_ms) is int
+                    and type(end_ms) is int
+                    and 0 <= begin_ms < end_ms <= 2**53 - 1
+                ):
+                    raise TranscriptionError(
+                        "Invalid Fun-ASR sentence timing", engine=fun_asr_file.MODEL
+                    )
+                start_time = begin_ms / 1000.0
+                end_time = end_ms / 1000.0
                 segments.append(
                     TranscriptionSegment(
                         start_time=start_time,
                         end_time=end_time,
                         text=text,
                         timed_spans=project_aliyun_word_times(
-                            sentence.get("words"), text, end_ms=round(end_ms)
+                            sentence.get("words"), text, end_ms=end_ms
                         ),
                     )
                 )
 
-        duration_ms = float(
-            properties.get("original_duration_in_milliseconds")
-            or properties.get("original_duration")
-            or 0.0
+        duration_ms = properties.get(
+            "original_duration_in_milliseconds", properties.get("original_duration", 0)
         )
+        if type(duration_ms) is not int or not 0 <= duration_ms <= 2**53 - 1:
+            raise TranscriptionError(
+                "Invalid Fun-ASR recording duration", engine=fun_asr_file.MODEL
+            )
         duration = max(
             duration_ms / 1000.0,
             max((segment.end_time for segment in segments), default=0.0),
         )
 
-        if not segments and fallback_texts:
-            merged_text = " ".join(t for t in fallback_texts if t).strip()
-            if merged_text:
-                segments = [
-                    TranscriptionSegment(
-                        start_time=0.0,
-                        end_time=duration,
-                        text=merged_text,
-                    )
-                ]
+        # With no sentence timestamps, only the recording's actual bounds
+        # are known. Never derive word times or invent a duration from text.
+        if not segments and fallback_texts and duration_ms:
+            segments = [
+                TranscriptionSegment(
+                    start_time=0.0,
+                    end_time=duration,
+                    text=" ".join(fallback_texts),
+                )
+            ]
 
         full_text = " ".join(segment.text for segment in segments).strip()
         if not full_text:
-            full_text = " ".join(t for t in fallback_texts if t).strip()
+            raise TranscriptionError(
+                "Missing timed Fun-ASR transcript", engine=fun_asr_file.MODEL
+            )
 
         return TranscriptionResult(
             segments=segments,
@@ -190,65 +196,3 @@ class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
             duration=duration,
             language=None,
         )
-
-    def _extract_task_id(self, task_response: Any) -> str:
-        output = self._to_dict(getattr(task_response, "output", None))
-        task_id = str(output.get("task_id") or "").strip()
-        if not task_id and isinstance(task_response, dict):
-            task_id = str(task_response.get("task_id") or "").strip()
-        if not task_id:
-            raise TranscriptionError(
-                "Aliyun async response missing task_id", engine=self.name
-            )
-        return task_id
-
-    def _extract_transcription_url(self, wait_response: Any) -> str:
-        output = self._to_dict(getattr(wait_response, "output", None))
-        results = output.get("results")
-        if not isinstance(results, list) and isinstance(wait_response, dict):
-            results = wait_response.get("results")
-
-        transcription_url = ""
-        if isinstance(results, list) and results:
-            first = results[0]
-            if isinstance(first, dict):
-                transcription_url = str(first.get("transcription_url") or "").strip()
-
-        if not transcription_url:
-            raise TranscriptionError(
-                "Aliyun response missing transcription_url", engine=self.name
-            )
-        return transcription_url
-
-    def _download_transcription_payload(self, transcription_url: str) -> dict[str, Any]:
-        proxies = settings.PROXY_URL if settings.PROXY_URL else None
-        with httpx.Client(
-            timeout=120.0,
-            follow_redirects=True,
-            proxy=proxies,
-            verify=settings.OUTBOUND_SSL_VERIFY,
-        ) as client:
-            response = client.get(transcription_url)
-            response.raise_for_status()
-            payload = response.json()
-        if not isinstance(payload, dict):
-            raise TranscriptionError(
-                "Aliyun transcription payload is not JSON object", engine=self.name
-            )
-        return payload
-
-    @staticmethod
-    def _to_dict(value: Any) -> dict[str, Any]:
-        if isinstance(value, dict):
-            return value
-        if value is None:
-            return {}
-        if hasattr(value, "to_dict"):
-            maybe = value.to_dict()
-            if isinstance(maybe, dict):
-                return maybe
-        if hasattr(value, "__dict__"):
-            maybe = dict(value.__dict__)
-            if isinstance(maybe, dict):
-                return maybe
-        return {}

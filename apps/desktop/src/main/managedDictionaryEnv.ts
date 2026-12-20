@@ -1,3 +1,5 @@
+import { isolatedChildEnv } from "./isolatedChildEnv.mjs";
+
 export type ManagedDictionaryEnvOptions = {
   dictionaryArtifactDir?: string;
   localImportOutputRoot?: string;
@@ -31,7 +33,7 @@ export function buildManagedDictionaryEnv(
   baseEnv: NodeJS.ProcessEnv,
   options: ManagedDictionaryEnvOptions = {},
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...baseEnv };
+  const env = isolatedChildEnv(baseEnv);
 
   const dictionaryArtifactDir = normalizeOptionalPath(
     options.dictionaryArtifactDir,

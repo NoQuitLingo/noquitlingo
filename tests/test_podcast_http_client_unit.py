@@ -67,8 +67,17 @@ async def test_clip_client_reuses_env_trust_but_not_request_state(
 @pytest.mark.asyncio
 async def test_clip_fails_closed_on_missing_ca_bundle(monkeypatch, tmp_path):
     monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "missing.pem"))
-    route = clip_asr.ClipAsrRoute(
-        "https://fixture.invalid/", "fixture", None, clip_asr.FUN_ASR_FLASH
+    from app.services.asr import AsrRoute, FUN_ASR_FLASH
+
+    route = AsrRoute(
+        "clip",
+        "MAIN",
+        "aliyun",
+        "https://fixture.invalid/",
+        FUN_ASR_FLASH,
+        "short_audio",
+        "Alibaba Cloud",
+        api_key="fixture",
     )
     with pytest.raises(ProviderUnavailableError):
         await clip_asr.recognize_clip(route, b"\x00\x00")

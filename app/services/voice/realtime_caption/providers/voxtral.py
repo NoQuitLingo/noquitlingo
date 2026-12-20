@@ -45,12 +45,12 @@ class VoxtralRealtimeCaptionAdapter:
                 settings.upstream_url,
                 additional_headers=headers,
                 max_size=None,
-                proxy=settings.proxy,
+                proxy=None,
             )
-        except Exception as exc:
+        except Exception:
             raise ProviderUnavailableError(
                 "Voxtral realtime caption connection failed"
-            ) from exc
+            ) from None
         session = VoxtralRealtimeCaptionSession(
             upstream=upstream,
             model=settings.model,

@@ -32,6 +32,7 @@ import {
   IPC_CHANNELS,
   type DesktopRendererLogPayload,
   type DesktopNotificationRequest,
+  type DesktopSettingsSnapshot,
   type RuntimeInfo,
 } from "../shared/ipc";
 import {
@@ -1073,8 +1074,8 @@ function attachLinuxSandboxRuntimeReport(win: BrowserWindow): void {
 }
 
 async function applyManagedBackendSettingsChange(
-  previousSettings: Record<string, unknown> | null,
-  nextSettings: Record<string, unknown>,
+  previousSettings: DesktopSettingsSnapshot,
+  nextSettings: DesktopSettingsSnapshot,
 ): Promise<void> {
   const previousDir = normalizeContentDownloadDirFromSettings(previousSettings);
   const nextDir = normalizeContentDownloadDirFromSettings(nextSettings);
@@ -1082,22 +1083,25 @@ async function applyManagedBackendSettingsChange(
     normalizeDictionaryArtifactDirFromSettings(previousSettings);
   const nextDictionaryArtifactDir =
     normalizeDictionaryArtifactDirFromSettings(nextSettings);
-  const previousRuntimeMode =
-    typeof previousSettings?.desktopRuntimeMode === "string"
-      ? previousSettings.desktopRuntimeMode
-      : "";
-  const nextRuntimeMode =
-    typeof nextSettings.desktopRuntimeMode === "string"
-      ? nextSettings.desktopRuntimeMode
-      : "";
+  const runtimeModeChanged =
+    previousSettings.desktopRuntimeMode !== nextSettings.desktopRuntimeMode;
+  // Don't leave the old ASR destination running after a Local-Only edit.
+  const asrSettingsChanged =
+    nextSettings.desktopRuntimeMode === "local-only" &&
+    (["realtime_caption", "transcription"] as const).some(
+      (domain) =>
+        JSON.stringify(previousSettings.providerSettings?.[domain]) !==
+        JSON.stringify(nextSettings.providerSettings?.[domain]),
+    );
   const backendEnvironmentChanged =
+    asrSettingsChanged ||
     previousDir !== nextDir ||
-    previousRuntimeMode !== nextRuntimeMode ||
-    JSON.stringify(previousSettings?.network) !==
+    runtimeModeChanged ||
+    JSON.stringify(previousSettings.network) !==
       JSON.stringify(nextSettings.network);
   const dictionaryEnvironmentChanged =
     previousDictionaryArtifactDir !== nextDictionaryArtifactDir ||
-    previousRuntimeMode !== nextRuntimeMode;
+    runtimeModeChanged;
 
   if (!backendEnvironmentChanged && !dictionaryEnvironmentChanged) {
     return;

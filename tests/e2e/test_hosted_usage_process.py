@@ -25,6 +25,7 @@ from websockets.asyncio.client import connect
 ROOT = Path(__file__).resolve().parents[2]
 ENTRYPOINT = ROOT / "tests/helpers/usage_process_backend.py"
 EXPLAIN_WORD_PATH = "/api/sentence-study/explain-word"
+CONSENT_PATH = "/api/settings/ai-consent"
 
 
 def _explanation_error(response: httpx.Response) -> dict | None:
@@ -72,6 +73,8 @@ class ProcessAcceptance:
             "TEMP": str(root),
             "TMP": str(root),
             "PYTHONUTF8": "1",
+            "PYTHON_DOTENV_DISABLED": "1",
+            "LUMORALINGO_ASR_PROCESS_ONLY": "1",
             "PYTHONIOENCODING": "utf-8",
             "DATABASE_URL": "sqlite+aiosqlite:///:memory:",
             "JWT_SECRET_KEY": "synthetic-parent",
@@ -182,16 +185,21 @@ class ProcessAcceptance:
             self.vendor + "/__test/control", json=values
         ).raise_for_status()
 
-    def opt_in(self, feature, *, user="1"):
-        path = "/api/settings/ai-consent"
-        response = self.request("GET", path, user=user)
+    def choices(self, *, user="1"):
+        response = self.request("GET", CONSENT_PATH, user=user)
         assert response.status_code == 200, response.text
-        choice = next(
-            row for row in response.json()["choices"] if row["feature"] == feature
-        )
+        return {row["feature"]: row for row in response.json()["choices"]}
+
+    def features(self):
+        response = self.request("GET", "/api/client-capabilities")
+        assert response.status_code == 200, response.text
+        return response.json()["features"]
+
+    def opt_in(self, feature, *, user="1"):
+        choice = self.choices(user=user)[feature]
         saved = self.request(
             "PATCH",
-            path,
+            CONSENT_PATH,
             user=user,
             json={
                 "feature": feature,
@@ -201,16 +209,35 @@ class ProcessAcceptance:
         )
         assert saved.status_code == 200, saved.text
 
+    @staticmethod
+    def audio_window():
+        pcm = b"\x01\x00\xfe\xff" * 120_000
+        return {
+            "pcm_base64": base64.b64encode(pcm).decode(),
+            "media_start_seconds": 2,
+            "media_end_seconds": 17,
+        }
+
     def clip(self):
         return self.request(
             "POST",
             "/api/podcast/episode/9/transcribe-recent",
             json={
-                "pcm_base64": base64.b64encode(b"\0\0" * 240000).decode(),
-                "media_start_seconds": 0,
-                "media_end_seconds": 15,
+                **self.audio_window(),
+                "prepare_audio": True,
+                "capture_stage": "pre_speed",
+                "capture_playback_rate": 1,
             },
         )
+
+    def assert_clip_unavailable(self):
+        before = self.calls()
+        assert self.features().get("podcast_recent_transcription") is None
+        assert "clip" not in self.choices()
+        denied = self.clip()
+        assert denied.status_code == 403, denied.text
+        assert denied.json()["error"] == "ai.consent.unavailable"
+        assert self.calls() == before
 
     def explain(self, word, *, style="default", **kwargs):
         return self.request(
@@ -236,7 +263,9 @@ class ProcessAcceptance:
             time.sleep(0.05)
         pytest.fail("Transcription job did not terminate")
 
-    async def ws(self, kind, *, disabled=False, user="1"):
+    async def ws(
+        self, kind, *, disabled=False, user="1", mode="continuous", replace_grant=False
+    ):
         paths = {
             "caption": "/api/voice/captions/ws",
             "conversation": "/api/voice/conversation/ws",
@@ -248,7 +277,10 @@ class ProcessAcceptance:
             proxy=None,
             open_timeout=5,
         ) as ws:
-            await ws.send(json.dumps({"type": "session.start", "protocol_version": 1}))
+            start = {"type": "session.start", "protocol_version": 1}
+            if kind == "caption":
+                start["mode"] = mode
+            await ws.send(json.dumps(start))
             event = json.loads(await asyncio.wait_for(ws.recv(), 8))
             if disabled and kind != "interactive":
                 assert event["type"] == "error", event
@@ -256,6 +288,24 @@ class ProcessAcceptance:
                 assert event["retryable"] is False
                 return
             assert event["type"] == "session.ready", event
+            if replace_grant:
+                revoked = await asyncio.to_thread(
+                    self.request,
+                    "PATCH",
+                    CONSENT_PATH,
+                    user=user,
+                    json={"feature": "dictation", "enabled": False},
+                )
+                assert revoked.status_code == 200, revoked.text
+                await asyncio.to_thread(self.opt_in, "dictation", user=user)
+                await ws.send(b"\0\0" * 1600)
+                denied = json.loads(await asyncio.wait_for(ws.recv(), 8))
+                assert (
+                    denied["type"] == "error"
+                    and denied["code"] == "ai.consent.required"
+                ), denied
+                await asyncio.wait_for(ws.wait_closed(), 8)
+                return
             turn_id = None
             if kind == "conversation":
                 ready = json.loads(await asyncio.wait_for(ws.recv(), 8))
@@ -342,6 +392,264 @@ class ProcessAcceptance:
     def record(self, text):
         self.checks.append(text)
         print("PASS: " + text, flush=True)
+
+
+def _check_worker_authorization(case):
+    before = case.calls()
+    endpoint = case.base + "/api/transcribe/jobs"
+    # Wrong credentials must not become a local Desktop grant, even if a
+    # worker connects over loopback without a browser Origin.
+    origin = {"Origin": "https://worker-client.invalid"}
+    for headers, status in [
+        (origin, 401),
+        ({**origin, "X-API-Key": "synthetic-worker"}, 403),
+        ({"Authorization": "Bearer synthetic-worker"}, 403),
+        ({"X-API-Key": "synthetic-inbound"}, 400),
+    ]:
+        response = case.client.post(
+            endpoint,
+            headers=headers,
+            data={
+                "audio_url": "https://usage-media.invalid/audio.wav",
+                "remote_url": case.vendor + "/api/transcribe",
+            },
+        )
+        assert response.status_code == status, response.text
+    assert case.calls() == before
+    case.record(
+        "The outgoing Podcast key cannot authenticate inbound requests; a worker key cannot delegate to another worker"
+    )
+
+
+def _check_asr_profiles(case):
+    with case.process("backend", "publisher"):
+        case.assert_clip_unavailable()
+        before = case.calls()
+        job = case.request(
+            "POST",
+            "/api/podcast/episode/4/transcription-job",
+            json={"executor": "publisher_url"},
+        )
+        assert job.status_code == 200, job.text
+        finished = case.wait_job(job.json()["job_id"])
+        assert finished["status"] == "completed", finished
+        assert case.calls() == {
+            **before,
+            "aliyun_file": 1,
+            "aliyun_poll": 1,
+            "aliyun_result": 1,
+        }
+        case.record(
+            "Hosted Alibaba Clip is unavailable; publisher ASR submits and polls only the file host, without downloading the source"
+        )
+
+    with case.process("backend", "self_hosted"):
+        calls_before = case.calls()["text_ai"]
+        assert _explanation_error(case.explain("self-hosted")) is None
+        assert case.calls()["text_ai"] == calls_before + 1
+        case.record(
+            "Self-hosted mode retains ordinary provider behavior with no hosted allowance dependency"
+        )
+
+        before = case.calls()
+        features = case.features()
+        asr_features = (
+            "captions",
+            "dictation",
+            "lookup_dictation",
+            "podcast_alignment",
+            "podcast_transcription",
+            "podcast_recent_transcription",
+        )
+        for name in asr_features:
+            assert features[name]["state"] == "available"
+        assert features["podcast_transcription"]["mobile_input"] == "publisher_url"
+        denied = case.clip()
+        assert denied.status_code == 403, denied.text
+        assert denied.json()["error"] == "ai.consent.required"
+        assert case.calls() == before
+
+        for feature in ("live_cc", "dictation", "clip"):
+            case.opt_in(feature)
+        approved = case.choices()
+        assert approved["clip"]["recipients"] == ["Alibaba Cloud Model Studio"]
+        assert approved["live_cc"]["alignment_recipients"] == ["Alibaba Cloud"]
+        assert case.calls() == before
+        result = case.clip()
+        assert result.status_code == 200, result.text
+        assert result.json()["text"] == "Clip from Alibaba."
+        assert case.calls() == {**before, "aliyun_clip": 1}
+        job = case.request(
+            "POST",
+            "/api/podcast/episode/5/transcription-job",
+            json={"executor": "publisher_url"},
+        )
+        assert job.status_code == 200, job.text
+        finished = case.wait_job(job.json()["job_id"])
+        assert finished["status"] == "completed", finished
+        assert case.calls() == {
+            **before,
+            "aliyun_clip": 1,
+            "workspace_file": 1,
+            "workspace_poll": 1,
+            "aliyun_result": before["aliyun_result"] + 1,
+        }
+        case.record(
+            "The four-line Alibaba profile offers all five features; one Clip WAV and a full-episode job reach the workspace"
+        )
+
+        player = case.request("GET", "/api/content/player/podcast/5")
+        assert player.status_code == 200, player.text
+        revision = player.json()["metadata"]["transcript_revision"]
+        before = case.calls()
+        case.control(workspace_file="malformed")
+        replacement = case.request(
+            "POST",
+            "/api/podcast/episode/5/transcription-job",
+            json={"executor": "publisher_url", "force": True},
+        )
+        assert replacement.status_code == 200, replacement.text
+        assert case.wait_job(replacement.json()["job_id"])["status"] == "failed"
+        assert case.calls() == {
+            **before,
+            "workspace_file": before["workspace_file"] + 1,
+            "workspace_poll": before["workspace_poll"] + 1,
+            "aliyun_result": before["aliyun_result"] + 1,
+        }
+        case.record(
+            "A forced replacement with reversed sentence times fails after one file job without resubmission"
+        )
+
+        before = case.calls()
+        case.control(workspace_file="disconnect")
+        lost = case.request(
+            "POST",
+            "/api/podcast/episode/6/transcription-job",
+            json={"executor": "publisher_url"},
+        )
+        assert lost.status_code == 200, lost.text
+        assert case.wait_job(lost.json()["job_id"])["status"] == "failed"
+        assert case.calls() == {
+            **before,
+            "workspace_file": before["workspace_file"] + 1,
+        }
+        case.record(
+            "A lost workspace submission response fails the file job after exactly one POST, with no poll or fallback"
+        )
+
+    # Same account, database and workspace. Move just Clip to a different recipient.
+    with case.process("backend", "mixed"):
+        before = case.calls()
+        changed = case.choices()
+        assert changed["clip"]["recipients"] == ["Deepgram"]
+        assert changed["clip"]["enabled"]
+        for feature in ("live_cc", "dictation"):
+            assert changed[feature] == approved[feature]
+            assert changed[feature]["enabled"]
+        current = case.features()
+        for name in asr_features:
+            assert current[name] == features[name]
+        assert case.calls() == before
+
+        result = case.clip()
+        assert result.status_code == 200, result.text
+        clip = result.json()
+        assert clip["text"] == "Clip from Deepgram."
+        assert (clip["media_start_seconds"], clip["media_end_seconds"]) == (2, 17)
+        assert clip["prepared_audio"]["duration_seconds"] == 15
+        # Spans are relative to the clip, not the episode's media clock.
+        assert clip["timed_spans"] == [
+            {"text_start": 0, "text_end": 4, "start_ms": 0, "end_ms": 375},
+            {"text_start": 5, "text_end": 9, "start_ms": 500, "end_ms": 750},
+            {"text_start": 10, "text_end": 18, "start_ms": 14250, "end_ms": 15000},
+        ]
+        assert case.calls() == {**before, "deepgram_clip": 1}
+        case.control(deepgram_clip="malformed")
+        failed = case.clip()
+        assert failed.status_code == 503, failed.text
+        assert case.calls() == {**before, "deepgram_clip": 2}
+        case.record(
+            "Switching Clip to Deepgram preserves the saved choice; one WAV per action, no retry or Alibaba fallback on malformed output"
+        )
+
+        aligned = case.request(
+            "POST",
+            "/api/podcast/episode/9/align-transcript",
+            json={**case.audio_window(), "transcript_revision": "fixture-revision"},
+        )
+        assert aligned.status_code == 200, aligned.text
+        assert aligned.json()["status"] == "matched", aligned.text
+        assert aligned.json()["offset_seconds"] == 2
+        assert case.calls() == {
+            **before,
+            "deepgram_clip": 2,
+            "main_stream": 1,
+            "main_stream_bytes": 480000,
+        }
+        case.record(
+            "The original subtitles grant still authorizes timed Alibaba alignment alongside Deepgram Clip"
+        )
+
+    with case.process("backend", "split"):
+        before = case.calls()
+        asyncio.run(case.ws("caption"))
+        asyncio.run(case.ws("caption", mode="dictation"))
+        assert case.calls() == {
+            **before,
+            "main_stream": before["main_stream"] + 1,
+            "main_stream_bytes": before["main_stream_bytes"] + 3200,
+            "second_stream": 1,
+            "second_stream_bytes": 3200,
+        }
+        case.record(
+            "Live CC and dictation reach separate Alibaba workspaces with their own credentials"
+        )
+        before = case.calls()
+        asyncio.run(case.ws("caption", mode="dictation", replace_grant=True))
+        assert case.calls() == {**before, "second_stream": 2}
+        case.record(
+            "Revoking and renewing dictation after readiness stops the old session before its first audio byte"
+        )
+
+    with case.process("backend", "unassigned"):
+        before = case.calls()
+        features = case.features()
+        for name in ("captions", "dictation", "lookup_dictation", "podcast_alignment"):
+            assert features.get(name) is None
+        assert features["podcast_transcription"]["mobile_input"] == "unavailable"
+        assert features["podcast_transcription"]["desktop_executor"] == "desktop_local"
+        case.assert_clip_unavailable()
+        denied = case.request(
+            "POST",
+            "/api/podcast/episode/7/transcription-job",
+            json={"executor": "server"},
+        )
+        assert denied.status_code == 503, denied.text
+        saved = case.request(
+            "POST",
+            "/api/podcast/transcription-jobs/batch",
+            json={"episode_ids": [4, 5, 6]},
+        )
+        assert saved.status_code == 200, saved.text
+        versions = saved.json()["transcripts"]
+        assert not versions["6"]["available"]
+        assert versions["5"]["revision"] == revision
+        for episode in ("4", "5"):
+            assert versions[episode]["available"]
+            player = case.request("GET", f"/api/content/player/podcast/{episode}")
+            assert player.status_code == 200, player.text
+            assert player.json()["blocks"] == [
+                {
+                    "type": "audio_segment",
+                    "text": "Hello from a file.",
+                    "start_time": 0,
+                    "end_time": 1,
+                }
+            ]
+        assert case.calls() == before
+        case.record(
+            "After restart, keys alone enable no server ASR; the player retains both timed transcripts and the lost submission was not replayed"
+        )
 
 
 @pytest.mark.e2e
@@ -448,29 +756,40 @@ def test_hosted_usage_process_acceptance(tmp_path):
                     "The official OCR wire protocol publishes durable results; a second read is free"
                 )
 
-                job = case.request(
+                _check_worker_authorization(case)
+                features = case.features()
+                assert features["captions"]["state"] == "available"
+                assert features.get("lookup_dictation") is None
+                assert features.get("podcast_alignment") is None
+                assert (
+                    features["podcast_transcription"]["mobile_input"] == "mobile_upload"
+                )
+                blocked = case.request(
                     "POST",
                     "/api/podcast/episode/1/transcription-job",
-                    json={"force": False},
+                    json={"executor": "publisher_url"},
+                )
+                assert blocked.status_code == 503, blocked.text
+                wav = (
+                    case.client.get(case.vendor + "/audio.wav")
+                    .raise_for_status()
+                    .content
+                )
+                job = case.request(
+                    "POST",
+                    "/api/podcast/episode/1/mobile-transcription-job",
+                    files={"file": ("fixture.wav", wav, "audio/wav")},
                 )
                 assert job.status_code == 200, job.text
                 finished = case.wait_job(job.json()["job_id"])
                 assert finished["status"] == "completed", finished
-                calls_before_clip = case.calls()
-                capability = case.request("GET", "/api/client-capabilities")
-                assert capability.status_code == 200
-                assert (
-                    capability.json()["features"].get("podcast_recent_transcription")
-                    is None
-                )
-                denied_clip = case.clip()
-                assert denied_clip.status_code == 403, denied_clip.text
-                assert denied_clip.json()["error"] == "ai.consent.unavailable"
-                assert case.calls() == calls_before_clip
+                assert case.calls()["source_audio"] == 1  # No server re-download.
+                case.assert_clip_unavailable()
                 case.record(
-                    "Podcast file transcription decodes real WAV duration; configured Qwen3 Clip fails closed under hosted metering"
+                    "Without Alibaba, a worker receives the mobile WAV; publisher input and hosted Deepgram Clip are unavailable"
                 )
 
+                case.opt_in("live_cc")
                 for kind in ("caption", "conversation", "interactive"):
                     asyncio.run(case.ws(kind))
                     case.wait_idle(kind)
@@ -565,17 +884,22 @@ def test_hosted_usage_process_acceptance(tmp_path):
                     a["state"] in {"submission_started", "uncertain"}
                     for a in pending["attempts"]
                 ), pending
-                before_recovery = case.calls()["audio_transcription"]
+                before_recovery = case.calls()
                 case.record(
                     "Lost task polling response retains monetary reservation and capacity"
                 )
 
             case.control(recover=True, audio_transcription="completed")
+            assert case.command("reconcile", "publisher")["reconciled"] == 0
+            assert case.calls() == before_recovery
             recovery = case.command("reconcile")
-            assert recovery["reconciled"] >= 1, recovery
-            assert case.calls()["audio_transcription"] == before_recovery
+            assert recovery["reconciled"] == 1, recovery
+            assert case.calls() == {
+                **before_recovery,
+                "asr_polls": before_recovery["asr_polls"] + 1,
+            }
             case.record(
-                "A new backend interpreter reconciles saved task ID by GET without resubmission"
+                "A replacement ASR route cannot recover a worker task; the original binding reconciles by GET without resubmission"
             )
 
             with case.process("backend", "disabled"):
@@ -653,13 +977,7 @@ def test_hosted_usage_process_acceptance(tmp_path):
                     "Two real requests compete for the final USD reservation; global block promises no reset time"
                 )
 
-            with case.process("backend", "self_hosted"):
-                calls_before = case.calls()["text_ai"]
-                assert _explanation_error(case.explain("self-hosted")) is None
-                assert case.calls()["text_ai"] == calls_before + 1
-                case.record(
-                    "Self-hosted mode retains ordinary provider behavior with no hosted allowance dependency"
-                )
+            _check_asr_profiles(case)
 
             audit = case.command("audit")
             assert all(
@@ -684,9 +1002,12 @@ def test_hosted_usage_process_acceptance(tmp_path):
             assert any(
                 a["observed"] == {"billable_characters": 6} for a in audit["attempts"]
             )
-            assert any(
-                a["observed"] == {"audio_seconds": "1"} for a in audit["attempts"]
-            ), audit["attempts"]
+            for task in ("asr-1", "fixture-file"):
+                assert any(
+                    a["provider_request_id"] == task
+                    and a["observed"] == {"audio_seconds": "1"}
+                    for a in audit["attempts"]
+                ), audit["attempts"]
             text_receipts = [
                 a
                 for a in audit["attempts"]

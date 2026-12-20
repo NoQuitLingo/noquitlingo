@@ -101,6 +101,12 @@ def test_isolated_environment_replaces_state_and_disables_external_providers(
         "ELEVENLABS_API_KEY": "elevenlabs-secret",
         "DEEPGRAM_API_KEY": "deepgram-secret",
         "PODCAST_INDEX_API_SECRET": "podcast-secret",
+        "ASR_VOICE_PROVIDER": "xfyun",
+        "ASR_VOICE_ACCESS_KEY_SECRET": "synthetic-voice-secret",
+        "ASR_VOICE_FEATURES": "dictation",
+        "ASR_CLIP_API_KEY": "synthetic-clip-key",
+        "asr_hidden_endpoint": "https://unexpected.invalid",
+        "LUMORALINGO_ASR_PROCESS_ONLY": "0",
         "SOME_UNRELATED_VALUE": "preserved",
     }
 
@@ -122,7 +128,9 @@ def test_isolated_environment_replaces_state_and_disables_external_providers(
         assert child[f"LLM_{role}_EXTRA_BODY"] == "{}"
     assert child["COLLOCATION_PREFETCH_MAX_CONCURRENT"] == "0"
     assert child["TRANSCRIPTION_SERVICE_API_KEYS"] == "[]"
-    assert child["REALTIME_CAPTION_ENABLED_PROVIDERS"] == "[]"
+    assert child["TRANSCRIPTION_LOCAL_ENGINE"] == "disabled"
+    assert child["LUMORALINGO_ASR_PROCESS_ONLY"] == "1"
+    assert not any(key.upper().startswith("ASR_") for key in child)
     assert child["PODCAST_AUTO_REFRESH_ENABLED"] == "false"
     assert child["PODCAST_DISCOVERY_ENABLED_PROVIDERS"] == '["apple"]'
 

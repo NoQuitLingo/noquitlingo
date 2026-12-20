@@ -913,15 +913,9 @@ async def test_transcribe_audiobook_paths(
     provider = _Provider()
     _install_provider(monkeypatch, provider)
 
-    class _AvailableEngine:
-        def is_available(self):
-            return True
-
-    available_engine = _AvailableEngine()
+    monkeypatch.setattr(router.settings, "USAGE_ENFORCEMENT", "self_hosted")
     monkeypatch.setattr(
-        router,
-        "get_default_engine",
-        lambda **_kwargs: available_engine,
+        router, "get_default_engine", lambda: pytest.fail("unexpected local fallback")
     )
 
     bg = BackgroundTasks()
@@ -939,7 +933,7 @@ async def test_transcribe_audiobook_paths(
     task = bg.tasks[0]
     assert task.func == audiobook_transcription_service.run
     assert task.args[1].book_id == "book-1"
-    assert task.args[2] is available_engine
+    assert (task.args[2].remote_url, task.args[2].api_key) == ("https://r", "k")
     await task.args[0].reservation.release()
 
     subtitle_path = audio_path.with_suffix(".srt")
@@ -973,6 +967,37 @@ async def test_transcribe_audiobook_paths(
             session_factory=indexed_audio,
         )
     assert exc2.value.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("url", "key", "mode"),
+    [
+        ("https://another.invalid/transcribe", None, "self_hosted"),
+        (None, "key", "self_hosted"),
+        ("http://another.invalid/transcribe", "key", "self_hosted"),
+        ("https://another.invalid/transcribe", "key", "on"),
+    ],
+)
+def test_audiobook_delegation_requires_independent_credentials(
+    monkeypatch, url, key, mode
+):
+    from app.asr_config import parse_asr_profiles
+
+    monkeypatch.setattr(router.settings, "USAGE_ENFORCEMENT", mode)
+    monkeypatch.setattr(
+        router.settings,
+        "ASR_PROFILES",
+        parse_asr_profiles(
+            {
+                "ASR_OTHER_PROVIDER": "worker",
+                "ASR_OTHER_API_KEY": "podcast-secret",
+                "ASR_OTHER_ENDPOINT": "https://podcast.invalid/transcribe",
+                "ASR_OTHER_FEATURES": "podcast_transcription",
+            }
+        ),
+    )
+    with pytest.raises(router.AudiobookTranscriptionRuntimeUnavailable):
+        router._resolve_audiobook_transcription_engine(url, key)
 
 
 @pytest.mark.asyncio

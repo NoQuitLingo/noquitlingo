@@ -15,7 +15,8 @@ from app.api.security.auth_deps import (
     AuthenticatedPrincipal,
     get_current_user,
 )
-from app.config import Settings, settings
+from app.asr_config import parse_asr_profiles
+from app.config import settings
 from app.core.db import get_async_session_factory, get_db
 from app.services.core import client_capabilities, feature_access, feedback
 from app.services.core.extension_auth import extension_request_allowed
@@ -125,9 +126,18 @@ def test_local_and_verification_only_access_cannot_be_combined(app, monkeypatch)
     monkeypatch.setattr(
         settings, "PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR", "server"
     )
-    monkeypatch.setattr(settings, "TRANSCRIPTION_REMOTE_PROVIDER", "aliyun_official")
-    monkeypatch.setattr(settings, "TRANSCRIPTION_REMOTE_MODEL", "fun-asr")
-    monkeypatch.setattr(settings, "TRANSCRIPTION_REMOTE_API_KEY", "synthetic")
+    monkeypatch.setattr(
+        settings,
+        "ASR_PROFILES",
+        parse_asr_profiles(
+            {
+                "ASR_MAIN_PROVIDER": "aliyun",
+                "ASR_MAIN_WORKSPACE_HOST": "fixture.cn-beijing.maas.aliyuncs.com",
+                "ASR_MAIN_API_KEY": "synthetic",
+                "ASR_MAIN_FEATURES": "podcast_transcription",
+            }
+        ),
+    )
     monkeypatch.setattr(feedback, "available", lambda: True)
     app.state.assistant_fixture = True
     headers = {LOCAL_PROFILE_ID_HEADER: "owner"}
@@ -206,16 +216,22 @@ def test_relay_rechecks_the_subject_after_discovery(app, monkeypatch):
 def test_caption_offer_needs_no_grant_read_and_socket_rechecks_access(app, monkeypatch):
     _account(app)
     app.include_router(realtime_caption.router)
-    resolver = ConfiguredRealtimeCaptionProfileResolver(
-        Settings(
-            _env_file=None,
-            REALTIME_ASR={},
-            REALTIME_CAPTION_PROVIDER="voxtral",
-            REALTIME_CAPTION_ENABLED_PROVIDERS=["voxtral"],
-            REALTIME_CAPTION_DEFAULT_WS_URL="ws://127.0.0.1:8001/v1/realtime",
-            REALTIME_CAPTION_USE_PROXY=False,
-        )
+    monkeypatch.setattr(
+        settings,
+        "ASR_PROFILES",
+        parse_asr_profiles(
+            {
+                "ASR_LOCAL_PROVIDER": "voxtral",
+                "ASR_LOCAL_ENDPOINT": "ws://127.0.0.1:8001/v1/realtime",
+                "ASR_LOCAL_FEATURES": "live_cc,dictation",
+                "ASR_TIMED_PROVIDER": "aliyun",
+                "ASR_TIMED_WORKSPACE_HOST": "fixture.cn-beijing.maas.aliyuncs.com",
+                "ASR_TIMED_API_KEY": "synthetic",
+                "ASR_TIMED_FEATURES": "podcast_alignment",
+            }
+        ),
     )
+    resolver = ConfiguredRealtimeCaptionProfileResolver(settings)
     monkeypatch.setattr(realtime_caption, "realtime_caption_profile_resolver", resolver)
     monkeypatch.setattr(
         realtime_caption,
@@ -224,11 +240,6 @@ def test_caption_offer_needs_no_grant_read_and_socket_rechecks_access(app, monke
     )
     monkeypatch.setattr(
         realtime_caption, "require_websocket_auth", AsyncMock(return_value="7")
-    )
-    monkeypatch.setattr(
-        client_capabilities.podcast_alignment_service,
-        "alignment_destination",
-        lambda: ("test", "fixture"),
     )
     app.dependency_overrides[get_async_session_factory] = lambda: (
         lambda: pytest.fail("unexpected database read")
@@ -241,6 +252,12 @@ def test_caption_offer_needs_no_grant_read_and_socket_rechecks_access(app, monke
             "max_window_seconds": 30,
         }
         assert features["dictation"]["state"] == "available"
+        assert features.get("lookup_dictation") is None
+        with client.websocket_connect("/api/voice/captions/dictation/ws") as socket:
+            socket.send_json(
+                {"type": "session.start", "protocol_version": 1, "mode": "dictation"}
+            )
+            assert socket.receive_json()["code"] == "provider_disabled"
         monkeypatch.setattr(
             feature_access,
             "feature_allowed",

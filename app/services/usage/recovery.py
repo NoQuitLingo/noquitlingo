@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 from urllib.parse import quote
 
 import httpx
@@ -10,8 +11,10 @@ import sqlalchemy as sa
 
 from app.models.usage.orm import UsageAttempt
 from app.models.usage.pricing import FUN_ASR_PUBLISHER_USAGE_CONTRACT
+from app.services.asr import resolve_asr_route
 from app.services.transcription import fun_asr_file
-from app.services.transcription.aliyun_bailian import ALIYUN_FILE_TRANSCRIPTION_PATH
+from app.services.transcription.remote import build_remote_transcription_headers
+from app.services.usage.media import file_provider
 from app.services.usage.runtime import get_usage_runtime
 
 logger = logging.getLogger(__name__)
@@ -25,7 +28,9 @@ async def reconcile_once(runtime=None, *, client=None):
     await service.recover()
     reconciled = 0
     owns_client = client is None
-    client = client or httpx.AsyncClient(timeout=10, follow_redirects=False)
+    client = client or httpx.AsyncClient(
+        timeout=10, follow_redirects=False, trust_env=False
+    )
     try:
         async with service.sessions() as db:
             rows = list(
@@ -44,33 +49,56 @@ async def reconcile_once(runtime=None, *, client=None):
             publisher_receipt = (
                 profile.get("usage_contract") == FUN_ASR_PUBLISHER_USAGE_CONTRACT
             )
-            if publisher_receipt and (
-                binding["provider"] != "aliyun_official"
-                or binding["protocol"] != fun_asr_file.PROTOCOL
-                or binding["requested_model"] != fun_asr_file.MODEL
-            ):
-                continue
             # A new provider account cannot reconcile an old account's task.
             if binding["account_ref"] != runtime.settings.USAGE_PROVIDER_ACCOUNT_REF:
                 continue
-            endpoint = binding["endpoint"].rstrip("/")
-            task = quote(attempt.provider_request_id, safe="")
+            endpoint = binding["endpoint"]
+            task_id = attempt.provider_request_id
+            task = quote(task_id, safe="")
             provider = binding["provider"]
-            headers = {}
-            if (
-                provider == "worker"
-                and endpoint == runtime.settings.TRANSCRIPTION_REMOTE_URL.rstrip("/")
-            ):
-                url = f"{endpoint}/jobs/{task}"
-                headers = {
-                    "Authorization": f"Bearer {runtime.settings.TRANSCRIPTION_REMOTE_API_KEY}"
-                }
-                success, terminal = (
-                    {"completed"},
-                    {"failed", "cancelled", "interrupted"},
-                )
+            if provider in {"worker", "aliyun_official"}:
+                route = resolve_asr_route(runtime.settings, "podcast_transcription")
+                # The original snapshot, not today's tariff or feature switches,
+                # determines which protocol and receipt are valid for this task.
+                if (
+                    not route
+                    or not route.api_key
+                    or profile["feature"] != "audio_transcription"
+                    or profile["billing_entity"] != "task"
+                    or provider != file_provider(route)
+                    or endpoint != route.endpoint
+                    or binding["requested_model"] != route.model
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", task_id)
+                ):
+                    continue
+                if publisher_receipt:
+                    if (
+                        not route.supports_publisher_url
+                        or binding["protocol"] != fun_asr_file.PROTOCOL
+                    ):
+                        continue
+                elif (
+                    binding["protocol"] != route.protocol
+                    or profile.get("usage_contract") != "verified_audio_duration_v1"
+                ):
+                    continue
+                if provider == "worker":
+                    url = f"{endpoint}/jobs/{task}"
+                    headers = build_remote_transcription_headers(route.api_key)
+                    success, terminal = (
+                        {"completed"},
+                        {"failed", "cancelled", "interrupted"},
+                    )
+                else:
+                    url = f"{route.file_base_url}/tasks/{task}"
+                    headers = {"Authorization": f"Bearer {route.api_key}"}
+                    success, terminal = (
+                        {"succeeded"},
+                        {"failed", "canceled", "cancelled"},
+                    )
             elif (
-                provider == "paddle_official"
+                not publisher_receipt
+                and provider == "paddle_official"
                 and endpoint == "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
             ):
                 url = f"{endpoint}/{task}"
@@ -81,26 +109,12 @@ async def reconcile_once(runtime=None, *, client=None):
                     {"done", "completed", "success"},
                     {"failed", "cancelled"},
                 )
-            elif provider == "aliyun_official":
-                base_url = endpoint.removesuffix(ALIYUN_FILE_TRANSCRIPTION_PATH)
-                api_key = runtime.settings.TRANSCRIPTION_REMOTE_API_KEY.strip()
-                # Only poll the original workspace, with the matching active credential.
-                if (
-                    base_url == endpoint
-                    or base_url != runtime.settings.TRANSCRIPTION_ALIYUN_BASE_URL
-                    or not api_key
-                ):
-                    continue
-                url = f"{base_url}/tasks/{task}"
-                headers = {"Authorization": f"Bearer {api_key}"}
-                success, terminal = {"succeeded"}, {"failed", "canceled", "cancelled"}
             else:
                 continue
             try:
                 if publisher_receipt:
-                    task_id = attempt.provider_request_id
                     payload = await fun_asr_file.fetch_task(
-                        client, base_url, api_key, task_id
+                        client, route.file_base_url, route.api_key, task_id
                     )
                     state = fun_asr_file.task_status(payload, task_id).lower()
                 else:
@@ -115,6 +129,10 @@ async def reconcile_once(runtime=None, *, client=None):
                             body.extend(chunk)
                         payload = json.loads(body)
                     data = payload.get("data") or payload.get("output") or payload
+                    if provider == "worker" and data.get("job_id", task_id) != task_id:
+                        continue
+                    if provider == "aliyun_official" and data.get("task_id") != task_id:
+                        continue
                     state = str(
                         data.get("state")
                         or data.get("status")

@@ -13,6 +13,7 @@ import asyncio
 from contextlib import asynccontextmanager
 import io
 import json
+import os
 from pathlib import Path
 import re
 import socket
@@ -28,6 +29,10 @@ SecretsSettingsSource.__call__ = lambda self: {}
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 POSTGRES = "postgresql+asyncpg://postgres@127.0.0.1:55439/lumora_usage_test"
+WORKSPACE = "usage-fixture.cn-beijing.maas.aliyuncs.com"
+SECOND_WORKSPACE = "second-fixture.ap-southeast-1.maas.aliyuncs.com"
+ALIYUN_PHASES = {"publisher", "self_hosted", "mixed", "split"}
+VOXTRAL_MODEL = "mistralai/Voxtral-Mini-4B-Realtime-2602"
 
 
 def install_loopback_transport(port):
@@ -38,7 +43,10 @@ def install_loopback_transport(port):
         "api.deepseek.com",
         "paddleocr.aistudio-app.com",
         "api.deepgram.com",
+        WORKSPACE,
+        SECOND_WORKSPACE,
         "dashscope.aliyuncs.com",
+        "usage-fixture.oss-cn-beijing.aliyuncs.com",
         "generativelanguage.googleapis.com",
         "usage-media.invalid",
         "93.184.216.34",  # Synthetic DNS answer; transport rewrites before connect.
@@ -69,7 +77,14 @@ def install_loopback_transport(port):
 
     def rewrite(url):
         parts = urlsplit(str(url))
+        if parts.path == "/api-ws/v1/inference" and str(url) not in {
+            f"wss://{host}/api-ws/v1/inference"
+            for host in (WORKSPACE, SECOND_WORKSPACE)
+        }:
+            raise RuntimeError("Unexpected logical ASR WebSocket endpoint")
         if parts.hostname in allowed:
+            if parts.scheme not in {"https", "wss"}:
+                raise RuntimeError("Acceptance expected a secure logical endpoint")
             return urlunsplit(
                 (
                     "ws" if parts.scheme in {"ws", "wss"} else "http",
@@ -85,7 +100,13 @@ def install_loopback_transport(port):
 
     async def async_send(self, request, *args, **kwargs):
         request.url = httpx.URL(rewrite(request.url))
-        return await send_async(self, request, *args, **kwargs)
+        response = await send_async(self, request, *args, **kwargs)
+        if response.headers.get("x-fixture-disconnect"):
+            # Vendor has accepted and counted the POST. Lose its response
+            # before any application code can observe the assigned task ID.
+            await response.aclose()
+            raise httpx.ReadError("Connection lost", request=request)
+        return response
 
     def sync_send(self, request, *args, **kwargs):
         request.url = httpx.URL(rewrite(request.url))
@@ -94,6 +115,14 @@ def install_loopback_transport(port):
     class LoopbackConnect(connect):
         def __init__(self, uri, *args, **kwargs):
             target = rewrite(uri)
+            # WebSocket Host changes on redirect. Preserve the logical workspace
+            # independently of the Authorization header so the fixture can check both.
+            host = urlsplit(str(uri)).hostname
+            if host in {WORKSPACE, SECOND_WORKSPACE}:
+                kwargs["additional_headers"] = {
+                    **kwargs.get("additional_headers", {}),
+                    "X-Fixture-Workspace": host,
+                }
             kwargs["proxy"] = None
             # Vendor SDKs pass TLS options for the logical wss endpoint. The
             # redirected fixture connection is plaintext and stays on loopback.
@@ -106,9 +135,68 @@ def install_loopback_transport(port):
     ws.connect = LoopbackConnect
 
 
+def asr_profiles(args) -> dict[str, str]:
+    if args.phase == "unassigned":
+        return {
+            "ASR_MAIN_PROVIDER": "aliyun",
+            "ASR_MAIN_WORKSPACE_HOST": WORKSPACE,
+            "ASR_MAIN_API_KEY": "synthetic-main",
+            "ASR_SHORT_API_KEY": "synthetic-short",
+        }
+    if args.phase in ALIYUN_PHASES:
+        profiles = {
+            "ASR_MAIN_PROVIDER": "aliyun",
+            "ASR_MAIN_WORKSPACE_HOST": WORKSPACE,
+            "ASR_MAIN_API_KEY": "synthetic-main",
+            "ASR_MAIN_FEATURES": "live_cc,dictation,podcast_alignment,podcast_transcription",
+        }
+    else:
+        profiles = {
+            "ASR_LIVE_PROVIDER": "voxtral",
+            "ASR_LIVE_ENDPOINT": f"ws://127.0.0.1:{args.upstream}/caption",
+            "ASR_LIVE_REALTIME_MODEL": VOXTRAL_MODEL,
+            "ASR_LIVE_FEATURES": "live_cc,dictation",
+            "ASR_JOBS_PROVIDER": "worker",
+            "ASR_JOBS_ENDPOINT": f"http://127.0.0.1:{args.upstream}/api/transcribe",
+            "ASR_JOBS_API_KEY": "synthetic-worker",
+            "ASR_JOBS_FEATURES": "podcast_transcription",
+        }
+    if args.phase == "publisher":
+        profiles["ASR_MAIN_FILE_HOST"] = "dashscope.aliyuncs.com"
+    if args.phase == "split":
+        profiles.update(
+            ASR_MAIN_FEATURES="live_cc,podcast_alignment,podcast_transcription",
+            ASR_SECOND_PROVIDER="aliyun",
+            ASR_SECOND_WORKSPACE_HOST=SECOND_WORKSPACE,
+            ASR_SECOND_API_KEY="synthetic-second",
+            ASR_SECOND_FEATURES="dictation",
+        )
+    if args.phase in {"publisher", "self_hosted"}:
+        profiles["ASR_MAIN_FEATURES"] += ",clip"
+    else:
+        profiles.update(
+            ASR_SHORT_PROVIDER="deepgram",
+            ASR_SHORT_API_KEY="synthetic-short",
+            ASR_SHORT_FEATURES="clip",
+        )
+    return profiles
+
+
 def configure(args):
+    # Also isolate direct invocations of this child before importing Settings.
+    for name in tuple(os.environ):
+        if name.upper().startswith("ASR_"):
+            del os.environ[name]
+    os.environ["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+    os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+
     from pydantic import SecretStr
 
+    # The singleton must parse these flat operator keys on its first import.
+    if "app.config" in sys.modules:
+        raise RuntimeError("Settings loaded before isolated ASR configuration")
+    os.environ.update(asr_profiles(args))
+    os.environ["TRANSCRIPTION_SERVICE_API_KEYS"] = "synthetic-inbound"
     from app.config import settings
 
     root = args.root
@@ -142,24 +230,13 @@ def configure(args):
         "SPEECH_SYNTHESIS_WORKER_URL": f"http://127.0.0.1:{args.upstream}/speech",
         "SPEECH_SYNTHESIS_WORKER_API_KEY": "synthetic",
         "SPEECH_SYNTHESIS_EXPECTED_ENGINE_ID": "fake-speech",
-        "TRANSCRIPTION_REMOTE_URL": f"http://127.0.0.1:{args.upstream}/api/transcribe",
-        "TRANSCRIPTION_REMOTE_PROVIDER": "worker",
-        "TRANSCRIPTION_REMOTE_API_KEY": "synthetic",
+        "PODCAST_MOBILE_TRANSCRIPTION_INPUT": (
+            "publisher_url" if args.phase in ALIYUN_PHASES else "mobile_upload"
+        ),
         "TRANSCRIPTION_STAGING_DIR": str(root / "staging"),
         "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL": f"http://127.0.0.1:{args.port}",
-        "REALTIME_CAPTION_PROVIDER": "voxtral",
-        "REALTIME_CAPTION_ENABLED_PROVIDERS": ["voxtral", "fun_asr"],
         "REALTIME_CAPTION_USE_PROXY": False,
-        "REALTIME_CAPTION_DEFAULT_WS_URL": f"ws://127.0.0.1:{args.upstream}/caption",
-        "REALTIME_CAPTION_VOXTRAL_MODEL": "fake-caption",
-        "DASHSCOPE_API_KEY": "synthetic",
-        "FUN_ASR_REALTIME_MODEL": "fake-alignment",
-        "PODCAST_CLIP_ASR_ENDPOINT": (
-            "https://usage-fixture.cn-beijing.maas.aliyuncs.com"
-            "/api/v1/services/aigc/multimodal-generation/generation"
-        ),
-        "PODCAST_CLIP_ASR_API_KEY": SecretStr("synthetic"),
-        "CONTENT_OCR_PROVIDER": "paddle_official",
+        "CONTENT_OCR_PROVIDER": "official_api",
         "BAIDU_AISTUDIO_ACCESS_TOKEN": "synthetic",
         "INTERACTIVE_TTS_ENABLED_PROVIDERS": ["deepgram_flux"],
         "INTERACTIVE_TTS_DEFAULT_PROFILE_ID": "deepgram-flux-default",
@@ -170,7 +247,7 @@ def configure(args):
 
     for feature, key in FEATURE_SETTINGS.items():
         values[key] = args.phase != "disabled"
-    if args.phase == "self_hosted":
+    if args.phase in {"self_hosted", "mixed", "split", "unassigned"}:
         values["USAGE_ENFORCEMENT"] = "self_hosted"
     if args.phase == "mismatch":
         values["USAGE_PROVIDER_ACCOUNT_REF"] = "different-synthetic-account"
@@ -302,9 +379,20 @@ def write_configuration(args, settings):
     )
     add(
         "audio_transcription",
+        "aliyun_official",
+        "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription",
+        "fun-asr",
+        "publisher_url_transcription",
+        "fun_asr_publisher_duration_v1",
+        ["audio_seconds"],
+        "milliseconds",
+        "task",
+    )
+    add(
+        "audio_transcription",
         "fun_asr",
-        "wss://dashscope.aliyuncs.com/api-ws/v1/inference",
-        "fake-alignment",
+        f"wss://{WORKSPACE}/api-ws/v1/inference",
+        "fun-asr-realtime",
         "live_session",
         "pcm16_duration_v1",
         ["audio_seconds"],
@@ -326,7 +414,7 @@ def write_configuration(args, settings):
         "realtime_captions",
         "voxtral",
         f"ws://127.0.0.1:{args.upstream}/caption",
-        "fake-caption",
+        VOXTRAL_MODEL,
         "live_session",
         "pcm16_duration_v1",
         ["audio_seconds"],
@@ -436,6 +524,10 @@ async def database_action(args, core_db):
                         for i in (1, 2, 3)
                     ]
                 )
+                transcript = (
+                    "Hello from the synthetic alignment test. "
+                    "This sentence has reliable timing anchors."
+                )
                 db.add_all(
                     [
                         PodcastEpisode(
@@ -444,16 +536,11 @@ async def database_action(args, core_db):
                             guid=f"synthetic-{i}",
                             title=f"Synthetic episode {i}",
                             audio_url="https://usage-media.invalid/audio.wav",
+                            rss_duration_seconds=1 if i == 4 else None,
                             transcript_status="completed" if i == 9 else "none",
-                            transcript_text="Hello from the synthetic alignment test."
-                            if i == 9
-                            else None,
+                            transcript_text=transcript if i == 9 else None,
                             transcript_segments=[
-                                {
-                                    "start": 0,
-                                    "end": 4,
-                                    "text": "Hello from the synthetic alignment test.",
-                                }
+                                {"start_time": 0, "end_time": 3, "text": transcript}
                             ]
                             if i == 9
                             else None,
@@ -604,7 +691,17 @@ def main():
     parser.add_argument(
         "--phase",
         default="enabled",
-        choices=["enabled", "disabled", "mismatch", "budget", "self_hosted"],
+        choices=[
+            "enabled",
+            "disabled",
+            "mismatch",
+            "budget",
+            "publisher",
+            "self_hosted",
+            "mixed",
+            "split",
+            "unassigned",
+        ],
     )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()

@@ -107,7 +107,7 @@ class FakeResolver:
         assert user_id == "user-1"
         assert mode in {"dictation", "continuous"}
         return ResolvedCaptionProfile(
-            id="realtime-caption-default",
+            id="FIXTURE",
             provider_id="voxtral",
             secret_ref="fake-secret",
             settings=VoxtralCaptionSettings(

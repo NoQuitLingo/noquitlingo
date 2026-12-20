@@ -37,7 +37,6 @@ _PROVIDER_CREDENTIAL_ENV_NAMES = (
     "GEMINI_API_KEY",
     "OPENAI_API_KEY",
     "DASHSCOPE_API_KEY",
-    "PODCAST_CLIP_ASR_API_KEY",
 )
 
 
@@ -62,8 +61,12 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     for name in _PROVIDER_CREDENTIAL_ENV_NAMES:
         os.environ[name] = ""
-    # Named ASR profiles can use operator-chosen key names outside the scrub list.
-    os.environ["REALTIME_ASR"] = "{}"
+    # Drop named profiles from both sources before any app settings are built.
+    for name in tuple(os.environ):
+        if name.upper().startswith("ASR_"):
+            del os.environ[name]
+    os.environ["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+    os.environ["TRANSCRIPTION_SERVICE_API_KEYS"] = "[]"
     # Clear complete endpoint groups: clearing only keys would leave partial
     # settings when the developer's .env configures text AI.
     for role in ("PRIMARY", "FALLBACK"):

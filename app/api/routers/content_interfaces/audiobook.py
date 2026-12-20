@@ -139,6 +139,7 @@ from app.services.transcription import (
     get_default_engine,
 )
 from app.services.transcription.job_limiter import transcription_job_limiter
+from app.services.transcription.remote import delegated_worker
 
 logger = logging.getLogger(__name__)
 
@@ -157,7 +158,7 @@ router = APIRouter(
 class TranscribeRequest(BaseModel):
     force: bool = False
     remote_url: Optional[str] = None
-    api_key: Optional[str] = None
+    api_key: Optional[str] = Field(default=None, repr=False, exclude=True)
 
 
 class AudiobookTranscriptionRuntimeUnavailable(RuntimeError):
@@ -1365,7 +1366,12 @@ def _resolve_audiobook_transcription_engine(
 ) -> BaseTranscriptionEngine:
     """Resolve and validate the engine before accepting a background job."""
     try:
-        engine = get_default_engine(remote_url=remote_url, api_key=api_key)
+        if (remote_url or "").strip() or (api_key or "").strip():
+            if settings.USAGE_ENFORCEMENT != "self_hosted":
+                raise AudiobookTranscriptionRuntimeUnavailable
+            engine = delegated_worker(remote_url or "", api_key=api_key)
+        else:
+            engine = get_default_engine()
         if not engine.is_available():
             raise RuntimeError("Transcription engine is unavailable")
         return engine

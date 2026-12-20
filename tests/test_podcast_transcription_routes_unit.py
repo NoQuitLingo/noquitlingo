@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app.api.routers.content_interfaces import podcast_transcription_routes as router
 from app.api.routers.core.client_capabilities import router as capabilities_router
 from app.api.security.auth_deps import AuthenticatedPrincipal, get_current_user
+from app.asr_config import parse_asr_profiles
 from app.config import Settings
 from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.services import desktop_local_mutation_service
@@ -279,6 +280,41 @@ async def test_save_transcription_result_maps_missing_episode(monkeypatch):
     assert exc.value.detail == "Episode not found"
 
 
+def _aliyun(*, key="synthetic", model="fun-asr"):
+    return parse_asr_profiles(
+        {
+            "ASR_LONG_PROVIDER": "aliyun",
+            "ASR_LONG_FEATURES": "podcast_transcription",
+            "ASR_LONG_WORKSPACE_HOST": "fixture.cn-beijing.maas.aliyuncs.com",
+            "ASR_LONG_API_KEY": key,
+            "ASR_LONG_FILE_MODEL": model,
+        }
+    )
+
+
+_WORKER = parse_asr_profiles(
+    {
+        "ASR_JOBS_PROVIDER": "worker",
+        "ASR_JOBS_ENDPOINT": "https://gpu-worker.example.com/api/transcribe",
+        "ASR_JOBS_API_KEY": "worker-key",
+        "ASR_JOBS_FEATURES": "podcast_transcription",
+    }
+)
+
+
+@pytest.fixture
+def local_route(monkeypatch):
+    monkeypatch.setattr("app.services.asr.find_spec", lambda _: object())
+    profiles = parse_asr_profiles(
+        {
+            "ASR_JOBS_PROVIDER": "local",
+            "ASR_JOBS_FEATURES": "podcast_transcription",
+        }
+    )
+    monkeypatch.setattr(router.settings, "ASR_PROFILES", profiles)
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_LOCAL_ENGINE", "sensevoice")
+
+
 def _transcription_offer():
     app = FastAPI()
     app.include_router(capabilities_router)
@@ -304,9 +340,7 @@ def test_default_publisher_capability_is_independent_of_usage_policy(
             USAGE_ENFORCEMENT=usage_policy,
             USAGE_PAID_PROVIDER_CALLS_ENABLED=False,
             PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR="desktop_local",
-            TRANSCRIPTION_REMOTE_PROVIDER="aliyun_official",
-            TRANSCRIPTION_REMOTE_MODEL="fun-asr",
-            TRANSCRIPTION_REMOTE_API_KEY="synthetic",
+            ASR_PROFILES=_aliyun(model="fun-asr"),
             TRANSCRIPTION_STAGING_PUBLIC_BASE_URL="",
         ),
     )
@@ -318,6 +352,21 @@ def test_default_publisher_capability_is_independent_of_usage_policy(
     }
 
 
+def test_remote_worker_cannot_fetch_loopback_staging(monkeypatch):
+    monkeypatch.setattr(
+        client_capabilities,
+        "settings",
+        Settings(
+            _env_file=None,
+            PODCAST_MOBILE_TRANSCRIPTION_INPUT="mobile_upload",
+            PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR="desktop_local",
+            ASR_PROFILES=_WORKER,
+            TRANSCRIPTION_STAGING_PUBLIC_BASE_URL="http://127.0.0.1:8000",
+        ),
+    )
+    assert _transcription_offer()["mobile_input"] == "unavailable"
+
+
 def test_unsupported_publisher_policy_never_advertises_upload(monkeypatch):
     monkeypatch.setattr(
         client_capabilities,
@@ -326,9 +375,7 @@ def test_unsupported_publisher_policy_never_advertises_upload(monkeypatch):
             _env_file=None,
             PODCAST_MOBILE_TRANSCRIPTION_INPUT="publisher_url",
             PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR="desktop_local",
-            TRANSCRIPTION_REMOTE_PROVIDER="aliyun_official",
-            TRANSCRIPTION_REMOTE_MODEL="other",
-            TRANSCRIPTION_REMOTE_API_KEY="synthetic",
+            ASR_PROFILES=_aliyun(model="other"),
             TRANSCRIPTION_STAGING_PUBLIC_BASE_URL="https://app.example.com",
         ),
     )
@@ -357,11 +404,7 @@ async def test_start_self_hosted_publisher_job_without_staging(
         "PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR",
         desktop_executor,
     )
-    monkeypatch.setattr(
-        router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "aliyun_official"
-    )
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_MODEL", "fun-asr")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "synthetic")
+    monkeypatch.setattr(router.settings, "ASR_PROFILES", _aliyun())
     monkeypatch.setattr(router.settings, "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL", "")
     service = router.podcast_transcription_service
     monkeypatch.setattr(service, "ensure_episode_transcription_access", AsyncMock())
@@ -383,7 +426,7 @@ async def test_start_self_hosted_publisher_job_without_staging(
     assert response.status == "pending" and response.job_id == "job"
     queued = queue.await_args.kwargs
     assert queued["publisher_audio"] and queued["trigger"] == "publisher_url"
-    assert "audio_url_override" not in queued and "local_file_path" not in queued
+    assert queued["route"].supports_publisher_url and "staged_audio" not in queued
 
 
 @pytest.mark.asyncio
@@ -391,11 +434,9 @@ async def test_publisher_policy_rejects_mobile_multipart_before_staging(monkeypa
     monkeypatch.setattr(
         router.settings, "PODCAST_MOBILE_TRANSCRIPTION_INPUT", "publisher_url"
     )
-    monkeypatch.setattr(
-        router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "aliyun_official"
-    )
+    monkeypatch.setattr(router.settings, "ASR_PROFILES", _aliyun())
 
-    with pytest.raises(HTTPException, match="audio uploads are disabled") as exc:
+    with pytest.raises(ApplicationError, match="audio uploads are disabled") as exc:
         await router.start_mobile_transcription_job(
             42, request=object(), file=object(), force=False, user_id="u1", db=object()
         )
@@ -411,35 +452,8 @@ async def test_start_transcription_job_queues_with_server_config(monkeypatch):
     async def fake_ensure_episode_transcription_access(*, db, user_id, episode_id):
         checked.update({"db": db, "user_id": user_id, "episode_id": episode_id})
 
-    async def fake_queue_episode_transcription(
-        *,
-        db,
-        episode_id,
-        force,
-        remote_url,
-        api_key,
-        remote_provider,
-        remote_model,
-        user_id,
-        trigger,
-        provider,
-        publisher_audio,
-    ):
-        queued.update(
-            {
-                "db": db,
-                "episode_id": episode_id,
-                "force": force,
-                "remote_url": remote_url,
-                "api_key": api_key,
-                "remote_provider": remote_provider,
-                "remote_model": remote_model,
-                "user_id": user_id,
-                "trigger": trigger,
-                "provider": provider,
-                "publisher_audio": publisher_audio,
-            }
-        )
+    async def fake_queue_episode_transcription(**kwargs):
+        queued.update(kwargs)
         return "pending"
 
     async def fake_get_current_transcription_job(*, db, user_id, episode_id):
@@ -462,14 +476,7 @@ async def test_start_transcription_job_queues_with_server_config(monkeypatch):
         "get_current_transcription_job",
         fake_get_current_transcription_job,
     )
-    monkeypatch.setattr(
-        router.settings,
-        "TRANSCRIPTION_REMOTE_URL",
-        "https://gpu-worker.example.com/api/transcribe",
-    )
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "worker-key")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_MODEL", "")
+    monkeypatch.setattr(router.settings, "ASR_PROFILES", _WORKER)
 
     db = object()
     response = await router.start_transcription_job(
@@ -480,19 +487,13 @@ async def test_start_transcription_job_queues_with_server_config(monkeypatch):
     )
 
     assert checked == {"db": db, "user_id": "u1", "episode_id": 42}
-    assert queued == {
-        "db": db,
-        "episode_id": 42,
-        "force": True,
-        "remote_url": "https://gpu-worker.example.com/api/transcribe",
-        "api_key": "worker-key",
-        "remote_provider": None,
-        "remote_model": None,
-        "user_id": "u1",
-        "trigger": "web",
-        "provider": "remote",
-        "publisher_audio": False,
-    }
+    route = queued["route"]
+    assert route.provider == "worker"
+    assert route.endpoint == "https://gpu-worker.example.com/api/transcribe"
+    assert route.api_key == "worker-key"
+    assert queued["trigger"] == "web"
+    assert queued["force"] and queued["user_id"] == "u1"
+    assert not queued["publisher_audio"]
     assert response.status == "pending"
     assert response.message == "Transcription queued."
     assert response.job_id == "job-1"
@@ -500,6 +501,7 @@ async def test_start_transcription_job_queues_with_server_config(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_start_transcription_job_records_provider_job_outbox(
+    local_route,
     db_session,
     monkeypatch,
 ):
@@ -535,11 +537,6 @@ async def test_start_transcription_job_records_provider_job_outbox(
         "LUMORALINGO_LOCAL_DATABASE_PATH",
         "local-test.sqlite",
     )
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_URL", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_MODEL", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_LOCAL_ENGINE", "sensevoice")
 
     response = await router.start_transcription_job(
         42,
@@ -583,11 +580,7 @@ async def test_rejects_unoffered_transcription_executor(monkeypatch, user_id, ex
     monkeypatch.setattr(
         router.settings, "PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR", "server"
     )
-    monkeypatch.setattr(
-        router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "aliyun_official"
-    )
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_MODEL", "fun-asr")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "synthetic")
+    monkeypatch.setattr(router.settings, "ASR_PROFILES", _aliyun())
     service = router.podcast_transcription_service
     monkeypatch.setattr(service, "ensure_episode_transcription_access", AsyncMock())
     start = AsyncMock(side_effect=AssertionError("unoffered job started"))
@@ -646,9 +639,7 @@ async def test_start_transcription_job_registers_desktop_local_without_server_qu
         "queue_episode_transcription",
         fake_queue_episode_transcription,
     )
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_URL", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_LOCAL_ENGINE", "sensevoice")
+    monkeypatch.setattr(router.settings, "ASR_PROFILES", parse_asr_profiles({}))
 
     response = await router.start_transcription_job(
         42,
@@ -666,7 +657,7 @@ async def test_start_transcription_job_registers_desktop_local_without_server_qu
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("provider", ["", "aliyun_official"])
+@pytest.mark.parametrize("provider", ["", "aliyun"])
 async def test_start_transcription_job_requires_configured_provider(
     monkeypatch, provider
 ):
@@ -678,10 +669,12 @@ async def test_start_transcription_job_requires_configured_provider(
         _ = kwargs
         raise AssertionError("queue should not run when provider is disabled")
 
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_URL", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", provider)
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_LOCAL_ENGINE", "disabled")
+    monkeypatch.setattr(
+        router.settings,
+        "ASR_PROFILES",
+        _aliyun(key="") if provider else parse_asr_profiles({}),
+    )
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_LOCAL_ENGINE", "sensevoice")
     monkeypatch.setattr(
         router.podcast_transcription_service,
         "ensure_episode_transcription_access",
@@ -694,7 +687,7 @@ async def test_start_transcription_job_requires_configured_provider(
         fake_queue_episode_transcription,
     )
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ApplicationError) as exc:
         await router.start_transcription_job(
             42,
             req=router.StartTranscriptionRequest(force=False),
@@ -703,11 +696,13 @@ async def test_start_transcription_job_requires_configured_provider(
         )
 
     assert exc.value.status_code == 503
-    assert "provider is disabled" in exc.value.detail
+    assert "provider is disabled" in exc.value.safe_message
 
 
 @pytest.mark.asyncio
-async def test_start_transcription_job_returns_existing_running_status(monkeypatch):
+async def test_start_transcription_job_returns_existing_running_status(
+    monkeypatch, local_route
+):
     async def fake_ensure_episode_transcription_access(**kwargs):
         _ = kwargs
 
@@ -741,7 +736,7 @@ async def test_start_transcription_job_returns_existing_running_status(monkeypat
 
 
 @pytest.mark.asyncio
-async def test_start_transcription_job_maps_overload_to_429(monkeypatch):
+async def test_start_transcription_job_maps_overload_to_429(monkeypatch, local_route):
     async def fake_ensure_episode_transcription_access(**kwargs):
         _ = kwargs
 
@@ -776,7 +771,7 @@ async def test_start_transcription_job_maps_overload_to_429(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_start_transcription_job_maps_missing_episode(monkeypatch):
+async def test_start_transcription_job_maps_missing_episode(monkeypatch, local_route):
     async def fake_ensure_episode_transcription_access(**kwargs):
         _ = kwargs
 
@@ -811,7 +806,7 @@ async def test_start_transcription_job_maps_missing_episode(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_start_transcription_job_maps_access_denied(monkeypatch):
+async def test_start_transcription_job_maps_access_denied(monkeypatch, local_route):
     class FakeAccessDenied(PermissionError):
         pass
 
@@ -854,6 +849,7 @@ async def test_start_transcription_job_maps_access_denied(monkeypatch):
 
 @pytest.fixture
 def mobile_upload_policy(monkeypatch):
+    monkeypatch.setattr(router.settings, "ASR_PROFILES", _WORKER)
     monkeypatch.setattr(
         router.settings, "PODCAST_MOBILE_TRANSCRIPTION_INPUT", "mobile_upload"
     )
@@ -865,10 +861,7 @@ def mobile_upload_policy(monkeypatch):
 async def test_unavailable_mobile_upload_rejected_before_staging(
     monkeypatch, user_id, key
 ):
-    monkeypatch.setattr(
-        router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "aliyun_official"
-    )
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", key)
+    monkeypatch.setattr(router.settings, "ASR_PROFILES", _aliyun(key=key))
     monkeypatch.setattr(
         router.settings,
         "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL",
@@ -950,14 +943,7 @@ async def test_start_mobile_transcription_job_stages_upload_and_queues_staged_ur
         "get_current_transcription_job",
         fake_get_current_transcription_job,
     )
-    monkeypatch.setattr(
-        router.settings,
-        "TRANSCRIPTION_REMOTE_URL",
-        "https://gpu-worker.example.com/api/transcribe",
-    )
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "worker-key")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_MODEL", "")
+    monkeypatch.setattr(router.settings, "ASR_PROFILES", _WORKER)
     monkeypatch.setattr(
         router.settings,
         "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL",
@@ -983,22 +969,15 @@ async def test_start_mobile_transcription_job_stages_upload_and_queues_staged_ur
     assert staged["user_id"] == "u1"
     assert staged["base_url"] == "https://app.example.com"
     assert staged["max_bytes"] == 1234
-    assert queued == {
-        "db": db,
-        "episode_id": 42,
-        "force": True,
-        "remote_url": "https://gpu-worker.example.com/api/transcribe",
-        "api_key": "worker-key",
-        "remote_provider": None,
-        "remote_model": None,
-        "audio_url_override": (
-            "https://app.example.com/api/podcast/transcription-artifacts/upload-token"
-        ),
-        "cleanup_file_path": "/tmp/upload-token.mp3",
-        "user_id": "u1",
-        "trigger": "mobile_upload",
-        "provider": "remote",
-    }
+    route = queued["route"]
+    assert route.provider == "worker"
+    assert route.endpoint == "https://gpu-worker.example.com/api/transcribe"
+    assert route.api_key == "worker-key"
+    assert queued["trigger"] == "mobile_upload"
+    assert queued["force"] and queued["user_id"] == "u1"
+    assert queued["staged_audio"].audio_url == (
+        "https://app.example.com/api/podcast/transcription-artifacts/upload-token"
+    )
     assert response.status == "pending"
     assert response.message == "Uploaded audio queued for transcription."
 
@@ -1080,12 +1059,7 @@ async def test_start_mobile_transcription_job_requires_configured_staging_base_u
         return None
 
     monkeypatch.setattr(router.settings, "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL", "")
-    monkeypatch.setattr(
-        router.settings,
-        "TRANSCRIPTION_REMOTE_URL",
-        "https://gpu-worker.example.com/api/transcribe",
-    )
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
+    monkeypatch.setattr(router.settings, "ASR_PROFILES", _WORKER)
     monkeypatch.setattr(
         router.podcast_transcription_service,
         "ensure_episode_transcription_access",
@@ -1104,7 +1078,7 @@ async def test_start_mobile_transcription_job_requires_configured_staging_base_u
         fake_get_current_transcription_job,
     )
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ApplicationError) as exc:
         await router.start_mobile_transcription_job(
             42,
             request=SimpleNamespace(base_url="https://spoofed.example.com/"),
@@ -1115,12 +1089,16 @@ async def test_start_mobile_transcription_job_requires_configured_staging_base_u
         )
 
     assert exc.value.status_code == 503
-    assert exc.value.detail == "Transcription staging public base URL is not configured"
+    assert (
+        exc.value.safe_message
+        == "Transcription staging public base URL is not configured"
+    )
 
 
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("mobile_upload_policy")
 async def test_start_mobile_transcription_job_uses_staged_file_for_local_executor(
+    local_route,
     monkeypatch,
 ):
     staged = {}
@@ -1147,10 +1125,6 @@ async def test_start_mobile_transcription_job_uses_staged_file_for_local_executo
         return None
 
     monkeypatch.setattr(router.settings, "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_URL", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "")
-    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_MODEL", "")
     monkeypatch.setattr(
         router.podcast_transcription_service,
         "ensure_episode_transcription_access",
@@ -1184,8 +1158,8 @@ async def test_start_mobile_transcription_job_uses_staged_file_for_local_executo
     )
 
     assert staged["base_url"] == "http://127.0.0.1:8000"
-    assert queued["local_file_path"] == "/tmp/upload-token.mp3"
-    assert "audio_url_override" not in queued
+    assert queued["route"].provider == "local"
+    assert queued["staged_audio"].file_path == "/tmp/upload-token.mp3"
     assert response.status == "pending"
 
 

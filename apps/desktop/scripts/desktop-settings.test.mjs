@@ -6,12 +6,22 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import test from "node:test";
 import { loadDesktopTs } from "./test-helpers/typescript-runtime.mjs";
+import { isolatedChildEnv } from "../src/main/isolatedChildEnv.mjs";
+
+const childDependencies = { "./isolatedChildEnv.mjs": { isolatedChildEnv } };
+const { buildManagedBackendContentEnv } = loadDesktopTs(
+  "main/managedBackendEnv.ts",
+  {
+    "./outboundNetworkPolicy": {},
+    "./managedAsrEnv": loadDesktopTs(
+      "main/managedAsrEnv.ts",
+      childDependencies,
+      { URL },
+    ),
+  },
+);
 
 test("Local-Only uses only the selected text AI endpoint without forwarding its key elsewhere", () => {
-  const { buildManagedBackendContentEnv } = loadDesktopTs(
-    "main/managedBackendEnv.ts",
-    { "./outboundNetworkPolicy": {} },
-  );
   const env = {
     LLM_PRIMARY_PROVIDER: "minimax",
     LLM_PRIMARY_BASE_URL: "https://primary.invalid/v1",
@@ -52,6 +62,198 @@ test("Local-Only uses only the selected text AI endpoint without forwarding its 
     assert.equal(blocked.LLM_PRIMARY_API_KEY, "");
     assert.equal(blocked.LLM_PRIMARY_BASE_URL, "");
     assert.equal(blocked.LLM_PRIMARY_MODEL, "");
+  }
+});
+
+const workspace = "fixture.cn-beijing.maas.aliyuncs.com";
+const speech = Object.freeze({
+  ASR_MAIN_PROVIDER: "aliyun",
+  ASR_MAIN_WORKSPACE_HOST: workspace,
+  ASR_MAIN_API_KEY: "synthetic-main",
+  ASR_MAIN_FEATURES:
+    "live_cc,dictation,podcast_alignment,clip,podcast_transcription",
+  ASR_MAIN_FILE_HOST: "dashscope.aliyuncs.com",
+  ASR_MAIN_CLIP_MODEL: "qwen3-asr-flash",
+  ASR_MAIN_REALTIME_MODEL: "fun-asr-realtime",
+  ASR_UNUSED_API_KEY: "synthetic-unused",
+  TRANSCRIPTION_SERVICE_API_KEYS: "synthetic-inbound",
+  asr_hidden_endpoint: "https://other.invalid",
+  REALTIME_CAPTION_MAX_SECONDS: "45",
+  LUMORALINGO_ASR_PROCESS_ONLY: "0",
+});
+
+function localBackend(env, providerSettings) {
+  return buildManagedBackendContentEnv(env, "", "", {
+    desktopRuntimeMode: "local-only",
+    localDatabasePath: "/data/local.db",
+    providerSettings,
+  });
+}
+
+function profiles(env) {
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => /^ASR_/i.test(name)),
+  );
+}
+
+test("disabled Desktop domains and auxiliary processes inherit no speech profiles", () => {
+  const { buildManagedDictionaryEnv } = loadDesktopTs(
+    "main/managedDictionaryEnv.ts",
+    childDependencies,
+  );
+  for (const child of [
+    buildManagedDictionaryEnv(speech),
+    buildManagedBackendContentEnv(speech, ""),
+    localBackend(speech, {}),
+    localBackend(speech, {
+      realtime_caption: { mode: "local", provider: "aliyun" },
+    }),
+    localBackend(speech, {
+      realtime_caption: { mode: "disabled", provider: "aliyun" },
+    }),
+  ]) {
+    assert.deepEqual(profiles(child), {});
+    assert.equal(child.LUMORALINGO_ASR_PROCESS_ONLY, "1");
+    assert.equal(child.TRANSCRIPTION_SERVICE_API_KEYS, "[]");
+    assert.equal(child.REALTIME_CAPTION_MAX_SECONDS, "45");
+  }
+});
+
+test("one launch profile exposes only the selected Local-Only features and destinations", () => {
+  const captions = localBackend(speech, {
+    realtime_caption: { mode: "remote", provider: "aliyun" },
+  });
+  assert.deepEqual(profiles(captions), {
+    ASR_MAIN_PROVIDER: "aliyun",
+    ASR_MAIN_WORKSPACE_HOST: workspace,
+    ASR_MAIN_API_KEY: "synthetic-main",
+    ASR_MAIN_FEATURES: "live_cc,dictation,podcast_alignment",
+    ASR_MAIN_REALTIME_MODEL: "fun-asr-realtime",
+  });
+  assert.equal(captions.TRANSCRIPTION_LOCAL_ENGINE, "disabled");
+
+  const file = localBackend(speech, {
+    transcription: {
+      mode: "remote",
+      provider: "aliyun",
+      endpointUrl:
+        "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription",
+    },
+  });
+  assert.equal(file.ASR_MAIN_FEATURES, "podcast_transcription");
+  assert.equal(file.ASR_MAIN_FILE_HOST, "dashscope.aliyuncs.com");
+  assert.equal(file.ASR_MAIN_CLIP_MODEL, undefined);
+  assert.equal(file.ASR_MAIN_REALTIME_MODEL, undefined);
+});
+
+test("connected server profiles are independent of saved Local-Only choices", () => {
+  const env = buildManagedBackendContentEnv(
+    {
+      ...speech,
+      ASR_MAIN_FEATURES:
+        "live_cc,dictation,podcast_alignment,podcast_transcription",
+      ASR_SHORT2_PROVIDER: "deepgram",
+      ASR_SHORT2_FEATURES: "clip",
+      ASR_SHORT2_API_KEY: "synthetic-short",
+      TRANSCRIPTION_LOCAL_ENGINE: "sensevoice",
+      PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR: "server",
+    },
+    "",
+    "",
+    {
+      desktopRuntimeMode: "self-hosted",
+      providerSettings: {
+        realtime_caption: { mode: "disabled" },
+        transcription: { mode: "local", provider: "faster_whisper" },
+      },
+    },
+  );
+  assert.equal(env.ASR_MAIN_API_KEY, "synthetic-main");
+  assert.equal(env.ASR_MAIN_CLIP_MODEL, undefined);
+  assert.equal(env.ASR_SHORT2_API_KEY, "synthetic-short");
+  assert.equal(env.ASR_SHORT2_FEATURES, "clip");
+  assert.equal(env.ASR_UNUSED_API_KEY, undefined);
+  assert.equal(env.TRANSCRIPTION_LOCAL_ENGINE, "sensevoice");
+  assert.equal(env.PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR, "server");
+});
+
+test("a Desktop URL cannot redirect a worker or loopback credential", () => {
+  const worker = "https://approved.invalid/api/transcribe";
+  const local = "ws://127.0.0.1:8001/v1/realtime";
+  const profilesEnv = {
+    ASR_FILE_PROVIDER: "worker",
+    ASR_FILE_ENDPOINT: worker,
+    ASR_FILE_FEATURES: "podcast_transcription",
+    ASR_FILE_API_KEY: "synthetic-worker",
+    ASR_LIVE_PROVIDER: "voxtral",
+    ASR_LIVE_ENDPOINT: local,
+    ASR_LIVE_FEATURES: "live_cc",
+    ASR_LIVE_API_KEY: "synthetic-loopback",
+  };
+  const launch = (fileUrl, liveUrl) =>
+    localBackend(profilesEnv, {
+      transcription: {
+        mode: "remote",
+        provider: "worker",
+        endpointUrl: fileUrl,
+      },
+      realtime_caption: {
+        mode: "local",
+        provider: "voxtral",
+        endpointUrl: liveUrl,
+      },
+    });
+  assert.deepEqual(profiles(launch(worker, local)), profilesEnv);
+  assert.deepEqual(
+    profiles(launch(`${worker}/other`, "ws://localhost:9001/v1/realtime")),
+    {},
+  );
+  const unsafe = localBackend(
+    {
+      ...profilesEnv,
+      ASR_FILE_ENDPOINT: "http://10.invalid/api/transcribe",
+      ASR_LIVE_ENDPOINT: "ws://outside.invalid/v1/realtime",
+    },
+    {
+      transcription: { mode: "remote", provider: "worker" },
+      realtime_caption: { mode: "remote", provider: "voxtral" },
+    },
+  );
+  assert.deepEqual(profiles(unsafe), {});
+});
+
+test("local engine selection tunes the engine without assigning a Podcast route", () => {
+  const child = localBackend(speech, {
+    transcription: { mode: "local", provider: "faster_whisper" },
+  });
+  assert.equal(child.TRANSCRIPTION_LOCAL_ENGINE, "faster_whisper");
+  assert.deepEqual(profiles(child), {});
+});
+
+test("malformed and duplicate assignments are rejected without exposing values", () => {
+  for (const invalid of [
+    { ASR_2MAIN_PROVIDER: "synthetic-secret" },
+    { ASR_BAD_NAME_PROVIDER: "synthetic-secret" },
+    { ASR_OTHER_PROVIDER: "synthetic-secret" },
+    { ASR_MAIN_EXTRA: "synthetic-secret" },
+    { ASR_MAIN_FEATURES: "synthetic-secret" },
+    {
+      ASR_OTHER_PROVIDER: "deepgram",
+      ASR_OTHER_API_KEY: "synthetic-secret",
+      ASR_OTHER_FEATURES: "clip",
+    },
+  ]) {
+    assert.throws(
+      () =>
+        localBackend(
+          { ...speech, ...invalid },
+          {
+            transcription: { mode: "remote", provider: "aliyun" },
+          },
+        ),
+      (error) =>
+        error.message.includes("ASR_") && !error.message.includes("synthetic"),
+    );
   }
 });
 

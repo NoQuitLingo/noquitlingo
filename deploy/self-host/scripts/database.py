@@ -139,18 +139,16 @@ def render_environment(
     app = {
         key: value
         for key, value in values.items()
-        if key in settings_names and not key.startswith("PGBACKREST_")
+        if key in settings_names and not key.startswith(("PGBACKREST_", "ASR_"))
     }
-    if raw_asr := values.get("REALTIME_ASR"):
-        if "REALTIME_ASR" not in app:
-            raise ValueError("The selected App does not support REALTIME_ASR")
-        # The renderer is mounted into the selected App. Keep older Apps
-        # compatible when the operator has not configured realtime ASR profiles.
-        from app.realtime_asr_config import parse_realtime_asr
+    # The Runtime mounts this helper into the selected App, including on rollback.
+    if "ASR_PROFILES" in settings_names:
+        from app.asr_config import asr_environment
 
-        for key in parse_realtime_asr(raw_asr).key_names():
-            if key in values:
-                app[key] = values[key]
+        app.update(asr_environment(values))
+        app["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+    elif any(key.startswith("ASR_") for key in values):
+        raise ValueError("The selected App does not support ASR profiles")
     app["DATABASE_URL"] = database_url("runtime")
     # Even if a future Settings model adds operator fields, keep these separate.
     for key in ("DB_USER", "DB_PASSWORD", "DB_NAME", "PGUSER", "PGPASSWORD"):
@@ -441,6 +439,11 @@ def main() -> None:
         if args.command == "render":
             # The helper is mounted outside the App image's /app working tree.
             sys.path.insert(0, os.getcwd())
+            # Only the Compose input may supply profiles, not the helper image.
+            for name in tuple(os.environ):
+                if name.upper().startswith("ASR_"):
+                    del os.environ[name]
+            os.environ["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
             from app.config import Settings
 
             result = render_environment(

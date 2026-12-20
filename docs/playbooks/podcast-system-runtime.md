@@ -485,11 +485,9 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 - Mobile should only enable the `Live CC` control when the episode has a playable audio URI and the native transport supports sampling. Android capability comes from the Media3 module, not whether an episode has finished loading; an early activation waits for actual playback through the controller's deferred-start lifecycle. Sample attachment still requires a loaded player. Subscribe to availability changes without subscribing the full player screen to progress ticks, and recheck eligibility at activation rather than capturing a render-time result. Loading must never be reported as an unsupported device.
 - Android Expo audio sampling is Visualizer-backed waveform data, not decoded PCM; do not request `RECORD_AUDIO` or enable Android Live CC through that path. Android Live CC uses the `apps/mobile/modules/lumora-media3-audio` Media3 PCM tap so captions consume decoded audio from the same playback pipeline.
 - Discovery expiry alone does not end an authorized caption stream. Check the current offer and consent again after credentials, before opening a new stream. A withdrawn offer is not a connection error. Likewise, check Clip and alignment uploads at dispatch; never repeat a submitted request to recover discovery.
-- Live CC provider routing is backend-owned by one explicitly configured default profile. Product clients do not select a provider or upstream URL; they use the same authenticated `/api/voice/captions/ws` contract as dictation.
+- The backend selects the [profile assigned to `live_cc`](environment-configuration.md#speech-recognition-profiles) independently of `dictation`. Both use the authenticated `/api/voice/captions/ws` contract. Product clients do not select providers or upstream URLs.
 - Live partials are revisioned replacement snapshots per segment, not append-only deltas. Web and Mobile keep final segments and replace only the current partial. Mobile seek/re-anchor starts a fresh caption session because the public protocol intentionally has no vendor-shaped commit/reset control.
-- Live CC upstream WebSocket proxying is controlled by `REALTIME_CAPTION_USE_PROXY`; default `true` preserves use of global `PROXY_URL`, while `false` bypasses it for Live CC only.
-- Fun-ASR Live CC uses DashScope's realtime WebSocket protocol behind the backend adapter and reuses `DASHSCOPE_API_KEY`; select it with `REALTIME_CAPTION_PROVIDER=fun_asr` and include `fun_asr` in `REALTIME_CAPTION_ENABLED_PROVIDERS`.
-- Xfyun RTASR Live CC uses Xfyun's realtime WebSocket protocol behind the backend adapter and requires `XFYUN_RTASR_APP_ID`, `XFYUN_RTASR_ACCESS_KEY_ID`, and `XFYUN_RTASR_ACCESS_KEY_SECRET`; select it with `REALTIME_CAPTION_PROVIDER=xfyun_rtasr` and include `xfyun_rtasr` in `REALTIME_CAPTION_ENABLED_PROVIDERS`.
+- Alibaba Fun-ASR and iFLYTEK WebSockets honor `REALTIME_CAPTION_USE_PROXY` (default `true`) and the configured `PROXY_URL`. Voxtral is loopback-only and never proxied. See [Realtime Captions](voice-integrations.md#realtime-captions) for permissions and session limits.
 - Live CC output is ephemeral and must not be persisted as canonical `PodcastEpisode.transcript_segments` unless a later explicit draft-review/promotion workflow is designed.
 - Intensive Listening should not show Live CC controls; it uses completed transcript segments.
 
@@ -497,12 +495,13 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 
 - Current job-architecture design: [Podcast transcription job architecture](../plans/2026-07-06-podcast-transcription-job-architecture-design.md).
 - Mobile Live CC / Intensive alignment design: `docs/plans/2026-05-03-mobile-podcast-live-cc-intensive-alignment-design.md`.
-- Deployment modes: `docs/playbooks/podcast-transcription-deployment-modes.md`.
-- Architecture: client-server, optional remote transcription.
+- [Deployment modes](podcast-transcription-deployment-modes.md): assign `podcast_transcription` to one Alibaba file, authenticated worker or installed local route. An installed engine alone does not enable server Podcast jobs. Admission binds the route to the job; a timeout, restart or configuration change must never trigger another submission.
+- Only the qualified Alibaba `fun-asr` route accepts a stored publisher URL. A remote upload needs a staging base the selected executor can reach. Connected Desktop's local default, worker requests and Audiobooks do not inherit the Podcast profile's credentials.
 - Engines in `app/services/transcription/`:
+  - `aliyun_bailian.py` (Alibaba file ASR)
   - `remote.py` (remote GPU worker HTTP client)
   - `sensevoice.py` (local SenseVoice GPU)
-  - `faster_whisper_engine.py` (local faster-whisper; `TRANSCRIPTION_LOCAL_ENGINE=faster_whisper` or per-request `remote_provider=faster_whisper`)
+  - `faster_whisper_engine.py` (local faster-whisper; `TRANSCRIPTION_LOCAL_ENGINE=faster_whisper`)
   - `aligned_asr_engine.py` (CUDA-only: `qwen3_asr` and `cohere_transcribe` use the pinned Qwen3 Forced Aligner; `cohere_transcribe_2_nano` uses Nano's native English word timestamps without Qwen)
 - Aligned ASR owns native-BF16-or-FP16 selection (never emulated BF16), non-overlapping 240-second canonical chunks, and fail-closed result validation. Default low-memory mode releases GPU models after use and unloads the recognizer before loading a separate aligner. Opt-in `TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED=true` retains the configured engine's models across jobs, with `TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS=600` by default; idle cleanup waits for active/queued jobs, and failures reset retained models. See the deployment playbook for memory qualification. Routers and Podcast persistence continue to consume only `TranscriptionResult`.
 - For `cohere_transcribe`, `TRANSCRIPTION_COHERE_BATCH_SIZE=1..8` controls only processor-row micro-batching, not files, chunks, or concurrent jobs. Keep the default `1` for maximum compatibility; the tested RTX 2080 Ti can use `8`. Qwen remains batch 1. Both Cohere engines generate the first real FP16 row alone before batching others, preserving the processor's row order without duplicate inference.
@@ -522,7 +521,7 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 - Remote worker job pattern: `POST /api/transcribe/jobs` + `GET /api/transcribe/jobs/{job_id}`.
 - App task batch reads return each accessible episode's owning user's active task, or latest terminal attempt when no task is active. `/transcription-jobs/current` and queue admission remain active-only. A stale task is returned as `interrupted`, not silently dropped from the batch; clients map interrupted/cancelled tasks to a retryable failure. Other users' jobs and unsubscribed episodes are not substitutes for the requesting user's task.
 - The same batch response includes `transcripts` with lightweight published `revision`/`available` pairs. This content read follows `/content/player/podcast`'s authenticated shared-episode access, independently of per-user task/subscription access; an unsubscribed saved episode can still validate its public content without exposing another user's job.
-- Remote mode supports `audio_url` so worker can fetch media directly.
+- For `mobile_upload` the worker can fetch an `audio_url` for a temporary staged artifact. That is not a publisher URL. Retain the artifact when submission is uncertain; do not retry against another route.
 - Desktop local executor failures report through `POST /api/podcast/transcription-jobs/{job_id}/failure`. The backend accepts this transition only for the owning user's `desktop_local` job and updates the episode summary to `failed`, so list surfaces do not rehydrate a permanent active spinner.
 
 ### Data and Frontend Contracts
@@ -547,10 +546,10 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 
 - **Settings → AI permissions → Podcast subtitles** is one default-off choice
   (stored as `live_cc`) for Live CC and tap-to-align. Disclose the audio and
-  actual recipient for each configured use. A saved Live CC grant also allows
-  Alignment; there is no second prompt or stored choice. Alignment runs only
-  on tap and does not turn on Live CC. Clips, Dictation, and full-episode
-  transcription remain separate.
+  actual recipient for each configured use. Enabling alignment does not
+  reset the saved Live CC choice.
+  Alignment runs only on tap and does not turn on Live CC. Clips, Dictation,
+  and full-episode transcription remain separate.
 - Settings includes `alignment_recipients` on the `live_cc` choice when the
   route is configured. `features.podcast_alignment` advertises general support;
   the player additionally requires an enabled Live CC grant. `POST /api/podcast/episode/{id}/align-transcript` checks the
@@ -560,12 +559,11 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   16 kHz, its media start/end, and the displayed transcript revision. No publisher
   URL or local file path is accepted. Post-speed PCM timestamps are mapped through
   the supplied media interval; native pre-speed PCM retains a 1:1 mapping.
-- Alignment uses a named Fun-ASR profile selected for `podcast_alignment` in
-  [`REALTIME_ASR.use_profiles_for`](environment-configuration.md#realtime-asr-profiles)
-  and requires `PODCAST_ALIGNMENT_ENABLED` (default true). It does not use a
-  legacy key or fall back to the Live CC route. Disclose Alibaba Cloud as the
-  recipient of up to 30 seconds of played audio per window; playback does not
-  send alignment PCM until the opted-in learner taps the action.
+- [Assign `podcast_alignment`](environment-configuration.md#speech-recognition-profiles)
+  to a route that returns ordered word times (currently Alibaba Fun-ASR
+  realtime). A disclosed Live CC route is required, not an active caption
+  session. There is no fallback to that route or to Clip. Only the alignment
+  destination receives the requested window, up to 30 seconds of played audio.
 - Preserve native word timing through text normalization and confidence checks.
   Ambiguous/repeated text, unrelated speech and contradictory timing anchors
   return no offset. Only `matched` contains a correction; positive offsets delay
@@ -621,7 +619,7 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   the action does not change episode transcripts or subtitle offsets.
 - `features.podcast_recent_transcription` and the authenticated
   `POST /api/podcast/episode/{id}/transcribe-recent` use
-  [dedicated Clip settings](environment-configuration.md#podcast-clip-transcription).
+  [the profile assigned to `clip`](environment-configuration.md#podcast-clip-transcription).
   The backend checks Clip consent before reading PCM and rechecks it immediately
   before sending a single WAV to the configured Clip ASR model over HTTPS. There
   is no fallback or episode transcript write. The existing admission limits,
@@ -631,8 +629,9 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   normal-tempo PCM supplied to ASR. Native pre-speed PCM passes through unchanged;
   post-speed Web/Desktop PCM uses bounded inverse-tempo FFmpeg processing.
   Capability fields `prepared_audio` and `tempo_restoration` distinguish the
-  response contract and conversion support. Fun-ASR-Flash can also return
-  optional timed spans on this exact WAV clock. Empty text means no speech;
+  response contract and conversion support. Alibaba Fun-ASR Flash and
+  Deepgram may return timed spans on this exact WAV clock. Alibaba Qwen
+  ASR Flash is text-only. Empty text means no speech;
   there is no automatic 30-second fallback.
 - Capture belongs to the normal playback owner, so opening the full player does
   not start the history from zero. Expo Audio normal playback requests

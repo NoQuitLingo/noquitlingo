@@ -8,6 +8,8 @@ import shutil
 import tempfile
 import time
 
+from app.services.asr import AsrRoute, resolve_asr_route
+from app.services.content.podcast.transcription_capabilities import staging_base_url
 from app.services.usage.runtime import (
     current_scope,
     get_usage_runtime,
@@ -86,28 +88,56 @@ async def _download(audio, destination):
             await client.aclose()
 
 
-def _engine_binding(engine):
+def file_provider(route: AsrRoute) -> str:
+    """Stable tariff identifiers are not operator-selected profile names."""
+    return {"aliyun": "aliyun_official", "worker": "worker", "local": "local_asr"}[
+        route.provider
+    ]
+
+
+def require_hosted_file_route(runtime, route: AsrRoute) -> None:
+    # A changed setting may deny admission, never redirect an already queued job.
+    if (
+        route.feature != "podcast_transcription"
+        or route.protocol != "file_transcription"
+        or resolve_asr_route(runtime.settings, "podcast_transcription") != route
+    ):
+        raise usage_error("temporarily_unavailable", feature="audio_transcription")
+
+
+def _engine_binding(engine, route: AsrRoute | None):
     from app.services.transcription.aliyun_bailian import (
         AliyunBailianTranscriptionEngine,
     )
     from app.services.transcription.remote import RemoteTranscriptionEngine
 
-    if isinstance(engine, AliyunBailianTranscriptionEngine):
-        return "aliyun_official", engine.submission_endpoint, engine.model
-    if isinstance(engine, RemoteTranscriptionEngine):
-        return "worker", engine.remote_url.rstrip("/"), "transcription-worker-v1"
+    if isinstance(
+        engine, (AliyunBailianTranscriptionEngine, RemoteTranscriptionEngine)
+    ):
+        # Request-supplied Audiobook credentials do not establish a hosted binding.
+        if not route or not route.api_key or route.api_key != engine.api_key:
+            raise usage_error("temporarily_unavailable", feature="audio_transcription")
+        if isinstance(engine, AliyunBailianTranscriptionEngine):
+            actual = ("aliyun", engine.submission_endpoint, engine.model)
+        else:
+            actual = ("worker", engine.remote_url, "transcription-worker-v1")
+        if actual != (route.provider, route.endpoint, route.model):
+            raise usage_error("temporarily_unavailable", feature="audio_transcription")
+        return file_provider(route), route.endpoint, route.model
     # Only known in-process engines can qualify as trusted local compute.
     module = type(engine).__module__
-    if module in {
+    if (route is None or route.provider == "local") and module in {
         "app.services.transcription.faster_whisper_engine",
         "app.services.transcription.sensevoice",
         "app.services.transcription.aligned_asr_engine",
     }:
+        if route is not None:
+            return file_provider(route), route.endpoint, route.model
         return "local_asr", "local://transcription/" + engine.name, engine.name
     raise usage_error("temporarily_unavailable", feature="audio_transcription")
 
 
-def metered_transcribe_sync(engine, audio):
+def metered_transcribe_sync(engine, audio, *, route: AsrRoute | None = None):
     """Called in the existing ASR worker; SQL always runs on the owning loop."""
     runtime = get_usage_runtime()
     if not runtime.hosted:
@@ -126,7 +156,9 @@ def metered_transcribe_sync(engine, audio):
         return asyncio.run_coroutine_threadsafe(awaitable, scope.loop).result()
 
     async def configuration():
-        provider, endpoint, model = _engine_binding(engine)
+        if route is not None:
+            require_hosted_file_route(runtime, route)
+        provider, endpoint, model = _engine_binding(engine, route)
         profile, limits = runtime.profile(
             "audio_transcription",
             provider=provider,
@@ -134,24 +166,21 @@ def metered_transcribe_sync(engine, audio):
             protocol="file_transcription",
             model=model,
         )
-        if provider == "worker" and (
-            engine.remote_url.rstrip("/")
-            != runtime.settings.TRANSCRIPTION_REMOTE_URL.rstrip("/")
-            or engine.api_key != runtime.settings.TRANSCRIPTION_REMOTE_API_KEY
+        if (
+            profile.binding.endpoint != endpoint
+            or profile.usage_contract != "verified_audio_duration_v1"
+            or profile.billing_entity != "task"
+            or limits.unit != "milliseconds"
+            or {m.name for m in profile.meters} != {"audio_seconds"}
         ):
-            raise usage_error("temporarily_unavailable", feature="audio_transcription")
-        if provider == "aliyun_official" and (
-            not engine.api_key
-            or engine.api_key != runtime.settings.TRANSCRIPTION_REMOTE_API_KEY.strip()
-        ):
-            raise usage_error("temporarily_unavailable", feature="audio_transcription")
-        if profile.usage_contract != "verified_audio_duration_v1" or {
-            m.name for m in profile.meters
-        } != {"audio_seconds"}:
             raise usage_error("temporarily_unavailable", feature="audio_transcription")
         return provider, endpoint, model, limits
 
     provider, endpoint, model, limits = on_loop(configuration())
+    if provider == "aliyun_official":
+        base_url = staging_base_url(runtime.settings, route)
+        if not base_url:
+            raise usage_error("temporarily_unavailable", feature="audio_transcription")
     if audio.requested_language is not None:
         # Reject before downloading/staging an input or opening a paid attempt.
         engine.recognition_language(audio)
@@ -191,7 +220,7 @@ def metered_transcribe_sync(engine, audio):
                         file=UploadFile(source, filename=path.name),
                         episode_id=0,
                         user_id=scope.account_key,
-                        base_url=runtime.settings.TRANSCRIPTION_STAGING_PUBLIC_BASE_URL,
+                        base_url=base_url,
                     )
                 )
             submitted_audio = AudioInput.from_url(
@@ -242,7 +271,7 @@ def metered_transcribe_sync(engine, audio):
                 on_loop(manager.__aexit__(None, None, None))
             # An uncertain provider may still be fetching staged bytes. Retain the
             # expiring artifact until completion/reconciliation rather than delete it.
-            if staged is not None and succeeded:
+            if staged is not None and (succeeded or submission is None):
                 cleanup_transcription_artifact(staged.file_path)
 
 

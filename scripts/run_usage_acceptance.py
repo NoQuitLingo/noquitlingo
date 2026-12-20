@@ -52,6 +52,8 @@ def main():
         "TMP": str(artifacts),
         "PYTHONIOENCODING": "utf-8",
         "PYTHONUTF8": "1",
+        "PYTHON_DOTENV_DISABLED": "1",
+        "LUMORALINGO_ASR_PROCESS_ONLY": "1",
         "DATABASE_URL": "sqlite+aiosqlite:///:memory:",
         "DEBUG": "false",
         "JWT_SECRET_KEY": "usage-acceptance-parent-only-placeholder",
@@ -73,6 +75,8 @@ def main():
             "tests/e2e/test_hosted_usage_clients.py"
             if args.clients
             else "tests/e2e/test_hosted_usage_process.py",
+            "-m",
+            "not external and not manual",
             "-x",
             "-q",
             "-s",

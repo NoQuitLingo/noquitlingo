@@ -68,19 +68,8 @@ export function isDesktopProviderConfigured(
   settings: ProviderSettingsSource | null | undefined,
   domain: DesktopProviderDomain,
 ): boolean {
-  if (!settings) {
-    return false;
-  }
-
-  if (isProviderConfigConfigured(settings.providerSettings?.[domain])) {
-    return true;
-  }
-
-  if (domain === "transcription") {
-    return hasConfiguredText(settings.transcriptionRemoteUrl);
-  }
-
-  return false;
+  // An optional loopback hop for a Desktop job isn't a provider selection.
+  return isProviderConfigConfigured(settings?.providerSettings?.[domain]);
 }
 
 export function isAnyDesktopProviderConfigured(
@@ -97,22 +86,10 @@ export function getDesktopProviderRuntimeCapability(
   domain: DesktopProviderDomain,
 ): DesktopProviderRuntimeCapability {
   const explicitConfig = settings?.providerSettings?.[domain];
-  let mode = normalizeProviderMode(explicitConfig?.mode);
-  let provider = readText(explicitConfig?.provider);
-  let endpointUrl = readText(explicitConfig?.endpointUrl);
-  let configured = isProviderConfigConfigured(explicitConfig);
-
-  if (!configured && settings) {
-    if (
-      domain === "transcription" &&
-      hasConfiguredText(settings.transcriptionRemoteUrl)
-    ) {
-      mode = "remote";
-      provider = provider || "legacy_transcription";
-      endpointUrl = readText(settings.transcriptionRemoteUrl);
-      configured = true;
-    }
-  }
+  const mode = normalizeProviderMode(explicitConfig?.mode);
+  const provider = readText(explicitConfig?.provider);
+  const endpointUrl = readText(explicitConfig?.endpointUrl);
+  const configured = isProviderConfigConfigured(explicitConfig);
 
   return {
     domain,

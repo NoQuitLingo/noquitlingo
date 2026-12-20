@@ -9,9 +9,11 @@ from dataclasses import replace
 from decimal import Decimal
 import time
 
-from app.services.usage.runtime import durable_cleanup, get_usage_runtime
+from app.models.usage.pricing import FeatureLimits, PriceProfile
+from app.services.usage.runtime import UsageRuntime, durable_cleanup, get_usage_runtime
 from app.services.usage.service import pcm16_reservation_bounds, usage_error
 from app.services.core.observability import ApplicationError
+from app.services.voice.realtime_caption.models import CaptionProviderSettings
 from app.services.voice.shared.errors import VoiceError
 from app.services.usage.errors import usage_error_event
 
@@ -36,6 +38,43 @@ def _denial(code, **kwargs):
     return UsageVoiceError(usage_error(code, **kwargs))
 
 
+def hosted_caption_profile(
+    runtime: UsageRuntime,
+    feature: str,
+    provider_id: str,
+    settings: CaptionProviderSettings,
+) -> tuple[PriceProfile, FeatureLimits, int]:
+    """Match the actual adapter destination, never an operator profile name.
+
+    Both discovery and admission use this local check. runtime.profile binds the
+    configured provider account and verifies price/FX without reserving usage.
+    """
+    endpoint, model = settings.destination
+    profile, limits = runtime.profile(
+        feature,
+        provider=provider_id,
+        endpoint=endpoint,
+        protocol="live_session",
+        model=model,
+    )
+    # The ledger reserves whole seconds, while the PCM byte limit uses milliseconds.
+    seconds = min(
+        limits.max_duration_seconds or 0, (limits.max_input_units or 0) // 1000
+    )
+    if (
+        profile.binding.endpoint != endpoint
+        or profile.usage_contract != "pcm16_duration_v1"
+        or not {meter.name for meter in profile.meters}
+        <= {"audio_seconds", "connection_seconds"}
+        or not runtime.service.paid_enabled
+        or limits.unit != "milliseconds"
+        or not seconds
+        or not limits.max_output_units
+    ):
+        raise usage_error("temporarily_unavailable", feature=feature)
+    return profile, limits, seconds
+
+
 def _binding(adapter, settings):
     provider = adapter.provider_id
     if provider == "gemini":
@@ -44,12 +83,6 @@ def _binding(adapter, settings):
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent",
             settings.model,
         )
-    if provider == "fun_asr":
-        return provider, *settings.destination
-    if provider == "voxtral":
-        return provider, settings.upstream_url, settings.model
-    if provider == "xfyun":
-        return provider, settings.upstream_url, "rtasr"
     if provider == "deepgram_flux":
         return provider, "wss://api.deepgram.com/v2/speak", settings.model
     if provider == "qwen_tts_realtime":
@@ -86,15 +119,21 @@ async def _open_metered_session(
         if before_open is not None:
             await before_open()
         return await adapter.open(settings, metadata)
-    provider, endpoint, model = _binding(adapter, settings)
-    profile, limits = runtime.profile(
-        feature,
-        provider=provider,
-        endpoint=endpoint,
-        protocol="live_session",
-        model=model,
-    )
-    duration = min(max_seconds or 86400, limits.max_duration_seconds or 0)
+    if feature in {"realtime_captions", "audio_transcription"}:
+        profile, limits, duration_limit = hosted_caption_profile(
+            runtime, feature, adapter.provider_id, settings
+        )
+    else:
+        provider, endpoint, model = _binding(adapter, settings)
+        profile, limits = runtime.profile(
+            feature,
+            provider=provider,
+            endpoint=endpoint,
+            protocol="live_session",
+            model=model,
+        )
+        duration_limit = limits.max_duration_seconds or 0
+    duration = min(max_seconds or 86400, duration_limit)
     names = {meter.name for meter in profile.meters}
     if not duration or not limits.max_input_units or not limits.max_output_units:
         raise _denial("temporarily_unavailable", feature=feature)
@@ -143,11 +182,9 @@ async def _open_metered_session(
             for name in names
         }
     else:
-        if profile.usage_contract != "pcm16_duration_v1" or not names <= {
-            "audio_seconds",
-            "connection_seconds",
-        }:
-            raise _denial("temporarily_unavailable", feature=feature)
+        if feature == "audio_transcription" and max_seconds and duration < max_seconds:
+            # A prepared window must be accepted in full, never partially sent.
+            raise _denial("quota_exhausted", feature=feature)
         quantities = pcm16_reservation_bounds(names, duration)
     context = await runtime.context(feature, voice=True)
     product = (

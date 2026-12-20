@@ -62,10 +62,7 @@ _PROVIDER_SECRET_NAMES = {
     "OPENAI_API_KEY",
     "PODCAST_INDEX_API_KEY",
     "PODCAST_INDEX_API_SECRET",
-    "REALTIME_CAPTION_API_KEY",
     "SPEECH_SYNTHESIS_WORKER_API_KEY",
-    "TRANSCRIPTION_REMOTE_API_KEY",
-    "XFYUN_RTASR_ACCESS_KEY_SECRET",
     "DASHSCOPE_API_KEY",
 }
 
@@ -134,6 +131,21 @@ def redact_database_url(url: URL) -> str:
     return url.render_as_string(hide_password=True)
 
 
+def _without_asr_profiles(source: Mapping[str, str]) -> dict[str, str]:
+    # Profile names and credentials are operator-defined. Blanking known key
+    # suffixes alone leaves routes active and lets dotenv restore missing fields.
+    environment = {
+        str(key): str(value)
+        for key, value in source.items()
+        if not key.upper().startswith("ASR_")
+        and key.upper()
+        not in {"LUMORALINGO_ASR_PROCESS_ONLY", "TRANSCRIPTION_SERVICE_API_KEYS"}
+    }
+    environment["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+    environment["TRANSCRIPTION_SERVICE_API_KEYS"] = "[]"
+    return environment
+
+
 def build_isolated_environment(
     base_environment: Mapping[str, str],
     *,
@@ -145,7 +157,7 @@ def build_isolated_environment(
 
     require_owned_database_name(database_url.database)
     root = run_root.resolve()
-    environment = {str(key): str(value) for key, value in base_environment.items()}
+    environment = _without_asr_profiles(base_environment)
 
     for key in list(environment):
         upper = key.upper()
@@ -153,6 +165,7 @@ def build_isolated_environment(
             upper in _PROVIDER_SECRET_NAMES
             or upper.endswith("_API_KEY")
             or upper.endswith("_API_SECRET")
+            or upper.endswith("_ACCESS_KEY_SECRET")
             or upper.endswith("_ACCESS_TOKEN")
         ):
             environment[key] = ""
@@ -177,8 +190,7 @@ def build_isolated_environment(
             "CACHE_BACKEND": "memory",
             "CACHE_REDIS_URL": "",
             "PROXY_URL": "",
-            "TRANSCRIPTION_SERVICE_API_KEYS": "[]",
-            "REALTIME_CAPTION_ENABLED_PROVIDERS": "[]",
+            "TRANSCRIPTION_LOCAL_ENGINE": "disabled",
             "PODCAST_DISCOVERY_ENABLED_PROVIDERS": '["apple"]',
             "DASHSCOPE_COMPATIBLE_BASE_URL": "http://127.0.0.1:9/v1",
             "PYTHONUNBUFFERED": "1",
@@ -432,7 +444,9 @@ def _run_checked(
 ) -> subprocess.CompletedProcess[str]:
     kwargs: dict[str, Any] = {
         "cwd": str(cwd),
-        "env": dict(environment) if environment is not None else None,
+        "env": _without_asr_profiles(
+            environment if environment is not None else os.environ
+        ),
         "text": True,
         "encoding": "utf-8",
         "errors": "replace",
@@ -477,6 +491,7 @@ class ManagedProcess:
         if os.name == "nt":
             subprocess.run(
                 ["taskkill", "/PID", str(self.process.pid), "/T", "/F"],
+                env=_without_asr_profiles(os.environ),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 check=False,
@@ -524,7 +539,7 @@ def _start_managed_process(
         process = subprocess.Popen(
             list(command),
             cwd=str(cwd),
-            env=dict(environment),
+            env=_without_asr_profiles(environment),
             stdout=log_file,
             stderr=subprocess.STDOUT,
             **_subprocess_group_options(),

@@ -12,6 +12,9 @@ import httpx
 import pytest
 import sqlalchemy as sa
 
+from app.asr_config import parse_asr_profiles
+from app.config import Settings
+from app.services.asr import resolve_asr_route
 from app.models.usage.orm import UsageAttempt, UsageBucket, UsagePause
 from app.models.usage.pricing import (
     FUN_ASR_PUBLISHER_USAGE_CONTRACT,
@@ -24,11 +27,10 @@ from app.services.transcription.base import TranscriptionError
 from app.services.usage import live, media, publisher_transcription, speech
 from app.services.usage.recovery import reconcile_once
 from app.services.usage.runtime import UsageRuntime, owned_usage_scope
-from app.services.voice.realtime_caption.models import (
-    CaptionProviderTerminal,
-    FunAsrCaptionSettings,
-    ResolvedCaptionProfile,
+from app.services.voice.realtime_caption.configured import (
+    ConfiguredRealtimeCaptionProfileResolver,
 )
+from app.services.voice.realtime_caption.models import CaptionProviderTerminal
 from app.services.voice.realtime_caption.module import RealtimeCaptionModule
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 from app.services.voice.speech_synthesis.base import (
@@ -47,6 +49,27 @@ from tests.integration.test_usage_ledger import ledger  # noqa: F401
 from tests.voice.captions.test_module import FakeConnection, FakeProviderSession
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="session")]
+
+
+def _file_profiles(*, worker=False, file_host=""):
+    if worker:
+        values = {
+            "ASR_JOBS_PROVIDER": "worker",
+            "ASR_JOBS_ENDPOINT": "http://127.0.0.1:9191/api/transcribe",
+        }
+    else:
+        values = {
+            "ASR_JOBS_PROVIDER": "aliyun",
+            "ASR_JOBS_WORKSPACE_HOST": "test-workspace.ap-southeast-1.maas.aliyuncs.com",
+            "ASR_JOBS_FILE_HOST": file_host,
+        }
+    return parse_asr_profiles(
+        {
+            **values,
+            "ASR_JOBS_API_KEY": "synthetic",
+            "ASR_JOBS_FEATURES": "podcast_transcription",
+        }
+    )
 
 
 def configure(
@@ -148,8 +171,9 @@ def configure(
         SimpleNamespace(
             USAGE_ENFORCEMENT="on",
             USAGE_PROVIDER_ACCOUNT_REF="test",
-            TRANSCRIPTION_REMOTE_URL="http://127.0.0.1:9191/api/transcribe",
-            TRANSCRIPTION_REMOTE_API_KEY="synthetic",
+            ASR_PROFILES=_file_profiles(worker=provider == "worker")
+            if feature == "audio_transcription"
+            else parse_asr_profiles({}),
         )
     )
     runtime._service = service
@@ -237,6 +261,20 @@ async def test_synthesis_owns_stream_then_replay_cannot_resubmit(
     await adapter.aclose()
 
 
+def _caption_resolver(workspace="metering"):
+    return ConfiguredRealtimeCaptionProfileResolver(
+        Settings(
+            _env_file=None,
+            ASR_SPEECH_PROVIDER="aliyun",
+            ASR_SPEECH_FEATURES="live_cc,dictation",
+            ASR_SPEECH_API_KEY="synthetic",
+            ASR_SPEECH_WORKSPACE_HOST=f"{workspace}.ap-southeast-1.maas.aliyuncs.com",
+            REALTIME_CAPTION_MAX_SECONDS=5,
+            REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS=10,
+        )
+    )
+
+
 async def test_caption_duration_is_server_pcm_and_terminal_releases_capacity(
     ledger, monkeypatch
 ):
@@ -247,7 +285,7 @@ async def test_caption_duration_is_server_pcm_and_terminal_releases_capacity(
         "realtime_captions",
         "fun_asr",
         endpoint,
-        "test-asr",
+        "fun-asr-realtime",
         "pcm16_duration_v1",
         ["audio_seconds"],
         protocol="live_session",
@@ -265,16 +303,16 @@ async def test_caption_duration_is_server_pcm_and_terminal_releases_capacity(
     adapter = SimpleNamespace(
         provider_id="fun_asr", open=AsyncMock(return_value=source)
     )
-    legacy = FunAsrCaptionSettings("synthetic", "test-asr", "pcm", 16000, None)
+    mismatch = _caption_resolver("different").resolve("1", "continuous")
     async with owned_usage_scope("1", "failed-caption", "input", runtime=runtime):
         with pytest.raises(live.UsageVoiceError) as denial:
-            await live.open_metered_session("realtime_captions", adapter, legacy, None)
+            await live.open_metered_session(
+                "realtime_captions", adapter, mismatch.settings, None
+            )
         assert denial.value.code == "usage.temporarily_unavailable"
         adapter.open.assert_not_awaited()
 
-    settings = FunAsrCaptionSettings(
-        "synthetic", "test-asr", "pcm", 16000, None, endpoint
-    )
+    settings = _caption_resolver().resolve("1", "continuous").settings
     async with owned_usage_scope("1", "caption", "input", runtime=runtime):
         session = await live.open_metered_session(
             "realtime_captions",
@@ -303,7 +341,7 @@ async def test_caption_duration_is_server_pcm_and_terminal_releases_capacity(
 async def test_caption_modes_share_remaining_audio_after_a_clean_stop(
     ledger, monkeypatch, daily, monthly
 ):
-    endpoint = "wss://captions.example.invalid/api-ws/v1/inference"
+    endpoint = "wss://metering.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference"
     model = "fun-asr-realtime"
     runtime, sessions = configure(
         ledger,
@@ -319,23 +357,13 @@ async def test_caption_modes_share_remaining_audio_after_a_clean_stop(
         monthly=monthly,
         beta_estimate=True,
     )
-    route = ResolvedCaptionProfile(
-        id="main",
-        provider_id="fun_asr",
-        secret_ref="test",
-        settings=FunAsrCaptionSettings(
-            "synthetic", model, "pcm", 16000, None, endpoint
-        ),
-        dictation_max_seconds=5,
-        continuous_max_seconds=10,
-    )
     first, second = FakeProviderSession(), FakeProviderSession()
     adapter = SimpleNamespace(
         open=AsyncMock(side_effect=[first, second]), provider_id="fun_asr"
     )
     module = RealtimeCaptionModule(
         adapters={"fun_asr": adapter},
-        profile_resolver=SimpleNamespace(resolve=lambda *_: route),
+        profile_resolver=_caption_resolver(),
     )
 
     async def caption(key, mode, frames=(), *, provider=None, stop=False):
@@ -503,11 +531,31 @@ async def test_verified_audio_worker_stores_job_reference_and_ignores_asr_durati
     engine = RemoteTranscriptionEngine(
         "http://127.0.0.1:9191/api/transcribe", api_key="synthetic"
     )
+    route = resolve_asr_route(runtime.settings, "podcast_transcription")
+    async with owned_usage_scope("1", "denied", "input", runtime=runtime):
+        for wrong in (
+            RemoteTranscriptionEngine(route.endpoint, api_key="other-key"),
+            RemoteTranscriptionEngine(
+                "https://other.invalid/api/transcribe", api_key=route.api_key
+            ),
+        ):
+            with pytest.raises(ApplicationError):
+                await asyncio.to_thread(
+                    media.metered_transcribe_sync,
+                    wrong,
+                    AudioInput.from_file(short_audio),
+                    route=route,
+                )
+    assert not requests
     async with owned_usage_scope("1", "asr", "input", runtime=runtime):
         result = await asyncio.to_thread(
-            media.metered_transcribe_sync, engine, AudioInput.from_file(short_audio)
+            media.metered_transcribe_sync,
+            engine,
+            AudioInput.from_file(short_audio),
+            route=route,
         )
     assert result.full_text == "hello" and len(requests) == 2
+    assert all(req.headers["Authorization"] == "Bearer synthetic" for req in requests)
     async with sessions() as db:
         row = await db.scalar(sa.select(UsageAttempt))
         assert row.observed_quantities == {"audio_seconds": "1.25"}
@@ -518,12 +566,11 @@ async def test_verified_audio_worker_stores_job_reference_and_ignores_asr_durati
 async def test_aliyun_attempt_recovers_only_with_its_original_endpoint_and_account(
     ledger, monkeypatch, short_audio
 ):
-    from app.config import settings
     from app.services.content.podcast import podcast_transcription_service as podcast
     from app.services.transcription import (
         AudioInput,
         TranscriptionError,
-        get_default_engine,
+        engine_for_route,
     )
     from app.services.usage.recovery import reconcile_once
 
@@ -540,9 +587,8 @@ async def test_aliyun_attempt_recovers_only_with_its_original_endpoint_and_accou
         ["audio_seconds"],
         protocol="file_transcription",
     )
-    runtime.settings.TRANSCRIPTION_ALIYUN_BASE_URL = base_url
+    route = resolve_asr_route(runtime.settings, "podcast_transcription")
     runtime.settings.TRANSCRIPTION_STAGING_PUBLIC_BASE_URL = "https://app.invalid"
-    monkeypatch.setattr(settings, "TRANSCRIPTION_ALIYUN_BASE_URL", base_url)
     monkeypatch.setattr(
         podcast,
         "stage_mobile_transcription_upload",
@@ -551,7 +597,7 @@ async def test_aliyun_attempt_recovers_only_with_its_original_endpoint_and_accou
         ),
     )
 
-    engine = get_default_engine(provider="aliyun_official", api_key="synthetic")
+    engine = engine_for_route(route)
 
     def accepted_but_result_lost(_audio, *, on_submitted):
         on_submitted("saved-aliyun-task")
@@ -561,7 +607,10 @@ async def test_aliyun_attempt_recovers_only_with_its_original_endpoint_and_accou
     async with owned_usage_scope("1", "aliyun-lost-task", "input", runtime=runtime):
         with pytest.raises(TranscriptionError, match="result lost"):
             await asyncio.to_thread(
-                media.metered_transcribe_sync, engine, AudioInput.from_file(short_audio)
+                media.metered_transcribe_sync,
+                engine,
+                AudioInput.from_file(short_audio),
+                route=route,
             )
 
     async with sessions() as db:
@@ -575,14 +624,22 @@ async def test_aliyun_attempt_recovers_only_with_its_original_endpoint_and_accou
         requests.append(
             (request.method, str(request.url), request.headers["Authorization"])
         )
-        return httpx.Response(200, json={"output": {"task_status": "SUCCEEDED"}})
+        return httpx.Response(
+            200,
+            json={
+                "output": {"task_id": "saved-aliyun-task", "task_status": "SUCCEEDED"}
+            },
+        )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as client:
-        runtime.settings.TRANSCRIPTION_ALIYUN_BASE_URL = (
-            "https://dashscope.aliyuncs.com/api/v1"
-        )
-        assert await reconcile_once(runtime, client=client) == 0
-        runtime.settings.TRANSCRIPTION_ALIYUN_BASE_URL = base_url
+        for profiles in (
+            parse_asr_profiles({}),
+            _file_profiles(worker=True),
+            _file_profiles(file_host="dashscope-intl.aliyuncs.com"),
+        ):
+            runtime.settings.ASR_PROFILES = profiles
+            assert await reconcile_once(runtime, client=client) == 0
+        runtime.settings.ASR_PROFILES = _file_profiles()
         runtime.settings.USAGE_PROVIDER_ACCOUNT_REF = "different-account"
         assert await reconcile_once(runtime, client=client) == 0
         assert requests == []
@@ -615,7 +672,6 @@ def publisher_runtime(ledger, monkeypatch):
         max_duration_seconds=100,
         max_input_units=100000,
     )
-    runtime.settings.TRANSCRIPTION_ALIYUN_BASE_URL = base
     monkeypatch.setattr(publisher_transcription, "get_usage_runtime", lambda: runtime)
     return runtime, sessions
 
@@ -625,7 +681,8 @@ async def test_publisher_hold_and_settlement_use_distinct_meters(
     publisher_runtime, monkeypatch, mode
 ):
     runtime, sessions = publisher_runtime
-    base = runtime.settings.TRANSCRIPTION_ALIYUN_BASE_URL
+    route = resolve_asr_route(runtime.settings, "podcast_transcription")
+    base = "https://test-workspace.ap-southeast-1.maas.aliyuncs.com/api/v1"
     url = "https://1.1.1.1/enclosure.mp3?original=1"
     signed_result = "https://dashscope-result-sg.oss-ap-southeast-1.aliyuncs.com/test.json?sig=redacted"
     task_id = "provider-task"
@@ -684,11 +741,11 @@ async def test_publisher_hold_and_settlement_use_distinct_meters(
             result["properties"]["original_duration_in_milliseconds"] = 60500
         return httpx.Response(200, json=result)
 
-    def client():
+    def client(*, proxy=None):
         return httpx.AsyncClient(transport=httpx.MockTransport(provider))
 
     monkeypatch.setattr(fun_asr_file, "_client", client)
-    inputs = {"episode_id": 7, "url": url, "rss_duration_seconds": 60}
+    inputs = {"route": route, "episode_id": 7, "url": url, "rss_duration_seconds": 60}
     if mode == "recover":
         with pytest.raises(TranscriptionError, match="source duration"):
             await publisher_transcription.transcribe_publisher_episode(
@@ -746,7 +803,7 @@ async def test_unknown_publisher_duration_never_reserves_or_submits(
         PodcastDurationUnavailable,
     )
 
-    _, sessions = publisher_runtime
+    runtime, sessions = publisher_runtime
     submit = AsyncMock()
     monkeypatch.setattr(fun_asr_file, "submit_and_read", submit)
     probe = AsyncMock(side_effect=PodcastDurationUnavailable("range_not_supported"))
@@ -754,6 +811,7 @@ async def test_unknown_publisher_duration_never_reserves_or_submits(
     with caplog.at_level("INFO"), pytest.raises(ApplicationError) as rejected:
         await publisher_transcription.transcribe_publisher_episode(
             episode_id=8,
+            route=resolve_asr_route(runtime.settings, "podcast_transcription"),
             url="https://media.example/episode.mp3",
             rss_duration_seconds=None,
             owner="1",
@@ -934,6 +992,8 @@ async def test_recovery_polls_saved_job_without_another_submission(ledger, monke
         assert await reconcile_once(runtime, client=client) == 1
         assert await reconcile_once(runtime, client=client) == 0
     assert [request.method for request in requests] == ["GET"]
+    assert requests[0].headers["Authorization"] == "Bearer synthetic"
+    assert requests[0].url.path == "/api/transcribe/jobs/saved-task"
     async with sessions() as db:
         row = await db.scalar(sa.select(UsageAttempt))
         assert (

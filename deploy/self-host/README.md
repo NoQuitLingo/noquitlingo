@@ -634,15 +634,43 @@ does not grant discovery or artwork fetches private-network access. See
 [`docs/playbooks/environment-configuration.md`](../../docs/playbooks/environment-configuration.md)
 and [`docs/playbooks/podcast-system-runtime.md`](../../docs/playbooks/podcast-system-runtime.md).
 
+## Speech Recognition
+
+Reading, playback and existing transcripts work without speech credentials.
+To enable server recognition, use Runtime `1.0.18` or newer with a compatible
+App. In `/opt/lumoralingo/shared/.env`, set your Model Studio workspace hostname
+and matching key, then keep only the features you need:
+
+```env
+ASR_MAIN_PROVIDER=aliyun
+ASR_MAIN_WORKSPACE_HOST=example-workspace.cn-beijing.maas.aliyuncs.com
+ASR_MAIN_API_KEY='<workspace-key>'
+ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,clip,podcast_transcription
+```
+
+Check model and recording-host access separately. Each feature belongs to at
+most one profile. A missing or empty feature list enables nothing; a key alone
+does not select a route. The Runtime passes only selected profile fields to
+the private App environment. It does not rewrite your settings. Replace old
+routing settings manually and [recreate the App](../../docs/playbooks/environment-configuration.md#self-host-quoting-and-reload-semantics).
+Remove profile settings before rolling back to an incompatible App.
+
+Review the recipients in **Settings → AI permissions**. Changing providers
+will not prompt users again. Live CC and alignment share **Podcast subtitles**;
+Clip and dictation have separate choices. See
+[profile examples](../../docs/playbooks/environment-configuration.md#speech-recognition-profiles)
+for Deepgram Clip, iFLYTEK, local Voxtral and worker setup.
+
 ## Remote Transcription
 
 Mobile defaults to `PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url`. With
-Aliyun `fun-asr` configured, the provider fetches the stored public HTTPS
-enclosure without a staging URL. Set `disabled` to turn off new Mobile jobs,
-or `mobile_upload` to upload the exact downloaded audio. For `mobile_upload`
-with a remote worker or provider, set `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`
-to a base URL that executor can reach.
-See
+`podcast_transcription` assigned to Aliyun `fun-asr`, the provider fetches the
+stored public HTTPS enclosure without a staging URL. Set `disabled` to turn
+off new Mobile jobs, or `mobile_upload` to upload the exact downloaded audio.
+For `mobile_upload` with a remote worker or provider, set
+`TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` to a base URL that executor can reach.
+Keep `TRANSCRIPTION_SERVICE_API_KEYS` blank unless serving incoming worker
+requests. Replace any placeholder with a private random key on the worker. See
 [`docs/playbooks/podcast-transcription-deployment-modes.md`](../../docs/playbooks/podcast-transcription-deployment-modes.md).
 
 ## Filesystem Backups

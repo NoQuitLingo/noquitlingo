@@ -7,7 +7,7 @@ from contextlib import suppress
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from app.realtime_asr_config import FUN_ASR_REALTIME_WS_URL as FUN_ASR_REALTIME_WS_URL
+from app.services.asr import AsrRoute
 from app.services.voice.shared.errors import (
     ProviderProtocolError,
     ProviderTimeoutError,
@@ -76,12 +76,25 @@ class FunAsrRealtimeCaptionAdapter:
         self._include_word_timing = include_word_timing
         self._consent_bound = consent_bound
 
+    @staticmethod
+    def settings_for(
+        route: AsrRoute, proxy: str | bool | None
+    ) -> FunAsrCaptionSettings:
+        return FunAsrCaptionSettings(
+            api_key=route.api_key,
+            model=route.model,
+            audio_format="pcm",
+            sample_rate_hz=16_000,
+            proxy=proxy,
+            upstream_url=route.endpoint,
+        )
+
     async def open(
         self,
         settings: FunAsrCaptionSettings,
         metadata: ProviderSessionMetadata,
     ) -> "FunAsrRealtimeCaptionSession":
-        if not isinstance(settings, FunAsrCaptionSettings):
+        if not isinstance(settings, FunAsrCaptionSettings) or not settings.upstream_url:
             raise ProviderProtocolError("Fun-ASR caption settings were invalid")
         try:
             upstream = await self._connect(

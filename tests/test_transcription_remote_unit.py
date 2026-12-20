@@ -6,7 +6,9 @@ from pathlib import Path
 import pytest
 
 import app.services.transcription as transcription_module
+from app.asr_config import parse_asr_profiles
 from app.config import Settings
+from app.services.asr import resolve_asr_route
 from app.services.transcription.base import TranscriptionError
 from app.services.transcription.remote import (
     RemoteTranscriptionEngine,
@@ -65,7 +67,7 @@ def _result_payload():
     }
 
 
-def test_async_job_and_legacy_paths(monkeypatch):
+def test_async_job_never_resubmits_to_another_endpoint():
     engine = RemoteTranscriptionEngine("http://worker/api/transcribe", api_key="k")
     engine._poll_interval_seconds = 0.0
 
@@ -83,14 +85,13 @@ def test_async_job_and_legacy_paths(monkeypatch):
     assert out.full_text == "hello"
     assert client.post_calls[0][0].endswith("/jobs")
 
-    # legacy fallback path
-    legacy_client = _Client(
-        post_responses=[_Resp(404, text="not found"), _Resp(200, _result_payload())]
-    )
-    out2 = engine._transcribe_via_async_job(
-        legacy_client, headers={}, payload={"audio_url": "https://a.mp3"}
-    )
-    assert out2.language == "en"
+    unavailable = _Client(post_responses=[_Resp(404, text="sensitive error")])
+    with pytest.raises(TranscriptionError, match="404") as exc:
+        engine._transcribe_via_async_job(
+            unavailable, headers={}, payload={"audio_url": "https://a.mp3"}
+        )
+    assert "sensitive" not in str(exc.value)
+    assert len(unavailable.post_calls) == 1
 
 
 def test_remote_transcription_headers_include_authorization_bearer():
@@ -139,30 +140,29 @@ def test_default_local_engine_is_still_sensevoice(monkeypatch):
     assert transcription_module.get_default_engine().name == "sensevoice-small"
 
 
-def test_get_default_engine_uses_env_key_for_remote_url(monkeypatch):
-    monkeypatch.setattr(
-        transcription_module.settings,
-        "TRANSCRIPTION_LOCAL_ENGINE",
-        "cohere_transcribe_2_nano",
+def test_podcast_worker_and_local_engine_have_independent_lifetimes(monkeypatch):
+    config = Settings(
+        _env_file=None,
+        TRANSCRIPTION_LOCAL_ENGINE="cohere_transcribe_2_nano",
+        ASR_PROFILES=parse_asr_profiles(
+            {
+                "ASR_POD_PROVIDER": "worker",
+                "ASR_POD_ENDPOINT": "https://worker.invalid/api/transcribe",
+                "ASR_POD_FEATURES": "podcast_transcription",
+                "ASR_POD_API_KEY": "podcast-key",
+            }
+        ),
     )
-    monkeypatch.setattr(
-        transcription_module.settings,
-        "TRANSCRIPTION_REMOTE_API_KEY",
-        "env-key",
-    )
-
-    engine = transcription_module.get_default_engine(
-        remote_url="http://worker/api/transcribe"
-    )
+    monkeypatch.setattr(transcription_module, "settings", config)
+    monkeypatch.setattr(transcription_module, "_default_engine", None)
+    local = transcription_module.get_default_engine()
+    route = resolve_asr_route(config, "podcast_transcription")
+    engine = transcription_module.engine_for_route(route)
+    assert local.name == "cohere_transcribe_2_nano"
     assert isinstance(engine, RemoteTranscriptionEngine)
-    assert engine.api_key == "env-key"
-
-    explicit = transcription_module.get_default_engine(
-        remote_url="http://worker/api/transcribe",
-        api_key="explicit-key",
-    )
-    assert isinstance(explicit, RemoteTranscriptionEngine)
-    assert explicit.api_key == "explicit-key"
+    assert engine.remote_url == "https://worker.invalid/api/transcribe"
+    assert engine.api_key == "podcast-key"
+    assert transcription_module.get_default_engine() is local
 
 
 def test_async_job_error_paths(monkeypatch):

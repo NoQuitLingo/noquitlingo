@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { isolatedChildEnv } from "../isolatedChildEnv.mjs";
 export class DictionaryHostError extends Error {
   constructor(readonly code: string) {
     super(code);
@@ -23,6 +24,7 @@ export function runDictionaryHelper(
     return Promise.reject(new DictionaryHostError("cancelled"));
   return new Promise((resolve, reject) => {
     const child = spawn(executable, [], {
+      env: isolatedChildEnv(process.env),
       stdio: ["pipe", "pipe", "ignore"],
       windowsHide: true,
     });

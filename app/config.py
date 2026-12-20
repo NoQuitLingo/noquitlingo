@@ -16,7 +16,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.assistant_config import AssistantModelId
 from app.db.local_schema import DEFAULT_LOCAL_SCHEMA_MARKER
-from app.realtime_asr_config import RealtimeAsrConfig, parse_realtime_asr
+from app.asr_config import AsrProfiles, parse_asr_profiles
 
 
 def _default_user_home() -> Path:
@@ -408,45 +408,18 @@ class Settings(BaseSettings):
 
     # Transcription Service Settings (For acting as a Remote Server)
     # If set, this instance can accept /api/transcribe requests protected by any of these keys
-    TRANSCRIPTION_SERVICE_API_KEYS: Annotated[list[str], NoDecode] = [
-        "change-me-to-a-secure-random-key"
-    ]
-
-    # Realtime ASR profiles opt in per feature; unselected routes remain legacy.
-    REALTIME_ASR: Annotated[RealtimeAsrConfig, NoDecode] = Field(
-        default_factory=RealtimeAsrConfig, repr=False
+    TRANSCRIPTION_SERVICE_API_KEYS: Annotated[list[str], NoDecode] = Field(
+        default_factory=list, repr=False, exclude=True
     )
 
-    # AI service client settings (for this app calling remote workers)
-    REALTIME_CAPTION_DEFAULT_WS_URL: str = "ws://localhost:8001/v1/realtime"
-    REALTIME_CAPTION_API_KEY: str = ""
-    REALTIME_CAPTION_PROVIDER: str = "disabled"
-    REALTIME_CAPTION_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = []
+    # Operator-defined profile names are parsed from flat environment keys.
+    ASR_PROFILES: Annotated[AsrProfiles, NoDecode] = Field(
+        default_factory=AsrProfiles, repr=False, exclude=True
+    )
     REALTIME_CAPTION_USE_PROXY: bool = True
-    REALTIME_CAPTION_VOXTRAL_MODEL: str = "mistralai/Voxtral-Mini-4B-Realtime-2602"
     REALTIME_CAPTION_MAX_SECONDS: int = 60
     REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS: int = 4 * 60 * 60
-    # Podcast Clip is a complete, recorded window, not a realtime caption session.
-    PODCAST_CLIP_ASR_ENDPOINT: str = ""
-    PODCAST_CLIP_ASR_API_KEY: SecretStr = SecretStr("")
-    PODCAST_CLIP_ASR_MODEL: str = "fun-asr-flash-2026-06-15"
-    # Separate timestamped alignment, not the Clip transcription path.
-    PODCAST_ALIGNMENT_ENABLED: bool = True
-    FUN_ASR_REALTIME_MODEL: str = "fun-asr-realtime"
-    FUN_ASR_REALTIME_SAMPLE_RATE: int = 16000
-    FUN_ASR_REALTIME_FORMAT: str = "pcm"
-    XFYUN_RTASR_WS_URL: str = "wss://office-api-ast-dx.iflyaisol.com/ast/communicate/v1"
-    XFYUN_RTASR_APP_ID: str = ""
-    XFYUN_RTASR_ACCESS_KEY_ID: str = ""
-    XFYUN_RTASR_ACCESS_KEY_SECRET: str = ""
-    XFYUN_RTASR_AUDIO_ENCODE: str = "pcm_s16le"
-    XFYUN_RTASR_LANG: str = "autodialect"
-    XFYUN_RTASR_SAMPLE_RATE: int = 16000
-    TRANSCRIPTION_REMOTE_URL: str = ""
-    TRANSCRIPTION_REMOTE_PROVIDER: str = ""
-    TRANSCRIPTION_REMOTE_API_KEY: str = ""
-    TRANSCRIPTION_REMOTE_MODEL: str = ""
-    TRANSCRIPTION_ALIYUN_BASE_URL: str = ""
+
     # Podcast input and Desktop execution are deployment choices, not usage gates.
     PODCAST_MOBILE_TRANSCRIPTION_INPUT: Literal[
         "disabled", "publisher_url", "mobile_upload"
@@ -471,38 +444,9 @@ class Settings(BaseSettings):
         le=7 * 24 * 60,
     )
 
-    @field_validator("TRANSCRIPTION_ALIYUN_BASE_URL")
-    @classmethod
-    def normalize_aliyun_transcription_base_url(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            return "https://dashscope.aliyuncs.com/api/v1"
-        url = urlsplit(value.rstrip("/"))
-        if (
-            url.scheme != "https"
-            or not url.hostname
-            or url.username is not None
-            or url.path != "/api/v1"
-            or any(char.isspace() or char in "?#\\" for char in value)
-        ):
-            raise ValueError(
-                "Use the native HTTPS DashScope /api/v1 base URL without credentials, query or fragment"
-            )
-        # Reading .port rejects invalid port syntax and values.
-        port = url.port
-        authority = url.netloc.lower()
-        if port == 443:
-            authority = authority.rsplit(":", 1)[0]
-        return f"https://{authority}{url.path}"
-
     @field_validator("TRANSCRIPTION_SERVICE_API_KEYS", mode="before")
     @classmethod
     def parse_api_keys(cls, v):
-        return _parse_string_list(v)
-
-    @field_validator("REALTIME_CAPTION_ENABLED_PROVIDERS", mode="before")
-    @classmethod
-    def parse_realtime_caption_enabled_providers(cls, v):
         return _parse_string_list(v)
 
     @field_validator("INTERACTIVE_TTS_ENABLED_PROVIDERS", mode="before")
@@ -872,31 +816,24 @@ class Settings(BaseSettings):
         dotenv_settings,
         file_secret_settings,
     ):
-        def realtime_asr_source():
-            # Use the Settings sources' already-loaded snapshots, including an
-            # explicit _env_file, without populating the process environment.
-            name = "REALTIME_ASR"
-            field = settings_cls.model_fields[name]
-            raw = init_settings.init_kwargs.get(name)
-            if name not in init_settings.init_kwargs:
-                raw = env_settings.get_field_value(field, name)[0]
-                if raw is None:
-                    raw = dotenv_settings.get_field_value(field, name)[0]
-            if raw is None:
+        def asr_source():
+            if "ASR_PROFILES" in init_settings.init_kwargs:
                 return {}
-            config = parse_realtime_asr(raw)
-            keys = {}
-            for name in config.key_names():
-                env_name = name if env_settings.case_sensitive else name.lower()
-                value = env_settings.env_vars.get(env_name)
-                if value is None:
-                    value = dotenv_settings.env_vars.get(env_name)
-                if value is not None:
-                    keys[name] = SecretStr(value)
-            return {"REALTIME_ASR": config.with_keys(keys)}
+            # Merge per field, including explicit blanks. Isolated launchers must
+            # not resurrect unselected profiles from the developer's dotenv file.
+            sources = [env_settings.env_vars, init_settings.init_kwargs]
+            if env_settings.env_vars.get("lumoralingo_asr_process_only") != "1":
+                sources.insert(0, dotenv_settings.env_vars)
+            values = {
+                key.upper(): value
+                for source in sources
+                for key, value in source.items()
+                if key.upper().startswith("ASR_") and value is not None
+            }
+            return {"ASR_PROFILES": parse_asr_profiles(values)}
 
         return (
-            realtime_asr_source,
+            asr_source,
             init_settings,
             env_settings,
             dotenv_settings,

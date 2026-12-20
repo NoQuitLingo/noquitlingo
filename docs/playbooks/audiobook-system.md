@@ -519,6 +519,11 @@ both existing bundle routes. Managed and RSS ASR reuse the same canonical file
 transport with separate domain admission; historical conversion is an explicit
 offline operation, never a read-time fallback.
 
+Audiobook transcription uses the backend's local engine, never a Podcast ASR
+profile. Web and Mobile send no worker URL or key. An explicit API delegation
+on a self-hosted backend requires both the caller's HTTPS `remote_url` and its
+own `api_key`; the App never substitutes an operator's Podcast credential.
+
 ### Private normalized RSS transcripts
 
 `rss_transcription.py` owns new RSS generation under the App lifetime, sharing the

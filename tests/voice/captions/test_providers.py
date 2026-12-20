@@ -37,33 +37,18 @@ from app.services.voice.shared.errors import (
     ProviderUnavailableError,
 )
 from app.services.voice.shared.profiles import ProviderSessionMetadata
+from tests.voice.captions._upstream import FakeUpstream
 
 
-class FakeUpstream:
-    def __init__(self) -> None:
-        self.sent: list[object] = []
-        self.incoming: asyncio.Queue[object] = asyncio.Queue()
-        self.closed = False
-
-    async def send(self, message):
-        self.sent.append(message)
-
-    async def close(self):
-        self.closed = True
-
-    def __aiter__(self):
-        return self
-
-    async def __anext__(self):
-        item = await self.incoming.get()
-        if item is StopAsyncIteration:
-            raise StopAsyncIteration
-        return item
-
-    async def emit(self, payload):
-        await self.incoming.put(
-            payload if isinstance(payload, bytes) else json.dumps(payload)
-        )
+def fun_asr_settings():
+    return FunAsrCaptionSettings(
+        api_key="fixture-key",
+        model="fun-asr-realtime",
+        audio_format="pcm",
+        sample_rate_hz=16_000,
+        proxy=None,
+        upstream_url="wss://fixture.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference",
+    )
 
 
 def metadata():
@@ -71,7 +56,7 @@ def metadata():
         session_id="cap_s_test",
         trace_id="trace",
         user_id="user-1",
-        profile_id="realtime-caption-default",
+        profile_id="FIXTURE",
         secret_ref="test-secret",
     )
 
@@ -179,9 +164,7 @@ async def test_consent_bound_fun_asr_propagates_rejection_before_task_started():
     with pytest.raises(ProviderProtocolError):
         await asyncio.wait_for(
             adapter.open(
-                FunAsrCaptionSettings(
-                    "fixture-key", "fun-asr-realtime", "pcm", 16_000, None
-                ),
+                fun_asr_settings(),
                 metadata(),
             ),
             timeout=1,
@@ -204,7 +187,7 @@ async def test_fun_asr_rechecks_queued_pcm_after_provider_becomes_ready():
         return upstream
 
     session = await FunAsrRealtimeCaptionAdapter(connect=connect).open(
-        FunAsrCaptionSettings("fixture-key", "fun-asr-realtime", "pcm", 16_000, None),
+        fun_asr_settings(),
         replace(metadata(), before_buffered_audio_send=authorize),
     )
     try:
@@ -238,9 +221,7 @@ async def test_fun_asr_redacts_connection_failure():
     adapter = FunAsrRealtimeCaptionAdapter(connect=connect)
     with pytest.raises(ProviderUnavailableError) as error:
         await adapter.open(
-            FunAsrCaptionSettings(
-                "fixture-key", "fun-asr-realtime", "pcm", 16_000, None
-            ),
+            fun_asr_settings(),
             metadata(),
         )
     assert "fixture-key" not in str(error.value)
@@ -255,17 +236,12 @@ async def test_fun_asr_adapter_maps_sentence_snapshots_and_endpoints():
         return upstream
 
     session = await FunAsrRealtimeCaptionAdapter(connect=connect).open(
-        FunAsrCaptionSettings(
-            api_key="server-secret",
-            model="fun-asr-realtime",
-            audio_format="pcm",
-            sample_rate_hz=16000,
-            proxy=None,
-        ),
+        fun_asr_settings(),
         metadata(),
     )
     run_task = json.loads(str(upstream.sent[0]))
     task_id = run_task["header"]["task_id"]
+    assert run_task["payload"]["parameters"] == {"format": "pcm", "sample_rate": 16000}
     collector = asyncio.create_task(collect_until_terminal(session))
     await upstream.emit({"header": {"event": "task-started"}})
     await asyncio.sleep(0)
@@ -313,9 +289,8 @@ def xfyun_settings():
         app_id="app-id",
         access_key_id="access-id",
         access_key_secret="access-secret",
-        audio_encoding="pcm_s16le",
         language="autodialect",
-        sample_rate_hz=16000,
+        model="rtasr",
         proxy=None,
     )
 

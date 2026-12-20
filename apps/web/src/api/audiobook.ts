@@ -260,7 +260,6 @@ export const transcribeAudiobook = async (
   bookId: string,
   trackIndex = 0,
   force = false,
-  transcriptionRemoteUrl?: string,
   origin: AudiobookContentOrigin = "auto",
 ) => {
   if (
@@ -272,10 +271,9 @@ export const transcribeAudiobook = async (
     );
   }
 
-  const remoteUrl = transcriptionRemoteUrl?.trim();
   return apiPost(
     `/api/content/audiobook/${encodeURIComponent(bookId)}/transcribe?track=${trackIndex}`,
-    remoteUrl ? { force, remote_url: remoteUrl } : { force },
+    { force },
   );
 };
 

@@ -50,11 +50,11 @@ def _install_captured_create_task(monkeypatch):
 async def _fake_run_job_release(
     _job_id,
     audio_input,
-    remote_url=None,
+    delegate=None,
     reservation=None,
     persist_playback_repair=False,
 ):
-    _ = (remote_url, persist_playback_repair)
+    _ = (delegate, persist_playback_repair)
     audio_input.cleanup()
     if reservation is not None:
         await reservation.release()
@@ -74,6 +74,23 @@ def _make_request(
         base_url=base_url,
         client=SimpleNamespace(host=client_host),
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "placeholder",
+    [
+        "change-me-to-a-secure-random-key",
+        "change-me-to-a-long-random-transcription-secret",
+    ],
+)
+async def test_verify_api_key_rejects_configured_placeholders(monkeypatch, placeholder):
+    monkeypatch.setattr(
+        router.settings, "TRANSCRIPTION_SERVICE_API_KEYS", [placeholder, "valid"]
+    )
+    with pytest.raises(HTTPException) as exc:
+        await router.verify_api_key(_make_request(), placeholder)
+    assert exc.value.status_code == 403
 
 
 @pytest.mark.asyncio
@@ -114,10 +131,8 @@ async def test_verify_api_key_allows_loopback_local_runtime_without_real_key(
         client_host="127.0.0.1",
     )
 
-    proxied = await router.verify_api_key(
-        local_proxy_request, "change-me-to-a-secure-random-key"
-    )
-    direct = await router.verify_api_key(same_origin_local_request, None)
+    proxied = await router.verify_api_key(local_proxy_request)
+    direct = await router.verify_api_key(same_origin_local_request)
 
     assert proxied == router.LOCAL_RUNTIME_API_KEY_SENTINEL
     assert direct == router.LOCAL_RUNTIME_API_KEY_SENTINEL
@@ -235,7 +250,7 @@ async def test_run_job_classifies_unavailable_transcription_runtime(monkeypatch)
     monkeypatch.setattr(
         router,
         "get_default_engine",
-        lambda remote_url=None: _UnavailableEngine(),
+        lambda: _UnavailableEngine(),
     )
     monkeypatch.setattr(router, "run_in_threadpool", run_tp)
     router._jobs.clear()
@@ -269,6 +284,8 @@ async def test_run_job_persists_repaired_playback_audio_before_completing(
     captured: dict[str, Any] = {}
 
     class _SourceAudioInput:
+        requested_language = "en"
+
         def to_local_path(self):
             return source_path
 
@@ -305,7 +322,8 @@ async def test_run_job_persists_repaired_playback_audio_before_completing(
 
     class _AudioFactory:
         @staticmethod
-        def from_file(path):
+        def from_file(path, *, requested_language):
+            assert requested_language == "en"
             return _PreparedAudioInput(path)
 
     class _Result:
@@ -329,7 +347,7 @@ async def test_run_job_persists_repaired_playback_audio_before_completing(
         "prepare_persistent_playback_audio",
         fake_prepare,
     )
-    monkeypatch.setattr(router, "get_default_engine", lambda remote_url=None: _Engine())
+    monkeypatch.setattr(router, "get_default_engine", lambda: _Engine())
     monkeypatch.setattr(router, "run_in_threadpool", run_tp)
     router._jobs.clear()
     router._jobs["j-repair"] = {
@@ -361,46 +379,47 @@ async def test_run_job_persists_repaired_playback_audio_before_completing(
 
 
 @pytest.mark.asyncio
-async def test_run_job_passes_remote_url_to_engine(monkeypatch):
-    captured = {}
+async def test_inbound_worker_key_does_not_authorize_delegation():
+    with pytest.raises(HTTPException) as exc:
+        await router.submit_transcription_job(
+            file=None,
+            audio_url="https://app.invalid/audio",
+            api_key="worker-key",
+            remote_url="https://unrelated.invalid/api/transcribe",
+        )
+    assert exc.value.status_code == 400
 
-    class _Result:
-        def to_dict(self):
-            return {"text": "remote"}
 
-    class _Engine:
-        def is_available(self):
-            return True
+@pytest.mark.asyncio
+async def test_local_runtime_only_delegates_to_loopback_without_credentials(
+    monkeypatch,
+):
+    with pytest.raises(HTTPException) as exc:
+        await router.submit_transcription_job(
+            file=None,
+            audio_url="https://app.invalid/audio",
+            api_key=router.LOCAL_RUNTIME_API_KEY_SENTINEL,
+            remote_url="https://unrelated.invalid/api/transcribe",
+        )
+    assert exc.value.status_code == 400
+    tasks = _install_captured_create_task(monkeypatch)
+    captured = []
 
-        def transcribe(self, _audio_input):
-            return _Result()
+    def transcribe(engine, _audio):
+        captured.append((engine.remote_url, engine.api_key))
+        return SimpleNamespace(to_dict=lambda: {"text": "remote"})
 
-    def fake_get_default_engine(remote_url=None):
-        captured["remote_url"] = remote_url
-        return _Engine()
-
-    async def fake_run_in_threadpool(func):
-        return func()
-
-    monkeypatch.setattr(router, "get_default_engine", fake_get_default_engine)
-    monkeypatch.setattr(router, "run_in_threadpool", fake_run_in_threadpool)
-    router._jobs.clear()
-    router._jobs["j-remote"] = {
-        "job_id": "j-remote",
-        "status": router._JobStatus.PENDING,
-        "created_at": datetime.now(timezone.utc),
-        "updated_at": datetime.now(timezone.utc),
-    }
-
-    audio = _DummyAudioInput()
-    await router._run_job(
-        "j-remote",
-        cast(Any, audio),
-        remote_url="http://worker/api/transcribe",
+    monkeypatch.setattr(router.RemoteTranscriptionEngine, "transcribe", transcribe)
+    url = "http://127.0.0.1:9191/api/transcribe"
+    job = await router.submit_transcription_job(
+        file=None,
+        audio_url="https://app.invalid/audio",
+        api_key=router.LOCAL_RUNTIME_API_KEY_SENTINEL,
+        remote_url=url,
     )
-
-    assert captured["remote_url"] == "http://worker/api/transcribe"
-    assert router._jobs["j-remote"]["result"] == {"text": "remote"}
+    await asyncio.gather(*tasks)
+    assert captured == [(url, None)]
+    assert router._jobs[job["job_id"]]["result"] == {"text": "remote"}
 
 
 @pytest.mark.asyncio
@@ -520,7 +539,7 @@ async def test_transcribe_audio_reserves_and_releases_limiter(monkeypatch):
         return func()
 
     monkeypatch.setattr(router, "AudioInput", _AudioFactory)
-    monkeypatch.setattr(router, "get_default_engine", lambda remote_url=None: _Engine())
+    monkeypatch.setattr(router, "get_default_engine", lambda: _Engine())
     monkeypatch.setattr(router, "run_in_threadpool", run_tp)
 
     response = await router.transcribe_audio(
@@ -666,7 +685,7 @@ async def test_transcribe_audio_file_path_success_and_save_error(tmp_path, monke
         def transcribe(self, _audio_input):
             return _Result()
 
-    monkeypatch.setattr(router, "get_default_engine", lambda remote_url=None: _Engine())
+    monkeypatch.setattr(router, "get_default_engine", lambda: _Engine())
 
     async def run_tp(func):
         return func()
@@ -745,9 +764,7 @@ async def test_transcribe_audio_engine_unavailable_and_http_passthrough(monkeypa
             return False
 
     monkeypatch.setattr(router, "AudioInput", _AudioFactory)
-    monkeypatch.setattr(
-        router, "get_default_engine", lambda remote_url=None: _UnavailableEngine()
-    )
+    monkeypatch.setattr(router, "get_default_engine", lambda: _UnavailableEngine())
 
     async def run_tp(func):
         return func()

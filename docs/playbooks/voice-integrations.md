@@ -917,10 +917,12 @@ remain on the caption backend. See
   Closing during connection startup must also settle the pending connect promise.
   Mobile pause/end retires its connection without treating that cancellation as a
   failure; resume reconnects instead of leaving an upstream session idle.
-- `REALTIME_CAPTION_PROVIDER` and
-  `REALTIME_CAPTION_ENABLED_PROVIDERS` remain the legacy mode selectors. The
-  default legacy caption route is disabled. Named `REALTIME_ASR` profiles are
-  explicit per-feature replacements; there is no fallback.
+- Assign `live_cc` and `dictation` independently in the
+  [backend profiles](environment-configuration.md#speech-recognition-profiles).
+  Both support Alibaba Fun-ASR, loopback Voxtral and iFLYTEK. No assignment
+  means no route. The backend limits dictation with `REALTIME_CAPTION_MAX_SECONDS`
+  and Live CC with `REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS`. Only cloud
+  WebSockets honor `REALTIME_CAPTION_USE_PROXY`.
 - Provider protocols stay in adapters. Voxtral may use Base64 JSON upstream,
   Fun-ASR uses the DashScope task protocol, and Xfyun uses signed URLs plus paced
   binary frames; none are product protocols.
@@ -932,35 +934,36 @@ remain on the caption backend. See
   ID, event counts, and transcript presence only—not transcripts, secrets,
   signed URLs, or raw provider payloads.
 
-Desktop supplies managed-backend caption settings through
-`providerSettings.realtime_caption`. Ordinary clients cannot select providers or
-models.
+Desktop builds profiles for its managed backend from its own provider
+settings. Disabled domains must not inherit credentials or assignments from
+the launching process or a dotenv file. Ordinary clients cannot select
+providers or models.
 
-### Named realtime ASR profiles
+### Recognition routes and permissions
 
-Use the [backend dotenv settings](environment-configuration.md#realtime-asr-profiles)
-for explicit Podcast Live CC (`live_cc`), backend Dictation (`dictation`), and
-Podcast Subtitle Alignment (`podcast_alignment`) routing. Unselected Live CC
-and Dictation keep their existing routing. Alignment requires an explicit route
-selection and the shared **Podcast subtitles** permission (the existing Live CC
-grant), not a separate opt-in. Named profiles do not affect Clip,
-file ASR, conversation, synthesis, or native Apple Speech.
+The same destination and model drive the capability, recipient disclosure,
+hosted usage check and actual connection. Discovery neither starts a session
+nor checks the learner's grant. Hold the initiating grant across admission,
+then recheck it before opening the provider and sending buffered audio.
+Revoking and enabling again does not resume the earlier request.
 
-On opted-in routes, the server uses the configured endpoint and model for
-transport and exact hosted usage matching. Consent-bound mobile Dictation
-waits for Fun-ASR task readiness and rechecks the saved choice before
-submitting PCM. Changing its backend endpoint or model does not reset that
-choice. If the named Dictation profile cannot resolve, the disclosure is
-Apple-only. Web Dictation and Live CC retain their existing behavior.
+**Podcast subtitles** is one choice covering Live CC and
+[played-audio alignment](podcast-system-runtime.md#played-audio-transcript-alignment).
+The latter requires an explicit `podcast_alignment` route with ordered word
+times and a disclosed Live CC route. Both operations use the saved Live CC
+choice. Dictation has its own choice. Only qualified Fun-ASR routes can
+receive Android lookup audio; iOS native Apple Speech remains independent.
+These assignments never configure conversation or speech synthesis.
 
 ### Podcast Clip
 
-[Clip settings](environment-configuration.md#podcast-clip-transcription) are
-separate from realtime ASR. After capture and optional tempo restoration, the
-backend rechecks the Clip grant and submits one in-memory WAV to the selected
-Clip model over HTTPS. Fun-ASR-Flash returns text and optional word or phrase
-timing; the Qwen model is text-only. There is no WebSocket fallback. Backend
-settings do not reset the saved Clip choice.
+The [Clip route](environment-configuration.md#podcast-clip-transcription)
+uses one HTTPS request for the in-memory WAV after any tempo restoration.
+Recheck the initiating Clip grant immediately before sending. Alibaba
+Fun-ASR Flash and Deepgram Nova-3 may return timed spans; Alibaba Qwen
+ASR Flash is text-only. No retry, WebSocket fallback or hosted spending
+is allowed. The saved Clip choice is independent of the selected profile.
+Clip follow-up questions require Text AI.
 
 ## Provider Notes
 
@@ -969,7 +972,7 @@ settings do not reset the saved Clip choice.
 | ElevenLabs  | Voice Lab uses raw endpoints for TTS, STT, sound generation, and speech-to-speech with `xi-api-key`.                                                                  |
 | Deepgram    | Product TTS uses `/v1/speak`; batch STT uses `/v1/listen`; live experiments are proxied WebSockets. `websockets` 15.x uses `additional_headers`, not `extra_headers`. |
 | Gemini      | Realtime conversation is normalized by `realtime_conversation/gemini.py`; browser and mobile clients never hold the key.                                              |
-| DashScope   | Qwen TTS/STT and legacy Fun-ASR use backend-owned `DASHSCOPE_API_KEY`; named realtime ASR uses the selected profile's workspace key.                                  |
+| DashScope   | Qwen TTS and Voice Lab keep `DASHSCOPE_API_KEY`. Alibaba recognition uses only the selected `aliyun` profile's workspace key.                                         |
 | Xfyun RTASR | Keep app/access credentials on the backend. The adapter signs with HMAC-SHA1, sends 1,280-byte PCM frames every 40 ms, and emits the provider end marker on commit.   |
 
 Diagnostics may log request ID, provider/engine/model identifiers, declared

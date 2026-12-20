@@ -196,7 +196,9 @@ def transcribe_fun_asr(audio_path: Path, device: str) -> TranscriptionResult:
 def transcribe_aliyun(
     audio_source: str, api_key: str, model: str
 ) -> TranscriptionResult:
-    engine = AliyunBailianTranscriptionEngine(api_key=api_key, model=model)
+    engine = AliyunBailianTranscriptionEngine(
+        api_key=api_key, model=model, base_url="https://dashscope.aliyuncs.com/api/v1"
+    )
     if audio_source.startswith("http://") or audio_source.startswith("https://"):
         audio = AudioInput.from_url(audio_source)
     else:
@@ -266,7 +268,7 @@ def run_single_engine(engine_id: str, args: argparse.Namespace) -> RunOutput:
             label=spec["label"],
             runner=lambda: transcribe_aliyun(
                 args.aliyun_audio_url or str(audio_path),
-                api_key=args.aliyun_api_key,
+                api_key=os.getenv("BENCHMARK_ALIYUN_API_KEY", "").strip(),
                 model=args.aliyun_model,
             ),
             output_dir=output_dir,
@@ -340,8 +342,6 @@ def run_selected_engines_isolated(
             str(args.beam_size),
             "--aliyun-audio-url",
             args.aliyun_audio_url,
-            "--aliyun-api-key",
-            args.aliyun_api_key,
             "--aliyun-model",
             args.aliyun_model,
             "--fun-asr-model",
@@ -352,7 +352,12 @@ def run_selected_engines_isolated(
         if args.vad_filter:
             cmd.append("--vad-filter")
 
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("ASR_")}
+        env["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+        env["TRANSCRIPTION_SERVICE_API_KEYS"] = "[]"
+        if engine_id != "aliyun":
+            env.pop("BENCHMARK_ALIYUN_API_KEY", None)
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
         if proc.stdout:
             print(proc.stdout, end="")
         if proc.stderr:
@@ -440,14 +445,10 @@ def main() -> int:
         help="Public audio URL for Aliyun official API. Required by Aliyun engine.",
     )
     parser.add_argument(
-        "--aliyun-api-key",
-        default=os.getenv("DASHSCOPE_API_KEY", ""),
-        help="Aliyun DashScope API key. Defaults to DASHSCOPE_API_KEY env.",
-    )
-    parser.add_argument(
         "--aliyun-model",
         default="fun-asr",
-        help="Aliyun ASR model name.",
+        choices=["fun-asr"],
+        help="Uses BENCHMARK_ALIYUN_API_KEY for the Beijing file API only.",
     )
     parser.add_argument(
         "--fun-asr-model",

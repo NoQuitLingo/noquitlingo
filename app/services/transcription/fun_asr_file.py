@@ -1,4 +1,4 @@
-"""Single-file, single-track native Fun-ASR protocol for hosted publisher URLs."""
+"""Native Fun-ASR file protocol. Only hosted publisher jobs need a billing receipt."""
 
 import asyncio
 from dataclasses import dataclass
@@ -8,10 +8,9 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from .aliyun_bailian import ALIYUN_FILE_TRANSCRIPTION_PATH
+from app.services.asr import ALIYUN_FILE_MODEL as MODEL, ALIYUN_FILE_TRANSCRIPTION_PATH
 from .base import TranscriptionError
 
-MODEL = "fun-asr"
 PROTOCOL = "publisher_url_transcription"
 # Native file API: one input of <=12 hours; channel_id=[0] bills one track.
 # The approved price snapshot applies the qualified minimum and rounding rules.
@@ -27,8 +26,10 @@ def _protocol_error(message: str) -> TranscriptionError:
     return TranscriptionError(message, engine=MODEL)
 
 
-def _client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=10, follow_redirects=False, trust_env=False)
+def _client(*, proxy: str | None = None) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        timeout=10, follow_redirects=False, trust_env=False, proxy=proxy
+    )
 
 
 async def _read_json(client, method, url, *, limit, headers=None, **kwargs) -> dict:
@@ -107,11 +108,25 @@ async def read_receipt(task: dict, task_id: str) -> FunAsrReceipt:
     """Both independent provider meters must come from this task's receipt."""
     if task_status(task, task_id) != "SUCCEEDED":
         raise _protocol_error("Fun-ASR task has no successful receipt")
-    results = task["output"].get("results")
     usage = task.get("usage")
     billed = usage.get("duration") if isinstance(usage, dict) else None
     if type(billed) is not int or not 0 <= billed <= 2**53 - 1:
         raise _protocol_error("Fun-ASR billed duration is missing or invalid")
+    payload = await read_result(task)
+    props = payload.get("properties")
+    duration = (
+        props.get("original_duration_in_milliseconds")
+        if isinstance(props, dict)
+        else None
+    )
+    if type(duration) is not int or not 0 < duration <= 2**53 - 1:
+        raise _protocol_error("Fun-ASR source duration is missing or invalid")
+    return FunAsrReceipt(billed, duration, payload)
+
+
+async def read_result(task: dict, *, proxy: str | None = None) -> dict:
+    """Fetch only this task's single OSS result, without the provider credential."""
+    results = _output(task).get("results")
     if (
         not isinstance(results, list)
         or len(results) != 1
@@ -135,24 +150,22 @@ async def read_receipt(task: dict, task_id: str) -> FunAsrReceipt:
     except ValueError:
         raise _protocol_error("Invalid Fun-ASR result location") from None
     # New client: no Alibaba API authorization or provider cookies on OSS.
-    async with _client() as unsigned:
-        payload = await _read_json(
-            unsigned, "GET", result_url, limit=_RESULT_JSON_LIMIT
-        )
-    props = payload.get("properties")
-    duration = (
-        props.get("original_duration_in_milliseconds")
-        if isinstance(props, dict)
-        else None
-    )
-    if type(duration) is not int or not 0 < duration <= 2**53 - 1:
-        raise _protocol_error("Fun-ASR source duration is missing or invalid")
-    return FunAsrReceipt(billed, duration, payload)
+    async with _client(proxy=proxy) as unsigned:
+        return await _read_json(unsigned, "GET", result_url, limit=_RESULT_JSON_LIMIT)
 
 
 async def submit_and_read(
     base_url: str, api_key: str, source_url: str, *, on_submitted
 ) -> FunAsrReceipt:
+    task, task_id = await submit_and_wait(
+        base_url, api_key, source_url, on_submitted=on_submitted, single_track=True
+    )
+    return await read_receipt(task, task_id)
+
+
+async def submit_and_wait(
+    base_url: str, api_key: str, source_url: str, *, on_submitted, single_track: bool
+) -> tuple[dict, str]:
     """One POST, then GET-only. Persist the task ID before any polling."""
     try:
         async with _client() as client, asyncio.timeout(WAIT_SECONDS):
@@ -168,7 +181,7 @@ async def submit_and_read(
                 json={
                     "model": MODEL,
                     "input": {"file_urls": [source_url]},
-                    "parameters": {"channel_id": [0]},
+                    "parameters": {"channel_id": [0]} if single_track else {},
                 },
             )
             task_id = _output(task).get("task_id")
@@ -182,7 +195,7 @@ async def submit_and_read(
                 task = await fetch_task(client, base_url, api_key, task_id)
                 status = task_status(task, task_id)
                 if status == "SUCCEEDED":
-                    return await read_receipt(task, task_id)
+                    return task, task_id
                 if status not in {"PENDING", "RUNNING"}:
                     raise _protocol_error(
                         "Fun-ASR task did not return a successful result"

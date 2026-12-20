@@ -2,6 +2,7 @@ import {
   normalizeDesktopNetworkSettings,
   type DesktopNetworkSettings,
 } from "./outboundNetworkPolicy";
+import { buildManagedAsrEnv } from "./managedAsrEnv";
 
 export type ManagedBackendLocalDatabaseOptions = {
   network?: DesktopNetworkSettings;
@@ -72,40 +73,6 @@ function applyDesktopProviderEnv(
       env.CONTENT_OCR_PROVIDER = provider;
     }
   }
-
-  const transcription = providerSettings.transcription;
-  if (isProviderConfigEnabled(transcription)) {
-    const provider = normalizeProviderName(transcription?.provider);
-    const endpointUrl = normalizeText(transcription?.endpointUrl);
-    if (
-      [
-        "sensevoice",
-        "faster_whisper",
-        "qwen3_asr",
-        "cohere_transcribe",
-      ].includes(provider)
-    ) {
-      env.TRANSCRIPTION_LOCAL_ENGINE = provider;
-    }
-    if (endpointUrl) {
-      env.TRANSCRIPTION_REMOTE_URL = endpointUrl;
-    }
-  }
-
-  const realtimeCaption = providerSettings.realtime_caption;
-  if (isProviderConfigEnabled(realtimeCaption)) {
-    const provider = normalizeProviderName(realtimeCaption?.provider);
-    const endpointUrl = normalizeText(realtimeCaption?.endpointUrl);
-    if (provider) {
-      env.REALTIME_CAPTION_PROVIDER = provider;
-      env.REALTIME_CAPTION_ENABLED_PROVIDERS = provider;
-    }
-    if (endpointUrl && provider === "xfyun_rtasr") {
-      env.XFYUN_RTASR_WS_URL = endpointUrl;
-    } else if (endpointUrl && provider === "voxtral") {
-      env.REALTIME_CAPTION_DEFAULT_WS_URL = endpointUrl;
-    }
-  }
 }
 
 function matchesPrimaryEndpoint(
@@ -157,19 +124,7 @@ function applyLocalOnlyProviderDefaults(
   // Speech synthesis no longer inherits the broad voice domain. Preserve any
   // explicit backend override; an absent value uses the backend's Edge default.
 
-  const realtimeCaptionProvider = normalizeProviderName(
-    providerSettings?.realtime_caption?.provider,
-  );
-  const realtimeCaptionUsesDashScope =
-    isProviderConfigEnabled(providerSettings?.realtime_caption) &&
-    ["fun_asr", "funasr", "dashscope", "aliyun"].includes(
-      realtimeCaptionProvider,
-    );
-
-  if (
-    !isProviderConfigEnabled(providerSettings?.ai) &&
-    !realtimeCaptionUsesDashScope
-  ) {
+  if (!isProviderConfigEnabled(providerSettings?.ai)) {
     env.DASHSCOPE_API_KEY = "";
   }
 
@@ -186,20 +141,6 @@ function applyLocalOnlyProviderDefaults(
   if (!isProviderConfigEnabled(providerSettings?.ocr)) {
     env.CONTENT_OCR_PROVIDER = "disabled";
     env.BAIDU_AISTUDIO_ACCESS_TOKEN = "";
-  }
-
-  if (!isProviderConfigEnabled(providerSettings?.transcription)) {
-    env.TRANSCRIPTION_LOCAL_ENGINE = "disabled";
-    env.TRANSCRIPTION_REMOTE_URL = "";
-    env.TRANSCRIPTION_REMOTE_PROVIDER = "";
-    env.TRANSCRIPTION_REMOTE_API_KEY = "";
-    env.TRANSCRIPTION_REMOTE_MODEL = "";
-  }
-
-  if (!isProviderConfigEnabled(providerSettings?.realtime_caption)) {
-    env.REALTIME_CAPTION_PROVIDER = "disabled";
-    env.REALTIME_CAPTION_ENABLED_PROVIDERS = "[]";
-    env.REALTIME_CAPTION_API_KEY = "";
   }
 }
 
@@ -223,7 +164,7 @@ export function buildManagedBackendContentEnv(
   bundledArchiveToolPath = "",
   localDatabaseOptions: ManagedBackendLocalDatabaseOptions = {},
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...baseEnv };
+  const env = buildManagedAsrEnv(baseEnv, localDatabaseOptions);
   if (localDatabaseOptions.network !== undefined) {
     // Only spawned, Desktop-owned processes receive this local policy. An
     // explicit empty list withdraws trust; absent settings preserve operator env.

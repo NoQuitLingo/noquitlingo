@@ -55,9 +55,9 @@ def build_auth_params(
         "appId": settings.app_id,
         "uuid": uuid_value or uuid.uuid4().hex,
         "utc": utc_value or _utc_time(),
-        "audio_encode": settings.audio_encoding,
+        "audio_encode": "pcm_s16le",
         "lang": settings.language,
-        "samplerate": str(settings.sample_rate_hz),
+        "samplerate": "16000",
     }
     sorted_params = dict(
         sorted(
@@ -230,10 +230,10 @@ class XfyunRealtimeCaptionAdapter:
             )
         except ProviderProtocolError:
             raise
-        except Exception as exc:
+        except Exception:
             raise ProviderUnavailableError(
                 "Xfyun realtime caption connection failed"
-            ) from exc
+            ) from None
         session = XfyunRealtimeCaptionSession(
             upstream=upstream, before_send=metadata.before_buffered_audio_send
         )

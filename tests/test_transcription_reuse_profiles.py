@@ -32,7 +32,11 @@ class UnknownEngine(BaseTranscriptionEngine):
         RemoteTranscriptionEngine(
             "https://private-test.invalid/asr", api_key="private-test-key"
         ),
-        AliyunBailianTranscriptionEngine(api_key="private-test-key"),
+        AliyunBailianTranscriptionEngine(
+            api_key="private-test-key",
+            model="fun-asr",
+            base_url="https://dashscope.aliyuncs.com/api/v1",
+        ),
     ],
 )
 def test_unknown_and_user_configured_providers_never_supply_reuse_evidence(engine):

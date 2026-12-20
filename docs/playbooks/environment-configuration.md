@@ -538,95 +538,131 @@ clients require the configured default profile; the backend never infers one
 from allowlist order. Provider failures do not trigger fallback, and
 interruption never migrates an utterance to another profile.
 
-### Realtime ASR profiles
+## Speech recognition profiles
 
-For Podcast Live CC (`live_cc`), backend Dictation (`dictation`), and Podcast
-Subtitle Alignment (`podcast_alignment`), add optional `REALTIME_ASR` JSON on
-one line in the **existing backend dotenv** (local
-`.env` or Self-host `shared/.env`). Set the referenced keys separately in the same
-file, or use process environment variables when launching the backend directly.
-Do not put key values in the JSON.
+Speech recognition is optional. Put these four lines in the backend `.env`
+(Self-host: `shared/.env`), using an Alibaba Cloud Model Studio workspace and
+a key authorized for the models you need. Delete any unwanted features.
 
 ```env
-REALTIME_ASR='{"default_profile":"main","profiles":{"main":{"provider":"fun_asr","model":"fun-asr-realtime","endpoint":"wss://example-workspace.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference","api_key_env":"ASR_MAIN_API_KEY"}},"use_profiles_for":["live_cc","dictation"]}'
-ASR_MAIN_API_KEY='<workspace-api-key>'
+ASR_MAIN_PROVIDER=aliyun
+ASR_MAIN_WORKSPACE_HOST=example-workspace.cn-beijing.maas.aliyuncs.com
+ASR_MAIN_API_KEY='<workspace-key>'
+ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,clip,podcast_transcription
 ```
 
-- Use the actual workspace hostname and matching workspace API key. Key names
-  must be uppercase `ASR_<NAME>_API_KEY` (letters, digits and underscore-separated
-  words within the name). A process value wins over the dotenv value, even if
-  explicitly blank.
-- Only `fun_asr` is supported in named profiles. Endpoints are exact WSS
-  `/api-ws/v1/inference` URLs on one workspace label under
-  `ap-southeast-1.maas.aliyuncs.com` or `cn-beijing.maas.aliyuncs.com`, or the
-  legacy hosts `dashscope.aliyuncs.com` and `dashscope-intl.aliyuncs.com`. No
-  user info, ports, query, fragments or redirects. Audio stays PCM16 mono at
-  16 kHz, with the existing duration limits and proxy policy.
-- Opt in explicitly in `use_profiles_for`. An optional
-  `"overrides":{"dictation":"other"}` sends an opted-in feature to another
-  named entry in `profiles`. An override alone does not opt in. A selected
-  feature with an unresolved name, unsupported provider, invalid endpoint or
-  missing key is unavailable; neither the default nor the legacy route is a
-  fallback. Invalid JSON or an invalid configuration shape is a startup error.
-- Unselected Live CC and Dictation retain their existing routing and enablement.
-  To offer Subtitle Alignment, append `"podcast_alignment"` to `use_profiles_for`
-  after upgrading to a compatible App Release. It can reuse `main` and its key
-  or select a different named profile through `overrides`. Alignment is not
-  offered without a disclosed Live CC route, without this selection, or when
-  `PODCAST_ALIGNMENT_ENABLED=false`. After
-  [reloading the App environment](#self-host-quoting-and-reload-semantics), use
-  **Settings → AI permissions → Podcast subtitles** on an updated client.
-  Accounts that already enabled Live CC can use Align without another opt-in.
-  Remove the selector before rolling back to an App Release that does not
-  recognize it.
-  Hosted routes still require exact provider, endpoint, model, protocol and
-  account matches in the existing usage policy; adding a profile does not change
-  hosted or paid enablement.
-  `USAGE_PROVIDER_ACCOUNT_REF` is global to the App instance: profiles can route
-  to distinct endpoints, but one App cannot attribute them to different hosted
-  provider accounts. Only use profiles consistent with that configured account.
-- Self-host requires Runtime 2.5.6 or later with a compatible App Release. Only
-  referenced ASR keys are forwarded, and only to the private App environment.
-  Before downgrading to an App without profile support, deliberately restore
-  the prior `shared/.env` settings, including removing `REALTIME_ASR` and any
-  profile-only keys. The renderer for the older App rejects non-empty
-  `REALTIME_ASR` rather than silently switching selected features to legacy.
+| Feature                 | What the backend sends                          | Supported providers                                                                                |
+| ----------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `live_cc`               | Playback audio for continuous Podcast captions  | `aliyun`, `voxtral`, `xfyun`                                                                       |
+| `podcast_alignment`     | A playback window for word timing, only on tap  | `aliyun` realtime; requires a disclosed Live CC route, not an active session                       |
+| `dictation`             | Microphone audio for short dictation            | Web: `aliyun`, `voxtral`, `xfyun`. Android lookup: `aliyun` only. Native Apple speech is separate. |
+| `clip`                  | A short recording of recent playback            | `aliyun`, `deepgram` (operator-funded only)                                                        |
+| `podcast_transcription` | A public episode URL or the exact uploaded file | `aliyun`; `worker` and `local` accept uploads only                                                 |
 
-See [Realtime Captions](voice-integrations.md#realtime-captions) for capability
-and consent behavior.
+Use `ASR_<NAME>_<FIELD>`. A name starts with an uppercase letter followed by
+zero or more uppercase letters or digits. `MAIN` is not a default or priority.
+Each feature can appear once across all `FEATURES` lists. A missing or empty
+list enables nothing. Different profiles may use the same provider with
+different workspaces or credentials. A key alone never enables a route;
+`DASHSCOPE_API_KEY` and `DEEPGRAM_API_KEY` remain separate service credentials.
+
+For `aliyun`, enter only the hostname: one workspace label under
+`cn-beijing.maas.aliyuncs.com` or `ap-southeast-1.maas.aliyuncs.com`.
+The backend builds the WSS and HTTPS paths for each operation. Defaults:
+
+- `ASR_MAIN_REALTIME_MODEL=fun-asr-realtime` for Live CC, dictation and alignment.
+- `ASR_MAIN_CLIP_MODEL=fun-asr-flash-2026-06-15` for Clip.
+- `ASR_MAIN_FILE_MODEL=fun-asr` for full episodes. Submission and polling
+  use the workspace host unless you set `ASR_MAIN_FILE_HOST` to a qualified
+  same-region recording host (for example `dashscope.aliyuncs.com` for Beijing
+  or `dashscope-intl.aliyuncs.com` for Singapore). Verify authorization for
+  that host and model independently; realtime success does not prove it.
 
 ### Podcast Clip transcription
 
-Clip uses `fun-asr-flash-2026-06-15` over Alibaba Cloud Model Studio's native
-HTTPS API by default. Configure the endpoint and key in the local `.env` or
-Self-host `shared/.env`. The model line below is optional:
+To send **only Clip** to Deepgram, replace the `ASR_MAIN_FEATURES` line in
+the first example with the following. Leave the other three lines unchanged.
 
 ```env
-PODCAST_CLIP_ASR_ENDPOINT='https://example-workspace.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation'
-PODCAST_CLIP_ASR_API_KEY='<matching-workspace-api-key>'
-PODCAST_CLIP_ASR_MODEL=fun-asr-flash-2026-06-15
+ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,podcast_transcription
+ASR_SHORT_PROVIDER=deepgram
+ASR_SHORT_API_KEY='<clip-key>'
+ASR_SHORT_FEATURES=clip
 ```
 
-Use one workspace label under `cn-beijing.maas.aliyuncs.com` or
-`ap-southeast-1.maas.aliyuncs.com` and the exact path above. The Clip key must be
-authorized for that workspace; a working realtime WebSocket key does not
-qualify an HTTPS route. Do not expose the key to clients. A missing or invalid
-setting disables Clip. If the workspace only supports `qwen3-asr-flash`, set
-`PODCAST_CLIP_ASR_MODEL=qwen3-asr-flash` to keep text-only capture. There is no
-automatic fallback or second recognizer call. Subtitle Alignment uses its
-separate named realtime Fun-ASR route; this setting does not change episode ASR.
+The new Clip recipient appears in **Settings → AI permissions**.
+The other four routes are unchanged. Clip submits one
+in-memory WAV over HTTPS, with no second attempt or fallback. Alibaba Fun-ASR
+Flash and Deepgram Nova-3 support optional timing. If keeping Clip on the
+Alibaba `MAIN` profile, set `ASR_MAIN_CLIP_MODEL=qwen3-asr-flash` for
+text-only recognition. Follow-up questions require Text AI and its own
+permission. With `USAGE_ENFORCEMENT=on`, neither Clip provider is offered.
 
-Before starting the upgraded backend, remove `podcast_clip` from both
-`REALTIME_ASR.use_profiles_for` and `REALTIME_ASR.overrides` if present. The
-realtime parser rejects that selector. Leave the Live CC and Dictation profiles,
-keys, selectors and overrides as they are. Restart the local backend, or
-[recreate the App container](#self-host-quoting-and-reload-semantics) on Self-host.
-An account enables Clip once in Step 3 or **Settings → AI permissions**.
-Changing backend settings does not reset the saved choice.
+### Other speech recognition providers
 
-Only operator-funded deployments offer this route today. With
-`USAGE_ENFORCEMENT=on`, Clip stays unavailable until the HTTPS provider has a
-verified hosted metering contract. The realtime tariff does not authorize it.
+This example needs no Alibaba Cloud account. Run
+[Voxtral](vllm-wsl2-voxtral-realtime.md) on the backend's loopback interface
+(inside the same network namespace for Docker). Prepare a separate
+[transcription worker](podcast-transcription-deployment-modes.md#mode-c-main-backend-and-worker-are-separate-self-hosted-services)
+for Mobile uploads. Replace both example domains and the worker key.
+
+```env
+ASR_LIVE_PROVIDER=voxtral
+ASR_LIVE_ENDPOINT=ws://127.0.0.1:8001/v1/realtime
+ASR_LIVE_FEATURES=live_cc,dictation
+
+ASR_FILES_PROVIDER=worker
+ASR_FILES_ENDPOINT=https://worker.example.com/api/transcribe
+ASR_FILES_API_KEY='<worker-key>'
+ASR_FILES_FEATURES=podcast_transcription
+PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload
+TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://app.example.com
+```
+
+- `voxtral` accepts optional `ASR_LIVE_API_KEY` and `ASR_LIVE_REALTIME_MODEL`
+  settings. It is loopback only and never uses a proxy. Neither alignment
+  nor Android lookup is available from this route.
+- For iFLYTEK instead, use `ASR_LIVE_PROVIDER=xfyun` with `ASR_LIVE_APP_ID`,
+  `ASR_LIVE_ACCESS_KEY_ID` and `ASR_LIVE_ACCESS_KEY_SECRET`. Remove the
+  Voxtral-only fields, including `ASR_LIVE_ENDPOINT`. The adapter signs
+  requests to its fixed endpoint. `ASR_LIVE_LANGUAGE` is optional.
+- For local full episodes, replace the worker profile with
+  `ASR_FILES_PROVIDER=local` and `ASR_FILES_FEATURES=podcast_transcription`.
+  Prepare the engine selected by `TRANSCRIPTION_LOCAL_ENGINE` first. No remote
+  staging base is required. The standard App image is not an inference worker.
+- Mobile defaults to `publisher_url`, available only with qualified Alibaba
+  file ASR. Connected Desktop defaults to `desktop_local`. These choices
+  are independent; no failure silently changes the input. See
+  [transcription deployment modes](podcast-transcription-deployment-modes.md).
+
+### Validation and permissions
+
+Unknown providers, undeclared profile fields, unknown features and duplicate
+assignments reject configuration. Missing credentials, invalid destinations
+or unsupported model/operation pairs leave the affected feature unavailable.
+There is no provider fallback. Keep secrets on the backend. When launching
+directly, process settings override the selected dotenv file field by field,
+even when explicitly blank. Explicit Settings constructor input takes precedence
+over both.
+
+Self-host needs Runtime `1.0.18` or newer and a compatible App. Only validated
+fields of selected profiles reach the private `app.env`. Existing operator
+files are not converted. Replace earlier speech routing settings by hand and
+[recreate the App](#self-host-quoting-and-reload-semantics); for a direct launch,
+restart the backend. Remove profile settings before rolling back to an App
+without support. Do not print expanded Compose configuration or service files.
+
+Check the authenticated [capabilities](api-client.md#backend-capabilities)
+and recipients in **Settings → AI permissions** before using audio. Live CC
+and alignment share **Podcast subtitles**, covering both recipients;
+dictation and Clip have separate choices. New approvals must match the current
+disclosure. Changing a profile does not reset saved choices or prompt users again.
+Before switching providers, verify that the existing permission covers the new
+recipient. See [Realtime Captions](voice-integrations.md#realtime-captions).
+
+A profile is not a hosted spending approval. Hosted usage still requires an
+exact provider, account, model, endpoint and protocol match. Profile names
+are not tariff IDs; `USAGE_PROVIDER_ACCOUNT_REF` is global to the App instance.
 
 ### Self-host quoting and reload semantics
 

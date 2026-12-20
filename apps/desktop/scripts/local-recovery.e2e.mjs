@@ -18,6 +18,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
 import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
+import { isolatedChildEnv } from "../src/main/isolatedChildEnv.mjs";
 
 // This gate deliberately launches the packaged app: both the running backend
 // and the short recovery worker must come from its frozen resources, not .venv.
@@ -293,7 +294,12 @@ async function uploadManagedBook(profile) {
       "from pathlib import Path; import sys; from scripts.seed_mobile_e2e_content import _write_epub; _write_epub(Path(sys.argv[1]), force=False)",
       input,
     ],
-    { cwd: resolve(desktopRoot, "../.."), encoding: "utf8", windowsHide: true },
+    {
+      cwd: resolve(desktopRoot, "../.."),
+      env: isolatedChildEnv(process.env),
+      encoding: "utf8",
+      windowsHide: true,
+    },
   );
   assert.equal(seeded.status, 0, "Synthetic EPUB preparation failed");
   const form = new FormData();

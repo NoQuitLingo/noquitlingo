@@ -250,10 +250,12 @@ Runtime 2.2.0 requires Docker Compose 2.30 or newer for literal generated
 `env_file` values. Compose resolves the operator-owned `.env` through a dedicated
 configuration input; the CLI then writes root-readable files under
 `shared/service-envs/`. It never sources `.env` as shell code. App receives only
-backend Settings fields and its runtime `DATABASE_URL`; bootstrap, migration,
-and backup credentials are excluded. Database URLs in `.env` must address the
-managed `postgres:5432` database; external database routing is outside this
-single-host lifecycle contract.
+backend Settings fields, validated fields from selected
+[speech recognition profiles](environment-configuration.md#speech-recognition-profiles)
+and its runtime `DATABASE_URL`. The App ignores dotenv values for speech
+profiles. The renderer excludes bootstrap, migration and backup credentials.
+Database URLs in `.env` must address the managed `postgres:5432` database;
+external database routing is outside this single-host lifecycle contract.
 
 `DB_USER` / `DB_PASSWORD` remain PostgreSQL bootstrap and restore administrator
 inputs. Persist the generated role credentials with the installation; ordinary
