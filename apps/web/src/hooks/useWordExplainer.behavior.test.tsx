@@ -271,6 +271,7 @@ describe("web useWordExplainer", () => {
   it("enrolls a selected term before recording the successful outcome", async () => {
     const recordLookupInteraction = vi.fn();
     sharedMocks.useWordExplainer.mockReturnValueOnce({
+      learningLanguage: "en",
       selectedWord: null,
       lookupObservationContext: null,
       activeInspectorSection: "dictionary",
@@ -286,6 +287,8 @@ describe("web useWordExplainer", () => {
 
     expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledWith({
       text: "tenacious",
+      learning_language: "en",
+      item_type: "word",
       mastered: false,
     });
     expect(recordLookupInteraction).toHaveBeenCalledWith({
