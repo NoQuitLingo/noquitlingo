@@ -34,6 +34,7 @@ import { I18nProvider } from "@lumoralingo/i18n/react";
 import { LegendList } from "@legendapp/list/react-native";
 
 import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
+import { mobileMMKV } from "../../lib/mmkvStorage";
 import * as podcastAudio from "../podcast/media3Audio";
 import type { InlineAudioObservation } from "./useInlineExpoAudioPlayer";
 import type { LookupItem, SegmentItem } from "./unifiedPlayerTypes";
@@ -517,13 +518,14 @@ function observePodcastPlayback(positionSeconds: number, ended = false) {
   act(() => onPodcastPlayback(observation, ended));
 }
 
-const toggleListeningControls = (name = "Listening controls") =>
-  fireEvent.press(screen.getByRole("button", { name }));
+const listeningControls = (name = "Listening controls") =>
+  screen.getByRole("button", { name });
 
-const showTranscript = () => {
-  toggleListeningControls();
+const toggleListeningControls = (name?: string) =>
+  fireEvent.press(listeningControls(name));
+
+const showTranscript = () =>
   fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
-};
 
 const layoutTranscript = () => {
   mockTranscriptLayout.scrollLength = 400;
@@ -550,6 +552,7 @@ const browseTranscript = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
+  mobileMMKV.clearAll();
   mockSubtitleCache = new ClientReadCache(createMemoryCacheStorage());
   mockSubtitleCache.setScope("player-subtitle-fixture");
   mockAlignmentOffered = true;
@@ -600,18 +603,23 @@ it("keeps the episode title without a redundant Podcast label", async () => {
   expect(screen.queryByText(/^Podcast$/i)).toBeNull();
 });
 
-it.each(["podcast", "audiobook"])(
-  "folds %s transcript tools by default and keeps A–B hidden",
-  async (sourceType) => {
+it.each([
+  ["podcast", true],
+  ["audiobook", false],
+] as const)(
+  "uses the %s listening-controls default and keeps A–B hidden",
+  async (sourceType, startsExpanded) => {
     mockParams.sourceType = sourceType;
     mockContent.normalizedSourceType = sourceType;
     await renderPlayer();
-    const chevron = screen.getByRole("button", { name: "Listening controls" });
-    expect(chevron).not.toBeExpanded();
-    expect(screen.queryByTestId("intensive-transcript-actions")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Set A point" })).toBeNull();
-    fireEvent.press(chevron);
-    expect(chevron).toBeExpanded();
+    if (startsExpanded) {
+      expect(listeningControls()).toBeExpanded();
+    } else {
+      expect(listeningControls()).not.toBeExpanded();
+      expect(screen.queryByTestId("intensive-transcript-actions")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Set A point" })).toBeNull();
+      toggleListeningControls();
+    }
     const actions = within(screen.getByTestId("intensive-transcript-actions"));
     expect(actions.getAllByRole("button")).toEqual([
       screen.getByRole("button", { name: "Loop current subtitle segment" }),
@@ -621,6 +629,24 @@ it.each(["podcast", "audiobook"])(
     expect(screen.queryByRole("button", { name: "Set A point" })).toBeNull();
   },
 );
+
+it("remembers the last podcast listening-controls choice across episodes", async () => {
+  const first = await renderPlayer();
+  toggleListeningControls();
+  first.unmount();
+
+  mockParams.contentId = "811";
+  const second = await renderPlayer();
+  expect(listeningControls()).not.toBeExpanded();
+  expect(screen.queryByRole("button", { name: "Show transcript" })).toBeNull();
+  toggleListeningControls();
+  second.unmount();
+
+  mockParams.contentId = "812";
+  await renderPlayer();
+  expect(listeningControls()).toBeExpanded();
+  expect(screen.getByRole("button", { name: "Show transcript" })).toBeVisible();
+});
 
 it("dismisses Session Tools on an outside tap without clearing a replay choice", async () => {
   await renderPlayer();
@@ -918,7 +944,6 @@ it("shows a busy Play control, not an unavailable message, while the media URL r
   expect(
     screen.getByRole("button", { name: "Skip forward 15 seconds" }),
   ).toBeDisabled();
-  toggleListeningControls();
   expect(
     screen.getByRole("button", { name: "Loop current subtitle segment" }),
   ).toBeDisabled();
@@ -937,7 +962,6 @@ it("shows a busy Play control, not an unavailable message, while the media URL r
 it("keeps icon-only Loop selected when the listening controls fold", async () => {
   const runtime = await createI18nRuntime({ locale: "zh-CN" });
   await renderPlayer(runtime);
-  toggleListeningControls("听力控制");
   const loop = () => screen.getByRole("button", { name: "循环当前字幕片段" });
   expect(within(loop()).queryByText("循环")).toBeNull();
   expect(loop()).not.toBeSelected();
@@ -1708,7 +1732,6 @@ it("cancels a pending transcript jump on browse and resumes follow with Back to 
   await player.tick(15);
   expect(scroll).not.toHaveBeenCalled();
 
-  toggleListeningControls();
   fireEvent.press(
     screen.getByRole("button", { name: "Back to playing sentence" }),
   );

@@ -194,6 +194,7 @@ import {
   useEffectiveHighlightSets,
   refreshActiveWordbookSnapshot,
 } from "../../../src/lib/activeWordbookSnapshot";
+import { mobileMMKV } from "../../../src/lib/mmkvStorage";
 import { useActiveMobilePersistenceScopeKey } from "../../../src/lib/useActiveMobilePersistenceScopeKey";
 import { usePodcastSubtitleOffsetSession } from "../../../src/features/player/podcastSubtitleOffsetSessionStore";
 import { useFocusedActivitySource } from "../../../src/currentActivity/useFocusedActivitySource";
@@ -214,6 +215,19 @@ const TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS = 2;
 const TRANSCRIPT_INITIAL_PREVIEW_ROWS = 8;
 const TRANSCRIPT_ACTION_BUTTON_SIZE = 44;
 const TRANSCRIPT_SIDE_INSET = 16;
+const PODCAST_TRANSCRIPT_ACTIONS_EXPANDED_KEY =
+  "podcast:intensive:transcript-actions-expanded";
+
+function readPodcastTranscriptActionsExpanded() {
+  return mobileMMKV.getBoolean(PODCAST_TRANSCRIPT_ACTIONS_EXPANDED_KEY) ?? true;
+}
+
+function subscribeToPodcastTranscriptActions(onChange: () => void) {
+  const subscription = mobileMMKV.addOnValueChangedListener((key) => {
+    if (key === PODCAST_TRANSCRIPT_ACTIONS_EXPANDED_KEY) onChange();
+  });
+  return () => subscription.remove();
+}
 
 type TranscriptVisibleWindow = {
   visibleStartIndex: number;
@@ -543,8 +557,15 @@ export default function UnifiedPlayerRoute() {
   const adjustment = usePodcastPlayerAdjustment();
   const [showSessionTools, setShowSessionTools] = useState(false);
   const [showStudyBasketDrawer, setShowStudyBasketDrawer] = useState(false);
-  const [transcriptActionsExpanded, setTranscriptActionsExpanded] =
-    useState(false);
+  const [
+    audiobookTranscriptActionsExpanded,
+    setAudiobookTranscriptActionsExpanded,
+  ] = useState(false);
+  const podcastTranscriptActionsExpanded = useSyncExternalStore(
+    subscribeToPodcastTranscriptActions,
+    readPodcastTranscriptActionsExpanded,
+    readPodcastTranscriptActionsExpanded,
+  );
   const [transcriptActionsHeight, setTranscriptActionsHeight] = useState(0);
   const [transcriptVisibility, setTranscriptVisibility] =
     useState<MobileTranscriptVisibility>("mask");
@@ -986,7 +1007,7 @@ export default function UnifiedPlayerRoute() {
     setSessionKnownWords(new Set());
     setShowSessionTools(false);
     setShowStudyBasketDrawer(false);
-    setTranscriptActionsExpanded(false);
+    setAudiobookTranscriptActionsExpanded(false);
     setTranscriptVisibility(
       normalizedSourceType
         ? getMobileUnifiedInitialTranscriptVisibility(normalizedSourceType)
@@ -3137,6 +3158,9 @@ export default function UnifiedPlayerRoute() {
   const hasPlaybackUrl = Boolean(playbackUrl);
   const showAudioControls = hasPlaybackUrl || playbackAccessPending;
   const hasTranscript = adjustedSegments.length > 0;
+  const transcriptActionsExpanded = isPodcast
+    ? podcastTranscriptActionsExpanded
+    : audiobookTranscriptActionsExpanded;
   const showTranscriptActions = hasTranscript && transcriptActionsExpanded;
   const TranscriptChevron = transcriptActionsExpanded ? ChevronDown : ChevronUp;
   const segmentLoopActive = loopMode === "segment";
@@ -3615,7 +3639,16 @@ export default function UnifiedPlayerRoute() {
               accessibilityRole="button"
               accessibilityLabel={t("player:session.listeningControls")}
               accessibilityState={{ expanded: transcriptActionsExpanded }}
-              onPress={() => setTranscriptActionsExpanded((open) => !open)}
+              onPress={() => {
+                if (isPodcast) {
+                  mobileMMKV.set(
+                    PODCAST_TRANSCRIPT_ACTIONS_EXPANDED_KEY,
+                    !readPodcastTranscriptActionsExpanded(),
+                  );
+                } else {
+                  setAudiobookTranscriptActionsExpanded((open) => !open);
+                }
+              }}
               style={themedPlayerRouteStyles.transcriptActionsToggle}
             >
               {({ pressed }) => (
