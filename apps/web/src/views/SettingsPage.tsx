@@ -2322,7 +2322,7 @@ const SettingsPage = () => {
       <AppTopNav activeTab="settings" />
       <div
         ref={scrollContainerRef}
-        className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain"
+        className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain lg:[scrollbar-gutter:stable]"
       >
         {/* Background Ambience */}
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas lg:hidden" />
@@ -2338,7 +2338,7 @@ const SettingsPage = () => {
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:max-w-5xl md:p-12 md:pb-12 md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:items-start md:gap-8">
+        <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:max-w-7xl md:p-12 md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:items-start md:gap-8 lg:gap-12 lg:px-8">
           {isDesktopSettingsLayout ? (
             <nav
               aria-label={t("settings:screen.title")}
@@ -2372,7 +2372,7 @@ const SettingsPage = () => {
           ) : null}
           <div
             ref={settingsContentRef}
-            className="min-w-0 space-y-8 animate-in slide-in-from-bottom-10 duration-700"
+            className="min-w-0 space-y-8 animate-in slide-in-from-bottom-10 duration-700 md:max-w-3xl"
           >
             {isMobileSettingsViewport && !mobileSettingsGroup
               ? renderMobileSettingsIndex()
