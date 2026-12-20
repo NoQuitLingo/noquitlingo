@@ -203,7 +203,7 @@ export function useUnifiedPlayerBundle({
     ? core.error
     : (audioError ?? currentProgressError ?? core.error);
   const failureMessage = !bundle
-    ? "player:errors.openContentMessage"
+    ? "player:status.contentUnavailable"
     : hasUnusableAudiobookBundle
       ? "player:errors.refreshContentMessage"
       : audioError

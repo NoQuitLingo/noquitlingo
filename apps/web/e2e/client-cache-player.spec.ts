@@ -331,6 +331,10 @@ for (const expired of [false, true]) {
       )
       .toBe(1);
     expect(calls.filter((call) => call.lane === "core")).toHaveLength(2);
+    const header = page.locator("header");
+    const episodeBack = header.getByRole("button", { name: "Back to episode" });
+    await expect(episodeBack).toBeVisible();
+    const backBounds = await episodeBack.boundingBox();
     phase = "denied";
     await reloadWithControlledCacheRestoration(
       page,
@@ -352,6 +356,10 @@ for (const expired of [false, true]) {
     expect(
       calls.filter((call) => call.phase === "denied" && call.lane === "core"),
     ).toHaveLength(0);
+    // Losing access must not move Back or switch to the audiobook header.
+    const errorBack = header.getByRole("button", { name: "Go back" });
+    await expect(errorBack).toBeVisible();
+    expect(await errorBack.boundingBox()).toEqual(backBounds);
     const count = calls.length;
     await page.clock.fastForward(5_000);
     expect(calls).toHaveLength(count);

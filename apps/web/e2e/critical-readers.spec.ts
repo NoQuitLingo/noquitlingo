@@ -697,6 +697,39 @@ test("audiobook library opens a book and switches chapters", async ({
   await expect(page.getByText("Chapter 2", { exact: true })).toBeVisible();
 });
 
+test("audiobook study retries unavailable content beside the heading", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockAudiobookApis(page);
+  const core = `**/api/content/player/audiobook/${audiobookId}*`;
+  await page.route(core, (route) => fulfillJson(route, {}, 503));
+  await page.goto(`/player/audiobook/${audiobookId}?origin=remote`);
+
+  const heading = page.getByRole("heading", { name: "Content unavailable" });
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(heading).toBeVisible();
+  await expect(retry).toBeVisible();
+  const header = page.locator("header");
+  const back = header.getByRole("button", { name: "Back to audiobooks" });
+  await expect(back).toBeVisible();
+  const backBounds = await back.boundingBox();
+  expect(backBounds).toMatchObject({ width: 40, height: 40 });
+  const label = (await heading.boundingBox())!;
+  const button = (await retry.boundingBox())!;
+  expect(button.x - (label.x + label.width)).toBeCloseTo(8);
+  expect(button.y + button.height / 2).toBeCloseTo(label.y + label.height / 2);
+
+  await page.unroute(core);
+  await retry.click();
+  await expect(
+    page.getByText("First chapter audio context appears in the transcript."),
+  ).toBeVisible();
+  expect(
+    await header.getByRole("button", { name: "Go back" }).boundingBox(),
+  ).toEqual(backBounds);
+});
+
 test("audiobook study links require the selected chapter's transcript before taking over playback", async ({
   page,
 }) => {
@@ -741,7 +774,9 @@ test("audiobook study links require the selected chapter's transcript before tak
     "data-paused-during-study-check",
     "true",
   );
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
   await page.getByRole("button", { name: "Back to audiobooks" }).click();
+  await expect(page).toHaveURL("/audiobook");
   await expect(pause).toBeVisible();
 
   await page.getByRole("button", { name: "Chapters", exact: true }).click();

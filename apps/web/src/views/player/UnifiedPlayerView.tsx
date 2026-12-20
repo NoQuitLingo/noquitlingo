@@ -7,6 +7,7 @@
 
 import {
   startTransition,
+  type ReactNode,
   useState,
   useEffect,
   useLayoutEffect,
@@ -36,9 +37,11 @@ import {
   type AudiobookContentOrigin,
 } from "../../api/audiobook";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
+import { navigateToAudiobookLibrary } from "../../utils/navigation";
 import { resolveLargeCoverImageUrl } from "../../utils/coverResource";
 import { usePodcastArtworkPreview } from "../../lib/podcastArtworkPreview";
-import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
+import { BackIconButton } from "../../components/ui/BackIconButton";
+import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { useGlobalState } from "../../context/GlobalContext";
 import { usePodcast } from "../../context/PodcastContext";
 import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
@@ -80,6 +83,7 @@ import {
 } from "../../components/content/renderers/AudioContentRenderer";
 import {
   PodcastIntensiveHeader,
+  PodcastIntensiveHeaderFrame,
   type PodcastTranscriptVisibility,
 } from "../../components/podcast/PodcastIntensiveControls";
 import WordInspector from "../../components/reading/WordInspector";
@@ -344,16 +348,40 @@ export function resolveSentenceNavigationAnchorIndex(
   return 0;
 }
 
+function AudiobookPlayerHeader({
+  backLabel,
+  onBack,
+  children,
+}: {
+  backLabel: string;
+  onBack: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="relative z-20 shrink-0 border-b border-border-default bg-surface-canvas/90 pt-px backdrop-blur-xl">
+      <div className="mx-auto flex max-w-4xl items-center gap-2.5 px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3">
+        <BackIconButton
+          label={backLabel}
+          title={backLabel}
+          onClick={onBack}
+          className="border border-border-default bg-surface-canvas [&_svg]:size-4"
+        />
+        {children}
+      </div>
+    </header>
+  );
+}
+
 function PlayerEntryState({
   loading,
   error,
   onRetry,
-  audiobook = false,
+  sourceType,
 }: {
   loading: boolean;
   error: string | null;
   onRetry?: () => void;
-  audiobook?: boolean;
+  sourceType: string | undefined;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -369,45 +397,48 @@ function PlayerEntryState({
       </div>
     );
   }
+  const audiobook = sourceType === "audiobook";
+  const Header =
+    sourceType === "podcast"
+      ? PodcastIntensiveHeaderFrame
+      : AudiobookPlayerHeader;
+  const title = error
+    ? t("player:status.contentUnavailable")
+    : t("content:audiobook.noSubtitles");
   return (
-    <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
-      <div className="max-w-md space-y-4 px-6 text-center">
-        {error ? (
-          <AlertCircle className="mx-auto h-12 w-12 text-status-error-fg" />
-        ) : null}
-        <div>
-          <h1 className="text-lg font-semibold text-text-primary">
-            {error
-              ? t("player:status.contentUnavailable")
-              : t("content:audiobook.noSubtitles")}
-          </h1>
+    <div className="flex h-safe-viewport-titlebar flex-col bg-surface-canvas">
+      <Header
+        backLabel={
+          audiobook
+            ? t("content:audiobook.backToAudiobooks")
+            : t("player:actions.goBack")
+        }
+        onBack={() =>
+          audiobook ? navigateToAudiobookLibrary(navigate) : navigate(-1)
+        }
+      />
+      <div className="flex min-h-0 flex-1 overflow-auto">
+        <div className="m-auto min-w-0 max-w-md px-6 py-4 text-center">
           {error ? (
+            <AlertCircle
+              aria-hidden="true"
+              className="mx-auto mb-4 size-12 text-status-error-fg"
+            />
+          ) : null}
+          <div className="flex items-center justify-center gap-2">
+            <h1 className="min-w-0 break-words text-lg font-semibold text-text-primary">
+              {title}
+            </h1>
+            {onRetry ? (
+              <RetryIconButton
+                label={t("player:actions.tryAgain")}
+                onClick={onRetry}
+              />
+            ) : null}
+          </div>
+          {error && error !== title ? (
             <p className="mt-2 text-sm text-text-secondary">{error}</p>
           ) : null}
-        </div>
-        <div className="flex justify-center gap-3">
-          {onRetry ? (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
-            >
-              {t("player:actions.tryAgain")}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() =>
-              audiobook
-                ? navigate("/audiobook", { replace: true })
-                : navigate(-1)
-            }
-            className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
-          >
-            {audiobook
-              ? t("content:audiobook.backToAudiobooks")
-              : t("player:actions.goBack")}
-          </button>
         </div>
       </div>
     </div>
@@ -448,7 +479,7 @@ export default function UnifiedPlayerView() {
   ) {
     return (
       <PlayerEntryState
-        audiobook
+        sourceType={sourceType}
         loading={player.loading}
         error={player.error}
         onRetry={player.error && player.retryable ? player.retry : undefined}
@@ -3375,6 +3406,7 @@ function UnifiedPlayerSession({
   if (loading || error) {
     return (
       <PlayerEntryState
+        sourceType={sourceType}
         loading={loading}
         error={error}
         onRetry={error && bundleRetryable ? retryBundleLoad : undefined}
@@ -3414,23 +3446,6 @@ function UnifiedPlayerSession({
 
   return (
     <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-surface-canvas">
-      {restrictionError ? (
-        <div
-          role="status"
-          className="flex shrink-0 items-center justify-between gap-3 border-b border-border-default px-4 py-2 text-sm text-text-muted"
-        >
-          <span>{restrictionError}</span>
-          {bundleRetryable ? (
-            <button
-              type="button"
-              onClick={retryBundleLoad}
-              className="shrink-0 text-action-primary-bg underline"
-            >
-              {t("player:actions.tryAgain")}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
       {sourceType === "audiobook" && audiobookProgressRecord?.conflict ? (
         <div
           role="alert"
@@ -3514,32 +3529,37 @@ function UnifiedPlayerSession({
           onSetKeymapMode={(mode) => updateSetting("podcastKeymapMode", mode)}
         />
       ) : (
-        <header className="relative z-20 shrink-0 border-b border-border-default bg-surface-canvas/90 pt-px backdrop-blur-xl">
-          <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
-            <div className="flex items-center gap-2.5 sm:gap-4">
-              <button
-                onClick={() => navigate(-1)}
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raisedHover transition-all group"
-              >
-                <BackArrowIcon className="w-4 h-4 sm:w-5 sm:h-5 transition-transform ltr:group-hover:-translate-x-0.5 rtl:group-hover:translate-x-0.5" />
-              </button>
-
-              <div className="flex-1 min-w-0">
-                <h1 className="text-base sm:text-lg font-medium text-text-primary truncate">
-                  {bundle?.title || t("player:status.audioPlayer")}
-                </h1>
-              </div>
-
-              {transcriptChoices ? (
-                <AudiobookTranscriptPicker model={transcriptChoices} />
-              ) : null}
-              <div className="hidden sm:block text-xs font-mono text-text-muted uppercase tracking-wider px-2 py-1 bg-surface-card rounded border border-border">
-                {t("player:status.audiobook")}
-              </div>
-            </div>
+        <AudiobookPlayerHeader
+          backLabel={t("player:actions.goBack")}
+          onBack={() => navigate(-1)}
+        >
+          <div className="flex-1 min-w-0">
+            <h1 className="text-base sm:text-lg font-medium text-text-primary truncate">
+              {bundle?.title || t("player:status.audioPlayer")}
+            </h1>
           </div>
-        </header>
+          {transcriptChoices ? (
+            <AudiobookTranscriptPicker model={transcriptChoices} />
+          ) : null}
+          <div className="hidden sm:block text-xs font-mono text-text-muted uppercase tracking-wider px-2 py-1 bg-surface-card rounded border border-border">
+            {t("player:status.audiobook")}
+          </div>
+        </AudiobookPlayerHeader>
       )}
+      {restrictionError ? (
+        <div
+          role="status"
+          className="flex shrink-0 items-center justify-between gap-3 border-b border-border-default px-4 py-2 text-sm text-text-muted"
+        >
+          <span>{restrictionError}</span>
+          {bundleRetryable ? (
+            <RetryIconButton
+              label={t("player:actions.tryAgain")}
+              onClick={retryBundleLoad}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       {sourceType !== "podcast" && subtitleSyncedSegments.length > 0 ? (
         <PlayerToolbar
