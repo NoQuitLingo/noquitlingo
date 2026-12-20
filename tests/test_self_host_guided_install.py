@@ -283,6 +283,29 @@ def test_supplied_certificate_checks_literal_ip_and_key(guided_shell, certs):
     assert result.returncode == 0, result.stderr
 
 
+def test_interactive_install_shows_the_guide_after_skipping_admin(guided_shell):
+    run, _, _ = guided_shell
+    result = run(
+        """
+        cmd_install() { echo 'Installed LumoraLingo.'; }
+        cmd_setup_admin() { echo 'Skipped admin setup. Run sudo lumora setup-admin to finish later.'; }
+        main install
+        """,
+        terminal=True,
+    )
+    assert result.returncode == 0, result.stdout
+    guide = run("main guide")
+    assert guide.returncode == 0, guide.stderr
+    assert "LumoraLingo is ready!" not in guide.stdout
+    assert result.stdout.count(guide.stdout) == 1
+    assert (
+        result.stdout.index("sudo lumora setup-admin")
+        < result.stdout.index("✓ LumoraLingo is ready!")
+        < result.stdout.index(guide.stdout)
+        < result.stdout.index("sudo lumora guide")
+    )
+
+
 @pytest.mark.parametrize(
     ("probe", "diagnostic"),
     [
@@ -338,6 +361,8 @@ def test_bare_install_only_retries_a_verified_local_install(
         terminal=probe == "interactive",
     )
     marker = host / "connection/pending.sha256"
+    if probe != "interactive":
+        assert "Optional AI Features" not in result.stdout
     if diagnostic:
         assert result.returncode == 4, result.stderr
         assert diagnostic in result.stderr
@@ -349,7 +374,12 @@ def test_bare_install_only_retries_a_verified_local_install(
         assert "Server address: https://learn.example.test" in result.stdout
         assert "verified from this host" in result.stdout
         if probe == "interactive":
-            assert "admin prompt" in result.stdout
+            assert result.stdout.count("Optional AI Features") == 1
+            assert (
+                result.stdout.index("Server address:")
+                < result.stdout.index("admin prompt")
+                < result.stdout.index("Optional AI Features")
+            )
         else:
             assert "admin prompt" not in result.stdout
             assert "sudo lumora setup-admin" in result.stdout
@@ -361,8 +391,9 @@ def test_selected_release_without_local_health_is_not_pending(guided_shell):
     selected = host / "releases/v1.0.0"
     selected.mkdir(parents=True)
     (host / "current").symlink_to(selected)
-    result = run("main install")
+    result = run("main install", terminal=True)
     assert result.returncode == 1
-    assert "already installed; use update" in result.stderr
-    assert "pending" not in result.stderr
+    assert "already installed; use update" in result.stdout
+    assert "pending" not in result.stdout
+    assert "Optional AI Features" not in result.stdout
     assert not (host / "shared").exists()

@@ -468,8 +468,9 @@ and fallback chat models.
 ```env
 # Empty or unset disables all live calls. The local Lab fixture still supports manual checks.
 LIVE_ASSISTANT_ENABLED_MODELS=gemini-4-live,gpt-realtime-2.1-mini,gpt-live-1.1,gpt-live-1.2
-# Backend-only API key shared by the OpenAI models.
-OPENAI_API_KEY='<secret>'
+# Keep just the models you want and set the matching backend keys.
+OPENAI_API_KEY='<your-openai-api-key>'
+GEMINI_API_KEY='<your-gemini-api-key>'
 OPENAI_LIVE_BACKEND_MODEL=gpt-6-luna
 ```
 
@@ -541,13 +542,14 @@ interruption never migrates an utterance to another profile.
 ## Speech recognition profiles
 
 Speech recognition is optional. Put these four lines in the backend `.env`
-(Self-host: `shared/.env`), using an Alibaba Cloud Model Studio workspace and
-a key authorized for the models you need. Delete any unwanted features.
+(Self-host: `shared/.env`). Replace the entire example hostname with your
+Alibaba Cloud Model Studio workspace hostname and use a key authorized for
+the models you need. Delete any unwanted features.
 
 ```env
 ASR_MAIN_PROVIDER=aliyun
-ASR_MAIN_WORKSPACE_HOST=example-workspace.cn-beijing.maas.aliyuncs.com
-ASR_MAIN_API_KEY='<workspace-key>'
+ASR_MAIN_WORKSPACE_HOST=example-workspace.region.maas.aliyuncs.com
+ASR_MAIN_API_KEY='<your-api-key>'
 ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,clip,podcast_transcription
 ```
 

@@ -527,6 +527,11 @@ Unattended installs skip it. Run `sudo lumora setup-admin` on the host to
 finish later. This needs Runtime 1.0.13 or newer and an App image with
 `scripts/user_admin.py setup-admin`; publish both for the first rollout.
 
+Starting with Runtime `1.0.19`, the first interactive install prints the
+[optional AI setup examples](../../deploy/self-host/README.md#ai-setup) after
+admin creation or a skip. Run `sudo lumora guide` to view them offline without
+reading the operator's `.env` or contacting the App.
+
 The production helper updates an existing installation. To offer the same
 prompt after a successful full or backend-only deployment, add `--setup-admin`.
 It opens a separate SSH terminal on that target; sudo may prompt again. It
@@ -827,8 +832,8 @@ uv run ruff check \
   tests/test_self_host_release_bundle.py \
   tests/test_self_host_rollback_script.py \
   tests/test_self_host_runtime_installer.py
-docker run --rm -v "${PWD}:/mnt:ro" -w /mnt koalaman/shellcheck:stable \
-  deploy/self-host/lumora deploy/self-host/install-runtime.sh \
+docker run --rm -v "${PWD}/deploy/self-host:/mnt/deploy/self-host:ro" -w /mnt koalaman/shellcheck:stable \
+  -x deploy/self-host/lumora deploy/self-host/install-runtime.sh \
   deploy/self-host/scripts/backup.sh
 ```
 
@@ -836,6 +841,8 @@ Run lifecycle tests on Linux:
 
 ```bash
 python3 -m pytest --noconftest \
+  tests/test_self_host_guided_install.py \
+  tests/test_self_host_public_downloads.py \
   tests/test_self_host_rollback_script.py \
   tests/test_self_host_lifecycle_lock.py \
   tests/test_self_host_runtime_installer.py -q

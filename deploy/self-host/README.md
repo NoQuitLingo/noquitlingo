@@ -125,6 +125,53 @@ If all manifest image refs are available from a registry, omit
 `--image-archive`. `lumora` pulls only missing images and verifies their exact
 image IDs and platform.
 
+## AI setup
+
+Reading, podcasts, audiobooks and vocabulary review work without AI API keys.
+Runtime `1.0.19` and newer show optional setup examples after the first
+interactive install, even if you skip admin creation. To see them again:
+
+```bash
+sudo lumora guide
+```
+
+The guide works offline, without Docker or a running App. It does not read
+or change your `.env`. Cloud providers may charge for usage.
+
+To configure a service, run `sudoedit /opt/lumoralingo/shared/.env` or use the
+custom path printed by the guide. Edit existing entries rather than adding
+duplicates. On older installations, copy only the missing settings from the
+[template](.env.example); do not replace the whole file.
+
+- **Text AI** explains words and sentences and answers follow-up questions.
+  Set `LLM_PRIMARY_BASE_URL` (without `/chat/completions`), `LLM_PRIMARY_API_KEY`
+  and `LLM_PRIMARY_MODEL` together. Use OpenAI, DeepSeek, Qwen or another
+  [Chat Completions endpoint](../../docs/playbooks/environment-configuration.md#unified-llm-endpoints-and-fallback).
+  A partial configuration prevents startup. Leave all three blank to skip it.
+- **Live Assistant** supports real-time voice conversations. Set the keys for
+  the providers you choose and list their models in `LIVE_ASSISTANT_ENABLED_MODELS`:
+  `gpt-realtime-2.1-mini` with `OPENAI_API_KEY`, `gemini-4-live` with
+  `GEMINI_API_KEY`, or `gpt-realtime-2.1-mini,gemini-4-live` with both keys.
+  An empty list disables calls. Text AI credentials do not enable voice calls.
+  See [Live Assistant](../../docs/playbooks/environment-configuration.md#live-assistant-beta-v2)
+  for GPT-Live's additional model requirements.
+- **[Speech Recognition](#speech-recognition)** covers Podcast Clip (the last
+  15 seconds of playback), full-episode transcription, live captions, subtitle
+  alignment and dictation. You can assign different features to different
+  providers. Asking questions about a Clip also requires Text AI.
+
+After editing, recreate just the App. A restart does not reload the file.
+
+```bash
+sudo lumora compose up -d --no-build --no-deps --force-recreate app
+sudo lumora status
+```
+
+Review **Settings → AI permissions** in the client. For live conversations,
+also enable **Settings → Beta features → Live Assistant**. If a feature is
+missing, check its required settings and model access. A healthy App does
+not confirm your provider's permissions or quota.
+
 ## Runtime Layout
 
 ```text
@@ -638,13 +685,14 @@ and [`docs/playbooks/podcast-system-runtime.md`](../../docs/playbooks/podcast-sy
 
 Reading, playback and existing transcripts work without speech credentials.
 To enable server recognition, use Runtime `1.0.18` or newer with a compatible
-App. In `/opt/lumoralingo/shared/.env`, set your Model Studio workspace hostname
-and matching key, then keep only the features you need:
+App. For Alibaba Cloud Model Studio, uncomment these lines in `shared/.env`.
+Replace the entire example hostname with your workspace hostname (no scheme
+or path), use its matching key and keep only the features you need:
 
 ```env
 ASR_MAIN_PROVIDER=aliyun
-ASR_MAIN_WORKSPACE_HOST=example-workspace.cn-beijing.maas.aliyuncs.com
-ASR_MAIN_API_KEY='<workspace-key>'
+ASR_MAIN_WORKSPACE_HOST=example-workspace.region.maas.aliyuncs.com
+ASR_MAIN_API_KEY='<your-api-key>'
 ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,clip,podcast_transcription
 ```
 
@@ -656,7 +704,8 @@ routing settings manually and [recreate the App](../../docs/playbooks/environmen
 Remove profile settings before rolling back to an incompatible App.
 
 Review the recipients in **Settings → AI permissions**. Changing providers
-will not prompt users again. Live CC and alignment share **Podcast subtitles**;
+will not prompt users again. Live CC and alignment share **Podcast subtitles**.
+Alignment needs a configured Live CC provider, not an active caption session.
 Clip and dictation have separate choices. See
 [profile examples](../../docs/playbooks/environment-configuration.md#speech-recognition-profiles)
 for Deepgram Clip, iFLYTEK, local Voxtral and worker setup.

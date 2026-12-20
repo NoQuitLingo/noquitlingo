@@ -39,6 +39,21 @@ def test_environment_templates_quote_compose_sensitive_values() -> None:
     assert _raw_env_value(self_host_env, "WS_ALLOWED_ORIGINS") == "'[]'"
 
 
+def test_self_host_template_keeps_ai_services_opt_in() -> None:
+    template = SELF_HOST_ROOT / ".env.example"
+    for endpoint in ("LLM_PRIMARY", "LLM_FALLBACK"):
+        assert _raw_env_value(template, f"{endpoint}_BASE_URL") == ""
+        assert _raw_env_value(template, f"{endpoint}_API_KEY") == "''"
+        assert _raw_env_value(template, f"{endpoint}_MODEL") == ""
+    assert _raw_env_value(template, "OPENAI_API_KEY") == "''"
+    assert _raw_env_value(template, "GEMINI_API_KEY") == "''"
+    assert _raw_env_value(template, "LIVE_ASSISTANT_ENABLED_MODELS") == ""
+    assert (
+        "# ASR_MAIN_WORKSPACE_HOST=example-workspace.region.maas.aliyuncs.com"
+        in template.read_text(encoding="utf-8").splitlines()
+    )
+
+
 def test_self_host_compose_uses_prebuilt_versioned_images_only() -> None:
     compose = _compose()
     services = compose["services"]
