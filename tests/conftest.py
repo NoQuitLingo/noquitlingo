@@ -34,8 +34,6 @@ os.environ["OPERATIONS_READ_KEY"] = ""
 os.environ["OPERATIONS_EXPECTED_PRODUCERS"] = "0"
 
 _PROVIDER_CREDENTIAL_ENV_NAMES = (
-    "DEEPSEEK_API_KEY",
-    "MINIMAX_API_KEY",
     "GEMINI_API_KEY",
     "OPENAI_API_KEY",
     "DASHSCOPE_API_KEY",
@@ -67,7 +65,7 @@ def pytest_configure(config: pytest.Config) -> None:
     # Named ASR profiles can use operator-chosen key names outside the scrub list.
     os.environ["REALTIME_ASR"] = "{}"
     # Clear complete endpoint groups: clearing only keys would leave partial
-    # settings when the developer's .env configures generic upstreams.
+    # settings when the developer's .env configures text AI.
     for role in ("PRIMARY", "FALLBACK"):
         for field in ("API_KEY", "BASE_URL", "MODEL"):
             os.environ[f"LLM_{role}_{field}"] = ""

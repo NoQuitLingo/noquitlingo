@@ -1,110 +1,66 @@
 import json
 import logging
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from pydantic import SecretStr
-from unittest.mock import MagicMock, AsyncMock, patch
-from app.services.core.llm import LLMService, settings
 
-# Since LLMService is a singleton instantiated at import time,
-# we can test the class directly or patch the instance.
+from app.config import Settings
+from app.services.core.llm import LLMService
 
 
 @pytest.fixture(autouse=True)
-def _stub_provider_client_constructors(monkeypatch):
-    """Keep legacy-provider cases independent from explicit local endpoints."""
-    for role in ("PRIMARY", "FALLBACK"):
-        monkeypatch.setattr(settings, f"LLM_{role}_BASE_URL", "")
-        monkeypatch.setattr(settings, f"LLM_{role}_API_KEY", SecretStr(""))
-        monkeypatch.setattr(settings, f"LLM_{role}_MODEL", "")
-        monkeypatch.setattr(settings, f"LLM_{role}_PROVIDER", "openai")
-        monkeypatch.setattr(settings, f"LLM_{role}_EXTRA_BODY", {})
-    monkeypatch.setattr(settings, "LLM_ATTEMPT_TIMEOUT_SECONDS", 60.0)
-    monkeypatch.setattr(settings, "LLM_TOTAL_TIMEOUT_SECONDS", 120.0)
+def openai_client(monkeypatch):
+    monkeypatch.setattr(
+        "app.services.core.llm.settings",
+        Settings(
+            _env_file=None,
+            LLM_PRIMARY_BASE_URL=" https://primary.invalid/v1/ ",
+            LLM_PRIMARY_API_KEY=" test-key ",
+            LLM_PRIMARY_MODEL=" deepseek-v4-pro ",
+            LLM_PRIMARY_PROVIDER="deepseek",
+            LLM_ATTEMPT_TIMEOUT_SECONDS=25,
+            GEMINI_API_KEY="gemini-test",
+            DASHSCOPE_API_KEY="",
+        ),
+    )
     with (
-        patch("app.services.core.llm.AsyncOpenAI"),
+        patch("app.services.core.llm.AsyncOpenAI") as client,
+        patch("app.services.core.llm.DefaultAsyncHttpxClient", SimpleNamespace),
         patch("app.services.core.llm.genai.Client"),
     ):
-        yield
+        yield client
 
 
-def test_llm_init_no_keys():
-    # Patch the settings object in app.services.core.llm
-    with (
-        patch("app.services.core.llm.settings.LLM_PROVIDER", "deepseek"),
-        patch("app.services.core.llm.settings.DEEPSEEK_API_KEY", ""),
-        patch("app.services.core.llm.settings.GEMINI_API_KEY", ""),
-    ):
-        service = LLMService()
-        assert service.sync_client is None
-        assert service.async_client is None
-        assert service.voice_client is None
-
-
-def test_llm_init_with_keys():
-    with (
-        patch("app.services.core.llm.settings.LLM_PROVIDER", "deepseek"),
-        patch("app.services.core.llm.settings.DEEPSEEK_API_KEY", "sk-test"),
-        patch("app.services.core.llm.settings.GEMINI_API_KEY", "gemini-test"),
-    ):
-        service = LLMService()
-        assert service.sync_client is None  # Sync client is removed
-        assert service.async_client is not None
-        assert service.voice_client is not None
-
-
-def test_llm_init_uses_longer_deepseek_timeout():
-    with (
-        patch("app.services.core.llm.settings.LLM_PROVIDER", "deepseek"),
-        patch("app.services.core.llm.settings.DEEPSEEK_API_KEY", "sk-test"),
-        patch("app.services.core.llm.settings.GEMINI_API_KEY", ""),
-        patch("app.services.core.llm.settings.DASHSCOPE_API_KEY", ""),
-        patch("app.services.core.llm.AsyncOpenAI") as mock_async_openai,
-    ):
-        LLMService()
-        deepseek_calls = [
-            kwargs
-            for _, kwargs in mock_async_openai.call_args_list
-            if kwargs.get("api_key") == "sk-test"
-        ]
-        assert deepseek_calls
-        assert deepseek_calls[0]["timeout"] == 60.0
-
-
-def test_llm_init_with_minimax_provider():
-    with (
-        patch("app.services.core.llm.settings.LLM_PROVIDER", "minimax"),
-        patch("app.services.core.llm.settings.MINIMAX_API_KEY", "mm-test"),
-        patch(
-            "app.services.core.llm.settings.MINIMAX_BASE_URL",
-            "https://api.minimax.chat/v1",
-        ),
-        patch("app.services.core.llm.settings.MINIMAX_MODEL_NAME", "MiniMax-M2.7"),
-        patch("app.services.core.llm.settings.GEMINI_API_KEY", ""),
-        patch("app.services.core.llm.settings.DASHSCOPE_API_KEY", ""),
-        patch("app.services.core.llm.AsyncOpenAI") as mock_async_openai,
-    ):
-        service = LLMService()
-        assert service.provider == "minimax"
-        assert service.api_key == "mm-test"
-        assert service.base_url == "https://api.minimax.chat/v1"
-        assert service.model_name == "MiniMax-M2.7"
-        mock_async_openai.assert_any_call(
-            api_key="mm-test",
-            base_url="https://api.minimax.chat/v1",
-            timeout=60.0,
-            max_retries=0,
-        )
-
-
-def test_primary_kwargs_disable_deepseek_v4_thinking_by_default():
+@pytest.mark.asyncio
+async def test_empty_configuration_disables_text_generation(monkeypatch, openai_client):
+    monkeypatch.setattr("app.services.core.llm.settings", Settings(_env_file=None))
     service = LLMService()
-    service.provider = "deepseek"
-    service.model_name = "deepseek-v4-flash"
+    assert service.base_url == service.model_name == ""
+    assert service.async_client is service.fallback_client is None
+    assert service.voice_client is None
+    openai_client.assert_not_called()
+    with pytest.raises(RuntimeError, match="not configured"):
+        await service.chat_complete(messages=[])
 
-    kwargs = service._build_primary_completion_kwargs()
 
-    assert kwargs["extra_body"]["thinking"] == {"type": "disabled"}
+def test_llm_init_uses_configured_primary(openai_client):
+    service = LLMService()
+    assert service.async_client is not None
+    assert service.fallback_client is None
+    assert service.voice_client is not None
+    assert service.provider == "deepseek"
+    openai_client.assert_called_once()
+    options = openai_client.call_args.kwargs
+    assert options["api_key"] == "test-key"
+    assert options["base_url"] == "https://primary.invalid/v1"
+    assert options["timeout"] == 25
+    assert options["max_retries"] == 0
+    assert options["http_client"].follow_redirects is False
+    think = service.build_deepgram_think_config(
+        llm_provider="primary", system_prompt=""
+    )
+    assert think["provider"]["model"] == "deepseek-v4-pro"
 
 
 @pytest.mark.asyncio
@@ -122,14 +78,6 @@ async def test_chat_complete_async_success():
     result = await service.chat_complete(messages=[{"role": "user", "content": "Hi"}])
     assert result == "Async Hello"
     mock_client.chat.completions.create.assert_called_once()
-
-
-@pytest.mark.asyncio
-async def test_chat_complete_async_no_client():
-    service = LLMService()
-    service.async_client = None
-    with pytest.raises(RuntimeError):
-        await service.chat_complete(messages=[])
 
 
 @pytest.mark.asyncio
@@ -157,8 +105,6 @@ async def test_polish_text():
 @pytest.mark.asyncio
 async def test_create_primary_json_completion_uses_named_tool_call():
     service = LLMService()
-    service.provider = "deepseek"
-    service.model_name = "deepseek-v4-flash"
     mock_client = AsyncMock()
     mock_tool_call = MagicMock()
     mock_tool_call.function.arguments = '{"answer":"ok"}'
@@ -187,7 +133,7 @@ async def test_create_primary_json_completion_uses_named_tool_call():
     assert result == '{"answer":"ok"}'
     mock_client.chat.completions.create.assert_called_once()
     _, kwargs = mock_client.chat.completions.create.call_args
-    assert kwargs["model"] == "deepseek-v4-flash"
+    assert kwargs["model"] == "deepseek-v4-pro"
     assert kwargs["tools"][0]["function"]["name"] == "return_test_payload"
     assert kwargs["tool_choice"] == {
         "type": "function",

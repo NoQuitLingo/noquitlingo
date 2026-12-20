@@ -7,6 +7,54 @@ import * as path from "node:path";
 import test from "node:test";
 import { loadDesktopTs } from "./test-helpers/typescript-runtime.mjs";
 
+test("Local-Only uses only the selected text AI endpoint without forwarding its key elsewhere", () => {
+  const { buildManagedBackendContentEnv } = loadDesktopTs(
+    "main/managedBackendEnv.ts",
+    { "./outboundNetworkPolicy": {} },
+  );
+  const env = {
+    LLM_PRIMARY_PROVIDER: "minimax",
+    LLM_PRIMARY_BASE_URL: "https://primary.invalid/v1",
+    LLM_PRIMARY_API_KEY: "primary-key",
+    LLM_PRIMARY_MODEL: "model-a",
+    LLM_FALLBACK_API_KEY: "backup-key",
+    LLM_FALLBACK_BASE_URL: "https://backup.invalid/v1",
+    LLM_FALLBACK_MODEL: "model-b",
+  };
+  const launch = (ai) =>
+    buildManagedBackendContentEnv(env, "", "", {
+      desktopRuntimeMode: "local-only",
+      localDatabasePath: "/data/local.db",
+      providerSettings: { ai },
+    });
+
+  const selected = launch({
+    mode: "remote",
+    endpointUrl: "https://primary.invalid/v1/",
+  });
+  assert.equal(selected.LLM_PRIMARY_API_KEY, "primary-key");
+  assert.equal(selected.LLM_FALLBACK_API_KEY, "");
+  assert.equal(selected.LLM_FALLBACK_MODEL, "");
+  assert.equal(
+    launch({ mode: "remote", provider: "minimax" }).LLM_PRIMARY_MODEL,
+    "model-a",
+  );
+  for (const ai of [
+    { mode: "disabled", provider: "minimax" },
+    { mode: "local", provider: "minimax" },
+    {
+      mode: "remote",
+      provider: "minimax",
+      endpointUrl: "https://other.invalid/v1",
+    },
+  ]) {
+    const blocked = launch(ai);
+    assert.equal(blocked.LLM_PRIMARY_API_KEY, "");
+    assert.equal(blocked.LLM_PRIMARY_BASE_URL, "");
+    assert.equal(blocked.LLM_PRIMARY_MODEL, "");
+  }
+});
+
 async function settingsFixture(t, { reads = [], renames = [] }) {
   function failNext(codes) {
     const code = codes.shift();

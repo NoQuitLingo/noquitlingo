@@ -128,12 +128,12 @@ def configure(args):
         "USAGE_GLOBAL_MAX_ACTIVE_OPERATIONS": 3,
         "USAGE_USER_MAX_ACTIVE_ATTEMPTS": 2,
         "USAGE_GLOBAL_MAX_ACTIVE_ATTEMPTS": 3,
-        "LLM_PROVIDER": "deepseek",
-        "DEEPSEEK_API_KEY": "synthetic",
+        "LLM_PRIMARY_PROVIDER": "deepseek",
+        "LLM_PRIMARY_API_KEY": SecretStr("synthetic"),
         # Keep the disclosed logical destination; the fixture rewrites all
         # actual network traffic at its transport boundary.
-        "DEEPSEEK_BASE_URL": "https://api.deepseek.com/v1",
-        "DEEPSEEK_MODEL_NAME": "fake-text",
+        "LLM_PRIMARY_BASE_URL": "https://api.deepseek.com/v1",
+        "LLM_PRIMARY_MODEL": "fake-text",
         "GEMINI_API_KEY": "synthetic",
         "GEMINI_VOICE_MODEL_NAME": "fake-live",
         "DEEPGRAM_API_KEY": "synthetic",
@@ -272,7 +272,7 @@ def write_configuration(args, settings):
     add(
         "text_ai",
         "deepseek",
-        settings.DEEPSEEK_BASE_URL,
+        settings.LLM_PRIMARY_BASE_URL,
         "fake-text",
         "chat_completions",
         "deepseek_chat_v1",

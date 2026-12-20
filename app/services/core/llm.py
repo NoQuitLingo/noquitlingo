@@ -89,11 +89,10 @@ def _request_body_to_json_safe(request_body: Dict[str, Any]) -> str:
 
 class LLMService:
     def __init__(self):
-        # 1. Initialize OpenAI / DeepSeek Clients
-        self.provider = settings.llm_provider
-        self.api_key = settings.llm_api_key
-        self.base_url = settings.llm_base_url
-        self.model_name = settings.llm_model_name
+        self.provider = settings.LLM_PRIMARY_PROVIDER
+        self.api_key = settings.LLM_PRIMARY_API_KEY.get_secret_value()
+        self.base_url = settings.LLM_PRIMARY_BASE_URL
+        self.model_name = settings.LLM_PRIMARY_MODEL
         self.log_request_bodies = settings.LLM_REQUEST_BODY_LOGGING_ENABLED
         self.primary_extra_body = dict(settings.LLM_PRIMARY_EXTRA_BODY)
         self.fallback_provider = settings.LLM_FALLBACK_PROVIDER
@@ -121,7 +120,7 @@ class LLMService:
         else:
             self.async_client = None
 
-        fallback_key = settings.LLM_FALLBACK_API_KEY.get_secret_value().strip()
+        fallback_key = settings.LLM_FALLBACK_API_KEY.get_secret_value()
         self.fallback_client = (
             AsyncOpenAI(
                 api_key=fallback_key,
@@ -286,7 +285,7 @@ class LLMService:
         return {
             "provider": {
                 "type": "open_ai",
-                "model": self.model_name or "deepseek-v4-flash",
+                "model": self.model_name,
                 "temperature": temperature,
             },
             "endpoint": {

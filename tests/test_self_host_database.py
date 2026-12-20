@@ -104,29 +104,14 @@ def test_unrepresentable_configuration_is_rejected_before_publishing_files(
 
 
 def test_settings_validation_aliases_are_kept_in_service_environment(tmp_path):
-    from pydantic import AliasChoices, BaseModel, Field
-
-    class BackendSettings(BaseModel):
-        DEEPSEEK_MODEL_NAME: str = Field(
-            default="default-model",
-            validation_alias=AliasChoices("DEEPSEEK_MODEL_NAME", "MODEL_NAME"),
-        )
-        PREVIEW_DIAGNOSTICS_ENABLED: bool = Field(
-            default=False,
-            validation_alias=AliasChoices(
-                "PREVIEW_DIAGNOSTICS_ENABLED", "READING_PREVIEW_DIAGNOSTICS_ENABLED"
-            ),
-        )
+    from app.config import Settings
 
     database.render_environment(
-        configuration(
-            MODEL_NAME="configured-model", READING_PREVIEW_DIAGNOSTICS_ENABLED="true"
-        ),
+        configuration(READING_PREVIEW_DIAGNOSTICS_ENABLED="true"),
         tmp_path,
-        database.settings_environment_names(BackendSettings),
+        database.settings_environment_names(Settings),
     )
-    actual = BackendSettings.model_validate(read_env(tmp_path / "app.env"))
-    assert actual.DEEPSEEK_MODEL_NAME == "configured-model"
+    actual = Settings(_env_file=None, **read_env(tmp_path / "app.env"))
     assert actual.PREVIEW_DIAGNOSTICS_ENABLED is True
 
 

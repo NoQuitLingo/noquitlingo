@@ -56,19 +56,13 @@ function applyDesktopProviderEnv(
   }
 
   const ai = providerSettings.ai;
-  if (isProviderConfigEnabled(ai)) {
-    const provider = normalizeProviderName(ai?.provider);
-    const endpointUrl = normalizeText(ai?.endpointUrl);
-    if (["deepseek", "minimax", "dashscope"].includes(provider)) {
-      env.LLM_PROVIDER = provider;
-    }
-    if (endpointUrl && provider === "deepseek") {
-      env.DEEPSEEK_BASE_URL = endpointUrl;
-    } else if (endpointUrl && provider === "minimax") {
-      env.MINIMAX_BASE_URL = endpointUrl;
-    } else if (endpointUrl && provider === "dashscope") {
-      env.DASHSCOPE_COMPATIBLE_BASE_URL = endpointUrl;
-    }
+  const aiEndpoint = normalizeText(ai?.endpointUrl);
+  if (
+    isProviderConfigEnabled(ai) &&
+    normalizeProviderName(ai?.provider) === "dashscope" &&
+    aiEndpoint
+  ) {
+    env.DASHSCOPE_COMPATIBLE_BASE_URL = aiEndpoint;
   }
 
   const ocr = providerSettings.ocr;
@@ -114,14 +108,45 @@ function applyDesktopProviderEnv(
   }
 }
 
+function matchesPrimaryEndpoint(
+  env: NodeJS.ProcessEnv,
+  ai: DesktopProviderConfig | undefined,
+): boolean {
+  const baseUrl = normalizeText(env.LLM_PRIMARY_BASE_URL);
+  if (
+    !isProviderConfigEnabled(ai) ||
+    !baseUrl ||
+    !normalizeText(env.LLM_PRIMARY_API_KEY) ||
+    !normalizeText(env.LLM_PRIMARY_MODEL)
+  ) {
+    return false;
+  }
+
+  // A Desktop selection can opt into an endpoint, never redirect its API key.
+  const address = normalizeText(ai?.endpointUrl);
+  if (address) {
+    return address.replace(/\/+$/, "") === baseUrl.replace(/\/+$/, "");
+  }
+  const provider = normalizeProviderName(ai?.provider);
+  return (
+    ai?.mode === "remote" &&
+    Boolean(provider) &&
+    provider === env.LLM_PRIMARY_PROVIDER
+  );
+}
+
 function applyLocalOnlyProviderDefaults(
   env: NodeJS.ProcessEnv,
   providerSettings: DesktopProviderSettings | undefined,
 ): void {
-  // Local-Only AI is selected by Desktop's explicit provider settings below.
-  // Inherited generic server endpoints must not override that selection or
-  // enable a paid fallback behind a disabled local AI domain.
+  // Never inherit a second, unselected destination in Local-Only mode.
   for (const role of ["PRIMARY", "FALLBACK"]) {
+    if (
+      role === "PRIMARY" &&
+      matchesPrimaryEndpoint(env, providerSettings?.ai)
+    ) {
+      continue;
+    }
     for (const field of ["BASE_URL", "API_KEY", "MODEL"]) {
       env[`LLM_${role}_${field}`] = "";
     }
@@ -141,12 +166,11 @@ function applyLocalOnlyProviderDefaults(
       realtimeCaptionProvider,
     );
 
-  if (!isProviderConfigEnabled(providerSettings?.ai)) {
-    env.DEEPSEEK_API_KEY = "";
-    env.MINIMAX_API_KEY = "";
-    if (!realtimeCaptionUsesDashScope) {
-      env.DASHSCOPE_API_KEY = "";
-    }
+  if (
+    !isProviderConfigEnabled(providerSettings?.ai) &&
+    !realtimeCaptionUsesDashScope
+  ) {
+    env.DASHSCOPE_API_KEY = "";
   }
 
   const speechSynthesisProvider = normalizeProviderName(

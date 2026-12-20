@@ -10,9 +10,11 @@ Create a `.env` file in the project root. Use `.env.example` for the full option
 ## Minimum Local Setup
 
 ```env
-# Required for LLM features
-DEEPSEEK_API_KEY=your_key
-MODEL_NAME=deepseek-v4-flash
+# Optional text AI: one OpenAI-compatible endpoint (DeepSeek example)
+LLM_PRIMARY_BASE_URL=https://api.deepseek.com/v1
+LLM_PRIMARY_API_KEY='your_key'
+LLM_PRIMARY_MODEL=deepseek-v4-flash
+LLM_PRIMARY_PROVIDER=deepseek
 
 # Required for Gemini Voice Practice
 GEMINI_API_KEY=your_key
@@ -318,21 +320,26 @@ LLM_ATTEMPT_TIMEOUT_SECONDS=60
 LLM_TOTAL_TIMEOUT_SECONDS=120
 ```
 
-Each configured endpoint requires all three fields; partial configuration fails
-startup without printing credentials. Generic primary settings take precedence
-over the retained `LLM_PROVIDER` / `DEEPSEEK_*` / `MINIMAX_*` settings. Leaving
-all generic primary fields empty preserves the legacy primary. A fallback can
-also be added to a legacy primary. Keep keys backend-only and restart the backend
-after edits; Compose installations must recreate App to reload environment.
-Desktop Local-Only continues to use its explicit provider settings; its launcher
-clears inherited generic endpoints so a disabled AI domain cannot acquire a paid
-fallback. Feature-level outer deadlines still apply: choose a shorter attempt
-budget when both providers must fit inside a particular caller's deadline.
+Leave both endpoints blank to disable text AI. Each configured endpoint requires
+a base URL, API key and model. A partial endpoint or a fallback without a primary
+stops startup without printing credentials. Keep keys backend-only. After edits,
+restart the backend or [recreate App on Self-host](#self-host-quoting-and-reload-semantics).
 
-Optional `LLM_PRIMARY_PROVIDER` / `LLM_FALLBACK_PROVIDER` are bounded identifiers
-(default `openai` for generic endpoints), used for hosted pricing bindings and
-compatibility defaults. Select `deepseek` or `minimax` to retain their existing
-request-option normalization, or configure endpoint-local JSON
+Desktop Local-Only never enables the fallback. It uses a complete primary from
+the launch environment only when the selected service address matches, or when
+a remote service selected by name matches the explicit provider ID. Desktop
+settings cannot redirect the key to a different address.
+
+Feature-level outer deadlines still apply: choose a shorter attempt budget when
+both providers must fit inside a particular caller's deadline.
+
+`LLM_PRIMARY_PROVIDER` and `LLM_FALLBACK_PROVIDER` default to `openai`.
+Other example IDs include `deepseek`, `qwen`, `openrouter`, `groq`, and `mistral`.
+You can use your own ID (1–32 lowercase letters, digits, dots, underscores or
+hyphens). The ID controls hosted pricing bindings and provider-specific request
+defaults where available. It does not supply a URL, key or model.
+
+For custom options, set endpoint-local JSON
 `LLM_PRIMARY_EXTRA_BODY` / `LLM_FALLBACK_EXTRA_BODY`. Primary-specific options and
 model overrides are never copied to the alternate endpoint. Qualification must
 cover tools, JSON, streaming and usage receipts, not just an HTTP 200 response.
@@ -343,7 +350,7 @@ invalid requests, credentials, cancellation and safety refusals do not trigger a
 switch. Streaming may switch only before emitting content, reasoning, refusal or
 tool-call deltas. Provider circuits are process-local: three eligible failures
 open a circuit for 30 seconds, followed by one recovery trial. SDK retries stay
-disabled. Explicit DashScope and native/live voice paths are not migrated.
+disabled. Explicit DashScope and native/live voice paths are configured separately.
 
 Hosted installations must approve both exact provider/endpoint/model/account
 bindings in `config/usage/`, fund each submission and allow sufficient attempts.

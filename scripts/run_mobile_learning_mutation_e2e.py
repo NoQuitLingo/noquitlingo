@@ -55,12 +55,10 @@ DEFAULT_POSTGRES_URL = (
 _PROVIDER_SECRET_NAMES = {
     "BAIDU_AISTUDIO_ACCESS_TOKEN",
     "DEEPGRAM_API_KEY",
-    "DEEPSEEK_API_KEY",
     "DICTIONARY_SERVICE_API_KEY",
     "ELEVENLABS_API_KEY",
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",
-    "MINIMAX_API_KEY",
     "OPENAI_API_KEY",
     "PODCAST_INDEX_API_KEY",
     "PODCAST_INDEX_API_SECRET",
@@ -169,8 +167,6 @@ def build_isolated_environment(
             "USE_HTTPS": "false",
             "DEBUG": "false",
             "PREVIEW_DIAGNOSTICS_ENABLED": "false",
-            "LLM_PROVIDER": "deepseek",
-            "DEEPSEEK_MODEL_NAME": "mobile-e2e-no-provider",
             "COLLOCATION_PREFETCH_MAX_CONCURRENT": "0",
             "LLM_REQUEST_BODY_LOGGING_ENABLED": "false",
             "SENSEVOICE_PRELOAD": "false",
@@ -184,14 +180,18 @@ def build_isolated_environment(
             "TRANSCRIPTION_SERVICE_API_KEYS": "[]",
             "REALTIME_CAPTION_ENABLED_PROVIDERS": "[]",
             "PODCAST_DISCOVERY_ENABLED_PROVIDERS": '["apple"]',
-            "DEEPSEEK_BASE_URL": "http://127.0.0.1:9/v1",
-            "MINIMAX_BASE_URL": "http://127.0.0.1:9/v1",
             "DASHSCOPE_COMPATIBLE_BASE_URL": "http://127.0.0.1:9/v1",
             "PYTHONUNBUFFERED": "1",
         }
     )
     for key in _PROVIDER_SECRET_NAMES:
         environment[key] = ""
+    # Override .env as well as inherited credentials. Partial endpoints fail startup.
+    for role in ("PRIMARY", "FALLBACK"):
+        for field in ("BASE_URL", "API_KEY", "MODEL"):
+            environment[f"LLM_{role}_{field}"] = ""
+        environment[f"LLM_{role}_PROVIDER"] = "openai"
+        environment[f"LLM_{role}_EXTRA_BODY"] = "{}"
     return environment
 
 
