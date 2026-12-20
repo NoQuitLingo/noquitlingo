@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
 
@@ -9,7 +9,10 @@ interface SettingsSectionProps {
   children: ReactNode;
   navigationId?: string;
   showHeading?: boolean;
+  compact?: boolean;
 }
+
+const CompactSettings = createContext(false);
 
 export const SettingsSection = ({
   title,
@@ -17,16 +20,25 @@ export const SettingsSection = ({
   children,
   navigationId,
   showHeading = true,
+  compact = false,
 }: SettingsSectionProps) => (
   <section className="py-2 sm:py-3" data-settings-section={navigationId}>
     {showHeading && (
-      <h2 className="mb-5 sm:mb-8 flex items-center gap-2.5 sm:gap-3 text-lg sm:text-xl font-serif font-bold text-text-primary">
+      <h2
+        className={`${compact ? "mb-6" : "mb-5 sm:mb-8"} flex items-center gap-2.5 sm:gap-3 text-lg sm:text-xl font-serif font-bold text-text-primary`}
+      >
         <Icon className="h-4 w-4 shrink-0 text-action-primary-bg sm:h-5 sm:w-5" />
         {title}
       </h2>
     )}
 
-    <div className="space-y-5 sm:space-y-6">{children}</div>
+    <CompactSettings.Provider value={compact}>
+      <div
+        className={compact ? "flex flex-col gap-5" : "space-y-5 sm:space-y-6"}
+      >
+        {children}
+      </div>
+    </CompactSettings.Provider>
   </section>
 );
 
@@ -36,6 +48,7 @@ interface SettingsRowProps {
   children: ReactNode;
   layout?: "stacked" | "inline";
   contentMode?: "split" | "full";
+  subordinate?: boolean;
 }
 
 export const SettingsRow = ({
@@ -44,53 +57,78 @@ export const SettingsRow = ({
   children,
   layout = "stacked",
   contentMode = "split",
-}: SettingsRowProps) => (
-  <div className="pt-4 first:pt-0">
-    {layout === "inline" ? (
-      <>
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="text-base font-medium tracking-wide text-text-primary">
-            {title}
-          </h3>
-          <div className="shrink-0">{children}</div>
+  subordinate = false,
+}: SettingsRowProps) => {
+  const compact = useContext(CompactSettings);
+  const heading = (
+    <h3
+      className={
+        subordinate
+          ? "text-sm font-medium text-text-secondary"
+          : compact
+            ? "text-base font-medium text-text-primary"
+            : "text-base font-medium tracking-wide text-text-primary"
+      }
+    >
+      {title}
+    </h3>
+  );
+  const hint = description && (
+    <p
+      className={
+        compact
+          ? "mt-1 text-sm leading-relaxed text-text-muted [overflow-wrap:anywhere]"
+          : "mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words"
+      }
+    >
+      {description}
+    </p>
+  );
+  return (
+    <div
+      data-settings-row=""
+      className={
+        subordinate
+          ? "-mt-2.5 ms-1 border-s-2 border-border-subtle ps-5"
+          : compact && contentMode !== "full"
+            ? undefined
+            : "pt-4 first:pt-0"
+      }
+    >
+      {layout === "inline" ? (
+        <>
+          <div
+            className={`flex justify-between gap-3 ${compact ? "min-h-11 items-center" : "items-start"}`}
+          >
+            {heading}
+            <div className="shrink-0">{children}</div>
+          </div>
+          {hint}
+        </>
+      ) : contentMode === "full" ? (
+        <>
+          {heading}
+          {hint}
+          <div className="mt-4 w-full">{children}</div>
+        </>
+      ) : (
+        <div
+          className={`flex flex-col justify-between gap-3 md:flex-row md:gap-6 ${compact ? "md:min-h-11 md:items-center" : "md:items-start"}`}
+        >
+          <div className="min-w-0 flex-1">
+            {heading}
+            {hint && <div className="max-w-lg">{hint}</div>}
+          </div>
+          <div
+            className={`flex w-full items-stretch md:w-auto md:min-w-[220px] md:justify-end ${compact ? "md:max-w-[60%]" : "shrink-0"}`}
+          >
+            {children}
+          </div>
         </div>
-        {description && (
-          <p className="mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words">
-            {description}
-          </p>
-        )}
-      </>
-    ) : contentMode === "full" ? (
-      <>
-        <h3 className="text-base font-medium tracking-wide text-text-primary">
-          {title}
-        </h3>
-        {description && (
-          <p className="mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words">
-            {description}
-          </p>
-        )}
-        <div className="mt-4 w-full">{children}</div>
-      </>
-    ) : (
-      <div className="flex flex-col md:flex-row md:items-start justify-between gap-3 md:gap-6">
-        <div className="flex-1">
-          <h3 className="text-base font-medium tracking-wide text-text-primary">
-            {title}
-          </h3>
-          {description && (
-            <p className="mt-1.5 max-w-lg text-sm font-light leading-relaxed text-text-muted break-words">
-              {description}
-            </p>
-          )}
-        </div>
-        <div className="w-full md:w-auto md:min-w-[220px] shrink-0 flex items-stretch md:justify-end">
-          {children}
-        </div>
-      </div>
-    )}
-  </div>
-);
+      )}
+    </div>
+  );
+};
 
 interface ToggleProps {
   value: boolean;
@@ -267,11 +305,7 @@ export const Select = ({
     const labelStyle = wrapLabels ? "min-w-0 break-words" : "truncate";
 
     return (
-      <div
-        className={
-          wrapLabels ? "relative w-full" : "relative w-full md:w-[240px]"
-        }
-      >
+      <div className="relative w-full max-w-full md:w-[240px]">
         <button
           ref={triggerRef}
           type="button"
@@ -334,7 +368,7 @@ export const Select = ({
 
   return (
     <div
-      className={`grid w-full gap-2 bg-surface-card rounded-xl p-1.5 border border-border sm:w-auto sm:flex sm:flex-wrap sm:items-center ${
+      className={`grid w-full gap-2 bg-surface-card rounded-xl p-1.5 border border-border sm:w-auto sm:max-w-full sm:flex ${
         options.length <= 2 ? "grid-cols-2" : "grid-cols-3"
       }`}
     >
@@ -343,7 +377,7 @@ export const Select = ({
           type="button"
           key={opt}
           onClick={() => onChange(opt)}
-          className={`w-full sm:w-auto px-3 sm:px-4 py-2 text-xs font-medium rounded-md transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
+          className={`min-w-0 w-full sm:w-auto [overflow-wrap:anywhere] px-2 lg:px-4 py-2 text-xs font-medium rounded-md transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
             value === opt
               ? "bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bgHover active:bg-action-primary-bgPressed"
               : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary active:bg-action-secondary-bgHover"

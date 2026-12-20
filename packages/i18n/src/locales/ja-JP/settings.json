@@ -100,13 +100,13 @@
   },
   "usageAnalytics": {
     "title": "利用状況の分析",
-    "label": "利用状況の分析データを共有",
+    "label": "利用データを共有",
     "description": "任意の設定です。このインストール環境の現在のアカウントと送信先にのみ適用されます。設定にかかわらず、学習の進捗や同期は利用できます。",
     "recipient": "送信先：{{recipient}}（{{origin}}）",
     "privacyNotice": "プライバシーに関するお知らせ",
     "privacyNoticeError": "プライバシー通知を開けませんでした。選択内容は変更されていません。リンクを選んで再試行してください。",
     "retention": "オフにすると、ここにある未送信の分析データを削除します。送信済みのデータは削除されません。保存期間と削除方法はプライバシーに関するお知らせをご覧ください。Apple と Google のクラッシュレポートは各プラットフォームの共有設定に従います。",
-    "unavailable": "このサーバーでは利用状況の分析が設定されていないか、ローカル専用モードのため利用できません。",
+    "unavailable": "接続中のサーバーでは利用状況の分析が有効になっていません。",
     "storageError": "分析はオフになっていますが、選択を保存できませんでした。アプリを閉じる前にもう一度お試しください。",
     "sdkError": "分析を開始できませんでした。アプリは引き続き利用できます。設定からもう一度お試しください。",
     "invitationTitle": "LumoraLingo の改善にご協力ください",
@@ -178,9 +178,9 @@
     },
     "categories": {
       "preferences": "環境設定",
-      "preferencesSummary": "テーマ、発音、音声、リマインダー",
-      "learning": "学習と集中プレーヤー",
-      "learningSummary": "コロケーション、復習への保存、リプレイ動作",
+      "preferencesSummary": "表示言語、外観、自動発音、リマインダー",
+      "learning": "学習と精聴",
+      "learningSummary": "発音の再生元、読書ヒント、フレーズの強調表示、繰り返し再生",
       "wordbooks": "共有単語帳",
       "dictionaries": "辞書",
       "podcast": "ポッドキャスト",
@@ -199,18 +199,18 @@
   },
   "preferences": {
     "hapticFeedback": "触覚フィードバック",
-    "autoPronounce": "自動発音",
+    "autoPronounce": "単語を調べたときに発音を自動再生",
     "speechSpeed": "読み上げ速度",
     "speedValue": "{{speed}}倍"
   },
   "dictationLanguage": {
     "title": "音声入力の言語",
     "unavailable": "{{language}}（利用不可）",
-    "followExplanation": "解説の言語に合わせる",
+    "followExplanation": "AI 解説と同じ言語",
     "loadFailed": "音声入力の言語設定を開き直す"
   },
   "lookupPronunciation": {
-    "sourceTitle": "単語検索の発音",
+    "sourceTitle": "発音の再生元",
     "client": "オフライン（Nano）",
     "server": "サーバーで生成",
     "providerTitle": "サーバーの音声プロバイダー",
@@ -237,32 +237,30 @@
     "preparationRetry": "発音エンジンのダウンロードを再試行"
   },
   "learning": {
-    "sectionTitle": "学習と集中プレーヤー",
-    "markerPrefetch": "マーク時に解説を準備",
-    "collocationLevel": "コロケーション表示レベル",
-    "lookupLimit": "検索の追加質問上限",
+    "sectionTitle": "学習と精聴",
+    "markerPrefetch": "マークしたときに AI 解説を事前生成",
+    "collocationLevel": "強調表示するフレーズ",
+    "lookupLimit": "1 回の検索での追加質問の上限",
     "podcastShortcutMode": "ポッドキャストのショートカットモード",
-    "replayAfterMark": "マーク後にリプレイ",
-    "revealContext": "最後のリプレイで文脈を表示",
-    "levelHelp": {
-      "basic": "難しいコロケーションのみ表示します。",
-      "core": "中程度と難しいコロケーションを表示します。",
-      "full": "検出されたすべてのコロケーションを表示します。"
-    },
+    "replayAfterMark": "聞き取れなかった箇所をマークしたら自動で再生",
+    "revealContext": "マスク中は最後の再生時にこの区間の字幕を表示",
     "collocation": {
-      "basic": "基本",
-      "core": "標準",
+      "basic": "上級のみ",
+      "core": "中級以上",
       "full": "すべて"
     },
     "shortcut": {
       "standard": "標準",
-      "vim": "Vim"
+      "vim": "Vim（j/k で移動）"
     },
-    "questions_one": "質問{{count}}件",
-    "questions_other": "質問{{count}}件",
-    "replayOff": "オフ",
+    "questions_one": "{{count}} 回",
+    "questions_other": "{{count}} 回",
+    "replayOff": "マークのみ、再生なし",
     "totalPlays_one": "合計{{count}}回再生",
-    "totalPlays_other": "合計{{count}}回再生"
+    "totalPlays_other": "合計{{count}}回再生",
+    "wordWiseTitle": "WordWise 読書ヒント",
+    "wordWiseHint": "強調表示した単語やフレーズに短い英語の語釈を表示します。",
+    "wordWisePhrases": "強調表示されていないフレーズにも語釈を表示"
   },
   "account": {
     "title": "アカウント",
@@ -291,7 +289,7 @@
     "entries_other": "{{formattedCount}}項目",
     "working": "処理中…",
     "importFile": "ファイルをインポート",
-    "empty": "単語帳はまだありません。ファイルをインポートして作成してください。",
+    "empty": "単語帳はまだありません",
     "importedFileName": "インポートした単語帳.txt",
     "importSummary": "「{{name}}」のインポートが完了しました：{{importedCount}}件追加、重複{{duplicateCount}}件と無効な行{{skippedCount}}件をスキップしました。",
     "importedNotice_other": "{{formattedCount}} 件をインポートしました",
@@ -327,7 +325,8 @@
       "summaryWithEntries_one": "{{kind}} — {{formattedCount}}項目",
       "summaryWithEntries_other": "{{kind}} — {{formattedCount}}項目",
       "saveError": "辞書ソースの変更を保存できませんでした。選択内容は残っているため、もう一度試せます。"
-    }
+    },
+    "configureServer": "接続中のサーバーで辞書を設定してください。"
   },
   "server": {
     "title": "サーバー接続",
@@ -342,7 +341,7 @@
   },
   "podcast": {
     "title": "ポッドキャスト",
-    "speed": "既定のポッドキャスト速度",
+    "speed": "ポッドキャストの標準再生速度",
     "speedSummary": "{{speed}}倍速で再生",
     "shakeToClip": "振って Clip を開く",
     "shakeCalibration": {
@@ -354,7 +353,7 @@
       "default": "標準",
       "firm": "強め"
     },
-    "proxyAudio": "ポッドキャスト音声にサーバーを使用",
+    "proxyAudio": "サーバー経由でポッドキャストの音声を再生・ダウンロード",
     "cache": {
       "title": "再生キャッシュ",
       "description": "スムーズな再生のため、一時保存されたポッドキャスト音声です。ダウンロード済みエピソードは別に管理されます。",
@@ -509,18 +508,11 @@
     },
     "accountSettings": "アカウント設定",
     "preferences": {
-      "themeDescription": "この端末の外観に合わせるか、Web、デスクトップ、モバイルで固定のライトまたはダークテーマを選択します。",
-      "autoPronounceDescription": "リーディングモードまたはセンテンス学習で単語をクリックしたとき、自動的に発音音声を再生します。"
+      "summary": "表示言語、外観、自動発音"
     },
     "learning": {
-      "markerPrefetchDescription": "読書中にマークした単語やフレーズのAI解説を事前に準備し、開く際の待ち時間を減らします。",
-      "lookupDescription": "文脈辞書の各検索で利用できる追加質問の最大数です。Webとモバイルで同期されます。",
-      "shortcutTitle": "集中モードのショートカット",
-      "shortcutDescription": "ポッドキャスト集中リスニングのキーボード操作を選択します。「標準」は一般的なキーを使用し、「Vim」はj/k移動とクイックジャンプを有効にします。",
-      "replayDescription": "Mまたはマークを押した後の合計再生回数を選択します。「オフ」は再生せず、不明だった時点だけを記録します。",
-      "revealDescription": "マスク中、最後の再生時にリプレイ範囲と重なる字幕だけを表示します。新しいマスクセッションを始めると表示した文脈はリセットされます。",
-      "transcriptOnDemandTitle": "復習時に必要なときだけ文字起こしを表示",
-      "transcriptOnDemandDescription": "不明マークの復習では文字起こしを既定で隠し、必要な場合だけ表示します。"
+      "shortcutTitle": "精聴のショートカット",
+      "transcriptOnDemandTitle": "聞き取れなかった箇所の復習では最初に本文を隠す"
     },
     "wordbooks": {
       "importErrorMessage": "この単語帳をインポートできませんでした。ファイルを確認してください。",
@@ -563,7 +555,6 @@
         "customTitle": "カスタム辞書",
         "localDescription": "ローカル辞書フォルダーをスキャンして検索用に準備し、各ビルドを確認してからソースを有効にします。",
         "serverDescription": "設定済みのサーバー側辞書ルートにあるソースファイルから辞書を構築します。",
-        "customDescription": "カスタム辞書の構築には、デスクトップのローカルモードまたはセルフホストのサーバー側辞書インポート設定が必要です。",
         "unavailable": "この設定では辞書のインポートを利用できません。",
         "notChecked": "辞書インポートを利用できるか、まだ確認されていません。",
         "capabilityError": "辞書インポートを利用できるか確認できませんでした。もう一度お試しください。",
@@ -587,8 +578,8 @@
         "rebuildStarted": "辞書の再構築ジョブを開始しました。",
         "retryError": "この辞書の構築を再開できませんでした。もう一度お試しください。",
         "checkingCapability": "辞書インポート機能を確認中…",
-        "remoteDesktopHelp": "このデスクトップセッションは別のサーバーに接続されているため、このコンピューターのフォルダーを読み取れません。そのサーバーで許可されたフォルダーに辞書ファイルを追加するか、デスクトップを端末専用モードに切り替えてください。",
-        "availabilityHelp": "カスタム辞書の構築は、デスクトップの端末専用モード、またはローカルインポートを有効にしたセルフホストサーバーで利用できます。このサーバーに登録済みの辞書は引き続き有効にして使用できます。",
+        "remoteDesktopHelp": "サーバーからこの端末のフォルダーは読み取れません。辞書をサーバーで許可されたフォルダーに置くか、端末専用モードに切り替えてください。",
+        "availabilityHelp": "デスクトップ版を端末専用モードで使うか、セルフホストのサーバーで辞書のインポートを有効にしてください。",
         "serverEnabled": "サーバー側インポートが有効です",
         "serverHelp": "パスは辞書サービスのホスト上で解決されます。設定済みのサーバールートをスキャンする場合は空欄のままにするか、許可されたルート内のパスを入力してください。",
         "choose": "選択",
@@ -629,11 +620,8 @@
     },
     "podcast": {
       "sectionTitle": "コンテンツと再生",
-      "defaultSpeedTitle": "既定の再生速度",
-      "defaultSpeedDescription": "すべてのポッドキャストエピソードで使う再生速度を設定します。新しいエピソードの開始時に適用されます。",
-      "proxyDescription": "現在のサーバー経由でポッドキャスト音声を再生・ダウンロードします。直接ダウンロードの方が適している場合はオフにしてください。",
-      "transcriptionTitle": "文字起こしサーバーのアドレス",
-      "transcriptionDescription": "別の文字起こしサービス用の任意のアドレスです。現在のサーバーを使用する場合は空欄にします。",
+      "transcriptionTitle": "音声文字起こしサービスの URL",
+      "transcriptionDescription": "既定では接続中のサーバーを使用します。",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
     },
     "server": {
@@ -646,9 +634,7 @@
     "desktop": {
       "loading": "デスクトップの詳細を読み込み中…",
       "operatingSystemTitle": "オペレーティングシステム",
-      "operatingSystemDescription": "LumoraLingoを実行しているオペレーティングシステムです。",
       "serviceModeTitle": "サービスモード",
-      "serviceModeDescription": "このデスクトップ環境がアプリサービスへ接続する方法です。",
       "serviceModes": {
         "sidecar": "内蔵ローカルサービス",
         "managed": "管理対象ローカルサービス",
@@ -657,16 +643,15 @@
         "unknown": "不明"
       },
       "logs": {
-        "title": "ログフォルダーを開く",
-        "description": "トラブルシューティングやサポート用にローカルのデスクトップログを開きます。",
+        "title": "ログフォルダー",
         "opening": "開いています…",
-        "open": "ログを開く",
+        "open": "開く",
         "opened": "ローカルログを開きました。アップロードは行われていません。",
         "openError": "ログフォルダーを開けませんでした。代わりに診断情報をエクスポートしてください。"
       },
       "diagnostics": {
         "title": "診断情報をエクスポート",
-        "description": "デスクトップの詳細とログを含むローカルのサポート用バンドルを作成します。自動的にアップロードされることはありません。",
+        "description": "書き出すファイルには端末情報とログが含まれます。自動的にアップロードされることはありません。",
         "copied": "コピーしました",
         "copyFailed": "コピーに失敗しました",
         "copyDetails": "デスクトップの詳細をコピー",
@@ -744,8 +729,7 @@
         }
       },
       "contentFolder": {
-        "title": "学習コンテンツフォルダー",
-        "description": "LumoraLingoがダウンロードした学習コンテンツをこの端末で保存する場所を選択します。ライブラリ、キャッシュ、一時ファイルは自動的に整理されます。",
+        "title": "学習コンテンツのダウンロード先",
         "chooseDialog": "学習コンテンツフォルダーを選択",
         "choose": "フォルダーを選択",
         "updated": "学習コンテンツフォルダーを更新しました。"
@@ -755,9 +739,7 @@
   "language": {
     "sectionTitle": "言語",
     "uiTitle": "アプリの言語",
-    "uiDescription": "メニュー、操作、メッセージに使用する言語を選択します。",
-    "explanationTitle": "解説の言語",
-    "explanationDescription": "AIの詳しい解説に使う言語です。アプリの表示言語は変わりません。",
+    "explanationTitle": "AI 解説の言語",
     "options": {
       "system": "システム設定に従う",
       "enUS": "English (United States)",

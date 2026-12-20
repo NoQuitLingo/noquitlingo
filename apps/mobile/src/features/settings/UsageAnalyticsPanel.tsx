@@ -34,6 +34,8 @@ export function UsageAnalyticsPanel({
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, () => OFF);
   const disclosure = owner?.getDisclosure();
   const available = snapshot.available && Boolean(disclosure);
+  const showDetails =
+    available || snapshot.decision !== "unset" || snapshot.error !== null;
 
   return (
     <View className="mb-8" testID="settings-usage-analytics">
@@ -48,8 +50,16 @@ export function UsageAnalyticsPanel({
           <Text className="text-text-primary font-medium">
             {t("settings:usageAnalytics.label")}
           </Text>
-          <Text className="text-text-muted text-sm leading-5 mt-1">
-            {t("settings:usageAnalytics.description")}
+          <Text
+            className={
+              showDetails
+                ? "text-text-muted text-sm leading-5 mt-1"
+                : "text-text-muted text-xs leading-5 mt-1"
+            }
+          >
+            {showDetails
+              ? t("settings:usageAnalytics.description")
+              : t("settings:usageAnalytics.unavailable")}
           </Text>
         </View>
         <ExpoSettingsSwitch
@@ -94,14 +104,16 @@ export function UsageAnalyticsPanel({
             </Text>
           ) : null}
         </View>
-      ) : (
+      ) : showDetails ? (
         <Text className="text-text-muted text-sm leading-5 mb-3">
           {t("settings:usageAnalytics.unavailable")}
         </Text>
+      ) : null}
+      {showDetails && (
+        <Text className="self-start text-text-muted text-sm leading-5">
+          {t("settings:usageAnalytics.retention")}
+        </Text>
       )}
-      <Text className="self-start text-text-muted text-sm leading-5">
-        {t("settings:usageAnalytics.retention")}
-      </Text>
       {snapshot.error ? (
         <Text
           accessibilityRole="alert"

@@ -100,13 +100,13 @@
   },
   "usageAnalytics": {
     "title": "Usage analytics",
-    "label": "Share usage analytics",
+    "label": "Share usage data",
     "description": "Optional, for this account and reporting destination on this installation. Learning progress and sync work either way.",
     "recipient": "Recipient: {{recipient}} ({{origin}})",
     "privacyNotice": "Privacy notice",
     "privacyNoticeError": "We couldn't open the privacy notice. Your choice is unchanged. Select the link to try again.",
     "retention": "Turning this off deletes unsent analytics here, not data already sent. See the privacy notice for retention and deletion. Apple and Google crash reporting follows platform sharing settings.",
-    "unavailable": "Usage analytics is not configured for this server or is unavailable in Local-Only mode.",
+    "unavailable": "Usage analytics isn’t enabled on this server.",
     "storageError": "Analytics is off here, but we could not save your choice. Retry before closing the app.",
     "sdkError": "Analytics could not start. Your app still works. You can try again in Settings.",
     "invitationTitle": "Help improve LumoraLingo",
@@ -178,9 +178,9 @@
     },
     "categories": {
       "preferences": "Preferences",
-      "preferencesSummary": "Theme, pronunciation, speech, and reminders",
-      "learning": "Learning & Intensive Player",
-      "learningSummary": "Collocations, review capture, replay behavior",
+      "preferencesSummary": "App language, appearance, automatic pronunciation and reminders",
+      "learning": "Learning & intensive listening",
+      "learningSummary": "Pronunciation source, reading hints, phrase highlighting and replay",
       "wordbooks": "Shared Wordbooks",
       "dictionaries": "Dictionaries",
       "podcast": "Podcast",
@@ -199,18 +199,18 @@
   },
   "preferences": {
     "hapticFeedback": "Haptic feedback",
-    "autoPronounce": "Auto-Pronunciation",
+    "autoPronounce": "Play pronunciation on lookup",
     "speechSpeed": "Speech Speed",
     "speedValue": "{{speed}}x"
   },
   "dictationLanguage": {
     "title": "Dictation language",
     "unavailable": "{{language}} (unavailable)",
-    "followExplanation": "Follow explanation language",
+    "followExplanation": "Use AI explanation language",
     "loadFailed": "Reopen dictation settings"
   },
   "lookupPronunciation": {
-    "sourceTitle": "Lookup pronunciation",
+    "sourceTitle": "Pronunciation source",
     "client": "Offline (Nano)",
     "server": "On the server",
     "providerTitle": "Server speech provider",
@@ -237,32 +237,30 @@
     "preparationRetry": "Retry pronunciation download"
   },
   "learning": {
-    "sectionTitle": "Learning & Intensive Player",
-    "markerPrefetch": "Prepare explanations when marking",
-    "collocationLevel": "Collocation Display Level",
-    "lookupLimit": "Lookup Follow-up Limit",
+    "sectionTitle": "Learning & intensive listening",
+    "markerPrefetch": "Prepare AI explanations when marking",
+    "collocationLevel": "Phrases to highlight",
+    "lookupLimit": "Max follow-up questions per lookup",
     "podcastShortcutMode": "Podcast Shortcut Mode",
-    "replayAfterMark": "Replay After Mark",
-    "revealContext": "Reveal Context On Final Replay",
-    "levelHelp": {
-      "basic": "Show difficult collocations only.",
-      "core": "Show medium and difficult collocations.",
-      "full": "Show all detected collocations."
-    },
+    "replayAfterMark": "Auto-replay segments marked as unclear",
+    "revealContext": "In mask mode, show this segment’s subtitles on the last play",
     "collocation": {
-      "basic": "Basic",
-      "core": "Core",
-      "full": "Full"
+      "basic": "Hard only",
+      "core": "Medium + hard",
+      "full": "All"
     },
     "shortcut": {
       "standard": "Standard",
-      "vim": "Vim"
+      "vim": "Vim (j/k to move)"
     },
     "questions_one": "{{count}} question",
     "questions_other": "{{count}} questions",
-    "replayOff": "Off",
+    "replayOff": "Mark only, no replay",
     "totalPlays_one": "{{count}} total play",
-    "totalPlays_other": "{{count}} total plays"
+    "totalPlays_other": "{{count}} total plays",
+    "wordWiseTitle": "WordWise reading hints",
+    "wordWiseHint": "Show short English definitions for highlighted words and phrases.",
+    "wordWisePhrases": "Also show definitions for phrases that aren’t highlighted"
   },
   "account": {
     "title": "Account",
@@ -291,7 +289,7 @@
     "entries_other": "{{formattedCount}} entries",
     "working": "Working…",
     "importFile": "Import File",
-    "empty": "No wordbooks yet. Import a file to create one.",
+    "empty": "No wordbooks yet",
     "importedFileName": "Imported Wordbook.txt",
     "importSummary": "Import complete for \"{{name}}\": added {{importedCount}}; duplicates skipped {{duplicateCount}}; invalid rows skipped {{skippedCount}}.",
     "importedNotice_one": "{{formattedCount}} entry imported",
@@ -328,7 +326,8 @@
       "summaryWithEntries_one": "{{kind}} — {{formattedCount}} entry",
       "summaryWithEntries_other": "{{kind}} — {{formattedCount}} entries",
       "saveError": "Dictionary source changes weren't saved. Your choices remain here so you can try again."
-    }
+    },
+    "configureServer": "Set up a dictionary on the connected server."
   },
   "server": {
     "title": "Server Connection",
@@ -343,7 +342,7 @@
   },
   "podcast": {
     "title": "Podcast",
-    "speed": "Default Podcast Speed",
+    "speed": "Default podcast speed",
     "speedSummary": "{{speed}}× playback",
     "shakeToClip": "Shake to Clip",
     "shakeCalibration": {
@@ -355,7 +354,7 @@
       "default": "Default",
       "firm": "Firm"
     },
-    "proxyAudio": "Use Server for Podcast Audio",
+    "proxyAudio": "Play and download podcast audio through the server",
     "cache": {
       "title": "Playback Cache",
       "description": "Podcast audio kept temporarily for smoother playback. Downloaded episodes are managed separately.",
@@ -510,18 +509,11 @@
     },
     "accountSettings": "Account Settings",
     "preferences": {
-      "themeDescription": "Follow this device's appearance or choose a fixed light or dark theme across Web, Desktop, and Mobile.",
-      "autoPronounceDescription": "Automatically play audio pronunciation when clicking words in Reading Mode or Sentence Study."
+      "summary": "App language, appearance and automatic pronunciation"
     },
     "learning": {
-      "markerPrefetchDescription": "Prepare AI explanations for words and phrases marked while reading, so they open faster.",
-      "lookupDescription": "Maximum follow-up questions available in each contextual dictionary lookup. Synced across Web and Mobile.",
-      "shortcutTitle": "Intensive Shortcut Mode",
-      "shortcutDescription": "Choose keyboard behavior for podcast intensive listening. Standard uses common keys; Vim enables j/k movement and quick-jump flow.",
-      "replayDescription": "Choose the total number of plays after pressing M or Mark. Off records the unclear moment without replaying it.",
-      "revealDescription": "During Mask, reveal only subtitles overlapping the replay window on the final play. Revealed context resets when a new masked session begins.",
-      "transcriptOnDemandTitle": "Transcript On-Demand In Review",
-      "transcriptOnDemandDescription": "Keep the transcript hidden by default in unclear-mark review and reveal it only when needed."
+      "shortcutTitle": "Intensive listening shortcuts",
+      "transcriptOnDemandTitle": "Start with the transcript hidden when reviewing unclear segments"
     },
     "wordbooks": {
       "importErrorMessage": "Wordbook not imported. Check the file.",
@@ -564,7 +556,6 @@
         "customTitle": "Custom Dictionaries",
         "localDescription": "Scan local dictionary folders, prepare them for lookup, and review each build before enabling a source.",
         "serverDescription": "Build dictionaries from source files already available in the configured server-side dictionary roots.",
-        "customDescription": "Custom dictionary builds require Desktop local mode or a self-hosted server-side dictionary import setup.",
         "unavailable": "Dictionary import isn't available in this setup.",
         "notChecked": "Dictionary import availability has not been checked yet.",
         "capabilityError": "Dictionary import availability couldn't be checked. Try again.",
@@ -588,8 +579,8 @@
         "rebuildStarted": "Dictionary rebuild job started.",
         "retryError": "We couldn't restart this dictionary build. Try again.",
         "checkingCapability": "Checking dictionary import capability…",
-        "remoteDesktopHelp": "This Desktop session is connected to another server, which cannot read folders on this computer. Add dictionary files to a folder allowed by that server, or switch Desktop to device-only mode.",
-        "availabilityHelp": "Custom dictionary builds are available in Desktop device-only mode or on a self-hosted server with local import enabled. You can still enable and use dictionaries already registered on this server.",
+        "remoteDesktopHelp": "The server can’t read folders on this computer. Put your dictionaries in a folder the server allows, or switch to Local-Only mode.",
+        "availabilityHelp": "Use Desktop in Local-Only mode or enable dictionary import on your self-hosted server.",
         "serverEnabled": "Server-side import is enabled",
         "serverHelp": "Paths are resolved on the dictionary service host. Leave the field empty to scan configured server roots, or enter a path under an allowed root.",
         "choose": "Choose",
@@ -630,11 +621,8 @@
     },
     "podcast": {
       "sectionTitle": "Content & Playback",
-      "defaultSpeedTitle": "Default Playback Speed",
-      "defaultSpeedDescription": "Set the preferred playback speed for all podcast episodes. It is applied when a new episode starts.",
-      "proxyDescription": "Play and download podcast audio through your current server. Turn this off if direct podcast downloads work better for you.",
-      "transcriptionTitle": "Transcription Server Address",
-      "transcriptionDescription": "Optional address for a separate transcription service. Leave it empty to use your current server.",
+      "transcriptionTitle": "Audio transcription service URL",
+      "transcriptionDescription": "Defaults to the current server.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
     },
     "server": {
@@ -647,9 +635,7 @@
     "desktop": {
       "loading": "Loading desktop details…",
       "operatingSystemTitle": "Operating System",
-      "operatingSystemDescription": "The operating system running LumoraLingo.",
       "serviceModeTitle": "Service Mode",
-      "serviceModeDescription": "How this desktop installation connects to app services.",
       "serviceModes": {
         "sidecar": "Built-in local service",
         "managed": "Managed local service",
@@ -658,16 +644,15 @@
         "unknown": "Unknown"
       },
       "logs": {
-        "title": "Open Log Folder",
-        "description": "Open local desktop logs for troubleshooting and support.",
+        "title": "Log folder",
         "opening": "Opening…",
-        "open": "Open Logs",
+        "open": "Open",
         "opened": "Local logs opened. Nothing was uploaded.",
         "openError": "The log folder couldn't be opened. Export diagnostics instead."
       },
       "diagnostics": {
         "title": "Export Diagnostics",
-        "description": "Create a local support bundle with desktop details and logs. Nothing is uploaded automatically.",
+        "description": "The export includes device information and logs. Nothing is uploaded automatically.",
         "copied": "Copied",
         "copyFailed": "Copy Failed",
         "copyDetails": "Copy Desktop Details",
@@ -745,8 +730,7 @@
         }
       },
       "contentFolder": {
-        "title": "Learning Content Folder",
-        "description": "Choose where LumoraLingo keeps downloaded learning content on this device. Library, cache, and temporary files are organized automatically.",
+        "title": "Learning content download location",
         "chooseDialog": "Choose learning content folder",
         "choose": "Choose Folder",
         "updated": "Learning content folder updated."
@@ -756,9 +740,7 @@
   "language": {
     "sectionTitle": "Language",
     "uiTitle": "App language",
-    "uiDescription": "Choose the language used by menus, controls, and messages.",
-    "explanationTitle": "Explanation language",
-    "explanationDescription": "Used for detailed AI explanations. App language stays the same.",
+    "explanationTitle": "AI explanation language",
     "options": {
       "system": "Follow system",
       "enUS": "English (United States)",

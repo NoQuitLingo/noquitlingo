@@ -33,7 +33,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Appearance"
 - assertVisible:
-    text: "Auto-Pronunciation"
+    text: "Play pronunciation on lookup"
 - assertVisible:
     text: "Speech Speed"
 - assertVisible:
@@ -45,9 +45,9 @@ appId: com.lumoralingo.practice
       id: "settings-screen-learning"
     timeout: 30000
 - assertVisible:
-    text: "Explanation language"
+    text: "AI explanation language"
 - assertVisible:
-    text: "Marker Mode Prefetch Explanation"
+    text: "Prepare AI explanations when marking"
 
 - openLink: "lumoralingo://settings/wordbooks"
 - extendedWaitUntil:
@@ -71,9 +71,9 @@ appId: com.lumoralingo.practice
       id: "settings-screen-podcast"
     timeout: 30000
 - assertVisible:
-    text: "Default Podcast Speed"
+    text: "Default podcast speed"
 - assertVisible:
-    text: "Use Server for Podcast Audio"
+    text: "Play and download podcast audio through the server"
 
 - openLink: "lumoralingo://settings/backend"
 - extendedWaitUntil:

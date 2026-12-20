@@ -100,13 +100,13 @@
   },
   "usageAnalytics": {
     "title": "使用情況分析",
-    "label": "分享使用情況分析資料",
+    "label": "分享使用資料",
     "description": "此選項可自由選擇，僅適用於本次安裝中的目前帳號及資料接收方。無論是否開啟，學習進度和同步功能皆可正常使用。",
     "recipient": "接收方：{{recipient}}（{{origin}}）",
     "privacyNotice": "隱私權聲明",
     "privacyNoticeError": "無法開啟隱私權聲明。你的選擇未變更。請再次選取連結重試。",
     "retention": "關閉後會刪除此處尚未傳送的分析資料，不會刪除已傳送的資料。保留期限及刪除方式請參閱隱私權聲明。Apple 和 Google 的當機報告由平台分享設定控制。",
-    "unavailable": "此伺服器尚未設定使用情況分析，或目前為不支援此功能的「僅本機」模式。",
+    "unavailable": "目前的伺服器未啟用使用情況分析。",
     "storageError": "此處的分析功能已關閉，但無法儲存你的選擇。請在關閉應用程式前重試。",
     "sdkError": "無法啟動分析功能，不影響應用程式正常使用。你可以在設定中重試。",
     "invitationTitle": "協助改善 LumoraLingo",
@@ -178,9 +178,9 @@
     },
     "categories": {
       "preferences": "偏好設定",
-      "preferencesSummary": "主題、發音、語速與提醒",
-      "learning": "學習與精聽播放器",
-      "learningSummary": "搭配詞、複習收集與重播行為",
+      "preferencesSummary": "介面語言、外觀、自動發音與提醒",
+      "learning": "學習與精聽",
+      "learningSummary": "發音來源、閱讀提示、片語標示與重播",
       "wordbooks": "共享詞書",
       "dictionaries": "字典",
       "podcast": "Podcast",
@@ -199,18 +199,18 @@
   },
   "preferences": {
     "hapticFeedback": "觸覺回饋",
-    "autoPronounce": "自動發音",
+    "autoPronounce": "查單字時自動發音",
     "speechSpeed": "語音速度",
     "speedValue": "{{speed}} 倍"
   },
   "dictationLanguage": {
     "title": "聽寫語言",
     "unavailable": "{{language}}（無法使用）",
-    "followExplanation": "跟隨講解語言",
+    "followExplanation": "與 AI 詳解語言相同",
     "loadFailed": "請重新開啟聽寫語言設定"
   },
   "lookupPronunciation": {
-    "sourceTitle": "查詞發音",
+    "sourceTitle": "發音來源",
     "client": "離線（Nano）",
     "server": "在伺服器上",
     "providerTitle": "伺服器語音供應商",
@@ -237,30 +237,28 @@
     "preparationRetry": "重試下載發音引擎"
   },
   "learning": {
-    "sectionTitle": "學習與精聽播放器",
-    "markerPrefetch": "標記時提前產生解釋",
-    "collocationLevel": "搭配詞顯示級別",
-    "lookupLimit": "查詢追問上限",
+    "sectionTitle": "學習與精聽",
+    "markerPrefetch": "標記時預先產生 AI 解說",
+    "collocationLevel": "要標示的片語",
+    "lookupLimit": "每次查詢的追問上限",
     "podcastShortcutMode": "Podcast快捷鍵模式",
-    "replayAfterMark": "標記後重播",
-    "revealContext": "最後一次重播時顯示語境",
-    "levelHelp": {
-      "basic": "只顯示較難的搭配。",
-      "core": "顯示中等及較難的搭配。",
-      "full": "顯示所有已識別的搭配。"
-    },
+    "replayAfterMark": "自動重播標為「沒聽清楚」的片段",
+    "revealContext": "遮罩模式下，最後一次播放時顯示本段字幕",
     "collocation": {
-      "basic": "基礎",
-      "core": "核心",
-      "full": "完整"
+      "basic": "僅高難度",
+      "core": "中高難度",
+      "full": "全部"
     },
     "shortcut": {
       "standard": "標準",
-      "vim": "Vim"
+      "vim": "Vim（用 j/k 移動）"
     },
-    "questions_other": "{{count}} 個問題",
-    "replayOff": "關閉",
-    "totalPlays_other": "共播放 {{count}} 次"
+    "questions_other": "{{count}} 次",
+    "replayOff": "只標記，不重播",
+    "totalPlays_other": "共播放 {{count}} 次",
+    "wordWiseTitle": "WordWise 閱讀提示",
+    "wordWiseHint": "為標示的單字和片語顯示簡短的英文釋義。",
+    "wordWisePhrases": "也為未標示的片語顯示釋義"
   },
   "account": {
     "title": "帳號",
@@ -287,7 +285,7 @@
     "entries_other": "{{formattedCount}} 個詞條",
     "working": "正在處理…",
     "importFile": "匯入檔案",
-    "empty": "還沒有詞書，請匯入檔案來建立一本。",
+    "empty": "尚無詞書",
     "importedFileName": "匯入的詞書.txt",
     "importSummary": "“{{name}}”匯入完成：新增 {{importedCount}} 個詞條；跳過 {{duplicateCount}} 個重復項和 {{skippedCount}} 行無效資料。",
     "importedNotice_other": "已匯入 {{formattedCount}} 個詞條",
@@ -321,7 +319,8 @@
       "entries_other": "{{formattedCount}} 個詞條",
       "summaryWithEntries_other": "{{kind}} — {{formattedCount}} 個詞條",
       "saveError": "未能儲存字典來源更改。你的選擇會保留在此處，可以重試。"
-    }
+    },
+    "configureServer": "請先在已連線的伺服器上設定字典。"
   },
   "server": {
     "title": "伺服器連線",
@@ -336,7 +335,7 @@
   },
   "podcast": {
     "title": "Podcast",
-    "speed": "預設Podcast速度",
+    "speed": "Podcast 預設播放速度",
     "speedSummary": "{{speed}} 倍速播放",
     "shakeToClip": "搖一搖觸發 Clip",
     "shakeCalibration": {
@@ -348,7 +347,7 @@
       "default": "預設",
       "firm": "用力搖"
     },
-    "proxyAudio": "通過伺服器播放Podcast音訊",
+    "proxyAudio": "透過伺服器播放和下載 Podcast 音訊",
     "cache": {
       "title": "播放快取",
       "description": "為流暢播放而臨時保留的Podcast音訊。已下載的單集會單獨管理。",
@@ -500,18 +499,11 @@
     },
     "accountSettings": "帳號設定",
     "preferences": {
-      "themeDescription": "跟隨此裝置的外觀，或為 Web、桌面版和行動版選擇固定的淺色或深色主題。",
-      "autoPronounceDescription": "在閱讀模式或句子學習中按一下單字時自動播放發音。"
+      "summary": "介面語言、外觀與自動發音"
     },
     "learning": {
-      "markerPrefetchDescription": "在閱讀中提前準備標記詞語的 AI 解釋，減少之後查看時的等待。",
-      "lookupDescription": "設定每次語境字典查詢可進行的追問次數上限。此設定會在 Web 端和行動版之間同步。",
-      "shortcutTitle": "精聽快捷鍵模式",
-      "shortcutDescription": "選擇Podcast精聽的鍵盤操作方式。“標準”使用常用按鍵；“Vim”支援 j/k 移動和快速跳轉。",
-      "replayDescription": "選擇按下 M 或“標記”後的總播放次數。“關閉”會記錄聽不清的位置，但不會重播。",
-      "revealDescription": "在遮罩模式中，僅在最後一次播放時顯示與重播區間重疊的字幕。開始新的遮罩工作階段後，已顯示的語境會重置。",
-      "transcriptOnDemandTitle": "複習時按需顯示文字",
-      "transcriptOnDemandDescription": "聽不清標記複習預設隱藏文字，僅在需要時顯示。"
+      "shortcutTitle": "精聽快速鍵",
+      "transcriptOnDemandTitle": "複習沒聽清楚的片段時先隱藏文字"
     },
     "wordbooks": {
       "importErrorMessage": "無法匯入此詞書，請檢查檔案。",
@@ -553,7 +545,6 @@
         "customTitle": "自定義字典",
         "localDescription": "掃描本機字典資料夾、準備查詢檔案，並在啟用來源前檢查每次建置。",
         "serverDescription": "從已位於伺服器端字典根目錄中的來源檔案建置字典。",
-        "customDescription": "建置自定義字典需要桌面版本機模式，或已設定伺服器端字典匯入的自托管伺服器。",
         "unavailable": "目前設定無法使用字典匯入。",
         "notChecked": "尚未檢查字典匯入是否可用。",
         "capabilityError": "無法檢查字典匯入是否可用，請重試。",
@@ -574,8 +565,8 @@
         "rebuildStarted": "字典重新建置任務已開始。",
         "retryError": "無法重新開始此字典建置，請重試。",
         "checkingCapability": "正在檢查字典匯入能力…",
-        "remoteDesktopHelp": "此桌面版工作階段連線到了其他伺服器，該伺服器無法讀取這臺電腦上的資料夾。請將字典檔案放入該伺服器允許的資料夾，或將桌面版切換為裝置獨享模式。",
-        "availabilityHelp": "桌面版裝置獨享模式，或已啟用本機匯入的自托管伺服器，可建置自定義字典。你仍然可以啟用並使用此伺服器上已注冊的字典。",
+        "remoteDesktopHelp": "伺服器無法讀取本機資料夾。請將字典放在伺服器允許的目錄，或切換至裝置獨享模式。",
+        "availabilityHelp": "請在桌面版使用裝置獨享模式，或在自行架設的伺服器上啟用字典匯入。",
         "serverEnabled": "已啟用伺服器端匯入",
         "serverHelp": "路徑會在字典服務主機上解析。留空可掃描已設定的伺服器根目錄，也可以輸入允許根目錄下的路徑。",
         "choose": "選擇",
@@ -614,11 +605,8 @@
     },
     "podcast": {
       "sectionTitle": "內容與播放",
-      "defaultSpeedTitle": "預設播放速度",
-      "defaultSpeedDescription": "設定所有Podcast單集的首選播放速度，開始播放新單集時會應用此設定。",
-      "proxyDescription": "通過目前伺服器播放和下載Podcast音訊。如果直接下載Podcast效果更好，請關閉此項。",
-      "transcriptionTitle": "轉錄伺服器位址",
-      "transcriptionDescription": "可選的獨立轉錄服務位址。留空則使用目前伺服器。",
+      "transcriptionTitle": "音訊轉文字服務位址",
+      "transcriptionDescription": "預設使用目前的伺服器。",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
     },
     "server": {
@@ -631,9 +619,7 @@
     "desktop": {
       "loading": "正在載入桌面版詳情…",
       "operatingSystemTitle": "操作系統",
-      "operatingSystemDescription": "運行 LumoraLingo 的操作系統。",
       "serviceModeTitle": "服務模式",
-      "serviceModeDescription": "此桌面版安裝連線應用服務的方式。",
       "serviceModes": {
         "sidecar": "內置本機服務",
         "managed": "托管本機服務",
@@ -642,16 +628,15 @@
         "unknown": "未知"
       },
       "logs": {
-        "title": "開啟日志資料夾",
-        "description": "開啟本機桌面版日志，用於故障排查和支援。",
+        "title": "記錄檔資料夾",
         "opening": "正在開啟…",
-        "open": "開啟日志",
+        "open": "開啟",
         "opened": "已開啟本機日志，沒有上傳任何內容。",
         "openError": "無法開啟日志資料夾，請改為匯出診斷資訊。"
       },
       "diagnostics": {
         "title": "匯出診斷資訊",
-        "description": "建立包含桌面版詳情和日志的本機支援包。不會自動上傳任何內容。",
+        "description": "匯出檔包含裝置資訊和記錄，不會自動上傳。",
         "copied": "已復制",
         "copyFailed": "復制失敗",
         "copyDetails": "復制桌面版詳情",
@@ -729,8 +714,7 @@
         }
       },
       "contentFolder": {
-        "title": "學習內容資料夾",
-        "description": "選擇 LumoraLingo 在此裝置上儲存已下載學習內容的位置。資料庫、快取和臨時檔案會自動整理。",
+        "title": "學習內容下載位置",
         "chooseDialog": "選擇學習內容資料夾",
         "choose": "選擇資料夾",
         "updated": "學習內容資料夾已更新。"
@@ -740,9 +724,7 @@
   "language": {
     "sectionTitle": "語言",
     "uiTitle": "介面語言",
-    "uiDescription": "選擇菜單、控件和提示資訊所使用的語言。",
-    "explanationTitle": "解說語言",
-    "explanationDescription": "用於詳細的 AI 解說，不會變更介面語言。",
+    "explanationTitle": "AI 詳解語言",
     "options": {
       "system": "跟隨系統",
       "enUS": "English (United States)",

@@ -271,11 +271,11 @@ function DictionaryImportFixture({ scenario }: { scenario: Scenario }) {
             ? "settings:web.dictionary.import.serverTitle"
             : "settings:web.dictionary.import.customTitle",
         )}
-        description={t(
+        description={
           available
-            ? "settings:web.dictionary.import.serverDescription"
-            : "settings:web.dictionary.import.customDescription",
-        )}
+            ? t("settings:web.dictionary.import.serverDescription")
+            : undefined
+        }
         capabilities={
           loading ? null : { ...capabilities, available, enabled: available }
         }
@@ -294,7 +294,6 @@ function DictionaryImportFixture({ scenario }: { scenario: Scenario }) {
         jobs={fixture.jobs}
         busy={fixture.busy}
         message={fixture.feedback ? formatMessage(fixture.feedback) : ""}
-        unavailableMessage={t("settings:web.dictionary.import.unavailable")}
         onRootChange={(root) =>
           setFixture((current) => ({
             ...current,

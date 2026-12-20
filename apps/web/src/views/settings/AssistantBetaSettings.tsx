@@ -142,7 +142,7 @@ export function AssistantBetaSettings({ scope }: { scope: string }) {
   const shortcut = t("settings:liveAssistant.showBrowseShortcut");
   const chat = t("settings:liveAssistant.textChat");
   return (
-    <div className="mt-4 rounded-2xl border border-border-default px-4 py-1">
+    <div className="rounded-2xl border border-border-default px-4 py-1">
       <button
         ref={button}
         className={`${disclosure} scroll-mt-6`}

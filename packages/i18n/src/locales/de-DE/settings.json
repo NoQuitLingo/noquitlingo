@@ -106,7 +106,7 @@
     "privacyNotice": "Datenschutzhinweise",
     "privacyNoticeError": "Die Datenschutzhinweise konnten nicht geöffnet werden. Deine Auswahl wurde nicht geändert. Wähle den Link, um es erneut zu versuchen.",
     "retention": "Beim Ausschalten werden hier noch nicht gesendete Analysedaten gelöscht, bereits gesendete jedoch nicht. Informationen zur Aufbewahrung und Löschung findest du in den Datenschutzhinweisen. Absturzberichte von Apple und Google richten sich nach den Freigabeeinstellungen der jeweiligen Plattform.",
-    "unavailable": "Die Nutzungsanalyse ist für diesen Server nicht eingerichtet oder im Modus „Nur lokal“ nicht verfügbar.",
+    "unavailable": "Auf diesem Server ist die Nutzungsanalyse nicht aktiviert.",
     "storageError": "Die Analyse ist hier ausgeschaltet, aber deine Auswahl konnte nicht gespeichert werden. Versuche es erneut, bevor du die App schließt.",
     "sdkError": "Die Analyse konnte nicht gestartet werden. Die App funktioniert weiterhin. Du kannst es in den Einstellungen erneut versuchen.",
     "invitationTitle": "Hilf mit, LumoraLingo zu verbessern",
@@ -178,9 +178,9 @@
     },
     "categories": {
       "preferences": "Präferenzen",
-      "preferencesSummary": "Design, Aussprache, Sprache und Erinnerungen",
-      "learning": "Lernen und Intensiv-Player",
-      "learningSummary": "Kollokationen, Wiederholungserfassung und Wiedergabeverhalten",
+      "preferencesSummary": "App-Sprache, Design, automatische Aussprache und Erinnerungen",
+      "learning": "Lernen und intensives Hören",
+      "learningSummary": "Aussprachequelle, Lesehilfen, Hervorhebung von Wortgruppen und Wiederholung",
       "wordbooks": "Geteilte Vokabelhefte",
       "dictionaries": "Wörterbücher",
       "podcast": "Podcast",
@@ -199,18 +199,18 @@
   },
   "preferences": {
     "hapticFeedback": "Haptisches Feedback",
-    "autoPronounce": "Automatische Aussprache",
+    "autoPronounce": "Aussprache beim Nachschlagen automatisch abspielen",
     "speechSpeed": "Sprechgeschwindigkeit",
     "speedValue": "{{speed}}×"
   },
   "dictationLanguage": {
     "title": "Diktiersprache",
     "unavailable": "{{language}} (nicht verfügbar)",
-    "followExplanation": "Erklärungssprache verwenden",
+    "followExplanation": "Wie bei KI-Erklärungen",
     "loadFailed": "Diktateinstellungen erneut öffnen"
   },
   "lookupPronunciation": {
-    "sourceTitle": "Aussprache bei der Wortsuche",
+    "sourceTitle": "Quelle der Aussprache",
     "client": "Nano (offline)",
     "server": "Auf dem Server",
     "providerTitle": "Sprachanbieter des Servers",
@@ -237,32 +237,30 @@
     "preparationRetry": "Download des Aussprachemoduls erneut versuchen"
   },
   "learning": {
-    "sectionTitle": "Lernen und Intensiv-Player",
-    "markerPrefetch": "Erklärungen beim Markieren vorbereiten",
-    "collocationLevel": "Anzeigestufe für Kollokationen",
-    "lookupLimit": "Limit für Anschlussfragen beim Nachschlagen",
+    "sectionTitle": "Lernen und intensives Hören",
+    "markerPrefetch": "KI-Erklärungen beim Markieren vorbereiten",
+    "collocationLevel": "Welche Wortgruppen hervorheben?",
+    "lookupLimit": "Max. Rückfragen pro Suche",
     "podcastShortcutMode": "Tastenkürzelmodus für Podcasts",
-    "replayAfterMark": "Nach dem Markieren wiederholen",
-    "revealContext": "Kontext bei der letzten Wiederholung einblenden",
-    "levelHelp": {
-      "basic": "Nur schwierige Kollokationen anzeigen.",
-      "core": "Mittelschwere und schwierige Kollokationen anzeigen.",
-      "full": "Alle erkannten Kollokationen anzeigen."
-    },
+    "replayAfterMark": "Als unklar markierte Stellen automatisch wiederholen",
+    "revealContext": "Bei ausgeblendetem Text die Untertitel der Stelle beim letzten Abspielen anzeigen",
     "collocation": {
-      "basic": "Basis",
-      "core": "Kern",
-      "full": "Vollständig"
+      "basic": "Nur schwere",
+      "core": "Mittel + schwer",
+      "full": "Alle"
     },
     "shortcut": {
       "standard": "Standard",
-      "vim": "Vim"
+      "vim": "Vim (mit j/k navigieren)"
     },
     "questions_one": "{{count}} Frage",
     "questions_other": "{{count}} Fragen",
-    "replayOff": "Aus",
-    "totalPlays_one": "insgesamt {{count}} Wiedergabe",
-    "totalPlays_other": "insgesamt {{count}} Wiedergaben"
+    "replayOff": "Nur markieren, nicht wiederholen",
+    "totalPlays_one": "Insgesamt {{count}}-mal",
+    "totalPlays_other": "Insgesamt {{count}}-mal",
+    "wordWiseTitle": "WordWise-Lesehilfen",
+    "wordWiseHint": "Kurze englische Erklärungen zu hervorgehobenen Wörtern und Wortgruppen anzeigen.",
+    "wordWisePhrases": "Auch nicht hervorgehobene Wortgruppen erklären"
   },
   "account": {
     "title": "Konto",
@@ -291,7 +289,7 @@
     "entries_other": "{{formattedCount}} Einträge",
     "working": "Verarbeitung…",
     "importFile": "Datei importieren",
-    "empty": "Noch keine Vokabelhefte. Importieren Sie eine Datei, um eines zu erstellen.",
+    "empty": "Noch keine Vokabelhefte",
     "importedFileName": "Importiertes Vokabelheft.txt",
     "importSummary": "Import von „{{name}}“ abgeschlossen: {{importedCount}} hinzugefügt; {{duplicateCount}} Duplikate übersprungen; {{skippedCount}} ungültige Zeilen übersprungen.",
     "importedNotice_one": "{{formattedCount}} Eintrag importiert",
@@ -328,7 +326,8 @@
       "summaryWithEntries_one": "{{kind}} — {{formattedCount}} Eintrag",
       "summaryWithEntries_other": "{{kind}} — {{formattedCount}} Einträge",
       "saveError": "Änderungen an Wörterbuchquellen wurden nicht gespeichert. Ihre Auswahl bleibt erhalten, damit Sie es erneut versuchen können."
-    }
+    },
+    "configureServer": "Richten Sie auf dem verbundenen Server ein Wörterbuch ein."
   },
   "server": {
     "title": "Serververbindung",
@@ -343,7 +342,7 @@
   },
   "podcast": {
     "title": "Podcast",
-    "speed": "Standardgeschwindigkeit für Podcasts",
+    "speed": "Standardtempo für Podcasts",
     "speedSummary": "Wiedergabe mit {{speed}}×",
     "shakeToClip": "Clip durch Schütteln öffnen",
     "shakeCalibration": {
@@ -355,7 +354,7 @@
       "default": "Standard",
       "firm": "Kräftig"
     },
-    "proxyAudio": "Server für Podcast-Audio verwenden",
+    "proxyAudio": "Podcast-Audio über den Server abspielen und herunterladen",
     "cache": {
       "title": "Wiedergabecache",
       "description": "Vorübergehend gespeichertes Podcast-Audio für eine flüssigere Wiedergabe. Heruntergeladene Folgen werden separat verwaltet.",
@@ -510,18 +509,11 @@
     },
     "accountSettings": "Kontoeinstellungen",
     "preferences": {
-      "themeDescription": "Folgen Sie dem Erscheinungsbild dieses Geräts oder wählen Sie für Web, Desktop und Mobilgeräte ein festes helles oder dunkles Design.",
-      "autoPronounceDescription": "Ausspracheaudio beim Anklicken von Wörtern im Lesemodus oder in der Satzübung automatisch abspielen."
+      "summary": "App-Sprache, Design und automatische Aussprache"
     },
     "learning": {
-      "markerPrefetchDescription": "KI-Erklärungen für beim Lesen markierte Wörter und Wendungen vorbereiten, damit sie sich schneller öffnen.",
-      "lookupDescription": "Maximale Anzahl von Anschlussfragen bei jedem kontextbezogenen Nachschlagen im Wörterbuch. Synchronisiert zwischen Web und Mobilgeräten.",
-      "shortcutTitle": "Tastenkürzelmodus für intensives Lernen",
-      "shortcutDescription": "Wählen Sie das Tastaturverhalten beim intensiven Podcast-Hören. Standard verwendet übliche Tasten; Vim aktiviert die Navigation mit j/k und den Schnellsprungablauf.",
-      "replayDescription": "Wählen Sie die Gesamtzahl der Wiedergaben nach dem Drücken von M oder Markieren. Aus erfasst die unklare Stelle, ohne sie erneut abzuspielen.",
-      "revealDescription": "Blenden Sie im Modus Ausblenden bei der letzten Wiedergabe nur Untertitel ein, die das Wiederholungsfenster überlappen. Der eingeblendete Kontext wird beim Start einer neuen ausgeblendeten Sitzung zurückgesetzt.",
-      "transcriptOnDemandTitle": "Transkript bei Bedarf in der Wiederholung",
-      "transcriptOnDemandDescription": "Lassen Sie das Transkript bei der Wiederholung unklarer Markierungen standardmäßig ausgeblendet und zeigen Sie es nur bei Bedarf an."
+      "shortcutTitle": "Tastenkürzel fürs intensive Hören",
+      "transcriptOnDemandTitle": "Beim Wiederholen unklarer Stellen den Text zunächst ausblenden"
     },
     "wordbooks": {
       "importErrorMessage": "Dieses Vokabelheft konnte nicht importiert werden. Prüfen Sie die Datei.",
@@ -564,7 +556,6 @@
         "customTitle": "Eigene Wörterbücher",
         "localDescription": "Durchsuchen Sie lokale Wörterbuchordner, bereiten Sie sie für die Suche vor und prüfen Sie jeden Build, bevor Sie eine Quelle aktivieren.",
         "serverDescription": "Erstellen Sie Wörterbücher aus Quelldateien, die bereits in den eingerichteten serverseitigen Wörterbuchstammordnern verfügbar sind.",
-        "customDescription": "Eigene Wörterbuch-Builds erfordern den lokalen Desktop-Modus oder eine serverseitige Wörterbuchimport-Einrichtung auf einem selbst gehosteten Server.",
         "unavailable": "Der Wörterbuchimport ist in dieser Einrichtung nicht verfügbar.",
         "notChecked": "Die Verfügbarkeit des Wörterbuchimports wurde noch nicht geprüft.",
         "capabilityError": "Die Verfügbarkeit des Wörterbuchimports konnte nicht geprüft werden. Versuchen Sie es erneut.",
@@ -588,8 +579,8 @@
         "rebuildStarted": "Aufgabe zum erneuten Erstellen des Wörterbuchs gestartet.",
         "retryError": "Dieser Wörterbuch-Build konnte nicht neu gestartet werden. Versuchen Sie es erneut.",
         "checkingCapability": "Verfügbarkeit des Wörterbuchimports wird geprüft…",
-        "remoteDesktopHelp": "Diese Desktop-Sitzung ist mit einem anderen Server verbunden, der Ordner auf diesem Computer nicht lesen kann. Fügen Sie Wörterbuchdateien einem von diesem Server zugelassenen Ordner hinzu oder wechseln Sie auf dem Desktop in den Modus nur für dieses Gerät.",
-        "availabilityHelp": "Eigene Wörterbuch-Builds sind im Desktop-Modus nur für dieses Gerät oder auf einem selbst gehosteten Server mit aktiviertem lokalem Import verfügbar. Sie können weiterhin Wörterbücher aktivieren und verwenden, die bereits auf diesem Server registriert sind.",
+        "remoteDesktopHelp": "Der Server kann keine Ordner auf diesem Gerät lesen. Speichern Sie die Wörterbücher in einem zugelassenen Serverordner oder wechseln Sie in den lokalen Modus.",
+        "availabilityHelp": "Verwenden Sie die Desktop-App im lokalen Modus oder aktivieren Sie den Wörterbuchimport auf Ihrem eigenen Server.",
         "serverEnabled": "Serverseitiger Import aktiviert",
         "serverHelp": "Pfade werden auf dem Host des Wörterbuchdienstes aufgelöst. Lassen Sie das Feld leer, um eingerichtete Serverstammordner zu erfassen, oder geben Sie einen Pfad innerhalb eines zulässigen Stammordners ein.",
         "choose": "Auswählen",
@@ -630,11 +621,8 @@
     },
     "podcast": {
       "sectionTitle": "Inhalt und Wiedergabe",
-      "defaultSpeedTitle": "Standard-Wiedergabegeschwindigkeit",
-      "defaultSpeedDescription": "Legen Sie die bevorzugte Wiedergabegeschwindigkeit für alle Podcast-Folgen fest. Sie wird beim Start einer neuen Folge angewendet.",
-      "proxyDescription": "Podcast-Audio über Ihren aktuellen Server abspielen und herunterladen. Deaktivieren Sie dies, wenn direkte Podcast-Downloads besser funktionieren.",
-      "transcriptionTitle": "Adresse des Transkriptionsservers",
-      "transcriptionDescription": "Optionale Adresse für einen separaten Transkriptionsdienst. Lassen Sie das Feld leer, um Ihren aktuellen Server zu verwenden.",
+      "transcriptionTitle": "Adresse des Transkriptionsdienstes",
+      "transcriptionDescription": "Standardmäßig wird der aktuelle Server verwendet.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
     },
     "server": {
@@ -647,9 +635,7 @@
     "desktop": {
       "loading": "Desktop-Details werden geladen…",
       "operatingSystemTitle": "Betriebssystem",
-      "operatingSystemDescription": "Das Betriebssystem, auf dem LumoraLingo ausgeführt wird.",
       "serviceModeTitle": "Dienstmodus",
-      "serviceModeDescription": "Wie diese Desktop-Installation eine Verbindung zu App-Diensten herstellt.",
       "serviceModes": {
         "sidecar": "Integrierter lokaler Dienst",
         "managed": "Verwalteter lokaler Dienst",
@@ -658,16 +644,15 @@
         "unknown": "Unbekannt"
       },
       "logs": {
-        "title": "Protokollordner öffnen",
-        "description": "Öffnen Sie lokale Desktop-Protokolle für Fehlerbehebung und Support.",
+        "title": "Protokollordner",
         "opening": "Wird geöffnet…",
-        "open": "Protokolle öffnen",
+        "open": "Öffnen",
         "opened": "Lokale Protokolle geöffnet. Es wurde nichts hochgeladen.",
         "openError": "Der Protokollordner konnte nicht geöffnet werden. Exportieren Sie stattdessen die Diagnosen."
       },
       "diagnostics": {
         "title": "Diagnosen exportieren",
-        "description": "Erstellen Sie ein lokales Supportpaket mit Desktop-Details und Protokollen. Es wird nichts automatisch hochgeladen.",
+        "description": "Der Export enthält Geräteinformationen und Protokolle. Es wird nichts automatisch hochgeladen.",
         "copied": "Kopiert",
         "copyFailed": "Kopieren fehlgeschlagen",
         "copyDetails": "Desktop-Details kopieren",
@@ -745,8 +730,7 @@
         }
       },
       "contentFolder": {
-        "title": "Ordner für Lerninhalte",
-        "description": "Wählen Sie aus, wo LumoraLingo heruntergeladene Lerninhalte auf diesem Gerät speichert. Bibliothek, Cache und temporäre Dateien werden automatisch organisiert.",
+        "title": "Downloadordner für Lerninhalte",
         "chooseDialog": "Ordner für Lerninhalte auswählen",
         "choose": "Ordner auswählen",
         "updated": "Ordner für Lerninhalte aktualisiert."
@@ -756,9 +740,7 @@
   "language": {
     "sectionTitle": "Sprache",
     "uiTitle": "App-Sprache",
-    "uiDescription": "Wählen Sie die Sprache für Menüs, Steuerelemente und Nachrichten.",
-    "explanationTitle": "Erklärungssprache",
-    "explanationDescription": "Gilt für ausführliche KI-Erklärungen. Die Sprache der App bleibt gleich.",
+    "explanationTitle": "Sprache der KI-Erklärungen",
     "options": {
       "system": "Systemsprache verwenden",
       "enUS": "English (United States)",

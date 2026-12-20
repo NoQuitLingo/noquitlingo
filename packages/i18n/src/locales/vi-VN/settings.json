@@ -106,7 +106,7 @@
     "privacyNotice": "Thông báo quyền riêng tư",
     "privacyNoticeError": "Không thể mở thông báo về quyền riêng tư. Lựa chọn của bạn không thay đổi. Chọn liên kết để thử lại.",
     "retention": "Khi tắt, dữ liệu phân tích chưa gửi tại đây sẽ bị xóa, không bao gồm dữ liệu đã gửi. Xem thông báo quyền riêng tư để biết thời gian lưu giữ và cách xóa. Báo cáo sự cố của Apple và Google tuân theo cài đặt chia sẻ của từng nền tảng.",
-    "unavailable": "Phân tích sử dụng chưa được cấu hình cho máy chủ này hoặc không khả dụng ở chế độ Chỉ cục bộ.",
+    "unavailable": "Máy chủ này chưa bật tính năng phân tích mức sử dụng.",
     "storageError": "Phân tích đã tắt tại đây nhưng không thể lưu lựa chọn của bạn. Hãy thử lại trước khi đóng ứng dụng.",
     "sdkError": "Không thể bắt đầu phân tích. Ứng dụng vẫn hoạt động. Bạn có thể thử lại trong Cài đặt.",
     "invitationTitle": "Giúp cải thiện LumoraLingo",
@@ -178,9 +178,9 @@
     },
     "categories": {
       "preferences": "Tùy chọn",
-      "preferencesSummary": "Giao diện, phát âm, giọng nói và lời nhắc",
-      "learning": "Học tập & Trình phát Chuyên sâu",
-      "learningSummary": "Cụm từ kết hợp, ghi nhận ôn tập, cách phát lại",
+      "preferencesSummary": "Ngôn ngữ ứng dụng, giao diện, phát âm tự động và lời nhắc",
+      "learning": "Học tập và luyện nghe chuyên sâu",
+      "learningSummary": "Nguồn phát âm, gợi ý khi đọc, tô sáng cụm từ và phát lại",
       "wordbooks": "Sổ Từ Dùng chung",
       "dictionaries": "Từ điển",
       "podcast": "Podcast",
@@ -199,18 +199,18 @@
   },
   "preferences": {
     "hapticFeedback": "Phản hồi xúc giác",
-    "autoPronounce": "Tự động Phát âm",
+    "autoPronounce": "Tự động phát âm khi tra từ",
     "speechSpeed": "Tốc độ Giọng nói",
     "speedValue": "{{speed}}×"
   },
   "dictationLanguage": {
     "title": "Ngôn ngữ nhập bằng giọng nói",
     "unavailable": "{{language}} (không khả dụng)",
-    "followExplanation": "Theo ngôn ngữ giải thích",
+    "followExplanation": "Dùng ngôn ngữ giải thích của AI",
     "loadFailed": "Mở lại cài đặt nhập bằng giọng nói"
   },
   "lookupPronunciation": {
-    "sourceTitle": "Phát âm khi tra cứu",
+    "sourceTitle": "Nguồn phát âm",
     "client": "Nano ngoại tuyến",
     "server": "Trên máy chủ",
     "providerTitle": "Nhà cung cấp giọng nói trên máy chủ",
@@ -237,30 +237,28 @@
     "preparationRetry": "Thử tải lại công cụ phát âm"
   },
   "learning": {
-    "sectionTitle": "Học tập & Trình phát Chuyên sâu",
-    "markerPrefetch": "Chuẩn bị giải thích khi đánh dấu",
-    "collocationLevel": "Mức Hiển thị Cụm từ kết hợp",
-    "lookupLimit": "Giới hạn Câu hỏi Tiếp theo khi Tra cứu",
+    "sectionTitle": "Học tập và luyện nghe chuyên sâu",
+    "markerPrefetch": "Chuẩn bị sẵn lời giải thích của AI khi đánh dấu",
+    "collocationLevel": "Cụm từ cần tô sáng",
+    "lookupLimit": "Số câu hỏi thêm tối đa mỗi lần tra từ",
     "podcastShortcutMode": "Chế độ Phím tắt Podcast",
-    "replayAfterMark": "Phát lại Sau khi Đánh dấu",
-    "revealContext": "Hiện Ngữ cảnh ở Lần phát lại Cuối",
-    "levelHelp": {
-      "basic": "Chỉ hiện các cụm từ kết hợp khó.",
-      "core": "Hiện các cụm từ kết hợp vừa và khó.",
-      "full": "Hiện mọi cụm từ kết hợp được phát hiện."
-    },
+    "replayAfterMark": "Tự động phát lại đoạn được đánh dấu là nghe chưa rõ",
+    "revealContext": "Ở chế độ Che, hiện phụ đề của đoạn này khi phát lần cuối",
     "collocation": {
-      "basic": "Cơ bản",
-      "core": "Cốt lõi",
-      "full": "Đầy đủ"
+      "basic": "Chỉ cụm khó",
+      "core": "Vừa và khó",
+      "full": "Tất cả"
     },
     "shortcut": {
       "standard": "Tiêu chuẩn",
-      "vim": "Vim"
+      "vim": "Vim (dùng j/k để di chuyển)"
     },
     "questions_other": "{{count}} câu hỏi",
-    "replayOff": "Tắt",
-    "totalPlays_other": "Tổng cộng {{count}} lượt phát"
+    "replayOff": "Chỉ đánh dấu, không phát lại",
+    "totalPlays_other": "Tổng cộng {{count}} lần",
+    "wordWiseTitle": "Gợi ý khi đọc của WordWise",
+    "wordWiseHint": "Hiện nghĩa ngắn gọn bằng tiếng Anh cho các từ và cụm từ được tô sáng.",
+    "wordWisePhrases": "Hiện cả nghĩa của cụm từ không được tô sáng"
   },
   "account": {
     "title": "Tài khoản",
@@ -287,7 +285,7 @@
     "entries_other": "{{formattedCount}} mục từ",
     "working": "Đang xử lý…",
     "importFile": "Nhập Tệp",
-    "empty": "Chưa có sổ từ. Hãy nhập một tệp để tạo sổ từ.",
+    "empty": "Chưa có sổ từ",
     "importedFileName": "Sổ Từ Đã nhập.txt",
     "importSummary": "Đã nhập xong \"{{name}}\": thêm {{importedCount}}; bỏ qua {{duplicateCount}} mục trùng và {{skippedCount}} dòng không hợp lệ.",
     "importedNotice_other": "Đã nhập {{formattedCount}} mục",
@@ -321,7 +319,8 @@
       "entries_other": "{{formattedCount}} mục từ",
       "summaryWithEntries_other": "{{kind}} — {{formattedCount}} mục từ",
       "saveError": "Các thay đổi nguồn từ điển chưa được lưu. Lựa chọn của bạn vẫn ở đây để bạn có thể thử lại."
-    }
+    },
+    "configureServer": "Hãy thiết lập từ điển trên máy chủ đang kết nối."
   },
   "server": {
     "title": "Kết nối Máy chủ",
@@ -336,7 +335,7 @@
   },
   "podcast": {
     "title": "Podcast",
-    "speed": "Tốc độ Podcast Mặc định",
+    "speed": "Tốc độ podcast mặc định",
     "speedSummary": "Phát ở tốc độ {{speed}}×",
     "shakeToClip": "Lắc để mở Clip",
     "shakeCalibration": {
@@ -348,7 +347,7 @@
       "default": "Mặc định",
       "firm": "Mạnh"
     },
-    "proxyAudio": "Dùng Máy chủ cho Âm thanh Podcast",
+    "proxyAudio": "Phát và tải âm thanh podcast qua máy chủ",
     "cache": {
       "title": "Bộ nhớ đệm Phát lại",
       "description": "Âm thanh podcast được giữ tạm thời để phát mượt hơn. Các tập đã tải xuống được quản lý riêng.",
@@ -500,18 +499,11 @@
     },
     "accountSettings": "Cài đặt Tài khoản",
     "preferences": {
-      "themeDescription": "Theo giao diện của thiết bị này hoặc chọn giao diện sáng hay tối cố định trên Web, Desktop và Mobile.",
-      "autoPronounceDescription": "Tự động phát âm thanh phát âm khi nhấp vào từ trong Chế độ Đọc hoặc Học Câu."
+      "summary": "Ngôn ngữ ứng dụng, giao diện và phát âm tự động"
     },
     "learning": {
-      "markerPrefetchDescription": "Chuẩn bị trước giải thích AI cho từ và cụm từ được đánh dấu khi đọc để mở nhanh hơn sau đó.",
-      "lookupDescription": "Số câu hỏi tiếp theo tối đa trong mỗi lượt tra cứu từ điển theo ngữ cảnh. Đồng bộ giữa Web và Mobile.",
-      "shortcutTitle": "Chế độ Phím tắt Chuyên sâu",
-      "shortcutDescription": "Chọn cách dùng bàn phím khi nghe podcast chuyên sâu. Tiêu chuẩn dùng các phím thông thường; Vim bật di chuyển j/k và luồng chuyển nhanh.",
-      "replayDescription": "Chọn tổng số lượt phát sau khi nhấn M hoặc Đánh dấu. Tắt sẽ ghi nhận thời điểm chưa rõ mà không phát lại.",
-      "revealDescription": "Trong chế độ Che, chỉ hiện phụ đề trùng với cửa sổ phát lại ở lần phát cuối. Ngữ cảnh đã hiện sẽ được đặt lại khi bắt đầu phiên che mới.",
-      "transcriptOnDemandTitle": "Bản chép lời Khi cần trong Ôn tập",
-      "transcriptOnDemandDescription": "Mặc định ẩn bản chép lời trong phần ôn tập dấu chưa rõ và chỉ hiện khi cần."
+      "shortcutTitle": "Phím tắt luyện nghe chuyên sâu",
+      "transcriptOnDemandTitle": "Ẩn văn bản lúc bắt đầu ôn các đoạn nghe chưa rõ"
     },
     "wordbooks": {
       "importErrorMessage": "Không thể nhập sổ từ này. Hãy kiểm tra tệp.",
@@ -553,7 +545,6 @@
         "customTitle": "Từ điển Tùy chỉnh",
         "localDescription": "Quét các thư mục từ điển cục bộ, chuẩn bị để tra cứu và xem lại từng bản dựng trước khi bật nguồn.",
         "serverDescription": "Xây dựng từ điển từ các tệp nguồn đã có trong thư mục gốc từ điển phía máy chủ được cấu hình.",
-        "customDescription": "Bản dựng từ điển tùy chỉnh cần chế độ cục bộ của Desktop hoặc thiết lập nhập từ điển phía máy chủ tự lưu trữ.",
         "unavailable": "Tính năng nhập từ điển không khả dụng trong thiết lập này.",
         "notChecked": "Chưa kiểm tra khả năng nhập từ điển.",
         "capabilityError": "Không thể kiểm tra khả năng nhập từ điển. Hãy thử lại.",
@@ -574,8 +565,8 @@
         "rebuildStarted": "Đã bắt đầu tác vụ xây dựng lại từ điển.",
         "retryError": "Chúng tôi không thể khởi động lại bản dựng từ điển này. Hãy thử lại.",
         "checkingCapability": "Đang kiểm tra khả năng nhập từ điển…",
-        "remoteDesktopHelp": "Phiên Desktop này đang kết nối với máy chủ khác và máy chủ đó không thể đọc thư mục trên máy tính này. Hãy thêm tệp từ điển vào thư mục được máy chủ cho phép hoặc chuyển Desktop sang chế độ chỉ trên thiết bị.",
-        "availabilityHelp": "Bản dựng từ điển tùy chỉnh khả dụng trong chế độ chỉ trên thiết bị của Desktop hoặc trên máy chủ tự lưu trữ đã bật nhập cục bộ. Bạn vẫn có thể bật và dùng các từ điển đã đăng ký trên máy chủ này.",
+        "remoteDesktopHelp": "Máy chủ không đọc được thư mục trên máy tính này. Hãy đặt từ điển vào thư mục được phép trên máy chủ hoặc chuyển sang chế độ chỉ trên thiết bị.",
+        "availabilityHelp": "Dùng chế độ chỉ trên thiết bị trong ứng dụng máy tính hoặc bật tính năng nhập từ điển trên máy chủ tự lưu trữ.",
         "serverEnabled": "Đã bật nhập phía máy chủ",
         "serverHelp": "Đường dẫn được phân giải trên máy chủ dịch vụ từ điển. Để trống trường này để quét các thư mục gốc máy chủ đã cấu hình, hoặc nhập đường dẫn nằm trong một thư mục gốc được phép.",
         "choose": "Chọn",
@@ -614,11 +605,8 @@
     },
     "podcast": {
       "sectionTitle": "Nội dung & Phát lại",
-      "defaultSpeedTitle": "Tốc độ Phát Mặc định",
-      "defaultSpeedDescription": "Đặt tốc độ phát ưu tiên cho tất cả các tập podcast. Tốc độ này được áp dụng khi bắt đầu tập mới.",
-      "proxyDescription": "Phát và tải âm thanh podcast qua máy chủ hiện tại. Hãy tắt nếu tải podcast trực tiếp hoạt động tốt hơn.",
-      "transcriptionTitle": "Địa chỉ Máy chủ Phiên âm",
-      "transcriptionDescription": "Địa chỉ không bắt buộc cho một dịch vụ phiên âm riêng. Để trống để dùng máy chủ hiện tại.",
+      "transcriptionTitle": "Địa chỉ dịch vụ chuyển âm thanh thành văn bản",
+      "transcriptionDescription": "Mặc định dùng máy chủ hiện tại.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
     },
     "server": {
@@ -631,9 +619,7 @@
     "desktop": {
       "loading": "Đang tải thông tin máy tính…",
       "operatingSystemTitle": "Hệ điều hành",
-      "operatingSystemDescription": "Hệ điều hành đang chạy LumoraLingo.",
       "serviceModeTitle": "Chế độ Dịch vụ",
-      "serviceModeDescription": "Cách bản cài đặt máy tính này kết nối với các dịch vụ ứng dụng.",
       "serviceModes": {
         "sidecar": "Dịch vụ cục bộ tích hợp",
         "managed": "Dịch vụ cục bộ được quản lý",
@@ -642,16 +628,15 @@
         "unknown": "Không xác định"
       },
       "logs": {
-        "title": "Mở Thư mục Nhật ký",
-        "description": "Mở nhật ký máy tính cục bộ để khắc phục sự cố và hỗ trợ.",
+        "title": "Thư mục nhật ký",
         "opening": "Đang mở…",
-        "open": "Mở Nhật ký",
+        "open": "Mở",
         "opened": "Đã mở nhật ký cục bộ. Không có gì được tải lên.",
         "openError": "Không thể mở thư mục nhật ký. Hãy xuất dữ liệu chẩn đoán thay thế."
       },
       "diagnostics": {
         "title": "Xuất Dữ liệu Chẩn đoán",
-        "description": "Tạo gói hỗ trợ cục bộ gồm thông tin máy tính và nhật ký. Không có gì được tự động tải lên.",
+        "description": "Gói xuất gồm thông tin thiết bị và nhật ký. Không có dữ liệu nào tự động được tải lên.",
         "copied": "Đã sao chép",
         "copyFailed": "Sao chép thất bại",
         "copyDetails": "Sao chép Thông tin Máy tính",
@@ -729,8 +714,7 @@
         }
       },
       "contentFolder": {
-        "title": "Thư mục Nội dung Học tập",
-        "description": "Chọn nơi LumoraLingo lưu nội dung học tập đã tải xuống trên thiết bị này. Thư viện, bộ nhớ đệm và tệp tạm được tự động sắp xếp.",
+        "title": "Vị trí tải tài liệu học tập",
         "chooseDialog": "Chọn thư mục nội dung học tập",
         "choose": "Chọn Thư mục",
         "updated": "Đã cập nhật thư mục nội dung học tập."
@@ -740,9 +724,7 @@
   "language": {
     "sectionTitle": "Ngôn ngữ",
     "uiTitle": "Ngôn ngữ ứng dụng",
-    "uiDescription": "Chọn ngôn ngữ dùng cho trình đơn, nút điều khiển và thông báo.",
-    "explanationTitle": "Ngôn ngữ giải thích",
-    "explanationDescription": "Dùng cho lời giải thích chi tiết của AI. Ngôn ngữ giao diện không thay đổi.",
+    "explanationTitle": "Ngôn ngữ giải thích của AI",
     "options": {
       "system": "Theo ngôn ngữ hệ thống",
       "enUS": "English (United States)",

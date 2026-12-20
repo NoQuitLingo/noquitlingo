@@ -51,7 +51,7 @@ export function NanoPreparationRow({
         : Download;
   return (
     <div
-      className="ms-8 flex min-h-8 min-w-0 items-center gap-2 border-s border-border-subtle ps-3 text-xs text-text-muted"
+      className="-mt-3 ms-8 flex min-h-8 min-w-0 items-center gap-2 border-s border-border-subtle ps-3 text-xs text-text-muted"
       data-testid="settings-nano-preparation-row"
       data-state={state.status}
       data-persistent={state.persistent}

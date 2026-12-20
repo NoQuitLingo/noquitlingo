@@ -406,6 +406,9 @@ const Section = ({
 const Item = memo(function SettingsItem({
   icon: Icon,
   label,
+  hint,
+  subordinate = false,
+  compactPicker = false,
   value,
   onPress,
   showChevron = true,
@@ -440,10 +443,7 @@ const Item = memo(function SettingsItem({
       <View className="py-4" style={themedStyles.rowShell} testID={testID}>
         <View className="flex-row items-center pe-3">
           <Icon size={20} color={colors.text.muted} />
-          <Text
-            className="text-text-primary ms-3 font-medium"
-            numberOfLines={1}
-          >
+          <Text className="text-text-primary ms-3 font-medium shrink">
             {label}
           </Text>
         </View>
@@ -478,23 +478,28 @@ const Item = memo(function SettingsItem({
             : undefined
       }
       className="flex-row items-center justify-between py-4"
-      style={themedStyles.rowShell}
+      style={[themedStyles.rowShell, subordinate && { marginStart: 24 }]}
       testID={testID}
     >
       <View className="flex-1 flex-row items-center pe-3">
         <Icon size={20} color={colors.text.muted} />
-        <Text
-          className="text-text-primary ms-3 font-medium shrink"
-          numberOfLines={2}
-        >
-          {label}
-        </Text>
+        <View className="flex-1 ms-3 items-start">
+          <Text className="text-text-primary font-medium">{label}</Text>
+          {hint ? (
+            <Text className="text-text-muted text-xs leading-5 mt-1">
+              {hint}
+            </Text>
+          ) : null}
+        </View>
       </View>
       <View
         style={[
           themedStyles.controlSlot,
-          pickerOptions || segmentedOptions
-            ? themedStyles.pickerControlSlot
+          pickerOptions
+            ? [
+                themedStyles.pickerControlSlot,
+                compactPicker && Platform.OS === "ios" && { width: 120 },
+              ]
             : themedStyles.valueControlSlot,
         ]}
       >
@@ -560,11 +565,14 @@ const CategoryRow = memo(function CategoryRow({
       <View className="flex-1 flex-row items-center pe-3">
         <Icon size={20} color={colors.text.muted} />
         <View className="flex-1 ms-3 items-start">
-          <Text className="text-text-primary font-medium" numberOfLines={1}>
+          <Text
+            className="text-text-primary font-medium"
+            numberOfLines={summary ? 2 : 1}
+          >
             {label}
           </Text>
           {summary ? (
-            <Text className="text-text-muted text-xs mt-0.5" numberOfLines={1}>
+            <Text className="text-text-muted text-xs mt-0.5" numberOfLines={2}>
               {summary}
             </Text>
           ) : null}
@@ -956,9 +964,11 @@ function PodcastProxyAudioSetting() {
 // scroll range, not every settings row, on that timing-sensitive path.
 function SettingsScroll({
   scrollRef,
+  onContentSizeChange,
   tabBarInset,
   children,
 }: {
+  onContentSizeChange?: () => void;
   scrollRef: Ref<ScrollView>;
   tabBarInset: number;
   children: ReactNode;
@@ -968,6 +978,7 @@ function SettingsScroll({
   return (
     <ScrollView
       ref={scrollRef}
+      onContentSizeChange={onContentSizeChange}
       className="flex-1 px-6 pt-6"
       contentContainerStyle={{ paddingBottom }}
       scrollIndicatorInsets={tabBarInset ? { bottom: tabBarInset } : undefined}
@@ -1264,6 +1275,7 @@ function SettingsScreen({
     }
   }, [dictionarySourceQuery.error]);
   const settingsScrollViewRef = useRef<ScrollView>(null);
+  const revealReplayOption = useRef(false);
   const pendingScrollUnlockFrameRef = useRef<number | null>(null);
 
   const cancelPendingScrollUnlock = useCallback(() => {
@@ -2389,22 +2401,26 @@ function SettingsScreen({
         ) : null}
         <Item
           icon={WholeWord}
-          label={t("reading:wordWise.toggle")}
+          label={t("settings:learning.wordWiseTitle")}
+          hint={t("settings:learning.wordWiseHint")}
+          controlTestID="wordwise-switch"
           isSwitch
           switchValue={readingWordWiseEnabled}
           onSwitch={setReadingWordWiseEnabled}
         />
-        <Item
-          icon={Highlighter}
-          label={t("reading:wordWise.includeUnhighlightedCollocations")}
-          isSwitch
-          controlTestID="wordwise-unhighlighted-collocations-switch"
-          switchValue={readingWordWiseIncludeUnhighlightedCollocations === true}
-          onSwitch={setReadingWordWiseIncludeUnhighlightedCollocations}
-        />
-        <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
-          {t("reading:wordWise.includeUnhighlightedCollocationsDescription")}
-        </Text>
+        {readingWordWiseEnabled && (
+          <Item
+            subordinate
+            icon={Highlighter}
+            label={t("settings:learning.wordWisePhrases")}
+            isSwitch
+            controlTestID="wordwise-unhighlighted-collocations-switch"
+            switchValue={
+              readingWordWiseIncludeUnhighlightedCollocations === true
+            }
+            onSwitch={setReadingWordWiseIncludeUnhighlightedCollocations}
+          />
+        )}
         <Item
           icon={Zap}
           label={t("settings:learning.markerPrefetch")}
@@ -2419,12 +2435,8 @@ function SettingsScreen({
           segmentedOptions={collocationDisplayLevelOptions}
           onSegmentedChange={setCollocationDisplayLevel}
         />
-        <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
-          {t(
-            `settings:learning.levelHelp.${collocationDisplayLevel || "core"}`,
-          )}
-        </Text>
         <Item
+          compactPicker
           icon={MessagesSquare}
           label={t("settings:learning.lookupLimit")}
           pickerValue={contextualLookupMaxTurns}
@@ -2432,19 +2444,27 @@ function SettingsScreen({
           onPickerChange={setContextualLookupMaxTurns}
         />
         <Item
+          compactPicker
           icon={Repeat2}
           label={t("settings:learning.replayAfterMark")}
           pickerValue={unclearMarkAutoReplayCount}
           pickerOptions={unclearReplayCountOptions}
-          onPickerChange={setUnclearMarkAutoReplayCount}
+          onPickerChange={(count: number) => {
+            revealReplayOption.current =
+              unclearMarkAutoReplayCount === 0 && count > 0;
+            setUnclearMarkAutoReplayCount(count);
+          }}
         />
-        <Item
-          icon={Eye}
-          label={t("settings:learning.revealContext")}
-          isSwitch
-          switchValue={unclearMarkRevealContextOnFinalReplay}
-          onSwitch={setUnclearMarkRevealContextOnFinalReplay}
-        />
+        {unclearMarkAutoReplayCount > 0 && (
+          <Item
+            subordinate
+            icon={Eye}
+            label={t("settings:learning.revealContext")}
+            isSwitch
+            switchValue={unclearMarkRevealContextOnFinalReplay}
+            onSwitch={setUnclearMarkRevealContextOnFinalReplay}
+          />
+        )}
       </UntitledSection>
     </>
   );
@@ -2654,6 +2674,21 @@ function SettingsScreen({
       <SettingsScroll
         scrollRef={settingsScrollViewRef}
         tabBarInset={tabBarInset}
+        onContentSizeChange={
+          screen === "learning"
+            ? () => {
+                // Only a user restoring replay needs the newly inserted last row brought into view.
+                if (!revealReplayOption.current || !unclearMarkAutoReplayCount)
+                  return;
+                revealReplayOption.current = false;
+                requestAnimationFrame(() =>
+                  settingsScrollViewRef.current?.scrollToEnd({
+                    animated: true,
+                  }),
+                );
+              }
+            : undefined
+        }
       >
         {renderScreenContent()}
       </SettingsScroll>

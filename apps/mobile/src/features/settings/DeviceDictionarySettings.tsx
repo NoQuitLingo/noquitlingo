@@ -478,7 +478,7 @@ export function DeviceDictionarySettings({
             {t(
               deviceAvailable
                 ? "dictionary:linked.description"
-                : "dictionary:unavailable.description",
+                : "settings:dictionaries.configureServer",
             )}
           </Text>
         )}

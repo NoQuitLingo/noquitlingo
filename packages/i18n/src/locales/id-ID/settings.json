@@ -106,7 +106,7 @@
     "privacyNotice": "Pemberitahuan privasi",
     "privacyNoticeError": "Pemberitahuan privasi tidak dapat dibuka. Pilihan Anda tidak berubah. Pilih tautan untuk mencoba lagi.",
     "retention": "Menonaktifkannya akan menghapus data analitik yang belum dikirim dari sini, bukan data yang sudah dikirim. Lihat pemberitahuan privasi untuk penyimpanan dan penghapusan data. Laporan crash Apple dan Google mengikuti pengaturan berbagi pada platform masing-masing.",
-    "unavailable": "Analitik penggunaan belum dikonfigurasi untuk server ini atau tidak tersedia dalam mode Hanya Lokal.",
+    "unavailable": "Analisis penggunaan belum diaktifkan di server ini.",
     "storageError": "Analitik dinonaktifkan di sini, tetapi pilihan Anda tidak dapat disimpan. Coba lagi sebelum menutup aplikasi.",
     "sdkError": "Analitik tidak dapat dimulai. Aplikasi tetap berfungsi. Anda dapat mencoba lagi di Pengaturan.",
     "invitationTitle": "Bantu tingkatkan LumoraLingo",
@@ -178,9 +178,9 @@
     },
     "categories": {
       "preferences": "Preferensi",
-      "preferencesSummary": "Tema, pelafalan, suara, dan pengingat",
-      "learning": "Pembelajaran & Pemutar Intensif",
-      "learningSummary": "Kolokasi, tangkapan ulasan, perilaku putar ulang",
+      "preferencesSummary": "Bahasa aplikasi, tampilan, pelafalan otomatis, dan pengingat",
+      "learning": "Belajar dan menyimak intensif",
+      "learningSummary": "Sumber pelafalan, petunjuk membaca, sorotan frasa, dan pemutaran ulang",
       "wordbooks": "Buku Kata Bersama",
       "dictionaries": "Kamus",
       "podcast": "Podcast",
@@ -199,18 +199,18 @@
   },
   "preferences": {
     "hapticFeedback": "Umpan balik haptik",
-    "autoPronounce": "Pelafalan Otomatis",
+    "autoPronounce": "Putar pelafalan saat mencari kata",
     "speechSpeed": "Kecepatan Bicara",
     "speedValue": "{{speed}}×"
   },
   "dictationLanguage": {
     "title": "Bahasa dikte",
     "unavailable": "{{language}} (tidak tersedia)",
-    "followExplanation": "Ikuti bahasa penjelasan",
+    "followExplanation": "Sama dengan bahasa penjelasan AI",
     "loadFailed": "Buka ulang pengaturan dikte"
   },
   "lookupPronunciation": {
-    "sourceTitle": "Pelafalan hasil pencarian",
+    "sourceTitle": "Sumber pelafalan",
     "client": "Nano (offline)",
     "server": "Di server",
     "providerTitle": "Penyedia suara server",
@@ -237,30 +237,28 @@
     "preparationRetry": "Coba lagi unduhan mesin pelafalan"
   },
   "learning": {
-    "sectionTitle": "Pembelajaran & Pemutar Intensif",
-    "markerPrefetch": "Siapkan penjelasan saat menandai",
-    "collocationLevel": "Tingkat Tampilan Kolokasi",
-    "lookupLimit": "Batas Pertanyaan Lanjutan Pencarian",
+    "sectionTitle": "Belajar dan menyimak intensif",
+    "markerPrefetch": "Siapkan penjelasan AI saat menandai",
+    "collocationLevel": "Frasa yang disorot",
+    "lookupLimit": "Batas pertanyaan lanjutan per pencarian",
     "podcastShortcutMode": "Mode Pintasan Podcast",
-    "replayAfterMark": "Putar Ulang Setelah Menandai",
-    "revealContext": "Tampilkan Konteks pada Putar Ulang Terakhir",
-    "levelHelp": {
-      "basic": "Tampilkan hanya kolokasi sulit.",
-      "core": "Tampilkan kolokasi sedang dan sulit.",
-      "full": "Tampilkan semua kolokasi yang terdeteksi."
-    },
+    "replayAfterMark": "Otomatis putar ulang bagian yang ditandai tidak jelas",
+    "revealContext": "Dalam mode samaran, tampilkan subtitel bagian ini pada pemutaran terakhir",
     "collocation": {
-      "basic": "Dasar",
-      "core": "Inti",
-      "full": "Lengkap"
+      "basic": "Hanya sulit",
+      "core": "Sedang–sulit",
+      "full": "Semua"
     },
     "shortcut": {
       "standard": "Standar",
-      "vim": "Vim"
+      "vim": "Vim (j/k untuk berpindah)"
     },
     "questions_other": "{{count}} pertanyaan",
-    "replayOff": "Mati",
-    "totalPlays_other": "Total {{count}} pemutaran"
+    "replayOff": "Tandai saja, tanpa memutar ulang",
+    "totalPlays_other": "Total {{count}} kali",
+    "wordWiseTitle": "Petunjuk membaca WordWise",
+    "wordWiseHint": "Tampilkan definisi singkat dalam bahasa Inggris untuk kata dan frasa yang disorot.",
+    "wordWisePhrases": "Tampilkan juga definisi frasa yang tidak disorot"
   },
   "account": {
     "title": "Akun",
@@ -287,7 +285,7 @@
     "entries_other": "{{formattedCount}} entri",
     "working": "Memproses…",
     "importFile": "Impor Berkas",
-    "empty": "Belum ada buku kata. Impor berkas untuk membuatnya.",
+    "empty": "Belum ada buku kata",
     "importedFileName": "Buku Kata yang Diimpor.txt",
     "importSummary": "Impor \"{{name}}\" selesai: {{importedCount}} ditambahkan; {{duplicateCount}} duplikat dan {{skippedCount}} baris tidak valid dilewati.",
     "importedNotice_other": "{{formattedCount}} entri diimpor",
@@ -321,7 +319,8 @@
       "entries_other": "{{formattedCount}} entri",
       "summaryWithEntries_other": "{{kind}} — {{formattedCount}} entri",
       "saveError": "Perubahan sumber kamus tidak disimpan. Pilihan Anda tetap di sini agar dapat dicoba lagi."
-    }
+    },
+    "configureServer": "Siapkan kamus di server yang terhubung."
   },
   "server": {
     "title": "Koneksi Server",
@@ -336,7 +335,7 @@
   },
   "podcast": {
     "title": "Podcast",
-    "speed": "Kecepatan Podcast Bawaan",
+    "speed": "Kecepatan default podcast",
     "speedSummary": "Pemutaran {{speed}}×",
     "shakeToClip": "Goyangkan ponsel untuk membuka Clip",
     "shakeCalibration": {
@@ -348,7 +347,7 @@
       "default": "Bawaan",
       "firm": "Kuat"
     },
-    "proxyAudio": "Gunakan Server untuk Audio Podcast",
+    "proxyAudio": "Putar dan unduh audio podcast melalui server",
     "cache": {
       "title": "Cache Pemutaran",
       "description": "Audio podcast disimpan sementara agar pemutaran lebih lancar. Episode yang diunduh dikelola secara terpisah.",
@@ -500,18 +499,11 @@
     },
     "accountSettings": "Pengaturan Akun",
     "preferences": {
-      "themeDescription": "Ikuti tampilan perangkat ini atau pilih tema terang atau gelap tetap untuk Web, Desktop, dan Mobile.",
-      "autoPronounceDescription": "Putar pelafalan audio secara otomatis saat mengklik kata dalam Mode Membaca atau Studi Kalimat."
+      "summary": "Bahasa aplikasi, tampilan, dan pelafalan otomatis"
     },
     "learning": {
-      "markerPrefetchDescription": "Siapkan penjelasan AI untuk kata dan frasa yang ditandai saat membaca agar lebih cepat dibuka nanti.",
-      "lookupDescription": "Jumlah maksimum pertanyaan lanjutan dalam setiap pencarian kamus kontekstual. Disinkronkan antara Web dan Mobile.",
-      "shortcutTitle": "Mode Pintasan Intensif",
-      "shortcutDescription": "Pilih perilaku papan ketik untuk mendengarkan podcast intensif. Standar menggunakan tombol umum; Vim mengaktifkan gerakan j/k dan alur lompat cepat.",
-      "replayDescription": "Pilih total pemutaran setelah menekan M atau Tandai. Mati mencatat momen yang belum jelas tanpa memutarnya ulang.",
-      "revealDescription": "Saat Disamarkan, tampilkan hanya subtitel yang tumpang tindih dengan jendela putar ulang pada pemutaran terakhir. Konteks yang ditampilkan direset saat sesi tersamarkan baru dimulai.",
-      "transcriptOnDemandTitle": "Transkrip Sesuai Permintaan dalam Ulasan",
-      "transcriptOnDemandDescription": "Sembunyikan transkrip secara bawaan dalam ulasan tanda belum jelas dan tampilkan hanya saat diperlukan."
+      "shortcutTitle": "Pintasan menyimak intensif",
+      "transcriptOnDemandTitle": "Sembunyikan teks di awal tinjauan bagian yang tidak jelas"
     },
     "wordbooks": {
       "importErrorMessage": "Tidak dapat mengimpor buku kata ini. Periksa berkas.",
@@ -553,7 +545,6 @@
         "customTitle": "Kamus Khusus",
         "localDescription": "Pindai folder kamus lokal, siapkan untuk pencarian, dan tinjau setiap build sebelum mengaktifkan sumber.",
         "serverDescription": "Bangun kamus dari berkas sumber yang sudah tersedia di root kamus sisi server yang dikonfigurasi.",
-        "customDescription": "Build kamus khusus memerlukan mode lokal Desktop atau penyiapan impor kamus sisi server yang di-host sendiri.",
         "unavailable": "Impor kamus tidak tersedia dalam penyiapan ini.",
         "notChecked": "Ketersediaan impor kamus belum diperiksa.",
         "capabilityError": "Ketersediaan impor kamus tidak dapat diperiksa. Coba lagi.",
@@ -574,8 +565,8 @@
         "rebuildStarted": "Tugas build ulang kamus dimulai.",
         "retryError": "Kami tidak dapat memulai ulang build kamus ini. Coba lagi.",
         "checkingCapability": "Memeriksa kemampuan impor kamus…",
-        "remoteDesktopHelp": "Sesi Desktop ini terhubung ke server lain yang tidak dapat membaca folder di komputer ini. Tambahkan berkas kamus ke folder yang diizinkan server tersebut, atau alihkan Desktop ke mode hanya-perangkat.",
-        "availabilityHelp": "Build kamus khusus tersedia dalam mode hanya-perangkat Desktop atau pada server yang di-host sendiri dengan impor lokal aktif. Anda tetap dapat mengaktifkan dan menggunakan kamus yang sudah terdaftar di server ini.",
+        "remoteDesktopHelp": "Server tidak dapat membaca folder di komputer ini. Letakkan kamus di folder yang diizinkan di server atau beralihlah ke mode khusus perangkat.",
+        "availabilityHelp": "Gunakan mode khusus perangkat di aplikasi desktop atau aktifkan impor kamus di server yang Anda kelola sendiri.",
         "serverEnabled": "Impor sisi server aktif",
         "serverHelp": "Jalur diselesaikan pada host layanan kamus. Biarkan bidang kosong untuk memindai root server yang dikonfigurasi, atau masukkan jalur di bawah root yang diizinkan.",
         "choose": "Pilih",
@@ -614,11 +605,8 @@
     },
     "podcast": {
       "sectionTitle": "Konten & Pemutaran",
-      "defaultSpeedTitle": "Kecepatan Pemutaran Bawaan",
-      "defaultSpeedDescription": "Atur kecepatan pemutaran pilihan untuk semua episode podcast. Kecepatan diterapkan saat episode baru dimulai.",
-      "proxyDescription": "Putar dan unduh audio podcast melalui server saat ini. Matikan jika unduhan podcast langsung bekerja lebih baik.",
-      "transcriptionTitle": "Alamat Server Transkripsi",
-      "transcriptionDescription": "Alamat opsional untuk layanan transkripsi terpisah. Biarkan kosong untuk menggunakan server saat ini.",
+      "transcriptionTitle": "Alamat layanan transkripsi audio",
+      "transcriptionDescription": "Secara default, server saat ini digunakan.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
     },
     "server": {
@@ -631,9 +619,7 @@
     "desktop": {
       "loading": "Memuat detail desktop…",
       "operatingSystemTitle": "Sistem Operasi",
-      "operatingSystemDescription": "Sistem operasi yang menjalankan LumoraLingo.",
       "serviceModeTitle": "Mode Layanan",
-      "serviceModeDescription": "Cara instalasi desktop ini terhubung ke layanan aplikasi.",
       "serviceModes": {
         "sidecar": "Layanan lokal bawaan",
         "managed": "Layanan lokal terkelola",
@@ -642,16 +628,15 @@
         "unknown": "Tidak diketahui"
       },
       "logs": {
-        "title": "Buka Folder Log",
-        "description": "Buka log desktop lokal untuk pemecahan masalah dan dukungan.",
+        "title": "Folder log",
         "opening": "Membuka…",
-        "open": "Buka Log",
+        "open": "Buka",
         "opened": "Log lokal dibuka. Tidak ada yang diunggah.",
         "openError": "Folder log tidak dapat dibuka. Ekspor diagnostik sebagai gantinya."
       },
       "diagnostics": {
         "title": "Ekspor Diagnostik",
-        "description": "Buat paket dukungan lokal berisi detail desktop dan log. Tidak ada yang diunggah secara otomatis.",
+        "description": "File ekspor berisi informasi perangkat dan log. Tidak ada yang diunggah secara otomatis.",
         "copied": "Disalin",
         "copyFailed": "Penyalinan Gagal",
         "copyDetails": "Salin Detail Desktop",
@@ -729,8 +714,7 @@
         }
       },
       "contentFolder": {
-        "title": "Folder Konten Pembelajaran",
-        "description": "Pilih tempat LumoraLingo menyimpan konten pembelajaran yang diunduh di perangkat ini. Pustaka, cache, dan berkas sementara ditata secara otomatis.",
+        "title": "Lokasi unduhan materi belajar",
         "chooseDialog": "Pilih folder konten pembelajaran",
         "choose": "Pilih Folder",
         "updated": "Folder konten pembelajaran diperbarui."
@@ -740,9 +724,7 @@
   "language": {
     "sectionTitle": "Bahasa",
     "uiTitle": "Bahasa aplikasi",
-    "uiDescription": "Pilih bahasa yang digunakan untuk menu, kontrol, dan pesan.",
-    "explanationTitle": "Bahasa penjelasan",
-    "explanationDescription": "Digunakan untuk penjelasan AI yang terperinci. Bahasa aplikasi tetap sama.",
+    "explanationTitle": "Bahasa penjelasan AI",
     "options": {
       "system": "Ikuti bahasa sistem",
       "enUS": "English (United States)",

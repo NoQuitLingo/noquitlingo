@@ -1062,7 +1062,13 @@ vi.mock("@lumoralingo/store", async () => {
       notifySettingsListeners();
     },
     setMarkerModePrefetchExplanation: vi.fn(),
-    setReadingWordWiseEnabled: vi.fn(),
+    setReadingWordWiseEnabled: (readingWordWiseEnabled: boolean) => {
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        readingWordWiseEnabled,
+      };
+      notifySettingsListeners();
+    },
     setReadingWordWiseIncludeUnhighlightedCollocations: (value: boolean) => {
       settingsMocks.setReadingWordWiseIncludeUnhighlightedCollocations(value);
       storeMockState.settings = {
@@ -1083,8 +1089,20 @@ vi.mock("@lumoralingo/store", async () => {
     },
     setFocusListeningQuickMarkEnabled: vi.fn(),
     setFocusListeningTranscriptRevealOnDemand: vi.fn(),
-    setUnclearMarkAutoReplayCount: vi.fn(),
-    setUnclearMarkRevealContextOnFinalReplay: vi.fn(),
+    setUnclearMarkAutoReplayCount: (unclearMarkAutoReplayCount: number) => {
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        unclearMarkAutoReplayCount,
+      };
+      notifySettingsListeners();
+    },
+    setUnclearMarkRevealContextOnFinalReplay: (value: boolean) => {
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        unclearMarkRevealContextOnFinalReplay: value,
+      };
+      notifySettingsListeners();
+    },
     setActiveWordbookWords: settingsMocks.setActiveWordbookWords,
     setActiveWordbookPhrases: settingsMocks.setActiveWordbookPhrases,
     setBackendOverrideEnabled: vi.fn(),
@@ -1401,6 +1419,8 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.readingWordWiseEnabled = false;
     storeMockState.settings.readingWordWiseIncludeUnhighlightedCollocations = false;
     storeMockState.settings.collocationDisplayLevel = "core";
+    storeMockState.settings.unclearMarkAutoReplayCount = 2;
+    storeMockState.settings.unclearMarkRevealContextOnFinalReplay = true;
     storeMockState.settings.enabledDictionarySourceIds = [];
     storeMockState.settings.contextualLookupMaxTurns = 10;
     settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
@@ -1914,11 +1934,11 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.getByText("Content & Playback")).toBeTruthy();
     expect(screen.getByText("System")).toBeTruthy();
     expect(screen.getByText("Preferences")).toBeTruthy();
-    expect(screen.getByText("Learning & Intensive Player")).toBeTruthy();
+    expect(screen.getByText("Learning & intensive listening")).toBeTruthy();
     expect(screen.getByText("Shared Wordbooks")).toBeTruthy();
     expect(screen.queryByText("Settings")).toBeNull();
     expect(screen.queryByText("Categories")).toBeNull();
-    expect(screen.queryByText("Auto-Pronounce")).toBeNull();
+    expect(screen.queryByText("Play pronunciation on lookup")).toBeNull();
     expect(screen.queryByText("Speech Speed")).toBeNull();
     expect(screen.queryByText("Send feedback")).toBeNull();
     expect(feedbackCapability).not.toHaveBeenCalled();
@@ -2039,7 +2059,7 @@ describe("SettingsScreen saved accounts", () => {
     );
     expect(screen.getByRole("button", { name: "App language" })).toBeTruthy();
     expect(
-      screen.getByRole("switch", { name: "Auto-Pronunciation" }),
+      screen.getByRole("switch", { name: "Play pronunciation on lookup" }),
     ).toBeTruthy();
     fireEvent.press(screen.getByText("English (United States)"));
     expect(settingsMocks.setUiLocalePreference).toHaveBeenCalledWith("en-US");
@@ -2351,9 +2371,9 @@ describe("SettingsScreen saved accounts", () => {
       expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
     });
     expect(screen.getAllByText("Learning")).toHaveLength(1);
-    expect(screen.queryByText("Learning & Intensive Player")).toBeNull();
-    expect(screen.queryByText("Podcast Shortcut Mode")).toBeNull();
-    expect(screen.getByText("Lookup pronunciation")).toBeTruthy();
+    expect(screen.queryByText("Learning & intensive listening")).toBeNull();
+    expect(screen.queryByText("Intensive listening shortcuts")).toBeNull();
+    expect(screen.getByText("Pronunciation source")).toBeTruthy();
   });
 
   it("does not expose a haptic feedback preference", async () => {
@@ -2362,7 +2382,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.queryByText("Haptic feedback")).toBeNull();
     expect(screen.queryByTestId("settings-haptic-feedback-switch")).toBeNull();
     expect(
-      screen.getByRole("switch", { name: "Auto-Pronunciation" }),
+      screen.getByRole("switch", { name: "Play pronunciation on lookup" }),
     ).toBeTruthy();
   });
 
@@ -2577,7 +2597,7 @@ describe("SettingsScreen saved accounts", () => {
 
     renderWithProviders(<LearningSettingsScreen />);
     await waitFor(() => {
-      expect(screen.getByText("Explanation language")).toBeTruthy();
+      expect(screen.getByText("AI explanation language")).toBeTruthy();
     });
     fireEvent.press(screen.getByText("简体中文"));
 
@@ -2585,71 +2605,61 @@ describe("SettingsScreen saved accounts", () => {
     expect(storeMockState.settings.explanationLocale).toBe("zh-CN");
   });
 
-  it("defaults WordWise to highlights and lets the user opt in and out of all collocations", async () => {
+  it("hides the phrase option without clearing it when WordWise is off", async () => {
     const originalPlatform = Platform.OS;
     Platform.OS = "ios";
     try {
       renderWithProviders(<LearningSettingsScreen />);
-      const toggle = await screen.findByTestId(
-        "wordwise-unhighlighted-collocations-switch",
-      );
-      expect(toggle.props.children).toBe("Off");
-      fireEvent.press(toggle);
+      const parent = await screen.findByTestId("wordwise-switch");
+      const child = "wordwise-unhighlighted-collocations-switch";
+      expect(screen.queryByTestId(child)).toBeNull();
+      fireEvent.press(parent);
+      expect(screen.getByTestId(child).props.children).toBe("Off");
+      fireEvent.press(screen.getByTestId(child));
       expect(
         settingsMocks.setReadingWordWiseIncludeUnhighlightedCollocations,
       ).toHaveBeenLastCalledWith(true);
-      expect(
-        screen.getByTestId("wordwise-unhighlighted-collocations-switch").props
-          .children,
-      ).toBe("On");
-      fireEvent.press(
-        screen.getByTestId("wordwise-unhighlighted-collocations-switch"),
-      );
+      fireEvent.press(parent);
+      expect(screen.queryByTestId(child)).toBeNull();
+      fireEvent.press(parent);
+      expect(screen.getByTestId(child).props.children).toBe("On");
+      fireEvent.press(screen.getByTestId(child));
       expect(
         settingsMocks.setReadingWordWiseIncludeUnhighlightedCollocations,
       ).toHaveBeenLastCalledWith(false);
-      expect(storeMockState.settings.readingWordWiseEnabled).toBe(false);
+      expect(storeMockState.settings.readingWordWiseEnabled).toBe(true);
       expect(storeMockState.settings.collocationDisplayLevel).toBe("core");
     } finally {
       Platform.OS = originalPlatform;
     }
   });
 
-  it("updates the global collocation display level", async () => {
-    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
-      version: 1,
-      activeAccountId: null,
-      migratedLegacy: true,
-      accounts: [],
-      tokensByAccountId: {},
-    });
-
+  it("restores the saved subtitle switch when replay is enabled again", async () => {
     renderWithProviders(<LearningSettingsScreen />);
-    await waitFor(() => {
-      expect(screen.getByText("Collocation Display Level")).toBeTruthy();
-    });
+    const name = /on the last play/;
+    fireEvent.press(await screen.findByRole("switch", { name }));
+    fireEvent.press(screen.getByText("Mark only, no replay"));
+    expect(screen.queryByRole("switch", { name })).toBeNull();
+    fireEvent.press(screen.getByText("1 total play"));
+    expect(storeMockState.settings.unclearMarkAutoReplayCount).toBe(1);
+    expect(screen.getByRole("switch", { name }).props.children).toBe("Off");
+  });
 
-    expect(
-      screen.getByText("Show medium and difficult collocations."),
-    ).toBeTruthy();
-    fireEvent.press(screen.getByText("Basic"));
-
-    expect(settingsMocks.setCollocationDisplayLevel).toHaveBeenCalledWith(
+  it("maps phrase difficulty labels to the existing highlight levels", async () => {
+    renderWithProviders(<LearningSettingsScreen />);
+    expect(await screen.findByText("Phrases to highlight")).toBeTruthy();
+    fireEvent.press(screen.getByText("Hard only"));
+    expect(settingsMocks.setCollocationDisplayLevel).toHaveBeenLastCalledWith(
       "basic",
     );
-    expect(storeMockState.settings.collocationDisplayLevel).toBe("basic");
-    expect(screen.getByText("Show difficult collocations only.")).toBeTruthy();
-    expect(
-      screen.queryByText("Show medium and difficult collocations."),
-    ).toBeNull();
-    fireEvent.press(screen.getByText("Full"));
-    expect(screen.getByText("Show all detected collocations.")).toBeTruthy();
-    expect(screen.queryByText("Show difficult collocations only.")).toBeNull();
-    expect(
-      expoUiMockState.segmentedControlProps.find((props) =>
-        props.values?.includes("Basic"),
-      )?.values,
-    ).toEqual(["Basic", "Core", "Full"]);
+    fireEvent.press(screen.getByText("All"));
+    expect(settingsMocks.setCollocationDisplayLevel).toHaveBeenLastCalledWith(
+      "full",
+    );
+    fireEvent.press(screen.getByText("Medium + hard"));
+    expect(settingsMocks.setCollocationDisplayLevel).toHaveBeenLastCalledWith(
+      "core",
+    );
   });
 
   it("updates the synced contextual lookup follow-up limit", async () => {
@@ -2663,7 +2673,9 @@ describe("SettingsScreen saved accounts", () => {
 
     renderWithProviders(<LearningSettingsScreen />);
     await waitFor(() => {
-      expect(screen.getByText("Lookup Follow-up Limit")).toBeTruthy();
+      expect(
+        screen.getByText("Max follow-up questions per lookup"),
+      ).toBeTruthy();
     });
 
     fireEvent.press(screen.getByText("10 questions"));
@@ -3396,7 +3408,7 @@ describe("SettingsScreen saved accounts", () => {
           props: expect.objectContaining({
             children: "1x",
             modifiers: expect.arrayContaining([
-              { type: "lineLimit", limit: 1 },
+              { type: "lineLimit", limit: 3 },
               { type: "frame", value: { minWidth: 44, minHeight: 44 } },
             ]),
           }),
@@ -3561,7 +3573,7 @@ describe("SettingsScreen saved accounts", () => {
         render(
           <MobileThemeContext.Provider value={getMobileTheme(theme)}>
             <ExpoSettingsSwitch
-              label="Share usage analytics"
+              label="Share usage data"
               value={true}
               onValueChange={vi.fn()}
             />
@@ -3572,7 +3584,7 @@ describe("SettingsScreen saved accounts", () => {
         const switchProps = expoUiMockState.composeSwitchProps.at(-1);
         expect(switchProps?.modifiers).toContainEqual({
           type: "semantics",
-          value: { contentDescription: "Share usage analytics" },
+          value: { contentDescription: "Share usage data" },
         });
         expect(switchProps?.colors).toEqual(
           expect.objectContaining({
@@ -3622,7 +3634,9 @@ describe("SettingsScreen saved accounts", () => {
 
     const initialMounts = expoUiMockState.pickerItemMounts.get("1.25x");
 
-    fireEvent.press(screen.getByRole("switch", { name: "Auto-Pronunciation" }));
+    fireEvent.press(
+      screen.getByRole("switch", { name: "Play pronunciation on lookup" }),
+    );
 
     await waitFor(() => {
       expect(settingsMocks.setAutoPronounce).toHaveBeenCalledWith(true);
@@ -3649,9 +3663,7 @@ describe("SettingsScreen saved accounts", () => {
 
       renderWithProviders(<WordbooksSettingsScreen />);
 
-      expect(
-        screen.queryByText("No wordbooks yet. Import a file to create one."),
-      ).toBeNull();
+      expect(screen.queryByText("No wordbooks yet")).toBeNull();
       await waitFor(() => {
         expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(1);
       });
@@ -3663,9 +3675,7 @@ describe("SettingsScreen saved accounts", () => {
         screen.getByLabelText("Refresh wordbooks").props.accessibilityState
           .busy,
       ).toBe(false);
-      expect(
-        screen.queryByText("No wordbooks yet. Import a file to create one."),
-      ).toBeNull();
+      expect(screen.queryByText("No wordbooks yet")).toBeNull();
 
       await act(async () => {
         result.resolve({ items });
@@ -3673,9 +3683,7 @@ describe("SettingsScreen saved accounts", () => {
       });
       expect(
         await screen.findByText(
-          items.length > 0
-            ? "Travel"
-            : "No wordbooks yet. Import a file to create one.",
+          items.length > 0 ? "Travel" : "No wordbooks yet",
         ),
       ).toBeTruthy();
       expect(screen.queryByRole("progressbar")).toBeNull();
@@ -3695,9 +3703,7 @@ describe("SettingsScreen saved accounts", () => {
     renderWithProviders(<WordbooksSettingsScreen />);
 
     expect(await screen.findByText("Couldn't load wordbooks.")).toBeTruthy();
-    expect(
-      screen.queryByText("No wordbooks yet. Import a file to create one."),
-    ).toBeNull();
+    expect(screen.queryByText("No wordbooks yet")).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
 
     const refresh = deferred<{ items: WordbookSummary[] }>();
@@ -3716,9 +3722,7 @@ describe("SettingsScreen saved accounts", () => {
       refresh.resolve({ items: [] });
       await refresh.promise;
     });
-    expect(
-      await screen.findByText("No wordbooks yet. Import a file to create one."),
-    ).toBeTruthy();
+    expect(await screen.findByText("No wordbooks yet")).toBeTruthy();
     expect(screen.queryByText("Couldn't load wordbooks.")).toBeNull();
   });
 
@@ -3771,7 +3775,7 @@ describe("SettingsScreen saved accounts", () => {
           };
         });
       renderWithProviders(<WordbooksSettingsScreen />);
-      await screen.findByText("No wordbooks yet. Import a file to create one.");
+      await screen.findByText("No wordbooks yet");
       fireEvent.press(screen.getByText("Import File"));
       expect(await screen.findByText("Practice")).toBeTruthy();
       expect(importWordbook).toHaveBeenCalledWith(
@@ -3825,7 +3829,7 @@ describe("SettingsScreen saved accounts", () => {
       },
     );
     renderWithProviders(<WordbooksSettingsScreen />);
-    await screen.findByText("No wordbooks yet. Import a file to create one.");
+    await screen.findByText("No wordbooks yet");
     const loadCount = settingsMocks.getWordbooks.mock.calls.length;
 
     fireEvent.press(screen.getByText("Import File"));
@@ -3960,9 +3964,7 @@ describe("SettingsScreen saved accounts", () => {
     local.runtime.setAvailable(false);
     fireEvent.press(remove);
 
-    expect(
-      await screen.findByText("No wordbooks yet. Import a file to create one."),
-    ).toBeTruthy();
+    expect(await screen.findByText("No wordbooks yet")).toBeTruthy();
     expect(screen.queryByText('Deleted "Common Words".')).toBeNull();
     expect(userSettingsApi.deleteWordbook).toHaveBeenCalledTimes(1);
     expect(settingsMocks.confirmNativeDialog).toHaveBeenCalledWith({
@@ -4013,9 +4015,7 @@ describe("SettingsScreen saved accounts", () => {
         screen.getByLabelText("Refresh wordbooks").props.accessibilityState,
       ).toMatchObject({ busy: true, disabled: true }),
     );
-    expect(
-      screen.queryByText("No wordbooks yet. Import a file to create one."),
-    ).toBeNull();
+    expect(screen.queryByText("No wordbooks yet")).toBeNull();
     await act(async () => {
       refresh.reject(new TypeError("private/account/token/offline"));
       await refresh.promise.catch(() => undefined);

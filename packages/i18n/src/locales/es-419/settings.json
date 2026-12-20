@@ -106,7 +106,7 @@
     "privacyNotice": "Aviso de privacidad",
     "privacyNoticeError": "No pudimos abrir el aviso de privacidad. Tu elección no cambió. Selecciona el enlace para volver a intentarlo.",
     "retention": "Al desactivarlo se eliminan los datos de análisis no enviados aquí, no los ya enviados. Consulta el aviso de privacidad para conocer su conservación y eliminación. Los informes de fallos de Apple y Google siguen los ajustes de uso compartido de cada plataforma.",
-    "unavailable": "El análisis de uso no está configurado para este servidor o no está disponible en el modo Solo local.",
+    "unavailable": "El análisis de uso no está habilitado en este servidor.",
     "storageError": "El análisis está desactivado aquí, pero no pudimos guardar tu elección. Vuelve a intentarlo antes de cerrar la app.",
     "sdkError": "No se pudo iniciar el análisis. La app sigue funcionando. Puedes volver a intentarlo en Configuración.",
     "invitationTitle": "Ayuda a mejorar LumoraLingo",
@@ -178,9 +178,9 @@
     },
     "categories": {
       "preferences": "Preferencias",
-      "preferencesSummary": "Tema, pronunciación, voz y recordatorios",
-      "learning": "Aprendizaje y reproductor intensivo",
-      "learningSummary": "Colocaciones, registro de repasos y comportamiento de repetición",
+      "preferencesSummary": "Idioma, apariencia, pronunciación automática y recordatorios",
+      "learning": "Aprendizaje y escucha intensiva",
+      "learningSummary": "Fuente de pronunciación, ayudas de lectura, frases resaltadas y repetición",
       "wordbooks": "Listas de palabras compartidas",
       "dictionaries": "Diccionarios",
       "podcast": "Podcast",
@@ -199,18 +199,18 @@
   },
   "preferences": {
     "hapticFeedback": "Respuesta háptica",
-    "autoPronounce": "Pronunciación automática",
+    "autoPronounce": "Reproducir la pronunciación al consultar una palabra",
     "speechSpeed": "Velocidad de voz",
     "speedValue": "{{speed}}x"
   },
   "dictationLanguage": {
     "title": "Idioma de dictado",
     "unavailable": "{{language}} (no disponible)",
-    "followExplanation": "Usar el idioma de las explicaciones",
+    "followExplanation": "Igual que las explicaciones de la IA",
     "loadFailed": "Reabre los ajustes de dictado"
   },
   "lookupPronunciation": {
-    "sourceTitle": "Pronunciación de consultas",
+    "sourceTitle": "Fuente de pronunciación",
     "client": "Nano sin conexión",
     "server": "En el servidor",
     "providerTitle": "Proveedor de voz del servidor",
@@ -237,34 +237,32 @@
     "preparationRetry": "Reintentar descarga del motor de pronunciación"
   },
   "learning": {
-    "sectionTitle": "Aprendizaje y reproductor intensivo",
-    "markerPrefetch": "Preparar explicaciones al marcar",
-    "collocationLevel": "Nivel de visualización de colocaciones",
-    "lookupLimit": "Límite de preguntas de seguimiento",
+    "sectionTitle": "Aprendizaje y escucha intensiva",
+    "markerPrefetch": "Preparar explicaciones de la IA al marcar",
+    "collocationLevel": "Frases para resaltar",
+    "lookupLimit": "Máximo de preguntas de seguimiento por consulta",
     "podcastShortcutMode": "Modo de atajos de podcast",
-    "replayAfterMark": "Repetir después de marcar",
-    "revealContext": "Mostrar contexto en la repetición final",
-    "levelHelp": {
-      "basic": "Muestra solo colocaciones difíciles.",
-      "core": "Muestra colocaciones de dificultad media y alta.",
-      "full": "Muestra todas las colocaciones detectadas."
-    },
+    "replayAfterMark": "Repetir automáticamente los fragmentos marcados como poco claros",
+    "revealContext": "En el modo Ocultar, mostrar los subtítulos del fragmento en la última reproducción",
     "collocation": {
-      "basic": "Básico",
-      "core": "Esencial",
-      "full": "Completo"
+      "basic": "Solo difíciles",
+      "core": "Medias y difíciles",
+      "full": "Todas"
     },
     "shortcut": {
       "standard": "Estándar",
-      "vim": "Vim"
+      "vim": "Vim (navegar con j/k)"
     },
     "questions_one": "{{count}} pregunta",
     "questions_many": "{{count}} preguntas",
     "questions_other": "{{count}} preguntas",
-    "replayOff": "Desactivado",
-    "totalPlays_one": "{{count}} reproducción en total",
-    "totalPlays_many": "{{count}} reproducciones en total",
-    "totalPlays_other": "{{count}} reproducciones en total"
+    "replayOff": "Solo marcar, sin repetir",
+    "totalPlays_one": "{{count}} vez en total",
+    "totalPlays_many": "{{count}} veces en total",
+    "totalPlays_other": "{{count}} veces en total",
+    "wordWiseTitle": "Ayudas de lectura de WordWise",
+    "wordWiseHint": "Mostrar definiciones breves en inglés para las palabras y frases resaltadas.",
+    "wordWisePhrases": "Mostrar definiciones también para las frases sin resaltar"
   },
   "account": {
     "title": "Cuenta",
@@ -295,7 +293,7 @@
     "entries_other": "{{formattedCount}} entradas",
     "working": "Procesando…",
     "importFile": "Importar archivo",
-    "empty": "Aún no hay listas de palabras. Importa un archivo para crear una.",
+    "empty": "Aún no hay listas de palabras",
     "importedFileName": "Lista de palabras importada.txt",
     "importSummary": "Se completó la importación de «{{name}}»: se agregaron {{importedCount}}; se omitieron {{duplicateCount}} duplicados y {{skippedCount}} filas no válidas.",
     "importedNotice_one": "{{formattedCount}} entrada importada",
@@ -335,7 +333,8 @@
       "summaryWithEntries_many": "{{kind}} — {{formattedCount}} entradas",
       "summaryWithEntries_other": "{{kind}} — {{formattedCount}} entradas",
       "saveError": "No se guardaron los cambios de las fuentes de diccionario. Tus selecciones permanecen aquí para que puedas intentarlo de nuevo."
-    }
+    },
+    "configureServer": "Configura un diccionario en el servidor conectado."
   },
   "server": {
     "title": "Conexión con el servidor",
@@ -350,7 +349,7 @@
   },
   "podcast": {
     "title": "Podcast",
-    "speed": "Velocidad predeterminada de podcast",
+    "speed": "Velocidad predeterminada de los podcasts",
     "speedSummary": "Reproducción a {{speed}}×",
     "shakeToClip": "Agitar para abrir Clip",
     "shakeCalibration": {
@@ -362,7 +361,7 @@
       "default": "Predeterminada",
       "firm": "Fuerte"
     },
-    "proxyAudio": "Usar el servidor para el audio de podcasts",
+    "proxyAudio": "Reproducir y descargar el audio de los podcasts a través del servidor",
     "cache": {
       "title": "Caché de reproducción",
       "description": "Audio de podcasts almacenado temporalmente para que la reproducción sea más fluida. Los episodios descargados se administran por separado.",
@@ -520,18 +519,11 @@
     },
     "accountSettings": "Configuración de la cuenta",
     "preferences": {
-      "themeDescription": "Sigue la apariencia de este dispositivo o elige un tema claro u oscuro fijo para Web, Escritorio y Móvil.",
-      "autoPronounceDescription": "Reproduce automáticamente la pronunciación en audio al seleccionar palabras en el modo Lectura o en Estudio de oraciones."
+      "summary": "Idioma, apariencia y pronunciación automática"
     },
     "learning": {
-      "markerPrefetchDescription": "Prepara explicaciones con IA para las palabras y frases que marcas al leer, para abrirlas más rápido.",
-      "lookupDescription": "Cantidad máxima de preguntas de seguimiento disponibles en cada consulta contextual del diccionario. Se sincroniza entre Web y Móvil.",
-      "shortcutTitle": "Modo de atajos intensivos",
-      "shortcutDescription": "Elige el comportamiento del teclado para la escucha intensiva de podcasts. Estándar usa teclas comunes; Vim permite desplazarse con j/k y usar saltos rápidos.",
-      "replayDescription": "Elige el número total de reproducciones después de presionar M o Marcar. Desactivado registra el momento poco claro sin volver a reproducirlo.",
-      "revealDescription": "Durante Ocultar, muestra solo los subtítulos que coinciden con la ventana de repetición en la última reproducción. El contexto mostrado se restablece cuando comienza una nueva sesión oculta.",
-      "transcriptOnDemandTitle": "Transcripción bajo demanda en Repaso",
-      "transcriptOnDemandDescription": "Mantén la transcripción oculta de forma predeterminada al repasar marcas poco claras y muéstrala solo cuando sea necesario."
+      "shortcutTitle": "Atajos de escucha intensiva",
+      "transcriptOnDemandTitle": "Ocultar el texto al iniciar el repaso de fragmentos poco claros"
     },
     "wordbooks": {
       "importErrorMessage": "No se pudo importar esta lista de palabras. Revisa el archivo.",
@@ -575,7 +567,6 @@
         "customTitle": "Diccionarios personalizados",
         "localDescription": "Examina carpetas locales de diccionarios, prepáralos para las consultas y revisa cada compilación antes de habilitar una fuente.",
         "serverDescription": "Compila diccionarios a partir de archivos fuente que ya están disponibles en las carpetas de diccionarios configuradas en el servidor.",
-        "customDescription": "Las compilaciones de diccionarios personalizados requieren el modo local de Escritorio o una configuración de importación de diccionarios en un servidor propio.",
         "unavailable": "La importación de diccionarios no está disponible en esta configuración.",
         "notChecked": "Aún no se ha comprobado la disponibilidad de la importación de diccionarios.",
         "capabilityError": "No se pudo comprobar la disponibilidad de la importación de diccionarios. Inténtalo de nuevo.",
@@ -602,8 +593,8 @@
         "rebuildStarted": "Se inició la tarea de recompilación del diccionario.",
         "retryError": "No pudimos reiniciar esta compilación de diccionario. Inténtalo de nuevo.",
         "checkingCapability": "Comprobando la capacidad de importar diccionarios…",
-        "remoteDesktopHelp": "Esta sesión de Escritorio está conectada a otro servidor, que no puede leer las carpetas de esta computadora. Agrega los archivos de diccionario a una carpeta permitida por ese servidor o cambia Escritorio al modo solo dispositivo.",
-        "availabilityHelp": "Las compilaciones de diccionarios personalizados están disponibles en el modo solo dispositivo de Escritorio o en un servidor propio con la importación local habilitada. Aun así, puedes activar y usar los diccionarios ya registrados en este servidor.",
+        "remoteDesktopHelp": "El servidor no puede leer las carpetas de esta computadora. Coloca los diccionarios en una carpeta permitida del servidor o cambia al modo solo dispositivo.",
+        "availabilityHelp": "Usa el modo solo dispositivo en la aplicación de escritorio o habilita la importación de diccionarios en tu propio servidor.",
         "serverEnabled": "La importación del servidor está habilitada",
         "serverHelp": "Las rutas se resuelven en el equipo que aloja el servicio de diccionarios. Deja el campo vacío para examinar las carpetas configuradas en el servidor o ingresa una ruta dentro de una carpeta permitida.",
         "choose": "Elegir",
@@ -646,11 +637,8 @@
     },
     "podcast": {
       "sectionTitle": "Contenido y reproducción",
-      "defaultSpeedTitle": "Velocidad de reproducción predeterminada",
-      "defaultSpeedDescription": "Establece la velocidad de reproducción preferida para todos los episodios de podcast. Se aplica cuando comienza un episodio nuevo.",
-      "proxyDescription": "Reproduce y descarga el audio de podcasts mediante tu servidor actual. Desactívalo si las descargas directas de podcasts te funcionan mejor.",
-      "transcriptionTitle": "Dirección del servidor de transcripción",
-      "transcriptionDescription": "Dirección opcional de un servicio de transcripción independiente. Déjala vacía para usar tu servidor actual.",
+      "transcriptionTitle": "Dirección del servicio de transcripción de audio",
+      "transcriptionDescription": "Se usa el servidor actual de forma predeterminada.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
     },
     "server": {
@@ -663,9 +651,7 @@
     "desktop": {
       "loading": "Cargando detalles de Escritorio…",
       "operatingSystemTitle": "Sistema operativo",
-      "operatingSystemDescription": "El sistema operativo que ejecuta LumoraLingo.",
       "serviceModeTitle": "Modo de servicio",
-      "serviceModeDescription": "Cómo se conecta esta instalación de Escritorio con los servicios de la aplicación.",
       "serviceModes": {
         "sidecar": "Servicio local integrado",
         "managed": "Servicio local administrado",
@@ -674,16 +660,15 @@
         "unknown": "Desconocido"
       },
       "logs": {
-        "title": "Abrir carpeta de registros",
-        "description": "Abre los registros locales de Escritorio para diagnóstico y soporte.",
+        "title": "Carpeta de registros",
         "opening": "Abriendo…",
-        "open": "Abrir registros",
+        "open": "Abrir",
         "opened": "Se abrieron los registros locales. No se subió nada.",
         "openError": "No se pudo abrir la carpeta de registros. Exporta los diagnósticos en su lugar."
       },
       "diagnostics": {
         "title": "Exportar diagnósticos",
-        "description": "Crea un paquete local de soporte con detalles y registros de Escritorio. Nada se sube automáticamente.",
+        "description": "La exportación incluye información del dispositivo y registros. No se sube nada automáticamente.",
         "copied": "Copiado",
         "copyFailed": "Error al copiar",
         "copyDetails": "Copiar detalles de Escritorio",
@@ -761,8 +746,7 @@
         }
       },
       "contentFolder": {
-        "title": "Carpeta de contenido de aprendizaje",
-        "description": "Elige dónde guarda LumoraLingo el contenido de aprendizaje descargado en este dispositivo. La biblioteca, la caché y los archivos temporales se organizan automáticamente.",
+        "title": "Carpeta de descarga del material de aprendizaje",
         "chooseDialog": "Elegir carpeta de contenido de aprendizaje",
         "choose": "Elegir carpeta",
         "updated": "Se actualizó la carpeta de contenido de aprendizaje."
@@ -772,9 +756,7 @@
   "language": {
     "sectionTitle": "Idioma",
     "uiTitle": "Idioma de la aplicación",
-    "uiDescription": "Elige el idioma de los menús, controles y mensajes.",
-    "explanationTitle": "Idioma de las explicaciones",
-    "explanationDescription": "Se usa para las explicaciones detalladas con IA. No cambia el idioma de la app.",
+    "explanationTitle": "Idioma de las explicaciones de la IA",
     "options": {
       "system": "Usar el idioma del sistema",
       "enUS": "English (United States)",

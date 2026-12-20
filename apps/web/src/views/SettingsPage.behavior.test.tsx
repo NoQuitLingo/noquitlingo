@@ -683,37 +683,45 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       appAndUi.getByRole("button", { name: "System" }),
     ).toBeInTheDocument();
-    expect(appAndUi.getByText("Auto-Pronunciation")).toBeInTheDocument();
+    expect(
+      appAndUi.getByText("Play pronunciation on lookup"),
+    ).toBeInTheDocument();
     const learning = sectionNamed("Learning");
     expect(
-      learning.getByText("Prepare explanations when marking"),
+      learning.getByText("Prepare AI explanations when marking"),
     ).toBeInTheDocument();
-    expect(learning.getByText("Collocation Display Level")).toBeInTheDocument();
-    expect(learning.getByRole("button", { name: "Core" })).toBeInTheDocument();
+    expect(learning.getByText("Phrases to highlight")).toBeInTheDocument();
     expect(
-      learning.getByText("Show medium and difficult collocations."),
+      learning.getByRole("button", { name: "Medium + hard" }),
     ).toBeInTheDocument();
-    expect(learning.getByText("Lookup Follow-up Limit")).toBeInTheDocument();
+    expect(
+      learning.getByText("Max follow-up questions per lookup"),
+    ).toBeInTheDocument();
     expect(learning.getByText("10 questions")).toBeInTheDocument();
     expect(learning.getByText("Shared Wordbooks")).toBeInTheDocument();
     expect(
       learning.getByRole("heading", { name: "Dictionaries" }),
     ).toBeInTheDocument();
     expect(learning.queryByText("Active Dictionaries")).not.toBeInTheDocument();
-    expect(learning.getByText("Replay After Mark")).toBeInTheDocument();
     expect(
-      learning.getByText("Reveal Context On Final Replay"),
+      learning.getByText("Auto-replay segments marked as unclear"),
     ).toBeInTheDocument();
+    expect(
+      learning.getByRole("button", { name: "Mark only, no replay" }),
+    ).toBeInTheDocument();
+    expect(learning.queryByText(/on the last play/)).not.toBeInTheDocument();
     expect(
       learning.queryByText("Focus Listening Quick Mark"),
     ).not.toBeInTheDocument();
 
     const contentPlayback = sectionNamed("Content & Playback");
     expect(
-      contentPlayback.getByText("Default Playback Speed"),
+      contentPlayback.getByText("Default podcast speed"),
     ).toBeInTheDocument();
     expect(
-      contentPlayback.getByText("Use Server for Podcast Audio"),
+      contentPlayback.getByText(
+        "Play and download podcast audio through the server",
+      ),
     ).toBeInTheDocument();
     expect(
       contentPlayback.queryByText("Focus Listening Quick Mark"),
@@ -1020,10 +1028,12 @@ describe("SettingsPage Storybook opener", () => {
   it("keeps long desktop language lists collapsed into dropdowns", async () => {
     renderSettingsPage();
 
-    const appLanguageRow = screen.getByText("App language").closest(".pt-4");
+    const appLanguageRow = screen
+      .getByText("App language")
+      .closest("[data-settings-row]");
     const explanationLanguageRow = screen
-      .getByText("Explanation language")
-      .closest(".pt-4");
+      .getByText("AI explanation language")
+      .closest("[data-settings-row]");
 
     expect(appLanguageRow).not.toBeNull();
     expect(explanationLanguageRow).not.toBeNull();
@@ -1049,7 +1059,9 @@ describe("SettingsPage Storybook opener", () => {
     const user = userEvent.setup();
     renderSettingsPage();
 
-    const appLanguageRow = screen.getByText("App language").closest(".pt-4");
+    const appLanguageRow = screen
+      .getByText("App language")
+      .closest("[data-settings-row]");
     expect(appLanguageRow).not.toBeNull();
     await user.click(
       within(appLanguageRow as HTMLElement).getByRole("button", {
@@ -1063,8 +1075,8 @@ describe("SettingsPage Storybook opener", () => {
     );
 
     const explanationLanguageRow = screen
-      .getByText("Explanation language")
-      .closest(".pt-4");
+      .getByText("AI explanation language")
+      .closest("[data-settings-row]");
     expect(explanationLanguageRow).not.toBeNull();
     await user.click(
       within(explanationLanguageRow as HTMLElement).getByRole("button", {
@@ -1171,7 +1183,7 @@ describe("SettingsPage Storybook opener", () => {
     const user = userEvent.setup();
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("button", { name: "Basic" }));
+    await user.click(await screen.findByRole("button", { name: "Hard only" }));
 
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
       "collocationDisplayLevel",
@@ -1196,7 +1208,7 @@ describe("SettingsPage Storybook opener", () => {
     );
   });
 
-  it("shows the shared unavailable message when no dictionary can be used", async () => {
+  it("suggests setting up a server dictionary when no dictionary can be used", async () => {
     settingsMocks.dictionaryListSources.mockResolvedValue({
       items: [],
       runtime: { state: "unconfigured" },
@@ -1208,9 +1220,7 @@ describe("SettingsPage Storybook opener", () => {
       await screen.findByText("No dictionary is available"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "Configure a dictionary to look up definitions, examples, and pronunciation.",
-      ),
+      screen.getByText("Set up a dictionary on the connected server."),
     ).toBeInTheDocument();
   });
 
@@ -1372,7 +1382,7 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("button", { name: "Open Logs" }));
+    await user.click(await screen.findByRole("button", { name: "Open" }));
     expect(await sectionNamed("System").findByRole("status")).toHaveTextContent(
       "Local logs opened. Nothing was uploaded.",
     );
@@ -1397,7 +1407,7 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("button", { name: "Open Logs" }));
+    await user.click(await screen.findByRole("button", { name: "Open" }));
     expect(await sectionNamed("System").findByRole("status")).toHaveTextContent(
       "The log folder couldn't be opened. Export diagnostics instead.",
     );
@@ -1429,7 +1439,7 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     expect(
-      await screen.findByText("Learning Content Folder"),
+      await screen.findByText("Learning content download location"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/C:\\tmp\\lumora-local/)).not.toBeInTheDocument();
     expect(screen.queryByText(/C:\\from-electron/)).not.toBeInTheDocument();
@@ -1676,7 +1686,7 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     const title = await screen.findByText("Dictionary Files Folder");
-    const row = title.closest(".pt-4");
+    const row = title.closest("[data-settings-row]");
     expect(row).not.toBeNull();
     const artifactPath = within(row as HTMLElement).getByText(
       "C:\\Old\\Artifacts",
@@ -1717,7 +1727,7 @@ describe("SettingsPage Storybook opener", () => {
       screen.getByRole("button", { name: /Preferences/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Learning & Intensive Player/i }),
+      screen.getByRole("button", { name: /Learning & intensive listening/i }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Shared Wordbooks/i }),
@@ -1731,7 +1741,9 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       screen.getByRole("button", { name: /Server Connection/i }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Auto-Pronunciation")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Play pronunciation on lookup"),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Shared Wordbooks/i }));
 
@@ -2053,9 +2065,7 @@ describe("SettingsPage Storybook opener", () => {
     );
     await user.click(screen.getByRole("button", { name: "Delete wordbook" }));
 
-    expect(
-      await screen.findByText("No wordbooks yet. Import a file to create one."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("No wordbooks yet")).toBeInTheDocument();
     expect(
       screen.queryByText('Deleted "common words sample 1".'),
     ).not.toBeInTheDocument();
@@ -2421,7 +2431,9 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("button", { name: "Off" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Mark only, no replay" }),
+    );
 
     const option = await screen.findByRole("button", {
       name: /1 total play/i,
@@ -2519,7 +2531,14 @@ describe("SettingsPage Storybook opener", () => {
 
   it("saves the accessible WordWise Learning toggle through the shared preference", async () => {
     renderSettingsPage();
-    const toggle = screen.getByRole("button", { name: "Show WordWise hints" });
+    expect(
+      screen.queryByRole("button", {
+        name: /for phrases that aren’t highlighted/,
+      }),
+    ).not.toBeInTheDocument();
+    const toggle = screen.getByRole("button", {
+      name: "WordWise reading hints",
+    });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     await userEvent.setup().click(toggle);
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
@@ -2531,11 +2550,12 @@ describe("SettingsPage Storybook opener", () => {
   it.each([false, true])(
     "saves the WordWise collocation scope independently (current: %s)",
     async (value) => {
+      settingsMocks.globalSettings.readingWordWiseEnabled = true;
       settingsMocks.globalSettings.readingWordWiseIncludeUnhighlightedCollocations =
         value;
       renderSettingsPage();
       const toggle = screen.getByRole("button", {
-        name: "WordWise for all collocations",
+        name: "Also show definitions for phrases that aren’t highlighted",
       });
       expect(toggle).toHaveAttribute("aria-pressed", String(value));
       await userEvent.setup().click(toggle);
@@ -2544,10 +2564,31 @@ describe("SettingsPage Storybook opener", () => {
         !value,
       );
       expect(
-        screen.getByRole("button", { name: "Show WordWise hints" }),
-      ).toHaveAttribute("aria-pressed", "false");
+        screen.getByRole("button", { name: "WordWise reading hints" }),
+      ).toHaveAttribute("aria-pressed", "true");
     },
   );
+  it("counts total plays and turns off replay without changing the subtitle preference", async () => {
+    settingsMocks.globalSettings.unclearMarkAutoReplayCount = 1;
+    settingsMocks.globalSettings.unclearMarkRevealContextOnFinalReplay = true;
+    const user = userEvent.setup();
+    renderSettingsPage();
+    expect(
+      screen.getByRole("button", { name: /on the last play/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "1 total play" }));
+    await user.click(
+      screen.getByRole("button", { name: "Mark only, no replay" }),
+    );
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "unclearMarkAutoReplayCount",
+      0,
+    );
+    expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
+      "unclearMarkRevealContextOnFinalReplay",
+      expect.anything(),
+    );
+  });
 
   it("preserves account dictionary selections when device dictionaries are available", async () => {
     settingsMocks.globalSettings.enabledDictionarySourceIds = ["first"];
@@ -2913,7 +2954,7 @@ describe("SettingsPage Storybook opener", () => {
 
     expect(
       await screen.findByText(
-        /dictionary import isn't available in this setup/i,
+        /enable dictionary import on your self-hosted server/i,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^scan$/i })).toBeNull();
