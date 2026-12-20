@@ -2,7 +2,16 @@ import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 import { initializeWebI18n } from "../../i18n/webI18n";
-import { getWebClientReadQueryClient } from "../../lib/webClientCache";
+import { isSupportedUiLocale } from "@lumoralingo/i18n";
+import {
+  createCacheKey,
+  pdfManifestResource,
+} from "@lumoralingo/shared/client-cache";
+import { authFetch } from "../../api/auth";
+import {
+  getWebClientReadQueryClient,
+  primeNativePdfManifest,
+} from "../../lib/nativePdfClientCache";
 import { initializeNativePdfRuntime } from "../../lib/nativePdfRuntime";
 import {
   getNativePdfSession,
@@ -37,6 +46,19 @@ async function mount() {
     isNativePdfSessionActive,
     window.fetch.bind(window),
   );
+  if (isSupportedUiLocale(locale))
+    primeNativePdfManifest(
+      createCacheKey(pdfManifestResource(authFetch, session.sourceId, locale)),
+    );
+  // The first authenticated HEAD can reuse this connection. A retained
+  // local-only binding never starts speculative network work.
+  if (session.version === 1) {
+    const connection = document.createElement("link");
+    connection.rel = "preconnect";
+    connection.href = location.origin;
+    connection.crossOrigin = "anonymous";
+    document.head.append(connection);
+  }
   const [{ default: App }, { runtime }] = await Promise.all([
     import("./NativePdfReaderApp"),
     initializeWebI18n({

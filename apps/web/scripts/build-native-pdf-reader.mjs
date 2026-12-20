@@ -25,6 +25,7 @@ const options = {
   platform: "browser",
   bundle: true,
   format: "esm",
+  charset: "utf8",
   target: ["chrome107", "safari16.4"],
   minify: true,
   legalComments: "inline",
@@ -46,12 +47,19 @@ const options = {
 // reads in this build, leaving its document transport and the hosted worker
 // untouched. Fail the build on upstream drift instead of trying the network.
 const assets = await readNativePdfRuntimeAssets();
-const binaries = {};
+const ranges = {};
+let files = "";
 const notices = {};
 for (const [key, bytes] of assets) {
   if (!bytes.length) throw new Error(`Empty PDF.js asset ${key}`);
   if (path.basename(key).startsWith("LICENSE")) notices[key] = bytes.toString();
-  else binaries[key] = bytes.toString("base64");
+  else {
+    // Base64 is ASCII. The same offsets index the portable string and the
+    // verified APK byte stream without parsing all fonts to read one CMap.
+    const encoded = bytes.toString("base64");
+    ranges[key] = [files.length, encoded.length];
+    files += encoded;
+  }
 }
 function bundledWorker(source) {
   for (const [pattern, replacement] of [
@@ -72,10 +80,24 @@ function bundledWorker(source) {
       throw new Error(`Review native PDF.js asset adapter: ${pattern}`);
     source = source.replace(pattern, replacement);
   }
-  return `const localFiles = ${JSON.stringify(binaries)};
+  return `const localRanges = ${JSON.stringify(ranges)};
     function localBytes(key) {
-      if (!Object.hasOwn(localFiles, key)) throw new Error("Unknown PDF.js asset");
-      const raw = atob(localFiles[key]);
+      if (!Object.hasOwn(localRanges, key)) throw new Error("Unknown PDF.js asset");
+      const [start, length] = localRanges[key];
+      let encoded;
+      if (globalThis.lumoraPdfFiles) {
+        encoded = globalThis.lumoraPdfFiles.slice(start, start + length);
+      } else {
+        // Worker-only synchronous reads also support PDF.js's sync ICC path.
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", new URL("files/" + start + "-" + length, import.meta.url), false);
+        xhr.send();
+        if (xhr.status !== 200) throw new Error("Missing PDF.js asset");
+        encoded = xhr.responseText;
+      }
+      if (encoded.length !== length) throw new Error("Invalid PDF.js asset");
+      if (Uint8Array.fromBase64) return Uint8Array.fromBase64(encoded);
+      const raw = atob(encoded);
       const bytes = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
       return bytes;
@@ -106,20 +128,32 @@ const worker = await bundle("pdfWorkerCompat.mjs", (plugin) => {
 });
 const locales = new Set();
 const reader = await bundle("bundledPdfEntry.tsx", (plugin) => {
+  // The browser composition root also imports the desktop, podcast, learning
+  // and library stores. Native can only use the host-owned cache adapter.
+  plugin.onResolve({ filter: /\/webClientCache$/ }, () => ({
+    path: path.join(root, "src/lib/nativePdfClientCache.ts"),
+  }));
   plugin.onResolve({ filter: /pdfWorkerCompat\.mjs\?worker&url$/ }, () => ({
     path: "worker",
     namespace: "native-pdf",
   }));
   plugin.onLoad({ filter: /.*/, namespace: "native-pdf" }, () => ({
-    contents: `export default URL.createObjectURL(new Blob([${JSON.stringify(worker.code)}], {type:"text/javascript"}))`,
+    contents: `const inline = document.getElementById("pdf-worker");
+      export default inline ? URL.createObjectURL(new Blob([inline.textContent], {type:"text/javascript"})) : "";`,
   }));
   // Keep the shared locale loader, fallback and RTL behavior; don't duplicate
   // the unrelated podcast, player, settings, etc. catalogs in the WebView.
   plugin.onLoad(
     { filter: /[/\\]i18n[/\\]src[/\\]locales[/\\].*\.json$/ },
-    ({ path: file }) => {
-      if (path.basename(file) === "content.json")
+    async ({ path: file }) => {
+      if (path.basename(file) === "content.json") {
         locales.add(path.basename(path.dirname(file)));
+        const { pdf, pageProgress } = JSON.parse(await readFile(file, "utf8"));
+        return {
+          contents: JSON.stringify({ pdf, pageProgress }),
+          loader: "json",
+        };
+      }
       if (!/^(common|content|errors)\.json$/.test(path.basename(file)))
         return { contents: "{}", loader: "json" };
     },
@@ -130,6 +164,8 @@ if (
   !locales.has("ar-SA") ||
   !locales.has("zh-CN") ||
   !reader.inputs.includes("native-pdf:worker") ||
+  !reader.inputs.includes("src/lib/nativePdfClientCache.ts") ||
+  reader.inputs.includes("src/lib/webClientCache.ts") ||
   !worker.code.includes("lumoraVerifiedPageTree")
 )
   throw new Error("Missing native PDF catalogs or patched worker");
@@ -158,28 +194,84 @@ const css = (
 ).code;
 if (/@import\b/i.test(css))
   throw new Error("Native PDF CSS must be self-contained");
-const scriptHash = createHash("sha256").update(reader.code).digest("base64");
-if (/<\/script/i.test(reader.code) || /<\/style/i.test(css))
+const integrity = (code) =>
+  `sha256-${createHash("sha256").update(code).digest("base64")}`;
+// Keep CSS in the signed module so Android need not send a second large
+// string through Hermes. Install it synchronously before mounting React.
+const readerCode = `document.head.appendChild(document.createElement("style")).textContent=${JSON.stringify(css)};\n${reader.code}`;
+const scriptHash = integrity(readerCode);
+if (
+  /<\/script/i.test(readerCode) ||
+  /<\/script/i.test(worker.code) ||
+  /<\/style/i.test(css)
+)
   throw new Error("Unsafe inline PDF asset");
-const html = `<!doctype html><html><head><meta charset="utf-8">
+function shell(scripts, policy = "", connections = "") {
+  return `<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-${scriptHash}' 'wasm-unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'self'">
-<style>${css}</style></head><body><div id="root" data-pdf-host="__PDF_HOST__"></div>
-<script type="application/json" id="pdf-licenses">${JSON.stringify(notices).replaceAll("<", "\\u003c")}</script>
-<script type="module">${reader.code}</script></body></html>`;
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src '${scriptHash}' ${policy}'wasm-unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'self'${connections}">
+</head><body><div id="root" data-pdf-host="__PDF_HOST__"></div>
+${scripts}</body></html>`;
+}
+// Keep a single Metro asset, usable without a custom client on iOS and in dev.
+const html =
+  shell(`<script type="application/json" id="pdf-licenses">${JSON.stringify(notices).replaceAll("<", "\\u003c")}</script>
+<script type="text/plain" id="pdf-worker">globalThis.lumoraPdfFiles="${files}";\n${worker.code}</script>
+<script type="module">${readerCode}</script>`);
 const manifest = {
   version: 1,
   ...fingerprint(html),
-  reader: fingerprint(reader.code),
+  reader: fingerprint(readerCode),
   styles: fingerprint(css),
   locales: [...locales].sort(),
   worker: fingerprint(worker.code),
   pdfjs: pdfRuntimeRoot,
   assets: Object.fromEntries(
-    Array.from(assets, ([key, bytes]) => [key, fingerprint(bytes)]),
+    Array.from(assets, ([key, bytes]) => [
+      key,
+      { ...fingerprint(bytes), range: ranges[key] },
+    ]),
   ),
 };
+// Android's WebViewClient verifies the whole asset off the UI thread and
+// serves only these immutable byte ranges. Never send the multi-MB HTML
+// through Hermes, or turn the logical document URL into a navigation.
+const prefix = `https://appassets.androidplatform.net/lumora-pdf/${manifest.sha256}/`;
+const locationOf = (code) => {
+  const offset = html.indexOf(code);
+  if (offset < 0) throw new Error("Missing packaged PDF component");
+  return [Buffer.byteLength(html.slice(0, offset)), Buffer.byteLength(code)];
+};
+const header = [
+  "lumora-pdf-v1",
+  manifest.bytes,
+  manifest.sha256,
+  ...locationOf(readerCode),
+  ...locationOf(worker.code),
+  ...locationOf(files),
+].join(":");
+const preload = (
+  await transform(
+    await readFile(
+      path.join(root, "scripts/native-pdf-worker-start.js"),
+      "utf8",
+    ),
+    {
+      minify: true,
+      define: {
+        WORKER_URL: JSON.stringify(`${prefix}worker.mjs`),
+      },
+    },
+  )
+).code;
+const android =
+  `<!--${header}-->` +
+  shell(
+    `<script type="application/x-lumora-pdf">${preload}</script>\n<script type="application/x-lumora-pdf" crossorigin="anonymous" integrity="${scriptHash}" src="${prefix}reader.mjs"></script>`,
+    `'${integrity(preload)}' ${prefix}worker.mjs `,
+    ` ${prefix}files/`,
+  );
 async function publish(name, content) {
   const target = path.join(output, name);
   if ((await readFile(target, "utf8").catch(() => null)) === content) return;
@@ -189,6 +281,10 @@ async function publish(name, content) {
 }
 await mkdir(output, { recursive: true });
 await publish("native-pdf-reader.bin", html);
+await publish(
+  "native-pdf-reader-android.json",
+  JSON.stringify({ shell: android }),
+);
 await publish(
   "native-pdf-reader-manifest.json",
   JSON.stringify(manifest, null, 2),

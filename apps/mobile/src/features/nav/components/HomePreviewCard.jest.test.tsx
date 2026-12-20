@@ -6,6 +6,7 @@ import {
   screen,
   within,
 } from "@testing-library/react-native";
+import { NativeModules, Platform } from "react-native";
 import { ReduceMotion, withTiming } from "react-native-reanimated";
 import { HomePreviewCard } from "./HomePreviewCard";
 import type { SourceCard } from "../navTypes";
@@ -84,6 +85,57 @@ beforeEach(() => {
   mockReducedMotion = false;
   mockCompletions = [];
   jest.clearAllMocks();
+});
+
+it("starts the Android PDF engine once at idle, only for usable PDF cards", () => {
+  const globals = globalThis as typeof globalThis & { __DEV__: boolean };
+  const { requestIdleCallback, cancelIdleCallback } = globals;
+  const prepare = jest.fn();
+  const scheduled = new Map<number, IdleRequestCallback>();
+  const pdf = (id: string, isProblem = false) => (
+    <HomePreviewCard
+      source={{ ...source(id), sourceType: "pdf", isProblem }}
+      imageAuthToken={null}
+      onOpenSource={jest.fn()}
+      resolveRenderCoverUri={(uri) => uri ?? null}
+    />
+  );
+  jest.replaceProperty(globals, "__DEV__", false);
+  jest.replaceProperty(Platform, "OS", "android");
+  NativeModules.LumoraPdfEngine = { prepare };
+  globals.requestIdleCallback = (callback) => {
+    const id = scheduled.size + 1;
+    scheduled.set(id, callback);
+    return id;
+  };
+  globals.cancelIdleCallback = (id) => scheduled.delete(id);
+  try {
+    const view = render(
+      <>
+        {card("book")}
+        {pdf("unavailable", true)}
+      </>,
+    );
+    expect(scheduled.size).toBe(0);
+    view.unmount();
+    const ready = render(
+      <>
+        {pdf("first")}
+        {pdf("second")}
+      </>,
+    );
+    expect(prepare).not.toHaveBeenCalled();
+    scheduled.forEach((run) =>
+      run({ didTimeout: false, timeRemaining: () => 10 }),
+    );
+    expect(prepare).toHaveBeenCalledTimes(1);
+    ready.unmount();
+  } finally {
+    globals.requestIdleCallback = requestIdleCallback;
+    globals.cancelIdleCallback = cancelIdleCallback;
+    delete NativeModules.LumoraPdfEngine;
+    jest.restoreAllMocks();
+  }
 });
 
 it("omits type badges in single-type collections and keeps book formats", () => {

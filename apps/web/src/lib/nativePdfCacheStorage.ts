@@ -9,6 +9,7 @@ import {
   PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS,
   PDF_CACHE_BRIDGE_MAX_PENDING,
   type CacheInvalidation,
+  type CacheStorageSnapshot,
   type ClientCacheStorage,
   type PdfCacheHostMessage,
 } from "@lumoralingo/shared/client-cache";
@@ -22,7 +23,12 @@ import {
  * fails closed to online reads, never to WebView IndexedDB or cookie auth. */
 export function createNativePdfCacheStorage(
   session: PdfReaderSession,
-): ClientCacheStorage & { dispose(): void } {
+): ClientCacheStorage & { prime(key: string): void; dispose(): void } {
+  let initial: {
+    key: string;
+    expiresAt: number;
+    result: Promise<CacheStorageSnapshot>;
+  } | null = null;
   let serial = 0;
   let retired = false;
   const listeners = new Set<(change: CacheInvalidation) => void>();
@@ -72,6 +78,7 @@ export function createNativePdfCacheStorage(
           ].includes(change.reason))
       )
         return;
+      initial = null;
       // The bridge never represents other domains, even for an account-wide clear.
       listeners.forEach((listener) =>
         listener({
@@ -93,6 +100,7 @@ export function createNativePdfCacheStorage(
   const dispose = () => {
     if (retired) return;
     retired = true;
+    initial = null;
     for (const operation of pending.values()) {
       window.clearTimeout(operation.timer);
       operation.reject();
@@ -151,13 +159,39 @@ export function createNativePdfCacheStorage(
       }
     });
   };
+  const read = (scope: string, key: string) =>
+    request<CacheStorageSnapshot>(scope, { operation: "read", key });
   return {
     dispose,
-    read: (scope, key) => request(scope, { operation: "read", key }),
-    commit: (entry, generation) =>
-      request(entry.scope, { operation: "commit", entry, generation }),
+    // Overlap a single native read with the initial React mount. This is not
+    // a second cache: the ordinary reader still validates age and admission.
+    prime(key) {
+      if (!current() || initial) return;
+      const expiresAt = Date.now() + PDF_CACHE_BRIDGE_DEADLINE_MS;
+      const result = read(session.scope, key);
+      initial = { key, expiresAt, result };
+      // Retirement or a failed mount can leave this read without a consumer.
+      void result.catch(() => undefined);
+    },
+    read(scope, key) {
+      const first = initial;
+      initial = null;
+      if (
+        first?.key === key &&
+        scope === session.scope &&
+        current() &&
+        Date.now() < first.expiresAt
+      )
+        return first.result;
+      return read(scope, key);
+    },
+    commit(entry, generation) {
+      initial = null;
+      return request(entry.scope, { operation: "commit", entry, generation });
+    },
     async invalidate(scope, domains, reason, mode) {
       if (domains && !domains.includes("visual-content")) return;
+      initial = null;
       await request(scope, {
         operation: "invalidate",
         reason,

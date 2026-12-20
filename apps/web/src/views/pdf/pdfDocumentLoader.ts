@@ -21,6 +21,14 @@ import {
 } from "../../utils/mediaUrl";
 
 let workerConfigured = false;
+let sessionWorker: pdfjsLib.PDFWorker | undefined;
+
+declare global {
+  interface Window {
+    /** Static worker prepared by the Android APK shell, never a document. */
+    lumoraPdfWorker?: Promise<Worker | null>;
+  }
+}
 
 export const PDFJS_MAX_IMAGE_PIXELS = 20_000_000;
 export const PDFJS_CANVAS_MAX_AREA_BYTES = 80_000_000;
@@ -220,7 +228,7 @@ export const installPdfJsCompatibilityPolyfills = () => {
 const configurePdfWorker = () => {
   installPdfJsCompatibilityPolyfills();
   if (workerConfigured) return;
-  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  if (pdfWorkerUrl) pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   workerConfigured = true;
 };
 
@@ -323,6 +331,25 @@ export const loadPdfDocument = async (
       ? await Promise.resolve("")
       : await getAccessToken().catch(() => "");
   assertCurrent();
+  if (packaged && !pdfWorkerUrl) {
+    assertNativeRequest();
+    const port = await window.lumoraPdfWorker;
+    if (!isNativePdfSessionActive()) port?.terminate();
+    assertCurrent();
+    if (!port) throw new Error("Packaged PDF worker unavailable");
+    // This WebView owns one session. A document retry must not race PDF.js
+    // destroying the previous document's worker or change global defaults.
+    if (!sessionWorker) {
+      sessionWorker = pdfjsLib.PDFWorker.create({ port });
+      const unsubscribe = subscribeNativePdfSession(() => {
+        if (isNativePdfSessionActive()) return;
+        unsubscribe();
+        sessionWorker?.destroy();
+        sessionWorker = undefined;
+        port.terminate();
+      });
+    }
+  }
   let delivery: PdfDeliverySession | undefined;
   if (deliveryUrl) {
     const expectedUrl = new URL(url, nativeSession?.baseUrl).href;
@@ -383,6 +410,7 @@ export const loadPdfDocument = async (
   try {
     loadingTask = pdfjsLib.getDocument({
       url,
+      ...(sessionWorker ? { worker: sessionWorker } : {}),
       httpHeaders,
       ...(lumoraFetch ? { lumoraFetch } : {}),
       // Exact native assets support authenticated HEAD. Discover ranges without

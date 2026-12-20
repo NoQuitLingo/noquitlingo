@@ -165,6 +165,33 @@ describe("embedded PDF native storage transport", () => {
     storage.dispose();
   });
 
+  it("joins the boot read once and never reuses a snapshot across invalidation", async () => {
+    const storage = createNativePdfCacheStorage(session);
+    const post = vi.mocked(window.ReactNativeWebView!.postMessage);
+    const reply = (requestId: number, generation: number) =>
+      deliver({
+        type: "PDF_CACHE_RESULT",
+        requestId,
+        ok: true,
+        result: { entry: null, generation },
+      });
+    storage.prime(key);
+    expect(post).toHaveBeenCalledOnce();
+    const first = storage.read(session.scope, key, Date.now());
+    reply(1, 5);
+    expect((await first).generation).toBe(5);
+    storage.prime(key);
+    reply(2, 5);
+    deliver({
+      type: "PDF_CACHE_INVALIDATED",
+      change: { scope: session.scope, reason: "forbidden" },
+    });
+    const after = storage.read(session.scope, key, Date.now());
+    reply(3, 6);
+    expect((await after).generation).toBe(6);
+    expect(post).toHaveBeenCalledTimes(3);
+  });
+
   it("persists and restores through the host, with no browser IndexedDB and no network on a fresh read", async () => {
     const disk = createMemoryCacheStorage();
     const host = createPdfReaderCacheHost({

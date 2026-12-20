@@ -707,6 +707,14 @@ function MobilePdfReaderLifetime({
           loadedDocument = null;
           return;
         }
+        // PDF.js coalesces getPage by index. Let the worker resolve the
+        // restored page while React lays out the directory, not afterwards.
+        // Never guess page zero while progress is still being restored.
+        if (resumeAppliedRef.current || navigationIntentRef.current) {
+          const target = programmaticTargetRef.current ?? pageIndexRef.current;
+          // PdfJsPage awaits the same promise and owns error reporting.
+          void nextDocument.getPage(target + 1).catch(() => undefined);
+        }
         setPdfDocument(nextDocument);
       })
       .catch((loadError) => {
@@ -1842,169 +1850,172 @@ function MobilePdfReaderLifetime({
                   minHeight: getRenderedPageHeight(index),
                 }}
               >
-                <div className="relative mx-auto w-fit">
-                  {mountedPageIndexes.has(index) &&
-                  (firstPaintedDocument === pdfDocument ||
-                    index === pageIndex) ? (
-                    <PdfJsPage
-                      pdfDocument={pdfDocument}
-                      pageNumber={index + 1}
-                      scale={pageScale(index)}
-                      studyWords={emptyStudyWords}
-                      savedHighlights={
-                        // Saved marks need the real canvas geometry, not the
-                        // asynchronous text layer. Include them in the first
-                        // live frame after the native preview is retired.
-                        renderedPageIndexes.has(index) ||
-                        (firstPaint?.document === pdfDocument &&
-                          firstPaint.index === index)
-                          ? savedHighlights
-                          : []
-                      }
-                      activeSelection={
-                        !isReadOnlyMode && textSelection?.pageIndex === index
-                          ? textSelection
-                          : null
-                      }
-                      fallbackTextPage={textPagesByIndex.get(index) ?? null}
-                      onTextSelection={handleTextSelection}
-                      onCanvasRenderSuccess={() => {
-                        if (
-                          !aliveRef.current ||
-                          pdfDocumentRef.current !== pdfDocument
-                        )
-                          return;
-                        // Let the requested page paint before adjacent pages
-                        // compete for image decode, worker time, and ranges.
-                        if (
-                          index === pageIndexRef.current &&
-                          firstPaintedDocument !== pdfDocument
-                        )
-                          setFirstPaint({ document: pdfDocument, index });
-                        if (sourceId)
-                          postPdfReaderMessage({
-                            type: "PDF_PAGE_RENDERED",
-                            sourceId,
-                            documentRevision:
-                              activeDocumentRevision ?? undefined,
-                            pageIndex: index,
+                {mountedPageIndexes.has(index) ? (
+                  <div className="relative mx-auto w-fit">
+                    {firstPaintedDocument === pdfDocument ||
+                    index === pageIndex ? (
+                      <PdfJsPage
+                        pdfDocument={pdfDocument}
+                        pageNumber={index + 1}
+                        scale={pageScale(index)}
+                        studyWords={emptyStudyWords}
+                        savedHighlights={
+                          // Saved marks need the real canvas geometry, not the
+                          // asynchronous text layer. Include them in the first
+                          // live frame after the native preview is retired.
+                          renderedPageIndexes.has(index) ||
+                          (firstPaint?.document === pdfDocument &&
+                            firstPaint.index === index)
+                            ? savedHighlights
+                            : []
+                        }
+                        activeSelection={
+                          !isReadOnlyMode && textSelection?.pageIndex === index
+                            ? textSelection
+                            : null
+                        }
+                        fallbackTextPage={textPagesByIndex.get(index) ?? null}
+                        onTextSelection={handleTextSelection}
+                        onCanvasRenderSuccess={() => {
+                          if (
+                            !aliveRef.current ||
+                            pdfDocumentRef.current !== pdfDocument
+                          )
+                            return;
+                          // Let the requested page paint before adjacent pages
+                          // compete for image decode, worker time, and ranges.
+                          if (
+                            index === pageIndexRef.current &&
+                            firstPaintedDocument !== pdfDocument
+                          )
+                            setFirstPaint({ document: pdfDocument, index });
+                          if (sourceId)
+                            postPdfReaderMessage({
+                              type: "PDF_PAGE_RENDERED",
+                              sourceId,
+                              documentRevision:
+                                activeDocumentRevision ?? undefined,
+                              pageIndex: index,
+                            });
+                        }}
+                        onRenderSuccess={() => {
+                          if (
+                            !aliveRef.current ||
+                            pdfDocumentRef.current !== pdfDocument
+                          )
+                            return;
+                          if (
+                            index === pageIndexRef.current &&
+                            firstPaintedDocument !== pdfDocument
+                          )
+                            setFirstPaint({ document: pdfDocument, index });
+                          setRenderedPageIndexes((previous) => {
+                            if (previous.has(index)) return previous;
+                            const next = new Set(previous);
+                            next.add(index);
+                            return next;
                           });
-                      }}
-                      onRenderSuccess={() => {
-                        if (
-                          !aliveRef.current ||
-                          pdfDocumentRef.current !== pdfDocument
-                        )
-                          return;
-                        if (
-                          index === pageIndexRef.current &&
-                          firstPaintedDocument !== pdfDocument
-                        )
-                          setFirstPaint({ document: pdfDocument, index });
-                        setRenderedPageIndexes((previous) => {
-                          if (previous.has(index)) return previous;
-                          const next = new Set(previous);
-                          next.add(index);
-                          return next;
-                        });
-                      }}
-                      onSavedHighlightClick={(event) => {
-                        if (isReadOnlyMode) return;
-                        selectionVersionRef.current++;
-                        createHighlightIntentRef.current = null;
-                        setHighlightSelection(event);
-                        setTextSelection(null);
-                        setSelectionError(null);
-                      }}
-                      onRenderError={(renderError) => {
-                        if (
-                          !aliveRef.current ||
-                          pdfDocumentRef.current !== pdfDocument
-                        )
-                          return;
-                        handleDocumentFailure(renderError, "page");
-                      }}
-                    />
-                  ) : null}
-                  {selectionMenuAnchor &&
-                  (textSelection?.pageIndex === index ||
-                    highlightSelection?.pageIndex === index) ? (
-                    <div
-                      data-pdf-selection-menu="true"
-                      className="absolute z-30 flex w-max flex-nowrap items-center justify-center gap-1 rounded-md border border-border-default bg-surface-card p-1.5 shadow-card"
-                      style={{
-                        top: Math.max(8, selectionMenuAnchor.top + 8),
-                        left: "50%",
-                        maxWidth: "calc(100vw - 1rem)",
-                        transform: "translateX(-50%)",
-                      }}
-                    >
-                      {textSelection ? (
-                        <>
-                          <button
-                            type="button"
-                            aria-label={t("content:pdf.lookupSelection")}
-                            title={t("content:pdf.lookupSelection")}
-                            onClick={handleSelectionLookup}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded text-text-primary"
-                          >
-                            <Search className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={t("content:pdf.highlight")}
-                            title={t("content:pdf.highlight")}
-                            onClick={() => void handleCreateHighlight("yellow")}
-                            disabled={!annotationsEditable}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded text-text-primary"
-                          >
-                            <Highlighter className="h-4 w-4" />
-                          </button>
-                          {PDF_HIGHLIGHT_COLORS.map((color) => (
+                        }}
+                        onSavedHighlightClick={(event) => {
+                          if (isReadOnlyMode) return;
+                          selectionVersionRef.current++;
+                          createHighlightIntentRef.current = null;
+                          setHighlightSelection(event);
+                          setTextSelection(null);
+                          setSelectionError(null);
+                        }}
+                        onRenderError={(renderError) => {
+                          if (
+                            !aliveRef.current ||
+                            pdfDocumentRef.current !== pdfDocument
+                          )
+                            return;
+                          handleDocumentFailure(renderError, "page");
+                        }}
+                      />
+                    ) : null}
+                    {selectionMenuAnchor &&
+                    (textSelection?.pageIndex === index ||
+                      highlightSelection?.pageIndex === index) ? (
+                      <div
+                        data-pdf-selection-menu="true"
+                        className="absolute z-30 flex w-max flex-nowrap items-center justify-center gap-1 rounded-md border border-border-default bg-surface-card p-1.5 shadow-card"
+                        style={{
+                          top: Math.max(8, selectionMenuAnchor.top + 8),
+                          left: "50%",
+                          maxWidth: "calc(100vw - 1rem)",
+                          transform: "translateX(-50%)",
+                        }}
+                      >
+                        {textSelection ? (
+                          <>
                             <button
-                              key={color.id}
                               type="button"
-                              aria-label={t("content:pdf.highlightColor", {
-                                color: t(`content:pdf.colors.${color.id}`),
-                              })}
-                              title={t("content:pdf.highlightColor", {
-                                color: t(`content:pdf.colors.${color.id}`),
-                              })}
+                              aria-label={t("content:pdf.lookupSelection")}
+                              title={t("content:pdf.lookupSelection")}
+                              onClick={handleSelectionLookup}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded text-text-primary"
+                            >
+                              <Search className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={t("content:pdf.highlight")}
+                              title={t("content:pdf.highlight")}
                               onClick={() =>
-                                void handleCreateHighlight(color.id)
+                                void handleCreateHighlight("yellow")
                               }
                               disabled={!annotationsEditable}
-                              className="h-7 w-7 rounded border border-border-default"
-                              style={{ backgroundColor: color.swatch }}
-                            />
-                          ))}
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            aria-label={t("content:pdf.lookupHighlight")}
-                            title={t("content:pdf.lookupHighlight")}
-                            onClick={handleHighlightLookup}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded text-text-primary"
-                          >
-                            <Search className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={t("content:pdf.deleteHighlight")}
-                            title={t("content:pdf.deleteHighlight")}
-                            onClick={() => void handleDeleteHighlight()}
-                            disabled={!annotationsEditable}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded text-status-danger-fg"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  ) : null}
-                </div>
+                              className="inline-flex h-9 w-9 items-center justify-center rounded text-text-primary"
+                            >
+                              <Highlighter className="h-4 w-4" />
+                            </button>
+                            {PDF_HIGHLIGHT_COLORS.map((color) => (
+                              <button
+                                key={color.id}
+                                type="button"
+                                aria-label={t("content:pdf.highlightColor", {
+                                  color: t(`content:pdf.colors.${color.id}`),
+                                })}
+                                title={t("content:pdf.highlightColor", {
+                                  color: t(`content:pdf.colors.${color.id}`),
+                                })}
+                                onClick={() =>
+                                  void handleCreateHighlight(color.id)
+                                }
+                                disabled={!annotationsEditable}
+                                className="h-7 w-7 rounded border border-border-default"
+                                style={{ backgroundColor: color.swatch }}
+                              />
+                            ))}
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              aria-label={t("content:pdf.lookupHighlight")}
+                              title={t("content:pdf.lookupHighlight")}
+                              onClick={handleHighlightLookup}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded text-text-primary"
+                            >
+                              <Search className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={t("content:pdf.deleteHighlight")}
+                              title={t("content:pdf.deleteHighlight")}
+                              onClick={() => void handleDeleteHighlight()}
+                              disabled={!annotationsEditable}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded text-status-danger-fg"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             ))}
           </div>

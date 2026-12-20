@@ -84,4 +84,5 @@ patchedDependencies:
   react-native-reanimated@4.5.1: patches/react-native-reanimated@4.5.1.patch
   react-native-safe-area-context@5.7.0: patches/react-native-safe-area-context@5.7.0.patch
   react-native-screens@4.26.2: patches/react-native-screens@4.26.2.patch
+  react-native-webview@13.16.1: patches/react-native-webview@13.16.1.patch
   onnxruntime-react-native@1.24.3: patches/onnxruntime-react-native@1.24.3.patch

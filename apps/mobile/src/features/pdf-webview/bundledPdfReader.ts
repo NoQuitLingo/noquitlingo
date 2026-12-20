@@ -1,10 +1,11 @@
+import { Platform } from "react-native";
 import { Asset } from "expo-asset";
 import { CryptoDigestAlgorithm, digest } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
-// Metro statically includes both files. Only dev clients may materialize an
-// asset from Metro; a missing release resource must never fetch a hosted shell.
+// Metro includes the same binary on both platforms. Only dev clients may
+// materialize it over HTTP; a missing release asset never falls back to Web.
 export async function readBundledPdfReader(): Promise<string> {
   const manifest =
     require("../../../.expo/native-pdf-reader-manifest.json") as {
@@ -12,6 +13,20 @@ export async function readBundledPdfReader(): Promise<string> {
       bytes: number;
       sha256: string;
     };
+  if (!__DEV__ && Platform.OS === "android") {
+    const { shell } =
+      require("../../../.expo/native-pdf-reader-android.json") as {
+        shell: string;
+      };
+    if (
+      manifest.version !== 1 ||
+      !shell.startsWith(
+        `<!--lumora-pdf-v1:${manifest.bytes}:${manifest.sha256}:`,
+      )
+    )
+      throw new Error("Invalid Android PDF reader manifest");
+    return shell;
+  }
   const asset = Asset.fromModule(
     require("../../../.expo/native-pdf-reader.bin"),
   );
