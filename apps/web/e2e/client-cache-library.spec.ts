@@ -404,11 +404,11 @@ test("a multi-cover shelf never paints broken placeholders and restores every co
                     item_db_id: index + 1,
                     item_id: `cover-${index}`,
                     title: `Persistent cover ${index}`,
-                    item_type: "epub",
+                    item_type: "book",
                     index_status: "indexed",
                     mode_capabilities: { reading: "native" },
                     cover: {
-                      thumbnail_url: `/api/content/asset?source_id=epub%3Acover-${index}&path=cover.png`,
+                      thumbnail_url: `/api/content/asset?source_id=local-book:cover-${index}:0&path=cover-thumb&v=cover-v1`,
                       version: "cover-v1",
                     },
                   }),
@@ -476,9 +476,7 @@ test("a multi-cover shelf never paints broken placeholders and restores every co
   await ready();
   expect(assetRequests).toBe(13);
   // Exercise disk restoration, not the live fallback for a timed-out storage read.
-  await reloadWithControlledCacheRestoration(page, readyCount, 13, {
-    timeout: 10_000,
-  });
+  await reloadWithControlledCacheRestoration(page, readyCount, 13);
   await ready();
   expect(assetRequests).toBe(13);
 });

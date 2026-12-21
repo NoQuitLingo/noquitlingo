@@ -480,7 +480,7 @@ async function fulfillPassivePreparationRoute(route: Route, url: URL) {
 export async function fulfillCommonAuthenticatedRoute(
   route: Route,
   url: URL,
-  preferences: Record<string, unknown> = {},
+  preferenceOverrides: Record<string, unknown> = {},
 ) {
   const method = route.request().method();
   const allowedMethods: Record<string, string[]> = {
@@ -568,6 +568,11 @@ export async function fulfillCommonAuthenticatedRoute(
   }
 
   if (url.pathname === "/api/settings/preferences") {
+    // Don't download real speech models on every mocked account cold start.
+    const preferences = {
+      lookupPronunciationSource: "server",
+      ...preferenceOverrides,
+    };
     if (route.request().method() === "PATCH") {
       const body = await readJsonBody<{
         changes?: Record<string, unknown>;

@@ -12,6 +12,7 @@ import {
   readJsonBody,
 } from "./helpers/apiMock";
 import {
+  cacheRouteReady,
   readPersistedClientCacheEntries,
   reloadWithControlledCacheRestoration,
 } from "./helpers/clientCache";
@@ -27,10 +28,6 @@ async function readPersistedPlayerRevisions(page: Page) {
       revision: JSON.parse(row.payload).metadata?.subtitle_revision,
     }));
 }
-
-// Each intercepted reload refetches the unbundled player module graph. Allow
-// time for that boot before judging the live requests on the controlled clock.
-const playerReloadTimeout = 10_000;
 
 const playerKey = JSON.stringify([
   "player-core",
@@ -145,7 +142,7 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
   await page.goto("/player/audiobook/book?origin=remote");
   await expect(
     page.getByText("Saved words before the network.", { exact: true }),
-  ).toBeVisible();
+  ).toBeVisible(cacheRouteReady);
   // Visible text is not the content owner's optional persistence receipt.
   await expect
     .poll(() => readPersistedPlayerRevisions(page))
@@ -175,7 +172,6 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
           ),
         ].sort(),
       ["progress", "status"],
-      playerReloadTimeout,
     );
     // Both live lanes have started, but neither may supply the retained text.
     await expect(
@@ -211,7 +207,6 @@ test("casual audiobook restores subtitles before metadata/progress and refreshes
       calls.filter((call) => call.phase === "updated" && call.lane === "status")
         .length,
     1,
-    playerReloadTimeout,
   );
   await expect(
     page.getByText("Updated words after transcription.", { exact: true }),

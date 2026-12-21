@@ -4,7 +4,10 @@ import {
   readRetainedContent,
   readCommittedLocalData,
 } from "./helpers/retainedContent";
-import { reloadWithControlledCacheRestoration } from "./helpers/clientCache";
+import {
+  cacheRouteReady,
+  reloadWithControlledCacheRestoration,
+} from "./helpers/clientCache";
 import {
   assertSentenceAnchor,
   readCanonicalBookmark,
@@ -303,7 +306,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   await page.goto(`/reading?source_id=${encodeURIComponent(id)}`);
   await expect(
     page.getByRole("button", { name: "Show WordWise hints" }),
-  ).toBeVisible();
+  ).toBeVisible(cacheRouteReady);
   await expect(
     page.locator('[data-sentence-idx="18"]').first(),
   ).toBeInViewport();
@@ -335,7 +338,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       page,
       () => heldProgressReads > 0,
       true,
-      { restartUrl, timeout: 10_000 },
+      { restartUrl },
     );
     // Let the bookmark's bounded online reconciliation window expire without
     // returning its response. The committed device anchor must admit the reader.

@@ -155,7 +155,12 @@ describe.each([
 ])("$name audiobook shelf", ({ hook }) => {
   it("refreshes a completed own-account batch, not foreign batches or the device catalog", async () => {
     const view = renderHook(() => hook());
-    await waitFor(() => expect(view.result.current.data.isLoading).toBe(false));
+    // An empty shelf can already be visible while the first sync is running.
+    // A notification alone would join that read instead of starting a new one.
+    await waitFor(() => {
+      expect(view.result.current.data.isLoading).toBe(false);
+      expect(view.result.current.data.isRefreshing).toBe(false);
+    });
     expect(view.result.current.data.books).toEqual([]);
     expect(transport.request).toHaveBeenCalledTimes(1);
     const localReads = transport.local.mock.calls.length;
@@ -177,7 +182,10 @@ describe.each([
   it("retains the admitted shelf when the optional completion refresh fails", async () => {
     rows = [book("retained")];
     const view = renderHook(() => hook());
-    await waitFor(() => expect(view.result.current.data.books).toHaveLength(1));
+    await waitFor(() => {
+      expect(view.result.current.data.books).toHaveLength(1);
+      expect(view.result.current.data.isRefreshing).toBe(false);
+    });
     transport.request.mockRejectedValueOnce(new TypeError("offline"));
     act(() => notifyContentUploadBatchCompleted("account-a"));
     await waitFor(() => expect(view.result.current.data.failure).toBeTruthy());

@@ -12,6 +12,7 @@ import {
   readJsonBody,
 } from "./helpers/apiMock";
 import {
+  cacheRouteReady,
   readPersistedClientCacheEntries,
   reloadWithControlledCacheRestoration,
 } from "./helpers/clientCache";
@@ -219,7 +220,7 @@ for (const expired of [false, true]) {
         name: "Cached player transcript",
         exact: true,
       }),
-    ).toBeVisible();
+    ).toBeVisible(cacheRouteReady);
     await expect(page.locator('[data-audio-segment-index="0"]')).toBeVisible();
     await expect
       .poll(() => calls.filter((call) => call.lane === "core").length)
