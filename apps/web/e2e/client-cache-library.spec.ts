@@ -328,6 +328,7 @@ test("a multi-cover shelf never paints broken placeholders and restores every co
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1200 });
+  await page.clock.install();
   await installAuthenticatedSession(page);
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6pGQAAAAASUVORK5CYII=",
@@ -436,24 +437,22 @@ test("a multi-cover shelf never paints broken placeholders and restores every co
     },
   );
   const covers = page.locator('img[alt^="Persistent cover "]');
+  const readyCount = () =>
+    covers.evaluateAll(
+      (images) =>
+        images.filter((image) => {
+          const img = image as HTMLImageElement;
+          return (
+            img.complete &&
+            img.naturalWidth > 0 &&
+            img.dataset.clientMediaSource === "local" &&
+            Number(getComputedStyle(img).opacity) > 0
+          );
+        }).length,
+    );
   const ready = async () => {
     await expect(covers).toHaveCount(13);
-    await expect
-      .poll(() =>
-        covers.evaluateAll(
-          (images) =>
-            images.filter((image) => {
-              const img = image as HTMLImageElement;
-              return (
-                img.complete &&
-                img.naturalWidth > 0 &&
-                img.dataset.clientMediaSource === "local" &&
-                Number(getComputedStyle(img).opacity) > 0
-              );
-            }).length,
-        ),
-      )
-      .toBe(13);
+    await expect.poll(readyCount).toBe(13);
     const evidence = await page.evaluate(
       () =>
         (
@@ -476,7 +475,8 @@ test("a multi-cover shelf never paints broken placeholders and restores every co
     .click();
   await ready();
   expect(assetRequests).toBe(13);
-  await page.reload();
+  // Exercise disk restoration, not the live fallback for a timed-out storage read.
+  await reloadWithControlledCacheRestoration(page, readyCount, 13, 10_000);
   await ready();
   expect(assetRequests).toBe(13);
 });
