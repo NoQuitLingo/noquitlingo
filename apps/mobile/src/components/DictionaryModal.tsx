@@ -90,6 +90,9 @@ import {
   DictionaryConversationSection,
 } from "./DictionaryConversationSection";
 import { SimpleMarkdown } from "./SimpleMarkdown";
+import { NativeDialogHost } from "./ui/NativeDialogHost";
+import { useAiFeaturePermission } from "../features/ai-consent/useAiPermissions";
+import { SettingsActionButton } from "../features/settings/ExpoSettingsControls";
 import { NativeNoticeHost } from "./ui/NativeNoticeHost";
 import { dismissNativeNotice, showNativeNotice } from "./ui/nativeNotice";
 import { ReadFailureRow } from "./ui/ReadFailureRow";
@@ -1950,8 +1953,25 @@ function DictionaryModalContent({
     [usages],
   );
 
+  const phraseAccess = useAiFeaturePermission(
+    "phrase",
+    Boolean(visible && !localOnly && currentSentenceContext),
+  );
   const explanationContent = (
     <>
+      {!localOnly &&
+      !phraseAccess.allowed &&
+      currentSentenceContext &&
+      !contextExplanation &&
+      !isExplaining ? (
+        <View style={{ marginHorizontal: 16, marginVertical: 10 }}>
+          <SettingsActionButton
+            variant="primary"
+            label={t("settings:aiConsent.explain")}
+            onPress={() => void phraseAccess.request()}
+          />
+        </View>
+      ) : null}
       {!localOnly && (
         <DictionaryExplanationSection
           onBeforeExpose={onMeaningExposure ? beforeMeaning : undefined}
@@ -2341,6 +2361,7 @@ function DictionaryModalFrame({
       </Sheet>
       {/* App-root notices are behind this native Modal's presentation layer. */}
       <NativeNoticeHost />
+      {visible && <NativeDialogHost modal />}
     </SheetHost>
   );
 }

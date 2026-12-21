@@ -86,7 +86,7 @@ export function useRealtimeDictation({
   disabled = false,
   maxChars,
   onChange,
-  permission: { allowed, canUse, confirm },
+  permission: { allowed, canUse, request },
   sessionKey,
   value,
 }: UseRealtimeDictationOptions): RealtimeDictationViewModel {
@@ -223,9 +223,9 @@ export function useRealtimeDictation({
   );
   const capture = useMemo<RealtimeDictationCaptureAdapter>(
     () => ({
-      available: Platform.OS === "android" && allowed,
+      available: Platform.OS === "android",
       prepare: async (isCurrent) => {
-        if (!(await confirm())) throw new Error("Dictation permission changed");
+        if (!(await request())) return false as const;
         if (!isCurrent()) return;
         await permissionGate.prepare(() => isCurrent() && canUse());
         if (!isCurrent()) return;
@@ -235,7 +235,7 @@ export function useRealtimeDictation({
       start: startCapture,
       stop: stopCapture,
     }),
-    [allowed, canUse, confirm, permissionGate, startCapture, stopCapture],
+    [canUse, request, permissionGate, startCapture, stopCapture],
   );
   const createClient = useCallback(
     (callbacks: RealtimeCaptionClientCallbacks) =>
@@ -309,7 +309,7 @@ export function useRealtimeDictation({
   const viewModel = useRealtimeDictationViewModel({
     capture,
     createClient,
-    disabled: disabled || !allowed,
+    disabled,
     feature: "lookup_dictation",
     maxChars,
     onChange,
@@ -367,7 +367,7 @@ export function useRealtimeDictation({
   );
 
   const start = useCallback(async () => {
-    if (!canUse() || !viewModel.data.canStart) return;
+    if (!viewModel.data.canStart) return;
     endDiagnostics("restart");
     outcomeRef.current = "idle";
     partialCountRef.current = 0;
@@ -383,7 +383,6 @@ export function useRealtimeDictation({
     });
     await viewModel.actions.start();
   }, [
-    canUse,
     endDiagnostics,
     recordDiagnostic,
     sessionKey,
@@ -401,7 +400,6 @@ export function useRealtimeDictation({
 
   return {
     ...viewModel.data,
-    available: allowed && viewModel.data.available,
     start,
     stop,
   };

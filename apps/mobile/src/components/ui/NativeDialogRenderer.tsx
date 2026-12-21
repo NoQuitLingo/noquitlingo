@@ -15,7 +15,8 @@ export function NativeDialogRenderer({
   onResolveRef.current = onResolve;
 
   useEffect(() => {
-    if (!visible || request.scrollableDetails) return;
+    if (!visible || (request.kind === "alert" && request.scrollableDetails))
+      return;
     if (request.kind === "secure-prompt") {
       // Editable native prompts are supplied by the iOS and Android renderers.
       onResolveRef.current(false);
@@ -46,13 +47,16 @@ export function NativeDialogRenderer({
             },
           ];
 
-    Alert.alert(request.title, request.message, buttons, {
+    const message = [request.message, request.scrollableDetails?.content]
+      .filter(Boolean)
+      .join("\n\n");
+    Alert.alert(request.title, message, buttons, {
       cancelable: true,
       onDismiss: () => onResolveRef.current(false),
     });
   }, [locale, request, t, visible]);
 
-  return visible && request.scrollableDetails ? (
+  return visible && request.kind === "alert" && request.scrollableDetails ? (
     <ScrollableNativeAlert
       title={request.title}
       message={request.message}

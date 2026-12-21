@@ -5503,6 +5503,12 @@ export interface components {
             recipients: string[];
             /** Alignment Recipients */
             alignment_recipients?: string[] | null;
+            /** Alignment Enabled */
+            alignment_enabled?: boolean | null;
+            /** Attention */
+            attention?: ("withdrawn" | "review" | "alignment_added" | "alignment_changed") | null;
+            /** Previous Recipients */
+            previous_recipients?: string[] | null;
         };
         /** AiConsentRead */
         AiConsentRead: {

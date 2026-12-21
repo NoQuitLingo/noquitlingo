@@ -8448,6 +8448,43 @@
     "source": "tokens/primitive/color.json"
   },
   {
+    "name": "color-neutral-265",
+    "path": "color.neutral.265",
+    "tokenPath": "color.neutral.265",
+    "layer": "primitive",
+    "type": "color",
+    "canonicalValue": "#d5d6db",
+    "value": "#d5d6db",
+    "resolvedValue": "#d5d6db",
+    "resolvedValues": {
+      "light": "#d5d6db",
+      "dark": "#d5d6db"
+    },
+    "webValue": "#d5d6db",
+    "rnValue": "#d5d6db",
+    "webValuesByTheme": {
+      "light": "#d5d6db",
+      "dark": "#d5d6db"
+    },
+    "rnValuesByTheme": {
+      "light": "#d5d6db",
+      "dark": "#d5d6db"
+    },
+    "webCssVar": "--color-neutral-265",
+    "webRgbVar": "--color-neutral-265-rgb",
+    "description": "",
+    "extensions": {},
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/primitive/color.json"
+  },
+  {
     "name": "color-neutral-275",
     "path": "color.neutral.275",
     "tokenPath": "color.neutral.275",
@@ -8509,6 +8546,43 @@
     },
     "webCssVar": "--color-neutral-300",
     "webRgbVar": "--color-neutral-300-rgb",
+    "description": "",
+    "extensions": {},
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/primitive/color.json"
+  },
+  {
+    "name": "color-neutral-325",
+    "path": "color.neutral.325",
+    "tokenPath": "color.neutral.325",
+    "layer": "primitive",
+    "type": "color",
+    "canonicalValue": "#bfc1c9",
+    "value": "#bfc1c9",
+    "resolvedValue": "#bfc1c9",
+    "resolvedValues": {
+      "light": "#bfc1c9",
+      "dark": "#bfc1c9"
+    },
+    "webValue": "#bfc1c9",
+    "rnValue": "#bfc1c9",
+    "webValuesByTheme": {
+      "light": "#bfc1c9",
+      "dark": "#bfc1c9"
+    },
+    "rnValuesByTheme": {
+      "light": "#bfc1c9",
+      "dark": "#bfc1c9"
+    },
+    "webCssVar": "--color-neutral-325",
+    "webRgbVar": "--color-neutral-325-rgb",
     "description": "",
     "extensions": {},
     "generatedOutputs": [
@@ -8707,6 +8781,43 @@
     "source": "tokens/primitive/color.json"
   },
   {
+    "name": "color-neutral-675",
+    "path": "color.neutral.675",
+    "tokenPath": "color.neutral.675",
+    "layer": "primitive",
+    "type": "color",
+    "canonicalValue": "#565961",
+    "value": "#565961",
+    "resolvedValue": "#565961",
+    "resolvedValues": {
+      "light": "#565961",
+      "dark": "#565961"
+    },
+    "webValue": "#565961",
+    "rnValue": "#565961",
+    "webValuesByTheme": {
+      "light": "#565961",
+      "dark": "#565961"
+    },
+    "rnValuesByTheme": {
+      "light": "#565961",
+      "dark": "#565961"
+    },
+    "webCssVar": "--color-neutral-675",
+    "webRgbVar": "--color-neutral-675-rgb",
+    "description": "",
+    "extensions": {},
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/primitive/color.json"
+  },
+  {
     "name": "color-neutral-700",
     "path": "color.neutral.700",
     "tokenPath": "color.neutral.700",
@@ -8768,6 +8879,43 @@
     },
     "webCssVar": "--color-neutral-725",
     "webRgbVar": "--color-neutral-725-rgb",
+    "description": "",
+    "extensions": {},
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/primitive/color.json"
+  },
+  {
+    "name": "color-neutral-750",
+    "path": "color.neutral.750",
+    "tokenPath": "color.neutral.750",
+    "layer": "primitive",
+    "type": "color",
+    "canonicalValue": "#44454c",
+    "value": "#44454c",
+    "resolvedValue": "#44454c",
+    "resolvedValues": {
+      "light": "#44454c",
+      "dark": "#44454c"
+    },
+    "webValue": "#44454c",
+    "rnValue": "#44454c",
+    "webValuesByTheme": {
+      "light": "#44454c",
+      "dark": "#44454c"
+    },
+    "rnValuesByTheme": {
+      "light": "#44454c",
+      "dark": "#44454c"
+    },
+    "webCssVar": "--color-neutral-750",
+    "webRgbVar": "--color-neutral-750-rgb",
     "description": "",
     "extensions": {},
     "generatedOutputs": [
@@ -18394,6 +18542,92 @@
       "com.lumoralingo": {
         "themes": {
           "dark": "{color.hue.red.700}"
+        }
+      }
+    },
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/semantic/color.json"
+  },
+  {
+    "name": "color-status-updated-fg",
+    "path": "color.status.updated.fg",
+    "tokenPath": "color.status.updated.fg",
+    "layer": "semantic",
+    "type": "color",
+    "canonicalValue": "{color.neutral.675}",
+    "value": "{color.neutral.675}",
+    "resolvedValue": "#565961",
+    "resolvedValues": {
+      "light": "#565961",
+      "dark": "#bfc1c9"
+    },
+    "webValue": "#565961",
+    "rnValue": "#565961",
+    "webValuesByTheme": {
+      "light": "#565961",
+      "dark": "#bfc1c9"
+    },
+    "rnValuesByTheme": {
+      "light": "#565961",
+      "dark": "#bfc1c9"
+    },
+    "webCssVar": "--color-status-updated-fg",
+    "webRgbVar": "--color-status-updated-fg-rgb",
+    "description": "",
+    "extensions": {
+      "com.lumoralingo": {
+        "themes": {
+          "dark": "{color.neutral.325}"
+        }
+      }
+    },
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/semantic/color.json"
+  },
+  {
+    "name": "color-status-updated-dot",
+    "path": "color.status.updated.dot",
+    "tokenPath": "color.status.updated.dot",
+    "layer": "semantic",
+    "type": "color",
+    "canonicalValue": "{color.neutral.750}",
+    "value": "{color.neutral.750}",
+    "resolvedValue": "#44454c",
+    "resolvedValues": {
+      "light": "#44454c",
+      "dark": "#d5d6db"
+    },
+    "webValue": "#44454c",
+    "rnValue": "#44454c",
+    "webValuesByTheme": {
+      "light": "#44454c",
+      "dark": "#d5d6db"
+    },
+    "rnValuesByTheme": {
+      "light": "#44454c",
+      "dark": "#d5d6db"
+    },
+    "webCssVar": "--color-status-updated-dot",
+    "webRgbVar": "--color-status-updated-dot-rgb",
+    "description": "",
+    "extensions": {
+      "com.lumoralingo": {
+        "themes": {
+          "dark": "{color.neutral.265}"
         }
       }
     },

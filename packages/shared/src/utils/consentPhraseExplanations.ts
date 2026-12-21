@@ -1,4 +1,37 @@
-import type { ExplanationLocale } from "@lumoralingo/shared";
+import type { ExplanationLocale } from "../language/explanationLanguage";
+
+import type { ContextualLookupStreamHandlers } from "../contextualLookup/contracts";
+
+export const consentSamplePhrase = "spill the beans";
+
+// Authored English study material, not UI copy.
+export const consentSampleChapter = {
+  number: "Chapter 1",
+  heading: "The surprise",
+  opening:
+    "Leo hid the birthday cake on the top shelf. His sister had already hung the paper lanterns.",
+  quoteStart: "“Don’t ",
+  quoteEnd: " before Maya gets here,” he said.",
+  ending: "Just then, they heard a key turn in the lock.",
+};
+
+export const consentSampleQuestion =
+  "Can you give me another example I can use with friends?";
+
+// Use the real conversation controller without a transport, credentials, or storage.
+export const consentSampleQuestions = {
+  streamTurn(_request: unknown, { onEvent }: ContextualLookupStreamHandlers) {
+    const timer = setTimeout(() => {
+      onEvent({
+        type: "chunk",
+        content:
+          "“Don’t spill the beans about our weekend plans. We want to surprise Ben!”",
+      });
+      onEvent({ type: "done" });
+    }, 350);
+    return () => clearTimeout(timer);
+  },
+};
 
 export type ConsentPhraseExplanationStyle = "default" | "simple" | "deep";
 

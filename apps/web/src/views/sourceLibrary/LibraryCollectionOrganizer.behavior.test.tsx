@@ -14,7 +14,7 @@ const libraryCollectionAIMocks = vi.hoisted(() => ({
 vi.mock("../../hooks/useAiPermissions", () => ({
   useAiFeaturePermission: () => ({
     canUse: () => true,
-    confirm: async () => true,
+    request: async () => true,
   }),
 }));
 

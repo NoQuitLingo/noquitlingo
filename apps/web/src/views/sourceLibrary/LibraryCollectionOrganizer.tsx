@@ -25,7 +25,6 @@ import {
 } from "../../api/libraryCollectionAI";
 import { ApiError } from "../../api/auth";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
-import { useOptionalToast } from "../../components/ui/Toast";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import {
   LibraryCollectionOrganizerSurface,
@@ -127,23 +126,35 @@ const appliedMessage = (
 export function LibraryCollectionOrganizer(
   props: LibraryCollectionOrganizerProps,
 ) {
-  return <SourceCollectionOrganizer key={props.source.source_id} {...props} />;
+  const { canUse, request } = useAiFeaturePermission("library");
+  return (
+    <SourceCollectionOrganizer
+      key={props.source.source_id}
+      {...props}
+      client={libraryCollectionAI}
+      request={request}
+      canUse={canUse}
+    />
+  );
 }
 
-function SourceCollectionOrganizer({
+export function SourceCollectionOrganizer({
   onApplied,
   source,
-}: LibraryCollectionOrganizerProps) {
+  client,
+  request,
+  canUse,
+}: LibraryCollectionOrganizerProps & {
+  client: typeof libraryCollectionAI;
+  request: () => Promise<boolean>;
+  canUse: () => boolean;
+}) {
   const { formatMessage, formatter, t } = useI18n();
 
   const fail = (error: unknown) => {
     return organizerError(error, t, formatMessage);
   };
   const navigate = useNavigate();
-  const toast = useOptionalToast();
-  const { canUse, confirm } = useAiFeaturePermission("library");
-  const notifyPermissionRequired = () =>
-    toast?.addToast(t("settings:aiConsent.permissionRequired"), "info");
   const requestControllerRef = useRef<AbortController | null>(null);
   const previousPreviewRef = useRef<LibraryCollectionAIPreviewResponse | null>(
     null,
@@ -219,7 +230,7 @@ function SourceCollectionOrganizer({
   };
 
   const confirmPreviewPermission = async (signal: AbortSignal) => {
-    const permitted = await confirm();
+    const permitted = await request();
     return !signal.aborted && permitted && canUse();
   };
 
@@ -232,11 +243,10 @@ function SourceCollectionOrganizer({
     try {
       if (!(await confirmPreviewPermission(controller.signal))) {
         if (controller.signal.aborted) return;
-        notifyPermissionRequired();
         setStep("prompt");
         return;
       }
-      const preview = await libraryCollectionAI.preview(
+      const preview = await client.preview(
         {
           source_id: source.source_id,
           instruction: normalizedInstruction,
@@ -273,11 +283,10 @@ function SourceCollectionOrganizer({
     try {
       if (!(await confirmPreviewPermission(controller.signal))) {
         if (controller.signal.aborted) return;
-        notifyPermissionRequired();
         closeDialog();
         return;
       }
-      const preview = await libraryCollectionAI.previewPending(
+      const preview = await client.previewPending(
         { source_id: source.source_id },
         controller.signal,
       );
@@ -296,10 +305,6 @@ function SourceCollectionOrganizer({
   };
 
   const openOrganizer = () => {
-    if (!canUse()) {
-      notifyPermissionRequired();
-      return;
-    }
     previousPreviewRef.current = null;
     setIsOpen(true);
     setError(null);
@@ -322,7 +327,7 @@ function SourceCollectionOrganizer({
     setError(null);
     setStep("applying");
     try {
-      const response = await libraryCollectionAI.apply(
+      const response = await client.apply(
         {
           source_id: initialPreview.source_id,
           instruction: initialPreview.instruction,
@@ -365,7 +370,7 @@ function SourceCollectionOrganizer({
     setError(null);
     setStep("applying");
     try {
-      const response = await libraryCollectionAI.applyPending(
+      const response = await client.applyPending(
         {
           source_id: pendingPreview.source_id,
           inventory_fingerprint: pendingPreview.inventory_fingerprint,

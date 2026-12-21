@@ -31,6 +31,7 @@ export interface NativeDialogDetails {
 }
 
 export interface NativeConfirmOptions extends NativeDialogBaseOptions {
+  scrollableDetails?: NativeAlertDetails;
   cancelLabel?: NativeDialogText;
   role?: NativeDialogRole;
   /** Optional native iOS details sheet; other platforms keep their usual prompt. */

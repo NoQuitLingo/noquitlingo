@@ -82,7 +82,7 @@ function setup(initiallyAllowed = true) {
           value: "Please explain:",
           maxChars: 1_000,
           onChange,
-          permission: { allowed, canUse, confirm },
+          permission: { allowed, canUse, confirm, request: confirm },
         });
       },
       {
@@ -124,7 +124,7 @@ it("requires app opt-in and device access before connecting or recording", async
     status: "denied",
   });
   const { result, rerender } = setup(false);
-  expect(result.current.available).toBe(false);
+  await waitFor(() => expect(result.current.available).toBe(true));
   await act(() => result.current.start());
   expect(mockClient.connect).not.toHaveBeenCalled();
   expect(mockGetPermission).not.toHaveBeenCalled();

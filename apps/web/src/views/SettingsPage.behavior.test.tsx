@@ -9,7 +9,12 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, type ReactElement } from "react";
-import { authService, userSettingsApi } from "@lumoralingo/api";
+import {
+  aiConsentApi,
+  authService,
+  userSettingsApi,
+  type AiConsentChoice,
+} from "@lumoralingo/api";
 import {
   bindClientPolicyAdmission,
   refreshClientCapabilities,
@@ -733,6 +738,57 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       screen.queryByText("Realtime Caption Provider"),
     ).not.toBeInTheDocument();
+  });
+
+  it("clears Updated only for the approved permission and keeps Live CC on during alignment review", async () => {
+    const user = userEvent.setup();
+    const phrase: AiConsentChoice = {
+      feature: "phrase",
+      enabled: false,
+      attention: "review",
+      recipients: ["New recipient"],
+      disclosure_version: "v2",
+    };
+    const library: AiConsentChoice = { ...phrase, feature: "library" };
+    const subtitles: AiConsentChoice = {
+      ...phrase,
+      feature: "live_cc",
+      enabled: true,
+      alignment_enabled: false,
+      alignment_recipients: ["Alignment recipient"],
+      attention: "alignment_changed",
+    };
+    vi.spyOn(aiConsentApi, "read").mockResolvedValue({
+      choices: [phrase, library, subtitles],
+    });
+    vi.spyOn(aiConsentApi, "update").mockResolvedValue({
+      choices: [
+        { ...phrase, enabled: true, attention: null },
+        library,
+        subtitles,
+      ],
+    });
+
+    renderSettingsPage();
+    const explain = await screen.findByRole("button", {
+      name: "Explain a phrase",
+    });
+    expect(explain).toHaveAccessibleDescription("Updated");
+    expect(explain).toHaveAttribute("aria-pressed", "false");
+    await user.click(explain);
+    await waitFor(() =>
+      expect(explain).toHaveAttribute("aria-pressed", "true"),
+    );
+    expect(explain).not.toHaveAccessibleDescription("Updated");
+    expect(
+      screen.getByRole("button", { name: "Organize your library" }),
+    ).toHaveAccessibleDescription("Updated");
+    const live = screen.getByRole("button", { name: "Podcast subtitles" });
+    expect(live).toHaveAccessibleDescription("Updated");
+    expect(live).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: "Allow subtitle alignment" }),
+    ).toBeEnabled();
   });
 
   it("updates the synced theme preference", async () => {

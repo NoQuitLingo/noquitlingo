@@ -26,6 +26,10 @@ import { useSettingsStore } from "@lumoralingo/store";
 import PodcastPlayerScreen from "../../../app/podcast/player";
 import { audioService } from "../../services/AudioService";
 import { mobileStorage } from "../../lib/mmkvStorage";
+import {
+  initializeMobileI18n,
+  resetMobileI18nForTests,
+} from "../../i18n/mobileI18n";
 import { defaultMobileTheme } from "../../theme/mobileTheme";
 import { downloadService } from "../../services/DownloadService";
 import {
@@ -277,9 +281,9 @@ jest.mock("../../utils/mobileActionFailure", () => ({
   }),
 }));
 jest.mock("../../components/ui/nativeDialog", () => ({
+  ...jest.requireActual("../../components/ui/nativeDialog"),
   showNativeAlert: jest.fn(),
   confirmNativeDialog: jest.fn(),
-  getActiveNativeDialog: () => null,
 }));
 jest.mock("../../components/ui/nativeNotice", () => ({
   ...jest.requireActual("../../components/ui/nativeNotice"),
@@ -479,6 +483,7 @@ const clipChoice = (enabled: boolean, liveCC = true) => ({
     {
       feature: "clip" as const,
       enabled,
+      attention: enabled ? undefined : ("withdrawn" as const),
       disclosure_version: "clip-v1",
       recipients: ["Fixture ASR"],
     },
@@ -492,6 +497,11 @@ const clipChoice = (enabled: boolean, liveCC = true) => ({
 });
 
 describe("PodcastPlayerScreen", () => {
+  beforeAll(async () => {
+    await initializeMobileI18n({ preferredLanguages: ["en-US"] });
+  });
+  afterAll(() => resetMobileI18nForTests());
+
   beforeEach(async () => {
     mockCache = new ClientReadCache(createMemoryCacheStorage());
     mockCache.setScope(createCacheScope("https://api.test", "account-a"));
@@ -545,7 +555,7 @@ describe("PodcastPlayerScreen", () => {
     onlineManager.setOnline(true);
   });
 
-  it("offers neither Clip nor shake capture while permission loads or is Off", async () => {
+  it("keeps the Clip action visible without arming shake while permission loads or is off", async () => {
     let finish!: (snapshot: ReturnType<typeof clipChoice>) => void;
     jest.mocked(aiConsentApi.read).mockImplementationOnce(
       () =>
@@ -560,7 +570,7 @@ describe("PodcastPlayerScreen", () => {
     try {
       const { client } = renderPlayer();
       expect(await screen.findByText(episode.title)).toBeTruthy();
-      expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
+      expect(screen.getByTestId("podcast-recent-clip-action")).toBeTruthy();
       expect(Accelerometer.isAvailableAsync).not.toHaveBeenCalled();
       await act(async () => finish(clipChoice(false)));
       await waitFor(() =>
@@ -568,8 +578,9 @@ describe("PodcastPlayerScreen", () => {
           client.getQueriesData({ queryKey: ["ai-permissions"] })[0]?.[1],
         ).toEqual(clipChoice(false)),
       );
-      expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
+      expect(screen.getByTestId("podcast-recent-clip-action")).toBeTruthy();
       expect(Accelerometer.isAvailableAsync).not.toHaveBeenCalled();
+      expect(confirmNativeDialog).not.toHaveBeenCalled();
       expect(audioService.snapshotRecentAudio).not.toHaveBeenCalled();
       expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
     } finally {
@@ -599,18 +610,19 @@ describe("PodcastPlayerScreen", () => {
     const action = await screen.findByRole("button", {
       name: "Capture and transcribe the last 15 seconds",
     });
+    jest.mocked(confirmNativeDialog).mockResolvedValueOnce(false);
     await act(async () => fireEvent.press(action));
     expect(audioService.snapshotRecentAudio).toHaveBeenCalledWith(15);
     expect(aiConsentApi.read).toHaveBeenCalledTimes(2);
-    await waitFor(() => {
-      expect(
-        client.getQueriesData({ queryKey: ["ai-permissions"] })[0]?.[1],
-      ).toEqual(clipChoice(false));
-      // Formatting a still-mounted React tree can block the queued rerender.
-      expect(screen.queryAllByTestId("podcast-recent-clip-action").length).toBe(
-        0,
-      );
-    });
+    await waitFor(() =>
+      expect(confirmNativeDialog).toHaveBeenCalledWith(
+        expect.objectContaining({ confirmLabel: "Open Settings" }),
+      ),
+    );
+    expect(
+      client.getQueriesData({ queryKey: ["ai-permissions"] })[0]?.[1],
+    ).toEqual(clipChoice(false));
+    expect(screen.getByTestId("podcast-recent-clip-action")).toBeTruthy();
     expect(audioService.pause).not.toHaveBeenCalled();
     expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
   });
@@ -891,7 +903,7 @@ describe("PodcastPlayerScreen", () => {
     }
   });
 
-  it("retires the shake listener and Clip action when the account revokes permission in a retained player", async () => {
+  it("retires the shake listener but keeps manual Clip access after withdrawal", async () => {
     mockPodcastState.currentEpisode = episode;
     const previousAppState = AppState.currentState;
     AppState.currentState = "active";
@@ -920,8 +932,9 @@ describe("PodcastPlayerScreen", () => {
         ),
       );
       await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
-      expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
+      expect(screen.getByTestId("podcast-recent-clip-action")).toBeTruthy();
       await act(async () => shake());
+      expect(confirmNativeDialog).not.toHaveBeenCalled();
       expect(audioService.snapshotRecentAudio).toHaveBeenCalledTimes(1);
       expect(audioService.pause).not.toHaveBeenCalled();
       expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
@@ -1037,14 +1050,16 @@ describe("PodcastPlayerScreen", () => {
     const user = setupUser();
     const { client } = renderPlayer();
     const control = await screen.findByRole("button", { name: "Live CC" });
+    jest.mocked(confirmNativeDialog).mockResolvedValueOnce(false);
     await user.press(control);
-    expect(mockCaptionStart).not.toHaveBeenCalled();
-    expect(showNativeNotice).toHaveBeenCalledWith(
+    expect(confirmNativeDialog).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: { id: "settings:aiConsent.permissionRequired" },
-        dedupeKey: "live-cc-permission",
+        message: expect.stringContaining("Fixture ASR"),
+        confirmLabel: "Allow and continue",
+        cancelLabel: "Not now",
       }),
     );
+    expect(mockCaptionStart).not.toHaveBeenCalled();
 
     jest.mocked(aiConsentApi.read).mockResolvedValue(clipChoice(true));
     const [permissionQuery] = client.getQueriesData({

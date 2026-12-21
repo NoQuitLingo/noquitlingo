@@ -141,6 +141,7 @@ it("opens contextual sentence help in the lookup dialog and replaces its answer 
       allowed: true,
       canUse: () => true,
       confirm: async () => true,
+      request: async () => true,
     });
   const contextualAnswer = "He had already decided before she was ready.";
   const deepAnswer = "他在她作好准备之前就已经作出了决定。";
@@ -241,6 +242,7 @@ it("dismisses empty Sentence Study help on a consent denial and directs the lear
       allowed: false,
       canUse: () => false,
       confirm: async () => false,
+      request: async () => false,
     });
   const fetchExplanation = vi
     .spyOn(auth, "authFetch")

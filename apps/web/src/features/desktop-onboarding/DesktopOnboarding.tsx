@@ -1,8 +1,23 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { FileUp } from "lucide-react";
-import { ApiError, type AiConsentChoice } from "@lumoralingo/api";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import {
+  FileUp,
+  BookOpen,
+  Library,
+  AudioLines,
+  Mic,
+  Captions,
+} from "lucide-react";
+import type { AiConsentFeature } from "@lumoralingo/api";
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { formatAiConsentDisclosure } from "@lumoralingo/shared";
 import PodcastChannelDiscovery from "../../components/podcast/PodcastChannelDiscovery";
 import { Button } from "../../components/ui";
 import {
@@ -10,8 +25,6 @@ import {
   ForwardArrowIcon,
 } from "../../components/ui/DirectionalIcons";
 import { useOptionalToast } from "../../components/ui/Toast";
-import { useAiPermissionEditor } from "../../hooks/useAiPermissionEditor";
-import { Toggle } from "../../views/settings/SettingsControls";
 import { useWebContentUploads } from "../content-upload/ContentUploadExperience";
 import { WelcomeArtwork } from "./DesktopOnboardingArt";
 import books from "./artwork/books.webp";
@@ -124,46 +137,15 @@ function BookSetup({
   );
 }
 
-function PermissionOption({
-  choice,
-  pending,
-  saving,
-  onChange,
-}: {
-  choice: AiConsentChoice;
-  pending: boolean;
-  saving: boolean;
-  onChange: (enabled: boolean) => void;
-}) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const disclosureId = useId();
-  const title = t(`settings:aiConsent.${choice.feature}.title`);
-  return (
-    <li className="flex items-start justify-between gap-4 p-4 sm:gap-6 sm:p-5">
-      <div className="min-w-0 space-y-1.5">
-        <h2 className="text-base font-semibold">{title}</h2>
-        <p
-          id={disclosureId}
-          className="break-words text-sm leading-relaxed text-text-secondary"
-        >
-          {t("settings:aiConsent.sharing")}{" "}
-          {formatAiConsentDisclosure(choice, i18n)}
-        </p>
-      </div>
-      <div className="shrink-0 pt-0.5">
-        <Toggle
-          ariaLabel={title}
-          ariaDescribedBy={disclosureId}
-          value={choice.enabled}
-          disabled={pending}
-          dimWhenDisabled={saving}
-          onChange={onChange}
-        />
-      </div>
-    </li>
-  );
-}
+const LearningExample = lazy(() => import("./LearningExample"));
+const featureIcons = {
+  phrase: BookOpen,
+  library: Library,
+  clip: AudioLines,
+  dictation: Mic,
+  live_cc: Captions,
+};
+const examples = Object.keys(featureIcons) as AiConsentFeature[];
 
 export default function DesktopOnboarding({
   step,
@@ -182,16 +164,9 @@ export default function DesktopOnboarding({
   const notice = useOptionalToast();
   const [slideIndex, setSlideIndex] = useState(0);
   const [subscribed, setSubscribed] = useState(false);
-  const [madeChoice, setMadeChoice] = useState(false);
+  const [example, setExample] = useState<AiConsentFeature | null>(null);
   const screenRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { query, pending, pendingFeature, save } = useAiPermissionEditor(
-    step !== "welcome",
-  );
-  const choices = query.isSuccess ? query.data.choices : undefined;
-  const permissionsUnavailable =
-    choices?.length === 0 ||
-    (query.error instanceof ApiError && query.error.status === 404);
   const goToPodcasts = useCallback(() => onStep("podcasts"), [onStep]);
   const slide = welcomeSlides[slideIndex];
   const lastSlide = slideIndex === welcomeSlides.length - 1;
@@ -199,7 +174,7 @@ export default function DesktopOnboarding({
   useEffect(() => {
     if (screenRef.current) screenRef.current.scrollTop = 0;
     headingRef.current?.focus({ preventScroll: true });
-  }, [step, slideIndex]);
+  }, [step, slideIndex, example]);
 
   const headingClass = "font-serif font-semibold tracking-tight outline-none";
   const welcome = step === "welcome";
@@ -208,8 +183,15 @@ export default function DesktopOnboarding({
   const steps = [
     ["book", "navigation:dashboard.setup.addBook"],
     ["podcasts", "navigation:dashboard.setup.findPodcasts"],
-    ["permissions", "settings:aiConsent.title"],
+    ["permissions", "settings:aiConsent.welcome"],
   ] as const;
+
+  if (step === "permissions" && example)
+    return (
+      <Suspense fallback={<p role="status">{t("common:status.loading")}</p>}>
+        <LearningExample feature={example} onBack={() => setExample(null)} />
+      </Suspense>
+    );
 
   return (
     <main
@@ -297,28 +279,21 @@ export default function DesktopOnboarding({
               className="flex flex-wrap gap-2 md:flex-col md:gap-3"
               aria-label={t("navigation:dashboard.setup.title")}
             >
-              {steps
-                .filter(
-                  ([id]) =>
-                    id !== "permissions" ||
-                    choices?.length ||
-                    step === "permissions",
-                )
-                .map(([id, label], index) => (
-                  <li
-                    key={id}
-                    aria-current={step === id ? "step" : undefined}
-                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm ${step === id ? "bg-surface-raised font-semibold text-text-primary" : "text-text-secondary"}`}
+              {steps.map(([id, label], index) => (
+                <li
+                  key={id}
+                  aria-current={step === id ? "step" : undefined}
+                  className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm ${step === id ? "bg-surface-raised font-semibold text-text-primary" : "text-text-secondary"}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${step === id ? "border-action-primary-bg bg-action-primary-bg text-action-primary-fg" : "border-border-strong"}`}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${step === id ? "border-action-primary-bg bg-action-primary-bg text-action-primary-fg" : "border-border-strong"}`}
-                    >
-                      {formatter.formatNumber(index + 1)}
-                    </span>
-                    {t(label)}
-                  </li>
-                ))}
+                    {formatter.formatNumber(index + 1)}
+                  </span>
+                  {t(label)}
+                </li>
+              ))}
             </ol>
             <div className="min-w-0 space-y-5">
               <h1
@@ -350,47 +325,39 @@ export default function DesktopOnboarding({
                 </div>
               ) : (
                 <>
-                  {query.isError ? (
-                    <div className="flex flex-wrap items-center gap-2 text-sm text-text-secondary">
-                      <p>{t("settings:aiConsent.loadFailed")}</p>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => void query.refetch()}
-                      >
-                        {t("common:actions.retry")}
-                      </Button>
-                    </div>
-                  ) : choices === undefined ? (
-                    <p role="status" className="text-sm text-text-secondary">
-                      {t("common:status.loading")}
-                    </p>
-                  ) : choices.length === 0 ? (
-                    <p className="text-sm text-text-secondary">
-                      {t("settings:aiConsent.unavailable")}
-                    </p>
-                  ) : (
-                    <ul className="max-h-[min(47dvh,26rem)] divide-y divide-border-subtle overflow-y-auto overscroll-contain rounded-2xl border border-border-subtle bg-surface-card">
-                      {choices.map((choice) => (
-                        <PermissionOption
-                          key={choice.feature}
-                          choice={choice}
-                          pending={pending}
-                          saving={pendingFeature === choice.feature}
-                          onChange={(enabled) => {
-                            void save(choice, enabled).then((saved) => {
-                              if (saved) setMadeChoice(true);
-                            });
-                          }}
-                        />
-                      ))}
-                    </ul>
-                  )}
-                  {choices?.length ? (
-                    <p className="text-sm text-text-secondary">
-                      {t("settings:aiConsent.footer")}
-                    </p>
-                  ) : null}
+                  <p className="text-text-secondary">
+                    {t("settings:aiConsent.intro")}
+                  </p>
+                  <ul className="divide-y divide-border-subtle rounded-2xl border border-border-subtle bg-surface-card">
+                    {examples.map((feature) => {
+                      const Icon = featureIcons[feature];
+                      const title = t(`settings:aiConsent.${feature}.title`);
+                      return (
+                        <li key={feature}>
+                          <button
+                            type="button"
+                            onClick={() => setExample(feature)}
+                            aria-label={title}
+                            className="flex w-full items-center gap-4 rounded-xl px-5 py-3.5 text-start text-text-primary hover:bg-surface-raised focus-visible:outline-action-primary-bg"
+                          >
+                            <Icon size={20} className="text-text-secondary" />
+                            <span className="flex-1">
+                              <span className="block font-semibold">
+                                {title}
+                              </span>
+                              <span className="block text-sm leading-relaxed text-text-secondary">
+                                {t(`settings:aiConsent.${feature}.summary`)}
+                              </span>
+                            </span>
+                            <ForwardChevronIcon
+                              size={18}
+                              className="text-text-muted"
+                            />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </>
               )}
               {step !== "book" && (
@@ -399,7 +366,6 @@ export default function DesktopOnboarding({
                     <Button
                       type="button"
                       variant="ghost"
-                      disabled={pending}
                       onClick={() =>
                         onStep(step === "permissions" ? "podcasts" : "book")
                       }
@@ -414,11 +380,7 @@ export default function DesktopOnboarding({
                         type="button"
                         size="lg"
                         variant={canFinishPodcasts ? "primary" : "outline"}
-                        onClick={() =>
-                          permissionsUnavailable
-                            ? onFinish()
-                            : onStep("permissions")
-                        }
+                        onClick={() => onStep("permissions")}
                       >
                         {t(
                           canFinishPodcasts
@@ -431,24 +393,18 @@ export default function DesktopOnboarding({
                         />
                       </Button>
                     ) : (
-                      <Button
-                        type="button"
-                        size="lg"
-                        disabled={pending}
-                        onClick={onFinish}
-                      >
-                        {t(
-                          madeChoice ||
-                            choices?.some((choice) => choice.enabled) ||
-                            permissionsUnavailable
-                            ? "common:actions.continue"
-                            : "settings:aiConsent.skip",
-                        )}
-                        <ForwardArrowIcon
-                          aria-hidden="true"
-                          className="h-4 w-4"
-                        />
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={onFinish}
+                        >
+                          {t("settings:aiConsent.skip")}
+                        </Button>
+                        <Button type="button" size="lg" onClick={onFinish}>
+                          {t("settings:aiConsent.finish")}
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </div>

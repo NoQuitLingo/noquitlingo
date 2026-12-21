@@ -28,7 +28,8 @@ export type RealtimeDictationPhase =
 
 export interface RealtimeDictationCaptureAdapter {
   available: boolean;
-  prepare?: (isCurrent: () => boolean) => Promise<void>;
+  /** Returning false cancels a user-declined start without reporting a capture error. */
+  prepare?: (isCurrent: () => boolean) => Promise<void | false>;
   start: (onAudio: (audio: ArrayBuffer) => void) => Promise<void>;
   stop: (options: { flush: boolean }) => Promise<void>;
 }
@@ -207,9 +208,9 @@ export function useRealtimeDictationViewModel({
 
     let client: RealtimeDictationClient | null = null;
     try {
-      await capture.prepare?.(() => isCurrent() && canOpen());
+      const prepared = await capture.prepare?.(() => isCurrent() && canOpen());
       if (!isCurrent()) return;
-      if (!canOpen()) {
+      if (prepared === false || !canOpen()) {
         resetSession(true);
         return;
       }

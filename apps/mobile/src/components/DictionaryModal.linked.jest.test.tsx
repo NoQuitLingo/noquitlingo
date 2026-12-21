@@ -18,6 +18,13 @@ const mockRequest = jest.fn(
     data: null,
   }),
 );
+jest.mock("../features/ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    allowed: false,
+    request: async () => false,
+  }),
+}));
+
 jest.mock("react-native-gesture-handler", () =>
   require("../test/reactNativeGestureHandlerMock"),
 );
