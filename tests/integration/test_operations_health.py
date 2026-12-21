@@ -76,10 +76,17 @@ async def fleet(library_database, monkeypatch):
     yield engine, sessions, now, config, collector
 
 
+async def publish_heartbeats(*collectors):
+    # These are healthy ticks at one simulated instant. SQLite BEGIN IMMEDIATE
+    # would charge the second producer's deadline for the first writer's lock.
+    for collector in collectors:
+        assert await collector.heartbeat()
+
+
 async def advance(now, seconds, *collectors):
     for _ in range(seconds // 20):
         now[0] += 20
-        await asyncio.gather(*(collector.heartbeat() for collector in collectors))
+        await publish_heartbeats(*collectors)
 
 
 async def test_shared_counts_are_atomic_and_exclude_expected_and_synthetic_traffic(
@@ -265,7 +272,7 @@ async def test_release_evidence_describes_counted_population_not_responding_proc
         configuration(RELEASE_VERSION="next-release", OPERATIONS_EXPECTED_PRODUCERS=2),
         clock=lambda: now[0],
     )
-    await asyncio.gather(a.heartbeat(), b.heartbeat())
+    await publish_heartbeats(a, b)
     await a.record("login", "success")
     await b.record("login", "success")
     await b.record("login", "unexpected")
@@ -325,7 +332,7 @@ async def test_missing_producer_and_lost_write_are_cross_process_gaps(
     _, sessions, now, config, a = fleet
     config.OPERATIONS_EXPECTED_PRODUCERS = 2
     b = operations.OperationsCounters(sessions, config, clock=lambda: now[0])
-    await asyncio.gather(a.heartbeat(), b.heartbeat())
+    await publish_heartbeats(a, b)
     await advance(now, 360, a, b)
     assert (await b.snapshot()).complete
 
@@ -358,7 +365,7 @@ async def test_missing_producer_and_lost_write_are_cross_process_gaps(
     assert result.active_producers == 1
     await a.close()
     replacement = operations.OperationsCounters(sessions, config, clock=lambda: now[0])
-    await asyncio.gather(replacement.heartbeat(), b.heartbeat())
+    await publish_heartbeats(replacement, b)
     assert not (await replacement.snapshot()).complete
 
 
@@ -389,7 +396,7 @@ async def test_heartbeat_cannot_attest_an_inflight_closed_window(fleet, monkeypa
     _, sessions, now, config, a = fleet
     config.OPERATIONS_EXPECTED_PRODUCERS = 2
     b = operations.OperationsCounters(sessions, config, clock=lambda: now[0])
-    await asyncio.gather(a.heartbeat(), b.heartbeat())
+    await publish_heartbeats(a, b)
     await advance(now, 360, a, b)
     now[0] = BASE + 419.9
     await b.heartbeat()
