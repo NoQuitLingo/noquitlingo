@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   formatAiConsentDisclosure,
+  needsAiConsentReview,
   needsAlignmentReview,
   useCacheAdmission,
 } from "@lumoralingo/shared";
@@ -26,6 +27,9 @@ export function AiConsentScreen({ back }: { back: () => void }) {
       id: choice.feature,
       version: choice.disclosure_version,
       enabled: choice.enabled,
+      updatedLabel: needsAiConsentReview(choice)
+        ? t("settings:aiConsent.updated")
+        : undefined,
       alignmentReview: needsAlignmentReview(choice),
       title: t(`${prefix}.title`),
       summary: t(`${prefix}.summary`),

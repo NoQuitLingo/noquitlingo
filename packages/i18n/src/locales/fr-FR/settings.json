@@ -21,6 +21,7 @@
     "offBody": "Vous avez désactivé cette fonction dans les autorisations IA. Vous pouvez la réactiver dans les réglages.",
     "privacy": "Confidentialité",
     "withdrawHelp": "Désactivez cette fonction dans Réglages → Autorisations IA pour arrêter les futurs partages.",
+    "updated": "Mis à jour",
     "review": "Vérifier les changements de « {{title}} »",
     "previous": "Destinataires précédents : {{recipients}}.",
     "alignmentAdded": "Votre accord ne concernait que les sous-titres en direct. La synchronisation envoie aussi un extrait audio pour corriger le décalage.",

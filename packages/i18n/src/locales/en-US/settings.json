@@ -21,6 +21,7 @@
     "offBody": "You turned this off in AI permissions. You can turn it back on in Settings.",
     "privacy": "Privacy details",
     "withdrawHelp": "Turn this off in Settings → AI permissions to stop future sharing.",
+    "updated": "Updated",
     "review": "Review changes to “{{title}}”",
     "previous": "Previous recipients: {{recipients}}.",
     "alignmentAdded": "Your previous choice covered Live CC only. Aligning subtitles also sends a short audio clip to correct the timing.",

@@ -6566,6 +6566,33 @@ export const tokens = [
     extensions: {}
   },
   {
+    name: "color-neutral-265",
+    path: [
+      "color",
+      "neutral",
+      "265"
+    ],
+    type: "color",
+    value: "#d5d6db",
+    resolvedValue: "#d5d6db",
+    resolvedValues: {
+      light: "#d5d6db",
+      dark: "#d5d6db"
+    },
+    resolvedValuesByTarget: {
+      web: {
+        light: "#d5d6db",
+        dark: "#d5d6db"
+      },
+      rn: {
+        light: "#d5d6db",
+        dark: "#d5d6db"
+      }
+    },
+    description: "",
+    extensions: {}
+  },
+  {
     name: "color-neutral-275",
     path: [
       "color",
@@ -6614,6 +6641,33 @@ export const tokens = [
       rn: {
         light: "#cbd1d9",
         dark: "#cbd1d9"
+      }
+    },
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-neutral-325",
+    path: [
+      "color",
+      "neutral",
+      "325"
+    ],
+    type: "color",
+    value: "#bfc1c9",
+    resolvedValue: "#bfc1c9",
+    resolvedValues: {
+      light: "#bfc1c9",
+      dark: "#bfc1c9"
+    },
+    resolvedValuesByTarget: {
+      web: {
+        light: "#bfc1c9",
+        dark: "#bfc1c9"
+      },
+      rn: {
+        light: "#bfc1c9",
+        dark: "#bfc1c9"
       }
     },
     description: "",
@@ -6755,6 +6809,33 @@ export const tokens = [
     extensions: {}
   },
   {
+    name: "color-neutral-675",
+    path: [
+      "color",
+      "neutral",
+      "675"
+    ],
+    type: "color",
+    value: "#565961",
+    resolvedValue: "#565961",
+    resolvedValues: {
+      light: "#565961",
+      dark: "#565961"
+    },
+    resolvedValuesByTarget: {
+      web: {
+        light: "#565961",
+        dark: "#565961"
+      },
+      rn: {
+        light: "#565961",
+        dark: "#565961"
+      }
+    },
+    description: "",
+    extensions: {}
+  },
+  {
     name: "color-neutral-700",
     path: [
       "color",
@@ -6803,6 +6884,33 @@ export const tokens = [
       rn: {
         light: "#525252",
         dark: "#525252"
+      }
+    },
+    description: "",
+    extensions: {}
+  },
+  {
+    name: "color-neutral-750",
+    path: [
+      "color",
+      "neutral",
+      "750"
+    ],
+    type: "color",
+    value: "#44454c",
+    resolvedValue: "#44454c",
+    resolvedValues: {
+      light: "#44454c",
+      dark: "#44454c"
+    },
+    resolvedValuesByTarget: {
+      web: {
+        light: "#44454c",
+        dark: "#44454c"
+      },
+      rn: {
+        light: "#44454c",
+        dark: "#44454c"
       }
     },
     description: "",
@@ -14078,6 +14186,74 @@ export const tokens = [
       "com.lumoralingo": {
         themes: {
           dark: "{color.hue.red.700}"
+        }
+      }
+    }
+  },
+  {
+    name: "color-status-updated-fg",
+    path: [
+      "color",
+      "status",
+      "updated",
+      "fg"
+    ],
+    type: "color",
+    value: "{color.neutral.675}",
+    resolvedValue: "#565961",
+    resolvedValues: {
+      light: "#565961",
+      dark: "#bfc1c9"
+    },
+    resolvedValuesByTarget: {
+      web: {
+        light: "#565961",
+        dark: "#bfc1c9"
+      },
+      rn: {
+        light: "#565961",
+        dark: "#bfc1c9"
+      }
+    },
+    description: "",
+    extensions: {
+      "com.lumoralingo": {
+        themes: {
+          dark: "{color.neutral.325}"
+        }
+      }
+    }
+  },
+  {
+    name: "color-status-updated-dot",
+    path: [
+      "color",
+      "status",
+      "updated",
+      "dot"
+    ],
+    type: "color",
+    value: "{color.neutral.750}",
+    resolvedValue: "#44454c",
+    resolvedValues: {
+      light: "#44454c",
+      dark: "#d5d6db"
+    },
+    resolvedValuesByTarget: {
+      web: {
+        light: "#44454c",
+        dark: "#d5d6db"
+      },
+      rn: {
+        light: "#44454c",
+        dark: "#d5d6db"
+      }
+    },
+    description: "",
+    extensions: {
+      "com.lumoralingo": {
+        themes: {
+          dark: "{color.neutral.265}"
         }
       }
     }

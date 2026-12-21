@@ -21,6 +21,7 @@
     "offBody": "Desactivaste esta función en los permisos de IA. Puedes volver a activarla en Configuración.",
     "privacy": "Detalles de privacidad",
     "withdrawHelp": "Desactiva esta función en Configuración → Permisos de IA para dejar de compartir datos.",
+    "updated": "Actualizado",
     "review": "Revisar los cambios en «{{title}}»",
     "previous": "Destinatarios anteriores: {{recipients}}.",
     "alignmentAdded": "Antes solo permitiste los subtítulos en vivo. La sincronización también envía un fragmento de audio para corregir los tiempos.",

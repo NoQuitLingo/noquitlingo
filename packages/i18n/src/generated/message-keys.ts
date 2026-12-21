@@ -3738,6 +3738,7 @@ export const MESSAGE_KEYS = [
   "settings:aiConsent.subtitleHelp",
   "settings:aiConsent.title",
   "settings:aiConsent.unavailable",
+  "settings:aiConsent.updated",
   "settings:aiConsent.welcome",
   "settings:aiConsent.withdrawHelp",
   "settings:aiConsent.withdrawnOffline",

@@ -21,6 +21,7 @@
     "offBody": "Você desativou este recurso nas permissões de IA. É possível reativá-lo nas configurações.",
     "privacy": "Detalhes de privacidade",
     "withdrawHelp": "Desative o recurso em Configurações → Permissões de IA para interromper futuros compartilhamentos.",
+    "updated": "Atualizado",
     "review": "Revisar alterações em “{{title}}”",
     "previous": "Destinatários anteriores: {{recipients}}.",
     "alignmentAdded": "Você só autorizou as legendas ao vivo. A sincronização também envia um trecho de áudio para corrigir o tempo.",

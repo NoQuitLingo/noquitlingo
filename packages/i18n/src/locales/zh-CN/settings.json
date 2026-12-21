@@ -21,6 +21,7 @@
     "offBody": "你已在 AI 权限中关闭此功能，可前往设置重新开启。",
     "privacy": "隐私详情",
     "withdrawHelp": "如需停止后续共享，请在“设置 → AI 权限”中关闭此功能。",
+    "updated": "已更新",
     "review": "查看“{{title}}”的变更",
     "previous": "之前的接收方：{{recipients}}。",
     "alignmentAdded": "你之前只允许了实时字幕。对齐字幕还需发送一小段音频来校正时间。",

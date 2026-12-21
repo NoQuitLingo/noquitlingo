@@ -44,6 +44,7 @@ type ConsentFeature = {
   title: string;
   summary: string;
   disclosure: string;
+  updatedLabel?: string;
 };
 
 export type ConsentOption = ConsentFeature & {
@@ -150,7 +151,11 @@ export function AiConsentOptions({
       >
         <ScrollView
           style={style.scroll}
-          contentContainerStyle={[style.rail, !finish && footerInset]}
+          contentContainerStyle={[
+            style.rail,
+            !finish && style.settingsRail,
+            !finish && footerInset,
+          ]}
         >
           {"back" in navigation ? (
             <HeaderBackButton
@@ -311,19 +316,22 @@ function FeatureRow({
     allowAlignment?: () => void;
   };
 }) {
-  const { t } = useI18n();
+  const { t, formatter } = useI18n();
   const { colors } = useMobileTheme();
   const style = useThemedStyles(styles);
-  const { id, title, summary, disclosure } = feature;
+  const { id, title, summary, disclosure, updatedLabel } = feature;
+  const label = permission
+    ? t("settings:aiConsent.sharingFor", { title })
+    : t("settings:aiConsent.open", { title });
   return (
     <View style={style.feature} testID={`ai-consent-${id}`}>
       <View style={style.featureLine}>
         <StyledPressable
           accessibilityRole="button"
           accessibilityLabel={
-            permission
-              ? t("settings:aiConsent.sharingFor", { title })
-              : t("settings:aiConsent.open", { title })
+            updatedLabel
+              ? formatter.formatList([label, updatedLabel], { type: "unit" })
+              : label
           }
           accessibilityHint={permission ? undefined : summary}
           accessibilityState={permission ? { expanded } : undefined}
@@ -334,8 +342,14 @@ function FeatureRow({
             pressed && style.pressed,
           ]}
         >
-          <View style={style.featureInfo}>
+          <View style={[style.featureInfo, updatedLabel && style.inlineTitle]}>
             <Text style={style.featureTitle}>{title}</Text>
+            {updatedLabel && (
+              <View style={style.updated}>
+                <View style={style.updatedDot} />
+                <Text style={style.updatedLabel}>{updatedLabel}</Text>
+              </View>
+            )}
             {!permission && <Text style={style.featureSummary}>{summary}</Text>}
           </View>
           {permission ? (
@@ -409,6 +423,7 @@ const styles = createThemedStyles(({ colors }) => {
       paddingTop: 22,
       paddingBottom: 24,
     },
+    settingsRail: { paddingHorizontal: 16 },
     progress: {
       flexDirection: "row",
       alignItems: "center",
@@ -474,6 +489,26 @@ const styles = createThemedStyles(({ colors }) => {
     settingsList: { marginTop: 18 },
     setting: { minHeight: 56, paddingVertical: 11 },
     featureInfo: { flex: 1, gap: 4 },
+    inlineTitle: {
+      flexDirection: "row",
+      alignItems: "center",
+      flexWrap: "wrap",
+      columnGap: 8,
+    },
+    updated: { flexDirection: "row", alignItems: "center", gap: 6 },
+    updatedDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: colors.status.updatedDot,
+    },
+    updatedLabel: {
+      flexShrink: 1,
+      color: colors.status.updated,
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: "500",
+    },
     featureSummary: {
       fontSize: 14,
       lineHeight: 19,

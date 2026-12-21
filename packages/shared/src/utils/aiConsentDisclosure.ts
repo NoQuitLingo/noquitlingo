@@ -2,6 +2,14 @@ import type { AiConsentChoice } from "@lumoralingo/api";
 import type { AiConsentPrompt } from "../hooks/useAiPermissions";
 import type { I18nRuntime } from "@lumoralingo/i18n";
 
+export function needsAiConsentReview({ attention }: AiConsentChoice) {
+  return (
+    attention === "review" ||
+    attention === "alignment_added" ||
+    attention === "alignment_changed"
+  );
+}
+
 export function formatAiConsentDisclosure(
   choice: AiConsentChoice,
   i18n: Pick<I18nRuntime, "t" | "formatter">,
@@ -55,10 +63,6 @@ export function aiConsentPromptCopy(
     feature === "phrase" || feature === "library"
       ? i18n.t(`settings:aiConsent.${feature}Short`, { recipients })
       : full;
-  const changed =
-    attention === "review" ||
-    attention === "alignment_added" ||
-    attention === "alignment_changed";
   const previous = previous_recipients?.length
     ? i18n.t("settings:aiConsent.previous", {
         recipients: i18n.formatter.formatList(previous_recipients),
@@ -84,7 +88,9 @@ export function aiConsentPromptCopy(
     .join("\n\n");
   return {
     title: i18n.t(
-      changed ? "settings:aiConsent.review" : "settings:aiConsent.ask",
+      needsAiConsentReview(choice)
+        ? "settings:aiConsent.review"
+        : "settings:aiConsent.ask",
       { title },
     ),
     message,

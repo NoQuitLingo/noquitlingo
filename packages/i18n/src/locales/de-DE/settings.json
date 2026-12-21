@@ -21,6 +21,7 @@
     "offBody": "Du hast diese Funktion in den KI-Berechtigungen deaktiviert. In den Einstellungen kannst du sie wieder aktivieren.",
     "privacy": "Datenschutzdetails",
     "withdrawHelp": "Deaktiviere die Funktion unter Einstellungen → KI-Berechtigungen, um die weitere Weitergabe zu stoppen.",
+    "updated": "Aktualisiert",
     "review": "Änderungen an „{{title}}“ prüfen",
     "previous": "Bisherige Empfänger: {{recipients}}.",
     "alignmentAdded": "Bisher hast du nur Live-Untertiteln zugestimmt. Zum Synchronisieren wird auch ein kurzer Audioausschnitt gesendet, um das Timing zu korrigieren.",

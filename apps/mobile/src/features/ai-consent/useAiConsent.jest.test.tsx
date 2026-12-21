@@ -1,5 +1,12 @@
 import React from "react";
-import { act, renderHook, waitFor } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import {
   focusManager,
   onlineManager,
@@ -20,6 +27,7 @@ import {
 } from "../../i18n/mobileI18n";
 import { mobileMMKV } from "../../lib/mmkvStorage";
 import { bindAiConsentSync, readAiConsentIntents } from "./offlineAiConsent";
+import { AiConsentScreen } from "./AiConsentScreen";
 import { useAiConsent } from "./useAiConsent";
 import { useAiFeaturePermission, mobilePolicy } from "./useAiPermissions";
 
@@ -28,6 +36,10 @@ let client: QueryClient;
 let stopSync: (() => void) | undefined;
 const wrapper = ({ children }: React.PropsWithChildren) => (
   <QueryClientProvider client={client}>{children}</QueryClientProvider>
+);
+jest.mock(
+  "react-native-safe-area-context",
+  () => require("react-native-safe-area-context/jest/mock").default,
 );
 jest.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
@@ -96,6 +108,40 @@ function snapshot(enabled: boolean, version = "v1"): AiConsentRead {
     ],
   };
 }
+
+it("marks only changed permissions and clears the label and accessible name on approval", async () => {
+  const phrase = snapshot(false).choices[0];
+  const others: AiConsentRead["choices"] = [
+    { ...phrase, feature: "library" },
+    { ...phrase, feature: "clip", attention: "withdrawn" },
+    { ...phrase, feature: "dictation", enabled: true },
+  ];
+  jest.mocked(aiConsentApi.read).mockResolvedValue({
+    choices: [{ ...phrase, attention: "review" }, ...others],
+  });
+  jest.mocked(aiConsentApi.update).mockResolvedValue({
+    choices: [{ ...phrase, enabled: true }, ...others],
+  });
+  await render(<AiConsentScreen back={jest.fn()} />, { wrapper });
+
+  expect(await screen.findByText("Updated")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: /Explain a phrase.*Updated/ }),
+  ).toBeVisible();
+  await fireEvent.press(
+    screen.getByRole("switch", { name: "Explain a phrase" }),
+  );
+  expect(
+    await screen.findByRole("switch", {
+      name: "Explain a phrase",
+      checked: true,
+    }),
+  ).toBeVisible();
+  expect(screen.queryByText("Updated")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Explain a phrase. What’s shared" }),
+  ).toBeVisible();
+});
 
 it("confirms a Settings enable with the recipient and privacy details", async () => {
   await mobilePolicy.prompt({
@@ -286,7 +332,10 @@ it("blocks immediately while offline, survives unmount, and syncs only withdrawa
   await act(async () => {
     await settings.result.current.save(snapshot(true).choices[0], false);
   });
-  expect(settings.result.current.data?.choices[0].enabled).toBe(false);
+  expect(settings.result.current.data?.choices[0]).toMatchObject({
+    enabled: false,
+    attention: "withdrawn",
+  });
   expect(prompt).not.toHaveBeenCalled();
   expect(update).not.toHaveBeenCalled();
   expect(readAiConsentIntents(scope)).toHaveLength(1);
