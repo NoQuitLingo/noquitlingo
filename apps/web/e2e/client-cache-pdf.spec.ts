@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { reloadWithControlledCacheRestoration } from "./helpers/clientCache";
 import {
   retainedManifestHeaders,
   readRetainedContent,
@@ -189,7 +190,8 @@ test("PDF restores local progress during held HTTP, reports only local save fail
     return fulfillNavBootstrapRoute(route, url);
   });
   await page.goto("/pdf/cached-pdf");
-  await expect(page.getByLabel("PDF page 1 canvas")).toBeVisible();
+  const firstPage = page.getByLabel("PDF page 1 canvas");
+  await expect(firstPage).toBeVisible({ timeout: 10_000 });
   await expect.poll(() => reads.length).toBe(2);
   await expect
     .poll(
@@ -197,8 +199,15 @@ test("PDF restores local progress during held HTTP, reports only local save fail
     )
     .toBe(1);
   phase = "warm";
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByLabel("PDF page 1 canvas")).toBeVisible();
+  await reloadWithControlledCacheRestoration(
+    page,
+    () => firstPage.isVisible(),
+    true,
+    {
+      timeout: 10_000,
+    },
+  );
+  await expect(firstPage).toBeVisible();
   await expect
     .poll(() => reads.filter((read) => read.phase === "warm").length)
     .toBe(1);
@@ -209,7 +218,12 @@ test("PDF restores local progress during held HTTP, reports only local save fail
   await page.clock.fastForward(3_600_001);
   phase = "held";
   try {
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await reloadWithControlledCacheRestoration(
+      page,
+      () => reads.filter((read) => read.phase === "held").length,
+      2,
+      { timeout: 10_000 },
+    );
     await expect(
       page.getByRole("heading", { name: "Cached PDF document" }),
     ).toBeVisible();

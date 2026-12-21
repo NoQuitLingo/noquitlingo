@@ -43,11 +43,13 @@ export async function reloadWithControlledCacheRestoration<T>(
   page: Page,
   observe: () => T | Promise<T>,
   expected: T,
-  timeout?: number,
+  { timeout, restartUrl }: { timeout?: number; restartUrl?: string } = {},
 ) {
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
   try {
-    await page.reload({ waitUntil: "domcontentloaded" });
+    if (restartUrl)
+      await page.goto(restartUrl, { waitUntil: "domcontentloaded" });
+    else await page.reload({ waitUntil: "domcontentloaded" });
     await expect
       .poll(
         async () => {

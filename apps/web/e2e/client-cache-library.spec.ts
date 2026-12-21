@@ -476,7 +476,9 @@ test("a multi-cover shelf never paints broken placeholders and restores every co
   await ready();
   expect(assetRequests).toBe(13);
   // Exercise disk restoration, not the live fallback for a timed-out storage read.
-  await reloadWithControlledCacheRestoration(page, readyCount, 13, 10_000);
+  await reloadWithControlledCacheRestoration(page, readyCount, 13, {
+    timeout: 10_000,
+  });
   await ready();
   expect(assetRequests).toBe(13);
 });

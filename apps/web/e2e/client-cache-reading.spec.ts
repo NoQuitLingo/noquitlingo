@@ -324,6 +324,10 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       ),
     )
     .toBe(true);
+  // Age the saved chapter with the reader closed. Advancing the old document's
+  // timers can otherwise start a neighbor read during the new entry's validation.
+  const restartUrl = page.url();
+  await page.goto("about:blank");
   await page.clock.fastForward(60 * 60_000 + 1_000);
   phase = "held";
   try {
@@ -331,6 +335,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       page,
       () => heldProgressReads > 0,
       true,
+      { restartUrl, timeout: 10_000 },
     );
     // Let the bookmark's bounded online reconciliation window expire without
     // returning its response. The committed device anchor must admit the reader.

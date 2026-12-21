@@ -10,6 +10,9 @@ import {
 test("Beta settings control cached Home, library and direct comic routes", async ({
   page,
 }, testInfo) => {
+  // Eight full document loads exercise persisted settings and direct URLs.
+  // Budget for the whole journey without changing individual assertion limits.
+  test.setTimeout(60_000);
   await installAuthenticatedSession(page);
   let comicReads = 0;
   await installStrictApiMock(page, "feature release", async (route, url) => {
