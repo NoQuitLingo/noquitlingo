@@ -72,7 +72,9 @@ async def test_safe_in_process_capacity_mode_uses_fake_provider():
 
     assert report["core_requests"] > 0
     assert report["slow_requests"] > 0
-    assert report["status_counts"].get("500", 0) == 0
+    assert report["status_counts"] == {
+        "200": report["core_requests"] + report["slow_requests"]
+    }
     assert (
         report["runtime_metrics"]["checkout_timeout_count"] == checkout_timeouts_before
     )
@@ -400,6 +402,11 @@ async def test_detached_provider_drains_before_client_and_database_cleanup(
         assert probe.directory.exists()
         assert "directory_cleanup" not in probe.events
     finally:
+        # A request rejected before provider dispatch cannot signal either
+        # worker. Let both exit on a failed assertion instead of hanging teardown.
+        now[0] = 61
+        started.set()
+        detached.set()
         release.set()
         probe.release_dispose.set()
         results = await asyncio.wait_for(
