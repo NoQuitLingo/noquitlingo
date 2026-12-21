@@ -30,6 +30,7 @@ jest.mock("../../ai-consent/useAiPermissions", () => ({
   useAiFeaturePermission: () => ({
     allowed: mockLibraryPermission,
     canUse: () => mockLibraryPermission,
+    request: async () => mockLibraryPermission,
   }),
 }));
 
@@ -187,7 +188,7 @@ describe("LibraryCollectionOrganizer", () => {
     jest.restoreAllMocks();
   });
 
-  it("hides the AI organizer when the account hasn't allowed it", () => {
+  it("keeps the organizer available but sends no preview on Not now", async () => {
     mockLibraryPermission = false;
     const client = createClient();
     render(
@@ -197,7 +198,13 @@ describe("LibraryCollectionOrganizer", () => {
         onApplied={jest.fn()}
       />,
     );
-    expect(screen.queryByLabelText("Organize with AI")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Organize with AI"));
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Topic & series" }),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Send instruction" }),
+    );
     expect(client.previewLibraryCollectionAI).not.toHaveBeenCalled();
     expect(client.previewPendingLibraryCollectionAI).not.toHaveBeenCalled();
   });
@@ -268,6 +275,9 @@ describe("LibraryCollectionOrganizer", () => {
     fireEvent.press(screen.getByLabelText("Organize with AI"));
     fireEvent.press(screen.getByRole("button", { name: "Topic & series" }));
     fireEvent.press(screen.getByRole("button", { name: "Send instruction" }));
+    await waitFor(() =>
+      expect(client.previewLibraryCollectionAI).toHaveBeenCalledTimes(1),
+    );
     const signal = client.previewLibraryCollectionAI.mock
       .calls[0][1] as AbortSignal;
     view.rerender(

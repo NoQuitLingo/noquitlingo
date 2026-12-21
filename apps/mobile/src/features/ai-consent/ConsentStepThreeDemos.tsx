@@ -19,6 +19,8 @@ import {
   libraryCollectionOrganizerTitle,
   normalizeExplanationLocale,
   type ExplanationLocale,
+  getConsentPhraseExplanation,
+  type ConsentPhraseExplanationStyle,
 } from "@lumoralingo/shared";
 import { useSettingsStore } from "@lumoralingo/store";
 
@@ -41,10 +43,6 @@ import {
   LibraryCollectionOrganizerSurface,
   type LibraryCollectionOrganizerSurfaceState,
 } from "../../features/sources/screens/LibraryCollectionOrganizerSurface";
-import {
-  getConsentPhraseExplanation,
-  type ConsentPhraseExplanationStyle,
-} from "./consentPhraseExplanations";
 import {
   consentSamplePhrase,
   ConsentPhrasePassage,

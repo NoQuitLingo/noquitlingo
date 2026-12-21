@@ -155,22 +155,15 @@ const appliedMessage = (
 export function LibraryCollectionOrganizer(
   props: LibraryCollectionOrganizerProps,
 ) {
-  const { allowed, canUse } = useAiFeaturePermission("library");
-  return allowed ? (
-    <SourceCollectionOrganizer
-      key={props.source.source_id}
-      {...props}
-      canUse={canUse}
-    />
-  ) : null;
+  return <SourceCollectionOrganizer key={props.source.source_id} {...props} />;
 }
 
 function SourceCollectionOrganizer({
   client = sourcesApi,
   onApplied,
   source,
-  canUse,
-}: LibraryCollectionOrganizerProps & { canUse: () => boolean }) {
+}: LibraryCollectionOrganizerProps) {
+  const { canUse, request } = useAiFeaturePermission("library");
   const { formatMessage, formatter, t } = useI18n();
   const router = useRouter();
 
@@ -249,12 +242,16 @@ function SourceCollectionOrganizer({
   };
 
   const runInitialPreview = async () => {
-    if (!canUse() || !normalizedInstruction || initialPreviewTooLarge) return;
+    if (!normalizedInstruction || initialPreviewTooLarge) return;
     const controller = beginRequest();
     setError(null);
     setInitialPreview(null);
     setStep("loading");
     try {
+      if (!(await request()) || controller.signal.aborted || !canUse()) {
+        if (!controller.signal.aborted) setStep("prompt");
+        return;
+      }
       const preview = await client.previewLibraryCollectionAI(
         {
           source_id: source.source_id,
@@ -294,12 +291,15 @@ function SourceCollectionOrganizer({
   };
 
   const runPendingPreview = async () => {
-    if (!canUse()) return;
     const controller = beginRequest();
     setError(null);
     setPendingPreview(null);
     setStep("loading");
     try {
+      if (!(await request()) || controller.signal.aborted || !canUse()) {
+        if (!controller.signal.aborted) closeDialog();
+        return;
+      }
       const preview = await client.previewPendingLibraryCollectionAI(
         { source_id: source.source_id },
         controller.signal,
@@ -328,7 +328,6 @@ function SourceCollectionOrganizer({
   };
 
   const openOrganizer = () => {
-    if (!canUse()) return;
     previousPreviewRef.current = null;
     setVisible(true);
     setError(null);

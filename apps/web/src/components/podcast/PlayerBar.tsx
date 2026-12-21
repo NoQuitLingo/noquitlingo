@@ -165,6 +165,7 @@ export type PlayerBarLiveCaptions = {
 
 export interface PlayerBarSurfaceProps {
   pathname: string;
+  lesson?: boolean;
   currentEpisode: PlayerBarEpisode | null;
   currentFeed: PlayerBarFeed | null;
   isPlaying: boolean;
@@ -227,9 +228,11 @@ function LiveCaptionPanel({
     <div className="fixed bottom-[5.5rem] left-1/2 z-50 hidden min-h-[9.5rem] max-h-[calc(100dvh-7rem-var(--lumoralingo-titlebar-height,0px))] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 px-4 py-3 shadow-2xl backdrop-blur-xl lg:flex lg:flex-col">
       <div className="mb-2 flex items-center justify-between gap-3">
         <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-action-primary-bg">
-          {t("podcast:player.liveCaptions.status", {
-            status: statusLabel,
-          })}
+          {status === "synced"
+            ? t("activity:details.liveCaptions.synced")
+            : t("podcast:player.liveCaptions.status", {
+                status: statusLabel,
+              })}
         </span>
         <button
           type="button"
@@ -598,6 +601,7 @@ export default function PlayerBar() {
 
 export function PlayerBarSurface({
   pathname,
+  lesson = false,
   currentEpisode,
   currentFeed,
   isPlaying,
@@ -1016,6 +1020,7 @@ export function PlayerBarSurface({
       recentTranscription.state.status !== "idle" &&
       episode ? (
         <PodcastRecentClipPanel
+          lesson={lesson}
           controller={recentTranscription}
           title={episode.title}
           onClose={recentTranscription.close}
@@ -1223,9 +1228,11 @@ export function PlayerBarSurface({
               <div className="border-t border-border-default/70 px-3 py-2">
                 <div className="mb-1 flex items-center justify-between gap-2">
                   <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-action-primary-bg">
-                    {t("podcast:player.liveCaptions.status", {
-                      status: liveCaptionStatusLabel,
-                    })}
+                    {liveCaptions.status === "synced"
+                      ? t("activity:details.liveCaptions.synced")
+                      : t("podcast:player.liveCaptions.status", {
+                          status: liveCaptionStatusLabel,
+                        })}
                   </span>
                 </div>
                 {liveCaptions.error ? (

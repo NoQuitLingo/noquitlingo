@@ -175,7 +175,9 @@ export {
 } from "./localData/features/continueVisibility";
 export * from "./hooks/useCacheAdmission";
 export * from "./hooks/useAiPermissions";
+export * from "./hooks/aiConsentStore";
 export * from "./utils/aiConsentDisclosure";
+export * from "./utils/consentPhraseExplanations";
 export * from "./hooks/useAudiobookTranscriptChoices";
 export * from "./hooks/useLibraryCatalogReadModels";
 export * from "./hooks/useContentUploadSelection";

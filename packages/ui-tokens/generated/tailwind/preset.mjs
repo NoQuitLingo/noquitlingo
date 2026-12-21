@@ -80,6 +80,10 @@ const preset = {
           }
         },
         status: {
+          updated: {
+            fg: "rgb(var(--color-status-updated-fg-rgb) / <alpha-value>)",
+            dot: "rgb(var(--color-status-updated-dot-rgb) / <alpha-value>)"
+          },
           info: {
             DEFAULT: "rgb(var(--color-status-info-fg-rgb) / <alpha-value>)",
             fg: "rgb(var(--color-status-info-fg-rgb) / <alpha-value>)",

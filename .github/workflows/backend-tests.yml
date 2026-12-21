@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main, dev]
+  # Manual recovery runs always use GitHub-hosted Ubuntu, even on main.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -54,7 +56,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: time uv run --no-sync python scripts/test-backend-pr.py --durations=12
       - name: Run backend default gate
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         # No live provider, PostgreSQL, browser or device environment is provisioned.
         # Keep failing node IDs and stalled worker stacks even if the job never reaches the summary.
         run: >-

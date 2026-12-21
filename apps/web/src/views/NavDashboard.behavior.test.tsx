@@ -1038,7 +1038,9 @@ describe("NavDashboard behavior", () => {
         "home-setup-v1:https%3A%2F%2Fdashboard.test:account-a",
         "dismissed",
       );
-      vi.spyOn(aiConsentApi, "read").mockResolvedValue({ choices: [] });
+      const saveConsent = vi
+        .spyOn(aiConsentApi, "update")
+        .mockResolvedValue({ choices: [] });
       navMocks.getContinueItems.mockResolvedValue({ items: [] });
       navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
       render(
@@ -1080,6 +1082,15 @@ describe("NavDashboard behavior", () => {
         screen.getByRole("button", { name: "Skip to podcasts" }),
       );
       await user.click(await screen.findByRole("button", { name: "Not now" }));
+      expect(
+        await screen.findByRole("button", { name: "Explain a phrase" }),
+      ).toBeVisible();
+      await user.click(
+        screen.getByRole("button", {
+          name: mode === "cloud" ? "Finish" : "Skip for now",
+        }),
+      );
+      expect(saveConsent).not.toHaveBeenCalled();
       expect(
         await screen.findByRole("button", { name: "Setup guide" }),
       ).toBeVisible();

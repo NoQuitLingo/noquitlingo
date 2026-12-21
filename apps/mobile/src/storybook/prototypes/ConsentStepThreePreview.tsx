@@ -96,11 +96,7 @@ export default function ConsentStepThreePreview({
         enabled: choices[option.id] === true,
         version: "preview",
       }))}
-      navigation={
-        screen === "welcome"
-          ? { finish, madeChoice: Object.keys(choices).length > 0 }
-          : { back: finish }
-      }
+      navigation={screen === "welcome" ? { finish } : { back: finish }}
       onChange={({ id }, enabled) =>
         setChoices((current) => ({ ...current, [id]: enabled }))
       }

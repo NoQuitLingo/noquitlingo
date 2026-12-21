@@ -88,7 +88,7 @@ function setup(value = "", maxChars = 1_000, initiallyAllowed = true) {
         maxChars,
         onChange,
         onComplete,
-        permission: { allowed, canUse, confirm },
+        permission: { allowed, canUse, confirm, request: confirm },
       });
     },
     { initialProps: { sessionKey: "lookup-a", allowed: initiallyAllowed } },
@@ -164,7 +164,7 @@ it("reveals iPhone dictation on opt-in, asks only on live use, and stops on revo
     status: "undetermined",
   });
   const { result, rerender } = setup("", 1_000, false);
-  expect(result.current.available).toBe(false);
+  expect(result.current.available).toBe(true);
   await act(() => result.current.start());
   expect(mockRecognizer.getPermissionsAsync).not.toHaveBeenCalled();
   expect(mockRecognizer.start).not.toHaveBeenCalled();
@@ -177,7 +177,7 @@ it("reveals iPhone dictation on opt-in, asks only on live use, and stops on revo
   expect(mockRecognizer.start).toHaveBeenCalledTimes(1);
 
   rerender({ sessionKey: "lookup-a", allowed: false });
-  expect(result.current.available).toBe(false);
+  expect(result.current.available).toBe(true);
   expect(mockRecognizer.abort).toHaveBeenCalledTimes(1);
 });
 

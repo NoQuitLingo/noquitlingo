@@ -57,7 +57,7 @@ export function useRealtimeDictation({
   sessionKey,
   value,
 }: UseRealtimeDictationOptions): RealtimeDictationViewModel {
-  const { allowed, canUse, confirm } = useAiFeaturePermission(
+  const { allowed, canUse, request } = useAiFeaturePermission(
     "dictation",
     !disabled,
   );
@@ -202,14 +202,13 @@ export function useRealtimeDictation({
     () => ({
       available: supportsWebMicrophoneStreaming(),
       prepare: async (current) => {
-        if (!(await confirm()) || (current() && !canUse())) {
-          throw new Error("Dictation permission changed");
-        }
+        if (!(await request()) || !current() || !canUse())
+          return false as const;
       },
       start: startCapture,
       stop: stopCapture,
     }),
-    [canUse, confirm, startCapture, stopCapture],
+    [canUse, request, startCapture, stopCapture],
   );
   const createClient = useCallback(
     (callbacks: RealtimeCaptionClientCallbacks) =>
@@ -219,7 +218,7 @@ export function useRealtimeDictation({
   const viewModel = useRealtimeDictationViewModel({
     capture,
     createClient,
-    disabled: disabled || !allowed,
+    disabled,
     feature: "dictation",
     maxChars,
     onChange,

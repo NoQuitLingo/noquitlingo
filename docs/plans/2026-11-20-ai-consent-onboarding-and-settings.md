@@ -1,6 +1,6 @@
 # AI and audio consent: onboarding and Settings
 
-**Status: Implemented in development for the three reviewed choices below.** Release qualification and the other proposed scopes remain separate.
+**Status: Historical, superseded by Revision 2.** The original plan below is not the current consent flow. See [setup and first use](../playbooks/web-nav-home-theme-v2.md) and [subtitle permissions](../playbooks/podcast-system-runtime.md#played-audio-transcript-alignment).
 
 **Goal:** Let learners discover optional AI and audio features and choose what to enable in one place, without consent popups during ordinary study. This replaces the first-use proposal in the earlier mentor discussion.
 

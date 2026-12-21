@@ -33,7 +33,8 @@ from app.services.voice.realtime_caption.models import ResolvedCaptionProfile
 ConsentUse = AiConsentFeature | Literal["podcast_alignment"]
 
 _NAMESPACE = "ai_consent"
-# Versions protect the initial opt-in; they never expire a saved choice.
+# Increment for a material change in data or purpose, not for copy edits.
+# The full disclosure version additionally binds an opt-in to the offered routes.
 _NOTICE_REVISIONS: dict[ConsentUse, int] = {
     "phrase": 2,
     "library": 1,
@@ -49,6 +50,7 @@ class Disclosure:
     version: str
     recipients: tuple[str, ...]
     routes: tuple[tuple[str, str], ...]
+    live_only_version: str | None = None
 
 
 def _disclosure(feature: ConsentUse, names, routes) -> Disclosure:
@@ -141,6 +143,7 @@ def current_disclosures() -> dict[ConsentUse, Disclosure]:
             # New opt-ins must use the disclosure that names both recipients.
             live_cc = replace(
                 live_cc,
+                live_only_version=live_cc.version,
                 version=sha256(
                     f"{live_cc.version}:{alignment_disclosure.version}".encode()
                 ).hexdigest(),
@@ -181,36 +184,95 @@ async def _read_choices(
         return dict(row.preferences_json or {}) if row is not None else {}
 
 
-def _grant(choices: dict[str, Any], feature: ConsentUse) -> str | None:
-    choice = choices.get("live_cc" if feature == "podcast_alignment" else feature)
+def _terms(use: ConsentUse, disclosure: Disclosure) -> dict[str, Any]:
+    # Endpoint, model, region and ordering changes within the same disclosed
+    # providers do not grant new purposes or add recipients.
+    return {
+        "revision": _NOTICE_REVISIONS[use],
+        "recipients": sorted(set(disclosure.recipients)),
+    }
+
+
+def _grant(
+    choices: dict[str, Any], use: ConsentUse, disclosures: dict[ConsentUse, Disclosure]
+) -> str | None:
+    feature = "live_cc" if use == "podcast_alignment" else use
+    choice = choices.get(feature)
     if (
-        isinstance(choice, dict)
-        and choice.get("enabled") is True
-        and isinstance(choice.get("decided_at"), str)
+        not isinstance(choice, dict)
+        or choice.get("enabled") is not True
+        or not isinstance(choice.get("decided_at"), str)
+        or use not in disclosures
+        or feature not in disclosures
     ):
-        return choice["decided_at"]
-    return None
+        return None
+    if "terms" in choice:
+        terms = choice["terms"]
+        # Alignment adds a purpose to the subtitle switch. It cannot remain
+        # authorized when the switch itself needs a new approval.
+        required = (feature, use) if use != feature else (feature,)
+        if not isinstance(terms, dict) or any(
+            terms.get(purpose) != _terms(purpose, disclosures[purpose])
+            for purpose in required
+        ):
+            return None
+    else:
+        # Legacy records have only a version. An exact match proves the
+        # original scope, including a Live CC-only choice before alignment.
+        disclosure = disclosures[feature]
+        version = choice.get("version")
+        if version != disclosure.version and not (
+            use == "live_cc" and version and version == disclosure.live_only_version
+        ):
+            return None
+    return choice["decided_at"]
 
 
 def _snapshot(
     choices: dict[str, Any], disclosures: dict[ConsentUse, Disclosure]
 ) -> AiConsentRead:
-    alignment = disclosures.get("podcast_alignment")
-    return AiConsentRead(
-        choices=[
-            AiConsentChoice(
-                feature=feature,
-                enabled=_grant(choices, feature) is not None,
-                disclosure_version=disclosure.version,
-                recipients=list(disclosure.recipients),
-                alignment_recipients=list(alignment.recipients)
-                if feature == "live_cc" and alignment
-                else None,
-            )
-            for feature, disclosure in disclosures.items()
-            if feature != "podcast_alignment"
-        ]
-    )
+    result = []
+    for feature, disclosure in disclosures.items():
+        if feature == "podcast_alignment":
+            continue
+        saved = choices.get(feature)
+        alignment = (
+            disclosures.get("podcast_alignment") if feature == "live_cc" else None
+        )
+        choice = AiConsentChoice(
+            feature=feature,
+            enabled=_grant(choices, feature, disclosures) is not None,
+            disclosure_version=disclosure.version,
+            recipients=list(disclosure.recipients),
+            alignment_recipients=list(alignment.recipients) if alignment else None,
+            alignment_enabled=_grant(choices, "podcast_alignment", disclosures)
+            is not None
+            if alignment
+            else None,
+        )
+        if isinstance(saved, dict):
+            terms = saved.get("terms") or {}
+            if saved.get("enabled") is False:
+                choice.attention = "withdrawn"
+            elif not choice.enabled:
+                choice.attention = "review"
+            elif alignment and not choice.alignment_enabled:
+                choice.attention = (
+                    "alignment_changed"
+                    if "podcast_alignment" in terms
+                    else "alignment_added"
+                )
+            if choice.attention in ("review", "alignment_changed"):
+                use = (
+                    "podcast_alignment"
+                    if choice.attention == "alignment_changed"
+                    else feature
+                )
+                old = terms.get(use) if isinstance(terms, dict) else None
+                if isinstance(old, dict):
+                    choice.previous_recipients = old.get("recipients")
+        result.append(choice)
+    return AiConsentRead(choices=result)
 
 
 async def read_ai_consent(
@@ -248,6 +310,15 @@ async def update_ai_consent(
         "enabled": payload.enabled,
         "version": disclosure.version if disclosure else None,
         "decided_at": utc_now().isoformat(),
+        "terms": {
+            use: _terms(use, offered)
+            for use, offered in disclosures.items()
+            if payload.enabled
+            and (
+                use == payload.feature
+                or (payload.feature == "live_cc" and use == "podcast_alignment")
+            )
+        },
     }
     row.preferences_json = choices
     await db.commit()
@@ -272,9 +343,10 @@ async def capture_consent(
     user_id: str,
     session_factory: AsyncSessionFactory,
 ) -> ConsentRequest:
-    if feature not in current_disclosures():
+    disclosures = current_disclosures()
+    if feature not in disclosures:
         raise consent_unavailable()
-    grant = _grant(await _read_choices(session_factory, user_id), feature)
+    grant = _grant(await _read_choices(session_factory, user_id), feature, disclosures)
     if grant is None:
         raise consent_required()
     return ConsentRequest(feature, user_id, session_factory, grant)
@@ -309,11 +381,12 @@ async def require_live_consent(
 async def recheck_consent(
     request: ConsentRequest, *, destination: tuple[str, str] | None = None
 ) -> None:
-    disclosure = current_disclosures().get(request.feature)
+    disclosures = current_disclosures()
+    disclosure = disclosures.get(request.feature)
     if not disclosure or (
         destination is not None and destination not in disclosure.routes
     ):
         raise consent_unavailable()
     choices = await _read_choices(request.session_factory, request.user_id)
-    if _grant(choices, request.feature) != request.grant:
+    if _grant(choices, request.feature, disclosures) != request.grant:
         raise consent_required()

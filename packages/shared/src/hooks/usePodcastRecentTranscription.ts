@@ -75,6 +75,8 @@ type Options = {
   waitForCapture?: boolean;
 };
 type CaptureTrigger = {
+  /** Only explicit gestures can ask for consent. Sensor triggers remain read-only. */
+  requestUpload?: () => Promise<boolean>;
   /** Checked until capture is allowed to pause the player. */
   canStart?: () => boolean;
   onAccepted?: () => void;
@@ -107,6 +109,33 @@ export function usePodcastRecentTranscription(options: Options) {
     feature?.state === "available" &&
     (!options.prepareAudio || feature.prepared_audio === true);
   const tempo = feature?.tempo_restoration === true;
+  return useRecentTranscriptionController(options, available, tempo);
+}
+
+type LocalTranscript = (
+  window: RecentPodcastAudioWindow,
+) => Promise<PodcastRecentTranscriptionResponse>;
+
+/** The bundled lesson shares the capture, freeze, retry and replay lifecycle.
+ * Its read-only transcript source replaces the upload transport entirely. */
+export function useLocalPodcastTranscription(
+  options: Pick<Options, "episodeId" | "identity" | "snapshot" | "pause">,
+  readTranscript: LocalTranscript,
+) {
+  return useRecentTranscriptionController(
+    { ...options, prepareAudio: true, waitForCapture: true },
+    true,
+    false,
+    readTranscript,
+  );
+}
+
+function useRecentTranscriptionController(
+  options: Options,
+  available: boolean,
+  tempo: boolean,
+  readTranscript?: LocalTranscript,
+) {
   const continuing = useContinuingClientOffer(available, options.identity);
   const submitted = useRef<AbortController | null>(null);
   const active = useRef<AbortController | null>(null);
@@ -170,7 +199,7 @@ export function usePodcastRecentTranscription(options: Options) {
       if (
         active.current ||
         trigger?.canStart?.() === false ||
-        captured.canUpload?.() === false
+        (!trigger?.requestUpload && captured.canUpload?.() === false)
       )
         return;
       if (!captured.available) return;
@@ -217,8 +246,10 @@ export function usePodcastRecentTranscription(options: Options) {
           // don't pause playback or transmit audio while permission is unknown.
           const [window, permitted] = await Promise.all([
             captured.snapshot(15),
-            captured.confirmUpload?.(),
-            captured.waitForCapture || captured.confirmUpload
+            (trigger?.requestUpload ?? captured.confirmUpload)?.(),
+            captured.waitForCapture ||
+            captured.confirmUpload ||
+            trigger?.requestUpload
               ? undefined
               : start(),
           ]);
@@ -239,50 +270,59 @@ export function usePodcastRecentTranscription(options: Options) {
           frozen.current = capture;
         } else {
           if (!checkPreparation(capture.window)) return;
-          if ((await captured.confirmUpload?.()) === false || !current())
+          if (
+            (await (trigger?.requestUpload ?? captured.confirmUpload)?.()) ===
+              false ||
+            !current()
+          )
             return;
           started = true;
           setState({ status: "loading" });
         }
         const { window, captureId } = capture;
         submitted.current = controller;
-        const result = await runWithRequestDeadline(
-          (signal) =>
-            refreshCapabilitiesOnRejection(
-              podcastApi.transcribeRecent(
-                captured.episodeId!,
-                {
-                  pcm_base64: window.pcmBase64,
-                  media_start_seconds: window.mediaStartSeconds,
-                  media_end_seconds: window.mediaEndSeconds,
-                  ...(captured.prepareAudio
-                    ? {
-                        prepare_audio: true,
-                        capture_stage: window.captureStage,
-                        capture_playback_rate: window.playbackRate,
-                      }
-                    : {}),
-                },
-                {
-                  signal,
-                  isCurrent: () => {
-                    const offer =
-                      getClientCapabilitiesSnapshot()?.features
-                        .podcast_recent_transcription;
-                    return (
-                      current() &&
-                      offer?.state === "available" &&
-                      (!captured.prepareAudio ||
-                        (offer.prepared_audio === true &&
-                          canPrepare(window, offer.tempo_restoration === true)))
-                    );
-                  },
-                },
-              ),
-            ),
-          75_000,
-          controller.signal,
-        );
+        const result = readTranscript
+          ? await readTranscript(window)
+          : await runWithRequestDeadline(
+              (signal) =>
+                refreshCapabilitiesOnRejection(
+                  podcastApi.transcribeRecent(
+                    captured.episodeId!,
+                    {
+                      pcm_base64: window.pcmBase64,
+                      media_start_seconds: window.mediaStartSeconds,
+                      media_end_seconds: window.mediaEndSeconds,
+                      ...(captured.prepareAudio
+                        ? {
+                            prepare_audio: true,
+                            capture_stage: window.captureStage,
+                            capture_playback_rate: window.playbackRate,
+                          }
+                        : {}),
+                    },
+                    {
+                      signal,
+                      isCurrent: () => {
+                        const offer =
+                          getClientCapabilitiesSnapshot()?.features
+                            .podcast_recent_transcription;
+                        return (
+                          current() &&
+                          offer?.state === "available" &&
+                          (!captured.prepareAudio ||
+                            (offer.prepared_audio === true &&
+                              canPrepare(
+                                window,
+                                offer.tempo_restoration === true,
+                              )))
+                        );
+                      },
+                    },
+                  ),
+                ),
+              75_000,
+              controller.signal,
+            );
         if (!current() || !(window.isSameSource?.() ?? window.isCurrent()))
           return;
         if (
@@ -336,7 +376,7 @@ export function usePodcastRecentTranscription(options: Options) {
         }
       }
     },
-    [clear],
+    [clear, readTranscript],
   );
 
   return {

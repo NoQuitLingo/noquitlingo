@@ -16,7 +16,10 @@ import {
 } from "../client-policy";
 import { getActionFailureFeedback } from "../utils/actionFailureFeedback";
 import type { PodcastAlignmentWindow } from "../utils/podcastTranscriptAlignment";
-import type { AiFeaturePermission } from "./useAiPermissions";
+import {
+  useAiServiceOnline,
+  type AiFeaturePermission,
+} from "./useAiPermissions";
 
 export type PodcastAlignmentFeedback =
   | "aligned"
@@ -42,10 +45,10 @@ export function usePodcastTranscriptAlignment(options: Options) {
   const { episodeId, identity, transcriptRevision } = options;
   const alignment = useClientCapabilities(Boolean(episodeId && identity))
     ?.features.podcast_alignment;
-  const offered = alignment?.state === "available";
+  const online = useAiServiceOnline();
+  const offered = online && alignment?.state === "available";
   const continuing = useContinuingClientOffer(offered, identity);
   const eligible = Boolean(
-    options.permission.allowed &&
     episodeId &&
     identity &&
     transcriptRevision &&
@@ -84,7 +87,7 @@ export function usePodcastTranscriptAlignment(options: Options) {
         latest.current.currentOffset === captured.currentOffset;
       const canSend = () => current() && latest.current.permission.canUse();
       try {
-        if (!(await captured.permission.confirm()) || !canSend()) return null;
+        if (!(await captured.permission.request()) || !canSend()) return null;
         // Freeze both windows before ASR, rather than collecting a different
         // variant or a much later playhead for the longer-window fallback.
         const [short, long] = await Promise.all([

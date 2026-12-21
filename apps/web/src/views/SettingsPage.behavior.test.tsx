@@ -2,6 +2,7 @@ import {
   act,
   fireEvent,
   render as renderDOM,
+  renderHook,
   cleanup,
   screen,
   within,
@@ -9,7 +10,12 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, type ReactElement } from "react";
-import { authService, userSettingsApi } from "@lumoralingo/api";
+import {
+  aiConsentApi,
+  authService,
+  userSettingsApi,
+  type AiConsentChoice,
+} from "@lumoralingo/api";
 import {
   bindClientPolicyAdmission,
   refreshClientCapabilities,
@@ -75,6 +81,8 @@ import {
 } from "@lumoralingo/shared";
 
 import { version as webVersion } from "../../package.json";
+import { useAiFeaturePermission } from "../hooks/useAiPermissions";
+import { webConsent } from "../hooks/webAiConsent";
 import SettingsPage from "./SettingsPage";
 import AboutSettingsPage from "./settings/AboutSettingsPage";
 import OpenSourceLicensesPage from "./settings/OpenSourceLicensesPage";
@@ -733,6 +741,122 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       screen.queryByText("Realtime Caption Provider"),
     ).not.toBeInTheDocument();
+  });
+
+  it("clears Updated only for the approved permission and keeps Live CC on during alignment review", async () => {
+    const user = userEvent.setup();
+    const phrase: AiConsentChoice = {
+      feature: "phrase",
+      enabled: false,
+      attention: "review",
+      recipients: ["New recipient"],
+      disclosure_version: "v2",
+    };
+    const library: AiConsentChoice = { ...phrase, feature: "library" };
+    const subtitles: AiConsentChoice = {
+      ...phrase,
+      feature: "live_cc",
+      enabled: true,
+      alignment_enabled: false,
+      alignment_recipients: ["Alignment recipient"],
+      attention: "alignment_changed",
+    };
+    vi.spyOn(aiConsentApi, "read").mockResolvedValue({
+      choices: [phrase, library, subtitles],
+    });
+    vi.spyOn(aiConsentApi, "update").mockResolvedValue({
+      choices: [
+        { ...phrase, enabled: true, attention: null },
+        library,
+        subtitles,
+      ],
+    });
+
+    renderSettingsPage();
+    const explain = await screen.findByRole("button", {
+      name: "Explain a phrase",
+    });
+    expect(explain).toHaveAccessibleDescription("Updated");
+    expect(explain).toHaveAttribute("aria-pressed", "false");
+    await user.click(explain);
+    await waitFor(() =>
+      expect(explain).toHaveAttribute("aria-pressed", "true"),
+    );
+    expect(explain).not.toHaveAccessibleDescription("Updated");
+    expect(
+      screen.getByRole("button", { name: "Organize your library" }),
+    ).toHaveAccessibleDescription("Updated");
+    const live = screen.getByRole("button", { name: "Podcast subtitles" });
+    expect(live).toHaveAccessibleDescription("Updated");
+    expect(live).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: "Allow subtitle alignment" }),
+    ).toBeEnabled();
+  });
+
+  const approvedPhrase: AiConsentChoice = {
+    feature: "phrase",
+    enabled: true,
+    recipients: ["Fixture"],
+    disclosure_version: "v1",
+  };
+
+  it("blocks use immediately and sends Off even when browser storage is full", async () => {
+    vi.spyOn(aiConsentApi, "read").mockResolvedValue({
+      choices: [approvedPhrase],
+    });
+    const response = Promise.withResolvers<void>();
+    const update = vi
+      .spyOn(aiConsentApi, "update")
+      .mockImplementation(async () => {
+        await response.promise;
+        return { choices: [{ ...approvedPhrase, enabled: false }] };
+      });
+    const stop = webConsent.bindAiConsentSync(cache, business.client);
+    try {
+      const { result } = renderHook(() => useAiFeaturePermission("phrase"));
+      renderSettingsPage();
+      await waitFor(() => expect(result.current.allowed).toBe(true));
+      const toggle = await screen.findByRole("button", {
+        name: "Explain a phrase",
+      });
+      vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+        throw new DOMException("Storage full", "QuotaExceededError");
+      });
+      fireEvent.click(toggle);
+      expect(result.current.canUse()).toBe(false);
+      await waitFor(() =>
+        expect(update).toHaveBeenCalledWith(
+          cache.getAdmission().scope,
+          { feature: "phrase", enabled: false, disclosure_version: "v1" },
+          expect.any(AbortSignal),
+        ),
+      );
+      expect(toggle).toHaveAttribute("aria-pressed", "false");
+      response.resolve();
+      await waitFor(() => expect(toggle).toBeEnabled());
+      expect(result.current.canUse()).toBe(false);
+      expect(webConsent.readAiConsentIntents(cache.getScope()!)).toEqual([]);
+    } finally {
+      response.resolve();
+      stop();
+    }
+  });
+
+  it("does not trust a server grant if pending withdrawals cannot be read", async () => {
+    vi.spyOn(aiConsentApi, "read").mockResolvedValue({
+      choices: [approvedPhrase],
+    });
+    const { result, rerender } = renderHook(() =>
+      useAiFeaturePermission("phrase"),
+    );
+    await waitFor(() => expect(result.current.allowed).toBe(true));
+    vi.spyOn(localStorage, "getItem").mockImplementation(() => {
+      throw new DOMException("Storage blocked", "SecurityError");
+    });
+    expect(result.current.canUse()).toBe(false);
+    rerender();
+    expect(result.current.allowed).toBe(false);
   });
 
   it("updates the synced theme preference", async () => {

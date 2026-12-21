@@ -1993,7 +1993,10 @@ const SettingsPage = () => {
   useEffect(() => {
     if (!isMobileSettingsViewport) {
       setMobileSettingsGroup(null);
-    } else if (assistantScope && hash === "#live-assistant") {
+    } else if (
+      (assistantScope && hash === "#live-assistant") ||
+      hash === "#ai-permissions"
+    ) {
       setMobileSettingsGroup("preferences");
     }
   }, [isMobileSettingsViewport, assistantScope, hash, historyKey]);
@@ -2022,6 +2025,14 @@ const SettingsPage = () => {
     },
     [activateDesktopSection],
   );
+
+  useEffect(() => {
+    if (hash !== "#ai-permissions") return;
+    const frame = requestAnimationFrame(() =>
+      jumpToDesktopSection("ai-permissions"),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [hash, historyKey, mobileSettingsGroup, jumpToDesktopSection]);
 
   useEffect(() => {
     if (!isDesktopSettingsLayout) return;

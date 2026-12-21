@@ -578,6 +578,30 @@
       }
     },
     "status": {
+      "updated": {
+        "fg": {
+          "$value": "{color.neutral.675}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.325}"
+              }
+            }
+          }
+        },
+        "dot": {
+          "$value": "{color.neutral.750}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.265}"
+              }
+            }
+          }
+        }
+      },
       "info": {
         "fg": {
           "$value": "{color.hue.blue.600}",

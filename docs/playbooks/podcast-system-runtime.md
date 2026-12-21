@@ -546,13 +546,15 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 
 - **Settings → AI permissions → Podcast subtitles** is one default-off choice
   (stored as `live_cc`) for Live CC and tap-to-align. Disclose the audio and
-  actual recipient for each configured use. Enabling alignment does not
-  reset the saved Live CC choice.
+  actual recipient for each configured use. Approval of both purposes works
+  in either order. Adding alignment preserves a prior Live CC grant but
+  does not authorize sending excerpts until the learner reviews the change.
   Alignment runs only on tap and does not turn on Live CC. Clips, Dictation,
   and full-episode transcription remain separate.
 - Settings includes `alignment_recipients` on the `live_cc` choice when the
   route is configured. `features.podcast_alignment` advertises general support;
-  the player additionally requires an enabled Live CC grant. `POST /api/podcast/episode/{id}/align-transcript` checks the
+  the player can offer the action before approval, but sending requires
+  both `enabled` and `alignment_enabled`. `POST /api/podcast/episode/{id}/align-transcript` checks the
   initiating grant before reading PCM, before the provider opens, and at each
   provider audio send.
 - Input is a bounded 15/30-media-second window of actual playback PCM16 mono

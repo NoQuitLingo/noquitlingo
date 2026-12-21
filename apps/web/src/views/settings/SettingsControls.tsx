@@ -43,7 +43,7 @@ export const SettingsSection = ({
 );
 
 interface SettingsRowProps {
-  title: string;
+  title: ReactNode;
   description?: string;
   children: ReactNode;
   layout?: "stacked" | "inline";

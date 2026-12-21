@@ -93,17 +93,8 @@ jest.mock("../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
 
-// These modal tests run without an app account or remote permissions query.
-jest.mock("../features/ai-consent/useAiPermissions", () => {
-  const permission = {
-    allowed: false,
-    canUse: () => false,
-    confirm: async () => false,
-  };
-  return { useAiFeaturePermission: () => permission };
-});
-
 jest.mock("./ui/nativeDialog", () => ({
+  ...jest.requireActual("./ui/nativeDialog"),
   showNativeAlert: jest.fn().mockResolvedValue(undefined),
 }));
 
@@ -178,6 +169,7 @@ jest.mock("../features/ai-consent/useAiPermissions", () => ({
   useAiFeaturePermission: () => ({
     allowed: mockPhrasePermission,
     canUse: () => mockPhrasePermission,
+    request: async () => mockPhrasePermission,
   }),
 }));
 

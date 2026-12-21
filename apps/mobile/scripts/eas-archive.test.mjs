@@ -89,6 +89,8 @@ describe("EAS source archive", () => {
         "pnpm-workspace.yaml",
         ".npmrc",
         "patches/expo-audio@57.0.5.patch",
+        "patches/glob-compat/package.json",
+        "patches/glob-compat/index.cjs",
         "apps/desktop/package.json",
         "apps/web/package.json",
         "apps/mobile/app.config.js",

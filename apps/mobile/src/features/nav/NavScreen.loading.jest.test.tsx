@@ -312,89 +312,71 @@ it("waits for the saved summary before promoting a Continue miss to a dashboard 
   }
 });
 
-it.each([false, true])(
-  "finishes setup and refreshes Home (consent available: %s)",
-  async (supported) => {
-    mockCache.setScope(
-      createCacheScope("https://home.test", `completed-setup-${supported}`),
-    );
-    if (supported) {
-      mockConsentRead.mockResolvedValue({
-        choices: [
-          {
-            feature: "phrase",
-            enabled: false,
-            disclosure_version: "v1",
-            recipients: ["Fixture"],
-          },
-        ],
-      });
-    }
-    const summary = (populated: boolean) =>
-      Response.json({
-        schema_version: "1",
-        collections: {
-          reading: { count: 0, previews: [] },
-          podcast: {
-            count: populated ? 1 : 0,
-            previews: populated
-              ? [
-                  {
-                    id: "feed-preview",
-                    source_type: "podcast",
-                    item_id: "feed",
-                    title: "Subscribed show",
-                  },
-                ]
-              : [],
-          },
-          audiobook: { count: 0, previews: [] },
-          "visual-reading": { count: 0, previews: [] },
+it("finishes setup without reading or editing permissions and refreshes Home", async () => {
+  mockCache.setScope(createCacheScope("https://home.test", "completed-setup"));
+  const summary = (populated: boolean) =>
+    Response.json({
+      schema_version: "1",
+      collections: {
+        reading: { count: 0, previews: [] },
+        podcast: {
+          count: populated ? 1 : 0,
+          previews: populated
+            ? [
+                {
+                  id: "feed-preview",
+                  source_type: "podcast",
+                  item_id: "feed",
+                  title: "Subscribed show",
+                },
+              ]
+            : [],
         },
-      });
-    let release!: (response: Response) => void;
-    const nextSummary = new Promise<Response>((resolve) => {
-      release = resolve;
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
     });
-    let summaryRequests = 0;
-    mockRequest.mockImplementation(async (path: string) => {
-      if (path.includes("/source-summary?"))
-        return ++summaryRequests === 1 ? summary(false) : nextSummary;
-      if (path.includes("/continue?")) return Response.json({ items: [] });
-      throw new Error(`Unexpected Home request: ${path}`);
-    });
-    try {
-      const { rerender } = render(withQueryClient(<NavScreen />));
-      await screen.findByText("/welcome");
-      await finishWelcome(rerender);
-      await fireEvent.press(
-        await screen.findByRole("button", { name: "Skip to podcasts" }),
-      );
-      await fireEvent.press(screen.getByRole("button", { name: "Not now" }));
-      if (supported) {
-        expect(summaryRequests).toBe(1);
-        await fireEvent.press(
-          await screen.findByRole("button", { name: "Skip for now" }),
-        );
-      }
-      expect(mockConsentUpdate).not.toHaveBeenCalled();
-      await waitFor(() => expect(summaryRequests).toBe(2));
-      expect(screen.queryByTestId("mobile-home-setup")).toBeNull();
-      expect(screen.queryByText("Start learning")).toBeNull();
-      expect(screen.queryByText("Subscribed show")).toBeNull();
-      act(() => release(summary(true)));
-      expect(await screen.findByText("Subscribed show")).toBeVisible();
-      const podcasts = within(
-        screen.getByTestId("mobile-home-collection-strip-podcast"),
-      );
-      expect(podcasts.getByRole("button", { name: "Settings" })).toBeVisible();
-      expect(podcasts.queryByText("1 item")).toBeNull();
-      expect(mockShowRefreshNotice).not.toHaveBeenCalled();
-    } finally {
-      release(summary(true));
-    }
-  },
-);
+  let release!: (response: Response) => void;
+  const nextSummary = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  let summaryRequests = 0;
+  mockRequest.mockImplementation(async (path: string) => {
+    if (path.includes("/source-summary?"))
+      return ++summaryRequests === 1 ? summary(false) : nextSummary;
+    if (path.includes("/continue?")) return Response.json({ items: [] });
+    throw new Error(`Unexpected Home request: ${path}`);
+  });
+  try {
+    const { rerender } = render(withQueryClient(<NavScreen />));
+    await screen.findByText("/welcome");
+    await finishWelcome(rerender);
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Skip to podcasts" }),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Not now" }));
+    expect(summaryRequests).toBe(1);
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Skip for now" }),
+    );
+    expect(mockConsentRead).not.toHaveBeenCalled();
+    expect(mockConsentUpdate).not.toHaveBeenCalled();
+    await waitFor(() => expect(summaryRequests).toBe(2));
+    expect(screen.queryByTestId("mobile-home-setup")).toBeNull();
+    expect(screen.queryByText("Start learning")).toBeNull();
+    expect(screen.queryByText("Subscribed show")).toBeNull();
+    act(() => release(summary(true)));
+    expect(await screen.findByText("Subscribed show")).toBeVisible();
+    const podcasts = within(
+      screen.getByTestId("mobile-home-collection-strip-podcast"),
+    );
+    expect(podcasts.getByRole("button", { name: "Settings" })).toBeVisible();
+    expect(podcasts.queryByText("1 item")).toBeNull();
+    expect(mockShowRefreshNotice).not.toHaveBeenCalled();
+  } finally {
+    release(summary(true));
+  }
+});
 
 it("waits for source coverage before offering actions to an account with no Continue history", async () => {
   mockCache.setScope(createCacheScope("https://home.test", "pending-sources"));
@@ -529,16 +511,6 @@ it("replays all three steps after skipping setup without changing AI permissions
   mockCache.setScope(
     createCacheScope("https://home.test", "empty-after-setup"),
   );
-  mockConsentRead.mockResolvedValue({
-    choices: [
-      {
-        feature: "phrase",
-        enabled: true,
-        disclosure_version: "v1",
-        recipients: ["Fixture"],
-      },
-    ],
-  });
   mockRequest.mockImplementation(async (path: string) =>
     Response.json(
       path.includes("/source-summary?")

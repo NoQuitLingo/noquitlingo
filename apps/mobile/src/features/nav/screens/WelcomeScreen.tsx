@@ -5,7 +5,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { mobileRoutes } from "../../../navigation/routes";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
-import { useAiConsent } from "../../ai-consent/useAiConsent";
 import { HomeFeatureTour } from "../components/HomeFeatureTour";
 import { useHomeSetup } from "../useHomeSetup";
 
@@ -19,8 +18,6 @@ export default function WelcomeScreen() {
     scope,
     isEmpty: false,
   });
-  // Read and retain the verified disclosures before the walkthrough reaches Step 3.
-  useAiConsent(step === "intro", "onboarding");
   const returnToHome = () => router.dismissTo(mobileRoutes.tabHome() as never);
   const startSetup = () => {
     if (!scope || cache.getAdmission().epoch !== epoch) return;

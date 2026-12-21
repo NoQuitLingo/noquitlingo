@@ -234,7 +234,13 @@ for (const expired of [false, true]) {
     await expect
       .poll(async () => (await readRetainedContent(page, "player-core")).length)
       .toBe(1);
-    if (expired) await page.clock.fastForward(3_600_001);
+    const restartUrl = expired ? page.url() : undefined;
+    if (expired) {
+      // Age the saved row with the player closed. Otherwise the outgoing
+      // audio preparation task can revalidate it before the restart.
+      await page.goto("about:blank");
+      await page.clock.fastForward(3_600_001);
+    }
     phase = "held";
     try {
       await reloadWithControlledCacheRestoration(
@@ -257,6 +263,7 @@ for (const expired of [false, true]) {
             ? ["core", "playback", "position", "status"]
             : ["playback", "position", "status"],
         },
+        { restartUrl },
       );
       await expect
         .poll(() =>

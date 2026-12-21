@@ -29,6 +29,7 @@ import {
 } from "lucide-react-native";
 
 import { GlossyIcon } from "../../../components/ui/GlossyIcon";
+import { NativeDialogHost } from "../../../components/ui/NativeDialogHost";
 import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { organizerStyles } from "./LibraryCollectionOrganizer.styles";
@@ -598,6 +599,7 @@ export function LibraryCollectionOrganizerSurface({
           edges={renderPresentation ? [] : ["bottom"]}
           style={themedStyles.sheetPanel}
         >
+          {isOpen && !renderPresentation && <NativeDialogHost modal />}
           <View style={themedStyles.sheetPanel}>
             <View style={themedStyles.header}>
               <Text numberOfLines={2} style={themedStyles.headerTitle}>

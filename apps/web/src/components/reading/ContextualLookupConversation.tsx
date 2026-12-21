@@ -234,6 +234,7 @@ interface ComposerProps extends ConversationProps {
   sessionKey: string;
   placeholder?: string;
   enableDictation?: boolean;
+  sampleQuestion?: string;
 }
 
 export function ContextualLookupComposer({
@@ -241,6 +242,7 @@ export function ContextualLookupComposer({
   sessionKey,
   placeholder,
   enableDictation = true,
+  sampleQuestion,
 }: ComposerProps) {
   const { t, formatter } = useI18n();
   const { addToast, dismissToast } = useToast();
@@ -251,13 +253,40 @@ export function ContextualLookupComposer({
   }, [sessionKey]);
   useEffect(() => setQuestion(""), [sessionKey]);
 
-  const dictation = useRealtimeDictation({
-    disabled: !enableDictation || !conversation.data.canSubmit,
+  const liveDictation = useRealtimeDictation({
+    disabled:
+      sampleQuestion !== undefined ||
+      !enableDictation ||
+      !conversation.data.canSubmit,
     maxChars: MAX_QUESTION_CHARS,
     onChange: setQuestion,
     sessionKey,
     value: question,
   });
+  const [speaking, setSpeaking] = useState(false);
+  useEffect(() => {
+    if (!speaking || !sampleQuestion) return;
+    const words = sampleQuestion.split(" ");
+    let end = 0;
+    const timer = setInterval(() => {
+      end++;
+      setQuestion(words.slice(0, end).join(" "));
+      if (end >= words.length) setSpeaking(false);
+    }, 160);
+    return () => clearInterval(timer);
+  }, [speaking, sampleQuestion]);
+  const dictation =
+    sampleQuestion === undefined
+      ? liveDictation
+      : {
+          available: true,
+          phase: speaking ? "listening" : "idle",
+          isActive: speaking,
+          canStart: conversation.data.canSubmit,
+          error: null,
+          start: () => setSpeaking(true),
+          stop: () => setSpeaking(false),
+        };
   useEffect(() => {
     if (!dictation.error) return;
     const notice = addToast(dictation.error, "warning");

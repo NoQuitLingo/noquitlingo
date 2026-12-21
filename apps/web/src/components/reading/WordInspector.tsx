@@ -10,6 +10,8 @@ import {
 } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { message } from "@lumoralingo/i18n";
+import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
+import { Button } from "../ui";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Volume2,
@@ -227,6 +229,8 @@ interface WordInspectorProps {
   showVocabularyActions?: boolean;
   contextualLookupSessionKey?: string | null;
   conversation?: ContextualLookupConversationViewModel;
+  /** A lesson uses bundled definitions, a local explanation and a scripted draft. */
+  example?: { question: string };
   /** Bundled definitions, independent of the live lookup. */
   practice?: { promptId: string };
 }
@@ -280,6 +284,7 @@ function WordInspectorFrame({
   reserveReviewSidebarSpace,
   htmlActive,
   closePromptId,
+  showCloseButton,
   notice,
   children,
 }: {
@@ -291,6 +296,7 @@ function WordInspectorFrame({
   reserveReviewSidebarSpace?: boolean;
   htmlActive?: boolean;
   closePromptId?: string;
+  showCloseButton?: boolean;
   notice?: ReactNode;
   children: ReactNode;
 }) {
@@ -300,7 +306,7 @@ function WordInspectorFrame({
   const isPractice = Boolean(closePromptId);
   // Live Desktop dialogs dismiss on Escape or outside click. Their close icon
   // stays hidden until the accessible button receives focus.
-  const showCloseIconAtRest = isPractice || !isDesktop;
+  const showCloseIconAtRest = showCloseButton || isPractice || !isDesktop;
   const dialogRef = useModalFocus<HTMLDivElement>({
     open: !isPractice,
     onClose,
@@ -518,6 +524,24 @@ function LookupExplanationCard({
 // static dictionary result tree.
 const MemoizedDictionaryResults = memo(DictionaryResults);
 
+function RequestPhraseExplanation() {
+  const { t } = useI18n();
+  const permission = useAiFeaturePermission("phrase");
+  if (permission.allowed) return null;
+  return (
+    <div className="mb-3 flex">
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        onClick={() => void permission.request()}
+      >
+        {t("settings:aiConsent.explain")}
+      </Button>
+    </div>
+  );
+}
+
 /**
  * Word Inspector Panel - Shows dictionary definition for selected word
  * Optionally shows streaming LLM context explanation
@@ -551,6 +575,7 @@ const LexicalWordInspector = ({
   contextualLookupSessionKey = null,
   conversation,
   practice,
+  example,
 }: WordInspectorProps) => {
   const { t, formatter, formatMessage } = useI18n();
   const toast = useOptionalToast();
@@ -560,6 +585,7 @@ const LexicalWordInspector = ({
     typedInspectorData?.learningLanguage ?? DEFAULT_LEARNING_LANGUAGE;
   const localOnly =
     Boolean(practice) || typedInspectorData?.lookupPolicy === "local-only";
+  const connected = !localOnly && !example;
   const disclosureIdentity = JSON.stringify([
     meaningExposureKey,
     contextualLookupSessionKey,
@@ -691,7 +717,7 @@ const LexicalWordInspector = ({
     learningLanguage: typedInspectorData ? learningLanguage : null,
     automaticOwner: pronunciationOwner,
     text: selectedWord,
-    enabled: Boolean(selectedWord) && !localOnly,
+    enabled: Boolean(selectedWord) && connected,
     scopeKey: JSON.stringify([
       currentSentenceContext,
       lookupSourceKey,
@@ -958,7 +984,7 @@ const LexicalWordInspector = ({
 
   useEffect(() => {
     if (
-      localOnly ||
+      !connected ||
       !shouldStartWordInspectorBackgroundFetch({
         selectedWord,
         hasInspectorData,
@@ -1044,7 +1070,7 @@ const LexicalWordInspector = ({
     lookupSourceMeta?.sourceId,
     isInspecting,
     hasInspectorData,
-    localOnly,
+    connected,
   ]);
 
   if (!selectedWord) return null;
@@ -1058,6 +1084,7 @@ const LexicalWordInspector = ({
       reserveReviewSidebarSpace={reserveReviewSidebarSpace}
       htmlActive={htmlActive}
       closePromptId={practice?.promptId}
+      showCloseButton={Boolean(example)}
       notice={
         showDictionaryFailure && (
           <DictionaryReadFailureNotice
@@ -1075,7 +1102,7 @@ const LexicalWordInspector = ({
             <span className="line-clamp-2 min-w-0 break-words text-2xl font-serif font-bold tracking-tight text-text-primary drop-shadow-sm">
               {typedInspectorData?.word || selectedWord}
             </span>
-            {!localOnly && pronunciation.hasVoice && (
+            {connected && pronunciation.hasVoice && (
               <button
                 onClick={() => {
                   if (!needsNanoPreparation)
@@ -1154,7 +1181,13 @@ const LexicalWordInspector = ({
                 : "contents"
           }
         >
-          {/* Streaming Context Explanation Section */}
+          {connected &&
+            selectedWord &&
+            currentSentenceContext &&
+            !contextExplanation &&
+            !isExplaining && (
+              <RequestPhraseExplanation key={disclosureIdentity} />
+            )}
           {!localOnly && showHelp && (contextExplanation || isExplaining) && (
             <ReviewHelpDisclosure
               identity={explanationIdentity}
@@ -1244,19 +1277,21 @@ const LexicalWordInspector = ({
                       })}
                     </button>
                   ) : null}
-                  <button
-                    disabled={localOnly}
-                    onClick={() => selectTab("HISTORY")}
-                    className={`${hasDictionaryTabs ? "min-w-[6rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
-                      effectiveTab === "HISTORY"
-                        ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
-                        : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
-                    }`}
-                  >
-                    {t("dictionary:tabs.history", {
-                      formattedCount: formatter.formatNumber(history.length),
-                    })}
-                  </button>
+                  {!example && (
+                    <button
+                      disabled={localOnly}
+                      onClick={() => selectTab("HISTORY")}
+                      className={`${hasDictionaryTabs ? "min-w-[6rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
+                        effectiveTab === "HISTORY"
+                          ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
+                          : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
+                      }`}
+                    >
+                      {t("dictionary:tabs.history", {
+                        formattedCount: formatter.formatNumber(history.length),
+                      })}
+                    </button>
+                  )}
                 </div>
               </DictionarySourceTabs>
 
@@ -1629,6 +1664,7 @@ const LexicalWordInspector = ({
       {showHelp && conversation && contextualLookupSessionKey ? (
         <ContextualLookupComposer
           conversation={conversation}
+          sampleQuestion={example?.question}
           sessionKey={contextualLookupSessionKey}
         />
       ) : null}

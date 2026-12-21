@@ -93,6 +93,7 @@ function subtitleConsent(enabled: boolean, available: boolean): AiConsentRead {
         recipients: ["LumoraLingo"],
         ...(available && {
           alignment_recipients: ["Alibaba Cloud"],
+          alignment_enabled: enabled,
         }),
       },
     ],
@@ -361,7 +362,12 @@ jest.mock("../ai-consent/useAiPermissions", () => ({
       .requireActual<typeof import("@lumoralingo/shared")>(
         "@lumoralingo/shared",
       )
-      .useAiFeaturePermission(mockSubtitleCache, feature, active),
+      .useAiFeaturePermission(
+        mockSubtitleCache,
+        feature,
+        active,
+        jest.requireActual("../ai-consent/useAiPermissions").mobilePolicy,
+      ),
 }));
 jest.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
@@ -1128,14 +1134,16 @@ it("toggles replay and final context without removing the count choices", async 
   expect(reveal().props.value).toBe(false);
 });
 
+it("offers alignment before the first permission decision", async () => {
+  subtitleChoices = subtitleConsent(false, true);
+  await renderPlayer();
+  fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+  expect(
+    await screen.findByRole("button", { name: "Align subtitles" }),
+  ).toBeEnabled();
+});
+
 it.each([
-  { reason: "permission is off", optedIn: false, route: true, capture: true },
-  {
-    reason: "no alignment recipient",
-    optedIn: true,
-    route: false,
-    capture: true,
-  },
   {
     reason: "no service",
     optedIn: true,

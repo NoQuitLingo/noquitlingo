@@ -237,7 +237,7 @@ function PodcastPlayerScreen() {
   const {
     allowed: liveCCAllowed,
     canUse: hasLiveCCPermission,
-    confirm: confirmLiveCC,
+    request: requestLiveCC,
   } = useAiFeaturePermission("live_cc", liveCCStreaming && !isInvalidEpisodeId);
   const isLiveCCOffered = useEventCallback(
     () =>
@@ -1143,7 +1143,7 @@ function PodcastPlayerScreen() {
 
     const current = authService.captureRuntimeGuard();
     const generation = ++liveCaptionControllerGenerationRef.current;
-    const permitted = canUseLiveCC() && (await confirmLiveCC());
+    const permitted = await requestLiveCC();
     if (
       !current() ||
       !isActivePlayerRequest(id) ||
@@ -1151,13 +1151,7 @@ function PodcastPlayerScreen() {
     )
       return;
     if (!isLiveCCOffered()) return;
-    if (!permitted || !canUseLiveCC()) {
-      showNativeNotice({
-        message: describeMessage("settings:aiConsent.permissionRequired"),
-        dedupeKey: "live-cc-permission",
-      });
-      return;
-    }
+    if (!permitted || !canUseLiveCC()) return;
     cancelPendingLiveCaptionReanchor();
     expandAdjustmentControl("caption-offset");
     await startMobileLiveCaptions();
@@ -1168,7 +1162,7 @@ function PodcastPlayerScreen() {
     expandAdjustmentControl,
     canStartLiveCaptions,
     canUseLiveCC,
-    confirmLiveCC,
+    requestLiveCC,
     isLiveCCOffered,
     id,
     isActivePlayerRequest,

@@ -648,20 +648,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const [recentAudioIdentity, setRecentAudioIdentity] = useState<string | null>(
     null,
   );
-  const { canUse: canUploadClip, confirm: confirmClip } =
-    useAiFeaturePermission("clip", Boolean(currentEpisode));
-  const notifyClipPermission = useCallback(
-    () => addToast(t("settings:aiConsent.permissionRequired"), "info"),
-    [addToast, t],
-  );
-  const confirmClipUpload = useCallback(async () => {
-    const current = authService.captureRuntimeGuard();
-    const capture = recentAudioRef.current;
-    const permitted = await confirmClip();
-    if (!current() || capture !== recentAudioRef.current) return false;
-    if (!permitted) notifyClipPermission();
-    return permitted;
-  }, [confirmClip, notifyClipPermission]);
+  const {
+    canUse: canUploadClip,
+    request: requestClipUpload,
+    confirm: confirmClipUpload,
+  } = useAiFeaturePermission("clip", Boolean(currentEpisode));
   const snapshotRecentAudio = useCallback(
     async (seconds: 15 | 30): Promise<RecentPodcastAudioWindow | null> => {
       const capture = recentAudioRef.current;
@@ -723,19 +714,16 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     PodcastRecentTranscription["transcribe"]
   >(
     async (trigger) => {
-      if (!canUploadClip()) {
-        notifyClipPermission();
-        return;
-      }
       await requestClip({
         ...trigger,
+        requestUpload: requestClipUpload,
         onNotReady:
           trigger?.onNotReady ??
           (() =>
             addToast(t("player:recentTranscription.notReadyNotice"), "info")),
       });
     },
-    [addToast, canUploadClip, notifyClipPermission, requestClip, t],
+    [addToast, requestClipUpload, requestClip, t],
   );
   const clearClip = clip.clear;
   const clearRecentClip = useCallback(() => {

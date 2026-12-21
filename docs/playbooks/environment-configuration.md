@@ -658,9 +658,11 @@ Check the authenticated [capabilities](api-client.md#backend-capabilities)
 and recipients in **Settings → AI permissions** before using audio. Live CC
 and alignment share **Podcast subtitles**, covering both recipients;
 dictation and Clip have separate choices. New approvals must match the current
-disclosure. Changing a profile does not reset saved choices or prompt users again.
-Before switching providers, verify that the existing permission covers the new
-recipient. See [Realtime Captions](voice-integrations.md#realtime-captions).
+disclosure. For choices with recorded sharing terms, changing a model or
+endpoint within the same recipient and purpose does not require approval
+again. A different recipient or new purpose requires review before use.
+Older version-only grants require a matching disclosure. Adding alignment
+does not silently extend a Live CC-only grant. See [Realtime Captions](voice-integrations.md#realtime-captions).
 
 A profile is not a hosted spending approval. Hosted usage still requires an
 exact provider, account, model, endpoint and protocol match. Profile names

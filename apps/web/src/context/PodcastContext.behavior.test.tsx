@@ -30,6 +30,7 @@ const liveCcPermission = vi.hoisted(() => {
     allowed: false,
     canUse: () => permission.allowed,
     confirm: async () => permission.allowed,
+    request: async () => permission.allowed,
   };
   return permission;
 });

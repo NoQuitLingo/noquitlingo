@@ -371,6 +371,7 @@ function buildTailwindPresetObject(model, target) {
             ]),
           },
           status: {
+            updated: mapColorGroup(rgb, "color.status.updated", ["fg", "dot"]),
             info: {
               DEFAULT: rgb("color.status.info.fg"),
               fg: rgb("color.status.info.fg"),
@@ -885,6 +886,8 @@ function buildRnTokenObject(model, themeId = model.defaultThemeId) {
         error: get("color.status.error.fg"),
         warning: get("color.status.warning.fg"),
         info: get("color.status.info.fg"),
+        updated: get("color.status.updated.fg"),
+        updatedDot: get("color.status.updated.dot"),
         successContainer: get("color.status.success.container"),
         errorContainer: get("color.status.error.container"),
         warningContainer: get("color.status.warning.container"),
