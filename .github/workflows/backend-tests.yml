@@ -56,4 +56,7 @@ jobs:
       - name: Run backend default gate
         if: github.event_name == 'push'
         # No live provider, PostgreSQL, browser or device environment is provisioned.
-        run: uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
+        # Keep failing node IDs and stalled worker stacks even if the job never reaches the summary.
+        run: >-
+          uv run pytest tests --ignore=tests/e2e -m "not external and not manual"
+          -n auto --maxprocesses=4 --dist=loadfile -vv -o faulthandler_timeout=180
