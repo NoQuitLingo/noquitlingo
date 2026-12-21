@@ -3,6 +3,10 @@ import { render, screen } from "@testing-library/react-native";
 
 import ImageLightbox from "./ImageLightbox";
 
+jest.mock(
+  "react-native-safe-area-context",
+  () => require("react-native-safe-area-context/jest/mock").default,
+);
 jest.mock("lucide-react-native", () => ({
   X: "X",
 }));
@@ -20,7 +24,9 @@ describe("ImageLightbox under Jest", () => {
     );
 
     const image = screen.getByLabelText("Map of London");
-    expect(image.props.source).toEqual({ uri: "https://cdn.example.com/image.jpg" });
+    expect(image.props.source).toEqual({
+      uri: "https://cdn.example.com/image.jpg",
+    });
     expect(screen.getByText("A historical map.")).toBeTruthy();
   });
 
