@@ -1,11 +1,11 @@
 import { useId, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Headphones, Wrench } from "lucide-react";
 import {
-  labCheckTools,
   useLabEpisodes,
   type LabWorkbench,
   type Name,
 } from "@lumoralingo/shared/assistant";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Button, Input, Select } from "../../components/ui";
 
 function Panel({
@@ -54,15 +54,18 @@ function Panel({
   );
 }
 function Episodes({ w }: { w: LabWorkbench }) {
+  const { t } = useI18n();
   const e = useLabEpisodes();
   return (
-    <div className="space-y-3" aria-label="Podcast episode browser">
+    <div
+      className="space-y-3"
+      aria-label={t("settings:liveAssistant.lab.browse")}
+    >
       <p className="text-sm text-text-secondary">
-        Only episodes with a timed transcript and a secure audio link are
-        listed. Opening one won’t start playback.
+        {t("settings:liveAssistant.lab.requirements")}
       </p>
       <Select
-        label="Browse episodes from"
+        label={t("settings:liveAssistant.lab.browseFrom")}
         value={e.source}
         options={e.sources}
         onChange={(v) => e.selectSource(v.target.value)}
@@ -70,7 +73,7 @@ function Episodes({ w }: { w: LabWorkbench }) {
       />
       {e.showsFailed && (
         <p className="text-sm text-text-secondary">
-          Your followed shows couldn’t be loaded.
+          {t("settings:liveAssistant.lab.showsFailed")}
         </p>
       )}
       {e.message && (
@@ -84,7 +87,9 @@ function Episodes({ w }: { w: LabWorkbench }) {
             <li key={ep.id}>
               <button
                 type="button"
-                aria-label={`Open ${ep.title}`}
+                aria-label={t("sources:library.a11y.openItem", {
+                  title: ep.title,
+                })}
                 disabled={w.busy}
                 onClick={() => void w.load(ep.id)}
                 className="flex min-h-12 w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-start hover:bg-action-ghost-bgHover disabled:opacity-50"
@@ -115,7 +120,7 @@ function Episodes({ w }: { w: LabWorkbench }) {
             disabled={w.busy}
             onClick={e.back}
           >
-            Previous page
+            {t("content:pdf.previousPage")}
           </Button>
         )}
         {e.more && (
@@ -125,22 +130,27 @@ function Episodes({ w }: { w: LabWorkbench }) {
             disabled={w.busy}
             onClick={e.next}
           >
-            More episodes
+            {t("settings:liveAssistant.lab.more")}
           </Button>
         )}
         <Button size="sm" variant="ghost" disabled={w.busy} onClick={e.refresh}>
-          {e.failed || e.showsFailed ? "Retry" : "Refresh list"}
+          {e.failed || e.showsFailed
+            ? t("common:actions.retry")
+            : t("common:actions.refresh")}
         </Button>
       </div>
     </div>
   );
 }
 export function LabLessonChooser({ w }: { w: LabWorkbench }) {
+  const { t } = useI18n();
   return (
     <Panel
       kind="lesson"
       title={
-        w.view.lesson ? "Change podcast episode" : "Browse podcast episodes"
+        w.view.lesson
+          ? t("settings:liveAssistant.lab.change")
+          : t("settings:liveAssistant.lab.browse")
       }
       open={w.chooser === "lesson"}
       onToggle={() => w.toggleChooser("lesson")}
@@ -151,32 +161,28 @@ export function LabLessonChooser({ w }: { w: LabWorkbench }) {
 }
 
 export function LabToolBench({ w }: { w: LabWorkbench }) {
+  const { t } = useI18n();
   return (
     <Panel
       kind="check"
-      title="Try a tool without connecting"
+      title={t("settings:liveAssistant.lab.tryTool")}
       open={w.checks}
       onToggle={w.toggleChecks}
     >
       {w.lobby && (
         <p className="text-sm text-text-secondary">
-          No lesson is open. Start with device details, screen context,
-          highlights, or study time. Open a result after a search or report
-          returns one.
+          {t("settings:liveAssistant.lab.lobby")}
         </p>
       )}
       <Select
-        label={`Tool to try (${labCheckTools.length})`}
+        label={w.toolLabel}
         value={w.name}
-        options={labCheckTools}
+        options={w.checkTools}
         onChange={(e) => w.selectTool(e.target.value as Name)}
         disabled={w.busy}
       />
       <div className="flex flex-col items-stretch gap-3 rounded-lg border border-border-default p-3 [overflow-wrap:anywhere]">
-        <p className="text-sm text-text-secondary">
-          {w.description}
-          {w.name === "save_word" && " This saves to your account."}
-        </p>
+        <p className="text-sm text-text-secondary">{w.description}</p>
         {w.inputHint && (
           <p className="text-sm text-text-primary">{w.inputHint}</p>
         )}
@@ -216,12 +222,12 @@ export function LabToolBench({ w }: { w: LabWorkbench }) {
             onClick={() => w.toggleChooser("check")}
             aria-expanded={w.chooser === "check"}
           >
-            Browse episodes for this tool
+            {t("settings:liveAssistant.lab.browseForTool")}
           </Button>
         )}
         {w.check.next === "back" && (
           <Button variant="secondary" className="self-start" onClick={w.back}>
-            Return to podcast lesson
+            {t("settings:liveAssistant.lab.back")}
           </Button>
         )}
         {w.check.next === "find_highlight" && (
@@ -230,15 +236,15 @@ export function LabToolBench({ w }: { w: LabWorkbench }) {
             className="self-start"
             onClick={() => w.selectTool("find_highlight")}
           >
-            Try finding a highlight
+            {t("settings:liveAssistant.lab.findHighlights")}
           </Button>
         )}
         {w.chooser === "check" && <Episodes w={w} />}
         {!w.enabled && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-text-secondary">
-            This tool is off in your selection.
+            {t("settings:liveAssistant.lab.off")}
             <Button size="sm" variant="secondary" onClick={w.enable}>
-              Enable this tool
+              {t("settings:liveAssistant.lab.enable")}
             </Button>
           </div>
         )}
@@ -248,13 +254,13 @@ export function LabToolBench({ w }: { w: LabWorkbench }) {
           disabled={!w.canRun}
           onClick={() => void w.run()}
         >
-          {w.busy ? "Working…" : w.runLabel}
+          {w.busy ? t("settings:wordbooks.working") : w.runLabel}
         </Button>
       </div>
       {w.result && (
         <div className="space-y-2 text-sm">
           <p role="status" className="break-words">
-            <strong>Result: </strong>
+            <strong>{t("settings:liveAssistant.lab.result")} </strong>
             {w.result.text}
           </p>
           {w.result.canOpen && (
@@ -262,7 +268,7 @@ export function LabToolBench({ w }: { w: LabWorkbench }) {
               variant="secondary"
               onClick={() => w.selectTool("open_destination")}
             >
-              Choose a result to open
+              {t("settings:liveAssistant.lab.chooseToOpen")}
             </Button>
           )}
         </div>

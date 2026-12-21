@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { RuntimeLocale } from "@lumoralingo/i18n";
 import {
   apiGet,
   authService,
@@ -25,6 +26,7 @@ import {
   type Target,
 } from "./domain";
 import {
+  deviceContext,
   readRecordedStudyTime,
   sentenceWords,
   type LessonPlayer,
@@ -184,7 +186,7 @@ export class ActivityAssistant implements ClientPorts {
   private moving = false;
   constructor(
     private platform: Device,
-    private language: () => string,
+    private language: () => RuntimeLocale,
     private route: () => string,
     private open: (target: Target, recordedSeconds?: number) => void,
   ) {}
@@ -276,15 +278,9 @@ export class ActivityAssistant implements ClientPorts {
     const { snapshot, segments } = this.readContext();
     if (!live() || !snapshot.actions.includes(action.name)) return stale;
     if (action.name === "device_context") {
-      const language = this.language(),
-        timezone = snapshot.timezone;
-      return success({
-        name: action.name,
-        platform: this.platform,
-        local_time: new Date().toLocaleString(language, { timeZone: timezone }),
-        timezone,
-        language,
-      });
+      return success(
+        deviceContext(this.platform, this.language(), snapshot.timezone),
+      );
     }
     if (action.name === "open_destination") {
       const { target } = action;

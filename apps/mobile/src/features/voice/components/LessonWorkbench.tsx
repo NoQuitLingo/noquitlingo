@@ -7,6 +7,7 @@ import {
   type AssistantLesson,
   type View as SessionView,
 } from "@lumoralingo/shared/assistant";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { SettingsActionButton } from "../../settings/ExpoSettingsControls";
 import { LabLessonChooser, LabToolBench } from "./LabPractice";
@@ -96,6 +97,7 @@ export function LessonWorkbench({
   controller: AssistantController;
   state: SessionView;
 }) {
+  const { t, formatter } = useI18n();
   const w = useLabWorkbench(owner, controller, state, (m) =>
     showNativeNotice({
       message: m,
@@ -114,21 +116,26 @@ export function LessonWorkbench({
             {v.lesson.title}
           </Text>
           <Text
-            accessibilityLabel="Lesson player"
+            accessibilityLabel={t("settings:liveAssistant.lab.player")}
             className="text-text-secondary"
           >
             {!v.transport?.ready
-              ? "Loading lesson audio…"
-              : `${v.transport.playing ? "Playing" : "Paused"} · ${v.transport.position.toFixed(1)} s · ${v.transport.speed}×`}
+              ? t("player:status.loadingAudio")
+              : `${v.transport.playing ? t("voice:lab.loop.statuses.playing") : t("podcast:player.status.paused")} · ${formatter.formatDuration(v.transport.position)} · ${t("player:basket.rate", { rate: formatter.formatNumber(v.transport.speed) })}`}
           </Text>
           <SettingsActionButton
             size="sm"
-            label={v.vocabulary ? "Close vocabulary" : "Open vocabulary"}
+            label={
+              v.vocabulary
+                ? t("settings:liveAssistant.lab.closeVocabulary")
+                : t("settings:liveAssistant.lab.openVocabulary")
+            }
             onPress={w.vocabulary}
           />
           {v.vocabulary && (
             <Text selectable className="text-text-primary">
-              {v.vocabulary.join(" · ") || "No saved words."}
+              {v.vocabulary.join(" · ") ||
+                t("settings:liveAssistant.lab.noWords")}
             </Text>
           )}
         </View>
@@ -136,21 +143,23 @@ export function LessonWorkbench({
       {(v.reader || v.statistics) && (
         <SettingsActionButton
           size="sm"
-          label="Back to lesson"
+          label={t("settings:liveAssistant.lab.back")}
           onPress={() => owner.backToLesson()}
         />
       )}
       {v.statistics ? (
         <Text selectable className="text-text-primary">
-          Recorded study time · {v.statistics.target.start_date} –{" "}
-          {v.statistics.target.end_date} ({v.statistics.target.timezone}):{" "}
-          {v.statistics.recorded_seconds} seconds
+          {t("settings:liveAssistant.lab.studyTime")} ·{" "}
+          {v.statistics.target.start_date} – {v.statistics.target.end_date} (
+          {v.statistics.target.timezone}):{" "}
+          {formatter.formatDuration(v.statistics.recorded_seconds)}
         </Text>
       ) : (
         !!w.sentence && (
           <View>
             <Text className="font-semibold text-text-secondary">
-              {v.reader?.title ?? "Transcript"} · Sentence {w.sentenceNumber}
+              {v.reader?.title ?? t("player:actions.transcript")} ·{" "}
+              {w.sentenceLabel}
             </Text>
             <Text selectable className="text-text-primary">
               {w.sentence}

@@ -19,7 +19,6 @@ export { useLabToolPicker, type LabToolPickerProps } from "./toolPicker";
 export * from "./lesson";
 export * from "./useLabWorkbench";
 export { useLabEpisodes } from "./useLabEpisodes";
-export { labCheckTools } from "./manualChecks";
 export { useAssistantHistoryScroll } from "../hooks/useAssistantHistoryScroll";
 export {
   cameraThumbnailSize,

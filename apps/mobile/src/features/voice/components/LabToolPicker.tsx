@@ -5,6 +5,7 @@ import {
   useLabToolPicker,
   type LabToolPickerProps,
 } from "@lumoralingo/shared/assistant";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { SearchInput } from "../../../components/ui/SearchInput";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 import {
@@ -15,6 +16,7 @@ import {
 export const LabToolPicker = memo(function LabToolPicker(
   props: LabToolPickerProps,
 ) {
+  const { t } = useI18n();
   const p = useLabToolPicker(props);
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const Chevron = p.open ? ChevronUp : ChevronDown;
@@ -47,10 +49,10 @@ export const LabToolPicker = memo(function LabToolPicker(
           className="gap-3 border-t border-border-subtle px-3 py-3"
         >
           <SearchInput
-            accessibilityLabel="Search tools"
+            accessibilityLabel={p.searchLabel}
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="Search tools"
+            placeholder={p.searchLabel}
             value={p.query}
             onChangeText={p.setQuery}
           />
@@ -78,7 +80,7 @@ export const LabToolPicker = memo(function LabToolPicker(
                 <SettingsActionButton
                   size="sm"
                   variant="ghost"
-                  label="Clear search"
+                  label={p.clearLabel}
                   onPress={() => p.setQuery("")}
                 />
               )}
@@ -104,7 +106,10 @@ export const LabToolPicker = memo(function LabToolPicker(
                     key={name}
                     accessibilityRole="checkbox"
                     accessibilityLabel={title}
-                    accessibilityHint={`${name}. ${hint}`}
+                    accessibilityHint={t(
+                      "podcast:transcription.action.a11yNoState",
+                      { label: name, description: hint },
+                    )}
                     accessibilityState={{ checked, disabled: !p.editable }}
                     disabled={!p.editable}
                     testID={`assistant-tool-${name}`}

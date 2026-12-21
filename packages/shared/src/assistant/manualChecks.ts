@@ -1,5 +1,4 @@
 import {
-  allTools,
   type Call,
   type Data,
   type Name,
@@ -8,13 +7,9 @@ import {
   type Target,
 } from "./domain";
 import { sentenceWords, type LessonView } from "./lesson";
-import { labToolCopy } from "./toolPicker";
+import type { I18nRuntime } from "@lumoralingo/i18n";
 
 type Option = { value: string; label: string };
-export const labCheckTools = allTools.map((value) => ({
-  value,
-  label: labToolCopy[value].title,
-}));
 export type FieldKey = "value" | "start" | "end" | "cursor";
 export type LabDraft = Partial<Record<FieldKey, string>>;
 export type LabCheckField = { key: FieldKey; label: string; value: string } & (
@@ -69,6 +64,7 @@ const targetLabel = (t: Target) =>
 
 /** Build only an action the current scene understands. Opening a form never executes it. */
 export function describeLabCheck(
+  { t, formatter }: Pick<I18nRuntime, "t" | "formatter">,
   name: Name,
   draft: LabDraft,
   view: LessonView,
@@ -87,23 +83,22 @@ export function describeLabCheck(
     if (view.lesson && (view.reader || view.statistics))
       return {
         fields,
-        reason: "This tool needs the podcast lesson on screen.",
+        reason: t("settings:liveAssistant.lab.needsLesson"),
         next: "back",
       };
     if (needsPlayer && snapshot.scene === "listening")
       return {
         fields,
-        reason:
-          "Waiting for lesson audio. If it doesn’t load, choose another episode.",
+        reason: t("player:status.loadingAudio"),
         next: "episodes",
       };
     return {
       fields,
       reason: needsPlayer
-        ? "Open a podcast episode with a transcript to use its player."
+        ? t("settings:liveAssistant.lab.needsPlayer")
         : name === "save_word"
-          ? "Open a podcast lesson to save a word from its transcript."
-          : "Open a podcast lesson or a saved passage to work with its sentences.",
+          ? t("settings:liveAssistant.lab.needsTranscript")
+          : t("settings:liveAssistant.lab.needsText"),
       next: "episodes",
     };
   }
@@ -120,12 +115,19 @@ export function describeLabCheck(
     return value.trim();
   };
   const page = () =>
-    text("cursor", "Continuation (optional)", "", 512) || undefined;
+    text("cursor", t("settings:liveAssistant.lab.continuation"), "", 512) ||
+    undefined;
   switch (name) {
     case "list_highlights": {
-      const query = text("value", "Word or phrase (optional)", "", 96);
+      const query = text(
+        "value",
+        t("settings:liveAssistant.lab.query"),
+        "",
+        96,
+      );
       const source_id =
-        text("start", "Chapter source ID (optional)") || undefined;
+        text("start", t("settings:liveAssistant.lab.chapterOptional")) ||
+        undefined;
       return {
         fields,
         action: learning_language
@@ -134,18 +136,28 @@ export function describeLabCheck(
       };
     }
     case "read_chapter": {
-      const source_id = text("value", "Chapter source ID", view.reader?.source);
+      const source_id = text(
+        "value",
+        t("settings:liveAssistant.lab.chapter"),
+        view.reader?.source,
+      );
       const mode = draft.start ?? "sentences";
       fields.push({
-        ...choice("Chapter view", mode, [
-          { value: "sentences", label: "Sentences" },
-          { value: "full_text", label: "Full text" },
+        ...choice(t("settings:liveAssistant.lab.chapterView"), mode, [
+          {
+            value: "sentences",
+            label: t("learning:sentenceStudy.completed.sentences"),
+          },
+          {
+            value: "full_text",
+            label: t("settings:liveAssistant.lab.fullText"),
+          },
         ]),
         key: "start",
       });
       const around =
         mode === "sentences"
-          ? text("end", "Around sentence index (optional)", "", 9)
+          ? text("end", t("settings:liveAssistant.lab.around"), "", 9)
           : "";
       const cursor = page();
       return {
@@ -165,12 +177,17 @@ export function describeLabCheck(
     case "word_activity": {
       const order = draft.value === "most_clicked" ? "most_clicked" : "recent";
       fields.push(
-        choice("Order", order, [
-          { value: "recent", label: "Recent lookups" },
-          { value: "most_clicked", label: "Most looked up" },
+        choice(t("settings:liveAssistant.lab.order"), order, [
+          { value: "recent", label: t("settings:liveAssistant.lab.lookups") },
+          {
+            value: "most_clicked",
+            label: t("settings:liveAssistant.lab.most"),
+          },
         ]),
       );
-      const source_id = text("start", "Source ID (optional)") || undefined;
+      const source_id =
+        text("start", t("settings:liveAssistant.lab.sourceOptional")) ||
+        undefined;
       return {
         fields,
         action: learning_language
@@ -180,7 +197,8 @@ export function describeLabCheck(
     }
     case "due_review_words": {
       const source_id =
-        text("value", "Chapter source ID (optional)") || undefined;
+        text("value", t("settings:liveAssistant.lab.chapterOptional")) ||
+        undefined;
       return {
         fields,
         action: learning_language
@@ -193,11 +211,16 @@ export function describeLabCheck(
     case "podcast_transcript": {
       const episode = text(
         "value",
-        "Episode ID",
+        t("settings:liveAssistant.lab.episodeId"),
         view.lesson ? String(view.lesson.id) : "",
         10,
       );
-      const position = text("start", "Position in seconds (optional)", "", 12);
+      const position = text(
+        "start",
+        t("settings:liveAssistant.lab.positionOptional"),
+        "",
+        12,
+      );
       const cursor = page();
       return {
         fields,
@@ -230,13 +253,12 @@ export function describeLabCheck(
       if (name === "previous_sentence" && index <= 0)
         return {
           fields,
-          reason: "You’re at the first sentence. Try Next sentence first.",
+          reason: t("settings:liveAssistant.lab.first"),
         };
       if (name === "next_sentence" && index >= length - 1)
         return {
           fields,
-          reason:
-            "You’re at the last sentence. Try Previous sentence or another lesson.",
+          reason: t("settings:liveAssistant.lab.last"),
         };
       return { fields, action: { name, source_id } };
     }
@@ -246,8 +268,7 @@ export function describeLabCheck(
         ? { fields, action: { name, segment }, note: segment.text }
         : {
             fields,
-            reason:
-              "Move playback into a timed sentence of 30 seconds or less.",
+            reason: t("settings:liveAssistant.lab.shortSegment"),
           };
     }
     case "set_speed": {
@@ -255,9 +276,12 @@ export function describeLabCheck(
       const value = draft.value ?? "1.25";
       fields.push(
         choice(
-          "Playback speed",
+          t("player:hotkeys.playbackSpeed"),
           value,
-          speeds.map((n) => ({ value: String(n), label: `${n}×` })),
+          speeds.map((n) => ({
+            value: String(n),
+            label: t("player:basket.rate", { rate: formatter.formatNumber(n) }),
+          })),
         ),
       );
       return {
@@ -273,9 +297,11 @@ export function describeLabCheck(
       fields.push({
         key: "value",
         kind: "seconds",
-        label: `Position in seconds (0–${max})`,
+        label: t("settings:liveAssistant.lab.position", {
+          max: formatter.formatNumber(max),
+        }),
         value,
-        placeholder: "e.g. 30",
+        placeholder: t("settings:liveAssistant.lab.example", { value: "30" }),
       });
       return /^\d+(?:\.\d+)?$/.test(value.trim()) && Number(value) <= max
         ? { fields, action: { name, source_id, position_sec: Number(value) } }
@@ -289,8 +315,8 @@ export function describeLabCheck(
         : [];
       const value = words.includes(draft.value ?? "") ? draft.value! : "";
       fields.push(
-        choice("Word from this sentence", value, [
-          { value: "", label: "Choose a word…" },
+        choice(t("settings:liveAssistant.lab.sentenceWord"), value, [
+          { value: "", label: t("settings:liveAssistant.lab.chooseWord") },
           ...words.map((w) => ({ value: w, label: w })),
         ]),
       );
@@ -302,7 +328,7 @@ export function describeLabCheck(
             ? { name, learning_language, source_id, word: value }
             : undefined,
         reason: !words.length
-          ? "This sentence has no selectable words."
+          ? t("settings:liveAssistant.lab.noSelectableWords")
           : undefined,
       };
     }
@@ -311,14 +337,16 @@ export function describeLabCheck(
       fields.push({
         key: "value",
         kind: "text",
-        label: "Word or phrase (optional)",
+        label: t("settings:liveAssistant.lab.query"),
         value,
-        placeholder: "e.g. lantern",
+        placeholder: t("settings:liveAssistant.lab.example", {
+          value: "lantern",
+        }),
         maxLength: 96,
       });
       return {
         fields,
-        note: "Leave blank to browse your synced highlights.",
+        note: t("settings:liveAssistant.lab.blankQuery"),
         action: learning_language
           ? { name, learning_language, query: value.trim() }
           : undefined,
@@ -338,12 +366,25 @@ export function describeLabCheck(
                 : 0,
         );
       fields.push(
-        choice("Date range", range, [
-          { value: "today", label: "Today" },
-          { value: "yesterday", label: "Yesterday" },
-          { value: "week", label: "Last 7 days" },
-          { value: "month", label: "Last 30 days" },
-          { value: "custom", label: "Custom dates" },
+        choice(t("settings:liveAssistant.lab.range"), range, [
+          { value: "today", label: t("learning:performance.memory.today") },
+          {
+            value: "yesterday",
+            label: t("settings:liveAssistant.lab.yesterday"),
+          },
+          {
+            value: "week",
+            label: t("settings:liveAssistant.lab.lastDays", {
+              days: formatter.formatNumber(7),
+            }),
+          },
+          {
+            value: "month",
+            label: t("settings:liveAssistant.lab.lastDays", {
+              days: formatter.formatNumber(30),
+            }),
+          },
+          { value: "custom", label: t("settings:liveAssistant.lab.custom") },
         ]),
       );
       const start_date = range === "custom" ? (draft.start ?? start) : start,
@@ -353,13 +394,13 @@ export function describeLabCheck(
           {
             key: "start",
             kind: "date",
-            label: "Start date (YYYY-MM-DD)",
+            label: t("settings:liveAssistant.lab.start"),
             value: start_date,
           },
           {
             key: "end",
             kind: "date",
-            label: "End date (YYYY-MM-DD)",
+            label: t("settings:liveAssistant.lab.end"),
             value: end_date,
           },
         );
@@ -373,16 +414,14 @@ export function describeLabCheck(
           }
         : {
             fields,
-            reason:
-              "Choose up to 31 consecutive days within the past year, ending no later than today.",
+            reason: t("settings:liveAssistant.lab.dateLimit"),
           };
     }
     case "open_destination": {
       if (!view.destinations.length)
         return {
           fields,
-          reason:
-            "Find a highlight or check recorded study time first. The result gives you a passage or report to open.",
+          reason: t("settings:liveAssistant.lab.needsResult"),
           next: "find_highlight",
         };
       const options = view.destinations.map((t) => ({
@@ -393,10 +432,14 @@ export function describeLabCheck(
         draft.value ?? (options.length === 1 ? options[0].value : "");
       const target = view.destinations.find((t) => targetKey(t) === value);
       fields.push(
-        choice("Passage or report", target ? value : "", [
-          { value: "", label: "Choose a result…" },
-          ...options,
-        ]),
+        choice(
+          t("settings:liveAssistant.lab.destination"),
+          target ? value : "",
+          [
+            { value: "", label: t("settings:liveAssistant.lab.chooseResult") },
+            ...options,
+          ],
+        ),
       );
       return { fields, action: target ? { name, target } : undefined };
     }

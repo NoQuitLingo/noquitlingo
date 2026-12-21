@@ -60,5 +60,5 @@ it("exposes only selected tools available in the connected scene, as read-only c
   expect(checkbox).toHaveAccessibleName("Recorded study time");
   expect(checkbox).toBeChecked();
   expect(checkbox).toBeDisabled();
-  expect(screen.queryByRole("group", { name: /Front-end tools/ })).toBeNull();
+  expect(screen.queryByRole("group", { name: /App controls/ })).toBeNull();
 });

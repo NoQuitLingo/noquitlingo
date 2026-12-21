@@ -1,3 +1,4 @@
+import { createLocaleFormatter, type RuntimeLocale } from "@lumoralingo/i18n";
 import {
   apiGet,
   authService,
@@ -33,6 +34,24 @@ import {
 type Device = Extract<Data, { name: "device_context" }>["platform"];
 type Recorded = Extract<Data, { name: "recorded_study_time" }>;
 type Definition = Extract<Data, { name: "lookup_word" }>;
+
+export function deviceContext(
+  platform: Device,
+  language: RuntimeLocale,
+  timezone: string,
+): Extract<Data, { name: "device_context" }> {
+  return {
+    name: "device_context",
+    platform,
+    local_time: createLocaleFormatter(language).formatInstant(new Date(), {
+      dateStyle: "short",
+      timeStyle: "medium",
+      timeZone: timezone,
+    }),
+    timezone,
+    language,
+  };
+}
 
 export async function readRecordedStudyTime(
   target: Recorded["target"],
@@ -163,7 +182,7 @@ export class AssistantLesson implements ClientPorts {
   private moving = false;
   constructor(
     private device: Device,
-    private language: () => string,
+    private language: () => RuntimeLocale,
   ) {}
   get = () => this.state;
   subscribe = (cb: () => void) => {
@@ -409,17 +428,8 @@ export class AssistantLesson implements ClientPorts {
       p = this.player;
     if (!live()) return stale;
     switch (action.name) {
-      case "device_context": {
-        const language = this.language(),
-          zone = timezone();
-        return success({
-          name: action.name,
-          platform: this.device,
-          local_time: new Date().toLocaleString(language, { timeZone: zone }),
-          timezone: zone,
-          language,
-        });
-      }
+      case "device_context":
+        return success(deviceContext(this.device, this.language(), timezone()));
       case "read_context":
         return success(this.readContext());
       case "open_destination": {
