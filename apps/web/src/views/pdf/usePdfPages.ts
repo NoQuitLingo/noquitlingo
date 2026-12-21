@@ -1,33 +1,61 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getNativePdfSession } from "../../lib/nativePdfSession";
 import type { PdfDocumentProxyLike } from "./PdfJsPage";
 
 /** An online event may be the first evidence of recovery after a transport
  * failure. Do not rely on WebKit delivering the corresponding offline event. */
-export function usePdfConnection() {
+export function usePdfConnection(identity: string) {
   const [offline, setOffline] = useState(() => navigator.onLine === false);
   const [generation, setGeneration] = useState(0);
+  const reconnect = useRef<{ claimed: boolean } | null>(null);
   const retryDocument = useCallback(() => {
+    reconnect.current = null;
     setOffline(false);
     setGeneration((value) => value + 1);
   }, []);
-  const setOnline = useCallback(
-    (online: boolean) => {
-      if (online) retryDocument();
-      else setOffline(true);
+  const setOnline = useCallback((online: boolean) => {
+    reconnect.current = online ? { claimed: false } : null;
+    setOffline(!online);
+    if (online) setGeneration((value) => value + 1);
+  }, []);
+  useEffect(() => {
+    const disconnect = () => setOnline(false);
+    const connect = () => setOnline(true);
+    window.addEventListener("offline", disconnect);
+    window.addEventListener("online", connect);
+    return () => {
+      reconnect.current = null;
+      window.removeEventListener("offline", disconnect);
+      window.removeEventListener("online", connect);
+    };
+  }, [identity, setOnline]);
+
+  // A network interface can return before the server. Claim the retry at
+  // open, not failure: a later load must never inherit a successful reconnect.
+  const takeReconnectRetry = useCallback(
+    (signal: AbortSignal) => {
+      const attempt = reconnect.current;
+      if (!attempt || attempt.claimed) return;
+      attempt.claimed = true;
+      return (error: unknown) => {
+        const failure = error as { name?: string; status?: number } | null;
+        if (
+          signal.aborted ||
+          failure?.name === "AbortError" ||
+          (failure?.status && failure.status < 500)
+        )
+          return;
+        const timer = setTimeout(() => {
+          if (reconnect.current === attempt) retryDocument();
+        }, 2000);
+        signal.addEventListener("abort", () => clearTimeout(timer), {
+          once: true,
+        });
+      };
     },
     [retryDocument],
   );
-  useEffect(() => {
-    const disconnect = () => setOffline(true);
-    window.addEventListener("offline", disconnect);
-    window.addEventListener("online", retryDocument);
-    return () => {
-      window.removeEventListener("offline", disconnect);
-      window.removeEventListener("online", retryDocument);
-    };
-  }, [retryDocument]);
-  return { offline, generation, retryDocument, setOnline };
+  return { offline, generation, retryDocument, setOnline, takeReconnectRetry };
 }
 
 /** Don't wait for the PDF.js network deadline before trying retained pixels. */

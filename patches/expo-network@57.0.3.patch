@@ -1,0 +1,28 @@
+diff --git a/ios/NetworkModule.swift b/ios/NetworkModule.swift
+--- a/ios/NetworkModule.swift
++++ b/ios/NetworkModule.swift
+@@ -157,6 +157,8 @@ public final class NetworkModule: Module {
+     return [
+       "type": currentNetworkType.description,
+       "isConnected": isConnected,
++      "isExpensive": currentPath?.isExpensive ?? true,
++      "isConstrained": currentPath?.isConstrained ?? true,
+       "isInternetReachable": isConnected
+     ]
+   }
+diff --git a/ios/NetworkType.swift b/ios/NetworkType.swift
+--- a/ios/NetworkType.swift
++++ b/ios/NetworkType.swift
+@@ -3,8 +3,10 @@ import Network
+ extension NWInterface.InterfaceType: CaseIterable {
+   public static var allCases: [NWInterface.InterfaceType] = [
+-    .other,
+-    .wifi,
++    // A satisfied path can use both Wi-Fi and an overlay (.other).
++    // Prefer the underlying link, conservatively choosing cellular if mixed.
+     .cellular,
++    .wifi,
++    .other,
+     .loopback,
+     .wiredEthernet
+   ]

@@ -11,6 +11,9 @@ type UsePdfDocumentResourceOptions = {
   scopeKey?: string | null;
   offline?: boolean;
   retryGeneration?: number;
+  takeReconnectRetry?: (
+    signal: AbortSignal,
+  ) => ((error: unknown) => void) | undefined;
   documentAssetPath: string | null | undefined;
   documentRevision?: string | null;
   deliveryUrl?: string | null;
@@ -23,6 +26,7 @@ export const usePdfDocumentResource = ({
   scopeKey,
   offline,
   retryGeneration,
+  takeReconnectRetry,
   documentAssetPath,
   documentRevision,
   deliveryUrl,
@@ -91,6 +95,7 @@ export const usePdfDocumentResource = ({
     let cancelled = false;
     let loadedDocument: PdfDocumentProxyLike | null = null;
     const abortController = new AbortController();
+    const retryReconnect = takeReconnectRetry?.(abortController.signal);
     setPdfLoadError(null);
     setDenied(false);
     setUnreachable(false);
@@ -121,6 +126,7 @@ export const usePdfDocumentResource = ({
           setPdfLoadError("PDF rendering unavailable.");
           setFailureIdentity(identity);
           classifyFailure(loadError);
+          retryReconnect?.(loadError);
           reportWebActionFailure(loadError, {
             operation: "pdf.document.render_load",
             severity: "warning",
@@ -151,6 +157,7 @@ export const usePdfDocumentResource = ({
     identity,
     offline,
     classifyFailure,
+    takeReconnectRetry,
   ]);
 
   const documentError = failureIdentity === identity ? pdfLoadError : null;

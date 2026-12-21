@@ -11,6 +11,7 @@ import {
   mobileWifiSignal,
   refreshMobileQueryConnectivity,
   startMobileQueryLifecycle,
+  subscribeMobileWifiRecovery,
 } from "./queryLifecycle";
 
 const network = vi.hoisted(() => ({
@@ -28,6 +29,8 @@ let emitNetwork: (state: {
   type?: string;
   isConnected: boolean;
   isInternetReachable?: boolean;
+  isExpensive?: boolean;
+  isConstrained?: boolean;
 }) => void;
 let stop: (() => void) | undefined;
 let restoreRefresh: () => Promise<void>;
@@ -77,6 +80,38 @@ describe("mobile query lifecycle", () => {
     expect(signal?.aborted).toBe(true);
     expect(mobileWifiSignal()).toBeUndefined();
   });
+  it("revokes speculation on costly Wi-Fi without pausing user reads", async () => {
+    stop = startMobileQueryLifecycle();
+    await settle();
+    const wifi = { isConnected: true, type: "WIFI" };
+    emitNetwork(wifi);
+    const signal = mobileWifiSignal();
+    emitNetwork({ ...wifi, isExpensive: true });
+    expect(signal?.aborted).toBe(true);
+    emitNetwork({ ...wifi, isConstrained: true });
+    expect(mobileWifiSignal()).toBeUndefined();
+    expect(onlineManager.isOnline()).toBe(true);
+  });
+
+  it("reports Wi-Fi recovery only when the online boolean misses the edge", async () => {
+    stop = startMobileQueryLifecycle();
+    await settle();
+    const recovered = vi.fn();
+    const unsubscribe = subscribeMobileWifiRecovery(recovered);
+    try {
+      const wifi = { isConnected: true, type: "WIFI" };
+      emitNetwork({ isConnected: false });
+      emitNetwork(wifi);
+      expect(recovered).not.toHaveBeenCalled();
+      emitNetwork({ isConnected: true, type: "UNKNOWN" });
+      emitNetwork(wifi);
+      emitNetwork(wifi);
+      expect(recovered).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("leaves the first user publication to a sign-in already in progress", async () => {
     useAuthStore.setState({ isLoading: true });
     stop = startMobileQueryLifecycle();

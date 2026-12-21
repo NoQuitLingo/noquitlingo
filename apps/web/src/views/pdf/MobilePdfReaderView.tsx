@@ -267,7 +267,8 @@ function MobilePdfReaderLifetime({
     retry?: () => Promise<void>;
   } | null>(null);
   const [authRetryGeneration, setAuthRetryGeneration] = useState(0);
-  const { offline, generation, retryDocument, setOnline } = usePdfConnection();
+  const { offline, generation, retryDocument, setOnline, takeReconnectRetry } =
+    usePdfConnection(reader.data.identity);
   const [rasterFallback, setRasterFallback] = useState(false);
   const [renderedPageText, setRenderedPageText] = useState(
     () => new Map<number, boolean>(),
@@ -783,6 +784,7 @@ function MobilePdfReaderLifetime({
     let loadedDocument: PdfDocumentProxyLike | null = null;
     const requestGeneration = sourceGenerationRef.current;
     const abortController = new AbortController();
+    const retryReconnect = takeReconnectRetry(abortController.signal);
     const open = async () => {
       if (generation && getNativePdfSession()?.version === 2) {
         await reconnectNativePdfSession();
@@ -832,6 +834,7 @@ function MobilePdfReaderLifetime({
         if (cancelled || abortController.signal.aborted) return;
         setPdfDocument(null);
         handleDocumentFailure(loadError, "document");
+        retryReconnect?.(loadError);
       });
     return () => {
       cancelled = true;
@@ -856,6 +859,7 @@ function MobilePdfReaderLifetime({
     generation,
     authRetryGeneration,
     handleDocumentFailure,
+    takeReconnectRetry,
     sourceId,
   ]);
 

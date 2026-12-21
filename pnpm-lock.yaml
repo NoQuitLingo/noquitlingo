@@ -57,6 +57,7 @@ patchedDependencies:
   expo-android-glass-view@1.0.2: a799dd39f56f58f1d30d292d919fd747a2bb05bf46b0557adc92e5925211d05c
   expo-audio@57.0.5: 5883fcf0b5e12914f8d79199a3b6c90506c9921d1f811e542fc1f6b12c03f50b
   expo-file-system@57.0.7: dfcbae5c1322fd4ca64cc4217ad3f496c448fefbe5bc4f015c29b53e0dec82f8
+  expo-network@57.0.3: ae1f30e4c63d4b75e32e69e483440b838b717f2ceb2c9685e4592e0ce6fb9f90
   expo-sensors@57.0.3: afc7922d1beda806321543c2bedea31ff74638b855059092bca4b5e9319dd9d9
   mediabunny@1.55.2: eb31e15f7182e4c82c50cc1a4fc7493ccde5e0b14a051d985cf4e02821722d83
   node-gyp@12.4.0: abc858ce1a8bd0f60f157d52e4f4a25180076bf5b10a44f5672cef36014f3b8f
@@ -259,7 +260,7 @@ importers:
         version: 57.0.2(expo@57.0.34)(react@19.2.3)
       expo-network:
         specifier: 57.0.3
-        version: 57.0.3(expo@57.0.34)(react@19.2.3)
+        version: 57.0.3(patch_hash=ae1f30e4c63d4b75e32e69e483440b838b717f2ceb2c9685e4592e0ce6fb9f90)(expo@57.0.34)(react@19.2.3)
       expo-notifications:
         specifier: ~57.0.26
         version: 57.0.26(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)(typescript@5.9.3)
@@ -20697,7 +20698,7 @@ snapshots:
     dependencies:
       react-native: 0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3)
 
-  expo-network@57.0.3(expo@57.0.34)(react@19.2.3):
+  expo-network@57.0.3(patch_hash=ae1f30e4c63d4b75e32e69e483440b838b717f2ceb2c9685e4592e0ce6fb9f90)(expo@57.0.34)(react@19.2.3):
     dependencies:
       expo: 57.0.34(97c2b4d4b6b0c05b33be9da9c5d9da7b)
       react: 19.2.3

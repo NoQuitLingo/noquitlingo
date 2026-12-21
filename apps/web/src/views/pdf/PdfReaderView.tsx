@@ -273,7 +273,7 @@ export default function PdfReaderView() {
     string | null
   >(null);
   const [navigationIntent, setNavigationIntent] = useState<string | null>(null);
-  const connection = usePdfConnection();
+  const connection = usePdfConnection(reader.data.identity);
   const offline = connection.offline && !getDesktopLocalAuthRuntime();
   const {
     pdfDocument,
@@ -286,6 +286,7 @@ export default function PdfReaderView() {
     scopeKey: reader.data.scope,
     offline,
     retryGeneration: connection.generation,
+    takeReconnectRetry: connection.takeReconnectRetry,
     onAccessDenied: reader.actions.denyAccess,
     documentAssetPath: bundle?.metadata?.document_asset_path,
     documentRevision: bundle?.metadata?.document_revision,

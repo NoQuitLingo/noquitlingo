@@ -84,6 +84,7 @@ import {
   PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS,
 } from "@lumoralingo/shared/client-cache";
 import { mobilePageProgressStore } from "../../lib/mobilePageProgress";
+import { subscribeMobileWifiRecovery } from "../../lib/queryLifecycle";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -150,8 +151,19 @@ export function WebViewPdfReaderScreen(props: WebViewPdfReaderScreenProps) {
     JSON.stringify([
       state.sessionScope,
       state.user?.id ?? null,
-      state.retainedLocalAccess,
+      // Verifying the same retained owner must not discard an unpainted page
+      // and restore the previous bookmark while reconnecting.
+      state.retainedLocalAccess || (state.displayUntil ?? 0) > Date.now(),
     ]),
+  );
+  // The reverse transition still needs a retained session, not the old lease.
+  useLayoutEffect(
+    () =>
+      useAuthStore.subscribe((state, previous) => {
+        if (state.retainedLocalAccess && !previous.retainedLocalAccess)
+          setGeneration((value) => value + 1);
+      }),
+    [],
   );
   // A -> B -> A in one React batch must still replace the native WebView.
   useLayoutEffect(
@@ -695,6 +707,15 @@ function NativePdfReaderLifetime({
     if (!onlineManager.isOnline()) update(false);
     return onlineManager.subscribe(update);
   }, [readerReady, sendToReader]);
+
+  useEffect(() => {
+    if (!readerReady || !offlinePage || error) return;
+    // Only a reader showing retained pages or a miss needs another attempt.
+    // Use the in-place reconnect path, not a shell reload or a bookmark reset.
+    return subscribeMobileWifiRecovery(() =>
+      sendToReader({ type: "PDF_CONNECTIVITY", online: true }),
+    );
+  }, [readerReady, offlinePage, error, sendToReader]);
 
   const preview = usePdfResumePreview({
     session,

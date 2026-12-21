@@ -33,6 +33,7 @@ import {
 } from "../../test/localDataFixture";
 import { WebViewPdfReaderScreen } from "./WebViewPdfReaderScreen";
 import { mobilePageProgressStore } from "../../lib/mobilePageProgress";
+import { startMobileQueryLifecycle } from "../../lib/queryLifecycle";
 
 const mocks = vi.hoisted(() => ({
   props: null as any,
@@ -50,6 +51,12 @@ const mocks = vi.hoisted(() => ({
   serial: 0,
   imageResource: vi.fn(async (): Promise<MediaResource | null> => null),
   readFile: vi.fn<() => Promise<string>>(),
+  network: vi.fn(),
+}));
+vi.mock("expo-network", () => ({
+  NetworkStateType: { WIFI: "WIFI" },
+  getNetworkStateAsync: async () => ({ isConnected: true, type: "UNKNOWN" }),
+  addNetworkStateListener: mocks.network,
 }));
 vi.mock("expo-file-system/legacy", () => ({
   EncodingType: { Base64: "base64" },
@@ -133,6 +140,12 @@ function bootstrap(props = mocks.props): {
       props.injectedJavaScript,
     )![1],
   );
+}
+function readerReplies(owner: PdfReaderSession) {
+  return mocks.inject.mock.calls.flatMap(([script]) => {
+    const literal = /data: (".*") }/.exec(script)?.[1];
+    return literal ? [unwrapPdfReaderMessage(JSON.parse(literal), owner)] : [];
+  });
 }
 function message(
   props: any,
@@ -341,6 +354,53 @@ describe("native PDF host lifetime", () => {
     expect(screen.getByTestId("native-pdf-webview")).toBeTruthy();
     expect(h.fetch).not.toHaveBeenCalled();
     expect(h.release).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the missing page's reader through Wi-Fi recovery and same-owner verification", async () => {
+    useAuthStore.setState({ displayUntil: null, retainedLocalAccess: true });
+    mocks.network.mockReturnValue({ remove: vi.fn() });
+    const stop = startMobileQueryLifecycle();
+    try {
+      renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+      await screen.findByTestId("native-pdf-webview");
+      const props = mocks.props;
+      const owner = bootstrap(props).session;
+      const { sourceId } = owner;
+      await vi.dynamicImportSettled();
+      const emit = mocks.network.mock.calls[0][0];
+      const handover = () => {
+        emit({ isConnected: true, type: "UNKNOWN" });
+        emit({ isConnected: true, type: "WIFI" });
+      };
+      await act(async () => {
+        message(props, { type: "PDF_READY", sourceId, pageCount: 3 });
+        message(props, { type: "PDF_OFFLINE_PAGE", sourceId, readable: false });
+      });
+      const connectivity = () =>
+        readerReplies(owner).filter(
+          (reply) =>
+            (reply as { type?: string } | null)?.type === "PDF_CONNECTIVITY",
+        );
+      handover();
+      expect(connectivity()).toEqual([
+        { type: "PDF_CONNECTIVITY", online: true },
+      ]);
+      // The profile can verify before the requested page paints and saves.
+      await act(async () => {
+        useAuthStore.setState({
+          displayUntil: Date.now() + 60_000,
+          retainedLocalAccess: false,
+        });
+      });
+      expect(bootstrap().session.id).toBe(owner.id);
+      await act(async () => {
+        message(props, { type: "PDF_PAGE_RENDERED", sourceId, pageIndex: 1 });
+      });
+      handover();
+      expect(connectivity()).toHaveLength(1);
+    } finally {
+      stop();
+    }
   });
 
   it("shows an admitted cached page as loading-only until the matching real canvas, not merely READY", async () => {
@@ -788,12 +848,7 @@ describe("native PDF host lifetime", () => {
         });
       const expectReply = (reply: Record<string, unknown>) =>
         waitFor(() => {
-          const replies = mocks.inject.mock.calls.flatMap(([script]) => {
-            const literal = /data: (".*") }/.exec(script)?.[1];
-            return literal
-              ? [unwrapPdfReaderMessage(JSON.parse(literal), owner)]
-              : [];
-          });
+          const replies = readerReplies(owner);
           expect(replies).toContainEqual(
             expect.objectContaining({
               type: "PDF_ANNOTATIONS_RESULT",
@@ -1257,6 +1312,23 @@ describe("native PDF host lifetime", () => {
     expect(mocks.openLookup).not.toHaveBeenCalled();
   });
 
+  it("replaces a leased reader on downgrade and closes it when local access ends", async () => {
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    await screen.findByTestId("native-pdf-webview");
+    const leased = bootstrap().session;
+    expect(leased.version).toBe(1);
+    await act(async () => {
+      useAuthStore.setState({ displayUntil: null, retainedLocalAccess: true });
+    });
+    await screen.findByTestId("native-pdf-webview");
+    expect(bootstrap().session.version).toBe(2);
+    expect(bootstrap().session.id).not.toBe(leased.id);
+    await act(async () => {
+      useAuthStore.setState({ retainedLocalAccess: false });
+    });
+    expect(screen.queryByTestId("native-pdf-webview")).toBeNull();
+  });
+
   it("does not treat a saved profile with a null lease as retained authority", async () => {
     credentials.clear();
     useAuthStore.setState({ displayUntil: null, retainedLocalAccess: false });
@@ -1277,13 +1349,7 @@ describe("native PDF host lifetime", () => {
     await screen.findByTestId("native-pdf-webview");
     const props = mocks.props;
     const owner = bootstrap(props).session;
-    const replies = () =>
-      mocks.inject.mock.calls.flatMap(([script]) => {
-        const literal = /data: (".*") }/.exec(script)?.[1];
-        return literal
-          ? [unwrapPdfReaderMessage(JSON.parse(literal), owner)]
-          : [];
-      });
+    const replies = () => readerReplies(owner);
     await act(async () => {
       message(props, {
         type: "PDF_AUTH_REQUIRED",
