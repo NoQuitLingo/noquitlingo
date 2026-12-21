@@ -41,7 +41,9 @@ async def test_prepared_shelf_covers_are_receipt_only_and_always_authorized(
     await module._process_asset(accepted.asset_id)
     ready = await module.get(user_id="alice", upload_id=accepted.upload_id)
     assert ready.status == "ready", ready.error
-    (tmp_path / f"private-filename.{kind}").unlink()
+    # book_input writes an EPUB fixture, but builds PDFs entirely in memory.
+    if kind == "epub":
+        (tmp_path / "private-filename.epub").unlink()
     assert not list(store.incoming_root.iterdir())
     assert not list(files.workspaces.root.iterdir())
     async with sessions() as db:
