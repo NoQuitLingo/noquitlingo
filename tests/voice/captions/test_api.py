@@ -11,6 +11,7 @@ from app.api.security import websocket_auth
 from app.api.security.auth_deps import AuthenticatedPrincipal, get_current_user
 from app.asr_config import parse_asr_profiles
 from app.config import Settings
+from app.services.content.podcast.alignment_service import podcast_alignment_service
 from app.services.core.observability import ApplicationError
 from app.services.usage import live
 from app.services.voice.realtime_caption import capabilities as caption_capabilities
@@ -164,6 +165,8 @@ def test_shared_capability_offers_a_usable_mode_only_after_exact_hosted_match(
         "realtime_caption_profile_resolver",
         ConfiguredRealtimeCaptionProfileResolver(config),
     )
+    # The shared discovery route also checks alignment against the same usage runtime.
+    monkeypatch.setattr(podcast_alignment_service, "config", config)
     matches = []
     allowed = False
 
