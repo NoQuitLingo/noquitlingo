@@ -39,7 +39,7 @@ jobs:
         run: |
           pnpm lint:i18n
           pnpm --filter @lumoralingo/ui-tokens lint
-          node --test scripts/__tests__/test-output.test.mjs scripts/format-staged.test.mjs scripts/install-git-hooks.test.mjs scripts/git-hooks/*.test.mjs
+          node --test scripts/__tests__/glob-compat.test.mjs scripts/__tests__/test-output.test.mjs scripts/format-staged.test.mjs scripts/install-git-hooks.test.mjs scripts/git-hooks/*.test.mjs
       - uses: actions/setup-python@v6
         with:
           python-version-file: .python-version
