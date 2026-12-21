@@ -46,7 +46,7 @@ def learning_source_revision():
         (SourceItemUnit.source_type == "epub", SourceItem.active_epub_artifact_key),
         (
             SourceItemUnit.source_type == "comic",
-            SourceItem.detail_json["document_revision"].as_string(),
+            SourceItem.catalog_metadata_json["document_revision"].as_string(),
         ),
         else_=SourceItem.checksum,
     )
