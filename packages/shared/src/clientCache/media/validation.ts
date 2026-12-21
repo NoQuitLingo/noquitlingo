@@ -121,16 +121,20 @@ export function createMediaDescriptor(
         (typeof version === "number" && !Number.isFinite(version)))
     )
       return null;
-    // Managed cover URLs already name their publication. Foreground display
-    // and preparation must not split it into separate entries when only one
-    // consumer repeats that version in the optional argument.
-    const managedCover =
+    // Both managed and local shelf URLs carry their cover version in v.
+    // The thumbnail recipe also passes it separately; cards use just the URL.
+    const versionedCover =
       own &&
-      /^\/api\/content\/delivery\/cover\/[1-9]\d{0,9}\/cover-(?:thumb|large)$/.test(
+      (/^\/api\/content\/delivery\/cover\/[1-9]\d{0,9}\/cover-(?:thumb|large)$/.test(
         path,
-      );
+      ) ||
+        (path === "/api/content/asset" &&
+          /^(?:local-book|comic):.+:0$/.test(
+            url.searchParams.get("source_id") ?? "",
+          ) &&
+          /^cover-(?:thumb|large)$/.test(url.searchParams.get("path") ?? "")));
     const publication = url.searchParams.get("v");
-    if (managedCover && publication) {
+    if (versionedCover && publication) {
       if (
         url.searchParams.getAll("v").length !== 1 ||
         (version != null && String(version) !== publication)
@@ -142,7 +146,7 @@ export function createMediaDescriptor(
       own ? "backend" : url.origin,
       path,
       url.search,
-      managedCover && publication ? null : (version ?? null),
+      versionedCover && publication ? null : (version ?? null),
     ]);
   } catch {
     return null;
