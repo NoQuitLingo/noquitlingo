@@ -539,12 +539,16 @@ test("prose originals use sparse negotiated Blob delivery while a large original
             url.searchParams.get("path") === expected.path)
         );
       });
+    const reader = page.getByRole("main");
     for (const expected of fixture.images) {
       phase = `${expected.id}: real decoded original and HTTP digest`;
-      const image = page
-        .getByRole("main")
-        .getByRole("img", { name: expected.alt, exact: true });
-      await image.scrollIntoViewIfNeeded();
+      const byAlt = page.getByRole("img", { name: expected.alt, exact: true });
+      // The lazy placeholder is replaced when the Blob arrives; the figure stays.
+      await reader
+        .getByRole("figure")
+        .filter({ has: byAlt })
+        .scrollIntoViewIfNeeded();
+      const image = reader.locator(byAlt);
       decoded.push(
         await decodedImage(image, expected, expected.id !== "large-png"),
       );

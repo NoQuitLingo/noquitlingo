@@ -606,7 +606,10 @@ describe("PodcastPlayerScreen", () => {
       expect(
         client.getQueriesData({ queryKey: ["ai-permissions"] })[0]?.[1],
       ).toEqual(clipChoice(false));
-      expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
+      // Formatting a still-mounted React tree can block the queued rerender.
+      expect(screen.queryAllByTestId("podcast-recent-clip-action").length).toBe(
+        0,
+      );
     });
     expect(audioService.pause).not.toHaveBeenCalled();
     expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
