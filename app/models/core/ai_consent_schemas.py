@@ -12,6 +12,13 @@ class AiConsentChoice(BaseModel):
     disclosure_version: str
     recipients: list[str]
     alignment_recipients: list[str] | None = None
+    alignment_enabled: bool | None = None
+    # Absent for a first decision or an unchanged approval. Never infer
+    # withdrawal from enabled=False alone.
+    attention: (
+        Literal["withdrawn", "review", "alignment_added", "alignment_changed"] | None
+    ) = None
+    previous_recipients: list[str] | None = None
 
 
 class AiConsentRead(BaseModel):

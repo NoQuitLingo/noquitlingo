@@ -24,7 +24,7 @@ vi.mock("../../hooks/useAiPermissions", () => ({
   useAiFeaturePermission: (_feature: string, active: boolean) => ({
     allowed: active,
     canUse: () => active && liveCaptionMocks.permission,
-    confirm: liveCaptionMocks.confirm,
+    request: liveCaptionMocks.confirm,
   }),
 }));
 const liveCaptionMocks = vi.hoisted(() => ({

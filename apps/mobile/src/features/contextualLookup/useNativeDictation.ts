@@ -84,7 +84,7 @@ export function useNativeDictation({
   maxChars,
   onChange,
   onComplete,
-  permission: { allowed, canUse, confirm },
+  permission: { allowed, canUse, request },
   sessionKey,
   speechLocale = "en-US",
   value,
@@ -168,7 +168,6 @@ export function useNativeDictation({
       !recognizer ||
       !permissionGate ||
       !available ||
-      !canUse() ||
       disabled ||
       value.length >= maxChars ||
       (phaseRef.current !== "idle" && phaseRef.current !== "error")
@@ -205,7 +204,7 @@ export function useNativeDictation({
     };
 
     try {
-      if (!(await confirm()) || !current()) {
+      if (!(await request()) || !current()) {
         if (isCurrentRun()) cancel();
         return;
       }
@@ -369,7 +368,7 @@ export function useNativeDictation({
     available,
     canUse,
     cancel,
-    confirm,
+    request,
     disabled,
     maxChars,
     onChange,
@@ -390,9 +389,8 @@ export function useNativeDictation({
   const isActive =
     phase === "connecting" || phase === "listening" || phase === "finalizing";
   return {
-    available: allowed && available,
-    canStart:
-      allowed && available && !disabled && !isActive && value.length < maxChars,
+    available,
+    canStart: available && !disabled && !isActive && value.length < maxChars,
     error,
     isActive,
     phase,

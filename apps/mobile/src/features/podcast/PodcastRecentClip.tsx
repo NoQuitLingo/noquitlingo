@@ -77,6 +77,7 @@ import {
   usePodcastClipShake,
   type ShakeResumeDelay,
 } from "./usePodcastClipShake";
+import { NativeDialogHost } from "../../components/ui/NativeDialogHost";
 import { useAiFeaturePermission } from "../ai-consent/useAiPermissions";
 
 const SAVE_CLIP_USED_KEY = "podcast-recent-clip-save-used";
@@ -98,22 +99,13 @@ type ClipProps = {
   shakeEnabled: boolean;
 };
 
-export function PodcastRecentClip(props: ClipProps) {
-  const { allowed, canUse, confirm } = useAiFeaturePermission("clip");
-  if (!allowed) return null;
-  return (
-    <PermittedPodcastRecentClip {...props} canUse={canUse} confirm={confirm} />
-  );
-}
-
-function PermittedPodcastRecentClip({
+export function PodcastRecentClip({
   episodeId,
   sourceIdentity,
   title,
   shakeEnabled,
-  canUse,
-  confirm,
-}: ClipProps & { canUse: () => boolean; confirm: () => Promise<boolean> }) {
+}: ClipProps) {
+  const { allowed, canUse, confirm, request } = useAiFeaturePermission("clip");
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const scope = useActiveMobilePersistenceScopeKey();
@@ -136,10 +128,7 @@ function PermittedPodcastRecentClip({
     canUpload: canUse,
     confirmUpload: confirm,
     snapshot: async (seconds) => {
-      if (
-        !canUse() ||
-        usePodcastStore.getState().currentEpisode?.id !== episodeId
-      )
+      if (usePodcastStore.getState().currentEpisode?.id !== episodeId)
         return null;
       return audioService.snapshotRecentAudio(seconds);
     },
@@ -170,6 +159,7 @@ function PermittedPodcastRecentClip({
     (settings) => settings.podcastClipShakeStrength,
   );
   const canListen =
+    allowed &&
     controller.available &&
     shakeEnabled &&
     clipShakeEnabled &&
@@ -291,11 +281,11 @@ function PermittedPodcastRecentClip({
           label={t("player:actions.clip")}
           accessibilityLabel={t("player:recentTranscription.action")}
           onPress={() => {
-            if (!canUse()) return;
             if (sourceIdentity && currentEpisodeId !== episodeId)
               showPlaybackHint();
             else
               void controller.transcribe({
+                requestUpload: request,
                 onAccepted: () => {
                   pendingDelay.current = null;
                 },
@@ -641,6 +631,7 @@ function RecentClipSheet({
             </>
           )}
         </ScrollView>
+        <NativeDialogHost modal />
         {phraseAllowed && segment ? (
           <DictionaryConversationComposer
             conversation={conversation}

@@ -1,15 +1,49 @@
-import { useCallback } from "react";
+import { router } from "expo-router";
+import { message } from "@lumoralingo/i18n";
 import {
+  aiConsentPromptCopy,
   useAiPermissions as useScopedAiPermissions,
   useAiFeaturePermission as useScopedFeaturePermission,
-  useCacheAdmission,
   type AiPermissionUse,
+  type AiConsentPolicy,
 } from "@lumoralingo/shared";
+import { confirmNativeDialog } from "../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
+import { getMobileI18nRuntime } from "../../i18n/mobileI18n";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
-import { readAiConsentIntents, useAiConsentIntents } from "./offlineAiConsent";
+import { mobileRoutes } from "../../navigation/routes";
+import { mobileConsent } from "./offlineAiConsent";
 
 export type { AiFeaturePermission } from "@lumoralingo/shared";
 
+export const mobilePolicy: AiConsentPolicy = {
+  store: mobileConsent,
+  notify(key) {
+    showNativeNotice({
+      tone: key === "checking" ? "info" : "warning",
+      message: message(`settings:aiConsent.${key}`),
+      dedupeKey: `ai-consent-${key}`,
+    });
+  },
+  async prompt(input) {
+    const i18n = getMobileI18nRuntime();
+    const { details, ...copy } = aiConsentPromptCopy(input, i18n);
+    const label = i18n.t("settings:aiConsent.privacy");
+    const confirmed = await confirmNativeDialog({
+      ...copy,
+      signal: input.signal,
+      scrollableDetails: details
+        ? { actionLabel: label, title: label, content: details }
+        : undefined,
+    });
+    if (!confirmed || input.signal.aborted) return false;
+    if (input.kind === "withdrawn") {
+      router.push(mobileRoutes.settingsAiConsent() as never);
+      return false;
+    }
+    return true;
+  },
+};
 export function useAiPermissions(active = true) {
   return useScopedAiPermissions(getMobileClientCache(), active);
 }
@@ -18,36 +52,10 @@ export function useAiFeaturePermission(
   feature: AiPermissionUse,
   active = true,
 ) {
-  const cache = getMobileClientCache();
-  const { scope } = useCacheAdmission(cache);
-  const { allowed, canUse, confirm } = useScopedFeaturePermission(
-    cache,
+  return useScopedFeaturePermission(
+    getMobileClientCache(),
     feature,
     active,
+    mobilePolicy,
   );
-  const id = feature === "podcast_alignment" ? "live_cc" : feature;
-  const pending = useAiConsentIntents(scope);
-  // A pending opt-in is never an authorization; honor a pending withdrawal
-  // locally even before the server can receive it.
-  const notWithdrawn = useCallback(
-    () =>
-      !!scope &&
-      !readAiConsentIntents(scope).some(
-        (intent) => intent.feature === id && !intent.enabled,
-      ),
-    [scope, id],
-  );
-  return {
-    allowed:
-      allowed &&
-      !pending.some((intent) => intent.feature === id && !intent.enabled),
-    canUse: useCallback(
-      () => canUse() && notWithdrawn(),
-      [canUse, notWithdrawn],
-    ),
-    confirm: useCallback(
-      async () => notWithdrawn() && (await confirm()) && notWithdrawn(),
-      [confirm, notWithdrawn],
-    ),
-  };
 }

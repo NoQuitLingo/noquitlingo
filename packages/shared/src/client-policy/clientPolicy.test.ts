@@ -561,6 +561,7 @@ describe("client capabilities admission", () => {
             allowed: true,
             canUse: () => true,
             confirm: async () => true,
+            request: async () => true,
           },
         }),
         feedback: useFeedbackCapability(scope, true),

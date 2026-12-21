@@ -237,6 +237,14 @@ async def test_phrase_stays_enabled_after_model_change_until_turned_off(
     assert "fixture explanation" in allowed.text
     assert primary.await_args.kwargs["model"] == "fixture-a-updated"
 
+    # A new fallback recipient is material even if the primary didn't change.
+    monkeypatch.setattr(llm_service, "fallback_base_url", "https://api.openai.com/v1")
+    changed = (await snapshot(client, first))["phrase"]
+    assert not changed["enabled"] and changed["attention"] == "review"
+    assert changed["previous_recipients"] == own["phrase"]["recipients"]
+    assert changed["recipients"] == ["Alibaba Cloud Model Studio", "OpenAI"]
+    assert (await client.post(WORD, json=payload, headers=first)).status_code == 403
+
     assert (await change(client, first, "phrase", False)).status_code == 200
     # Off blocks the optional action even if a prior result exists in cache.
     assert (await client.post(WORD, json=payload, headers=first)).status_code == 403
@@ -924,12 +932,13 @@ async def test_revocation_between_text_attempts_denies_fallback(
     fallback.assert_not_awaited()
 
 
-async def test_saved_speech_choices_do_not_require_recipient_lists(
+async def test_legacy_speech_choices_require_a_matching_disclosure(
     db_only_client, db_session, providers
 ):
     headers = await account(db_only_client)
     user = verify_token(headers["Authorization"].removeprefix("Bearer "))
     features = ("clip", "dictation", "live_cc")
+    original = await snapshot(db_only_client, headers)
     db_session.add(
         UserPreference(
             user_id=str(user.user_id),
@@ -937,7 +946,9 @@ async def test_saved_speech_choices_do_not_require_recipient_lists(
             preferences_json={
                 feature: {
                     "enabled": True,
-                    "version": "previous-disclosure",
+                    "version": original[feature]["disclosure_version"]
+                    if feature == "live_cc"
+                    else "previous-disclosure",
                     "decided_at": "2026-01-01T00:00:00Z",
                 }
                 for feature in features
@@ -947,7 +958,10 @@ async def test_saved_speech_choices_do_not_require_recipient_lists(
     await db_session.commit()
 
     choices = await snapshot(db_only_client, headers)
-    assert all(choices[feature]["enabled"] for feature in features)
+    assert choices["live_cc"]["enabled"]
+    for feature in ("clip", "dictation"):
+        assert not choices[feature]["enabled"]
+        assert choices[feature]["attention"] == "review"
 
 
 async def test_qwen_clip_keeps_saved_permission_and_checks_it_before_sending(
@@ -1204,14 +1218,21 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
     assert denied.status_code == 403 and denied.json()["error"] == "ai.consent.required"
     assert not sessions
 
-    # An account that opted into Live CC before alignment was offered can
-    # align on the first tap without another consent write.
+    # Live CC stays valid, but new audio use needs its own disclosure.
     with monkeypatch.context() as no_alignment:
         configure_asr(no_alignment, **profiles)
         saved = await change(client, headers, "live_cc", True, prior_version)
         assert saved.status_code == 200, saved.text
     await check_capability(True)
-    assert (await snapshot(client, headers))["live_cc"]["enabled"]
+    live = (await snapshot(client, headers))["live_cc"]
+    assert live["enabled"] and not live["alignment_enabled"]
+    assert live["attention"] == "alignment_added"
+    denied = await client.post(path, headers=headers, json=body)
+    assert denied.status_code == 403 and not sessions
+    assert (
+        await change(client, headers, "live_cc", True, expanded_version)
+    ).status_code == 200
+    assert (await snapshot(client, headers))["live_cc"]["alignment_enabled"]
     result = await client.post(path, headers=headers, json=body)
     assert result.status_code == 200, result.text
     assert result.json()["offset_seconds"] == 37

@@ -18,8 +18,7 @@ import {
   ForwardArrowIcon,
 } from "../../../components/ui/DirectionalIcons";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
-import { AiConsentScreen } from "../../ai-consent/AiConsentScreen";
-import type { useAiConsent } from "../../ai-consent/useAiConsent";
+import { AiConsentOptions } from "../../ai-consent/AiConsentOptions";
 import { MobileContentUploadProgressCard } from "../../content-upload/MobileContentUploadProgressBubble";
 import { useMobileContentUploads } from "../../content-upload/MobileContentUploadProvider";
 import { createThemedStyles } from "../../../theme/mobileTheme";
@@ -137,7 +136,6 @@ const styles = createThemedStyles(({ colors }) => ({
 type Props = {
   step: SetupPage;
   totalSteps: 2 | 3;
-  consent: ReturnType<typeof useAiConsent>;
   active: boolean;
   bookAdded: boolean;
   hasBook: boolean;
@@ -151,7 +149,6 @@ type Props = {
 export function HomeSetupGuide({
   step,
   totalSteps,
-  consent,
   active,
   bookAdded,
   hasBook,
@@ -185,7 +182,7 @@ export function HomeSetupGuide({
     active &&
     !picking &&
     (shownStep !== "podcasts" || !importPending) &&
-    (shownStep !== "ai-consent" || (!consent.pending && !previewOpen));
+    (shownStep !== "ai-consent" || !previewOpen);
   const [keyboardVisible, setKeyboardVisible] = useState(() =>
     Keyboard.isVisible(),
   );
@@ -428,11 +425,12 @@ export function HomeSetupGuide({
             book,
             podcasts,
             "ai-consent": (
-              <AiConsentScreen
-                consent={consent}
-                finish={onFinish}
-                embedded
-                onPreviewChange={setPreviewOpen}
+              <AiConsentOptions
+                navigation={{
+                  finish: onFinish,
+                  embedded: true,
+                  onPreviewChange: setPreviewOpen,
+                }}
               />
             ),
           }}

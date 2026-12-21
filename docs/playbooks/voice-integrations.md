@@ -950,8 +950,9 @@ Revoking and enabling again does not resume the earlier request.
 **Podcast subtitles** is one choice covering Live CC and
 [played-audio alignment](podcast-system-runtime.md#played-audio-transcript-alignment).
 The latter requires an explicit `podcast_alignment` route with ordered word
-times and a disclosed Live CC route. Both operations use the saved Live CC
-choice. Dictation has its own choice. Only qualified Fun-ASR routes can
+times and a disclosed Live CC route. The saved choice records each purpose's
+terms. Live CC alone does not authorize alignment added later. Dictation has
+its own choice. Only qualified Fun-ASR routes can
 receive Android lookup audio; iOS native Apple Speech remains independent.
 These assignments never configure conversation or speech synthesis.
 

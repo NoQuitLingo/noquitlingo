@@ -1,21 +1,14 @@
 import { Text, View } from "react-native";
+import {
+  consentSampleChapter as chapter,
+  consentSamplePhrase,
+} from "@lumoralingo/shared";
 
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
 
-export const consentSamplePhrase = "spill the beans";
-
-// Authored English study material, not UI copy.
-const chapter = {
-  number: "Chapter 1",
-  heading: "The surprise",
-  opening:
-    "Leo hid the birthday cake on the top shelf. His sister had already hung the paper lanterns.",
-  quoteStart: "“Don’t ",
-  quoteEnd: " before Maya gets here,” he said.",
-  ending: "Just then, they heard a key turn in the lock.",
-};
+export { consentSamplePhrase };
 
 /** The same authored English reading passage opens both lookup examples. */
 export function ConsentPhrasePassage({ onLookup }: { onLookup?: () => void }) {

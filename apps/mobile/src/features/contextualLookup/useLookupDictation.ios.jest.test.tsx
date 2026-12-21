@@ -15,6 +15,7 @@ jest.mock("../ai-consent/useAiPermissions", () => ({
     allowed: true,
     canUse: () => true,
     confirm: async () => true,
+    request: async () => true,
   })),
 }));
 

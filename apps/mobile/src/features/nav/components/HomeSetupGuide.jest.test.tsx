@@ -63,30 +63,12 @@ function setup(
 ) {
   const finish = jest.fn();
   const bookReady = jest.fn();
-  const consent = {
-    data: {
-      choices: [
-        {
-          feature: "phrase" as const,
-          enabled: false,
-          disclosure_version: "v1",
-          recipients: ["Example"],
-        },
-      ],
-    },
-    failed: false,
-    pending: false,
-    madeChoice: false,
-    reload: jest.fn(),
-    save: jest.fn(async () => undefined),
-  };
   function Guide() {
     const [step, setStep] = useState(initial);
     return (
       <HomeSetupGuide
         step={step}
         totalSteps={totalSteps}
-        consent={consent}
         active
         bookAdded={bookAdded}
         hasBook={bookAdded}
@@ -101,7 +83,7 @@ function setup(
     );
   }
   renderWithProviders(<Guide />);
-  return { bookReady, finish, saveConsent: consent.save };
+  return { bookReady, finish };
 }
 
 function beginSwipe(translationX: number, absoluteY = 400) {
@@ -132,7 +114,7 @@ const heading = (name: string) => screen.getByRole("header", { name });
 const button = (name: string) => screen.getByRole("button", { name });
 
 it("switches content and updates the shared progress bar on swipe release, without finishing or changing consent", async () => {
-  const { finish, saveConsent } = setup();
+  const { finish } = setup();
   await act(async () => {
     fireEvent.press(button("Choose a file"));
   });
@@ -148,11 +130,11 @@ it("switches content and updates the shared progress bar on swipe release, witho
   await swipe(-160, 150); // The category/search controls keep their own gestures.
   expect(heading("Find podcasts")).toBeVisible();
   await swipe(-160);
-  expect(heading("Choose which AI features to turn on")).toBeVisible();
+  expect(heading("More ways to learn")).toBeVisible();
   expect(screen.getByRole("progressbar")).toHaveAccessibilityValue({ now: 3 });
   await swipe(-160); // Paging beyond the last step is not a confirmation.
   await beginSwipe(160)(false); // An interrupted swipe cannot select a step.
-  expect(heading("Choose which AI features to turn on")).toBeVisible();
+  expect(heading("More ways to learn")).toBeVisible();
   expect(finish).not.toHaveBeenCalled();
 
   await fireEvent.press(button("Explain a phrase. Open example"));
@@ -168,7 +150,7 @@ it("switches content and updates the shared progress bar on swipe release, witho
   await fireEvent.press(button("Not now"));
   await fireEvent.press(button("Skip for now"));
   expect(finish).toHaveBeenCalledTimes(1);
-  expect(saveConsent).not.toHaveBeenCalled();
+  expect(screen.queryByRole("switch")).toBeNull();
 });
 
 it("reverses swipe directions in RTL and lets a learner revisit an already completed book step", async () => {

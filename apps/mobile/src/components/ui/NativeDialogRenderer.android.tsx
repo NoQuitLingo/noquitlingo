@@ -26,6 +26,7 @@ export function NativeDialogRenderer({
   const { t } = useI18n();
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const [draft, setDraft] = useState("");
+  const [expanded, setExpanded] = useState(false);
   if (!visible) return null;
 
   const details = request.scrollableDetails?.content;
@@ -36,7 +37,7 @@ export function NativeDialogRenderer({
     <Host matchContents>
       <AlertDialog
         modifiers={
-          details
+          details && (expanded || request.kind === "alert")
             ? [
                 height(getScrollableAlertMaxHeight(windowHeight, fontScale)),
                 wrapContentHeight(),
@@ -65,6 +66,23 @@ export function NativeDialogRenderer({
                 <Text>{input.label}</Text>
               </OutlinedTextField.Placeholder>
             </OutlinedTextField>
+          </AlertDialog.Text>
+        ) : request.kind === "confirm" && request.scrollableDetails ? (
+          <AlertDialog.Text>
+            <Column
+              modifiers={[verticalScroll()]}
+              verticalArrangement={{ spacedBy: 8 }}
+            >
+              {request.message ? <Text>{request.message}</Text> : null}
+              <TextButton onClick={() => setExpanded(!expanded)}>
+                <Text>
+                  {expanded
+                    ? t("common:actions.close")
+                    : request.scrollableDetails.actionLabel}
+                </Text>
+              </TextButton>
+              {expanded ? <Text>{details}</Text> : null}
+            </Column>
           </AlertDialog.Text>
         ) : details ? (
           <AlertDialog.Text>

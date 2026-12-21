@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   I18nManager,
+  Keyboard,
   ScrollView,
   StyleSheet,
   View,
@@ -20,7 +21,10 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { DictionaryConversationComposerView } from "../../components/DictionaryConversationSection";
+import {
+  DictionaryConversationComposerView,
+  DictionaryConversationSection,
+} from "../../components/DictionaryConversationSection";
 import {
   DictionaryExplanationSection,
   DictionaryLookupDragHandle,
@@ -36,12 +40,15 @@ import {
   ConsentPhrasePassage,
   consentSamplePhrase,
 } from "./ConsentPhrasePassage";
-import { getConsentPhraseExplanation } from "./consentPhraseExplanations";
+import {
+  getConsentPhraseExplanation,
+  type ConsentPhraseExplanationStyle,
+  consentSampleQuestions,
+  consentSampleQuestion as sampleQuestion,
+  useFollowUpConversation,
+} from "@lumoralingo/shared";
 import { useConsentSampleAutoplay } from "./useConsentSampleAutoplay";
 
-const sampleExplanation = getConsentPhraseExplanation("default", "en-US");
-const sampleQuestion =
-  "Can you give me another example I can use with friends?";
 const ignore = () => {};
 
 type DemoTurn = {
@@ -90,7 +97,20 @@ export function ConsentDictationDemo() {
   const draftLines = textScaleWidth >= 400 ? 2 : textScaleWidth >= 340 ? 3 : 4;
   const draftHeight = Math.ceil(22 * fontScale) * draftLines + 4;
   const [lookup, setLookup] = useState(false);
-  const [turn, setTurn] = useState<DemoTurn>({ phase: "wide", draft: "" });
+  const [explanationStyle, setExplanationStyle] =
+    useState<ConsentPhraseExplanationStyle>("default");
+  const resultScroll = useRef<ScrollView>(null);
+  const [turn, setTurn] = useState<DemoTurn>(
+    reduceMotion
+      ? { phase: "complete", draft: sampleQuestion }
+      : { phase: "wide", draft: "" },
+  );
+  const [replay, setReplay] = useState(0);
+  const conversation = useFollowUpConversation({
+    session: { key: "consent-dictation", sceneKind: "reading" },
+    streamClient: consentSampleQuestions,
+    ready: true,
+  });
   const [laidOut, setLaidOut] = useState(false);
   const showLookup = reduceMotion || lookup;
   const { start: openLookup } = useConsentSampleAutoplay(() => setLookup(true));
@@ -114,6 +134,7 @@ export function ConsentDictationDemo() {
 
   useEffect(() => {
     if (reduceMotion || !laidOut) return;
+    camera.set(0);
 
     let active = true;
     const timers: ReturnType<typeof setTimeout>[] = [];
@@ -148,10 +169,27 @@ export function ConsentDictationDemo() {
       timers.forEach(clearTimeout);
       cancelAnimation(camera);
     };
-  }, [camera, laidOut, reduceMotion]);
+  }, [camera, laidOut, reduceMotion, replay]);
 
   const listening = !reduceMotion && turn.phase === "listen";
-  const question = reduceMotion ? sampleQuestion : turn.draft;
+  const question = turn.draft;
+  const ready = turn.phase === "complete";
+  const canSend = ready && !!question.trim() && conversation.data.canSubmit;
+  const submit = () => {
+    if (!canSend) return;
+    Keyboard.dismiss();
+    conversation.actions.submit(question.trim());
+    setTurn({ phase: "complete", draft: "" });
+  };
+  const replayDraft = () => {
+    Keyboard.dismiss();
+    conversation.actions.reset();
+    if (reduceMotion) setTurn({ phase: "complete", draft: sampleQuestion });
+    else {
+      setTurn({ phase: "wide", draft: "" });
+      setReplay((count) => count + 1);
+    }
+  };
   return (
     <ConsentDemoPhone
       onScreenLayout={onScreenLayout}
@@ -175,12 +213,6 @@ export function ConsentDictationDemo() {
           >
             <DictionaryLookupSheet
               testID="consent-dictation-lookup"
-              accessible
-              accessibilityLabel={
-                question
-                  ? `${consentSamplePhrase}. ${question}`
-                  : consentSamplePhrase
-              }
               onLayout={onSheetLayout}
               style={style.sheet}
             >
@@ -193,32 +225,46 @@ export function ConsentDictationDemo() {
                   onPlayAudio={ignore}
                 />
               </View>
-              <ScrollView style={style.result}>
-                <View pointerEvents="none">
+              <ScrollView ref={resultScroll} style={style.result}>
+                {conversation.data.messages.length ? (
+                  <DictionaryConversationSection conversation={conversation} />
+                ) : (
                   <DictionaryExplanationSection
                     selectedWord={consentSamplePhrase}
-                    contextExplanation={sampleExplanation}
+                    contextExplanation={getConsentPhraseExplanation(
+                      explanationStyle,
+                      "en-US",
+                    )}
                     isExplaining={false}
-                    explainStyle="default"
-                    onExplainStyle={ignore}
-                    onScrollToTop={ignore}
+                    explainStyle={explanationStyle}
+                    onExplainStyle={(nextStyle) => {
+                      if (nextStyle === "simple" || nextStyle === "deep")
+                        setExplanationStyle(nextStyle);
+                    }}
+                    onScrollToTop={() =>
+                      resultScroll.current?.scrollTo({ y: 0, animated: false })
+                    }
                   />
-                </View>
+                )}
               </ScrollView>
-              <View pointerEvents="none" style={style.composerTrack}>
+              <View
+                pointerEvents={ready ? "auto" : "none"}
+                style={style.composerTrack}
+              >
                 <DictionaryConversationComposerView
                   question={question}
-                  onChange={ignore}
-                  onSubmit={ignore}
-                  canSend={reduceMotion || turn.phase === "complete"}
+                  onChange={(draft) => setTurn({ phase: "complete", draft })}
+                  onSubmit={submit}
+                  canSend={canSend}
+                  answering={conversation.data.status === "streaming"}
                   controlsStyle={reduceMotion ? undefined : zoomStyle}
                   inputStyle={{ height: draftHeight, maxHeight: draftHeight }}
                   dictation={{
                     phase: listening ? "listening" : "idle",
                     isActive: listening,
-                    canStart: !listening,
+                    canStart: ready,
                     pressed: !reduceMotion && turn.phase === "press",
-                    onPress: ignore,
+                    onPress: replayDraft,
                   }}
                 />
               </View>

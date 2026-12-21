@@ -37,7 +37,9 @@ export function PodcastRecentClipPanel({
   controller,
   title,
   onClose = controller.clear,
+  lesson = false,
 }: {
+  lesson?: boolean;
   controller: PodcastRecentTranscription;
   title: string;
   onClose?: () => void;
@@ -49,21 +51,17 @@ export function PodcastRecentClipPanel({
   const toast = useOptionalToast();
   const segment = controller.state.segment ?? null;
   const { contentLanguage, learningLanguage } = recentPodcastLanguage(segment);
-  const highlights = useHighlightState(learningLanguage);
+  const highlights = useHighlightState(lesson ? null : learningLanguage);
   const transcript = segment?.transcript ?? "";
   const words = useMemo(
     () => recentPodcastWords(transcript, highlights),
     [transcript, highlights],
   );
-  const { allowed: dictationAllowed } = useAiFeaturePermission(
-    "dictation",
-    Boolean(segment),
-  );
   const { allowed, confirm: confirmPhrase } = useAiFeaturePermission(
     "phrase",
-    Boolean(segment && learningLanguage),
+    Boolean(!lesson && segment && learningLanguage),
   );
-  const phraseAllowed = allowed && Boolean(learningLanguage);
+  const phraseAllowed = !lesson && allowed && Boolean(learningLanguage);
   const save = useRecentPodcastClipSave(segment, saveRecentPodcastClip);
   const replay = useRecentClipReplay(save.replay, segment?.replayAudio);
   const client = useMemo(
@@ -89,6 +87,7 @@ export function PodcastRecentClipPanel({
     contentLanguage,
     learningLanguage: learningLanguage ?? undefined,
     contentRevision: segment?.captureId,
+    lookupPolicy: lesson ? "local-only" : undefined,
   });
   const panelRef = useModalFocus<HTMLDivElement>({
     open: true,
@@ -164,31 +163,33 @@ export function PodcastRecentClipPanel({
               {t("player:recentTranscription.title")}
             </p>
           </div>
-          <button
-            type="button"
-            data-testid="podcast-recent-clip-save"
-            disabled={
-              !save.prepared ||
-              !replay.ready ||
-              save.status === "saving" ||
-              save.status === "saved"
-            }
-            onClick={() => void save.save()}
-            className="flex min-h-9 items-center gap-1 rounded-lg bg-surface-raised px-2 text-xs font-semibold text-text-primary disabled:opacity-40"
-          >
-            {save.status === "saving" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : save.status === "saved" ? (
-              <Check className="h-4 w-4" />
-            ) : (
-              <Scissors className="h-4 w-4" />
-            )}
-            {t(
-              save.status === "saved"
-                ? "player:recentTranscription.saved"
-                : "player:recentTranscription.saveClip",
-            )}
-          </button>
+          {!lesson && (
+            <button
+              type="button"
+              data-testid="podcast-recent-clip-save"
+              disabled={
+                !save.prepared ||
+                !replay.ready ||
+                save.status === "saving" ||
+                save.status === "saved"
+              }
+              onClick={() => void save.save()}
+              className="flex min-h-9 items-center gap-1 rounded-lg bg-surface-raised px-2 text-xs font-semibold text-text-primary disabled:opacity-40"
+            >
+              {save.status === "saving" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : save.status === "saved" ? (
+                <Check className="h-4 w-4" />
+              ) : (
+                <Scissors className="h-4 w-4" />
+              )}
+              {t(
+                save.status === "saved"
+                  ? "player:recentTranscription.saved"
+                  : "player:recentTranscription.saveClip",
+              )}
+            </button>
+          )}
           <button
             type="button"
             aria-label={t("common:actions.close")}
@@ -249,7 +250,7 @@ export function PodcastRecentClipPanel({
                 data-testid="podcast-recent-clip-transcript"
               >
                 {words.map((token) =>
-                  token.isWord && learningLanguage ? (
+                  !lesson && token.isWord && learningLanguage ? (
                     <button
                       key={token.offset}
                       type="button"
@@ -292,7 +293,6 @@ export function PodcastRecentClipPanel({
             conversation={conversation}
             sessionKey={segment.captureId}
             placeholder={t("player:recentTranscription.askPlaceholder")}
-            enableDictation={dictationAllowed}
           />
         ) : null}
       </div>

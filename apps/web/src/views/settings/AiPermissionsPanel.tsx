@@ -1,13 +1,16 @@
 import { Shield } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { formatAiConsentDisclosure } from "@lumoralingo/shared";
+import {
+  formatAiConsentDisclosure,
+  needsAlignmentReview,
+} from "@lumoralingo/shared";
 import { useAiPermissionEditor } from "../../hooks/useAiPermissionEditor";
 import { SettingsRow, SettingsSection, Toggle } from "./SettingsControls";
 
 export function AiPermissionsPanel() {
   const i18n = useI18n();
   const { t } = i18n;
-  const { scope, query, pending, pendingFeature, save } =
+  const { scope, query, data, pending, pendingFeature, save } =
     useAiPermissionEditor();
 
   return (
@@ -16,7 +19,7 @@ export function AiPermissionsPanel() {
       title={t("settings:aiConsent.title")}
       icon={Shield}
     >
-      {query.isError ? (
+      {query.isError && !data ? (
         <button
           type="button"
           className="text-sm text-text-secondary underline"
@@ -24,16 +27,16 @@ export function AiPermissionsPanel() {
         >
           {t("settings:aiConsent.loadFailed")} {t("common:actions.retry")}
         </button>
-      ) : !scope || query.data?.choices.length === 0 ? (
+      ) : !scope || data?.choices.length === 0 ? (
         <p className="text-sm text-text-muted">
           {t("settings:aiConsent.unavailable")}
         </p>
-      ) : query.isPending ? (
+      ) : !data ? (
         <p className="text-sm text-text-muted" role="status">
           {t("common:status.loading")}
         </p>
       ) : (
-        query.data?.choices.map((choice) => {
+        data.choices.map((choice) => {
           const prefix = `settings:aiConsent.${choice.feature}` as const;
           const title = t(`${prefix}.title`);
           return (
@@ -43,6 +46,16 @@ export function AiPermissionsPanel() {
               layout="inline"
               description={formatAiConsentDisclosure(choice, i18n)}
             >
+              {needsAlignmentReview(choice) && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  className="me-3 text-sm font-semibold underline"
+                  onClick={() => void save(choice, true)}
+                >
+                  {t("settings:aiConsent.allowAlignment")}
+                </button>
+              )}
               <Toggle
                 ariaLabel={title}
                 value={choice.enabled}

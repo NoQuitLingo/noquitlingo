@@ -12,11 +12,16 @@ import {
   createMemoryCacheStorage,
 } from "@lumoralingo/shared/client-cache";
 import { aiConsentApi, ApiError, type AiConsentRead } from "@lumoralingo/api";
+import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
+import {
+  initializeMobileI18n,
+  resetMobileI18nForTests,
+} from "../../i18n/mobileI18n";
 import { mobileMMKV } from "../../lib/mmkvStorage";
 import { bindAiConsentSync, readAiConsentIntents } from "./offlineAiConsent";
 import { useAiConsent } from "./useAiConsent";
-import { useAiFeaturePermission } from "./useAiPermissions";
+import { useAiFeaturePermission, mobilePolicy } from "./useAiPermissions";
 
 let mockCache: ClientReadCache;
 let client: QueryClient;
@@ -35,23 +40,41 @@ jest.mock("@lumoralingo/api", () => ({
 jest.mock("../../components/ui/nativeNotice", () => ({
   showNativeNotice: jest.fn(),
 }));
+jest.mock("../../components/ui/nativeDialog", () => ({
+  confirmNativeDialog: jest.fn(),
+}));
+const prompt = jest.mocked(confirmNativeDialog);
 let mockIntentId = 0;
 jest.mock("expo-crypto", () => ({
   randomUUID: () => `intent-${++mockIntentId}`,
 }));
 
+beforeAll(async () => {
+  await initializeMobileI18n({
+    preferredLanguages: ["en-US"],
+    storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    layoutDirectionManager: {
+      isRTL: false,
+      allowRTL: () => {},
+      forceRTL: () => {},
+    },
+  });
+});
+afterAll(() => resetMobileI18nForTests());
 const scope = createCacheScope("https://consent.test", "owner");
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(aiConsentApi.read).mockReset();
   jest.mocked(aiConsentApi.update).mockReset();
   mobileMMKV.clearAll();
+  prompt.mockReset().mockResolvedValue(true);
   focusManager.setFocused(true);
   mockCache = new ClientReadCache(createMemoryCacheStorage());
   mockCache.setScope(scope);
   client = new QueryClient({
     defaultOptions: { queries: { gcTime: Infinity } },
   });
+  stopSync = bindAiConsentSync(mockCache, client);
 });
 afterEach(() => {
   stopSync?.();
@@ -61,15 +84,6 @@ afterEach(() => {
   focusManager.setFocused(undefined);
   onlineManager.setOnline(true);
 });
-const option = {
-  id: "phrase" as const,
-  version: "v1",
-  enabled: false,
-  title: "Explain a phrase",
-  summary: "Sample summary",
-  disclosure: "Sample sharing notice",
-};
-
 function snapshot(enabled: boolean, version = "v1"): AiConsentRead {
   return {
     choices: [
@@ -83,32 +97,44 @@ function snapshot(enabled: boolean, version = "v1"): AiConsentRead {
   };
 }
 
-it("keeps a rejected opt-in off, refreshes the disclosure, and uses the saved choice across screen mounts", async () => {
-  const read = jest.mocked(aiConsentApi.read);
-  const update = jest.mocked(aiConsentApi.update);
-  read
-    .mockResolvedValueOnce(snapshot(false))
-    .mockResolvedValueOnce(snapshot(false, "v2"));
-  update.mockRejectedValueOnce(
-    new ApiError(409, "Review the new disclosure", undefined, {
-      code: "ai.consent.disclosure.changed",
-      params: {},
-      retryable: false,
+it("confirms a Settings enable with the recipient and privacy details", async () => {
+  await mobilePolicy.prompt({
+    kind: "settings",
+    choice: snapshot(false).choices[0],
+    signal: new AbortController().signal,
+  });
+  expect(prompt).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: expect.stringContaining("Fixture recipient"),
+      scrollableDetails: expect.objectContaining({
+        actionLabel: "Privacy details",
+      }),
     }),
   );
-  const onboarding = renderHook(() => useAiConsent(), { wrapper });
-  const feature = renderHook(() => useAiFeaturePermission("phrase"), {
-    wrapper,
+});
+
+it("revalidates the disclosure on a rejected Settings enable and asks again", async () => {
+  jest
+    .mocked(aiConsentApi.read)
+    .mockResolvedValueOnce(snapshot(false))
+    .mockResolvedValue(snapshot(false, "v2"));
+  const update = jest
+    .mocked(aiConsentApi.update)
+    .mockRejectedValueOnce(
+      new ApiError(409, "Review the new disclosure", undefined, {
+        code: "ai.consent.disclosure.changed",
+        params: {},
+        retryable: false,
+      }),
+    )
+    .mockResolvedValue(snapshot(true, "v2"));
+  const { result } = renderHook(() => useAiConsent(), { wrapper });
+  await waitFor(() => expect(result.current.data).toEqual(snapshot(false)));
+  const allow = () =>
+    result.current.save(result.current.data!.choices[0], true);
+  await act(async () => {
+    expect(await allow()).toBe(false);
   });
-  expect(feature.result.current.allowed).toBe(false);
-  await waitFor(() =>
-    expect(onboarding.result.current.data).toEqual(snapshot(false)),
-  );
-  expect(update).not.toHaveBeenCalled();
-  await act(async () => onboarding.result.current.save(option, true));
-  await waitFor(() =>
-    expect(onboarding.result.current.data).toEqual(snapshot(false, "v2")),
-  );
   expect(showNativeNotice).toHaveBeenCalledWith(
     expect.objectContaining({
       message: expect.objectContaining({
@@ -116,36 +142,67 @@ it("keeps a rejected opt-in off, refreshes the disclosure, and uses the saved ch
       }),
     }),
   );
-  expect(onboarding.result.current.madeChoice).toBe(false);
-
-  update.mockResolvedValueOnce(snapshot(true, "v2"));
-  const reviewed = { ...option, version: "v2" };
-  await act(async () => onboarding.result.current.save(reviewed, true));
+  await waitFor(() =>
+    expect(result.current.data).toEqual(snapshot(false, "v2")),
+  );
+  await act(async () => {
+    expect(await allow()).toBe(true);
+  });
+  expect(prompt).toHaveBeenCalledTimes(2);
   expect(update).toHaveBeenLastCalledWith(scope, {
     feature: "phrase",
     enabled: true,
     disclosure_version: "v2",
   });
-  await waitFor(() => expect(feature.result.current.allowed).toBe(true));
-  expect(onboarding.result.current.data).toEqual(snapshot(true, "v2"));
-  onboarding.unmount();
-
-  update.mockResolvedValueOnce(snapshot(false, "v2"));
-  const settings = renderHook(() => useAiConsent(), { wrapper });
   await waitFor(() =>
-    expect(settings.result.current.data).toEqual(snapshot(true, "v2")),
+    expect(result.current.data).toEqual(snapshot(true, "v2")),
   );
-  await act(async () =>
-    settings.result.current.save({ ...reviewed, enabled: true }, false),
-  );
-  expect(update).toHaveBeenLastCalledWith(scope, {
-    feature: "phrase",
-    enabled: false,
-    disclosure_version: "v2",
+});
+
+it("keeps automatic checks silent, respects Not now, then resumes only after an explicit retry succeeds", async () => {
+  jest.mocked(aiConsentApi.read).mockResolvedValue(snapshot(false));
+  const update = jest
+    .mocked(aiConsentApi.update)
+    .mockRejectedValueOnce(new ApiError(503, "unavailable"))
+    .mockResolvedValue(snapshot(true));
+  const { result } = renderHook(() => useAiFeaturePermission("phrase"), {
+    wrapper,
   });
-  await waitFor(() => expect(feature.result.current.allowed).toBe(false));
-  expect(settings.result.current.data).toEqual(snapshot(false, "v2"));
-  expect(read).toHaveBeenCalledTimes(2);
+  expect(await result.current.confirm()).toBe(false);
+  expect(prompt).not.toHaveBeenCalled();
+  prompt.mockResolvedValueOnce(false);
+  await act(async () => {
+    expect(await result.current.request()).toBe(false);
+  });
+  expect(update).not.toHaveBeenCalled();
+  await act(async () => {
+    expect(await result.current.request()).toBe(true);
+  });
+  expect(prompt).toHaveBeenLastCalledWith(
+    expect.objectContaining({ confirmLabel: "Try again" }),
+  );
+  expect(update).toHaveBeenCalledTimes(2);
+  expect(result.current.canUse()).toBe(true);
+});
+
+it("does not accept a pending approval from a retired account", async () => {
+  jest.mocked(aiConsentApi.read).mockResolvedValue(snapshot(false));
+  let accept!: (value: boolean) => void;
+  prompt.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        accept = resolve;
+      }),
+  );
+  const { result } = renderHook(() => useAiFeaturePermission("phrase"), {
+    wrapper,
+  });
+  const request = result.current.request();
+  await waitFor(() => expect(prompt).toHaveBeenCalled());
+  act(() => mockCache.setScope(null));
+  accept(true);
+  expect(await request).toBe(false);
+  expect(aiConsentApi.update).not.toHaveBeenCalled();
 });
 
 it("cannot restore a revoked grant from a read started before the Settings save", async () => {
@@ -167,152 +224,120 @@ it("cannot restore a revoked grant from a read started before the Settings save"
     void client.invalidateQueries({ queryKey: ["ai-permissions"] });
   });
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
-  await act(async () =>
-    settings.result.current.save({ ...option, enabled: true }, false),
-  );
+  await act(async () => {
+    await settings.result.current.save(snapshot(true).choices[0], false);
+  });
   expect(feature.result.current.canUse()).toBe(false);
+  await waitFor(() => expect(aiConsentApi.update).toHaveBeenCalled());
   await act(async () => finishOldRead(snapshot(true)));
   expect(settings.result.current.data).toEqual(snapshot(false));
   expect(feature.result.current.canUse()).toBe(false);
 });
 
-it("keeps an offline Step 3 choice after leaving setup and syncs it without granting early", async () => {
+it("a late Settings enable cannot discard a newer withdrawal", async () => {
   jest.mocked(aiConsentApi.read).mockResolvedValue(snapshot(false));
-  let acknowledge!: (value: AiConsentRead) => void;
-  const update = jest.mocked(aiConsentApi.update).mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        acknowledge = resolve;
-      }),
-  );
-  const setup = renderHook(() => useAiConsent(true, "onboarding"), { wrapper });
+  let complete!: (data: AiConsentRead) => void;
+  const update = jest
+    .mocked(aiConsentApi.update)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+    )
+    .mockResolvedValue(snapshot(false));
+  const first = renderHook(() => useAiConsent(), { wrapper });
   await waitFor(() =>
-    expect(setup.result.current.data).toEqual(snapshot(false)),
+    expect(first.result.current.data).toEqual(snapshot(false)),
   );
-  act(() => onlineManager.setOnline(false));
-  await act(async () => setup.result.current.save(option, true));
-  expect(setup.result.current.data).toEqual(snapshot(true));
-  expect(update).not.toHaveBeenCalled();
-  setup.unmount();
-  client.clear();
-
-  const otherScope = createCacheScope("https://consent.test", "other");
-  act(() => mockCache.setScope(otherScope));
-  const other = renderHook(() => useAiConsent(true, "onboarding"), { wrapper });
-  expect(other.result.current.data).toBeNull();
-  other.unmount();
-  act(() => mockCache.setScope(scope));
-
-  const replay = renderHook(() => useAiConsent(true, "onboarding"), {
-    wrapper,
+  let saving!: Promise<boolean>;
+  act(() => {
+    saving = first.result.current.save(snapshot(false).choices[0], true);
   });
-  expect(replay.result.current.data).toEqual(snapshot(true));
-  replay.unmount();
-  stopSync = bindAiConsentSync(mockCache, client);
-  const feature = renderHook(() => useAiFeaturePermission("phrase"), {
-    wrapper,
+  await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  first.unmount();
+  const next = renderHook(() => useAiConsent(), { wrapper });
+  await act(async () => {
+    await next.result.current.save(snapshot(true).choices[0], false);
+    complete(snapshot(true));
+    await saving;
   });
-  expect(feature.result.current.canUse()).toBe(false);
-  act(() => onlineManager.setOnline(true));
   await waitFor(() =>
-    expect(update).toHaveBeenCalledWith(
+    expect(update).toHaveBeenLastCalledWith(
       scope,
-      { feature: "phrase", enabled: true, disclosure_version: "v1" },
+      expect.objectContaining({ enabled: false }),
       expect.anything(),
     ),
   );
-  expect(feature.result.current.canUse()).toBe(false);
-  jest.mocked(aiConsentApi.read).mockResolvedValue(snapshot(true));
-  await act(async () => acknowledge(snapshot(true)));
-  await waitFor(() => expect(feature.result.current.allowed).toBe(true));
-  expect(readAiConsentIntents(scope)).toEqual([]);
-  expect(showNativeNotice).not.toHaveBeenCalled();
+  expect(next.result.current.data?.choices[0].enabled).toBe(false);
 });
 
-it("retrieves current details but silently drops an offline choice rejected by the server", async () => {
-  const read = jest
-    .mocked(aiConsentApi.read)
-    .mockResolvedValue(snapshot(false));
+it("blocks immediately while offline, survives unmount, and syncs only withdrawals after reconnect", async () => {
+  jest.mocked(aiConsentApi.read).mockResolvedValue(snapshot(true));
   const update = jest
     .mocked(aiConsentApi.update)
-    .mockImplementationOnce(async () => {
-      read.mockResolvedValue(snapshot(false, "v2"));
-      throw new ApiError(409, "Disclosure changed");
-    });
-  stopSync = bindAiConsentSync(mockCache, client);
-  const setup = renderHook(() => useAiConsent(true, "onboarding"), { wrapper });
-  await waitFor(() =>
-    expect(setup.result.current.data).toEqual(snapshot(false)),
-  );
+    .mockResolvedValue(snapshot(false));
+  const settings = renderHook(() => useAiConsent(), { wrapper });
+  const feature = renderHook(() => useAiFeaturePermission("phrase"), {
+    wrapper,
+  });
+  await waitFor(() => expect(feature.result.current.allowed).toBe(true));
   act(() => onlineManager.setOnline(false));
-  await act(async () => setup.result.current.save(option, true));
-  expect(setup.result.current.data).toEqual(snapshot(true));
-
-  act(() => onlineManager.setOnline(true));
-  await waitFor(() =>
-    expect(setup.result.current.data).toEqual(snapshot(false, "v2")),
+  await act(async () => {
+    await settings.result.current.save(snapshot(true).choices[0], false);
+  });
+  expect(settings.result.current.data?.choices[0].enabled).toBe(false);
+  expect(prompt).not.toHaveBeenCalled();
+  expect(update).not.toHaveBeenCalled();
+  expect(readAiConsentIntents(scope)).toHaveLength(1);
+  settings.unmount();
+  jest.mocked(aiConsentApi.read).mockResolvedValue(snapshot(false));
+  act(() => {
+    onlineManager.setOnline(true);
+    expect(feature.result.current.canUse()).toBe(false);
+  });
+  await waitFor(() => expect(readAiConsentIntents(scope)).toEqual([]));
+  expect(update).toHaveBeenCalledWith(
+    scope,
+    expect.objectContaining({ enabled: false, feature: "phrase" }),
+    expect.anything(),
   );
-  expect(update).toHaveBeenCalledTimes(1);
-  expect(readAiConsentIntents(scope)).toEqual([]);
-  expect(showNativeNotice).not.toHaveBeenCalled();
+  expect(feature.result.current.canUse()).toBe(false);
 });
 
-it("retries a backend outage silently without requiring a device reconnect", async () => {
+it("never replays a queued opt-in from an older onboarding build", async () => {
+  const key = `ai-consent-pending:v1::${encodeURIComponent(scope)}`;
+  mobileMMKV.set(
+    key,
+    JSON.stringify([
+      { id: "old", feature: "phrase", enabled: true, disclosure_version: "v1" },
+    ]),
+  );
+  expect(readAiConsentIntents(scope)).toEqual([]);
+  expect(aiConsentApi.update).not.toHaveBeenCalled();
+});
+
+it("retries an unsynchronized withdrawal without requiring a device reconnect", async () => {
   jest.useFakeTimers();
   try {
-    const read = jest
-      .mocked(aiConsentApi.read)
-      .mockResolvedValue(snapshot(false));
+    jest.mocked(aiConsentApi.read).mockResolvedValue(snapshot(true));
     const update = jest
       .mocked(aiConsentApi.update)
-      .mockResolvedValue(snapshot(true));
-    stopSync = bindAiConsentSync(mockCache, client);
-    const setup = renderHook(() => useAiConsent(true, "onboarding"), {
-      wrapper,
+      .mockRejectedValueOnce(new ApiError(503, "offline"))
+      .mockResolvedValue(snapshot(false));
+    const { result } = renderHook(() => useAiConsent(), { wrapper });
+    await waitFor(() => expect(result.current.data).toEqual(snapshot(true)));
+    await act(async () => {
+      await result.current.save(snapshot(true).choices[0], false);
     });
-    await waitFor(() =>
-      expect(setup.result.current.data).toEqual(snapshot(false)),
-    );
-    read.mockRejectedValueOnce(new ApiError(503, "Server unavailable"));
-    await act(async () => setup.result.current.save(option, true));
-
-    expect(update).not.toHaveBeenCalled();
-    expect(setup.result.current.data).toEqual(snapshot(true));
-    await act(async () => jest.advanceTimersByTimeAsync(30_000));
-
-    await waitFor(() => expect(readAiConsentIntents(scope)).toEqual([]));
     expect(update).toHaveBeenCalledTimes(1);
-    expect(showNativeNotice).not.toHaveBeenCalled();
+    expect(result.current.data?.choices[0].enabled).toBe(false);
+    await act(async () => jest.advanceTimersByTimeAsync(30_000));
+    await waitFor(() => expect(readAiConsentIntents(scope)).toEqual([]));
+    expect(update).toHaveBeenCalledTimes(2);
   } finally {
     jest.useRealTimers();
   }
-});
-
-it("does not create a choice for an account with no previously loaded disclosure", async () => {
-  onlineManager.setOnline(false);
-  const setup = renderHook(() => useAiConsent(true, "onboarding"), { wrapper });
-  await act(async () => setup.result.current.save(option, true));
-  expect(setup.result.current.data).toBeNull();
-  expect(readAiConsentIntents(scope)).toEqual([]);
-});
-
-it("does not grant a feature the learner withdrew before the phone reconnected", async () => {
-  jest.mocked(aiConsentApi.read).mockResolvedValue(snapshot(false));
-  stopSync = bindAiConsentSync(mockCache, client);
-  const setup = renderHook(() => useAiConsent(true, "onboarding"), { wrapper });
-  await waitFor(() =>
-    expect(setup.result.current.data).toEqual(snapshot(false)),
-  );
-  act(() => onlineManager.setOnline(false));
-  await act(async () => setup.result.current.save(option, true));
-  await act(async () =>
-    setup.result.current.save({ ...option, enabled: true }, false),
-  );
-
-  act(() => onlineManager.setOnline(true));
-  await waitFor(() => expect(readAiConsentIntents(scope)).toEqual([]));
-  expect(setup.result.current.data).toEqual(snapshot(false));
-  expect(aiConsentApi.update).not.toHaveBeenCalled();
 });
 
 it("withdraws an otherwise enabled control when the device goes offline", async () => {

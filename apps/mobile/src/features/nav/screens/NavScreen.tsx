@@ -87,7 +87,6 @@ import {
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import { HomeCollectionRail } from "../components/HomeCollectionRail";
-import { useAiConsent } from "../../ai-consent/useAiConsent";
 import { HomeEmptyShowcase } from "../components/HomeEmptyShowcase";
 import { HomeSetupGuide } from "../components/HomeSetupGuide";
 import { useHomeSetup } from "../useHomeSetup";
@@ -752,11 +751,6 @@ const NavDashboard = memo(function NavDashboard({
   useEffect(() => {
     onDashboardState(hasHomeData, retainDashboard);
   }, [hasHomeData, onDashboardState, retainDashboard]);
-  const aiConsent = useAiConsent(
-    Boolean(isNavScreenFocused && setupStep && setupStep !== "intro"),
-    "onboarding",
-  );
-  const offerConsent = !aiConsent.data || aiConsent.data.choices.length > 0;
   const markSetupBookReady = useCallback(
     () => saveSetup("podcasts-with-book"),
     [saveSetup],
@@ -917,8 +911,7 @@ const NavDashboard = memo(function NavDashboard({
     return (
       <HomeSetupGuide
         step={setupStep}
-        totalSteps={offerConsent || setupStep === "ai-consent" ? 3 : 2}
-        consent={aiConsent}
+        totalSteps={3}
         active={isNavScreenFocused}
         bookAdded={bookAdded}
         hasBook={collectionCounts.reading > 0}

@@ -22,6 +22,7 @@ import type { AiConsentFeature } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { ExplanationLocale } from "@lumoralingo/shared";
 
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -48,18 +49,17 @@ type ConsentFeature = {
 export type ConsentOption = ConsentFeature & {
   version: string;
   enabled: boolean;
+  alignmentReview?: boolean;
 };
 
 type Props = {
-  options: ConsentOption[];
-  onChange: (option: ConsentOption, enabled: boolean) => void;
+  options?: ConsentOption[];
+  onChange?: (option: ConsentOption, enabled: boolean) => void;
   navigation:
     | {
         finish: () => void;
-        madeChoice: boolean;
         embedded?: boolean;
         onPreviewChange?: (open: boolean) => void;
-        previewOnly?: boolean;
       }
     | { back: () => void };
   pending?: boolean;
@@ -67,25 +67,20 @@ type Props = {
   sampleExplanationLocale?: ExplanationLocale | null;
 };
 
-// A collapsed preview disclosure must not hide the live disclosure on recovery.
 type FeatureVersions = Partial<Record<AiConsentFeature, string | null>>;
-
-const onboardingOrder: Record<AiConsentFeature, number> = {
-  phrase: 0,
-  library: 1,
-  clip: 2,
-  live_cc: 3,
-  dictation: 4,
-};
-const onboardingFeatures = Object.keys(onboardingOrder) as AiConsentFeature[];
-const isOnboardingFeature = (id: AiConsentFeature) =>
-  Platform.OS !== "ios" || id !== "dictation";
+const onboardingFeatures: AiConsentFeature[] = [
+  "phrase",
+  "library",
+  "clip",
+  "dictation",
+  "live_cc",
+];
 
 const enterExample = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
 const ignoreSwitchChange = () => {};
 
 export function AiConsentOptions({
-  options,
+  options = [],
   onChange,
   navigation,
   pending = false,
@@ -100,25 +95,13 @@ export function AiConsentOptions({
   useLayoutEffect(() => {
     onPreviewChange?.(previewOpen);
   }, [onPreviewChange, previewOpen]);
-  const [collapsedVersions, setCollapsedVersions] = useState<FeatureVersions>(
-    {},
-  );
+  const [expandedVersions, setExpandedVersions] = useState<FeatureVersions>({});
   const insets = useSafeAreaInsets();
   const style = useThemedStyles(styles);
 
-  const revealDisclosure = useCallback((id: AiConsentFeature) => {
-    setCollapsedVersions((current) =>
-      current[id] !== undefined ? { ...current, [id]: undefined } : current,
-    );
-  }, []);
-
-  const closeExample = useCallback(() => {
-    if (example) revealDisclosure(example.id);
-    setExample(null);
-  }, [example, revealDisclosure]);
-
+  const closeExample = useCallback(() => setExample(null), []);
   function toggleDisclosure(id: AiConsentFeature, version: string | null) {
-    setCollapsedVersions((current) => ({
+    setExpandedVersions((current) => ({
       ...current,
       [id]: current[id] === version ? undefined : version,
     }));
@@ -145,26 +128,14 @@ export function AiConsentOptions({
       };
   const footerInset = { paddingBottom: Math.max(insets.bottom, 16) };
   const finish = "finish" in navigation ? navigation.finish : undefined;
-  const previewOnly =
-    "finish" in navigation ? navigation.previewOnly : undefined;
-  const visibleFeatures: (ConsentOption | ConsentFeature)[] = previewOnly
-    ? onboardingFeatures.filter(isOnboardingFeature).map((id) => ({
+  const visibleFeatures: (ConsentOption | ConsentFeature)[] = finish
+    ? onboardingFeatures.map((id) => ({
         id,
         title: t(`settings:aiConsent.${id}.title`),
         summary: t(`settings:aiConsent.${id}.summary`),
-        disclosure: t(`settings:aiConsent.offlineSharing.${id}`),
+        disclosure: "",
       }))
-    : finish
-      ? options
-          .filter(({ id }) => isOnboardingFeature(id))
-          .sort((a, b) => onboardingOrder[a.id] - onboardingOrder[b.id])
-      : options;
-  const madeChoice =
-    "madeChoice" in navigation &&
-    (navigation.madeChoice ||
-      visibleFeatures.some(
-        (feature) => "enabled" in feature && feature.enabled,
-      ));
+    : options;
 
   return (
     <View
@@ -210,12 +181,14 @@ export function AiConsentOptions({
           </Text>
           {visibleFeatures.length > 0 ? (
             <>
-              <Text style={style.intro}>{t("settings:aiConsent.intro")}</Text>
-              <View style={style.featureList}>
+              {finish && (
+                <Text style={style.intro}>{t("settings:aiConsent.intro")}</Text>
+              )}
+              <View style={[style.featureList, !finish && style.settingsList]}>
                 {visibleFeatures.map((feature) => {
                   const option = "version" in feature ? feature : undefined;
                   const version = option?.version ?? null;
-                  const expanded = collapsedVersions[feature.id] !== version;
+                  const expanded = expandedVersions[feature.id] === version;
                   return (
                     <FeatureRow
                       key={feature.id}
@@ -229,14 +202,10 @@ export function AiConsentOptions({
                         option && {
                           enabled: option.enabled,
                           pending,
-                          onToggle: () => {
-                            if (pending) return;
-                            if (!option.enabled && !expanded) {
-                              revealDisclosure(option.id);
-                              return;
-                            }
-                            onChange(option, !option.enabled);
-                          },
+                          onToggle: () => onChange?.(option, !option.enabled),
+                          allowAlignment: option.alignmentReview
+                            ? () => onChange?.(option, true)
+                            : undefined,
                         }
                       }
                     />
@@ -251,21 +220,14 @@ export function AiConsentOptions({
         {finish && (
           <View style={[style.footer, footerInset]}>
             <View style={style.actions}>
-              <Text style={style.footerText}>
-                {t("settings:aiConsent.footer")}
-              </Text>
-              {madeChoice && (
-                <SettingsActionButton
-                  label={t("common:actions.continue")}
-                  variant="primary"
-                  busy={pending}
-                  onPress={finish}
-                />
-              )}
+              <SettingsActionButton
+                label={t("settings:aiConsent.finish")}
+                variant="primary"
+                onPress={finish}
+              />
               <SettingsActionButton
                 label={t("settings:aiConsent.skip")}
-                variant={madeChoice ? "ghost" : "secondary"}
-                busy={pending}
+                variant="ghost"
                 onPress={finish}
               />
             </View>
@@ -283,7 +245,7 @@ export function AiConsentOptions({
           <ExampleHeader title={example.title} onBack={closeExample} />
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : undefined}
-            enabled={example.id === "library"}
+            enabled={example.id === "library" || example.id === "dictation"}
             style={style.exampleScene}
           >
             {example.id === "clip" ? (
@@ -346,76 +308,71 @@ function FeatureRow({
     enabled: boolean;
     pending: boolean;
     onToggle: () => void;
+    allowAlignment?: () => void;
   };
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const style = useThemedStyles(styles);
   const { id, title, summary, disclosure } = feature;
-  const sharingLabel = t("settings:aiConsent.sharing");
-  const switchDisabled = !permission || permission.pending;
   return (
     <View style={style.feature} testID={`ai-consent-${id}`}>
       <View style={style.featureLine}>
         <StyledPressable
           accessibilityRole="button"
-          accessibilityLabel={t("settings:aiConsent.open", { title })}
-          accessibilityHint={summary}
-          onPress={onPreview}
-          style={({ pressed }) => [style.openPreview, pressed && style.pressed]}
-        >
-          <Text style={style.featureTitle}>{title}</Text>
-        </StyledPressable>
-        <StyledPressable
-          accessibilityLabel={t("settings:aiConsent.sharingFor", { title })}
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          onPress={onToggleDisclosure}
+          accessibilityLabel={
+            permission
+              ? t("settings:aiConsent.sharingFor", { title })
+              : t("settings:aiConsent.open", { title })
+          }
+          accessibilityHint={permission ? undefined : summary}
+          accessibilityState={permission ? { expanded } : undefined}
+          onPress={permission ? onToggleDisclosure : onPreview}
           style={({ pressed }) => [
-            style.disclosureButton,
+            style.openPreview,
+            permission && style.setting,
             pressed && style.pressed,
           ]}
         >
-          {expanded ? (
-            <ChevronUp size={16} color={colors.text.muted} />
+          <View style={style.featureInfo}>
+            <Text style={style.featureTitle}>{title}</Text>
+            {!permission && <Text style={style.featureSummary}>{summary}</Text>}
+          </View>
+          {permission ? (
+            expanded ? (
+              <ChevronUp size={17} color={colors.text.muted} />
+            ) : (
+              <ChevronDown size={17} color={colors.text.muted} />
+            )
           ) : (
-            <ChevronDown size={16} color={colors.text.muted} />
+            <ForwardChevronIcon size={18} color={colors.text.muted} />
           )}
         </StyledPressable>
-        {/* Keep the switch in place without presenting a saved value before it loads. */}
-        <StyledPressable
-          accessibilityLabel={
-            expanded && permission?.enabled === false
-              ? `${title}. ${sharingLabel} ${disclosure}`
-              : title
-          }
-          accessibilityHint={
-            !expanded && permission?.enabled === false
-              ? t("settings:aiConsent.disclosureFirst")
-              : undefined
-          }
-          accessibilityRole="switch"
-          accessibilityState={{
-            checked: permission?.enabled,
-            disabled: switchDisabled,
-          }}
-          disabled={switchDisabled}
-          testID={`ai-consent-toggle-${id}`}
-          onPress={permission?.onToggle}
-          style={style.switchSlot}
-        >
-          <View
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
+        {permission && (
+          <StyledPressable
+            accessibilityLabel={title}
+            accessibilityRole="switch"
+            accessibilityState={{
+              checked: permission.enabled,
+              disabled: permission.pending,
+            }}
+            disabled={permission.pending}
+            testID={`ai-consent-toggle-${id}`}
+            onPress={permission.onToggle}
+            style={style.switchSlot}
           >
-            <ExpoSettingsSwitch
-              value={permission?.enabled ?? false}
-              disabled={!permission}
-              onValueChange={ignoreSwitchChange}
-            />
-          </View>
-        </StyledPressable>
+            <View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <ExpoSettingsSwitch
+                value={permission.enabled}
+                onValueChange={ignoreSwitchChange}
+              />
+            </View>
+          </StyledPressable>
+        )}
       </View>
       {expanded && (
         <View style={style.disclosure}>
@@ -423,9 +380,16 @@ function FeatureRow({
             style={style.disclosureText}
             testID={`ai-consent-sharing-${id}`}
           >
-            <Text style={style.disclosureLabel}>{sharingLabel} </Text>
             {disclosure}
           </Text>
+          {permission?.allowAlignment && (
+            <SettingsActionButton
+              variant="secondary"
+              label={t("settings:aiConsent.allowAlignment")}
+              busy={permission.pending}
+              onPress={permission.allowAlignment}
+            />
+          )}
         </View>
       )}
     </View>
@@ -507,20 +471,20 @@ const styles = createThemedStyles(({ colors }) => {
       minHeight: 74,
     },
     pressed: { backgroundColor: colors.action.ghostBgHover },
+    settingsList: { marginTop: 18 },
+    setting: { minHeight: 56, paddingVertical: 11 },
+    featureInfo: { flex: 1, gap: 4 },
+    featureSummary: {
+      fontSize: 14,
+      lineHeight: 19,
+      color: colors.text.secondary,
+    },
     featureTitle: {
-      flex: 1,
       color: colors.text.primary,
       fontSize: 16,
       fontWeight: "700",
     },
     switchSlot: { minWidth: 53, minHeight: 48, justifyContent: "center" },
-    disclosureButton: {
-      width: 48,
-      height: 48,
-      borderRadius: 12,
-      alignItems: "center",
-      justifyContent: "center",
-    },
     disclosure: {
       borderStartWidth: 2,
       borderColor: colors.border.default,
@@ -535,7 +499,6 @@ const styles = createThemedStyles(({ colors }) => {
       fontSize: 15,
       lineHeight: 22,
     },
-    disclosureLabel: { color: colors.text.primary, fontWeight: "600" },
     footer: {
       paddingTop: 12,
       paddingHorizontal: 24,
@@ -543,13 +506,6 @@ const styles = createThemedStyles(({ colors }) => {
       borderTopWidth: line,
     },
     actions: { width: "100%", maxWidth: 464, alignSelf: "center", gap: 8 },
-    footerText: {
-      color: colors.text.secondary,
-      fontSize: 14,
-      lineHeight: 20,
-      textAlign: "center",
-      marginBottom: 3,
-    },
     examplePage: {
       ...StyleSheet.absoluteFill,
       backgroundColor: colors.surface.subtle,

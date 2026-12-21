@@ -235,7 +235,7 @@ export class RecentPodcastAudio {
   }
 }
 
-function encodePcm16(
+export function encodePcm16(
   samples: Float32Array,
   sampleRate: number,
   outputRate = 16000,

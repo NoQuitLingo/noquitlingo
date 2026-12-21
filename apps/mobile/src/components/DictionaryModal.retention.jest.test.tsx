@@ -7,6 +7,13 @@ import { DictionaryModal } from "./DictionaryModal";
 
 let mockAdmission = { scope: "account-a", epoch: 0 };
 const mockListeners = new Set<() => void>();
+jest.mock("../features/ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    allowed: false,
+    request: async () => false,
+  }),
+}));
+
 jest.mock("react-native-gesture-handler", () =>
   require("../test/reactNativeGestureHandlerMock"),
 );

@@ -93,6 +93,7 @@ const DeviceDictionarySettingsPage = lazy(
 );
 
 // Podcast
+import { AiConsentProvider } from "./components/AiConsentProvider";
 import { PodcastProvider } from "./context/PodcastContext";
 import { AudiobookPlaybackProvider } from "./context/AudiobookPlaybackContext";
 
@@ -711,14 +712,16 @@ function RuntimeScopedApp() {
     return (
       <GlobalProvider>
         <AuthenticatedWebContentUploadProvider>
-          <PodcastProvider>
-            <AudiobookPlaybackProvider>
-              <WebAudiobookActivityBridge />
-              {routeContent}
-              <PlayerBar />
-              <AudiobookPlayerBar />
-            </AudiobookPlaybackProvider>
-          </PodcastProvider>
+          <AiConsentProvider>
+            <PodcastProvider>
+              <AudiobookPlaybackProvider>
+                <WebAudiobookActivityBridge />
+                {routeContent}
+                <PlayerBar />
+                <AudiobookPlayerBar />
+              </AudiobookPlaybackProvider>
+            </PodcastProvider>
+          </AiConsentProvider>
         </AuthenticatedWebContentUploadProvider>
       </GlobalProvider>
     );
@@ -727,14 +730,16 @@ function RuntimeScopedApp() {
   return (
     <GlobalProvider>
       <AuthenticatedWebContentUploadProvider>
-        <PodcastProvider>
-          <AudiobookPlaybackProvider>
-            <WebAudiobookActivityBridge />
-            {routeContent}
-            <PlayerBar />
-            <AudiobookPlayerBar />
-          </AudiobookPlaybackProvider>
-        </PodcastProvider>
+        <AiConsentProvider>
+          <PodcastProvider>
+            <AudiobookPlaybackProvider>
+              <WebAudiobookActivityBridge />
+              {routeContent}
+              <PlayerBar />
+              <AudiobookPlayerBar />
+            </AudiobookPlaybackProvider>
+          </PodcastProvider>
+        </AiConsentProvider>
       </AuthenticatedWebContentUploadProvider>
     </GlobalProvider>
   );

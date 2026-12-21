@@ -10,6 +10,7 @@ import { ScanLine, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
+import { NativeDialogHost } from "../../components/ui/NativeDialogHost";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
@@ -65,6 +66,7 @@ export function SessionToolsSheet({
         nestedScrollEnabled
         testID="player-session-tools-panel"
       >
+        {visible && <NativeDialogHost modal />}
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>
             {t("player:session.tools")}

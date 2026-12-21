@@ -42,6 +42,7 @@ function options() {
       allowed: true,
       canUse: vi.fn(() => true),
       confirm: vi.fn(async () => true),
+      request: vi.fn(async () => true),
     },
     snapshot: vi.fn(async (seconds: 15 | 30) => ({
       pcmBase64: `window-${seconds}`,
@@ -87,8 +88,17 @@ describe("podcast transcript alignment action", () => {
           disclosure_version: "saved-live-cc",
           recipients: ["LumoraLingo"],
           alignment_recipients: ["Alibaba Cloud"],
+          alignment_enabled: true,
         },
       ],
+    });
+    const { createAiConsentStore } = await import("./aiConsentStore");
+    const store = createAiConsentStore({
+      getItem: () => null,
+      subscribe: () => () => {},
+      randomUUID: () => "fixture",
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
     });
     const client = new QueryClient();
     const cache = new ClientReadCache(createMemoryCacheStorage());
@@ -98,6 +108,7 @@ describe("podcast transcript alignment action", () => {
         cache,
         "podcast_alignment",
         true,
+        { store, prompt: vi.fn(), notify: vi.fn() },
         client,
       );
       return usePodcastTranscriptAlignment({ ...input, permission });
@@ -143,13 +154,13 @@ describe("podcast transcript alignment action", () => {
     rerender();
     expect(result.current.available).toBe(false);
     expect(await align()).toBeNull();
-    expect(input.permission.confirm).not.toHaveBeenCalled();
+    expect(input.permission.request).not.toHaveBeenCalled();
     expect(input.snapshot).not.toHaveBeenCalled();
   });
 
   it("never snapshots or uploads when the grant cannot be confirmed", async () => {
     const input = options();
-    input.permission.confirm.mockResolvedValue(false);
+    input.permission.request.mockResolvedValue(false);
     const post = vi.spyOn(podcastApi, "alignTranscript");
     const { result } = renderHook(() => usePodcastTranscriptAlignment(input));
     await waitFor(() => expect(result.current.available).toBe(true));

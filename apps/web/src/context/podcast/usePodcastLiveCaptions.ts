@@ -94,7 +94,7 @@ export function usePodcastLiveCaptions({
   );
   const offeredRef = useRef(offered);
   const streamingRef = useRef(streaming);
-  const { allowed, canUse, confirm } = useAiFeaturePermission(
+  const { allowed, canUse, request } = useAiFeaturePermission(
     "live_cc",
     streaming && liveCaptions.isAvailable,
   );
@@ -551,20 +551,23 @@ export function usePodcastLiveCaptions({
       // the promise settles. Do not disturb the prepared subtitle path.
       let withdrawn = false;
       let permitted = false;
-      if (offeredRef.current && canUse()) {
+      if (offeredRef.current) {
         const offOffer = watchClientOffer(
           (caps) => isRealtimeCaptionAvailable(caps.features.captions),
           () => {
             withdrawn = true;
           },
         );
+        let granted = canUse();
         const offConsent = getWebClientReadQueryClient()
           .getQueryCache()
           .subscribe(() => {
-            if (!canUse()) withdrawn = true;
+            const next = canUse();
+            if (granted && !next) withdrawn = true;
+            granted = next;
           });
         try {
-          permitted = await confirm();
+          permitted = await request();
         } finally {
           offOffer();
           offConsent();
@@ -572,8 +575,6 @@ export function usePodcastLiveCaptions({
       }
       if (!isCurrentRequest()) return;
       if (withdrawn || !offeredRef.current || !permitted || !canUse()) {
-        if (!withdrawn && offeredRef.current)
-          addToast(t("settings:aiConsent.permissionRequired"), "info");
         setLiveCaptions((state) => ({
           ...createInitialLiveCaptionState(),
           isAvailable: state.isAvailable,
@@ -671,7 +672,7 @@ export function usePodcastLiveCaptions({
     audioRef,
     cache,
     canUse,
-    confirm,
+    request,
     formatMessage,
     locale,
     syncPreparedCaptionAtTime,

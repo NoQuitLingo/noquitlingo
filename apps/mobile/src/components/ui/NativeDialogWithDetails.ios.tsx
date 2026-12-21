@@ -157,7 +157,7 @@ export function NativeDialogWithDetails({
           </BottomSheet>
         ) : null}
       </Host>
-      {request.kind === "alert" && alertDetails ? (
+      {alertDetails ? (
         <NativeAlertDetailsSheet
           visible={detailsOpen}
           title={alertDetails.title}
@@ -165,7 +165,10 @@ export function NativeDialogWithDetails({
           content={alertDetails.content}
           closeLabel={closeLabel}
           onClose={closeDetails}
-          onDismiss={() => choose(true)}
+          onDismiss={() => {
+            if (request.kind === "alert") choose(true);
+            else if (active.current) setPromptOpen(true);
+          }}
         />
       ) : null}
     </>
