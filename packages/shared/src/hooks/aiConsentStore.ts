@@ -49,7 +49,32 @@ function parseList<T>(raw: string | null): T[] {
 
 export type AiConsentStore = ReturnType<typeof createAiConsentStore>;
 export function createAiConsentStore(storage: AiConsentStorage) {
-  function useLocalList<T>(key: string | null) {
+  // A full or blocked store must not prevent an Off tap from taking effect
+  // now. Keep only unsaved withdrawals here, never approvals or display data.
+  const temporary = new Map<string, Intent[]>();
+  const observers = new Set<(scope: string) => void>();
+  function subscribeTemporary(changed: (scope: string) => void) {
+    observers.add(changed);
+    return () => {
+      observers.delete(changed);
+    };
+  }
+
+  function setTemporary(scope: string, intents: Intent[]) {
+    if (intents.length) temporary.set(scope, intents);
+    else temporary.delete(scope);
+    observers.forEach((changed) => changed(scope));
+  }
+
+  function read(key: string) {
+    try {
+      return storage.getItem(key);
+    } catch {
+      return undefined; // An unreadable queue is not proof of no veto.
+    }
+  }
+
+  function useStoredValue(key: string | null) {
     const subscribe = useCallback(
       (listener: () => void) => {
         if (!key) return () => {};
@@ -60,26 +85,40 @@ export function createAiConsentStore(storage: AiConsentStorage) {
       },
       [key],
     );
-    const read = useCallback(() => (key ? storage.getItem(key) : null), [key]);
-    const raw = useSyncExternalStore(subscribe, read, read);
-    return useMemo(() => parseList<T>(raw), [raw]);
+    const snapshot = useCallback(() => (key ? read(key) : null), [key]);
+    return useSyncExternalStore(subscribe, snapshot, snapshot);
   }
 
   function useSeenAiDisclosure(scope: string | null) {
-    return useLocalList<AiConsentChoice>(scope ? displayKey(scope) : null);
+    const raw = useStoredValue(scope ? displayKey(scope) : null);
+    return useMemo(() => parseList<AiConsentChoice>(raw ?? null), [raw]);
+  }
+
+  function withdrawals(raw: string | null | undefined, local: Intent[] = []) {
+    // Older onboarding builds also stored opt-ins. Never replay them.
+    const stored = parseList<Intent>(raw ?? null).filter(
+      (row) => row.enabled === false,
+    );
+    return {
+      readable: raw !== undefined,
+      stored,
+      pending: [...local, ...stored],
+    };
   }
 
   function useAiConsentIntents(scope: string | null) {
-    const rows = useLocalList<Intent>(scope ? intentKey(scope) : null);
-    return rows.filter((row) => row.enabled === false);
+    const raw = useStoredValue(scope ? intentKey(scope) : null);
+    const snapshot = () => (scope ? temporary.get(scope) : undefined);
+    const local = useSyncExternalStore(subscribeTemporary, snapshot, snapshot);
+    return withdrawals(raw, local);
+  }
+
+  function withdrawalState(scope: string) {
+    return withdrawals(read(intentKey(scope)), temporary.get(scope));
   }
 
   function readAiConsentIntents(scope: string) {
-    // Older onboarding builds also stored opt-ins. Never send a legacy
-    // queued approval without a fresh explicit action.
-    return parseList<Intent>(storage.getItem(intentKey(scope))).filter(
-      (row) => row.enabled === false,
-    );
+    return withdrawalState(scope).pending;
   }
 
   // Keep only the fields needed to render the previously seen switch and terms.
@@ -94,21 +133,51 @@ export function createAiConsentStore(storage: AiConsentStorage) {
     }
   }
 
-  function withdraw(scope: string, choice: AiConsentChoice) {
-    const remaining = readAiConsentIntents(scope).filter(
-      (intent) => intent.feature !== choice.feature,
-    );
+  async function withdraw(scope: string, choice: AiConsentChoice) {
+    const busy = writes.has(scope);
+    const { readable, stored } = withdrawalState(scope);
+    const others = (rows: Intent[]) =>
+      rows.filter((row) => row.feature !== choice.feature);
     const intent: Intent = {
       id: storage.randomUUID(),
       feature: choice.feature,
       enabled: false,
       disclosure_version: choice.disclosure_version,
     };
-    storage.setItem(intentKey(scope), JSON.stringify([...remaining, intent]));
+    let durable = false;
+    if (readable) {
+      try {
+        storage.setItem(
+          intentKey(scope),
+          JSON.stringify([...others(stored), intent]),
+        );
+        durable = true;
+      } catch {
+        // Notify the same account-scoped sync writer even on quota failure.
+      }
+    }
+    if (!durable)
+      setTemporary(scope, [...others(temporary.get(scope) ?? []), intent]);
+
+    // The subscription starts the first send synchronously on Web. Reflect
+    // that attempt in Settings without waiting for a prior save or a retry.
+    if (!busy) await writes.get(scope)?.catch(() => {});
+    return (
+      durable ||
+      !readAiConsentIntents(scope).some((row) => row.id === intent.id)
+    );
   }
 
   function acknowledge(scope: string, id: string) {
-    const previous = readAiConsentIntents(scope);
+    const local = temporary.get(scope);
+    if (local?.some((intent) => intent.id === id)) {
+      setTemporary(
+        scope,
+        local.filter((intent) => intent.id !== id),
+      );
+      return;
+    }
+    const { stored: previous } = withdrawalState(scope);
     const next = previous.filter((intent) => intent.id !== id);
     if (next.length === previous.length) return; // A newer tap replaced it.
     if (next.length) storage.setItem(intentKey(scope), JSON.stringify(next));
@@ -241,6 +310,9 @@ export function createAiConsentStore(storage: AiConsentStorage) {
       const scope = cache.getAdmission().scope;
       if (scope && key === intentKey(scope)) wake();
     });
+    const onTemporary = subscribeTemporary((scope) => {
+      if (scope === cache.getAdmission().scope) wake();
+    });
     const onOnline = onlineManager.subscribe(wake);
     const onFocus = focusManager.subscribe(wake);
     wake();
@@ -251,6 +323,7 @@ export function createAiConsentStore(storage: AiConsentStorage) {
       unwatch();
       onScope();
       onIntent();
+      onTemporary();
       onOnline();
       onFocus();
     };
@@ -260,6 +333,7 @@ export function createAiConsentStore(storage: AiConsentStorage) {
     useSeenAiDisclosure,
     useAiConsentIntents,
     readAiConsentIntents,
+    withdrawalState,
     rememberAiConsentDisplay,
     withdraw,
     acknowledgeWithdrawal: acknowledge,
