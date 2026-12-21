@@ -1233,6 +1233,20 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
         await change(client, headers, "live_cc", True, expanded_version)
     ).status_code == 200
     assert (await snapshot(client, headers))["live_cc"]["alignment_enabled"]
+
+    # Only the Live CC recipient changes. The unchanged alignment provider
+    # must not receive audio while the shared subtitle switch is off.
+    with monkeypatch.context() as changed_live:
+        configure_asr(
+            changed_live, ASR_MAIN_FEATURES="live_cc,clip,dictation,podcast_alignment"
+        )
+        live = (await snapshot(client, headers))["live_cc"]
+        assert live["attention"] == "review" and not live["enabled"]
+        assert live["alignment_recipients"] == ["Alibaba Cloud"]
+        assert not live["alignment_enabled"]
+        denied = await client.post(path, headers=headers, json=body)
+        assert denied.status_code == 403 and not sessions
+
     result = await client.post(path, headers=headers, json=body)
     assert result.status_code == 200, result.text
     assert result.json()["offset_seconds"] == 37
