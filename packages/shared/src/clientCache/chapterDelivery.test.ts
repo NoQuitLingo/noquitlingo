@@ -481,7 +481,7 @@ describe("strict descriptor and route validation", () => {
       "fractional expiry",
       (v) => ({
         ...v,
-        read: { ...v.read, expires_at: Date.now() / 1000 + 60.123 },
+        read: { ...v.read, expires_at: v.read.expires_at + 0.5 },
       }),
     ],
     ...[
@@ -524,6 +524,8 @@ describe("strict descriptor and route validation", () => {
   it.each(invalidDescriptors)(
     "rejects descriptor %s before any edge or fallback",
     async (_name, change) => {
+      // Keep the five-minute boundary fixed between issuance and validation.
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
       const h = harness();
       h.request.mockResolvedValueOnce(json(change(descriptor())));
       await expect(h.read()).rejects.toMatchObject({

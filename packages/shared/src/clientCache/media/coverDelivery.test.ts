@@ -536,6 +536,7 @@ it.each([
 });
 
 it("bounds capability lifetime to five minutes", async () => {
+  vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
   const h = harness();
   h.request.mockResolvedValueOnce(
     json({
