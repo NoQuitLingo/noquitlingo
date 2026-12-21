@@ -278,21 +278,28 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       Reflect.set(window, "podcastEntranceTargets", entranceTargets);
     });
     releaseTrending();
-    await expect(
-      page.getByText("Discovered Feed 1", { exact: true }),
-    ).toBeVisible();
-    await page.evaluate(
-      () =>
-        new Promise((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(resolve)),
-        ),
-    );
-    const entranceTargets: string[] = await page.evaluate(() =>
-      Reflect.get(window, "podcastEntranceTargets"),
-    );
-    expect(
-      entranceTargets.some((text) => text.includes("Discovered Feed 1")),
-    ).toBe(reducedMotion === "no-preference");
+    const feed = page.getByText("Discovered Feed 1", { exact: true });
+    await expect(feed).toBeVisible();
+    const readTargets = (): Promise<string[]> =>
+      page.evaluate(() => Reflect.get(window, "podcastEntranceTargets"));
+    if (reducedMotion === "no-preference") {
+      // A visible element can precede its animationstart event.
+      await expect
+        .poll(readTargets)
+        .toContainEqual(expect.stringContaining("Discovered Feed 1"));
+    } else {
+      await expect(
+        page
+          .locator(".navigation-content-entrance")
+          .filter({ has: feed })
+          .last(),
+      ).toHaveCSS("animation-name", "none");
+    }
+    const entranceTargets = await readTargets();
+    if (reducedMotion === "reduce")
+      expect(entranceTargets).not.toContainEqual(
+        expect.stringContaining("Discovered Feed 1"),
+      );
     expect(
       entranceTargets.some((text) => text.includes("ListenSearchDownloads")),
     ).toBe(false);
