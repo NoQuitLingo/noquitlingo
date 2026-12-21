@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Response } from "@playwright/test";
 
 const backendOrigin = process.env.LUMORALINGO_CONTENT_UPLOAD_E2E_BACKEND_URL;
 const fixturePath = process.env.LUMORALINGO_CONTENT_UPLOAD_E2E_FILE;
@@ -62,42 +62,65 @@ test("uploads a dropped learning file through the real backend", async ({
   await expect(dropOverlay).toBeVisible();
   await expect(dropOverlay.getByText("Release to upload")).toBeVisible();
   await expect(
-    dropOverlay.getByRole("img", { name: "EPUB book" }),
+    dropOverlay.getByRole("img", { name: "EPUB", exact: true }),
   ).toBeVisible();
   await expect(
-    dropOverlay.getByRole("img", { name: "PDF document" }),
+    dropOverlay.getByRole("img", { name: "PDF", exact: true }),
   ).toBeVisible();
 
-  const uploadResponse = page.waitForResponse(
-    (response) =>
-      response.request().method() === "POST" &&
-      response.url() === `${backendOrigin}/api/content/uploads`,
-  );
+  const endpoint = `${backendOrigin}/api/content/uploads`;
+  // The initial POST can already be ready, or the queue can poll for indexing.
+  const responses: Response[] = [];
+  page.on("response", (response) => {
+    if (response.url().startsWith(endpoint)) responses.push(response);
+  });
   await page.dispatchEvent("body", "dragover", { dataTransfer });
   await page.dispatchEvent("body", "drop", { dataTransfer });
-
+  await dataTransfer.dispose();
   await expect(dropOverlay).toHaveCount(0);
-  const response = await uploadResponse;
-  expect([200, 202]).toContain(response.status());
 
+  // An EPUB needs a destination only when Comics are enabled.
+  const dialog = page.getByRole("dialog", { name: "Choose a category" });
   const progress = page.getByTestId("content-upload-progress");
+  await expect(dialog.or(progress)).toBeVisible();
+  if (await dialog.isVisible()) {
+    await dialog.getByRole("radio", { name: "Books", exact: true }).check();
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  }
   await expect(progress).toBeVisible();
   await expect(
     progress.getByText(path.basename(absoluteFixturePath)),
   ).toBeVisible();
 
-  const collapse = progress.getByRole("button", {
-    name: "Hide upload details",
-  });
-  await collapse.click();
-  await expect(
-    progress.getByText(path.basename(absoluteFixturePath)),
-  ).toHaveCount(0);
-  await progress.getByRole("button", { name: "Show upload details" }).click();
-
   await expect(progress).toContainText("Files added", { timeout: 120_000 });
-  await expect(progress).toContainText("Ready");
+  await expect(progress).toContainText("1 of 1 finished");
+  const submissions = responses.filter(
+    (res) => res.request().method() === "POST" && res.url() === endpoint,
+  );
+  expect(submissions.length).toBe(1);
+  const [response] = submissions;
+  expect([200, 202]).toContain(response.status());
+  const created = await response.json();
+  expect(created.upload_id).toEqual(expect.any(String));
+  const last = responses.findLast(
+    (res) =>
+      res.request().method() === "GET" &&
+      res.url() === `${endpoint}/${created.upload_id}`,
+  );
+  const ready = last ? await last.json() : created;
+  expect(ready).toMatchObject({
+    upload_id: created.upload_id,
+    content_kind: "reading",
+    format: "epub",
+    status: "ready",
+    title: expect.any(String),
+  });
+  await progress.getByRole("button", { name: "Dismiss upload status" }).click();
+  await expect(progress).toHaveCount(0);
   await expect(
-    progress.getByRole("button", { name: "Dismiss upload status" }),
+    page.getByRole("button", {
+      name: `Open ${ready.title} details`,
+      exact: true,
+    }),
   ).toBeVisible();
 });

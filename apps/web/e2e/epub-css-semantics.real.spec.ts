@@ -71,8 +71,10 @@ test("renders seeded EPUB CSS semantics through the real Web stack", async ({
   failedResponses.length = 0;
 
   await page.goto("/reading");
-  await expect(page.getByText(fixtureTitle, { exact: true })).toBeVisible();
-  await page.getByText(fixtureTitle, { exact: true }).click();
+  // The book switcher and the unit share this title.
+  await page
+    .getByRole("button", { name: new RegExp(`^Unit 01 ${fixtureTitle}\\b`) })
+    .click();
   await expect(page.getByText("5 SENTENCES", { exact: true })).toBeVisible();
   await expect(page.getByText(/CSS semantics show/)).toBeVisible();
   await expect(page.getByText(/CSS vertical alignment shows/)).toBeVisible();
