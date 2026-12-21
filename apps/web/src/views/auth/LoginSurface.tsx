@@ -13,6 +13,7 @@ import {
   validateBackendOriginInput,
 } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import {
   BackChevronIcon,
@@ -443,11 +444,24 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
 
 export function LoginSurface({
   actions,
-  state,
+  state: saved,
   providerButtons,
   providerPending,
 }: LoginSurfaceProps) {
   const { t } = useI18n();
+  const runtime = useOptionalDesktopRuntime();
+  // Desktop pins Cloud as an explicit URL. Change only the displayed choice,
+  // never the saved destination, recovery target or a previous build's pin.
+  const pinnedCloud =
+    !saved.desktopRecovery &&
+    saved.backendOverrideEnabled &&
+    runtime?.isDesktop &&
+    runtime.desktopRuntimeMode === "cloud" &&
+    runtime.cloudChoiceAvailable &&
+    runtime.officialCloudApiOrigin === saved.backendBaseUrl;
+  const state = pinnedCloud
+    ? { ...saved, backendOverrideEnabled: false }
+    : saved;
   const emailInputId = useId();
   const passwordInputId = useId();
   const emailErrorId = `${emailInputId}-error`;

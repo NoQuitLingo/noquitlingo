@@ -45,6 +45,7 @@ const authMocks = vi.hoisted(() => ({
   readAccountRegistry: vi.fn(),
   scopeListeners: new Set<() => void>(),
   localOnly: false,
+  desktopCloud: "",
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -69,7 +70,16 @@ vi.mock("../../context/DesktopRuntimeContext", async (importOriginal) => ({
     typeof import("../../context/DesktopRuntimeContext")
   >()),
   useOptionalDesktopRuntime: () =>
-    authMocks.localOnly ? { desktopRuntimeMode: "local-only" } : null,
+    authMocks.localOnly
+      ? { desktopRuntimeMode: "local-only" }
+      : authMocks.desktopCloud
+        ? {
+            isDesktop: true,
+            desktopRuntimeMode: "cloud",
+            cloudChoiceAvailable: true,
+            officialCloudApiOrigin: authMocks.desktopCloud,
+          }
+        : null,
 }));
 
 vi.mock("../../context/GlobalContext", () => ({
@@ -174,6 +184,7 @@ describe("LoginPage behavior", () => {
     sessionStorage.clear();
     delete window.lumoraDesktop;
     authMocks.localOnly = false;
+    authMocks.desktopCloud = "";
     authMocks.login.mockReset();
     authMocks.loginWithProvider = undefined;
     authMocks.getSocialSignInOptions.mockReset();
@@ -959,6 +970,45 @@ describe("LoginPage behavior", () => {
       }),
     );
   });
+
+  it.each([
+    ["https://cloud.example", "LumoraLingo service"],
+    ["https://previous.example", "Self-hosted server"],
+  ])(
+    "shows the correct sign-in option for a Desktop Cloud pin at %s",
+    async (pin, choice) => {
+      const user = userEvent.setup();
+      window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+      authMocks.desktopCloud = "https://cloud.example";
+      localStorage.setItem(
+        "user_settings",
+        JSON.stringify({ backendOverrideEnabled: true, backendBaseUrl: pin }),
+      );
+
+      render(
+        <MemoryRouter>
+          <LoginPage />
+        </MemoryRouter>,
+      );
+      await user.click(
+        screen.getByRole("button", { name: /open sign-in options/i }),
+      );
+      expect(screen.getByRole("radio", { name: choice })).toBeChecked();
+      await user.click(
+        screen.getByRole("button", { name: "Close sign-in options" }),
+      );
+      await user.type(
+        screen.getByLabelText(/email address/i),
+        "reader@test.com",
+      );
+      await user.type(screen.getByLabelText("Password"), "Password123");
+      await user.click(screen.getByRole("button", { name: /^sign in$/i }));
+      expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
+        email: "reader@test.com",
+        backendBaseUrl: pin,
+      });
+    },
+  );
 
   it("keeps a returning Desktop password login at its selected deployment", async () => {
     window.lumoraDesktop = {} as typeof window.lumoraDesktop;
