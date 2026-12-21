@@ -260,9 +260,9 @@ async def test_distinct_mandatory_output_streams_when_old_aggregate_charge_canno
     batches = []
     original = epub_state_read.mastered_lexical_keys_statement
 
-    def selected(user_id, *, keys):
+    def selected(user_id, learning_language, *, keys):
         batches.append(len(keys))
-        return original(user_id, keys=keys)
+        return original(user_id, learning_language, keys=keys)
 
     monkeypatch.setattr(epub_state_read, "mastered_lexical_keys_statement", selected)
     run = book.files.work.run

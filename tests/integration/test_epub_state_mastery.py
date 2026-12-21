@@ -80,10 +80,10 @@ async def test_unrelated_large_mastery_inventory_never_becomes_reader_data(
     calls = []
     original = epub_state_read.mastered_lexical_keys_statement
 
-    def checked(user_id, *, keys=None):
+    def checked(user_id, learning_language, *, keys=None):
         assert keys is not None and 0 < len(keys) <= 128
         calls.extend(keys)
-        return original(user_id, keys=keys)
+        return original(user_id, learning_language, keys=keys)
 
     monkeypatch.setattr(epub_state_read, "mastered_lexical_keys_statement", checked)
     result = await request_state(book, monkeypatch)
@@ -123,10 +123,10 @@ async def test_candidate_bind_batches_preserve_normalization_and_all_matches(
     batches = []
     original = epub_state_read.mastered_lexical_keys_statement
 
-    def checked(user_id, *, keys=None):
+    def checked(user_id, learning_language, *, keys=None):
         batches.append(keys)
         assert keys is not None and 0 < len(keys) <= 128
-        return original(user_id, keys=keys)
+        return original(user_id, learning_language, keys=keys)
 
     monkeypatch.setattr(epub_state_read, "mastered_lexical_keys_statement", checked)
     result = await request_state(book, monkeypatch)
