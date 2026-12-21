@@ -9,6 +9,7 @@
     }
   },
   "scripts": {
+    "eas-build-post-install": "bash scripts/prepare-android-release.sh",
     "dev": "expo start --dev-client --lan",
     "start": "expo start --dev-client --lan",
     "dev:go": "expo start --go --lan",

@@ -60,7 +60,32 @@
       "subtitleSharedRecipientDisclosure": "As legendas ao vivo e o alinhamento de legendas enviam o áudio do podcast para {{recipients}}. Não usamos seu microfone."
     }
   },
+  "updates": {
+    "title": "Atualizações do app",
+    "automatic": "Verificar atualizações automaticamente",
+    "channel": "Canal de atualização",
+    "stable": "Estável",
+    "preview": "Prévia",
+    "check": "Verificar atualizações",
+    "checking": "Verificando atualizações…",
+    "current": "O app está atualizado.",
+    "available": "A versão {{version}} está disponível",
+    "required": "É necessário atualizar para a versão {{version}}",
+    "update": "Atualizar",
+    "later": "Mais tarde",
+    "downloading": "Baixando atualização…",
+    "installing": "Instalando atualização…",
+    "failed": "Não foi possível atualizar o app. A versão atual foi mantida.",
+    "serverTooOld": "Peça ao administrador para atualizar o servidor.",
+    "clientTooOld": "Este servidor exige uma versão mais recente do app.",
+    "unknown": "Não foi possível confirmar a compatibilidade com este servidor.",
+    "noUpgrade": "Nenhuma atualização compatível foi encontrada. Consulte o administrador para saber quais versões do app e do servidor usar em conjunto.",
+    "restart": "O LumoraLingo será reiniciado após a atualização.",
+    "busy": "Aguarde o fim da reprodução, gravação ou transferência antes de atualizar.",
+    "saveFailed": "Não foi possível salvar sua preferência de atualização."
+  },
   "about": {
+    "releaseRequiresServer": "A versão {{release}} exige a versão {{minimum}} ou posterior do servidor.",
     "copyVersion": "Copiar versão",
     "copied": "Copiado",
     "copyFailed": "Não foi possível copiar",

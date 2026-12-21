@@ -95,6 +95,7 @@ key.pem
 cert.pem
 *.pem
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
@@ -105,6 +106,7 @@ cert.pem
 .vscode
 .agents
 .agent
+.argent
 .pi
 .opencode
 .claude

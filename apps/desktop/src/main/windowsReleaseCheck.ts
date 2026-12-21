@@ -1,100 +1,321 @@
-const REPOSITORY = "lumoralingo/lumoralingo";
-const RELEASES_API = `https://api.github.com/repos/${REPOSITORY}/releases`;
-const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
-const TAG_PREFIX = "desktop-v";
-const MAX_RELEASE_PAGES = 3;
+import { createHash } from "node:crypto";
+import { createReadStream, lstatSync } from "node:fs";
+import { unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import electronUpdater, { type UpdateInfo } from "electron-updater";
+import {
+  parseUpdateInfo,
+  type ProviderRuntimeOptions,
+} from "electron-updater/out/providers/Provider.js";
+import type { UpdateOffer } from "@lumoralingo/shared/updates";
 
-interface WindowsDesktopRelease {
-  version: string;
-  url: string;
+type Artifact = UpdateOffer["installer"];
+type Location = "url" | "fallback_url";
+
+const VERSION =
+  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.[1-9]\d*)?$/;
+
+export function isUpdateVersion(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 80 && VERSION.test(value);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+function approvedFeed(offer: UpdateOffer): Artifact {
+  const { version, channel, installer, assets } = offer;
+  const feed = assets.find((file) => file.name === "latest.yml");
+  if (
+    !isUpdateVersion(version) ||
+    offer.build !== null ||
+    channel !== (version.includes("-beta.") ? "preview" : "stable") ||
+    installer.name !== `lumoralingo-desktop-${version}-win-x64.exe` ||
+    assets.length !== 2 ||
+    !assets.some((file) => file.name === `${installer.name}.blockmap`) ||
+    !feed ||
+    feed.size > 256 * 1024
+  )
+    throw new Error("Invalid Windows update target");
 
-function isNewerVersion(candidate: string, current: string): boolean {
-  const parts = current.split(".");
-  for (const [index, part] of candidate.split(".").entries()) {
-    const other = parts[index];
-    if (part !== other) {
-      return part.length === other.length
-        ? part > other
-        : part.length > other.length;
-    }
+  const primary = `https://downloads.lumoralingo.com/windows/x64/${channel}/${version}/`;
+  const mirror = ["lumoralingo", "releases"]
+    .map(
+      (repo) =>
+        `https://github.com/lumoralingo/${repo}/releases/download/desktop-v${version}/`,
+    )
+    .find((base) => installer.fallback_url === base + installer.name);
+  for (const file of [installer, ...assets]) {
+    if (
+      !mirror ||
+      file.url !== primary + file.name ||
+      file.fallback_url !== mirror + file.name ||
+      !Number.isSafeInteger(file.size) ||
+      file.size <= 0 ||
+      file.size > 2_147_483_647 ||
+      !/^[a-f0-9]{64}$/.test(file.sha256) ||
+      !/^[A-Za-z0-9+/]{86}==$/.test(file.sha512)
+    )
+      throw new Error("Invalid Windows update artifact");
   }
-  return false;
+  return feed;
 }
 
-export async function findWindowsDesktopUpdate(
-  request: (url: string, options: RequestInit) => Promise<Response>,
-  currentVersion: string,
-  arch: string,
-): Promise<WindowsDesktopRelease | null> {
-  if (!VERSION.test(currentVersion)) {
-    throw new Error("Unsupported desktop version");
+class TemporaryTransferError extends Error {}
+
+// Only the network boundary can authorize failover. Local I/O, TLS, policy,
+// metadata, signature and integrity failures must never trigger a second source.
+async function transport<T>(
+  request: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  try {
+    return await request;
+  } catch (error) {
+    const cause =
+      error instanceof Error
+        ? (error.cause as NodeJS.ErrnoException | undefined)
+        : undefined;
+    if (
+      signal.reason?.name === "TimeoutError" ||
+      /^(?:EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|UND_ERR_(?:CONNECT_TIMEOUT|HEADERS_TIMEOUT|BODY_TIMEOUT|SOCKET))$/.test(
+        cause?.code ?? "",
+      )
+    )
+      throw new TemporaryTransferError();
+    throw error;
   }
+}
 
-  let newest: WindowsDesktopRelease | null = null;
-  const options: RequestInit = {
-    credentials: "omit",
-    redirect: "error",
-    signal: AbortSignal.timeout(10_000),
-    headers: {
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2026-03-10",
-    },
-  };
-
-  for (let page = 1; page <= MAX_RELEASE_PAGES; page++) {
-    const response = await request(
-      `${RELEASES_API}?per_page=100&page=${page}`,
-      options,
+async function* download(
+  file: Artifact,
+  location: Location,
+  parent: AbortSignal,
+) {
+  const signal = AbortSignal.any([
+    parent,
+    AbortSignal.timeout(file.name.endsWith(".exe") ? 30 * 60_000 : 30_000),
+  ]);
+  const get = (url: string) =>
+    transport(
+      fetch(url, {
+        signal,
+        redirect: "manual",
+        credentials: "omit",
+        headers: { "Accept-Encoding": "identity" },
+      }),
+      signal,
     );
-    if (!response.ok) {
-      throw new Error(`GitHub release check failed: ${response.status}`);
+  let response = await get(file[location]);
+  if (location === "fallback_url" && response.status === 302) {
+    await response.body?.cancel();
+    const target = new URL(response.headers.get("location") ?? "");
+    if (
+      target.origin !== "https://release-assets.githubusercontent.com" ||
+      target.username ||
+      target.password ||
+      target.hash ||
+      !/^\/github-production-release-asset\/\d+\/[a-f0-9-]+$/i.test(
+        target.pathname,
+      )
+    )
+      throw new Error("Unexpected GitHub release redirect");
+    response = await get(target.href);
+  }
+  if (response.status !== 200 || !response.body) {
+    await response.body?.cancel();
+    if ([408, 429, 500, 502, 503, 504].includes(response.status))
+      throw new TemporaryTransferError();
+    throw new Error("Update transfer denied");
+  }
+  const length = response.headers.get("content-length");
+  const reader = response.body.getReader();
+  try {
+    if (length !== null && length !== String(file.size))
+      throw new Error("Unexpected update length");
+    while (true) {
+      const chunk = await transport(reader.read(), signal);
+      if (chunk.done) break;
+      yield chunk.value;
     }
-    const releases: unknown = await response.json();
-    if (!Array.isArray(releases)) {
-      throw new Error("Invalid GitHub release list");
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+}
+
+async function* verified(file: Artifact, source: AsyncIterable<Uint8Array>) {
+  const sha256 = createHash("sha256");
+  const sha512 = createHash("sha512");
+  let size = 0;
+  for await (const chunk of source) {
+    size += chunk.byteLength;
+    if (size > file.size) throw new Error("Oversized update file");
+    sha256.update(chunk);
+    sha512.update(chunk);
+    yield chunk;
+  }
+  if (
+    size !== file.size ||
+    sha256.digest("hex") !== file.sha256 ||
+    sha512.digest("base64") !== file.sha512
+  )
+    throw new Error("Invalid update file");
+}
+
+async function readFeed(
+  feed: Artifact,
+  installer: Artifact,
+  version: string,
+  location: Location,
+  signal: AbortSignal,
+) {
+  const bytes: Uint8Array[] = [];
+  for await (const chunk of verified(feed, download(feed, location, signal)))
+    bytes.push(chunk);
+  const info = parseUpdateInfo(
+    Buffer.concat(bytes).toString("utf8"),
+    feed.name,
+    new URL(feed[location]),
+  );
+  const file = info.files?.[0];
+  if (
+    info.version !== version ||
+    info.path !== installer.name ||
+    info.sha512 !== installer.sha512 ||
+    !Array.isArray(info.files) ||
+    info.files.length !== 1 ||
+    file?.url !== installer.name ||
+    file.sha512 !== installer.sha512 ||
+    file.size !== installer.size ||
+    "packages" in info ||
+    file.isAdminRightsRequired
+  )
+    throw new Error("Feed does not match approved installer");
+  return info;
+}
+
+class WindowsInstaller extends electronUpdater.NsisUpdater {
+  async verifyFiles(paths: string[], file: Artifact, signal: AbortSignal) {
+    const [path] = paths;
+    if (
+      paths.length !== 1 ||
+      !this.downloadedUpdateHelper ||
+      path !== this.installerPath ||
+      path !==
+        join(this.downloadedUpdateHelper.cacheDirForPendingUpdate, file.name)
+    )
+      throw new Error("Unexpected installer path");
+    // electron-updater can satisfy downloadUpdate from a previous launch's cache.
+    const before = lstatSync(path, { bigint: true });
+    if (!before.isFile() || before.size !== BigInt(file.size))
+      throw new Error("Invalid installer");
+    for await (const _ of verified(file, createReadStream(path, { signal }))) {
+      // Rehash the actual executable without accumulating it in memory.
     }
-    for (const release of releases as unknown[]) {
+    return () => {
+      signal.throwIfAborted();
+      const after = lstatSync(path, { bigint: true });
       if (
-        !isRecord(release) ||
-        release.draft !== false ||
-        release.prerelease !== false ||
-        typeof release.tag_name !== "string" ||
-        !release.tag_name.startsWith(TAG_PREFIX) ||
-        !Array.isArray(release.assets)
+        !after.isFile() ||
+        after.ino !== before.ino ||
+        after.ctimeNs !== before.ctimeNs ||
+        after.mtimeNs !== before.mtimeNs ||
+        after.size !== before.size
+      )
+        throw new Error("Installer changed during shutdown");
+      this.quitAndInstall(true, true);
+      // BaseUpdater reports a synchronous handoff failure by clearing this
+      // flag rather than throwing. Don't leave the shell frozen in that case.
+      if (!this.quitAndInstallCalled) throw new Error("Installer not started");
+    };
+  }
+}
+
+// Fail over each artifact independently. A feed outage must not send a
+// working installer download to GitHub (or vice versa).
+async function withMirror<T>(
+  signal: AbortSignal,
+  transfer: (location: Location) => Promise<T>,
+): Promise<T> {
+  signal.throwIfAborted();
+  try {
+    return await transfer("url");
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!(error instanceof TemporaryTransferError)) throw error;
+    return transfer("fallback_url");
+  }
+}
+
+export function readWindowsReleaseFeed(
+  offer: UpdateOffer,
+  signal: AbortSignal,
+) {
+  const feed = approvedFeed(offer);
+  return withMirror(signal, (location) =>
+    readFeed(feed, offer.installer, offer.version, location, signal),
+  );
+}
+
+export async function prepareWindowsUpdate(
+  offer: UpdateOffer,
+  signal: AbortSignal,
+) {
+  const { installer, version } = offer;
+  const updater = new WindowsInstaller();
+  updater.logger = null;
+  updater.autoDownload = false;
+  updater.autoInstallOnAppQuit = false;
+  updater.disableWebInstaller = true;
+  // Differential mode can silently retry another blockmap/installer URL and
+  // cannot bind the old blockmap to this offer. V1 always verifies a full EXE.
+  updater.disableDifferentialDownload = true;
+  updater.allowPrerelease = offer.channel === "preview";
+  updater.channel = "latest";
+  updater.allowDowngrade = false;
+  updater.setFeedURL({
+    provider: "custom",
+    updateProvider: class extends electronUpdater.Provider<UpdateInfo> {
+      constructor(
+        _config: unknown,
+        _updater: unknown,
+        runtime: ProviderRuntimeOptions,
       ) {
-        continue;
-      }
-      const tag = release.tag_name;
-      const version = tag.slice(TAG_PREFIX.length);
-      if (
-        !VERSION.test(version) ||
-        !isNewerVersion(version, newest?.version ?? currentVersion)
-      ) {
-        continue;
-      }
-      const installer = `lumoralingo-desktop-${version}-win-${arch}.exe`;
-      if (
-        release.assets.some(
-          (asset: unknown) =>
-            isRecord(asset) &&
-            asset.state === "uploaded" &&
-            asset.name === installer,
-        )
-      ) {
-        newest = {
-          version,
-          url: `https://github.com/${REPOSITORY}/releases/tag/${tag}`,
+        super(runtime);
+        // This executor is private to the new NsisUpdater. Keep its normal
+        // cache, signature and install lifecycle, but not arbitrary redirects,
+        // staging IDs or implicit retries on an untrusted download host.
+        this.executor.download = async (url, destination) => {
+          if (url.href !== installer.url)
+            throw new Error("Unexpected installer URL");
+          await withMirror(signal, async (location) => {
+            // writeFile opens exclusively before consuming the async iterator
+            // and closes the partial file before a transport error escapes.
+            if (location === "fallback_url") await unlink(destination);
+            const stream = download(installer, location, signal);
+            await writeFile(destination, verified(installer, stream), {
+              flag: "wx",
+              signal,
+            });
+          });
+          return destination;
         };
       }
-    }
-    if (!response.headers.get("link")?.includes('rel="next"')) {
-      return newest;
-    }
+      getLatestVersion() {
+        return readWindowsReleaseFeed(offer, signal);
+      }
+      resolveFiles(info: UpdateInfo) {
+        return [{ url: new URL(installer.url), info: info.files[0] }];
+      }
+    },
+  });
+  const result = await updater.checkForUpdates();
+  signal.throwIfAborted();
+  if (!result?.isUpdateAvailable || result.updateInfo.version !== version)
+    throw new Error("Windows update not available");
+  const cancel = () => result.cancellationToken?.cancel();
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    const paths = await updater.downloadUpdate(result.cancellationToken);
+    signal.throwIfAborted();
+    return await updater.verifyFiles(paths, installer, signal);
+  } finally {
+    signal.removeEventListener("abort", cancel);
   }
-  throw new Error("GitHub release list exceeded the check limit");
 }

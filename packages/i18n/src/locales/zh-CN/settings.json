@@ -60,7 +60,32 @@
       "subtitleSharedRecipientDisclosure": "实时字幕和字幕对齐会将播客音频发送给 {{recipients}}。我们不会使用你的麦克风。"
     }
   },
+  "updates": {
+    "title": "应用更新",
+    "automatic": "自动检查更新",
+    "channel": "更新通道",
+    "stable": "稳定版",
+    "preview": "预览版",
+    "check": "检查更新",
+    "checking": "正在检查更新…",
+    "current": "已是最新版本。",
+    "available": "发现新版本 {{version}}",
+    "required": "需要更新至 {{version}}",
+    "update": "更新",
+    "later": "稍后",
+    "downloading": "正在下载更新…",
+    "installing": "正在安装更新…",
+    "failed": "更新失败，当前版本仍可使用。",
+    "serverTooOld": "请联系管理员升级服务器。",
+    "clientTooOld": "此服务器需要更高版本的应用。",
+    "unknown": "暂时无法确认与此服务器的兼容性。",
+    "noUpgrade": "未找到兼容的更新。请联系管理员，确认应用和服务器应使用的版本。",
+    "restart": "更新完成后，LumoraLingo 将重新启动。",
+    "busy": "请先结束播放、录音或传输，再进行更新。",
+    "saveFailed": "无法保存更新偏好。"
+  },
   "about": {
+    "releaseRequiresServer": "{{release}} 版需要 {{minimum}} 或更高版本的服务器。",
     "copyVersion": "复制版本信息",
     "copied": "已复制",
     "copyFailed": "无法复制",

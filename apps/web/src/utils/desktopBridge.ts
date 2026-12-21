@@ -163,6 +163,7 @@ type NativePathName =
   "home" | "downloads" | "documents" | "desktop" | "temp" | "appData";
 
 export type DesktopApi = {
+  updates?: LumoraDesktopApi["updates"];
   localDictionaries?: LumoraDesktopApi["localDictionaries"];
   mediaCache?: LumoraDesktopApi["mediaCache"];
   clientCache?: LumoraDesktopApi["clientCache"];
@@ -335,6 +336,10 @@ function bytesToBase64(bytes: Uint8Array): string {
 
 export function isDesktopRuntime(): boolean {
   return Boolean(getDesktopApi());
+}
+
+export function getDesktopUpdates() {
+  return getDesktopApi()?.updates;
 }
 
 export function getDesktopClientCache():

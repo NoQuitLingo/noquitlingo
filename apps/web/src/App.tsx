@@ -32,6 +32,7 @@ import {
   extensionContinuation,
 } from "./views/auth/extensionAuthorization";
 import DesktopFirstRun from "./components/desktop/DesktopFirstRun";
+import { DesktopUpdateProvider } from "./components/desktop/DesktopUpdateProvider";
 import { DesktopSessionRecoveryNotice } from "./components/desktop/DesktopSessionRecoveryNotice";
 import { useDesktopSessionRecovery } from "./hooks/useDesktopSessionRecovery";
 import { AuthenticatedWebContentUploadProvider } from "./features/content-upload/ContentUploadExperience";
@@ -744,13 +745,15 @@ function App() {
     <DesktopRuntimeProvider>
       <AuthProvider>
         <BrowserRouter>
-          <DesktopRuntimeGate>
-            <AnalyticsRuntimeHost />
-            <AnalyticsInvitationHost />
-            <BookFinaleProvider>
-              <RuntimeScopedApp />
-            </BookFinaleProvider>
-          </DesktopRuntimeGate>
+          <DesktopUpdateProvider>
+            <DesktopRuntimeGate>
+              <AnalyticsRuntimeHost />
+              <AnalyticsInvitationHost />
+              <BookFinaleProvider>
+                <RuntimeScopedApp />
+              </BookFinaleProvider>
+            </DesktopRuntimeGate>
+          </DesktopUpdateProvider>
         </BrowserRouter>
       </AuthProvider>
     </DesktopRuntimeProvider>

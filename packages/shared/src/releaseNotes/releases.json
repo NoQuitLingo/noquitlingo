@@ -1,5 +1,56 @@
 [
   {
+    "id": "windows-update-center",
+    "versions": { "desktop": "1.0.0" },
+    "highlights": {
+      "ar-SA": [
+        "في تطبيق Windows الرسمي، افتح «حول التطبيق» في الإعدادات للتحقق من التحديثات أو تجربة الإصدارات التجريبية."
+      ],
+      "de-DE": [
+        "In der offiziellen Windows-App kannst du in den Einstellungen unter „Über die App“ nach Updates suchen oder Vorabversionen ausprobieren."
+      ],
+      "en-US": [
+        "In the official Windows app, open Settings → About to check for updates or try Preview releases."
+      ],
+      "es-419": [
+        "En la aplicación oficial de Windows, abre Configuración → Acerca de para buscar actualizaciones o probar versiones preliminares."
+      ],
+      "fr-FR": [
+        "Dans l’application officielle pour Windows, ouvrez Paramètres → À propos pour rechercher des mises à jour ou essayer les versions préliminaires."
+      ],
+      "hi-IN": [
+        "आधिकारिक Windows ऐप में अपडेट देखने या प्रीव्यू रिलीज़ आज़माने के लिए सेटिंग्स → परिचय खोलें।"
+      ],
+      "id-ID": [
+        "Di aplikasi Windows resmi, buka Pengaturan → Tentang untuk memeriksa pembaruan atau mencoba versi pratinjau."
+      ],
+      "ja-JP": [
+        "Windows 公式アプリの「設定」→「このアプリについて」から、更新を確認したりプレビュー版を試したりできます。"
+      ],
+      "ko-KR": [
+        "공식 Windows 앱의 설정 → 앱 정보에서 업데이트를 확인하거나 미리 보기 버전을 사용해 보세요."
+      ],
+      "pt-BR": [
+        "No aplicativo oficial para Windows, abra Configurações → Sobre para verificar se há atualizações ou experimentar versões prévias."
+      ],
+      "ru-RU": [
+        "В официальном приложении для Windows откройте «Настройки» → «О приложении», чтобы проверить обновления или попробовать предварительные версии."
+      ],
+      "th-TH": [
+        "ในแอปทางการสำหรับ Windows ให้เปิดการตั้งค่า → เกี่ยวกับ เพื่อตรวจหาการอัปเดตหรือลองใช้เวอร์ชันตัวอย่าง"
+      ],
+      "vi-VN": [
+        "Trong ứng dụng Windows chính thức, mở Cài đặt → Giới thiệu để kiểm tra bản cập nhật hoặc dùng thử bản xem trước."
+      ],
+      "zh-CN": [
+        "在 Windows 官方版中，打开「设置 → 关于」即可检查更新或试用预览版。"
+      ],
+      "zh-TW": [
+        "在 Windows 官方版中，開啟「設定 → 關於」即可檢查更新或試用預覽版。"
+      ]
+    }
+  },
+  {
     "id": "offline-review-highlights-and-playback",
     "versions": {
       "android": "1.1.0",

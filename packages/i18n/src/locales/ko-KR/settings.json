@@ -60,7 +60,32 @@
       "subtitleSharedRecipientDisclosure": "실시간 자막과 자막 맞추기는 팟캐스트 오디오를 {{recipients}}에 보내요. 마이크는 사용하지 않아요."
     }
   },
+  "updates": {
+    "title": "앱 업데이트",
+    "automatic": "자동으로 업데이트 확인",
+    "channel": "업데이트 채널",
+    "stable": "안정 버전",
+    "preview": "미리 보기 버전",
+    "check": "업데이트 확인",
+    "checking": "업데이트 확인 중…",
+    "current": "최신 버전을 사용 중입니다.",
+    "available": "{{version}} 버전을 사용할 수 있습니다",
+    "required": "{{version}} 버전으로 업데이트해야 합니다",
+    "update": "업데이트",
+    "later": "나중에",
+    "downloading": "업데이트 다운로드 중…",
+    "installing": "업데이트 설치 중…",
+    "failed": "업데이트하지 못했습니다. 현재 버전이 그대로 설치되어 있습니다.",
+    "serverTooOld": "관리자에게 서버 업데이트를 요청하세요.",
+    "clientTooOld": "이 서버를 사용하려면 더 최신 버전의 앱이 필요합니다.",
+    "unknown": "이 서버와의 호환성을 확인하지 못했습니다.",
+    "noUpgrade": "호환되는 업데이트를 찾지 못했습니다. 함께 사용할 수 있는 앱 및 서버 버전을 관리자에게 문의하세요.",
+    "restart": "업데이트 후 LumoraLingo가 다시 시작됩니다.",
+    "busy": "재생, 녹음 또는 전송이 끝난 후 업데이트하세요.",
+    "saveFailed": "업데이트 설정을 저장하지 못했습니다."
+  },
   "about": {
+    "releaseRequiresServer": "{{release}} 버전에는 서버 버전 {{minimum}} 이상이 필요합니다.",
     "copyVersion": "버전 복사",
     "copied": "복사됨",
     "copyFailed": "복사하지 못했어요",

@@ -60,7 +60,32 @@
       "subtitleSharedRecipientDisclosure": "Podcast Live CC and subtitle alignment send podcast audio to {{recipients}}. We don’t use your microphone."
     }
   },
+  "updates": {
+    "title": "App updates",
+    "automatic": "Check for updates automatically",
+    "channel": "Update channel",
+    "stable": "Stable",
+    "preview": "Preview",
+    "check": "Check for updates",
+    "checking": "Checking for updates…",
+    "current": "Your app is up to date.",
+    "available": "Version {{version}} is available",
+    "required": "Update to {{version}} required",
+    "update": "Update",
+    "later": "Later",
+    "downloading": "Downloading update…",
+    "installing": "Installing update…",
+    "failed": "Update failed. Your current version is still installed.",
+    "serverTooOld": "Ask your administrator to update the server.",
+    "clientTooOld": "This server requires a newer version of the app.",
+    "unknown": "Couldn’t confirm compatibility with this server.",
+    "noUpgrade": "No compatible update was found. Ask your administrator which app and server versions to use together.",
+    "restart": "LumoraLingo will restart after the update.",
+    "busy": "Finish playback, recording or transfers before updating.",
+    "saveFailed": "Couldn’t save your update preference."
+  },
   "about": {
+    "releaseRequiresServer": "Version {{release}} requires server version {{minimum}} or later.",
     "copyVersion": "Copy version",
     "copied": "Copied",
     "copyFailed": "Couldn't copy",

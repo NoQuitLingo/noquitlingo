@@ -69,6 +69,7 @@ import { libraryHubPrimaryActionClass } from "../../components/library/libraryHu
 import { useOptionalToast } from "../../components/ui/Toast";
 import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { useAuth } from "../../context/AuthContext";
+import { useDeferDesktopUpdate } from "../../context/desktopUpdates";
 import { useBottomNoticeClearance } from "../../hooks/useBottomNoticeClearance";
 import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
 import { useIncreasingProgress } from "../../hooks/useIncreasingProgress";
@@ -814,6 +815,7 @@ export function WebContentUploadProvider({
     queue.getSnapshot,
     queue.getSnapshot,
   );
+  useDeferDesktopUpdate(snapshot.isActive);
   const enqueueSelected = useCallback(
     (sources: readonly SelectedContentUpload<File>[]) => {
       batchScopeRef.current ??= { scope: scopeKey, isCurrent: isCurrentOwner };

@@ -84,8 +84,8 @@ pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
 - `LUMORALINGO_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000`)
 - `LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
 - `LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/readyz`)
-- `LUMORALINGO_DESKTOP_AUTO_UPDATE`: unset for detection-only Windows release checks; `false` disables all update checks; `true` opts in to the packaged installer updater (not for unsigned releases)
-- `LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic feed URL for the installer updater
+- `LUMORALINGO_OFFICIAL_UPDATES=true`: build-time opt-in for the official packaged Windows x64 updater
+- `LUMORALINGO_DESKTOP_AUTO_UPDATE=false`: disable the updater for an isolated run. Runtime settings cannot enable an unofficial build or redirect its update feed.
 - `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
 - `LUMORALINGO_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
 - `LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS`: optional comma-separated allowlist for external links (http/https origins)
@@ -101,6 +101,7 @@ Renderer gets a scoped `window.lumoraDesktop` API:
 - `openLogDir()`
 - `openExternal(url)` (http/https only)
 - `getRuntimeInfo()`
+- `updates.getState()` / `updates.subscribe(listener)` / `updates.dispatch(command)` on supported builds only; installer URLs stay in the main process
 - `openFileDialog(request)`
 - `pickFileFromDialog(request)` (open + read file payload)
 - `saveFileToDialog(request)` (save binary payload via native dialog)
@@ -313,10 +314,8 @@ may be skipped on a known-blocked developer host; release CI uses the separate
 ## Signing and Release CI
 
 - Workflow: `.github/workflows/desktop-release.yml`
-- Secrets for signed Windows builds:
-  - `LUMORALINGO_WIN_CERT_BASE64`: base64-encoded `.pfx` certificate
-  - `LUMORALINGO_WIN_CERT_PASSWORD`: certificate password
-- Tag-based signed release trigger: `desktop-v*` (for example `desktop-v1.0.1`)
+- Windows x64 releases are unsigned. Exact tags `desktop-vX.Y.Z` (Stable) and `desktop-vX.Y.Z-beta.N` (Preview) must match the package version and bundled release notes.
+- The workflow produces a verified installer, blockmap, `latest.yml` and `update-manifest.json`. A manual run is for rehearsal only. Building does not publish or activate an update.
 - Required Linux repository variable:
   - `LUMORALINGO_DESKTOP_LINUX_MAINTAINER`: `Name <email@example.com>`
 - Linux release artifacts: verified `.deb`, `*.deb.sha256`, and `latest-linux.yml`
@@ -328,9 +327,7 @@ Build workflow `.github/workflows/desktop-build.yml`:
 - push: Windows typecheck/build/smoke/package
 - workflow_dispatch: additional macOS and verified Linux `.deb` artifacts
 
-For an unsigned normal Windows release, build with `pnpm dist:desktop:win` and attach the generated `.exe` under its original filename to a non-prerelease GitHub release tagged `desktop-v<version>`. State that the installer is unsigned and publish its SHA-256 checksum alongside it.
-
-With the update setting unset, packaged Windows checks public GitHub Releases at startup. It offers to open the release page only for a newer normal desktop release with a Windows installer matching the installed architecture. The app does not download or run the installer. The native **Help → Check for updates** action uses the same check, but the frameless Windows window does not expose that menu. Use the same `major.minor.patch` version in `apps/desktop/package.json`, the tag and the artifact name. Bump it for each update.
+After an initial manual install, use **Settings → About** to check for updates, change channels or turn off startup checks. The official catalog selects a compatible version independently of the connected learning server. **Update** downloads and verifies the installer, stops the local services and restarts the app. Windows may still prompt for confirmation. The checksums verify content, not publisher identity. See [Windows release detection](../../docs/playbooks/desktop-runtime-release.md#windows-release-detection).
 
 Before claiming Ubuntu 22.04, 24.04, or 26.04 support, install the exact same
 checksum-identified `.deb` in clean VMs for all three releases and verify

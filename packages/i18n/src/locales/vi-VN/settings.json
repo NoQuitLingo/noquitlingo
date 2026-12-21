@@ -60,7 +60,32 @@
       "subtitleSharedRecipientDisclosure": "Phụ đề trực tiếp và căn chỉnh phụ đề gửi âm thanh podcast đến {{recipients}}. Chúng tôi không dùng micrô của bạn."
     }
   },
+  "updates": {
+    "title": "Bản cập nhật ứng dụng",
+    "automatic": "Tự động kiểm tra bản cập nhật",
+    "channel": "Kênh cập nhật",
+    "stable": "Ổn định",
+    "preview": "Xem trước",
+    "check": "Kiểm tra bản cập nhật",
+    "checking": "Đang kiểm tra bản cập nhật…",
+    "current": "Ứng dụng đã ở phiên bản mới nhất.",
+    "available": "Đã có phiên bản {{version}}",
+    "required": "Cần cập nhật lên phiên bản {{version}}",
+    "update": "Cập nhật",
+    "later": "Để sau",
+    "downloading": "Đang tải bản cập nhật…",
+    "installing": "Đang cài đặt bản cập nhật…",
+    "failed": "Cập nhật không thành công. Phiên bản hiện tại vẫn được cài đặt.",
+    "serverTooOld": "Hãy yêu cầu quản trị viên cập nhật máy chủ.",
+    "clientTooOld": "Máy chủ này yêu cầu phiên bản ứng dụng mới hơn.",
+    "unknown": "Không thể xác nhận khả năng tương thích với máy chủ này.",
+    "noUpgrade": "Không tìm thấy bản cập nhật tương thích. Hãy hỏi quản trị viên xem phiên bản ứng dụng và máy chủ nào có thể dùng cùng nhau.",
+    "restart": "LumoraLingo sẽ khởi động lại sau khi cập nhật.",
+    "busy": "Hãy chờ phát xong, ghi âm xong hoặc truyền dữ liệu xong trước khi cập nhật.",
+    "saveFailed": "Không thể lưu tùy chọn cập nhật."
+  },
   "about": {
+    "releaseRequiresServer": "Phiên bản {{release}} yêu cầu máy chủ phiên bản {{minimum}} trở lên.",
     "copyVersion": "Sao chép phiên bản",
     "copied": "Đã sao chép",
     "copyFailed": "Không thể sao chép",

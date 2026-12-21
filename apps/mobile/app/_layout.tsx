@@ -85,6 +85,10 @@ import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
 import { bindAiConsentSync } from "../src/features/ai-consent/offlineAiConsent";
 import { startMobileUsageAnalytics } from "../src/telemetry/admission";
 import { AnalyticsInvitationHost } from "../src/telemetry/AnalyticsInvitationHost";
+import {
+  ApkUpdateHost,
+  ApkUpdateProvider,
+} from "../src/features/updates/ApkUpdates";
 import { setMobileActiveUseVisible } from "../src/telemetry/invitationActivity";
 import { getMobileClientCache } from "../src/lib/mobileClientCache";
 import { bindClientReadQueryCache } from "@lumoralingo/shared";
@@ -578,7 +582,7 @@ function RootContent() {
   return Platform.OS === "ios" ? (
     <ThemeProvider value={navigationTheme}>{shell}</ThemeProvider>
   ) : (
-    shell
+    <ApkUpdateProvider>{shell}</ApkUpdateProvider>
   );
 }
 
@@ -694,6 +698,7 @@ const ReadyAppShell = memo(function ReadyAppShell({
                     <MobileAudiobookActivityBridge />
                     <PodcastPlaybackErrorAlert />
                     <NativeDialogHost />
+                    <ApkUpdateHost />
                     <AnalyticsInvitationHost />
                     <MobileGlobalFeedbackHosts />
                     <PlayerBar />

@@ -70,6 +70,10 @@
       "types": "./src/featureRelease.ts",
       "default": "./src/featureRelease.ts"
     },
+    "./updates": {
+      "types": "./src/updates/index.ts",
+      "default": "./src/updates/index.ts"
+    },
     "./release-notes": {
       "types": "./src/releaseNotes/index.ts",
       "default": "./src/releaseNotes/index.ts"

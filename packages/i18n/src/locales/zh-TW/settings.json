@@ -60,7 +60,32 @@
       "subtitleSharedRecipientDisclosure": "即時字幕和字幕對齊會將 Podcast 音訊傳給 {{recipients}}。我們不會使用你的麥克風。"
     }
   },
+  "updates": {
+    "title": "應用程式更新",
+    "automatic": "自動檢查更新",
+    "channel": "更新頻道",
+    "stable": "穩定版",
+    "preview": "預覽版",
+    "check": "檢查更新",
+    "checking": "正在檢查更新…",
+    "current": "已是最新版本。",
+    "available": "有新版本 {{version}} 可用",
+    "required": "需要更新至 {{version}}",
+    "update": "更新",
+    "later": "稍後",
+    "downloading": "正在下載更新…",
+    "installing": "正在安裝更新…",
+    "failed": "更新失敗，仍可使用目前的版本。",
+    "serverTooOld": "請聯絡管理員升級伺服器。",
+    "clientTooOld": "此伺服器需要較新的應用程式版本。",
+    "unknown": "暫時無法確認與此伺服器的相容性。",
+    "noUpgrade": "找不到相容的更新。請向管理員確認應用程式和伺服器應搭配使用的版本。",
+    "restart": "更新完成後，LumoraLingo 將重新啟動。",
+    "busy": "請先結束播放、錄音或傳輸，再進行更新。",
+    "saveFailed": "無法儲存更新偏好設定。"
+  },
   "about": {
+    "releaseRequiresServer": "{{release}} 版需要 {{minimum}} 或更新版本的伺服器。",
     "copyVersion": "複製版本資訊",
     "copied": "已複製",
     "copyFailed": "無法複製",

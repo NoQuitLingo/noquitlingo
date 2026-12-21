@@ -2,6 +2,11 @@ import { defineConfig } from "electron-vite";
 
 export default defineConfig({
   main: {
+    define: {
+      __LUMORALINGO_OFFICIAL_UPDATES__: JSON.stringify(
+        process.env.LUMORALINGO_OFFICIAL_UPDATES === "true",
+      ),
+    },
     build: {
       outDir: "out/main",
       externalizeDeps: {

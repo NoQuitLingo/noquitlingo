@@ -17,6 +17,7 @@ android {
 }
 def nativeBuild = tasks.register('buildMdictNative', Exec) {
   def architectures = (findProperty('reactNativeArchitectures') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64').toString()
+  inputs.property('reactNativeArchitectures', architectures)
   commandLine 'python3', file('../scripts/build_native.py').absolutePath, '--abis', architectures, '--ndk', android.ndkDirectory.absolutePath
   inputs.dir(file('../../../../../packages/native/mdict-reader/src'))
   inputs.dir(file('../../../../../packages/native/mdict-reader/vendor'))

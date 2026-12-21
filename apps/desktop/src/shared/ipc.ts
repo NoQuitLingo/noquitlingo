@@ -1,5 +1,6 @@
 import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
+import type { UpdateCommand, UpdateState } from "@lumoralingo/shared/updates";
 import type {
   LocalCommit,
   LocalDataStorage,
@@ -27,6 +28,12 @@ import { MAIN_IPC_CHANNELS } from "./mainIpcChannels";
 export type DesktopNetworkSettings = {
   trustedDnsCidrs: string[];
 };
+
+export const UPDATE_IPC_CHANNELS = {
+  getState: "desktop:updates:get-state",
+  dispatch: "desktop:updates:dispatch",
+  changed: "desktop:updates:changed",
+} as const;
 
 export const IPC_CHANNELS = {
   ...MAIN_IPC_CHANNELS,
@@ -373,6 +380,11 @@ export type DesktopDirectoryPage =
     };
 
 export type LumoraDesktopApi = {
+  updates?: {
+    getState(): Promise<UpdateState | null>;
+    dispatch(command: UpdateCommand): Promise<UpdateState | null>;
+    subscribe(listener: (state: UpdateState) => void): () => void;
+  };
   localDictionaries: import("@lumoralingo/shared/local-dictionaries").LocalDictionaryPort;
   mediaCache: {
     read(

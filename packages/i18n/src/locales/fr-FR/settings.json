@@ -60,7 +60,32 @@
       "subtitleSharedRecipientDisclosure": "Le sous-titrage en direct et l’alignement des sous-titres envoient l’audio du podcast à {{recipients}}. Nous n’utilisons pas ton microphone."
     }
   },
+  "updates": {
+    "title": "Mises à jour de l’application",
+    "automatic": "Rechercher automatiquement les mises à jour",
+    "channel": "Canal de mise à jour",
+    "stable": "Version stable",
+    "preview": "Aperçu",
+    "check": "Rechercher des mises à jour",
+    "checking": "Recherche de mises à jour…",
+    "current": "L’application est à jour.",
+    "available": "La version {{version}} est disponible",
+    "required": "Mise à jour vers la version {{version}} requise",
+    "update": "Mettre à jour",
+    "later": "Plus tard",
+    "downloading": "Téléchargement de la mise à jour…",
+    "installing": "Installation de la mise à jour…",
+    "failed": "Échec de la mise à jour. La version actuelle est toujours installée.",
+    "serverTooOld": "Demandez à votre administrateur de mettre à jour le serveur.",
+    "clientTooOld": "Ce serveur nécessite une version plus récente de l’application.",
+    "unknown": "Impossible de confirmer la compatibilité avec ce serveur.",
+    "noUpgrade": "Aucune mise à jour compatible n’a été trouvée. Demandez à votre administrateur quelles versions de l’application et du serveur utiliser ensemble.",
+    "restart": "LumoraLingo redémarrera après la mise à jour.",
+    "busy": "Attendez la fin de la lecture, de l’enregistrement ou du transfert avant la mise à jour.",
+    "saveFailed": "Impossible d’enregistrer votre préférence de mise à jour."
+  },
   "about": {
+    "releaseRequiresServer": "La version {{release}} nécessite la version {{minimum}} du serveur ou une version ultérieure.",
     "copyVersion": "Copier la version",
     "copied": "Copié",
     "copyFailed": "Impossible de copier",

@@ -60,7 +60,32 @@
       "subtitleSharedRecipientDisclosure": "Live-Untertitel und die Untertitelausrichtung senden Podcast-Audio an {{recipients}}. Wir verwenden dein Mikrofon nicht."
     }
   },
+  "updates": {
+    "title": "App-Updates",
+    "automatic": "Automatisch nach Updates suchen",
+    "channel": "Update-Kanal",
+    "stable": "Stabil",
+    "preview": "Vorschau",
+    "check": "Nach Updates suchen",
+    "checking": "Suche nach Updates…",
+    "current": "Die App ist auf dem neuesten Stand.",
+    "available": "Version {{version}} ist verfügbar",
+    "required": "Update auf {{version}} erforderlich",
+    "update": "Aktualisieren",
+    "later": "Später",
+    "downloading": "Update wird heruntergeladen…",
+    "installing": "Update wird installiert…",
+    "failed": "Update fehlgeschlagen. Die bisherige Version bleibt installiert.",
+    "serverTooOld": "Bitte die Serververwaltung, den Server zu aktualisieren.",
+    "clientTooOld": "Dieser Server benötigt eine neuere App-Version.",
+    "unknown": "Die Kompatibilität mit diesem Server konnte nicht bestätigt werden.",
+    "noUpgrade": "Kein kompatibles Update gefunden. Frage die Serververwaltung, welche Versionen von App und Server zusammenpassen.",
+    "restart": "LumoraLingo wird nach dem Update neu gestartet.",
+    "busy": "Beende vor dem Update die Wiedergabe, Aufnahme oder Übertragung.",
+    "saveFailed": "Die Update-Einstellung konnte nicht gespeichert werden."
+  },
   "about": {
+    "releaseRequiresServer": "Version {{release}} erfordert mindestens die Serverversion {{minimum}}.",
     "copyVersion": "Version kopieren",
     "copied": "Kopiert",
     "copyFailed": "Kopieren fehlgeschlagen",

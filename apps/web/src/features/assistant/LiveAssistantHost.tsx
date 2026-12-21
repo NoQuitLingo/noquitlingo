@@ -39,6 +39,7 @@ import {
 import { subscribeCurrentActivity } from "@lumoralingo/shared/current-activity";
 import { useAuth } from "../../context/AuthContext";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
+import { useDeferDesktopUpdate } from "../../context/desktopUpdates";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useToast } from "../../components/ui/Toast";
 import { getAccessToken } from "../../api/auth";
@@ -284,6 +285,7 @@ function AssistantPanel({
   }, [controller]);
   const state = useSyncExternalStore(controller.subscribe, getControls);
   const idle = state.state === "idle";
+  useDeferDesktopUpdate(!idle);
   const ready = state.state === "ready";
   const minimized = !idle && surface === "minimized";
   const trigger = idle && (surface === "trigger" || surface === "call");

@@ -2,6 +2,7 @@ import {
   createContext,
   memo,
   useContext,
+  useLayoutEffect,
   useState,
   type ReactNode,
 } from "react";
@@ -27,6 +28,15 @@ const exclusiveRoute =
   /^\/(?:auth|login|welcome|voice|voice-lab|assistant-lab|debug)(?:\/|$)/;
 
 const SettingsDockClearance = createContext(0);
+const AssistantActive = createContext(false);
+const ReportAssistantActive = createContext<(active: boolean) => void>(
+  () => {},
+);
+
+export function useMobileAssistantActive() {
+  return useContext(AssistantActive);
+}
+
 export const ReportAssistantSettingsDock = createContext<
   (clearance: number) => void
 >(() => {});
@@ -52,11 +62,16 @@ export function MobileLiveAssistantEntry({
   enabled: boolean;
 }) {
   const [clearance, setClearance] = useState(0);
+  const [active, setActive] = useState(false);
   return (
     <SettingsDockClearance.Provider value={clearance}>
-      {children}
+      <AssistantActive.Provider value={active}>
+        {children}
+      </AssistantActive.Provider>
       <ReportAssistantSettingsDock.Provider value={setClearance}>
-        {enabled && <AssistantSlot />}
+        <ReportAssistantActive.Provider value={setActive}>
+          {enabled && <AssistantSlot />}
+        </ReportAssistantActive.Provider>
       </ReportAssistantSettingsDock.Provider>
     </SettingsDockClearance.Provider>
   );
@@ -120,6 +135,15 @@ function ScopedAssistantSlot({
   const [surface, setSurface] = useState<MobileAssistantSurface>(
     onBetaScreen ? "trigger" : "closed",
   );
+
+  // The microphone can remain open on Home or Settings while a call is minimized.
+  const reportActive = useContext(ReportAssistantActive);
+  const active = surface === "call" || surface === "minimized";
+  useLayoutEffect(() => {
+    if (!active) return;
+    reportActive(true);
+    return () => reportActive(false);
+  }, [active, reportActive]);
 
   const focus = focusRoute.test(pathname);
   const browse = isTabScreen && !focus && !/^\/settings(?:\/|$)/.test(pathname);

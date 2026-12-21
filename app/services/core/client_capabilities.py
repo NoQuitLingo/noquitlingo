@@ -14,6 +14,7 @@ from app.models.core.client_capabilities_schemas import (
     ClientFeature,
     ClientFeatures,
     FeedbackFeature,
+    MinimumClientVersions,
     OcrFeature,
     PodcastAlignmentFeature,
     PodcastRecentTranscriptionFeature,
@@ -39,6 +40,9 @@ from app.services.voice.speech_synthesis.service import SpeechSynthesisService
 
 logger = logging.getLogger(__name__)
 AccessScope = Literal["account", "verification_only", "local"]
+
+# Raise individual floors only when a server release breaks that client.
+MINIMUM_CLIENT_VERSIONS = MinimumClientVersions()
 
 
 def _flag(enabled: bool) -> ClientFeature | None:
@@ -196,5 +200,6 @@ def client_capabilities(
     return ClientCapabilitiesResponse(
         schema_version=1,
         backend_version=settings.RELEASE_VERSION.strip() or None,
+        minimum_client_versions=MINIMUM_CLIENT_VERSIONS,
         features=features,
     )

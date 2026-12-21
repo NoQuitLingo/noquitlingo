@@ -130,6 +130,7 @@ import {
 } from "../auth/accountProfiles";
 import { useAuth } from "../context/AuthContext";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
+import { DesktopUpdateIndicator } from "./settings/DesktopUpdateSettings";
 import { useDictionarySourceSelection } from "./settings/useDictionarySourceSelection";
 import { WordbookManagerPanel } from "./settings/WordbookManagerPanel";
 import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
@@ -2362,6 +2363,7 @@ const SettingsPage = () => {
                     }`}
                   >
                     {t(labelKey)}
+                    {id === "about" && <DesktopUpdateIndicator />}
                   </button>
                 ))}
               </div>

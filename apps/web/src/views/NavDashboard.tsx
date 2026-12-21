@@ -58,6 +58,7 @@ import {
 } from "../components/ui/DirectionalIcons";
 import NavSetupGuide from "../components/nav/NavSetupGuide";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
+import { useDeferDesktopUpdate } from "../context/desktopUpdates";
 import { useOptionalWebContentUploads } from "../features/content-upload/ContentUploadExperience";
 import { DesktopEmptyHome } from "../features/desktop-onboarding/DesktopOnboardingArt";
 import {
@@ -583,6 +584,7 @@ function HomeDashboard() {
     epoch,
     inventory,
   });
+  useDeferDesktopUpdate(Boolean(onboarding.step));
   const showDesktopEmptyHome =
     onboardingScope !== null && inventory === "empty";
 

@@ -2,11 +2,9 @@ name: Android Release
 
 on:
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: Publish the verified APK to GitHub Releases (off builds and verifies only)
-        type: boolean
-        default: false
+  push:
+    tags:
+      - "android-v*"
 
 permissions:
   contents: read
@@ -17,28 +15,60 @@ concurrency:
 
 jobs:
   build-apk:
+    if: github.event_name == 'workflow_dispatch' || github.event.created
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    outputs:
-      tag: ${{ steps.verify.outputs.tag }}
-      apk_name: ${{ steps.verify.outputs.apk_name }}
     steps:
-      - name: Require the default branch
-        if: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+      - name: Require the default branch for manual rehearsals
+        if: github.event_name == 'workflow_dispatch' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
         run: |
           echo '::error::Run Android release builds from the default branch.'
           exit 1
 
+      - name: Require release tags to belong to the default branch
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          base=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$DEFAULT_BRANCH" --jq .merge_base_commit.sha)
+          [[ "$base" == "$GITHUB_SHA" ]] || { echo '::error::Unmerged Android release tag'; exit 1; }
+
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
+      - name: Setup Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+
+      - name: Check Android tag, source version and release notes
+        id: source
+        run: uv run scripts/build_update_manifest.py android --check
+
+      - name: Require the official auto-incrementing release profile
+        run: |
+          jq -e '
+            .cli.appVersionSource == "remote" and
+            .build["github-release"].extends == "production" and
+            (.build.production * .build["github-release"] |
+              .autoIncrement == true and .android.buildType == "apk" and
+              .credentialsSource == "remote" and
+              .env.EXPO_PUBLIC_OFFICIAL_APK_UPDATES == "true" and
+              .env.EXPO_PUBLIC_PREVIEW_DIAGNOSTICS == "false" and
+              .env.EXPO_PUBLIC_READING_COLLOCATION_DIAGNOSTICS == "false")
+          ' apps/mobile/eas.json
+
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           cache: pnpm
@@ -59,10 +89,10 @@ jobs:
           npx --yes eas-cli@28.2.0 build --platform android --profile github-release \
             --non-interactive --freeze-credentials --wait --json > "$RUNNER_TEMP/eas-android-build.json"
 
-      - name: Download and verify APK
-        id: verify
+      - name: Download and verify signed APK, then stage update bundle
         shell: bash
         env:
+          EXPECTED_VERSION: ${{ steps.source.outputs.version }}
           # Public fingerprint of the existing Expo Android release certificate.
           EXPECTED_CERT_SHA256: 0f1665ded7516261792c94ac7814065c318bf423d2ae61072bff76e9e41c94f8
           EXPECTED_PACKAGE: com.lumoralingo.practice
@@ -85,61 +115,34 @@ jobs:
           fi
 
           metadata=$("$build_tools/aapt" dump badging "$tmp_apk")
-          package_info=$(sed -n "s/^package: name='\([^']*\)' versionCode='\([0-9]*\)' versionName='\([^']*\)'.*/\1 \2 \3/p" <<< "$metadata")
-          read -r package version_code version <<< "$package_info"
-          if [[ "$package" != "$EXPECTED_PACKAGE" || ! "$version_code" =~ ^[1-9][0-9]*$ || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+          package_info="^package: name='([^']*)' versionCode='([1-9][0-9]*)' versionName='([^']*)'"
+          if [[ ! "$metadata" =~ $package_info || "${BASH_REMATCH[1]}" != "$EXPECTED_PACKAGE" || "${BASH_REMATCH[3]}" != "$EXPECTED_VERSION" ]] ||
             grep -q '^application-debuggable' <<< "$metadata"; then
-            echo '::error::Expected a non-debuggable LumoraLingo APK with a valid version and version code.'
+            echo '::error::Expected a non-debuggable LumoraLingo APK matching the source version with a valid version code.'
+            exit 1
+          fi
+          version_code="${BASH_REMATCH[2]}"
+          if ! grep -Fq "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'" <<< "$metadata" ||
+            ! grep -Eq "^native-code: .*'arm64-v8a'" <<< "$metadata" || ! grep -Eq "^native-code: .*'x86_64'" <<< "$metadata"; then
+            echo '::error::Expected a universal direct APK with the native update permission.'
             exit 1
           fi
 
-          tag="android-v${version}"
-          apk_name="lumoralingo-android-v${version}-${version_code}.apk"
-          mkdir -p "$RUNNER_TEMP/android-release"
-          cd "$RUNNER_TEMP/android-release"
-          mv -- "$tmp_apk" "$apk_name"
-          sha256sum "$apk_name" > "$apk_name.sha256"
-          printf 'tag=%s\napk_name=%s\n' "$tag" "$apk_name" >> "$GITHUB_OUTPUT"
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            unzip -tq "$tmp_apk" "lib/$abi/liblumoralingo_mdict_reader.so"
+          done
 
-      - name: Upload verified APK and checksum
-        uses: actions/upload-artifact@v4
+          uv run scripts/build_update_manifest.py android --installer "$tmp_apk" \
+            --build "$version_code" --output "$RUNNER_TEMP/update"
+          cd "$RUNNER_TEMP/update"
+          sha256sum --strict --check *.apk.sha256
+
+      - name: Upload verified Android update bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lumoralingo-android-release
-          path: ${{ runner.temp }}/android-release/
+          name: ${{ github.event_name == 'push' && 'update' || 'rehearsal' }}-${{ steps.source.outputs.tag }}
+          path: ${{ runner.temp }}/update/
           if-no-files-found: error
+          archive: true
+          compression-level: 0
           retention-days: 7
-
-  publish-apk:
-    if: ${{ inputs.publish_release && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-    needs: build-apk
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - name: Download verified APK and checksum
-        uses: actions/download-artifact@v4
-        with:
-          name: lumoralingo-android-release
-          path: android-release
-
-      - name: Publish Android release
-        working-directory: android-release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.build-apk.outputs.tag }}
-          APK_NAME: ${{ needs.build-apk.outputs.apk_name }}
-        run: |
-          checksum="$APK_NAME.sha256"
-          test -f "$APK_NAME"
-          sha256sum --strict --check "$checksum"
-
-          matching_refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" --jq '.[].ref')
-          if grep -Fxq -- "refs/tags/$RELEASE_TAG" <<< "$matching_refs"; then
-            echo '::error::Android release tag already exists. Bump the app version before publishing again.'
-            exit 1
-          fi
-
-          gh release create "$RELEASE_TAG" "$APK_NAME" "$checksum" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
-            --title "Android ${RELEASE_TAG#android-v}" --notes "Install the APK from the Assets section. Source commit: $GITHUB_SHA."

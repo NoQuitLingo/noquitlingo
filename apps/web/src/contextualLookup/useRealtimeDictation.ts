@@ -6,6 +6,7 @@ import {
 } from "@lumoralingo/shared";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useAiFeaturePermission } from "../hooks/useAiPermissions";
+import { useDeferDesktopUpdate } from "../context/desktopUpdates";
 
 import {
   copyInt16Buffer,
@@ -226,6 +227,7 @@ export function useRealtimeDictation({
     value,
   });
 
+  useDeferDesktopUpdate(viewModel.data.isActive);
   const cancel = viewModel.actions.cancel;
   useLayoutEffect(() => {
     if (disabled || !allowed) cancel();

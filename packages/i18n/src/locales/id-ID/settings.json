@@ -60,7 +60,32 @@
       "subtitleSharedRecipientDisclosure": "Takarir langsung dan penyelarasan subtitel mengirim audio podcast ke {{recipients}}. Kami tidak menggunakan mikrofon Anda."
     }
   },
+  "updates": {
+    "title": "Pembaruan aplikasi",
+    "automatic": "Periksa pembaruan secara otomatis",
+    "channel": "Saluran pembaruan",
+    "stable": "Stabil",
+    "preview": "Pratinjau",
+    "check": "Periksa pembaruan",
+    "checking": "Memeriksa pembaruan…",
+    "current": "Aplikasi Anda sudah versi terbaru.",
+    "available": "Versi {{version}} tersedia",
+    "required": "Pembaruan ke versi {{version}} diperlukan",
+    "update": "Perbarui",
+    "later": "Nanti",
+    "downloading": "Mengunduh pembaruan…",
+    "installing": "Menginstal pembaruan…",
+    "failed": "Pembaruan gagal. Versi saat ini tetap terinstal.",
+    "serverTooOld": "Minta administrator untuk memperbarui server.",
+    "clientTooOld": "Server ini memerlukan versi aplikasi yang lebih baru.",
+    "unknown": "Kompatibilitas dengan server ini belum dapat dipastikan.",
+    "noUpgrade": "Tidak ada pembaruan yang kompatibel. Tanyakan kepada administrator versi aplikasi dan server yang dapat digunakan bersama.",
+    "restart": "LumoraLingo akan dimulai ulang setelah pembaruan.",
+    "busy": "Tunggu hingga pemutaran, perekaman, atau transfer selesai sebelum memperbarui.",
+    "saveFailed": "Preferensi pembaruan tidak dapat disimpan."
+  },
   "about": {
+    "releaseRequiresServer": "Versi {{release}} memerlukan server versi {{minimum}} atau yang lebih baru.",
     "copyVersion": "Salin versi",
     "copied": "Disalin",
     "copyFailed": "Gagal menyalin",

@@ -60,7 +60,32 @@
       "subtitleSharedRecipientDisclosure": "Los subtítulos en vivo y la alineación de subtítulos envían audio del pódcast a {{recipients}}. No usamos tu micrófono."
     }
   },
+  "updates": {
+    "title": "Actualizaciones de la app",
+    "automatic": "Buscar actualizaciones automáticamente",
+    "channel": "Canal de actualización",
+    "stable": "Estable",
+    "preview": "Versión preliminar",
+    "check": "Buscar actualizaciones",
+    "checking": "Buscando actualizaciones…",
+    "current": "La app está al día.",
+    "available": "La versión {{version}} está disponible",
+    "required": "Se requiere actualizar a la versión {{version}}",
+    "update": "Actualizar",
+    "later": "Más tarde",
+    "downloading": "Descargando actualización…",
+    "installing": "Instalando actualización…",
+    "failed": "No se pudo actualizar la app. Se conservó la versión actual.",
+    "serverTooOld": "Pídele al administrador que actualice el servidor.",
+    "clientTooOld": "Este servidor requiere una versión más reciente de la app.",
+    "unknown": "No se pudo confirmar la compatibilidad con este servidor.",
+    "noUpgrade": "No se encontró una actualización compatible. Consulta con el administrador qué versiones de la app y del servidor puedes usar juntas.",
+    "restart": "LumoraLingo se reiniciará después de la actualización.",
+    "busy": "Espera a que termine la reproducción, la grabación o la transferencia antes de actualizar.",
+    "saveFailed": "No se pudo guardar tu preferencia de actualización."
+  },
   "about": {
+    "releaseRequiresServer": "La versión {{release}} requiere la versión {{minimum}} del servidor o una posterior.",
     "copyVersion": "Copiar versión",
     "copied": "Copiado",
     "copyFailed": "No se pudo copiar",

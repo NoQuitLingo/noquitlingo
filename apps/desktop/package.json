@@ -1,6 +1,9 @@
 {
   "name": "@lumoralingo/desktop",
   "version": "1.0.0",
+  "lumoralingo": {
+    "minimumServerVersion": null
+  },
   "description": "LumoraLingo desktop shell",
   "author": "LumoraLingo Team",
   "license": "AGPL-3.0-only",

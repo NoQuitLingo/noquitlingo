@@ -35,6 +35,7 @@ import {
   type ThemePreference,
 } from "@lumoralingo/shared";
 import { ToastProvider } from "../components/ui/Toast";
+import { useDeferDesktopUpdate } from "./desktopUpdates";
 import {
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
@@ -261,6 +262,10 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       : null,
     storage: webSyncedPreferencesStorage,
   });
+  useDeferDesktopUpdate(
+    syncedPreferences.data.syncStatus === "applying" ||
+      syncedPreferences.data.syncStatus === "saving",
+  );
   const { refreshPreferences } = syncedPreferences.actions;
   useEffect(() => {
     const refreshSelectedPreferences = () => {

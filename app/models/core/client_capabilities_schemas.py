@@ -72,7 +72,14 @@ class ClientFeatures(BaseModel):
     live_assistant: LiveAssistantCapability | None = None
 
 
+class MinimumClientVersions(BaseModel):
+    desktop: str | None = None
+    android: str | None = None
+    ios: str | None = None
+
+
 class ClientCapabilitiesResponse(BaseModel):
     schema_version: Literal[1]
     backend_version: str | None
+    minimum_client_versions: MinimumClientVersions | None = None
     features: ClientFeatures

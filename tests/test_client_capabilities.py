@@ -102,6 +102,11 @@ def test_private_operator_snapshot(app, monkeypatch, relay, beta, version):
     monkeypatch.setattr(settings, "PODCAST_AUDIO_RELAY_ALLOWED", relay)
     monkeypatch.setattr(settings, "BETA_OPT_IN_AVAILABLE", beta)
     monkeypatch.setattr(settings, "RELEASE_VERSION", version)
+    monkeypatch.setattr(
+        client_capabilities,
+        "MINIMUM_CLIENT_VERSIONS",
+        client_capabilities.MinimumClientVersions(android="1.2.0"),
+    )
     with TestClient(app) as client:
         response = client.get(PATH)
     assert response.status_code == 200
@@ -109,6 +114,7 @@ def test_private_operator_snapshot(app, monkeypatch, relay, beta, version):
     snapshot = response.json()
     assert snapshot["schema_version"] == 1
     assert snapshot["backend_version"] == (version or None)
+    assert snapshot["minimum_client_versions"]["android"] == "1.2.0"
     features = snapshot["features"]
     assert features["podcast_rss"] == {"state": "available", "fetch_mode": "server"}
     assert features.get("podcast_audio_relay") == (

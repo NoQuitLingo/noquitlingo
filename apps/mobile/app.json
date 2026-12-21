@@ -147,6 +147,7 @@
       "expo-status-bar"
     ],
     "extra": {
+      "minimumServerVersion": null,
       "router": {},
       "eas": {
         "projectId": "8a805081-2af4-496a-ba11-90917353f401"

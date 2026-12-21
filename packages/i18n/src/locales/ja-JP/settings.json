@@ -60,7 +60,32 @@
       "subtitleSharedRecipientDisclosure": "ライブ字幕と字幕の位置合わせでは、ポッドキャスト音声を {{recipients}} に送信します。マイクは使用しません。"
     }
   },
+  "updates": {
+    "title": "アプリの更新",
+    "automatic": "更新を自動的に確認",
+    "channel": "更新チャンネル",
+    "stable": "安定版",
+    "preview": "プレビュー版",
+    "check": "更新を確認",
+    "checking": "更新を確認中…",
+    "current": "アプリは最新です。",
+    "available": "バージョン {{version}} が利用できます",
+    "required": "{{version}} への更新が必要です",
+    "update": "更新",
+    "later": "後で",
+    "downloading": "更新をダウンロード中…",
+    "installing": "更新をインストール中…",
+    "failed": "更新できませんでした。現在のバージョンを引き続き利用できます。",
+    "serverTooOld": "管理者にサーバーの更新を依頼してください。",
+    "clientTooOld": "このサーバーには、より新しいバージョンのアプリが必要です。",
+    "unknown": "このサーバーとの互換性を確認できませんでした。",
+    "noUpgrade": "互換性のある更新が見つかりません。アプリとサーバーのバージョンの組み合わせを管理者に確認してください。",
+    "restart": "更新後に LumoraLingo が再起動します。",
+    "busy": "再生、録音、転送が終わってから更新してください。",
+    "saveFailed": "更新設定を保存できませんでした。"
+  },
   "about": {
+    "releaseRequiresServer": "バージョン {{release}} にはサーバーのバージョン {{minimum}} 以降が必要です。",
     "copyVersion": "バージョンをコピー",
     "copied": "コピーしました",
     "copyFailed": "コピーできませんでした",

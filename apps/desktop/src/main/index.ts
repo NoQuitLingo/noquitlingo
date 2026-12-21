@@ -153,6 +153,9 @@ const PROD_URL = "http://127.0.0.1:8000";
 let mainWindow: BrowserWindow | null = null;
 let smokeExitScheduled = false;
 let isQuitting = false;
+let shutdownComplete = false;
+let shutdownInProgress = false;
+let ownersClosing = false;
 let localRecoveryInstalling = false;
 let logWriteChain: Promise<void> = Promise.resolve();
 let logWriteCount = 0;
@@ -215,11 +218,6 @@ registerLocalMediaProtocolScheme([
     },
   },
 ]);
-
-const desktopAutoUpdater = createDesktopAutoUpdater({
-  isPackaged: app.isPackaged,
-  logDesktop: (message: string) => logDesktop(message),
-});
 
 const desktopTaskStore = createDesktopTaskStore({
   getUserDataPath: () => app.getPath("userData"),
@@ -315,6 +313,14 @@ function getDesktopSettingsStore(): DesktopSettingsStore {
       getPreferredSystemLanguages: () => app.getPreferredSystemLanguages(),
       logDesktop,
       onDidCommit: async (previousSettings, nextSettings) => {
+        if (
+          previousSettings.desktopRuntimeMode !==
+            nextSettings.desktopRuntimeMode ||
+          previousSettings.backendOverrideEnabled !==
+            nextSettings.backendOverrideEnabled ||
+          previousSettings.backendBaseUrl !== nextSettings.backendBaseUrl
+        )
+          desktopAutoUpdater.disconnect();
         try {
           await applyManagedBackendSettingsChange(
             previousSettings,
@@ -352,7 +358,8 @@ function getDesktopSettingsStore(): DesktopSettingsStore {
 }
 
 function getDesktopProfileStore(): DesktopProfileStore {
-  if (localRecoveryInstalling) throw new Error("recovery.owner_closed");
+  if (localRecoveryInstalling || ownersClosing)
+    throw new Error("recovery.owner_closed");
   if (!desktopProfileStore) {
     desktopProfileStore = createDesktopProfileStore({
       databasePath: getDesktopProfileStorePath(),
@@ -494,7 +501,7 @@ function notifyActivityCaptureEnabled(): void {
 }
 
 function syncContextInspectorRuntime(): void {
-  const enabled = resolveContextInspectorEnabled();
+  const enabled = !ownersClosing && resolveContextInspectorEnabled();
   activityCaptureEnabled = enabled;
   if (enabled && mainWindow && !mainWindow.isDestroyed()) {
     contextInspectorController.create();
@@ -516,14 +523,14 @@ function syncContextInspectorRuntime(): void {
 }
 
 async function setContextInspectorEnabled(enabled: boolean): Promise<void> {
-  if (getContextInspectorEnvOverride() !== undefined) return;
+  if (isQuitting || getContextInspectorEnvOverride() !== undefined) return;
   await getDesktopSettingsStore().patchSettingsSnapshot({
     contextInspectorEnabled: enabled,
   });
 }
 
 async function showContextInspector(): Promise<boolean> {
-  if (!isContextInspectorFeatureAvailable()) return false;
+  if (isQuitting || !isContextInspectorFeatureAvailable()) return false;
   if (!resolveContextInspectorEnabled()) {
     if (getContextInspectorEnvOverride() !== undefined) return false;
     await setContextInspectorEnabled(true);
@@ -762,6 +769,7 @@ function assertTrustedIpcSender(
 }
 
 function getDesktopCoverCacheStore() {
+  if (ownersClosing) throw new Error("Desktop is shutting down");
   desktopMediaCacheStore ??= createDesktopMediaCacheStore(
     join(app.getPath("userData"), "cache", "client-media"),
     cachedCoverUrl,
@@ -773,6 +781,7 @@ function getDesktopCoverCacheStore() {
 }
 
 function getDesktopReadCacheStore() {
+  if (ownersClosing) throw new Error("Desktop is shutting down");
   desktopClientCacheStore ??= createDesktopClientCacheStore(
     join(app.getPath("userData"), "cache", "client-read.sqlite"),
   ).catch((error: unknown) => {
@@ -787,6 +796,7 @@ registerLocalDataIpcHandlers({
   handle: (channel, listener) => ipcMain.handle(channel, listener),
   assertTrusted: assertTrustedIpcSender,
   getStore: () => {
+    if (ownersClosing) throw new Error("Desktop is shutting down");
     desktopLocalDataStore ??= createDesktopLocalDataStore(
       join(app.getPath("userData"), "client-data", "client-data.sqlite"),
     ).catch((error: unknown) => {
@@ -1151,11 +1161,11 @@ async function startDesktopRuntime(): Promise<StartupIssue | undefined> {
     return dictionaryStartupIssue;
   }
 
-  return managedBackendController.startIfNeeded();
+  if (!isQuitting) return managedBackendController.startIfNeeded();
 }
 
 async function retryDesktopRuntimeLoad(): Promise<void> {
-  if (localRecoveryInstalling) return;
+  if (localRecoveryInstalling || isQuitting) return;
   const startupIssue = await startDesktopRuntime();
   if (startupIssue) {
     if (mainWindow) {
@@ -1469,7 +1479,7 @@ function applyWindowSecurity(win: BrowserWindow): void {
 }
 
 function createMainWindow() {
-  if (localRecoveryInstalling) return;
+  if (localRecoveryInstalling || isQuitting) return;
   const windowIconPath = resolveMainWindowIconPath();
   const styleOptions = getDesktopWindowStyleOptions();
 
@@ -1484,14 +1494,17 @@ function createMainWindow() {
     ...styleOptions,
     webPreferences: {
       preload: resolvePreloadPath(),
-      additionalArguments: localDictionariesEnabled()
-        ? [
-            "--lumoralingo-linked-dictionaries=1",
-            ...(dictionaryRuntimeEnabled()
-              ? ["--lumoralingo-dictionary-runtime=1"]
-              : []),
-          ]
-        : [],
+      additionalArguments: [
+        ...desktopAutoUpdater.rendererArguments,
+        ...(localDictionariesEnabled()
+          ? [
+              "--lumoralingo-linked-dictionaries=1",
+              ...(dictionaryRuntimeEnabled()
+                ? ["--lumoralingo-dictionary-runtime=1"]
+                : []),
+            ]
+          : []),
+      ],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -1532,10 +1545,16 @@ function createMainWindow() {
 
   mainWindow = win;
   syncContextInspectorRuntime();
+  win.webContents.on("did-start-navigation", (event) => {
+    if (event.isMainFrame && !event.isSameDocument)
+      desktopAutoUpdater.disconnect();
+  });
   win.webContents.on("render-process-gone", () => {
+    desktopAutoUpdater.disconnect();
     desktopActivityHub.disconnectDesktopRenderer();
   });
   win.on("closed", () => {
+    desktopAutoUpdater.disconnect();
     desktopActivityHub.disconnectDesktopRenderer();
     mainWindow = null;
     syncContextInspectorRuntime();
@@ -1984,7 +2003,7 @@ ipcMain.handle(IPC_CHANNELS.getSettingsSnapshot, (event) => {
 });
 
 async function commitDesktopSettingsPatch(rawPatch: unknown) {
-  if (!isRecord(rawPatch)) {
+  if (isQuitting || !isRecord(rawPatch)) {
     return null;
   }
 
@@ -2212,6 +2231,26 @@ const allowMultiInstance = parseBool(
   process.env.LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE,
 );
 const lockAcquired = allowMultiInstance || app.requestSingleInstanceLock();
+const rendererOrigin = getOrigin(resolveAppUrl());
+const desktopAutoUpdater = createDesktopAutoUpdater({
+  rendererOrigin:
+    !allowMultiInstance &&
+    getSmokeExitDelayMs() === null &&
+    !process.env.LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD &&
+    managedBackendController.getBackendMode() === "sidecar" &&
+    isLoopbackHttpUrl(resolveAppUrl()) &&
+    rendererOrigin === getOrigin(managedBackendController.getBackendBaseUrl())
+      ? rendererOrigin
+      : null,
+  getMainWindow: () => mainWindow,
+  isTrustedSender: isTrustedIpcSender,
+  canUpdate: () =>
+    !isQuitting &&
+    !localRecoveryInstalling &&
+    managedBackendController.isActive(),
+  install: installWindowsUpdate,
+  logDesktop,
+});
 
 if (!lockAcquired) {
   app.quit();
@@ -2353,19 +2392,16 @@ app.whenReady().then(async () => {
   };
   refreshApplicationMenu();
   trayManager.setupTray();
-  desktopAutoUpdater.setupAutoUpdater();
 
   const startupIssue = await startDesktopRuntime();
   if (startupIssue) {
     await createDiagnosticWindow(startupIssue);
   } else {
-    createMainWindow()?.once("ready-to-show", () => {
-      void desktopAutoUpdater.checkPublicReleasesOnStartup();
-    });
+    createMainWindow();
   }
 
   app.on("activate", () => {
-    if (localRecoveryInstalling) return;
+    if (localRecoveryInstalling || isQuitting) return;
     if (!mainWindow || mainWindow.isDestroyed()) {
       createMainWindow();
     }
@@ -2403,71 +2439,130 @@ app.on("window-all-closed", () => {
   }
 });
 
-let shutdownComplete = false;
-let shutdownInProgress = false;
-app.on("before-quit", (event) => {
-  if (shutdownComplete) return;
-  event.preventDefault();
-  if (shutdownInProgress) return;
+async function installWindowsUpdate(
+  signal: AbortSignal,
+  installing: () => void,
+  quitAndInstall: () => void,
+) {
+  // Don't mark an already admitted restore as quitting: its confirmation and
+  // installation have priority. On timeout leave the worker and owners alone.
+  await localRecoveryController.waitForIdle();
+  signal.throwIfAborted();
+  if (
+    isQuitting ||
+    shutdownInProgress ||
+    localRecoveryInstalling ||
+    localRecoveryController.isBusy()
+  )
+    throw new Error("Desktop unavailable for installation");
+  await shutdownDesktop({ signal, installing, quitAndInstall });
+}
+
+async function shutdownDesktop(update?: {
+  signal: AbortSignal;
+  installing: () => void;
+  quitAndInstall: () => void;
+}) {
   shutdownInProgress = true;
   isQuitting = true;
-  activityCaptureEnabled = false;
-  if (activityHubTickTimer) {
-    clearInterval(activityHubTickTimer);
-    activityHubTickTimer = null;
-  }
-  contextInspectorController.dispose();
-  desktopActivityHub.reset();
-  void (async () => {
-    let shutdownPhase = "recovery";
+  let shutdownPhase = "recovery";
+  let releaseSettings: (() => void) | undefined;
+  const services = [
+    managedDictionaryServiceController,
+    managedBackendController,
+  ];
+  let stopped: typeof services = [];
+  try {
+    // Backup publication precedes worker exit/cleanup. Prevent both a new
+    // recovery and a pending settings patch restarting owners behind us.
+    await localRecoveryController.waitForIdle();
+    releaseSettings = await desktopSettingsStore?.freezeWrites();
+    if (update) {
+      update.signal.throwIfAborted();
+      if (desktopTaskStore.getSummary().running > 0 || localRecoveryInstalling)
+        throw new Error("Desktop is busy");
+      update.installing();
+    }
+    ownersClosing = true;
+    syncContextInspectorRuntime();
+    shutdownPhase = "services";
+    const results = await Promise.allSettled(
+      services.map((service) => service.stopForRecovery()),
+    );
+    stopped = services.filter(
+      (service, index) =>
+        results[index].status === "fulfilled" && !service.isActive(),
+    );
+    if (stopped.length !== services.length)
+      throw new Error("Unconfirmed service shutdown");
+    shutdownPhase = "profile";
+    desktopProfileStore?.closeForRecovery();
+    desktopProfileStore = null;
+    await desktopLocalDataStore?.then((store) => store.close());
+    desktopLocalDataStore = null;
+    shutdownPhase = "cache";
+    await desktopClientCacheStore?.then((store) => store.close());
+    desktopClientCacheStore = null;
+    await desktopMediaCacheStore?.then((store) => store.close());
+    desktopMediaCacheStore = null;
+    await localDictionaryCatalog?.close();
+    shutdownPhase = "handoff";
+    // NSIS starts *before* electron-updater asks Electron to quit. A normal
+    // before-quit listener alone cannot delay the installer.
+    shutdownComplete = true;
+    if (update) {
+      if (desktopTaskStore.getSummary().running > 0)
+        throw new Error("Desktop is busy");
+      update.quitAndInstall();
+    } else app.quit();
+  } catch (error) {
+    shutdownComplete = false;
+    const resumeInspector = ownersClosing;
+    ownersClosing = false;
+    logDesktop(
+      `Desktop shutdown deferred: phase=${shutdownPhase} error=${error instanceof Error ? error.name : "unknown"}`,
+    );
     try {
-      // Electron does not await async event handlers. Hold quit explicitly so
-      // one-file sidecar children cannot outlive their owner during normal exit.
-      // Backup publication precedes worker exit/cleanup. Drain the complete
-      // operation before its services and frozen profile handles are closed.
-      await localRecoveryController.waitForIdle();
-      await localDictionaryCatalog?.close();
-      shutdownPhase = "services";
-      await Promise.all([
-        managedBackendController.stopForRecovery(),
-        managedDictionaryServiceController.stopForRecovery(),
-      ]);
-      shutdownPhase = "profile";
-      desktopProfileStore?.close();
-      desktopProfileStore = null;
-      shutdownPhase = "cache";
-      await Promise.allSettled([
-        desktopClientCacheStore?.then((store) => store.close()),
-        desktopMediaCacheStore?.then((store) => store.close()),
-      ]);
-      desktopClientCacheStore = null;
-      desktopMediaCacheStore = null;
-      shutdownComplete = true;
-      app.quit();
-    } catch (error) {
-      // Stay alive on an unconfirmed stop. A second quit can retry; do not leave
-      // an unknown writer behind and then allow a fresh app instance to open it.
+      // Never relaunch an unconfirmed owner. If only one stop succeeded, the
+      // other service must still be usable after a failed installation.
+      if (update) {
+        for (const service of stopped) await service.startIfNeeded();
+      }
+    } finally {
+      releaseSettings?.();
       shutdownInProgress = false;
       isQuitting = false;
-      logDesktop(
-        `Desktop shutdown deferred: phase=${shutdownPhase} error=${error instanceof Error ? error.name : "unknown"}`,
-      );
-      const choice = await dialog.showMessageBox({
-        type: "error",
-        title: translateDesktopMessage("desktop:shutdown.title"),
-        message: translateDesktopMessage("desktop:shutdown.message"),
-        buttons: [
-          translateDesktopMessage("desktop:shutdown.retry"),
-          translateDesktopMessage("desktop:localRecovery.cancel"),
-        ],
-        defaultId: 1,
-        cancelId: 1,
-        noLink: true,
-      });
-      if (choice.response === 0) app.quit();
+      if (resumeInspector) syncContextInspectorRuntime();
     }
-  })();
+    if (update) throw error;
+    // Stay alive on an unconfirmed stop. A second quit can retry; never open
+    // a fresh app instance while an old writer might still be running.
+    const choice = await dialog.showMessageBox({
+      type: "error",
+      title: translateDesktopMessage("desktop:shutdown.title"),
+      message: translateDesktopMessage("desktop:shutdown.message"),
+      buttons: [
+        translateDesktopMessage("desktop:shutdown.retry"),
+        translateDesktopMessage("desktop:localRecovery.cancel"),
+      ],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (choice.response === 0) app.quit();
+  }
+}
+
+app.on("before-quit", (event) => {
+  if (shutdownComplete) return;
+  // Electron does not await async event handlers. Hold quit explicitly.
+  event.preventDefault();
+  if (shutdownInProgress) return;
+  desktopAutoUpdater.disconnect();
+  void shutdownDesktop();
 });
+
+app.once("will-quit", () => contextInspectorController.dispose());
 
 app.on("child-process-gone", (_event, details) => {
   logDesktop(
