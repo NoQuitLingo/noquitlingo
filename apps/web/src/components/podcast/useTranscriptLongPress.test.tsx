@@ -96,22 +96,22 @@ describe("getTranscriptActionMeta", () => {
   });
 
   it("teaches click and hold behavior for completed transcripts", () => {
-    expect(getTranscriptActionMeta("completed").title.id).toBe(
+    expect(getTranscriptActionMeta("completed", true).title.id).toBe(
       "podcast:feed.transcript.openHint",
     );
   });
 
   it("teaches retranscription progress behavior distinctly", () => {
-    expect(getTranscriptActionMeta("retranscribing").title.id).toBe(
+    expect(getTranscriptActionMeta("retranscribing", true).title.id).toBe(
       "podcast:feed.transcript.retranscriptionProgressHint",
     );
   });
 
   it("teaches progress and force-restart behavior for active transcripts", () => {
-    expect(getTranscriptActionMeta("pending").title.id).toBe(
+    expect(getTranscriptActionMeta("pending", true).title.id).toBe(
       "podcast:feed.transcript.progressHint",
     );
-    expect(getTranscriptActionMeta("processing").title.id).toBe(
+    expect(getTranscriptActionMeta("processing", true).title.id).toBe(
       "podcast:feed.transcript.progressHint",
     );
   });

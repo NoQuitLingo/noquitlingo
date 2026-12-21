@@ -85,6 +85,40 @@ beforeEach(() => {
 afterEach(() => cache.dispose());
 
 describe("imperative Reading content adapter", () => {
+  it.each([
+    [undefined, "es"],
+    ["und", "und"],
+  ] as const)(
+    "samples a retained chapter only when no decision exists (%s)",
+    async (tag, expected) => {
+      const original = core();
+      const text = "El libro y el pan.";
+      coreRequest.mockResolvedValueOnce(
+        Response.json({
+          ...original,
+          full_text: text,
+          blocks: [{ type: "paragraph", text, sentences: [text] }],
+          sentence_count: 1,
+          metadata: { ...original.metadata, content_language: tag },
+        }),
+      );
+      await seed();
+      await vi.waitFor(async () =>
+        expect((await cache.usage()).entries).toBe(1),
+      );
+      const restored = await cache.read(
+        readingCoreResource(request, {
+          sourceId: id,
+          locale: "en-US",
+          includeSentences: false,
+        }),
+        { cacheOnly: true },
+      );
+      expect(restored.data.metadata.content_language).toBe(expected);
+      expect(coreRequest).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("hints once on foreground demand and never hints state or an explicit retry", async () => {
     const navigationIntent = navigation();
     await loadReadingContent({ ...options(), navigationIntent });

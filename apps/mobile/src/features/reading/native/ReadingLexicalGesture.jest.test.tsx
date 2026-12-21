@@ -36,16 +36,24 @@ afterEach(() => {
 function setup({
   highlighted = true,
   phrase = false,
+  getReviewKey,
   touchState,
 }: {
   highlighted?: boolean;
   phrase?: boolean;
+  getReviewKey?: () => string;
   touchState?: () => ReadingTouchState;
 } = {}) {
   const lookup = jest.fn();
   const known = jest.fn();
   const result = render(
-    <ReadingLexicalGestureContext.Provider value={{ markKnown: known, lookup }}>
+    <ReadingLexicalGestureContext.Provider
+      value={
+        getReviewKey
+          ? { markKnown: known, getReviewKey }
+          : { markKnown: known, lookup }
+      }
+    >
       <NativeSentence
         text="A fragile box."
         sentenceIndex={0}
@@ -95,15 +103,18 @@ it("decreases the unopened Lookups badge after Quick Note mastery and keeps it d
   function Reader({
     terms,
     historicalCount,
+    language = "en",
   }: {
     terms: string[];
     historicalCount: number;
+    language?: string;
   }) {
     const badge = useReadingLookupCount(
       "epub:book:0",
       terms,
       knownTerms,
       historicalCount,
+      language,
     );
     return (
       <ReadingLexicalGestureContext.Provider
@@ -149,6 +160,27 @@ it("decreases the unopened Lookups badge after Quick Note mastery and keeps it d
   // Once the server also excludes the term, it must not be subtracted again.
   view.rerender(<Reader terms={["other"]} historicalCount={3} />);
   expect(screen.getByText("1")).toBeTruthy();
+
+  // Reclassifying the same source must not carry over local known overrides.
+  view.rerender(
+    <Reader language="es" terms={["fragile", "other"]} historicalCount={3} />,
+  );
+  expect(screen.getByText("2")).toBeTruthy();
+});
+
+it("keeps a pending Review tap from opening help or mastering the next target", () => {
+  let key = "target:1";
+  const { lookup, known } = setup({ getReviewKey: () => key });
+  tap("fragile");
+  key = "target:2";
+  tap("fragile");
+  expect(known).not.toHaveBeenCalled();
+  expect(lookup).not.toHaveBeenCalled();
+  tap("fragile");
+  advance(500);
+  expect(known).toHaveBeenCalledTimes(1);
+  expect(known).toHaveBeenCalledWith("fragile");
+  expect(lookup).not.toHaveBeenCalled();
 });
 
 it("recognizes a rapid second tap before the first fallback timer fires", () => {

@@ -14,6 +14,7 @@ import {
   type LegendListRef,
   type LegendListRenderItemProps,
 } from "@legendapp/list/react-native";
+import { podcastStylesByTheme } from "../../components/podcast/podcastStyles";
 import { StateTransition } from "../../components/ui/StateTransition";
 import {
   type NativeScrollEvent,
@@ -124,7 +125,7 @@ const getBasketItemKey = (item: StudyBasketEntry) =>
   "key" in item ? item.key : item.id;
 const BASKET_LIST_PADDING_TOP = 12;
 
-const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
+const studyBasketDrawerStyles = createThemedStyles(({ colors, themeId }) => ({
   list: { flex: 1 },
   restoringList: { opacity: 0 },
   listContent: {
@@ -135,7 +136,7 @@ const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
   tabs: {
     flexDirection: "row",
     gap: 4,
-    marginBottom: 12,
+    marginBottom: 4,
   },
   tab: {
     flexGrow: 1,
@@ -187,11 +188,7 @@ const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
   tabCountTextSelected: {
     color: colors.action.primaryFg,
   },
-  emptyState: {
-    borderRadius: 12,
-    padding: 20,
-    backgroundColor: colors.surface.raised,
-  },
+  emptyState: { padding: 20 },
   actionButton: {
     minHeight: 30,
     justifyContent: "center",
@@ -203,17 +200,13 @@ const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
     borderColor: colors.border.default,
     borderWidth: 1,
   },
-  itemCard: {
-    borderRadius: 12,
-    padding: 12,
-    backgroundColor: colors.surface.card,
-    borderColor: colors.border.default,
-    borderWidth: 1,
+  itemRow: {
+    ...podcastStylesByTheme[themeId].STYLE_PODCAST_EPISODE_LIST_ROW,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
   },
-  itemCardSelected: {
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
-    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.6),
-  },
+  itemRowSelected:
+    podcastStylesByTheme[themeId].STYLE_PODCAST_EPISODE_LIST_ROW_CURRENT,
 }));
 
 const supportsNativeTranscriptBlur =
@@ -492,10 +485,9 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
           accessibilityRole="button"
           accessibilityState={{ selected }}
           activeOpacity={0.82}
-          className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
           style={[
-            themedStudyBasketDrawerStyles.itemCard,
-            selected ? themedStudyBasketDrawerStyles.itemCardSelected : null,
+            themedStudyBasketDrawerStyles.itemRow,
+            selected ? themedStudyBasketDrawerStyles.itemRowSelected : null,
           ]}
           testID={`study-basket-lookup-${item.key}`}
           onPress={() => {
@@ -561,10 +553,9 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
           accessibilityRole="button"
           accessibilityState={{ selected }}
           activeOpacity={0.82}
-          className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
           style={[
-            themedStudyBasketDrawerStyles.itemCard,
-            selected ? themedStudyBasketDrawerStyles.itemCardSelected : null,
+            themedStudyBasketDrawerStyles.itemRow,
+            selected ? themedStudyBasketDrawerStyles.itemRowSelected : null,
           ]}
           testID={`study-basket-saved-${item.id}`}
           onPress={() => {
@@ -627,10 +618,9 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
           accessibilityRole="button"
           accessibilityState={{ selected }}
           activeOpacity={0.9}
-          className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
           style={[
-            themedStudyBasketDrawerStyles.itemCard,
-            selected ? themedStudyBasketDrawerStyles.itemCardSelected : null,
+            themedStudyBasketDrawerStyles.itemRow,
+            selected ? themedStudyBasketDrawerStyles.itemRowSelected : null,
           ]}
           testID={`study-basket-unclear-${mark.id}`}
           onPress={() => play()}
@@ -848,7 +838,7 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
       <LegendList<LookupItem>
         {...listProps}
         data={lookupItems}
-        estimatedItemSize={72}
+        estimatedItemSize={56}
         extraData={renderLookup}
         renderItem={renderLookup}
         ListEmptyComponent={
@@ -864,7 +854,7 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
       <LegendList<BookmarkedSentence>
         {...listProps}
         data={bookmarkedSentences}
-        estimatedItemSize={72}
+        estimatedItemSize={56}
         extraData={renderSaved}
         renderItem={renderSaved}
         ListEmptyComponent={
@@ -879,7 +869,7 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
     <LegendList<UnclearMark>
       {...listProps}
       data={sortedUnclearMarks}
-      estimatedItemSize={136}
+      estimatedItemSize={120}
       extraData={renderUnclear}
       renderItem={renderUnclear}
       ListEmptyComponent={
@@ -1375,6 +1365,18 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
                   />
                 </StateTransition>
               </TouchableOpacity>
+            ) : transcriptVisible && isBookmarked ? (
+              <View
+                accessible
+                accessibilityRole="image"
+                accessibilityLabel={t("player:basket.saved")}
+              >
+                <Bookmark
+                  size={13}
+                  color={colors.text.primary}
+                  fill={colors.text.primary}
+                />
+              </View>
             ) : null}
           </View>
         </View>

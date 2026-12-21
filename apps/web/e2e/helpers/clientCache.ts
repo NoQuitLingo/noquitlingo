@@ -33,6 +33,10 @@ export async function readPersistedClientCacheEntries(
   });
 }
 
+// Playwright routing disables the browser HTTP cache. Every document must
+// load the unbundled route graph before its first view or live read can appear.
+export const cacheRouteReady = { timeout: 10_000 };
+
 /** Exercise the fast-restoration/conditional branch, not a host-speed race.
  * Late restoration legitimately starts unconditional HTTP after 100 ms; the
  * cache owner's controlled deadline tests qualify that separate branch.
@@ -43,18 +47,20 @@ export async function reloadWithControlledCacheRestoration<T>(
   page: Page,
   observe: () => T | Promise<T>,
   expected: T,
-  timeout?: number,
+  { restartUrl }: { restartUrl?: string } = {},
 ) {
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
   try {
-    await page.reload({ waitUntil: "domcontentloaded" });
+    if (restartUrl)
+      await page.goto(restartUrl, { waitUntil: "domcontentloaded" });
+    else await page.reload({ waitUntil: "domcontentloaded" });
     await expect
       .poll(
         async () => {
           await page.clock.runFor(5);
           return observe();
         },
-        { intervals: [25], timeout },
+        { intervals: [25], ...cacheRouteReady },
       )
       .toEqual(expected);
   } finally {

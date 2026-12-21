@@ -630,6 +630,8 @@ async def test_resolve_indexed_pdf_resource_uses_exact_item_lookup(
             capabilities_json={},
             detail_json={
                 "document_revision": revision,
+                "language_revision": revision,
+                "content_language": "es",
                 "page_count": 12,
                 "pdf_load_policy": policy,
             },
@@ -664,5 +666,6 @@ async def test_resolve_indexed_pdf_resource_uses_exact_item_lookup(
     assert resource is not None
     assert resource.filename == "indexed.pdf"
     assert resource.document_revision == revision
+    assert resource.content_language == "es"
     assert resource.page_count == 12
     assert resource.pdf_load_policy == policy

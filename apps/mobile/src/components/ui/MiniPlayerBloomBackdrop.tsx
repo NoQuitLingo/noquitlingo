@@ -1,7 +1,6 @@
-import { useState } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Canvas } from "@shopify/react-native-skia";
-import { useDerivedValue } from "react-native-reanimated";
+import { useDerivedValue, useSharedValue } from "react-native-reanimated";
 import { MiniPlayerBloomMaterial } from "./MiniPlayerBloomMaterial";
 import { useMiniPlayerArtworkImage } from "./useMiniPlayerArtworkImage";
 import type { MiniPlayerEdgeArtwork } from "./miniPlayerEdgeArtwork";
@@ -19,39 +18,40 @@ export function MiniPlayerBloomBackdrop({
 }) {
   const { colors } = useMobileTheme();
   const image = useMiniPlayerArtworkImage(artwork);
-  const [size, setSize] = useState({ width: 1, height: 56 });
+  const size = useSharedValue({ width: 1, height: 56 });
   const rect = useDerivedValue(() => ({
-    rect: { x: 0, y: 0, ...size },
+    rect: { x: 0, y: 0, ...size.value },
     rx: 15,
     ry: 15,
   }));
   const cover = useDerivedValue(() => ({
     x: edgeLayout ? 0 : 8,
-    y: (size.height - (edgeLayout ? 56 : 40)) / 2,
+    y: (size.value.height - (edgeLayout ? 56 : 40)) / 2,
     width: edgeLayout ? 56 : 40,
     height: edgeLayout ? 56 : 40,
   }));
   return (
-    <Canvas
+    // Fabric doesn't dispatch Canvas layout. Measure the plate when it
+    // changes rather than polling the canvas every frame while paused.
+    <View
       pointerEvents="none"
       accessible={false}
       style={StyleSheet.absoluteFill}
-      onLayout={({ nativeEvent }) =>
-        setSize({
-          width: nativeEvent.layout.width,
-          height: nativeEvent.layout.height,
-        })
-      }
+      onLayout={({ nativeEvent: { layout } }) => {
+        size.value = { width: layout.width, height: layout.height };
+      }}
     >
-      {image ? (
-        <MiniPlayerBloomMaterial
-          image={image}
-          rect={rect}
-          cover={cover}
-          playing={playing}
-          surfaceRgb={colors.surface.canvasRgb}
-        />
-      ) : null}
-    </Canvas>
+      <Canvas style={StyleSheet.absoluteFill}>
+        {image ? (
+          <MiniPlayerBloomMaterial
+            image={image}
+            rect={rect}
+            cover={cover}
+            playing={playing}
+            surfaceRgb={colors.surface.canvasRgb}
+          />
+        ) : null}
+      </Canvas>
+    </View>
   );
 }

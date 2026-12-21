@@ -184,6 +184,8 @@ class AudiobookTranscriptionStartResponse(BaseModel):
 
 
 class AudiobookTrackTranscriptResponse(BaseModel):
+    content_language: str = "und"
+    audio_language: str = "und"
     track_id: str
     source_revision: str | None = None
     transcript_revision: str | None = None

@@ -470,6 +470,9 @@ pins, clear the whole library, or retry the old image transport automatically.
 
 Explicit audio downloads, full documents, playback caches, and local source files
 are separate stores. Cache settings and cleanup must preserve them.
+[PDF offline resume](pdf-runtime.md#automatic-pdf-page-cache) uses disposable
+full-page images, not a downloaded document. Clearing the cache may remove
+offline pages but never the separately owned bookmark.
 
 An explicit-download owner binding can admit only its matching retained media,
 allowlisted metadata, transcript snapshot, progress outbox, and learning outbox

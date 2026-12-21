@@ -530,7 +530,10 @@ async def test_signup_sends_once_and_pending_sessions_cannot_learn(verification)
         blocked = await client.get(path, headers=headers)
         assert blocked.status_code == 403
         assert blocked.json()["error"] == "auth.email.verification.required"
-    assert (await client.get("/api/auth/me", headers=headers)).status_code == 200
+    profile = await client.get("/api/auth/me", headers=headers)
+    assert profile.status_code == 200
+    offers = profile.json()["client_capabilities"]["features"]
+    assert {name for name, offer in offers.items() if offer} <= {"feedback"}
     status = (
         await client.get("/api/auth/email-verification/status", headers=headers)
     ).json()

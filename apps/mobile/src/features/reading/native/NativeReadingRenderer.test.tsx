@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet, Text } from "react-native";
+import { Platform, StyleSheet, Text } from "react-native";
 import {
   act,
   cleanup,
@@ -107,6 +107,7 @@ import {
   getBoundedReadingRetentionRange,
   NativeReadingRenderer,
   type NativeReadingRendererHandle,
+  type NativeReadingReviewPosition,
 } from "./NativeReadingRenderer";
 import type { NativeReadingNode } from "./types";
 
@@ -117,6 +118,12 @@ const renderTree = (element: React.ReactElement) => {
 const focusUnderlines = () =>
   screen.queryAllByTestId("collocation-underlines-0", {
     includeHiddenElements: true,
+  });
+
+// On iOS the enclosing viewport, rather than FlatList, owns layout.
+const fireViewportLayout = (height: number) =>
+  fireEvent(screen.getByTestId("reading-list"), "layout", {
+    nativeEvent: { layout: { height } },
   });
 
 const fireSentenceLayout = (
@@ -477,11 +484,11 @@ describe("NativeReadingRenderer", () => {
     const listeners = new Set<() => void>();
     let published = false;
     const collocationStore = {
-      getCollocations: () =>
-        published
+      getCollocations: (sentence: string) =>
+        published && sentence === "Focus on clarity."
           ? [
               {
-                text: "focus helps",
+                text: "focus on",
                 start_word_idx: 0,
                 end_word_idx: 1,
               },
@@ -540,11 +547,11 @@ describe("NativeReadingRenderer", () => {
     const listeners = new Set<() => void>();
     let published = false;
     const collocationStore = {
-      getCollocations: () =>
-        published
+      getCollocations: (sentence: string) =>
+        published && sentence === "Focus on clarity."
           ? [
               {
-                text: "focus helps",
+                text: "focus on",
                 start_word_idx: 0,
                 end_word_idx: 1,
               },
@@ -646,9 +653,7 @@ describe("NativeReadingRenderer", () => {
     };
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 300 } },
-      });
+      fireViewportLayout(300);
       latestFlatListProps().onScroll?.({
         nativeEvent: {
           contentOffset: { y: 1000 },
@@ -1098,9 +1103,7 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 600 } },
-      });
+      fireViewportLayout(600);
       latestFlatListProps().onContentSizeChange?.(0, 200);
       fireSentenceLayout("sentence-0", { y: 0, height: 40 });
       fireSentenceLayout("sentence-1", { y: 50, height: 40 });
@@ -1171,9 +1174,7 @@ describe("NativeReadingRenderer", () => {
       );
 
       act(() => {
-        latestFlatListProps().onLayout({
-          nativeEvent: { layout: { height: 600 } },
-        });
+        fireViewportLayout(600);
         latestFlatListProps().onContentSizeChange(0, 1000);
         latestFlatListProps().onScroll({
           nativeEvent: {
@@ -1246,9 +1247,7 @@ describe("NativeReadingRenderer", () => {
       fireSentenceLayout("sentence-1", { y: 50, height: 40 });
       fireSentenceLayout("sentence-2", { y: 100, height: 40 });
       latestFlatListProps().onContentSizeChange?.(0, 200);
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 600 } },
-      });
+      fireViewportLayout(600);
     });
 
     expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(2);
@@ -1268,9 +1267,7 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 600 } },
-      });
+      fireViewportLayout(600);
       latestFlatListProps().onContentSizeChange?.(0, 200);
       fireSentenceLayout("sentence-0", { y: 0, height: 40 });
       fireSentenceLayout("sentence-1", { y: 50, height: 40 });
@@ -1401,9 +1398,7 @@ describe("NativeReadingRenderer", () => {
     });
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 300 } },
-      });
+      fireViewportLayout(300);
       rendererRef.current?.jumpToSentence(1, {
         align: "center",
         preferItemIndex: true,
@@ -1729,6 +1724,82 @@ describe("NativeReadingRenderer", () => {
     expect(legendListApi.scrollToOffset).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["reflow", "drag"])(
+    "hands off an Android bookmark after the last queued %s",
+    (event) => {
+      const previousOS = Platform.OS;
+      Object.assign(Platform, { OS: "android" });
+      vi.useFakeTimers();
+      vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+        setTimeout(() => callback(Date.now()), 16),
+      );
+      try {
+        const onSettled = vi.fn();
+        const rendererRef = React.createRef<NativeReadingRendererHandle>();
+        renderTree(
+          <NativeReadingRenderer
+            ref={rendererRef}
+            nodes={nodes}
+            sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+            preparingResume
+          />,
+        );
+        const layoutCell = (y: number) => {
+          const Cell = latestFlatListProps().CellRendererComponent;
+          Cell({ index: 1, children: null }).props.onLayout({
+            nativeEvent: { layout: { y, height: 200 } },
+          });
+        };
+        const scroll = (y: number) =>
+          latestFlatListProps().onScroll({
+            nativeEvent: { contentOffset: { y } },
+          });
+        act(() => {
+          latestFlatListProps().onLayout({
+            nativeEvent: { layout: { height: 300 } },
+          });
+          latestFlatListProps().onContentSizeChange(360, 1600);
+          layoutCell(500);
+          fireSentenceLayout("sentence-1", { y: 80, height: 40 });
+          rendererRef.current?.jumpToSentence(1, {
+            animated: false,
+            align: "center",
+            waitForTargetLayout: true,
+            onSettled,
+          });
+          scroll(450);
+          vi.advanceTimersByTime(500);
+        });
+        // The original offset was reached, but a Fabric batch is still queued.
+        expect(onSettled).not.toHaveBeenCalled();
+        legendListApi.scrollToOffset.mockClear();
+        act(() => {
+          if (event === "drag") latestFlatListProps().onScrollBeginDrag();
+          layoutCell(850);
+          vi.advanceTimersByTime(32);
+        });
+        if (event === "drag") {
+          expect(legendListApi.scrollToOffset).not.toHaveBeenCalled();
+        } else {
+          expect(legendListApi.scrollToOffset).toHaveBeenLastCalledWith({
+            animated: false,
+            offset: 800,
+          });
+          expect(onSettled).not.toHaveBeenCalled();
+          act(() => {
+            scroll(800);
+            vi.advanceTimersByTime(600);
+          });
+        }
+        expect(onSettled).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+        Object.assign(Platform, { OS: previousOS });
+      }
+    },
+  );
+
   it("notifies restored jumps only after measured geometry stays quiet", () => {
     vi.useFakeTimers();
     try {
@@ -1795,9 +1866,7 @@ describe("NativeReadingRenderer", () => {
       );
 
       act(() => {
-        latestFlatListProps().onLayout?.({
-          nativeEvent: { layout: { height: 100 } },
-        });
+        fireViewportLayout(100);
         const CellRenderer = latestFlatListProps().CellRendererComponent;
         CellRenderer({ index: 1, children: null }).props.onLayout({
           nativeEvent: { layout: { y: 0, height: 176 } },
@@ -1827,6 +1896,64 @@ describe("NativeReadingRenderer", () => {
 
       expect(onSettled).toHaveBeenCalledTimes(1);
       expect(onVisibleSentenceChange).toHaveBeenCalledWith(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the opening Review covered until the measured target is in the viewport", () => {
+    vi.useFakeTimers();
+    try {
+      const sentence = "Big deal thinking matters.";
+      const position: NativeReadingReviewPosition = {
+        sentenceIndex: 1,
+        target: {
+          kind: "sentence",
+          text: sentence,
+          sentenceText: sentence,
+          range: null,
+        },
+        isVisible: () => false,
+        onVisibilityChange: vi.fn(),
+      };
+      const onSettled = vi.fn();
+      renderTree(
+        <NativeReadingRenderer
+          nodes={nodes}
+          sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+          reviewPosition={position}
+          onOpeningReviewPositionSettled={onSettled}
+        />,
+      );
+      const scroll = (y: number) =>
+        latestFlatListProps().onScroll({
+          nativeEvent: {
+            contentOffset: { y },
+            layoutMeasurement: { width: 360, height: 160 },
+            contentSize: { width: 360, height: 900 },
+          },
+        });
+      act(() => {
+        scroll(0);
+        const Cell = latestFlatListProps().CellRendererComponent;
+        Cell({ index: 1, children: null }).props.onLayout({
+          nativeEvent: { layout: { y: 280, height: 160 } },
+        });
+        fireSentenceLayout("sentence-1", { y: 30, height: 40 });
+        latestFlatListProps().onViewableItemsChanged({
+          viewableItems: [{ index: 1, item: nodes[1] }],
+        });
+        vi.advanceTimersByTime(850);
+      });
+      expect(onSettled).not.toHaveBeenCalled();
+
+      act(() => {
+        // A sentence centered at y=330 needs scroll offset 250 in a 160pt viewport.
+        scroll(250);
+        vi.advanceTimersByTime(200);
+      });
+      expect(position.isVisible()).toBe(true);
+      expect(onSettled).toHaveBeenCalledExactlyOnceWith(position);
     } finally {
       vi.useRealTimers();
     }
@@ -1909,9 +2036,7 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 300 } },
-      });
+      fireViewportLayout(300);
       fireSentenceLayout("sentence-1", { y: 88, height: 34 });
     });
 
@@ -1947,9 +2072,7 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 300 } },
-      });
+      fireViewportLayout(300);
       fireSentenceLayout("sentence-1", { y: 88, height: 34 });
     });
 
@@ -1988,9 +2111,7 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
-      latestFlatListProps().onLayout?.({
-        nativeEvent: { layout: { height: 300 } },
-      });
+      fireViewportLayout(300);
       const CellRenderer = latestFlatListProps().CellRendererComponent;
       CellRenderer({ index: 1, children: null }).props.onLayout({
         nativeEvent: { layout: { y: 500, height: 176 } },

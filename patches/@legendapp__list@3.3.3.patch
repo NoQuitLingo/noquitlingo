@@ -1,0 +1,50 @@
+diff --git a/react-native.js b/react-native.js
+--- a/react-native.js
++++ b/react-native.js
+@@ -4302,7 +4302,9 @@
+     const scrollAdjustPendingBeforeMVCP = (_f = peek$(ctx, "scrollAdjustPending")) != null ? _f : 0;
+     checkMVCP == null ? void 0 : checkMVCP();
+     const didMVCPAdjustScroll = !!checkMVCP && (state.scroll !== scrollBeforeMVCP || ((_g = peek$(ctx, "scrollAdjustPending")) != null ? _g : 0) !== scrollAdjustPendingBeforeMVCP);
+-    if (didMVCPAdjustScroll) {
++    // Regrouping can shorten the list beyond the entire old render range.
++    // Clamp against the new extent before recycling or pinning containers.
++    if (didMVCPAdjustScroll || scroll + scrollLength > totalSize) {
+       updateScroll2(state.scroll);
+       updateScrollRange();
+     }
+@@ -5671,8 +5673,8 @@
+ var ContainersLayer = typedMemo(function ContainersLayer2({ children, horizontal }) {
+   const ctx = useStateContext();
+   const columnWrapperStyle = ctx.columnWrapperStyle;
+-  const animSize = useValue$("totalSize");
+-  const [readyToRender, numColumns, otherAxisSize = 0] = useArr$(["readyToRender", "numColumns", "otherAxisSize"]);
++  // On Fabric, commit extent with PositionViewState, not a frame ahead of it.
++  const [readyToRender, numColumns, otherAxisSize = 0, animSize = 0] = useArr$(["readyToRender", "numColumns", "otherAxisSize", "totalSize"]);
+   const style = horizontal ? {
+     height: otherAxisSize || "100%",
+     minHeight: otherAxisSize,
+diff --git a/react-native.mjs b/react-native.mjs
+--- a/react-native.mjs
++++ b/react-native.mjs
+@@ -4281,7 +4281,9 @@
+     const scrollAdjustPendingBeforeMVCP = (_f = peek$(ctx, "scrollAdjustPending")) != null ? _f : 0;
+     checkMVCP == null ? void 0 : checkMVCP();
+     const didMVCPAdjustScroll = !!checkMVCP && (state.scroll !== scrollBeforeMVCP || ((_g = peek$(ctx, "scrollAdjustPending")) != null ? _g : 0) !== scrollAdjustPendingBeforeMVCP);
+-    if (didMVCPAdjustScroll) {
++    // Regrouping can shorten the list beyond the entire old render range.
++    // Clamp against the new extent before recycling or pinning containers.
++    if (didMVCPAdjustScroll || scroll + scrollLength > totalSize) {
+       updateScroll2(state.scroll);
+       updateScrollRange();
+     }
+@@ -5650,8 +5652,8 @@
+ var ContainersLayer = typedMemo(function ContainersLayer2({ children, horizontal }) {
+   const ctx = useStateContext();
+   const columnWrapperStyle = ctx.columnWrapperStyle;
+-  const animSize = useValue$("totalSize");
+-  const [readyToRender, numColumns, otherAxisSize = 0] = useArr$(["readyToRender", "numColumns", "otherAxisSize"]);
++  // On Fabric, commit extent with PositionViewState, not a frame ahead of it.
++  const [readyToRender, numColumns, otherAxisSize = 0, animSize = 0] = useArr$(["readyToRender", "numColumns", "otherAxisSize", "totalSize"]);
+   const style = horizontal ? {
+     height: otherAxisSize || "100%",
+     minHeight: otherAxisSize,

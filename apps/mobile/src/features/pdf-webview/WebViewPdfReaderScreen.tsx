@@ -9,15 +9,21 @@ import {
 } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { BookOpen, Highlighter, X } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  getSafeSidePadding,
+  isBoundedViewport,
+  useMobileWindowFrame,
+  useMobileWindowInsets,
+} from "../../lib/mobileWindowInsets";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import {
   authFetch,
@@ -30,7 +36,6 @@ import { useAuthStore } from "@lumoralingo/store";
 import { randomUUID } from "expo-crypto";
 import {
   DEFAULT_UI_LOCALE,
-  UI_LOCALE_BOOTSTRAP_STORAGE_KEY,
   isSupportedUiLocale,
   message as describeMessage,
   type MessageDescriptor,
@@ -65,6 +70,7 @@ import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { lexicalFields } from "@lumoralingo/language-core";
 import {
   getMobileClientCache,
   openMobileCacheStorage,
@@ -78,6 +84,7 @@ import {
   PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS,
 } from "@lumoralingo/shared/client-cache";
 import { mobilePageProgressStore } from "../../lib/mobilePageProgress";
+import { subscribeMobileWifiRecovery } from "../../lib/queryLifecycle";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -88,6 +95,8 @@ import {
   useLearningAttempt,
 } from "../../telemetry/useActiveLearning";
 import { usePdfResumePreview } from "./usePdfResumePreview";
+import { readMobilePdfPagePart } from "./mobilePdfPages";
+import { onlineManager } from "@tanstack/react-query";
 import { PdfResumePreviewOverlay } from "./PdfResumePreviewOverlay";
 import {
   buildNativePdfReaderScript,
@@ -101,7 +110,8 @@ import {
   type NativePdfReaderMessage,
   type PdfSelectionHeaderState,
 } from "./pdfBridge";
-import { resolveMobilePdfWebOrigin } from "./pdfWebOrigin";
+import { pdfReaderBaseUrl, pdfReaderDocumentGuard } from "./pdfWebOrigin";
+import { readBundledPdfReader } from "./bundledPdfReader";
 import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivitySource";
 import {
   useMobileTheme,
@@ -120,16 +130,15 @@ const selectionColors = ["yellow", "green", "blue", "pink", "purple"] as const;
 
 const createBootstrapScript = (
   accessToken: string | null,
-  session: PdfReaderSession | null,
+  session: PdfReaderSession,
   locale: SupportedUiLocale,
   colorScheme: "light" | "dark",
 ) => {
   return `
     (function () {
-      window.__lumoraNativePdfBootstrap = ${JSON.stringify({ session, accessToken, colorScheme, nativeSelectionHeader: true })};
-      try {
-        localStorage.setItem(${JSON.stringify(UI_LOCALE_BOOTSTRAP_STORAGE_KEY)}, ${JSON.stringify(locale)});
-      } catch (error) {}
+      if (!(${pdfReaderDocumentGuard(session)}) || window.__lumoraPdfBootstrapped) return;
+      window.__lumoraPdfBootstrapped = true;
+      window.__lumoraNativePdfBootstrap = ${JSON.stringify({ session, accessToken, colorScheme, locale, nativeSelectionHeader: true })};
     })();
     true;
   `;
@@ -142,8 +151,19 @@ export function WebViewPdfReaderScreen(props: WebViewPdfReaderScreenProps) {
     JSON.stringify([
       state.sessionScope,
       state.user?.id ?? null,
-      state.retainedLocalAccess,
+      // Verifying the same retained owner must not discard an unpainted page
+      // and restore the previous bookmark while reconnecting.
+      state.retainedLocalAccess || (state.displayUntil ?? 0) > Date.now(),
     ]),
+  );
+  // The reverse transition still needs a retained session, not the old lease.
+  useLayoutEffect(
+    () =>
+      useAuthStore.subscribe((state, previous) => {
+        if (state.retainedLocalAccess && !previous.retainedLocalAccess)
+          setGeneration((value) => value + 1);
+      }),
+    [],
   );
   // A -> B -> A in one React batch must still replace the native WebView.
   useLayoutEffect(
@@ -172,6 +192,40 @@ function NativePdfReaderLifetime({
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const webViewRef = useRef<WebView | null>(null);
+  const insets = useMobileWindowInsets();
+  const frame = useMobileWindowFrame();
+  // Apply the frame and its safe edges in one commit. Native side padding
+  // plus an independent Dimensions event can resize the canvas twice.
+  const ReaderBounds = Platform.OS === "ios" ? View : SafeAreaView;
+  const gutter = Math.max(insets.left, insets.right);
+  // On a tablet-size panel with lateral system chrome, keep the PDF column
+  // centered and the same width through a quarter turn. WKWebView otherwise
+  // presents the old page at the new leading edge until WebKit repaints.
+  const columnWidth = Math.min(frame.width, frame.height);
+  // The web client hands off its side button once per document. Decide
+  // against the taller orientation so turning a phone doesn't move it.
+  const toolbarHighlights = isBoundedViewport({
+    width: columnWidth,
+    height: Math.max(frame.width, frame.height),
+  });
+  const stableColumn =
+    Platform.OS === "ios" && columnWidth >= 600 && !Platform.isPad;
+  const pagePadding =
+    Platform.OS === "ios"
+      ? {
+          // Flex can resize WKWebView with the old axis's padding before the
+          // provider commits. Bind both dimensions to that same measurement.
+          flex: 0,
+          alignSelf: "center" as const,
+          width: frame.width,
+          height: frame.height,
+          paddingTop: insets.top,
+          paddingBottom: isBoundedViewport(frame) ? insets.bottom : 0,
+          ...(frame.width > frame.height
+            ? { paddingHorizontal: gutter }
+            : getSafeSidePadding(insets)),
+        }
+      : undefined;
   const cache = getMobileClientCache();
   const [runtimeGuard] = useState(() =>
     authService.captureLocalAdmissionGuard(),
@@ -231,16 +285,22 @@ function NativePdfReaderLifetime({
   const accessTokenRef = useRef<string | null>(null);
   const visualFallbackRequestedRef = useRef(false);
   const documentLoadStartedRef = useRef(false);
+  const bridgeStartedRef = useRef(false);
+  const [readerHtml, setReaderHtml] = useState<string | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loadingToken, setLoadingToken] = useState(true);
   const [readerReady, setReaderReady] = useState(false);
+  const [highlightsInToolbar, setHighlightsInToolbar] = useState(false);
   const [readerTitle, setReaderTitle] = useState("");
+  const [documentRevision, setDocumentRevision] = useState<string>();
+  const [contentLanguage, setContentLanguage] = useState<string>();
   const [selectionHeader, setSelectionHeader] =
     useState<PdfSelectionHeaderState | null>(null);
   const [paletteSelectionId, setPaletteSelectionId] = useState<number | null>(
     null,
   );
   const [pageRendered, setPageRendered] = useState(false);
+  const [offlinePage, setOfflinePage] = useState(false);
   const [error, setError] = useState<MessageDescriptor | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [focusedRegionText, setFocusedRegionText] = useState("");
@@ -261,7 +321,11 @@ function NativePdfReaderLifetime({
     changeExplainStyle,
     recordLookupInteraction,
     addToReview,
-  } = useWordExplainer();
+    learningLanguage: lookupLanguage,
+  } = useWordExplainer({ contentLanguage, contentRevision: documentRevision });
+  const lookupPage = contextualLookupSession?.context.selection.page_index;
+  const lookupOnPage = Boolean(selectedWord && lookupPage === pageIndex);
+  const nativeSelection = selectionHeader ? focusedRegionText : undefined;
   const sourceId = useMemo(() => (itemId ? `pdf:${itemId}:0` : ""), [itemId]);
   // Final activity may flush during unmount after the WebView callback guard
   // retires. Account/runtime admission, not the mounted view, owns that write.
@@ -297,25 +361,38 @@ function NativePdfReaderLifetime({
             id: "mobile:webview-pdf-reader",
             platform: "mobile",
             kind: "pdf",
-            title: t("content:pdf.title"),
+            title: readerTitle || t("content:pdf.title"),
             priority: 50,
-            resource: { type: "pdf", id: sourceId },
+            resource: {
+              learningLanguage: lookupLanguage,
+              type: "pdf",
+              id: sourceId,
+              title: readerTitle || undefined,
+              revision: documentRevision,
+            },
             pageIndex,
-            regionText: currentSentenceContext || focusedRegionText,
-            selectedLookup: selectedWord
-              ? {
-                  term: selectedWord,
-                  sentenceText: currentSentenceContext || focusedRegionText,
-                  sourceId,
-                }
-              : undefined,
+            regionText: lookupOnPage ? currentSentenceContext : nativeSelection,
+            selectedLookup:
+              lookupOnPage && selectedWord
+                ? {
+                    term: selectedWord,
+                    sentenceText: currentSentenceContext,
+                    sourceId,
+                  }
+                : nativeSelection
+                  ? { term: nativeSelection, sourceId }
+                  : undefined,
           })
         : null,
     [
+      lookupLanguage,
       currentSentenceContext,
-      focusedRegionText,
+      documentRevision,
+      lookupOnPage,
+      nativeSelection,
       pageIndex,
       locale,
+      readerTitle,
       selectedWord,
       sourceId,
       t,
@@ -329,31 +406,24 @@ function NativePdfReaderLifetime({
           contribution: pdfActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${sourceId}:${pageIndex}:${selectedWord || ""}:${currentSentenceContext || focusedRegionText}`,
+          signature: `${sourceId}:${documentRevision || ""}:${readerTitle}:${pageIndex}:${lookupOnPage ? `${selectedWord}:${currentSentenceContext}` : ""}:${nativeSelection || ""}`,
         }
       : null,
   );
 
-  const apiBaseUrl = session?.baseUrl ?? "";
   const isDevelopmentBuild = typeof __DEV__ !== "undefined" ? __DEV__ : false;
-  const webOrigin = useMemo(
+  const readerUrl = session ? pdfReaderBaseUrl(session, itemId) : "";
+  const readerSource = useMemo(
     () =>
-      resolveMobilePdfWebOrigin({
-        apiBaseUrl,
-        configuredWebBaseUrl: process.env.EXPO_PUBLIC_WEB_BASE_URL,
-        expoHostUri: Constants.expoConfig?.hostUri,
-        isDev: isDevelopmentBuild,
-      }),
-    [apiBaseUrl, isDevelopmentBuild],
-  );
-  const readerUrl = useMemo(
-    () => `${webOrigin}/mobile-pdf/${encodeURIComponent(itemId)}`,
-    [itemId, webOrigin],
+      readerHtml && readerUrl ? { html: readerHtml, baseUrl: readerUrl } : null,
+    [readerHtml, readerUrl],
   );
   const readerLocale = isSupportedUiLocale(locale) ? locale : DEFAULT_UI_LOCALE;
-  const injectedJavaScriptBeforeContentLoaded = useMemo(
+  const injectedJavaScript = useMemo(
     () =>
-      createBootstrapScript(accessToken, session, readerLocale, colorScheme),
+      session
+        ? createBootstrapScript(accessToken, session, readerLocale, colorScheme)
+        : undefined,
     [accessToken, session, readerLocale, colorScheme],
   );
 
@@ -410,7 +480,11 @@ function NativePdfReaderLifetime({
     setPageIndex(0);
     setLoadingToken(true);
     setReaderReady(false);
+    setHighlightsInToolbar(false);
     setReaderTitle("");
+    setDocumentRevision(undefined);
+    setContentLanguage(undefined);
+    setFocusedRegionText("");
     setSelectionHeader(null);
     setPaletteSelectionId(null);
     // Cached admission can display before any refresh HTTP. The host will handle
@@ -482,6 +556,8 @@ function NativePdfReaderLifetime({
       isCurrent,
       canRestore: () => cache.canRestoreScope(session.scope),
       getStorage: openMobileCacheStorage,
+      readPagePart: (revision, pageIndex, offset) =>
+        readMobilePdfPagePart(session, revision, pageIndex, offset),
       invalidate: (reason, mode) =>
         cache.invalidateScope(session.scope, ["visual-content"], reason, mode),
       postMessage: sendToReader,
@@ -624,6 +700,23 @@ function NativePdfReaderLifetime({
     };
   }, [cache, isCurrent, sendToReader, session]);
 
+  useEffect(() => {
+    if (!readerReady) return;
+    const update = (online: boolean) =>
+      sendToReader({ type: "PDF_CONNECTIVITY", online });
+    if (!onlineManager.isOnline()) update(false);
+    return onlineManager.subscribe(update);
+  }, [readerReady, sendToReader]);
+
+  useEffect(() => {
+    if (!readerReady || !offlinePage || error) return;
+    // Only a reader showing retained pages or a miss needs another attempt.
+    // Use the in-place reconnect path, not a shell reload or a bookmark reset.
+    return subscribeMobileWifiRecovery(() =>
+      sendToReader({ type: "PDF_CONNECTIVITY", online: true }),
+    );
+  }, [readerReady, offlinePage, error, sendToReader]);
+
   const preview = usePdfResumePreview({
     session,
     isCurrent,
@@ -652,6 +745,12 @@ function NativePdfReaderLifetime({
     if (readerReady) sendToReader({ type: "SET_THEME", colorScheme });
   }, [colorScheme, readerReady, sendToReader]);
 
+  useEffect(() => {
+    if (highlightsInToolbar && readerReady) {
+      sendToReader({ type: "PDF_HIGHLIGHTS", action: "attach" });
+    }
+  }, [highlightsInToolbar, readerReady, sendToReader]);
+
   const requestVisualFallback = useCallback(() => {
     if (!onReaderUnavailable) return false;
     if (visualFallbackRequestedRef.current) return true;
@@ -677,6 +776,36 @@ function NativePdfReaderLifetime({
     },
     [isCurrent, isDevelopmentBuild, onReaderUnavailable, requestVisualFallback],
   );
+
+  useEffect(() => {
+    if (!session || !readerUrl || !isCurrent()) return;
+    let live = true;
+    void readBundledPdfReader()
+      .then((html) => {
+        if (live && isCurrent())
+          setReaderHtml(html.replace("__PDF_HOST__", session.id));
+      })
+      .catch(() => {
+        if (live)
+          handleReaderShellFailure({ code: "pdf_reader_asset_unavailable" });
+      });
+    return () => {
+      live = false;
+    };
+  }, [session, readerUrl, isCurrent, handleReaderShellFailure]);
+
+  useEffect(() => {
+    if (!readerSource || loadingToken || error) return;
+    // A WebView can report a successful load even when module evaluation or
+    // bootstrap failed. Bound that case, not the first network or canvas paint.
+    const timer = setTimeout(() => {
+      if (!bridgeStartedRef.current && isCurrent()) {
+        setReaderHtml(null);
+        handleReaderShellFailure({ code: "pdf_reader_bootstrap_failed" });
+      }
+    }, 15_000);
+    return () => clearTimeout(timer);
+  }, [readerSource, loadingToken, error, isCurrent, handleReaderShellFailure]);
 
   const recoverReaderAuthentication = useCallback(
     async (requestId: number) => {
@@ -765,7 +894,11 @@ function NativePdfReaderLifetime({
   const markDictionaryTermKnown = useCallback(
     async (word: string) => {
       if (!isCurrent()) return false;
-      await lexicalMasteryApi.set({ text: word, mastered: true });
+      await lexicalMasteryApi.set({
+        ...lexicalFields(word, lookupLanguage),
+        text: word,
+        mastered: true,
+      });
       if (!isCurrent()) return false;
       playMobileHaptic("confirm", isCurrent);
       recordLookupInteraction({
@@ -774,7 +907,7 @@ function NativePdfReaderLifetime({
       });
       return true;
     },
-    [isCurrent, recordLookupInteraction],
+    [isCurrent, recordLookupInteraction, lookupLanguage],
   );
 
   const openPdfLookup = useCallback(
@@ -809,6 +942,19 @@ function NativePdfReaderLifetime({
     [openLookup, sourceId],
   );
 
+  const restartDocument = useCallback(() => {
+    if (!session || !isCurrent()) return;
+    aliveRef.current = false;
+    readerGenerationRef.current += 1;
+    authRecoveryRef.current = null;
+    previewActions.retire();
+    webViewRef.current?.injectJavaScript(
+      buildNativePdfReaderScript({ type: "RETIRE" }, session),
+    );
+    webViewRef.current?.stopLoading();
+    onRestart();
+  }, [isCurrent, onRestart, previewActions, session]);
+
   const handleMessage = useCallback(
     (event: WebViewMessageEvent) => {
       if (
@@ -819,6 +965,8 @@ function NativePdfReaderLifetime({
       )
         return;
       const payload = unwrapPdfReaderMessage(event.nativeEvent.data, session);
+      if (!payload) return;
+      bridgeStartedRef.current = true;
       if (
         cacheHostRef.current?.handle(payload) ||
         progressHostRef.current?.handle(payload) ||
@@ -843,10 +991,19 @@ function NativePdfReaderLifetime({
       }
 
       switch (message.type) {
+        case "PDF_RELOAD":
+          restartDocument();
+          break;
         case "PDF_AUTH_REQUIRED":
           void recoverReaderAuthentication(message.requestId);
           break;
+        case "PDF_OFFLINE_PAGE":
+          previewActions.showOfflinePage();
+          setOfflinePage(true);
+          setPageRendered(message.readable);
+          break;
         case "PDF_PAGE_RENDERED":
+          setOfflinePage(false);
           previewActions.rendered(message.documentRevision, message.pageIndex);
           setPageRendered(true);
           break;
@@ -871,7 +1028,12 @@ function NativePdfReaderLifetime({
             );
           break;
         case "PDF_READY":
+          setHighlightsInToolbar(
+            toolbarHighlights && message.supportsHighlightsToolbar === true,
+          );
           previewActions.ready(message.documentRevision, message.pageCount);
+          setDocumentRevision(message.documentRevision);
+          setContentLanguage(message.contentLanguage);
           setReaderTitle(message.title?.trim() || "");
           setError(null);
           setReaderReady(true);
@@ -922,6 +1084,7 @@ function NativePdfReaderLifetime({
     [
       openPdfLookup,
       recoverReaderAuthentication,
+      restartDocument,
       recordActiveLearning,
       recordReadingInteraction,
       sourceId,
@@ -930,20 +1093,24 @@ function NativePdfReaderLifetime({
       readerUrl,
       cache,
       previewActions,
+      toolbarHighlights,
     ],
   );
 
-  const failure = itemId
-    ? error
-    : describeMessage("content:pdf.unavailableShort");
+  const failure =
+    itemId && (!session || readerUrl)
+      ? error
+      : describeMessage("content:pdf.unavailableShort");
   const selection = !failure && pageRendered ? selectionHeader : null;
   const showPalette =
     selection?.canHighlight && paletteSelectionId === selection.id;
 
   return (
-    <SafeAreaView
-      style={themedStyles.container}
-      edges={["top", "left", "right"]}
+    <ReaderBounds
+      style={[themedStyles.container, pagePadding]}
+      {...(Platform.OS !== "ios" && {
+        edges: ["top", "left", "right"] as const,
+      })}
     >
       <View style={themedStyles.toolbar}>
         <HeaderBackButton
@@ -972,6 +1139,22 @@ function NativePdfReaderLifetime({
               {readerTitle || t("content:pdf.readerTitle")}
             </Text>
           </Pressable>
+        ) : null}
+        {highlightsInToolbar && pageRendered && !failure && !selection ? (
+          <StyledPressable
+            testID="native-pdf-highlights"
+            accessibilityRole="button"
+            accessibilityLabel={t("content:pdf.highlights")}
+            onPress={() =>
+              sendToReader({ type: "PDF_HIGHLIGHTS", action: "toggle" })
+            }
+            style={({ pressed }) => [
+              themedStyles.selectionAction,
+              pressed && themedStyles.selectionActionPressed,
+            ]}
+          >
+            <Highlighter color={colors.text.primary} size={20} />
+          </StyledPressable>
         ) : null}
         {selection ? (
           <View
@@ -1069,26 +1252,31 @@ function NativePdfReaderLifetime({
           </View>
         ) : null}
       </View>
-      <View style={themedStyles.readerSurface}>
-        {itemId &&
+      <View
+        style={[
+          themedStyles.readerSurface,
+          stableColumn && {
+            width: "100%",
+            maxWidth: columnWidth,
+            alignSelf: "center",
+          },
+        ]}
+      >
+        {readerSource &&
         !loadingToken &&
         session &&
         (accessToken || session.version === 2) &&
         isCurrent() ? (
           <WebView
             ref={webViewRef}
-            // Revalidate the deployable reader shell instead of keeping an old
-            // HTML/asset graph in WebKit's heuristic cache across app upgrades.
-            // Document bytes, annotations and the instant preview keep native owners.
-            source={{
-              uri: readerUrl,
-              headers: { "Cache-Control": "no-cache" },
-            }}
+            source={readerSource}
             style={themedStyles.webView}
-            originWhitelist={["http://*", "https://*"]}
-            injectedJavaScriptBeforeContentLoaded={
-              injectedJavaScriptBeforeContentLoaded
-            }
+            // RN WebView opens non-whitelisted schemes with OS Linking before
+            // our callback. Send *every* scheme to the deny-by-default guard.
+            originWhitelist={["*"]}
+            // Document-end injection lets us verify the local lifetime marker
+            // before handing over a bearer. Never inject into a remote page.
+            injectedJavaScript={injectedJavaScript}
             onMessage={handleMessage}
             onLoadStart={(event) => {
               // Android also emits this callback for same-document history
@@ -1106,18 +1294,20 @@ function NativePdfReaderLifetime({
               // A document reload resets all renderer port request IDs. Replace
               // its native lifetime too, rather than reusing the surviving hosts'
               // monotonic counters or admitting late work into the new document.
-              aliveRef.current = false;
-              readerGenerationRef.current += 1;
-              authRecoveryRef.current = null;
-              previewActions.retire();
-              webViewRef.current?.injectJavaScript(
-                buildNativePdfReaderScript({ type: "RETIRE" }, session),
-              );
-              webViewRef.current?.stopLoading();
-              onRestart();
+              restartDocument();
             }}
             onShouldStartLoadWithRequest={(request) => {
-              const allowed = isAllowedPdfReaderUrl(request.url, readerUrl);
+              if (!isCurrent()) return false;
+              const allowed =
+                request.isTopFrame !== false &&
+                isAllowedPdfReaderUrl(request.url, readerUrl);
+              // Only admit the original static HTML load, never a navigation
+              // to the logical URL. Explicit reloads use a scoped PDF_RELOAD.
+              if (
+                allowed &&
+                (documentLoadStartedRef.current || bridgeStartedRef.current)
+              )
+                return false;
               if (!allowed) {
                 reportMobileActionFailure(
                   { code: "pdf_reader_navigation_blocked" },
@@ -1131,10 +1321,18 @@ function NativePdfReaderLifetime({
               }
               return allowed;
             }}
-            setSupportMultipleWindows={false}
+            onOpenWindow={() => {
+              // Never open links outside the reader.
+            }}
+            javaScriptCanOpenWindowsAutomatically={false}
+            allowFileAccess={false}
+            allowFileAccessFromFileURLs={false}
+            allowUniversalAccessFromFileURLs={false}
+            thirdPartyCookiesEnabled={false}
+            mixedContentMode="never"
             allowsBackForwardNavigationGestures={false}
             javaScriptEnabled
-            domStorageEnabled
+            domStorageEnabled={false}
             // WebView's default error page prints native URLs and diagnostics.
             // The translated native error overlay below owns recovery instead.
             renderError={() => <View />}
@@ -1171,7 +1369,9 @@ function NativePdfReaderLifetime({
             }}
           />
         ) : null}
-        {!failure && (loadingToken || !readerReady || !pageRendered) ? (
+        {!failure &&
+        !preview.data &&
+        (loadingToken || !readerReady || (!pageRendered && !offlinePage)) ? (
           <View style={themedStyles.loadingOverlay} pointerEvents="auto">
             <ActivityIndicator color={colors.action.primaryBg} />
             <Text style={themedStyles.loadingText}>
@@ -1234,7 +1434,7 @@ function NativePdfReaderLifetime({
         contextualLookupSessionKey={contextualLookupSession?.key}
         conversation={aiConversation}
       />
-    </SafeAreaView>
+    </ReaderBounds>
   );
 }
 

@@ -4,12 +4,15 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.language_core import classify_item
+from app.models.core.language_schemas import DEFAULT_LEARNING_LANGUAGE, LearningLanguage
 from app.models.orm import SentenceLearningRecord, UserComprehensionProfile
 
 
 async def analyze_user_history(
     db: AsyncSession,
     user_id: str,
+    learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
 ) -> Dict[str, Optional[str]]:
     """Analyze recent user history to find patterns in learning gaps."""
     try:
@@ -17,6 +20,7 @@ async def analyze_user_history(
             select(SentenceLearningRecord)
             .where(
                 SentenceLearningRecord.user_id == user_id,
+                SentenceLearningRecord.learning_language == learning_language,
                 SentenceLearningRecord.initial_response == "unclear",
             )
             .order_by(SentenceLearningRecord.created_at.desc())
@@ -45,7 +49,7 @@ async def analyze_user_history(
         long_sentence_fail_count = sum(
             1 for record in records if record.word_count > 20
         )
-        if long_sentence_fail_count / total > 0.5:
+        if learning_language == "en" and long_sentence_fail_count / total > 0.5:
             return {"common_gap": "structure"}
 
         return {"common_gap": "mixed"}
@@ -66,8 +70,11 @@ async def perform_deep_diagnosis(
     dwell_ms: int,
     word_count: int,
     max_simplify_stage: Optional[int] = None,
+    learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
     history_analyzer: Optional[
-        Callable[[AsyncSession, str], Awaitable[Dict[str, Optional[str]]]]
+        Callable[
+            [AsyncSession, str, LearningLanguage], Awaitable[Dict[str, Optional[str]]]
+        ]
     ] = None,
 ) -> Dict[str, Any]:
     """Comprehensive diagnosis logic."""
@@ -101,14 +108,19 @@ async def perform_deep_diagnosis(
 
     for event in interactions:
         target = event.get("text") or event.get("word")
-        if target and isinstance(target, str) and " " in target.strip():
+        if (
+            isinstance(target, str)
+            and target.strip()
+            and classify_item(target, learning_language) == "phrase"
+        ):
             if gap_type != "collocation":
                 gap_type = "collocation"
                 confidence = 0.8
                 patterns.append("multi_word_query")
             break
 
-    if word_count > 0:
+    # Only the English reading-time and sentence-length thresholds are calibrated.
+    if learning_language == "en" and word_count > 0:
         ms_per_word = dwell_ms / word_count
         if ms_per_word > 800 and initial == "clear":
             confidence = 0.6
@@ -134,10 +146,8 @@ async def perform_deep_diagnosis(
             confidence = min(1.0, confidence * 1.1)
 
     if gap_type == "fundamental" or choice == "both":
-        if history_analyzer is None:
-            history = await analyze_user_history(db, user_id)
-        else:
-            history = await history_analyzer(db, user_id)
+        analyzer = history_analyzer or analyze_user_history
+        history = await analyzer(db, user_id, learning_language)
         if history["common_gap"]:
             patterns.append(f"history_{history['common_gap']}")
             if history["common_gap"] == "vocabulary":
@@ -145,10 +155,15 @@ async def perform_deep_diagnosis(
             elif history["common_gap"] == "structure":
                 gap_type = "fundamental (structure-heavy)"
 
-    if word_count > 25 and gap_type in [
-        "fundamental",
-        "fundamental (structure-heavy)",
-    ]:
+    if (
+        learning_language == "en"
+        and word_count > 25
+        and gap_type
+        in [
+            "fundamental",
+            "fundamental (structure-heavy)",
+        ]
+    ):
         patterns.append("long_sentence_struggle")
         gap_type = "structure"
         confidence = 0.8
@@ -162,17 +177,21 @@ async def update_user_profile_deep(
     user_id: str,
     diagnosis: Dict[str, Any],
     word_clicks: List[str],
+    learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
 ) -> None:
     """Updates profile with granular insights from the deep diagnosis."""
     result = await db.execute(
         select(UserComprehensionProfile).where(
-            UserComprehensionProfile.user_id == user_id
+            UserComprehensionProfile.user_id == user_id,
+            UserComprehensionProfile.learning_language == learning_language,
         )
     )
     profile = result.scalar_one_or_none()
 
     if not profile:
-        profile = UserComprehensionProfile(user_id=user_id)
+        profile = UserComprehensionProfile(
+            user_id=user_id, learning_language=learning_language
+        )
         db.add(profile)
 
     gap = diagnosis["gap_type"]

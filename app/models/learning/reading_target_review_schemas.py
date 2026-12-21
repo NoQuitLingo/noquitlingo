@@ -1,10 +1,12 @@
-"""Protocol 2 contextual Reading review: disclosure facts, never client ratings."""
+"""Protocol 3 contextual Reading review: disclosure facts, never client ratings."""
 
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+from app.models.core.language_schemas import LearningLanguage
 
 
 def canonical_uuid(value: str) -> str:
@@ -42,6 +44,7 @@ class TargetComplete(TargetEvidence):
 
 
 class ReadingTarget(TargetEvidence):
+    learning_language: LearningLanguage
     id: TargetUUID
     source_id: str
     source_type: str

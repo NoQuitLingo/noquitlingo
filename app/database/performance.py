@@ -69,7 +69,12 @@ async def get_performance_data(
             if sentence_review_seconds is None:
                 sentence_review_seconds = totals.get("review_seconds", 0)
             article_review_seconds = totals.get("article_review_seconds", 0)
-            review_seconds = sentence_review_seconds + article_review_seconds
+            podcast_review_seconds = totals.get("podcast_review_seconds", 0)
+            review_seconds = (
+                sentence_review_seconds
+                + article_review_seconds
+                + podcast_review_seconds
+            )
             podcast_seconds = totals["podcast_seconds"]
             visual_reading_seconds = totals.get("visual_reading_seconds", 0)
             youtube_seconds = totals.get("youtube_seconds", 0)

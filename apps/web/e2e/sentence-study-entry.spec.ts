@@ -136,10 +136,14 @@ test("Study catalog failure remains unavailable until a successful retry", async
     page.getByRole("alert").getByRole("button", { name: "Back", exact: true }),
   ).toBeVisible();
 
+  const retry = page.getByRole("alert").getByRole("button", {
+    name: "Try loading book again",
+    exact: true,
+  });
   const beforeRetry = catalogRequests;
   phase = "held";
   try {
-    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await retry.click();
     await expect.poll(() => catalogRequests).toBeGreaterThan(beforeRetry);
     await expect(page.getByText("No books found in the library.")).toHaveCount(
       0,
@@ -166,7 +170,7 @@ test("Study catalog failure remains unavailable until a successful retry", async
   await expect(page.getByRole("alert")).toHaveCount(1);
   await expect(page.getByText("No books found in the library.")).toHaveCount(0);
   phase = "empty";
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await retry.click();
   await expect(page.getByText("No books found in the library.")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });

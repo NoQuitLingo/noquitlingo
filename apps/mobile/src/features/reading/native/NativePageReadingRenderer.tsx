@@ -10,13 +10,16 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, View, type NativeScrollEvent } from "react-native";
+import { ChromeText as Text } from "../../../components/ui/ChromeText";
+import { ReadingAnchor } from "../../../../modules/reading-end-anchor";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { ReadingWordWiseContext } from "@lumoralingo/shared";
 import { isOriginalImageDeliveryCandidate } from "@lumoralingo/shared/client-cache";
+import { useToolbarScrollsToTop } from "../../../lib/mobileWindowInsets";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { rgbaToken } from "../../../styles";
 import { LegendList, type LegendListRef } from "./LegendListAdapter";
@@ -115,6 +118,7 @@ interface NativePageReadingRendererProps {
     userDriven?: boolean,
   ) => void;
   contentTopInset?: number;
+  contentBottomInset?: number;
 }
 
 export interface NativePageReadingRendererHandle {
@@ -267,12 +271,14 @@ export const NativePageReadingRenderer = forwardRef<
     onUserScrollBegin,
     onScrollPositionChange,
     contentTopInset = 0,
+    contentBottomInset,
   },
   ref,
 ) {
   const { t } = useI18n();
   const { colors, themeId } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const scrollsToTop = useToolbarScrollsToTop();
   const listRef = useRef<LegendListRef>(null);
   const lastVisiblePageKeyRef = useRef<string | null>(null);
   const currentPageKeyRef = useRef<string | null>(null);
@@ -280,6 +286,9 @@ export const NativePageReadingRenderer = forwardRef<
   const itemOffsetsRef = useRef<Map<number, number>>(new Map());
   const viewableItemsRef = useRef<ViewablePageEntry[]>([]);
   const scrollOffsetRef = useRef(0);
+  const userScrollingRef = useRef(false);
+  const holdPageRef = useRef(false);
+  const [pinEnd, setPinEnd] = useState(false);
   const viewportHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
   const requestedNextSectionRef = useRef<string | null>(null);
@@ -450,6 +459,8 @@ export const NativePageReadingRenderer = forwardRef<
   }, [getItemOffset]);
 
   useEffect(() => {
+    holdPageRef.current = false;
+    setPinEnd(false);
     const requestedDensePageIndex = initialDensePageIndexRef.current;
     currentDensePageIndexRef.current = requestedDensePageIndex;
     setCurrentDensePageIndex(requestedDensePageIndex);
@@ -785,6 +796,13 @@ export const NativePageReadingRenderer = forwardRef<
 
   const publishCurrentPage = useCallback(
     (options: { forcePublish?: boolean } = {}) => {
+      // Viewport, extent and viewability land in separate commits. After a
+      // drag, a passive clamp is not a new page (especially not completion).
+      // Back/background must flush the last user position, not a mixed frame.
+      if (holdPageRef.current) {
+        return options.forcePublish === true &&
+          publishDensePageIndex(currentDensePageIndexRef.current, options);
+      }
       const densePageIndex = getCurrentDensePageIndex({
         allowCurrentFallback: options.forcePublish === true,
       });
@@ -823,6 +841,9 @@ export const NativePageReadingRenderer = forwardRef<
         return;
       }
 
+      setPinEnd(false);
+      holdPageRef.current = Boolean(ReadingAnchor);
+      userScrollingRef.current = false;
       publishDensePageIndex(nextPageIndex);
       void listRef.current?.scrollToIndex({
         index: targetItemIndex,
@@ -1092,7 +1113,22 @@ export const NativePageReadingRenderer = forwardRef<
     ],
   );
 
-  const userScrollingRef = useRef(false);
+  const finishScroll = (event: { nativeEvent: NativeScrollEvent }) => {
+    if (!userScrollingRef.current) return;
+    const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
+    userScrollingRef.current = false;
+    scrollOffsetRef.current = contentOffset.y;
+    viewportHeightRef.current = layoutMeasurement.height;
+    contentHeightRef.current = contentSize.height;
+    publishCurrentPage();
+    if (!ReadingAnchor) return;
+    holdPageRef.current = true;
+    setPinEnd(
+      contentSize.height > layoutMeasurement.height + 1 &&
+      contentOffset.y + layoutMeasurement.height >= contentSize.height - 2,
+    );
+  };
+
   const handleScroll = useCallback(
     (event: {
       nativeEvent: {
@@ -1147,32 +1183,45 @@ export const NativePageReadingRenderer = forwardRef<
           renderItem={renderItem}
           initialScrollIndex={initialScrollIndex}
           recycleItems
-          maintainVisibleContentPosition
+          maintainVisibleContentPosition={!pinEnd}
+          ListFooterComponent={pinEnd && ReadingAnchor ? (
+            <ReadingAnchor
+              pointerEvents="none"
+              style={{ position: "absolute", width: 1, height: 1 }}
+            />
+          ) : null}
           drawDistance={PAGE_READING_DRAW_DISTANCE}
           estimatedItemSize={PAGE_READING_ESTIMATED_ITEM_SIZE}
           getItemType={getPageReadingItemType}
+          scrollsToTop={scrollsToTop}
           scrollEventThrottle={16}
           onScroll={handleScroll}
+          onScrollToTop={() => {
+            setPinEnd(false);
+            holdPageRef.current = false;
+            onUserScrollBegin?.();
+            publishDensePageIndex(0);
+          }}
           onScrollBeginDrag={() => {
+            setPinEnd(false);
+            holdPageRef.current = false;
             userScrollingRef.current = true;
             onUserScrollBegin?.();
           }}
-          onScrollEndDrag={() => {
-            userScrollingRef.current = false;
-          }}
+          onScrollEndDrag={finishScroll}
           onMomentumScrollBegin={() => {
+            setPinEnd(false);
+            holdPageRef.current = false;
             userScrollingRef.current = true;
           }}
-          onMomentumScrollEnd={() => {
-            userScrollingRef.current = false;
-          }}
+          onMomentumScrollEnd={finishScroll}
           onViewableItemsChanged={handleViewableItemsChanged}
           onContentSizeChange={(_width: number, height: number) => {
             if (typeof height === "number" && Number.isFinite(height)) {
               contentHeightRef.current = height;
               contentHeightValue.value = height;
             }
-            publishCurrentPage();
+            if (!userScrollingRef.current) publishCurrentPage();
           }}
           onLayout={(event: {
             nativeEvent: { layout?: { height?: number } };
@@ -1182,7 +1231,7 @@ export const NativePageReadingRenderer = forwardRef<
               viewportHeightRef.current = height;
               viewportHeightValue.value = height;
             }
-            publishCurrentPage();
+            if (!userScrollingRef.current) publishCurrentPage();
           }}
           contentContainerStyle={[
             themedStyles.contentContainer,
@@ -1190,6 +1239,7 @@ export const NativePageReadingRenderer = forwardRef<
               ? themedStyles.continuationContentContainer
               : null,
             { paddingTop: contentTopInset },
+            contentBottomInset != null && { paddingBottom: contentBottomInset },
           ]}
         />
       </GestureDetector>
@@ -1289,7 +1339,8 @@ const styles = createThemedStyles(({ colors }) => ({
     borderColor: rgbaToken(colors.status.warningRgb, 0.28),
     borderRadius: 4,
     borderWidth: 1,
-    color: colors.status.warning,
+    color: colors.text.primary,
+    maxWidth: "100%",
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.2,

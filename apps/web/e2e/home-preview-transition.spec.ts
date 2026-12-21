@@ -5,6 +5,7 @@ import {
   installAuthenticatedSession,
   installStrictApiMock,
 } from "./helpers/apiMock";
+import { readingUnits } from "./helpers/interactionLocalData";
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6pGQAAAAASUVORK5CYII=",
@@ -135,6 +136,21 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
           await route.fulfill({ body: png, contentType: "image/png" });
           return true;
         }
+        if (url.pathname === "/api/content/units/epub") {
+          expect(url.searchParams.get("item_id")).toBe("New");
+          await route.fulfill({
+            json: readingUnits("New", [
+              {
+                id: "epub:New:0",
+                source_id: "epub:New:0",
+                title: "New chapter",
+                sentence_count: 2,
+                status: "not_started",
+              },
+            ]),
+          });
+          return true;
+        }
         if (url.pathname === "/api/content/local-source-library") {
           await route.fulfill({
             json: { schema_version: "1.0", sources: [] },
@@ -255,7 +271,10 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       expect(await image!.evaluate((img) => img.isConnected)).toBe(true);
       await expect(incoming).toHaveCSS("opacity", "1");
       await incoming.click();
-      await expect(page).toHaveURL(/\/library$/);
+      await expect(page).toHaveURL(/\/reading\?book_id=New$/);
+      await expect(
+        page.getByRole("button", { name: /^Unit 01 New chapter/ }),
+      ).toBeVisible();
       expect(runtimeErrors).toEqual([]);
     } finally {
       releaseSummary();

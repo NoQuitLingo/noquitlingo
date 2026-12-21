@@ -3,6 +3,7 @@
 import hashlib
 import json
 from typing import Any
+from app.language_core.material import LANGUAGE_FIELDS
 
 from app.models.content.reading_cache_schemas import (
     ReadingCoreResponse,
@@ -13,6 +14,7 @@ from app.models.content.reading_cache_schemas import (
 # In particular, never copy resume_* or a future provider/job/auth decoration.
 _CORE_METADATA = frozenset(
     (
+        *LANGUAGE_FIELDS,
         "filename",
         "source_item_id",
         "source_format",

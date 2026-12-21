@@ -7,7 +7,7 @@ import { BookCoverArtworkSkeleton } from "./BookCoverArtworkSkeleton";
 
 type CoverVariant = "default" | "book";
 
-/** Shared two-column loading geometry for every mobile Library category. */
+/** Shared loading geometry for mobile Library covers. */
 export function MobileLibraryCoverSkeleton({
   style,
   variant = "default",
@@ -57,11 +57,13 @@ export function MobileLibraryCardSkeleton({
 }
 
 export function MobileLibraryGridSkeletonRow({
+  columnCount = 2,
   label,
   style,
   testID,
   variant = "default",
 }: {
+  columnCount?: number;
   label?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -77,7 +79,7 @@ export function MobileLibraryGridSkeletonRow({
       accessibilityState={label ? { busy: true } : undefined}
       style={[styles.row, style]}
     >
-      {[0, 1].map((column) => (
+      {Array.from({ length: columnCount }, (_, column) => (
         <View key={column} style={styles.cell}>
           <MobileLibraryCardSkeleton variant={variant} />
         </View>
@@ -87,11 +89,13 @@ export function MobileLibraryGridSkeletonRow({
 }
 
 export function MobileLibraryGridSkeleton({
+  columnCount,
   label,
   rowCount = 2,
   style,
   variant = "default",
 }: {
+  columnCount?: number;
   label: string;
   rowCount?: number;
   style?: StyleProp<ViewStyle>;
@@ -102,6 +106,7 @@ export function MobileLibraryGridSkeleton({
       {Array.from({ length: rowCount }, (_, row) => (
         <MobileLibraryGridSkeletonRow
           key={row}
+          columnCount={columnCount}
           label={row === 0 ? label : undefined}
           testID="mobile-library-skeleton-row"
           variant={variant}

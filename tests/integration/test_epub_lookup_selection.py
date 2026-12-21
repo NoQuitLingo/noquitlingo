@@ -2,6 +2,7 @@
 """Large exact lookup membership stays one admitted bind, not an IN parameter list."""
 
 import asyncio
+from collections import Counter
 from contextlib import AsyncExitStack
 from datetime import datetime, timedelta, timezone
 import json
@@ -74,13 +75,20 @@ async def test_large_membership_keeps_global_row_window_with_one_bounded_bind(
                     for index in range(start, min(start + 128, count))
                 ],
             )
-        # Newer out-of-membership or other-account rows cannot consume the final
-        # latest-3000 matching-row window. A duplicate membership is not a join.
+        # Membership, account and language must all filter before the global
+        # latest-3000 window. A duplicate membership is not a join.
         await db.execute(
             insert(VocabLearningLog),
             [
                 history("not-selected", count + 10, word="unrelated"),
                 history(source(count - 1), count + 11, user_id="bob", word="private"),
+                {
+                    # Seed an existing identity without enabling French processors.
+                    **history(source(count - 1), count + 12, word="bonjour"),
+                    "learning_language": "fr",
+                    "item_type": "word",
+                    "canonical_text": "bonjour",
+                },
                 history(special, count, word="unicode exact"),
             ],
         )
@@ -106,7 +114,11 @@ async def test_large_membership_keeps_global_row_window_with_one_bounded_bind(
                 compiled = statement.compile(
                     dialect=engine.dialect, compile_kwargs={"render_postcompile": True}
                 )
-                assert len(compiled.params) <= 4
+                # SQLite renders LIMIT with OFFSET 0. Only one bind carries IDs.
+                offset = [0] if engine.dialect.name == "sqlite" else []
+                assert Counter(compiled.params.values()) == Counter(
+                    ["alice", "en", packed.payload, 3000, *offset]
+                )
                 assert not compiled.post_compile_params
                 async with sessions() as db:
                     rows = (await db.execute(statement)).all()
@@ -118,7 +130,9 @@ async def test_large_membership_keeps_global_row_window_with_one_bounded_bind(
             assert len(rows) == 3000
             assert tuple(rows[0]) == ("unicode exact", special)
             assert tuple(rows[-1]) == (f"word-{count - 2999}", source(count - 2999))
-            assert all(row.word not in {"unrelated", "private"} for row in rows)
+            assert all(
+                row.word not in {"unrelated", "private", "bonjour"} for row in rows
+            )
             assert engine.pool.checkedout() == 0
             packed = rows = statement = compiled = None
             builder.discard()

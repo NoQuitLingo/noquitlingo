@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, {
@@ -18,7 +18,7 @@ import type { ClipLoop } from "./useSavedClipAudio";
 // Collapse whole peak buckets (including the last one) to the actual screen
 // width. Position never participates in this geometry; only the ink changes.
 function waveformGeometry(peaks: Uint8Array, width: number, height: number) {
-  const bars = Math.min(peaks.length, Math.max(1, Math.floor(width / 4)));
+  const bars = Math.min(peaks.length, Math.max(1, Math.floor(width / 4.5)));
   const maximum = Math.max(1, ...peaks);
   let path = "";
   const ends = [0];
@@ -46,6 +46,7 @@ type Props = {
   disabled: boolean;
   height: number;
   onClockHeight: (height: number) => void;
+  controls: ReactNode;
   label: string;
   peaks: Uint8Array | null;
   formatTime: (seconds: number, precise?: boolean) => string;
@@ -62,6 +63,7 @@ export function ClipWaveform(props: Props) {
     disabled,
     height,
     onClockHeight,
+    controls,
     peaks,
     label,
     formatTime,
@@ -69,7 +71,7 @@ export function ClipWaveform(props: Props) {
     loop,
   } = props;
   const fine = loop.stage !== "off";
-  const marking = loop.stage === "setA" || loop.stage === "setB";
+  const marking = loop.stage === "setB";
   const { colors } = useMobileTheme(),
     st = useThemedStyles(styles);
   const [width, setWidth] = useState(0),
@@ -144,7 +146,8 @@ export function ClipWaveform(props: Props) {
         geometry.ends[Math.round(geometry.bars * fraction)],
       )
     : "";
-  const head = Math.min(Math.max(2, x), Math.max(2, width - 2));
+  const headRadius = 4;
+  const head = Math.min(Math.max(headRadius, x), width - headRadius);
   const axis = (time: number) =>
     Math.max(1, Math.min(width - 1, (width * time) / duration));
   const marker = (time: number, which: "A" | "B") => {
@@ -185,6 +188,24 @@ export function ClipWaveform(props: Props) {
   };
   return (
     <View>
+      <View
+        style={st.waveTimes}
+        onLayout={({ nativeEvent: { layout } }) => onClockHeight(layout.height)}
+      >
+        <View style={st.clock}>
+          <Text
+            style={[st.clockText, st.elapsed]}
+            numberOfLines={1}
+            testID="local-time"
+          >
+            {elapsedText}
+          </Text>
+          <Text style={[st.clockText, st.duration]} numberOfLines={1}>
+            / <Text>{durationText}</Text>
+          </Text>
+        </View>
+        {controls}
+      </View>
       <GestureDetector gesture={gesture}>
         <View
           testID="clip-waveform"
@@ -235,15 +256,16 @@ export function ClipWaveform(props: Props) {
                 <>
                   <Path
                     d={geometry.path}
-                    stroke={colors.text.muted}
-                    strokeWidth={2.4}
+                    stroke={colors.text.primary}
+                    strokeWidth={1.6}
+                    opacity={0.72}
                     strokeLinecap="round"
                   />
                   {played !== "" && (
                     <Path
                       d={played}
                       stroke={colors.text.primary}
-                      strokeWidth={2.4}
+                      strokeWidth={1.6}
                       strokeLinecap="round"
                     />
                   )}
@@ -260,12 +282,18 @@ export function ClipWaveform(props: Props) {
               <Line
                 x1={head}
                 x2={head}
-                y1={3}
+                y1={headRadius}
                 y2={height - 2}
                 stroke={colors.text.primary}
-                strokeWidth={2}
+                strokeWidth={3.5}
+                strokeLinecap="round"
               />
-              <Circle cx={head} cy={3} r={2.5} fill={colors.text.primary} />
+              <Circle
+                cx={head}
+                cy={headRadius}
+                r={headRadius}
+                fill={colors.text.primary}
+              />
               {(loop.stage === "setB" || loop.stage === "active") &&
                 marker(loop.a, "A")}
               {loop.stage === "active" && marker(loop.b, "B")}
@@ -273,17 +301,6 @@ export function ClipWaveform(props: Props) {
           )}
         </View>
       </GestureDetector>
-      <View
-        style={[st.waveTimes, fine && st.centeredTimes]}
-        onLayout={({ nativeEvent: { layout } }) => onClockHeight(layout.height)}
-      >
-        <Text style={st.clockText} numberOfLines={1} testID="local-time">
-          {elapsedText}
-        </Text>
-        <Text style={[st.clockText, st.duration]} numberOfLines={1}>
-          {fine ? `/ ${durationText}` : durationText}
-        </Text>
-      </View>
     </View>
   );
 }

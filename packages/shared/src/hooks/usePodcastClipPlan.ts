@@ -15,6 +15,8 @@ import {
 export type PodcastClipPlanSaveState = "idle" | "saving" | "saved";
 
 export interface UsePodcastClipPlanOptions {
+  learningLanguage?: PodcastReviewEvidenceInput["learning_language"] | null;
+  transcriptRevision?: string | null;
   episodeId?: string | number | null;
   audioDurationSeconds?: number | null;
   enabled?: boolean;
@@ -43,6 +45,8 @@ function confirmationKey(plan: PodcastClipPlanResponse) {
 }
 
 export function usePodcastClipPlan({
+  learningLanguage = "en",
+  transcriptRevision,
   episodeId,
   audioDurationSeconds,
   enabled = true,
@@ -114,7 +118,12 @@ export function usePodcastClipPlan({
       recoverPending = true,
       retainPlan = false,
     }: { recoverPending?: boolean; retainPlan?: boolean } = {}) => {
-      const key = `${episodeId}:${sessionKey}`;
+      const key = JSON.stringify([
+        episodeId,
+        sessionKey,
+        learningLanguage,
+        transcriptRevision,
+      ]);
       if (
         enabled &&
         savingRequestRef.current === requestIdRef.current &&
@@ -126,6 +135,7 @@ export function usePodcastClipPlan({
       const requestId = ++requestIdRef.current;
       if (
         !enabled ||
+        !learningLanguage ||
         episodeId == null ||
         episodeId === "" ||
         sessionKey == null
@@ -145,12 +155,13 @@ export function usePodcastClipPlan({
         ? initialCoverage
         : coverageRef.current;
       identityRef.current = key;
+      // Keep the badge count during a refresh, but never carry it to another episode.
       if (identityChanged) {
+        setPlan(null);
         coverageRef.current = initialCoverage;
         setCoverage(initialCoverage);
       }
       if (!retainPlan) {
-        setPlan(null);
         setSaveState("idle");
         setError(null);
       }
@@ -164,6 +175,8 @@ export function usePodcastClipPlan({
         pending.latestEvidenceKey !== latestEvidenceKey
       ) {
         const promise = podcastReviewApi.createPlan(episodeId, {
+          learning_language: learningLanguage,
+          transcript_revision: transcriptRevision,
           session_key: sessionKey,
           coverage: requestedCoverage,
           audio_duration_seconds:
@@ -185,6 +198,14 @@ export function usePodcastClipPlan({
       try {
         const value = await pending.promise;
         if (requestId !== requestIdRef.current) return null;
+        if (
+          value.learning_language !== learningLanguage ||
+          (transcriptRevision != null &&
+            value.transcript_revision !== transcriptRevision)
+        )
+          throw new Error(
+            "Podcast Clip Plan no longer matches this transcript",
+          );
         let resolvedPlan = value;
         if (
           recoverPending &&
@@ -232,7 +253,10 @@ export function usePodcastClipPlan({
         }
         return resolvedPlan;
       } catch (loadError) {
-        if (requestId === requestIdRef.current) setError(loadError);
+        if (requestId === requestIdRef.current) {
+          if (!retainPlan) setPlan(null);
+          setError(loadError);
+        }
         return null;
       } finally {
         if (requestId === requestIdRef.current) setLoading(false);
@@ -242,6 +266,8 @@ export function usePodcastClipPlan({
       enabled,
       episodeId,
       getObservations,
+      learningLanguage,
+      transcriptRevision,
       initialCoverage,
       preparePendingClips,
       sessionKey,
@@ -284,6 +310,7 @@ export function usePodcastClipPlan({
 
   const save = useCallback(async () => {
     if (
+      loading ||
       !plan ||
       !snapshot ||
       snapshot.clipCount === 0 ||
@@ -355,14 +382,24 @@ export function usePodcastClipPlan({
       if (savingRequestRef.current === requestId)
         savingRequestRef.current = null;
     }
-  }, [coverage, load, plan, preparePendingClips, saveState, snapshot]);
+  }, [coverage, load, loading, plan, preparePendingClips, saveState, snapshot]);
 
   return useMemo(
     () => ({
       data: { coverage, plan, snapshot, loading, saveState, error },
       actions: { setCoverage: updateCoverage, load, save },
     }),
-    [coverage, plan, snapshot, loading, saveState, error, updateCoverage, load, save],
+    [
+      coverage,
+      plan,
+      snapshot,
+      loading,
+      saveState,
+      error,
+      updateCoverage,
+      load,
+      save,
+    ],
   );
 }
 

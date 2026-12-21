@@ -1,7 +1,14 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useStagedPreview } from "@lumoralingo/shared";
 import { useEffect, type ReactNode } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  NativeModules,
+  Platform,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { ChromeText as Text } from "../../../components/ui/ChromeText";
 import Animated, {
   cancelAnimation,
   ReduceMotion,
@@ -13,6 +20,8 @@ import { scheduleOnRN } from "react-native-worklets";
 import { CoverCard } from "../../../components/nav/NavCards";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import type { SourceCard } from "../navTypes";
+
+let pdfEngineRequested = false;
 
 const identity = (source: SourceCard) =>
   JSON.stringify([source.id, source.coverImage]);
@@ -31,6 +40,19 @@ export function HomePreviewCard({
   const { t } = useI18n();
   const scope = useActiveMobilePersistenceScopeKey();
   const { data, actions } = useStagedPreview(source, identity(source), scope);
+  const showsPdf = data.shown.sourceType === "pdf" && !data.shown.isProblem;
+  useEffect(() => {
+    if (__DEV__ || Platform.OS !== "android" || !showsPdf || pdfEngineRequested)
+      return;
+    // Only initialize Chromium on idle after Home actually offers a PDF.
+    // No WebView, account, book or credential is prepared in the background.
+    const idle = requestIdleCallback(() => {
+      if (pdfEngineRequested) return;
+      pdfEngineRequested = true;
+      NativeModules.LumoraPdfEngine?.prepare();
+    });
+    return () => cancelIdleCallback(idle);
+  }, [showsPdf]);
   const layers = data.pending ? [data.shown, data.pending] : [data.shown];
   return (
     <View>
@@ -76,6 +98,7 @@ export function HomePreviewCard({
                 imageAuthToken={imageAuthToken}
                 toneIndex={item.toneIndex}
                 typeLabel={item.sourceType.toUpperCase()}
+                sourceType={item.sourceType}
                 formatBadge={formatBadge}
                 showTypeLabel={
                   !(

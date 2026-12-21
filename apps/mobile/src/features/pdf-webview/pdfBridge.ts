@@ -1,3 +1,4 @@
+import { pdfReaderDocumentGuard } from "./pdfWebOrigin";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -54,6 +55,8 @@ export type PdfSelectionHeaderState = {
 };
 
 export type PdfReaderBridgeMessage =
+  | { type: "PDF_RELOAD"; sourceId: string }
+  | { type: "PDF_OFFLINE_PAGE"; sourceId: string; readable: boolean }
   | { type: "PDF_AUTH_REQUIRED"; sourceId: string; requestId: number }
   | {
       type: "PDF_PAGE_RENDERED";
@@ -69,11 +72,13 @@ export type PdfReaderBridgeMessage =
     }
   | {
       type: "PDF_READY";
+      contentLanguage?: string;
       sourceId: string;
       documentRevision?: string;
       title?: string;
       pageCount: number;
       annotationCount?: number;
+      supportsHighlightsToolbar?: true;
     }
   | { type: "PAGE_CHANGED"; sourceId: string; pageIndex: number }
   | {
@@ -134,7 +139,9 @@ export type NativePdfReaderMessage =
   | { type: "PDF_AUTH_FAILED"; requestId: number; status: 401 | 503 }
   | { type: "RETIRE" }
   | { type: "GO_TO_PAGE"; pageIndex: number }
+  | { type: "PDF_CONNECTIVITY"; online: boolean }
   | { type: "REFRESH_ANNOTATIONS" }
+  | { type: "PDF_HIGHLIGHTS"; action: "attach" | "toggle" }
   | {
       type: "PDF_SELECTION_ACTION";
       selectionId: number;
@@ -212,11 +219,13 @@ export const isAllowedPdfReaderUrl = (
   expectedReaderUrl: string,
 ) => {
   try {
-    const current = new URL(url);
     const expected = new URL(expectedReaderUrl);
     return (
-      current.origin === expected.origin &&
-      current.pathname === expected.pathname
+      /^https?:$/.test(expected.protocol) &&
+      !expected.username &&
+      !expected.password &&
+      !expected.search &&
+      url.split("#")[0] === expectedReaderUrl
     );
   } catch {
     return false;
@@ -247,6 +256,10 @@ export const parsePdfReaderBridgeMessage = (
   if (!isRecord(parsed) || typeof parsed.type !== "string") return null;
 
   switch (parsed.type) {
+    case "PDF_RELOAD":
+      return parsed.sourceId === expectedSourceId
+        ? { type: "PDF_RELOAD", sourceId: expectedSourceId }
+        : null;
     case "PDF_AUTH_REQUIRED":
       return parsed.sourceId === expectedSourceId &&
         Number.isSafeInteger(parsed.requestId) &&
@@ -255,6 +268,15 @@ export const parsePdfReaderBridgeMessage = (
             type: "PDF_AUTH_REQUIRED",
             sourceId: expectedSourceId,
             requestId: Number(parsed.requestId),
+          }
+        : null;
+    case "PDF_OFFLINE_PAGE":
+      return parsed.sourceId === expectedSourceId &&
+        typeof parsed.readable === "boolean"
+        ? {
+            type: "PDF_OFFLINE_PAGE",
+            sourceId: expectedSourceId,
+            readable: parsed.readable,
           }
         : null;
     case "PDF_PAGE_RENDERED":
@@ -282,12 +304,18 @@ export const parsePdfReaderBridgeMessage = (
         return null;
       return {
         type: "PDF_READY",
+        ...(typeof parsed.contentLanguage === "string"
+          ? { contentLanguage: parsed.contentLanguage }
+          : {}),
         sourceId: expectedSourceId,
         ...(isExactDocumentRevision(parsed.documentRevision)
           ? { documentRevision: parsed.documentRevision }
           : {}),
         title: typeof parsed.title === "string" ? parsed.title : undefined,
         pageCount: parsed.pageCount,
+        ...(parsed.supportsHighlightsToolbar === true
+          ? { supportsHighlightsToolbar: true as const }
+          : {}),
         annotationCount: isFiniteNumber(parsed.annotationCount)
           ? parsed.annotationCount
           : undefined,
@@ -452,6 +480,7 @@ export const buildNativePdfReaderScript = (
   session: PdfReaderSession,
 ) => `
   (function () {
+    if (!(${pdfReaderDocumentGuard(session)})) return;
     window.dispatchEvent(new MessageEvent('message', { data: ${JSON.stringify(wrapPdfReaderMessage(session, message))} }));
   })();
   true;

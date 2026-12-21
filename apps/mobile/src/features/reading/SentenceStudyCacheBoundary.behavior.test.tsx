@@ -118,6 +118,7 @@ const core = (canonical = id, version = revision) => ({
   sentences: ["One.", "Two.", "Three."].map((text, index) => ({ text, index })),
   metadata: {
     artifact_key: version,
+    content_language: "en",
     capabilities: { supports_sentence_study: true },
   },
 });
@@ -138,6 +139,7 @@ const state = (canonical = id, version = revision) => ({
 });
 const progress = (canonical = id) => ({
   source_id: canonical,
+  learning_language: "en",
   studied_count: 1,
   clear_count: 1,
   unclear_count: 0,
@@ -247,7 +249,8 @@ beforeEach(() => {
   fixture.request.mockImplementation((path: string, init: RequestInit) => {
     if (path.includes("/reading/core?")) return coreRequest(path, init);
     if (path.includes("/reading/state?")) return liveRequest(path, init);
-    if (path.endsWith("/progress")) return countersRequest(path, init);
+    if (path.endsWith("/progress?learning_language=en"))
+      return countersRequest(path, init);
     throw new Error(`Unexpected study request: ${path}`);
   });
   fixture.put.mockImplementation(async (value) => ({
@@ -278,6 +281,7 @@ beforeEach(() => {
   fixture.record.mockResolvedValue({ success: true });
   fixture.highlights.mockResolvedValue({
     source_id: id,
+    learning_language: "en",
     word_clicks: [],
     phrase_clicks: [],
     unclear_sentences: [
@@ -329,6 +333,7 @@ describe("Mobile Sentence Study cache with real read model and study owner", () 
     await act(async () => {
       held.resolve({
         source_id: id,
+        learning_language: "en",
         word_clicks: [],
         phrase_clicks: [],
         unclear_sentences: [

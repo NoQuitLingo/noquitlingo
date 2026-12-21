@@ -7,11 +7,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { Pressable, Text, View } from "react-native";
+import { useIsFocused, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   parseReviewChapterLocation,
+  reviewLexicalTerm,
   useReviewChapterSession,
   useReadingTargetReview,
 } from "@lumoralingo/shared";
@@ -29,6 +30,10 @@ interface ChapterContextValue {
   route: Route;
   session: Session;
   targetReview: TargetReview;
+  agendaOpen: boolean;
+  setAgendaOpen: (open: boolean) => void;
+  dockHeight: number;
+  setDockHeight: (height: number) => void;
 }
 const Context = createContext<ChapterContextValue | null>(null);
 export const useMobileReviewChapter = () => useContext(Context);
@@ -43,8 +48,14 @@ export function MobileReviewChapterWorkspace({
   const router = useRouter();
   const { colors } = useMobileTheme();
   const { t } = useI18n();
+  const focused = useIsFocused();
+  // Both the visible and staged reader must measure the same usable viewport.
+  // Keep the actual inset when a new chapter takes over the dock.
+  const [dockHeight, setDockHeight] = useState(80);
+  const [agendaOpen, setAgendaOpen] = useState(false);
   const session = useReviewChapterSession({
     cache: getMobileClientCache(),
+    preload: focused && !route.invalid,
     scope: route.scope,
     initialTaskKey: route.taskKey,
     initialEntryId: route.entryId,
@@ -57,9 +68,18 @@ export function MobileReviewChapterWorkspace({
       !unresolved && current?.task.kind === "reading_target"
         ? String(current.task.item_id)
         : null,
-    enabled: !unresolved && Boolean(current?.task.eligible),
+    enabled:
+      !unresolved &&
+      !session.data.currentKnown &&
+      Boolean(current?.task.eligible),
   });
-  if (!current || unresolved)
+  // The route already identifies the chapter. Let its reader load the material
+  // while the session resolves the selection, behind the reader's single cover.
+  const invalidSelection = route.invalid || session.data.invalidSelection;
+  const waitingForSelection = !invalidSelection && session.data.isLoading;
+  if (unresolved || (!current && !waitingForSelection)) {
+    const readFailed =
+      !unresolved && !invalidSelection && !session.data.selectionReadComplete;
     return (
       <View
         style={{
@@ -69,34 +89,37 @@ export function MobileReviewChapterWorkspace({
           backgroundColor: colors.surface.canvas,
         }}
       >
-        {!unresolved && session.data.isLoading ? (
-          <ActivityIndicator color={colors.text.primary} />
-        ) : (
-          <Text
-            style={{
-              color: colors.text.secondary,
-              paddingHorizontal: 24,
-              textAlign: "center",
-            }}
-          >
-            {t(
-              unresolved
-                ? "learning:reviewWorkspace.unresolvedMessage"
-                : route.invalid || session.data.invalidSelection
-                  ? "learning:reviewWorkspace.selectionUnavailable"
+        <Text
+          style={{
+            color: colors.text.secondary,
+            paddingHorizontal: 24,
+            textAlign: "center",
+          }}
+        >
+          {t(
+            unresolved
+              ? "learning:reviewWorkspace.unresolvedMessage"
+              : invalidSelection
+                ? "learning:reviewWorkspace.selectionUnavailable"
+                : readFailed
+                  ? "learning:reviewHub.listLoadFailed"
                   : session.data.completed
                     ? "learning:reviewWorkspace.finished"
                     : "learning:reviewWorkspace.empty",
-            )}
-          </Text>
-        )}
+          )}
+        </Text>
         <Pressable onPress={() => router.replace(route.returnTo as never)}>
           <Text style={{ padding: 16, color: colors.action.primaryBg }}>
             {t("learning:reviewWorkspace.back")}
           </Text>
         </Pressable>
-        {session.data.error ? (
-          <Pressable onPress={() => void session.actions.refresh()}>
+        {readFailed ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              void session.actions.refresh().catch(() => undefined)
+            }
+          >
             <Text style={{ padding: 16, color: colors.action.primaryBg }}>
               {t("common:actions.retry")}
             </Text>
@@ -104,8 +127,19 @@ export function MobileReviewChapterWorkspace({
         ) : null}
       </View>
     );
+  }
   return (
-    <Context.Provider value={{ route, session, targetReview }}>
+    <Context.Provider
+      value={{
+        route,
+        session,
+        targetReview,
+        dockHeight,
+        setDockHeight,
+        agendaOpen,
+        setAgendaOpen,
+      }}
+    >
       {children}
     </Context.Provider>
   );
@@ -113,26 +147,36 @@ export function MobileReviewChapterWorkspace({
 
 export function MobileReviewChapterDock({
   title,
+  savingMastery,
+  onMarkKnown,
   materialReady,
+  targetOccurrenceMissing,
   positionReady,
   isPositionReady,
   onRetryMaterial,
-  onBottomInsetChange,
 }: {
   title: string;
+  savingMastery: boolean;
+  onMarkKnown: (text: string) => void;
   materialReady: boolean;
+  targetOccurrenceMissing: boolean;
   positionReady: boolean;
   isPositionReady: () => boolean;
   onRetryMaterial: () => void;
-  onBottomInsetChange: (height: number) => void;
 }) {
-  const { route, session, targetReview } = useMobileReviewChapter()!;
+  const {
+    route,
+    session,
+    targetReview,
+    dockHeight,
+    setDockHeight,
+    agendaOpen: open,
+    setAgendaOpen: setOpen,
+  } = useMobileReviewChapter()!;
   const router = useRouter();
   const { colors } = useMobileTheme();
   const { t, formatter } = useI18n();
   const insets = useSafeAreaInsets();
-  const [open, setOpen] = useState(false);
-  const [dockHeight, setDockHeight] = useState(80);
   const [actionFailed, setActionFailed] = useState(false);
   const submitting = useRef(false);
   const current = session.data.current!;
@@ -140,15 +184,22 @@ export function MobileReviewChapterDock({
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   const accepted = session.data.currentCompleted || targetReview.data.accepted;
-  const busy = targetReview.data.busy || session.data.advancing;
-  const readOnly = !current.task.eligible && !accepted;
+  const retired = session.data.currentKnown;
+  const busy =
+    savingMastery || targetReview.data.busy || session.data.advancing;
+  const readOnly = !retired && !current.task.eligible && !accepted;
+  const ended = session.data.completed || session.data.endedWithSkippedTargets;
+  const skipTarget =
+    targetOccurrenceMissing && !accepted && !readOnly && !ended;
   const unavailable = targetReview.data.ready && !materialReady && !accepted;
   const canRetryPreparation = Boolean(targetReview.data.error || unavailable);
   const disabled =
-    !session.data.completed &&
+    !ended &&
     (busy ||
-      (!accepted &&
+      (!retired &&
+        !accepted &&
         !canRetryPreparation &&
+        !skipTarget &&
         (!materialReady || !positionReady)));
   const failed = Boolean(
     actionFailed || targetReview.data.error || session.data.advanceError,
@@ -156,35 +207,34 @@ export function MobileReviewChapterDock({
   useEffect(() => {
     setActionFailed(false);
   }, [current.task.key, current.task.cycle]);
-  useEffect(() => {
-    onBottomInsetChange(dockHeight + 64);
-  }, [dockHeight, onBottomInsetChange]);
 
   const continueReview = async () => {
     if (
       submitting.current ||
       busy ||
       readOnly ||
-      session.data.completed ||
+      ended ||
       selectionRef.current !== selection
     )
       return;
     submitting.current = true;
     setActionFailed(false);
     try {
-      if (accepted) {
+      if (retired) {
+        await session.actions.removeKnown(reviewLexicalTerm(current));
+      } else if (accepted) {
         await session.actions.advance();
       } else if (canRetryPreparation) {
         if (unavailable) onRetryMaterial();
         await targetReview.actions.retry();
-      } else if (
-        materialReady &&
-        positionReady &&
-        isPositionReady() &&
-        (await targetReview.actions.complete()) &&
-        selectionRef.current === selection
-      ) {
-        await session.actions.advance();
+      } else if (skipTarget) {
+        await session.actions.skipCurrent();
+      } else if (materialReady && positionReady && isPositionReady()) {
+        await session.actions.advance(
+          async () =>
+            (await targetReview.actions.complete()) &&
+            selectionRef.current === selection,
+        );
       }
     } catch {
       if (selectionRef.current === selection) setActionFailed(true);
@@ -249,7 +299,7 @@ export function MobileReviewChapterDock({
           borderColor: colors.border.subtle,
         }}
       >
-        {session.data.completed || readOnly ? (
+        {ended || readOnly || skipTarget ? (
           <Text
             accessibilityRole="text"
             testID="review-chapter-status"
@@ -259,21 +309,31 @@ export function MobileReviewChapterDock({
               fontSize: 13,
             }}
           >
-            {t(
-              session.data.completed
-                ? "learning:reviewWorkspace.finished"
-                : "learning:reviewWorkspace.readOnly",
-            )}
+            {ended
+              ? t(
+                  session.data.endedWithSkippedTargets
+                    ? "learning:reviewWorkspace.finishedWithSkipped"
+                    : route.scope.unit_id
+                      ? "learning:reviewWorkspace.finished"
+                      : "learning:reviewWorkspace.finishedSelection",
+                )
+              : skipTarget
+                ? t("learning:reviewWorkspace.occurrenceUnavailable", {
+                    target: current.text,
+                  })
+                : t("learning:reviewWorkspace.readOnly")}
           </Text>
         ) : null}
-        {!readOnly || session.data.completed ? (
+        {!readOnly || ended ? (
           <Pressable
-            testID="review-target-continue"
+            testID={
+              skipTarget ? "review-target-skip" : "review-target-continue"
+            }
             accessibilityRole="button"
             accessibilityState={{ disabled }}
             disabled={disabled}
             onPress={
-              session.data.completed
+              ended
                 ? () => router.replace(route.returnTo as never)
                 : () => void continueReview()
             }
@@ -297,16 +357,18 @@ export function MobileReviewChapterDock({
               }}
             >
               {t(
-                session.data.completed
+                ended
                   ? "learning:reviewWorkspace.back"
                   : failed || unavailable
                     ? "common:actions.retry"
-                    : "common:actions.continue",
+                    : skipTarget
+                      ? "learning:reviewWorkspace.skipTarget"
+                      : "common:actions.continue",
               )}
             </Text>
           </Pressable>
         ) : null}
-        {failed || unavailable ? (
+        {!ended && (failed || unavailable) ? (
           <Text
             accessibilityRole="alert"
             style={{ color: colors.status.errorFg }}
@@ -324,6 +386,8 @@ export function MobileReviewChapterDock({
         title={title}
         items={session.data.items}
         selectedId={current.id}
+        busy={busy}
+        onMarkKnown={onMarkKnown}
         isLoading={session.data.isRefreshing}
         error={session.data.error}
         hasMore={session.data.hasMore}

@@ -443,9 +443,17 @@ Lumora workflow and confirm in MetaCubeXD that:
 - the node latency check succeeds;
 - logs contain no repeated authentication, provider, DNS, or handshake errors.
 
-If Live CC is enabled and `REALTIME_CAPTION_USE_PROXY=true`, also exercise that
-WebSocket path before accepting an authenticated-proxy migration. A TCP
-connection to port 7890 alone is not proof that application egress works.
+Check which [speech recognition profiles](environment-configuration.md#speech-recognition-profiles)
+own Live CC, dictation and alignment. `REALTIME_CAPTION_USE_PROXY=true`
+(the default) allows their cloud WebSockets to use `PROXY_URL`; `false`
+bypasses it. Loopback Voxtral never uses a proxy. Clip HTTPS requests use
+`PROXY_URL` independently. Worker jobs and Alibaba file submission and polling
+connect directly, without ambient HTTP proxies. Operator-funded Alibaba result
+downloads can use `PROXY_URL` but do not carry the Alibaba API key.
+
+For authorized tests, verify each affected WebSocket through session readiness
+and audio delivery before accepting a proxy migration. A TCP connection to
+port 7890 alone is not proof. Do not log signed URLs, keys or audio.
 
 ## 9. Migrate From The Old Xray Playbook
 

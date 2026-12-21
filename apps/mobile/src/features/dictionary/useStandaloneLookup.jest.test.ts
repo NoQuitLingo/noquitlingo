@@ -145,6 +145,7 @@ it("keeps bootstrap device lookup independent, never replays it online, and clea
     {
       text: "the complete expression",
       stage: "brief",
+      learning_language: "en",
       explanation_locale: "en-US",
     },
     expect.any(AbortSignal),
@@ -193,6 +194,7 @@ it("preserves a failed source as an error and forwards live admission to the sin
     "hello",
     expect.objectContaining({
       cache: "no-store",
+      learningLanguage: "en",
       signal: expect.any(AbortSignal),
       isCurrent: expect.any(Function),
     }),

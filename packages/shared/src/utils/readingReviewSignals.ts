@@ -1,3 +1,9 @@
+import {
+  canonicalizeText,
+  identifyLexicalItem,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+
 export interface ReadingReviewSignalPayload {
   signal_key: string;
   query_type: "word" | "phrase";
@@ -15,25 +21,24 @@ export interface AddReadingReviewSignalInput {
   sentenceIndex: number;
   sentence: string;
   text: string;
+  learningLanguage?: LearningLanguage;
 }
-
-const normalizeSignalText = (value: string) =>
-  value.toLowerCase().trim().replace(/\s+/g, " ");
 
 export const getReadingReviewSignalKey = ({
   sourceId,
   sentenceIndex,
   text,
+  learningLanguage,
 }: Pick<
   AddReadingReviewSignalInput,
-  "sourceId" | "sentenceIndex" | "text"
+  "sourceId" | "sentenceIndex" | "text" | "learningLanguage"
 >) => {
   const normalizedSourceId = sourceId.trim();
   const normalizedIndex = Number.isFinite(sentenceIndex)
     ? Math.max(0, Math.floor(sentenceIndex))
     : 0;
-  const normalizedText = normalizeSignalText(text);
-  const queryType = normalizedText.includes(" ") ? "phrase" : "word";
+  const { canonicalText: normalizedText, itemType: queryType } =
+    identifyLexicalItem(text, learningLanguage);
   return `reading-evidence-v1:${JSON.stringify([
     normalizedSourceId,
     normalizedIndex,
@@ -47,7 +52,7 @@ export const addReadingReviewSignal = (
   input: AddReadingReviewSignalInput,
 ): ReadingReviewSignalMap => {
   const sourceId = input.sourceId.trim();
-  const signalText = normalizeSignalText(input.text);
+  const signalText = canonicalizeText(input.text, input.learningLanguage);
   if (!sourceId || !signalText) return current;
 
   const sentenceIndex = Number.isFinite(input.sentenceIndex)
@@ -57,6 +62,7 @@ export const addReadingReviewSignal = (
     sourceId,
     sentenceIndex,
     text: signalText,
+    learningLanguage: input.learningLanguage,
   });
   if (current[signalKey]) return current;
 
@@ -64,7 +70,8 @@ export const addReadingReviewSignal = (
     ...current,
     [signalKey]: {
       signal_key: signalKey,
-      query_type: signalText.includes(" ") ? "phrase" : "word",
+      query_type: identifyLexicalItem(signalText, input.learningLanguage)
+        .itemType,
       normalized_query: signalText,
       sentence_index: sentenceIndex,
       sentence_text: input.sentence || signalText,

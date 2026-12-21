@@ -13,6 +13,7 @@ import {
 } from "@lumoralingo/shared/theme";
 import {
   DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH,
+  isLiveAssistantModel,
   isLookupPronunciationSource,
   isLookupPronunciationServerProvider,
   isPodcastClipShakeStrength,
@@ -63,6 +64,18 @@ export const useSettingsStore = create<SettingsState>()(
       betaFeaturesEnabled: false,
       setBetaFeaturesEnabled: (enabled) =>
         set({ betaFeaturesEnabled: enabled === true }),
+      showLiveAssistantShortcut: true,
+      setShowLiveAssistantShortcut: (showLiveAssistantShortcut) =>
+        set({ showLiveAssistantShortcut }),
+      liveAssistantModel: undefined,
+      setLiveAssistantModel: (liveAssistantModel) => {
+        if (
+          liveAssistantModel === null ||
+          isLiveAssistantModel(liveAssistantModel)
+        ) {
+          set({ liveAssistantModel });
+        }
+      },
       theme: DEFAULT_THEME_PREFERENCE,
       uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
       iosDictationLocale: "explanation",
@@ -186,6 +199,8 @@ export const useSettingsStore = create<SettingsState>()(
       name: "lumoralingo-settings",
       storage: createJSONStorage(() => zustandStorage),
       version: SETTINGS_PERSIST_VERSION,
+      // Only the account-scoped preference journal owns the live recipient.
+      partialize: ({ liveAssistantModel: _, ...settings }) => settings,
       migrate: (persistedState) =>
         stripDeprecatedSettings(persistedState) as unknown as SettingsState,
       merge: (persisted, current) => {
@@ -193,7 +208,12 @@ export const useSettingsStore = create<SettingsState>()(
         return {
           ...current,
           ...supportedPersisted,
+          liveAssistantModel: current.liveAssistantModel,
           betaFeaturesEnabled: supportedPersisted.betaFeaturesEnabled === true,
+          showLiveAssistantShortcut:
+            typeof supportedPersisted.showLiveAssistantShortcut === "boolean"
+              ? supportedPersisted.showLiveAssistantShortcut
+              : current.showLiveAssistantShortcut,
           podcastClipShakeStrength: isPodcastClipShakeStrength(
             supportedPersisted.podcastClipShakeStrength,
           )

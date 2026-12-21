@@ -1,5 +1,5 @@
 import {
-  ClientReadCache,
+  type ClientReadCache,
   createClientCacheRuntime,
   deferMediaStorage,
   deferClientCacheStorage,
@@ -22,6 +22,8 @@ import {
 } from "@lumoralingo/shared/local-data";
 import {
   bindLocalDataRuntime,
+  LocalDataError,
+  type LocalDataStorage,
   createIndexedDbLocalDataStorage,
   registerPodcastPreparation,
   registerLibraryPreparation,
@@ -53,27 +55,13 @@ import { authService } from "@lumoralingo/api";
 import { getWebPageProgressStore } from "./webPageProgress";
 import { createWebMediaStorage } from "./webMediaStorage";
 import { getNativePdfSession } from "./nativePdfSession";
-import { createNativePdfCacheStorage } from "./nativePdfCacheStorage";
+import * as nativePdfCache from "./nativePdfClientCache";
 
 let runtime: ReturnType<typeof createClientCacheRuntime> | undefined;
 let liveQueries: ReturnType<typeof createClientReadQueryClient> | undefined;
-let nativeCache: ClientReadCache | undefined;
 
 export function getWebClientCache(): ClientReadCache {
-  const nativeSession = getNativePdfSession();
-  if (nativeSession) {
-    if (!nativeCache) {
-      const storage = createNativePdfCacheStorage(nativeSession);
-      const cache = new ClientReadCache(storage);
-      nativeCache = cache;
-      import.meta.hot?.dispose(() => {
-        cache.dispose();
-        storage.dispose();
-        liveQueries?.dispose();
-      });
-    }
-    return nativeCache;
-  }
+  if (getNativePdfSession()) return nativePdfCache.getWebClientCache();
   if (runtime) return runtime.cache;
   runtime = createClientCacheRuntime(
     deferClientCacheStorage(async () => {
@@ -120,7 +108,16 @@ export function getWebClientCache(): ClientReadCache {
     if (isDesktopRuntime()) {
       const bridge = window.lumoraDesktop?.localData;
       if (!bridge) throw new Error("Local data unavailable");
-      return bridge;
+      return {
+        ...bridge,
+        async apply(...args) {
+          const result = await bridge.apply(...args);
+          // Only the feature owner can reacquire a superseded snapshot.
+          if (result.status === "conflict")
+            throw new LocalDataError("conflict");
+          return result;
+        },
+      } satisfies LocalDataStorage;
     }
     return createIndexedDbLocalDataStorage();
   });
@@ -232,6 +229,8 @@ export function getWebClientCache(): ClientReadCache {
 /** Query's focus/reconnect lifecycle is mounted only when a query-backed Web
  * consumer needs it; the existing plain view models and image owner are unchanged. */
 export function getWebClientReadQueryClient() {
+  if (getNativePdfSession())
+    return nativePdfCache.getWebClientReadQueryClient();
   liveQueries ??= createClientReadQueryClient(getWebClientCache());
   return liveQueries.client;
 }

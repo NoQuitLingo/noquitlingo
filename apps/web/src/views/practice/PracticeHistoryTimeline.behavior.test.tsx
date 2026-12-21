@@ -19,6 +19,7 @@ describe("PracticeHistoryTimeline", () => {
       items: [
         {
           id: 1,
+          learning_language: "en",
           local_date: "2026-05-11",
           timezone: "UTC",
           status: "active",
@@ -29,6 +30,7 @@ describe("PracticeHistoryTimeline", () => {
           sessions: [
             {
               id: 3,
+              learning_language: "en",
               day_id: 1,
               origin: "continuation",
               status: "active",
@@ -55,6 +57,7 @@ describe("PracticeHistoryTimeline", () => {
             },
             {
               id: 2,
+              learning_language: "en",
               day_id: 1,
               origin: "practice_page",
               status: "completed",
@@ -116,7 +119,12 @@ describe("PracticeHistoryTimeline", () => {
       new Error("GET C:\\private\\history.json?token=secret failed"),
     );
 
-    render(<PracticeHistoryTimeline onRestoreSession={vi.fn()} />);
+    render(
+      <PracticeHistoryTimeline
+        learningLanguage="en"
+        onRestoreSession={vi.fn()}
+      />,
+    );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "We couldn't load your practice history. Try again.",
@@ -128,7 +136,12 @@ describe("PracticeHistoryTimeline", () => {
   });
 
   it("shows day summaries and enough session content while scrolling", async () => {
-    render(<PracticeHistoryTimeline onRestoreSession={vi.fn()} />);
+    render(
+      <PracticeHistoryTimeline
+        learningLanguage="en"
+        onRestoreSession={vi.fn()}
+      />,
+    );
 
     expect(await screen.findByText(/Practiced reasons/i)).toBeVisible();
     expect(screen.getByText("I am tired today.")).toBeVisible();
@@ -155,6 +168,7 @@ describe("PracticeHistoryTimeline", () => {
       items: [
         {
           id: 1,
+          learning_language: "en",
           local_date: "2026-05-12",
           timezone: "UTC",
           status: "active",
@@ -170,7 +184,12 @@ describe("PracticeHistoryTimeline", () => {
       offset: 0,
     });
 
-    render(<PracticeHistoryTimeline onRestoreSession={vi.fn()} />);
+    render(
+      <PracticeHistoryTimeline
+        learningLanguage="en"
+        onRestoreSession={vi.fn()}
+      />,
+    );
 
     expect(await screen.findByText(/no practice history yet/i)).toBeVisible();
     expect(screen.queryByText("Practice day")).not.toBeInTheDocument();

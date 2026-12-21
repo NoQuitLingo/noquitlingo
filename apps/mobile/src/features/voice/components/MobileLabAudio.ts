@@ -1,10 +1,30 @@
-import { AudioModule, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, type AudioStream } from "expo-audio";
+import {
+  AudioModule,
+  getRecordingPermissionsAsync,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  type AudioStream,
+} from "expo-audio";
 import { AppState, Platform } from "react-native";
 import type { MediaPort } from "@lumoralingo/shared/assistant";
-import { normalizePcm16Mono } from "../../../services/voice/pcmAudio";
+import { AssistantPlaybackState } from "./AssistantPlaybackState";
+import {
+  CONVERSATION_INPUT_SAMPLE_RATE_HZ,
+  normalizePcm16Mono,
+  PCM16_BYTES_PER_SAMPLE,
+} from "../../../services/voice/pcmAudio";
 import { MobilePcmStreamPlayer } from "../../../services/voice/MobilePcmStreamPlayer";
 
-export const usesLabSpeakerphone = Platform.OS === "ios" || Platform.OS === "android";
+// iOS supplies its own full-duplex adapter in MobileLabAudio.ios.ts.
+export const usesLabSpeakerphone = Platform.OS === "android";
+
+const MAX_MIC_BACKLOG_MS = 600;
+const INPUT_BYTES_PER_MS =
+  (CONVERSATION_INPUT_SAMPLE_RATE_HZ * PCM16_BYTES_PER_SAMPLE) / 1_000;
+
+type RoutedAudioStream = AudioStream & {
+  setSpeakerEnabled?(enabled: boolean): void;
+};
 
 // Audio mode is device-wide. An old mic must finish releasing it before a new session starts.
 let audioChanges = Promise.resolve();
@@ -15,22 +35,31 @@ function changeAudio(work: () => Promise<void>) {
 }
 
 export class MobileLabAudio implements MediaPort {
+  speakerphone?: boolean;
   private player?: MobilePcmStreamPlayer;
-  private speakerPlaying = false;
-  playing() { return this.speakerPlaying; }
-  private recording?: AudioStream;
+  readonly playback = new AssistantPlaybackState();
+  playing() {
+    return this.playback.get();
+  }
+  private recording?: RoutedAudioStream;
   private buffers?: { remove(): void };
   private routeStatus?: { remove(): void };
   private permissionTimer?: ReturnType<typeof setInterval>;
   private generation = 0;
 
-  constructor(private readonly onSpeakerChange: (speaker: boolean | null) => void) {}
-  requestMicrophonePermission = usesLabSpeakerphone ? async () => {
-    const permission = await requestRecordingPermissionsAsync();
-    // Android pauses the host for its permission dialog. Never connect from the background.
-    if (Platform.OS === "android" && AppState.currentState !== "active") throw Error("call_not_foreground");
-    return permission.granted;
-  } : undefined;
+  constructor(
+    private readonly onSpeakerChange: (speaker: boolean | null) => void,
+  ) {}
+
+  requestMicrophonePermission = usesLabSpeakerphone
+    ? async () => {
+        const permission = await requestRecordingPermissionsAsync();
+        // Android pauses the host for its permission dialog. Never connect from the background.
+        if (Platform.OS === "android" && AppState.currentState !== "active")
+          throw Error("call_not_foreground");
+        return permission.granted;
+      }
+    : undefined;
 
   setSpeakerEnabled(enabled: boolean) {
     const stream = this.recording;
@@ -38,50 +67,127 @@ export class MobileLabAudio implements MediaPort {
     stream.setSpeakerEnabled(enabled);
   }
 
-  prepare() {
-    const player: MobilePcmStreamPlayer = new MobilePcmStreamPlayer({duplex:usesLabSpeakerphone, preferEarpiece:usesLabSpeakerphone, segmentDurationMs:600,
-      startupBufferMs:Platform.OS === "android" ? 1200 : 0,
-      onPlaybackChange:playing => { if (this.player === player) this.speakerPlaying = playing; } });
+  prepare(onOutputError?: () => void) {
+    const player: MobilePcmStreamPlayer = new MobilePcmStreamPlayer({
+      duplex: usesLabSpeakerphone,
+      preferEarpiece: usesLabSpeakerphone,
+      segmentDurationMs: 600,
+      startupBufferMs: Platform.OS === "android" ? 1200 : 0,
+      onError: () => {
+        if (this.player === player) onOutputError?.();
+      },
+      onPlaybackChange: (playing) => {
+        if (this.player === player) this.playback.set(playing);
+      },
+    });
     this.player = player;
     // Prepare output only. The controller requests capture after the initial session is ready.
-    return changeAudio(async () => { if (this.player === player) await player.prepare(); });
+    return changeAudio(async () => {
+      if (this.player === player) await player.prepare();
+    });
   }
-  output(data: ArrayBuffer) { this.player?.enqueue(data); }
-  flush() { this.player?.finish(); }
-  silence() { this.player?.stop(); }
+  output(data: ArrayBuffer, continuous?: boolean) {
+    this.player?.enqueue(data, continuous);
+  }
+  beginPlaybackItem(
+    id: string,
+    onDrained: (id: string, playedMs: number) => void,
+  ): void {
+    this.player?.beginPlaybackItem(id, onDrained);
+  }
+  interruptPlayback(): { id: string; playedMs: number }[] {
+    return this.player?.interruptPlayback() ?? [];
+  }
+  flush() {
+    this.player?.finish();
+  }
+  silence() {
+    this.player?.stop();
+  }
 
-  async capture(send: (pcm: ArrayBuffer) => void, revoke: () => void) {
+  async capture(
+    send: (pcm: ArrayBuffer) => void,
+    revoke: () => void,
+    packetMs?: number,
+  ) {
     this.releaseCapture();
     const generation = this.generation;
-    const permission = usesLabSpeakerphone ? await getRecordingPermissionsAsync() : await requestRecordingPermissionsAsync();
+    const permission = usesLabSpeakerphone
+      ? await getRecordingPermissionsAsync()
+      : await requestRecordingPermissionsAsync();
     if (generation !== this.generation) return;
     if (!permission.granted) throw Error("microphone_denied");
     await changeAudio(async () => {
       if (generation !== this.generation) return;
       const stream = new AudioModule.AudioStream({
-        sampleRate: 16000, channels: 1, encoding: "int16",
-        ...(Platform.OS === "ios" ? { iosVoiceProcessing: true } : {}),
+        sampleRate: CONVERSATION_INPUT_SAMPLE_RATE_HZ,
+        channels: 1,
+        encoding: "int16",
+        ...(packetMs && { androidReadDurationMs: packetMs }),
       });
       this.recording = stream;
-      this.buffers = stream.addListener("audioStreamBuffer", buffer => {
-        if (this.generation !== generation || AppState.currentState !== "active") return;
-        const pcm = normalizePcm16Mono(buffer.data, buffer.sampleRate, buffer.channels);
-        if (pcm.byteLength) send(pcm);
+      let streamOriginMs = Infinity;
+      let sentThroughMs = 0;
+      this.buffers = stream.addListener("audioStreamBuffer", (buffer) => {
+        if (
+          this.generation !== generation ||
+          AppState.currentState !== "active"
+        )
+          return;
+        // Expo timestamps each read before it queues the callback. Use the
+        // shortest observed delivery delay to align the native and JS clocks.
+        const now = performance.now();
+        const originMs = now - buffer.timestamp * 1_000;
+        streamOriginMs = Math.min(streamOriginMs, originMs);
+        if (originMs - streamOriginMs > MAX_MIC_BACKLOG_MS) return;
+
+        const pcm = normalizePcm16Mono(
+          buffer.data,
+          buffer.sampleRate,
+          buffer.channels,
+        );
+        // Even the first callbacks can arrive together, before clock alignment.
+        // Bound the burst without queuing audio for replay after a stall or mute.
+        const throughMs =
+          Math.max(now, sentThroughMs) + pcm.byteLength / INPUT_BYTES_PER_MS;
+        if (!pcm.byteLength || throughMs - now > MAX_MIC_BACKLOG_MS) return;
+        sentThroughMs = throughMs;
+        send(pcm);
       });
       if (usesLabSpeakerphone) {
         // prepare() configured the call route before any reply could play.
-        this.routeStatus = stream.addListener("audioStreamStatus", ({isStreaming, speakerActive}) => {
-          if (this.generation === generation) this.onSpeakerChange(isStreaming ? speakerActive ?? null : null);
+        this.routeStatus = stream.addListener("audioStreamStatus", (status) => {
+          if (this.generation !== generation) return;
+          const speaker =
+            status.isStreaming &&
+            "speakerActive" in status &&
+            typeof status.speakerActive === "boolean"
+              ? status.speakerActive
+              : null;
+          // Only a confirmed loudspeaker route should enable far-field filtering.
+          this.speakerphone = speaker === true;
+          this.onSpeakerChange(speaker);
         });
       } else {
-        await setAudioModeAsync({allowsRecording:true, playsInSilentMode:true, shouldPlayInBackground:false,
-          shouldRouteThroughEarpiece:false});
+        await setAudioModeAsync({
+          allowsRecording: true,
+          playsInSilentMode: true,
+          shouldPlayInBackground: false,
+          shouldRouteThroughEarpiece: false,
+        });
       }
       if (this.generation !== generation) return;
       await stream.start();
       if (this.generation !== generation) return;
       this.permissionTimer = setInterval(() => {
-        void getRecordingPermissionsAsync().then(p => { if (this.generation === generation && !p.granted) revoke(); }, () => { if (this.generation === generation) revoke(); });
+        void getRecordingPermissionsAsync().then(
+          (p) => {
+            if (this.generation === generation && !p.granted) revoke();
+          },
+          () => {
+            if (this.generation === generation) revoke();
+          },
+        );
       }, 500);
     });
   }
@@ -89,25 +195,43 @@ export class MobileLabAudio implements MediaPort {
   releaseCapture() {
     this.generation++;
     clearInterval(this.permissionTimer);
-    this.buffers?.remove(); this.buffers = undefined;
-    this.routeStatus?.remove(); this.routeStatus = undefined;
-    if (usesLabSpeakerphone) this.onSpeakerChange(null);
-    const stream = this.recording; this.recording = undefined;
+    this.buffers?.remove();
+    this.buffers = undefined;
+    this.routeStatus?.remove();
+    this.routeStatus = undefined;
+    if (usesLabSpeakerphone) {
+      this.speakerphone = false;
+      this.onSpeakerChange(null);
+    }
+    const stream = this.recording;
+    this.recording = undefined;
     if (!stream) return;
     void changeAudio(async () => {
-      try { stream.stop(); }
-      finally {
-        try { stream.release(); }
-        finally {
+      try {
+        stream.stop();
+      } finally {
+        try {
+          stream.release();
+        } finally {
           // The native call player owns the duplex session until hang-up, including reattach.
-          if (!usesLabSpeakerphone) await setAudioModeAsync({allowsRecording:false, playsInSilentMode:true, shouldUseVoiceCommunicationAndroid:false});
+          if (!usesLabSpeakerphone)
+            await setAudioModeAsync({
+              allowsRecording: false,
+              playsInSilentMode: true,
+              shouldUseVoiceCommunicationAndroid: false,
+            });
         }
       }
     }).catch(() => {});
   }
   close() {
     this.releaseCapture();
-    const player = this.player; this.player = undefined; this.speakerPlaying = false;
-    if (player) { player.stop(); void changeAudio(() => player.close()).catch(() => {}); }
+    const player = this.player;
+    this.player = undefined;
+    this.playback.set(false);
+    if (player) {
+      player.stop();
+      void changeAudio(() => player.close()).catch(() => {});
+    }
   }
 }

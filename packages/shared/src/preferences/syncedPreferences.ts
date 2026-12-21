@@ -1,3 +1,4 @@
+import { isLiveAssistantModel } from "@lumoralingo/api";
 import {
   CONTEXTUAL_LOOKUP_MAX_TURNS,
   CONTEXTUAL_LOOKUP_MIN_TURNS,
@@ -13,6 +14,8 @@ import {
 } from "../language/explanationLanguage";
 import { DEFAULT_THEME_PREFERENCE, isThemePreference } from "../theme";
 import { DEFAULT_NANO_VOICE, isNanoVoice } from "../speech/nano/catalog";
+
+export { isLiveAssistantModel };
 
 export const LOOKUP_PRONUNCIATION_SOURCES = ["client", "server"] as const;
 export type LookupPronunciationSource =
@@ -57,6 +60,7 @@ export function isPodcastClipShakeStrength(
 
 export type SyncedPreferenceKey =
   | "betaFeaturesEnabled"
+  | "liveAssistantModel"
   | "theme"
   | "uiLocalePreference"
   | "ttsRate"
@@ -91,6 +95,7 @@ export type SyncedPreferencePatch = Partial<
 export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
   {
     betaFeaturesEnabled: false,
+    liveAssistantModel: null,
     theme: DEFAULT_THEME_PREFERENCE,
     uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
     ttsRate: 1.0,
@@ -134,6 +139,7 @@ export const LOCAL_ONLY_SETTING_KEYS = new Set([
   "desktopContentDownloadDir",
   "dictionaryArtifactDir",
   "providerSettings",
+  "showLiveAssistantShortcut",
   "transcriptionRemoteUrl",
   "notificationsEnabled",
   "reminderTime",
@@ -187,7 +193,11 @@ export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
     if (!syncedKeySet.has(key)) {
       throw new Error(`Unsupported synced preference key: ${key}`);
     }
-    if (key === "lookupPronunciationSource") {
+    if (key === "liveAssistantModel") {
+      if (value !== null && !isLiveAssistantModel(value))
+        throw new Error("Invalid liveAssistantModel");
+      result[key] = value;
+    } else if (key === "lookupPronunciationSource") {
       if (!isLookupPronunciationSource(value))
         throw new Error("Invalid lookupPronunciationSource");
       result[key] = value;
@@ -277,6 +287,8 @@ export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
 export function extractSyncableSettings(settings: Record<string, unknown>) {
   const patch: Record<string, unknown> = {};
   for (const key of SYNCED_PREFERENCE_KEYS) {
+    // An unresolved recipient is not a synced reset.
+    if (key === "liveAssistantModel" && settings[key] === undefined) continue;
     if (Object.prototype.hasOwnProperty.call(settings, key)) {
       patch[key] = settings[key];
     }

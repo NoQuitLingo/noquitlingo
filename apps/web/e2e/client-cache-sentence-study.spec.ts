@@ -4,6 +4,7 @@ import {
   type Frame,
   type Request as PlaywrightRequest,
 } from "@playwright/test";
+import type { ReadingProgressReplayRequest } from "@lumoralingo/api";
 import {
   retainedReadingHeaders,
   readRetainedContent,
@@ -19,6 +20,7 @@ import {
   readJsonBody,
 } from "./helpers/apiMock";
 import {
+  assertSentenceAnchor,
   digestFixture,
   fulfillActivityReceipt,
   readCanonicalBookmark,
@@ -53,6 +55,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
       artifact_key: revision,
       document_revision: revision,
       filename: "cached-study.epub",
+      content_language: "en",
       source_item_id: "cached-study",
       toc: [],
       content_profile: "prose",
@@ -98,13 +101,25 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
   const writes: Array<{ phase: string; index: number }> = [];
   const reads: Array<{ phase: string; lane: string }> = [];
   const records: Array<Record<string, unknown>> = [];
-  const replays: Array<{
-    source_id: string;
-    anchor: { kind: string; index: number };
-    progress_version: string;
+  type StudyReplay = ReadingProgressReplayRequest & {
     document_revision: string;
     is_completed: boolean;
-  }> = [];
+  };
+  const replays: StudyReplay[] = [];
+  function assertStudyReplay(
+    body: Partial<StudyReplay>,
+  ): asserts body is StudyReplay {
+    expect(body).toMatchObject({
+      source_type: "epub",
+      source_id: id,
+      document_revision: revision,
+      content_version: revision,
+      is_completed: expect.any(Boolean),
+    });
+    expect(body).not.toHaveProperty("write_id");
+    expect(body.progress_version).toMatch(/^[a-f0-9]{64}$/);
+    assertSentenceAnchor(body.anchor, sentences.length);
+  }
   const progress = () => ({
     source_type: "epub",
     source_id: id,
@@ -205,23 +220,8 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
         url.pathname === "/api/content/progress/replay" &&
         method === "POST"
       ) {
-        const body = await readJsonBody<
-          (typeof replays)[number] & {
-            content_version: string;
-            source_type: string;
-          }
-        >(route);
-        expect(body).toMatchObject({
-          source_type: "epub",
-          source_id: id,
-          document_revision: revision,
-          content_version: revision,
-          anchor: { kind: "sentence" },
-        });
-        expect(body).not.toHaveProperty("write_id");
-        expect(body.progress_version).toMatch(/^[a-f0-9]{64}$/);
-        expect(body.anchor.index).toBeGreaterThanOrEqual(0);
-        expect(body.anchor.index).toBeLessThan(3);
+        const body = await readJsonBody<StudyReplay>(route);
+        assertStudyReplay(body);
         replays.push(body);
         writes.push({ phase, index: body.anchor.index });
         let exitDelivery: (typeof exitDeliveries)[number] | undefined;
@@ -314,11 +314,13 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     (await readRetainedContent(page, "reading-core")).filter((row) =>
       Array.isArray(row.value.sentences),
     );
+  const retryBook = page.getByRole("button", {
+    name: "Try loading book again",
+    exact: true,
+  });
   try {
     await page.goto(`/sentence-study?source_id=${encodeURIComponent(id)}`);
-    await expect(
-      page.getByRole("button", { name: "Try again", exact: true }),
-    ).toBeVisible();
+    await expect(retryBook).toBeVisible();
     const failedReads = reads.filter(
       (read) => read.phase === "initial-failed" && read.lane === "learning",
     ).length;
@@ -330,7 +332,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
       ),
     ).toHaveLength(failedReads);
     phase = "cold";
-    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await retryBook.click();
     // Explicit retry must acquire the failed prepared subject, even during its
     // ordinary refresh cooldown. Never advance the clock to hide a broken retry.
     await expect(page.getByText("2 / 3")).toBeVisible();
@@ -343,7 +345,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
         async () =>
           (await readCommittedLocalData(page)).records.filter(
             (row) =>
-              row.collection === "review-items" && row.parent === "study",
+              row.collection === "review-items" && row.parent === "study:en",
           ).length,
       )
       .toBe(1);
@@ -410,7 +412,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
         async () =>
           (await readCommittedLocalData(page)).records.find(
             (row) =>
-              row.collection === "review-items" && row.parent === "study",
+              row.collection === "review-items" && row.parent === "study:en",
           )?.value.data.progress.current_index,
       )
       .toBe(2);
@@ -438,7 +440,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     phase = "ready";
     const preparedAt = async () =>
       (await readCommittedLocalData(page)).records.find(
-        (row) => row.collection === "review-items" && row.parent === "study",
+        (row) => row.collection === "review-items" && row.parent === "study:en",
       )!.value.preparedAt as number;
     const beforeRefresh = await preparedAt();
     const refreshedLearning = page.waitForResponse(
@@ -543,9 +545,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     await expect(
       page.getByRole("button", { name: "Got it", exact: true }),
     ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Try again", exact: true }),
-    ).toBeVisible();
+    await expect(retryBook).toBeVisible();
     await expect(page.getByText("No articles available")).toHaveCount(0);
     await expect(page.getByText("private directory diagnostic")).toHaveCount(0);
     expect(pageErrors).toEqual([]);
@@ -614,7 +614,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     await Promise.all(exitDeliveries.map((delivery) => delivery.finished));
     // The catalog is still held: retry the selected book directly, including
     // a synthetic selection created by direct Study entry.
-    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await retryBook.click();
     await expect(
       page.getByRole("heading", { name: core.title, exact: true }),
     ).toBeVisible();

@@ -52,7 +52,7 @@ class _FakeDB:
 @pytest.mark.asyncio
 async def test_registration_status_and_register_paths(monkeypatch):
     monkeypatch.setattr(router.settings, "ALLOW_REGISTRATION", True)
-    request = SimpleNamespace(client=None)
+    request = SimpleNamespace(client=None, app=SimpleNamespace(state=SimpleNamespace()))
     retries = SimpleNamespace(
         check=AsyncMock(),
         wait=AsyncMock(return_value=0),

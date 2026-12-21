@@ -65,9 +65,12 @@ describe("usage analytics settings", () => {
   it("discloses the recipient and changes only local optional consent with explicit user actions", async () => {
     const h = await setup();
     const toggle = screen.getByRole("button", {
-      name: "Share usage analytics",
+      name: "Share usage data",
     });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(
+      screen.getByText(/Turning this off deletes unsent analytics/),
+    ).toBeVisible();
     expect(
       screen.getByText("Recipient: PostHog (US) (https://us.i.posthog.com)"),
     ).toBeVisible();
@@ -94,12 +97,15 @@ describe("usage analytics settings", () => {
   it("keeps the option off and unavailable without a configured admitted runtime", async () => {
     render(<UsageAnalyticsPanel runtime={null} />);
     const toggle = screen.getByRole("button", {
-      name: "Share usage analytics",
+      name: "Share usage data",
     });
     expect(toggle).toBeDisabled();
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(toggle);
-    expect(screen.getByText(/not configured for this server/)).toBeVisible();
+    expect(screen.getByText(/isn’t enabled on this server/)).toBeVisible();
+    expect(
+      screen.queryByText(/Turning this off deletes unsent analytics/),
+    ).toBeNull();
     expect(
       screen.queryByRole("link", { name: "Privacy notice" }),
     ).not.toBeInTheDocument();
@@ -111,13 +117,13 @@ describe("usage analytics settings", () => {
       throw new Error("read-only");
     });
     await userEvent.click(
-      screen.getByRole("button", { name: "Share usage analytics" }),
+      screen.getByRole("button", { name: "Share usage data" }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "could not save your choice",
     );
     expect(
-      screen.getByRole("button", { name: "Share usage analytics" }),
+      screen.getByRole("button", { name: "Share usage data" }),
     ).toHaveAttribute("aria-pressed", "false");
     expect(h.runtime.consent.snapshot().collecting).toBe(false);
     expect(h.transport).not.toHaveBeenCalled();

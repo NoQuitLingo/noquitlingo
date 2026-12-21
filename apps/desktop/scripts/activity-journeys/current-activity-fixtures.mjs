@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { fixtureClientCapabilities } from "../../../../scripts/testing/cache-first-paint-fixture.mjs";
 
 export const currentActivityFixture = Object.freeze({
   user: {
@@ -60,6 +61,7 @@ export const currentActivityFixture = Object.freeze({
 
 const FIXED_AT = "2026-08-26T00:00:00.000Z";
 const READING_REVISION = "a".repeat(64);
+const COMIC_REVISION = `sha256:${"c".repeat(64)}`;
 const PROGRESS_VERSION = "b".repeat(64);
 const ONE_PIXEL_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -242,13 +244,38 @@ function fixturePlayerBundle(sourceType, contentId) {
   };
 }
 
+function retainedComicJson(key, body) {
+  return {
+    ...json(body),
+    headers: {
+      "Cache-Control": "private, max-age=0",
+      "X-Lumora-Local-Retention": "v1",
+      "X-Lumora-Content-Key": key,
+      "X-Lumora-Content-Revision": COMIC_REVISION,
+      ETag: `"${COMIC_REVISION.replace(/^sha256:/, "")}"`,
+    },
+  };
+}
+
 function fixtureOcr(sourceId) {
+  const isComic = sourceId === currentActivityFixture.comic.sourceId;
+  const target = { kind: "page", id: "0", index: 0, label: "Page 1" };
   return {
     status: "ready",
     source_id: sourceId,
+    ...(isComic && { target }),
     result: {
       source_id: sourceId,
-      target: { kind: "page", id: "0", index: 0, label: "Page 1" },
+      target,
+      ...(isComic && {
+        source_type: "comic",
+        document_revision: COMIC_REVISION,
+        schema_version: "content-ocr-v1",
+        engine_signature: "fixture-ocr:v1",
+        normalization_signature: "content-ocr-normalizer:v1",
+        generated_at: FIXED_AT,
+        coordinate_origin: "top_left",
+      }),
       status: "ready",
       image_width: 1000,
       image_height: 1400,
@@ -318,8 +345,9 @@ function commonResponse(method, url, body) {
       return json({ registration_allowed: true });
     case "/api/settings/preferences":
       return json({
+        schema_version: 1,
         revision: 0,
-        preferences: { autoPronounce: false },
+        preferences: { autoPronounce: false, betaFeaturesEnabled: true },
         field_updated_at: {},
         updated_at: null,
       });
@@ -350,10 +378,32 @@ function commonResponse(method, url, body) {
             items: [],
           })
         : null;
-    case "/api/voice/captions/capability":
-      return method === "GET"
-        ? json({ enabled: false, mode: "streaming", max_seconds: 120 })
-        : null;
+    case "/api/client-capabilities":
+      if (method !== "GET" || url.search) return null;
+      return {
+        ...json(
+          fixtureClientCapabilities({
+            captions: {
+              state: "available",
+              mode: "streaming",
+              max_seconds: 120,
+            },
+            ocr: { state: "available", comic_item_jobs: true },
+          }),
+        ),
+        headers: { "Cache-Control": "private, no-store" },
+      };
+    case "/api/settings/ai-consent":
+      if (method !== "GET" || url.search) return null;
+      // The caption and contextual follow-up journeys need independent opt-ins.
+      return json({
+        choices: ["live_cc", "phrase"].map((feature) => ({
+          feature,
+          enabled: true,
+          disclosure_version: "fixture-v1",
+          recipients: ["Fixture service"],
+        })),
+      });
     case "/api/settings/wordbooks":
       return json({ items: [] });
     case "/api/settings/wordbooks/active-entries":
@@ -618,18 +668,17 @@ function readingResponse(method, url, body, state) {
       if (state) state.readingProgress = progress;
       return json(progress);
     }
+    case "/api/content/local-manifest":
     case "/api/content/bundle": {
       const sourceId = url.searchParams.get("source_id") || "";
-      if (sourceId === fixture.reading.sourceId)
-        return json(fixtureReadingBundle());
-      if (sourceId === fixture.comic.sourceId) {
-        return json({
+      if (sourceId === fixture.comic.sourceId && method === "GET") {
+        const manifest = {
           id: sourceId,
           source_type: "comic",
           title: fixture.comic.title,
           blocks: [
             {
-              type: "image_page",
+              type: "image",
               page_index: 0,
               image_path: "pages/0",
               image_width: 1000,
@@ -638,13 +687,21 @@ function readingResponse(method, url, body, state) {
             },
           ],
           metadata: {
+            document_revision: COMIC_REVISION,
             page_count: 1,
             page_refs: [
               { index: 0, asset_path: "pages/0", width: 1000, height: 1400 },
             ],
           },
-        });
+        };
+        return retainedComicJson(
+          `visual-manifest/${encodeURIComponent(sourceId)}/v1`,
+          manifest,
+        );
       }
+      if (url.pathname !== "/api/content/bundle") return null;
+      if (sourceId === fixture.reading.sourceId)
+        return json(fixtureReadingBundle());
       if (sourceId === fixture.pdf.sourceId) {
         return json({
           id: sourceId,
@@ -702,6 +759,7 @@ function readingResponse(method, url, body, state) {
       }
       return null;
     }
+    case "/api/content/progress/sync":
     case "/api/content/progress": {
       const sourceId =
         url.searchParams.get("source_id") ||
@@ -709,21 +767,38 @@ function readingResponse(method, url, body, state) {
       const sourceType =
         url.searchParams.get("source_type") ||
         String(requestBody(body).source_type || "epub");
+      const isComic =
+        sourceType === "comic" && sourceId === fixture.comic.sourceId;
+      if (
+        url.pathname.endsWith("/sync") &&
+        (!isComic ||
+          method !== "POST" ||
+          body?.document_revision !== COMIC_REVISION)
+      )
+        return null;
       if (method === "GET" && sourceId === fixture.reading.sourceId)
         return json(fixtureReadingProgress(state));
       const anchor = requestBody(body).anchor || {
         kind: sourceType === "epub" ? "sentence" : "page",
         index: 0,
       };
-      return json({
+      const progress = {
         source_type: sourceType,
         source_id: sourceId,
-        document_revision: READING_REVISION,
+        document_revision: isComic ? COMIC_REVISION : READING_REVISION,
         progress_version: PROGRESS_VERSION,
         anchor,
         updated_at: FIXED_AT,
-        is_completed: false,
-      });
+        is_completed: isComic && body?.is_completed === true,
+      };
+      if (!isComic) return json(progress);
+      if (method === "POST" && state) state.comicProgress = progress;
+      return {
+        ...json(
+          method === "GET" ? (state?.comicProgress ?? progress) : progress,
+        ),
+        headers: { "Cache-Control": "no-store" },
+      };
     }
     case "/api/content/activity":
       return json({ status: "ok" });
@@ -1441,6 +1516,7 @@ function visualResponse(method, url) {
         items: [
           {
             id: fixture.comic.id,
+            source_id: fixture.comic.sourceId,
             filename: "current-activity.cbz",
             title: fixture.comic.title,
             format: "cbz",
@@ -1453,6 +1529,14 @@ function visualResponse(method, url) {
     case "/api/content/ocr": {
       const sourceId =
         url.searchParams.get("source_id") || fixture.comic.sourceId;
+      if (
+        sourceId === fixture.comic.sourceId &&
+        url.searchParams.get("retained_result") === "true"
+      )
+        return retainedComicJson(
+          `page-ocr/${encodeURIComponent(`${sourceId}:0`)}/v1`,
+          fixtureOcr(sourceId),
+        );
       return json(fixtureOcr(sourceId));
     }
     case "/api/content/ocr/scan":

@@ -4,9 +4,10 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 from urllib.parse import quote
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.types import AppDateTime
 from app.models.content.audiobook_orm import AudiobookFeed, AudiobookSubscription
 from app.models.content.podcast_orm import (
     PodcastEpisode,
@@ -31,6 +32,10 @@ from app.services.content.audiobook.audiobook_identity import (
 )
 from app.services.content.comic.comic_content_indexer import (
     BUILTIN_VISUAL_READING_SOURCE_ID,
+)
+from app.services.content.core.continue_visibility import (
+    ContinueVisibilityState,
+    read_continue_visibility,
 )
 from app.services.content.core.source_item_reads import (
     SourceItemSummary,
@@ -234,43 +239,143 @@ def _unit_label(unit: SourceUnitSummary) -> tuple[str, str | None]:
     return label, chapter_title
 
 
+def _epub_sources(user_id: str, *, finished: bool):
+    cursors = select(
+        ContentProgressCursor.content_id.label("source_id"),
+        ContentProgressCursor.last_activity_at,
+        ContentProgressCursor.position_seconds.label("position"),
+        ContentProgressCursor.duration_seconds.label("duration"),
+    ).where(
+        ContentProgressCursor.user_id == user_id,
+        ContentProgressCursor.source_type == "epub",
+        ContentProgressCursor.is_finished.is_(finished),
+    )
+    if finished:
+        return cursors.subquery()
+
+    # Reading and /progress/resolve use the saved anchor. A cursor without an
+    # anchor is a fallback; it must not crowd an older, reopened anchor out.
+    anchors = select(
+        ContentProgress.source_id,
+        ContentProgress.last_activity_at,
+        (ContentProgress.anchor_index + 1).label("position"),
+        literal(None).label("duration"),
+    ).where(
+        ContentProgress.user_id == user_id,
+        ContentProgress.source_type == "epub",
+        ContentProgress.is_completed.is_(False),
+    )
+    has_anchor = (
+        select(ContentProgress.id)
+        .where(
+            ContentProgress.user_id == user_id,
+            ContentProgress.source_type == "epub",
+            ContentProgress.source_id == ContentProgressCursor.content_id,
+        )
+        .exists()
+    )
+    return union_all(anchors, cursors.where(~has_anchor)).subquery()
+
+
+async def _epub_candidates(
+    db: AsyncSession,
+    user_id: str,
+    visibility: ContinueVisibilityState,
+    *,
+    finished: bool,
+):
+    sources = _epub_sources(user_id, finished=finished)
+    source_id = sources.c.source_id
+    activity = sources.c.last_activity_at
+    duration = func.coalesce(sources.c.duration, SourceItemUnit.progress_total)
+    reopened = {
+        book["source_item_id"]: literal(
+            datetime.fromisoformat(book["reopened_at"]), type_=AppDateTime()
+        )
+        for book in visibility.books.values()
+        if "reopened_at" in book
+    }
+    updated_at = activity
+    if reopened:
+        # Boost just the book's latest eligible chapter before the cap. Giving
+        # every old chapter the same timestamp could displace all other books.
+        opened = case(reopened, value=SourceItemUnit.source_item_id)
+        rank = func.row_number().over(
+            partition_by=SourceItemUnit.source_item_id,
+            order_by=(activity.desc(), source_id),
+        )
+        updated_at = case((and_(rank == 1, opened > activity), opened), else_=activity)
+
+    query = (
+        select(
+            source_id,
+            sources.c.position,
+            duration.label("duration"),
+            updated_at.label("updated_at"),
+        )
+        .select_from(sources)
+        .join(SourceItemUnit, SourceItemUnit.source_id == source_id)
+        .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(
+            SourceItemUnit.source_type == "epub",
+            SourceItemUnit.status == "active",
+            SourceItem.status == "active",
+            ContentSource.status == "active",
+            accessible_indexed_item_clause(user_id),
+        )
+        .order_by(updated_at.desc(), activity.desc(), source_id)
+    )
+    if not finished:
+        query = query.where(or_(sources.c.duration <= 0, sources.c.position < duration))
+
+    # Only inspect narrow admitted identities until enough *visible* chapters
+    # are found. The indexed filename is not necessarily the canonical book ID.
+    candidates = []
+    seen = set()
+    rows = await db.stream(query.execution_options(yield_per=20))
+    try:
+        async for row in rows:
+            parsed = parse_strict_source_id(row.source_id)
+            if not parsed or parsed.source_type != "epub" or row.source_id in seen:
+                continue
+            book_id = f"epub:{parsed.item_id}"
+            if "hidden_by" in visibility.books.get(book_id, {}):
+                continue
+            seen.add(row.source_id)
+            candidates.append((row, parsed.item_id))
+            if len(candidates) == (1 if finished else 3):
+                break
+    finally:
+        await rows.close()
+    return candidates
+
+
 async def _build_epub_next_chapter_handoff(
     db: AsyncSession,
     user_id: str,
     *,
     current_items: list[dict[str, Any]],
+    visibility: ContinueVisibilityState,
 ) -> list[dict[str, Any]]:
-    finished_cursor = await db.scalar(
-        select(ContentProgressCursor)
-        .where(
-            ContentProgressCursor.user_id == user_id,
-            ContentProgressCursor.source_type == "epub",
-            ContentProgressCursor.is_finished.is_(True),
-            _admitted_unit_clause(user_id, ContentProgressCursor.content_id, "epub"),
-        )
-        .order_by(ContentProgressCursor.last_activity_at.desc())
-        .limit(1)
-    )
-    if finished_cursor is None or not finished_cursor.content_id:
+    candidates = await _epub_candidates(db, user_id, visibility, finished=True)
+    if not candidates:
+        return []
+    finished, item_id = candidates[0]
+    source_card_id = f"epub:{item_id}"
+    if any(item.get("source_card_id") == source_card_id for item in current_items):
         return []
 
     unit_map = await _indexed_units_by_source_id(
         db,
         user_id=user_id,
-        source_ids=[finished_cursor.content_id],
+        source_ids=[finished.source_id],
         source_type="epub",
     )
-    current_row = unit_map.get(finished_cursor.content_id)
+    current_row = unit_map.get(finished.source_id)
     if current_row is None:
         return []
     current_unit, source_item, _ = current_row
-
-    parsed_current = parse_source_id(current_unit.source_id)
-    if parsed_current is None or parsed_current.source_type != "epub":
-        return []
-    source_card_id = f"epub:{parsed_current.item_id}"
-    if any(item.get("source_card_id") == source_card_id for item in current_items):
-        return []
 
     unit_progress_rows = (
         await db.execute(
@@ -343,8 +448,12 @@ async def _build_epub_next_chapter_handoff(
     if next_unit is None:
         return []
 
-    parsed_next = parse_source_id(next_unit.source_id)
-    if parsed_next is None or parsed_next.source_type != "epub":
+    parsed_next = parse_strict_source_id(next_unit.source_id)
+    if (
+        parsed_next is None
+        or parsed_next.source_type != "epub"
+        or parsed_next.item_id != item_id
+    ):
         return []
 
     completed_label, completed_chapter_title = _unit_label(current_unit)
@@ -362,7 +471,7 @@ async def _build_epub_next_chapter_handoff(
             "chapter_title": next_chapter_title,
             "cover_image_url": cover_image_url,
             "progress_percent": 0,
-            "updated_at": _iso(progress_activity_at(finished_cursor)),
+            "updated_at": _iso(finished.updated_at),
             "path": f"/reading?source_id={quote(next_unit.source_id, safe='')}",
             "source_collection_id": "reading",
             "source_card_id": source_card_id,
@@ -380,206 +489,48 @@ async def _build_epub_next_chapter_handoff(
 async def _build_epub_continue_items(
     db: AsyncSession,
     user_id: str,
+    *,
+    visibility: ContinueVisibilityState | None = None,
 ) -> list[dict[str, Any]]:
-    items: list[dict[str, Any]] = []
-    epub_query = (
-        select(ContentProgress)
-        .where(
-            ContentProgress.user_id == user_id,
-            ContentProgress.source_type == "epub",
-            _admitted_unit_clause(user_id, ContentProgress.source_id, "epub"),
-        )
-        .order_by(ContentProgress.last_activity_at.desc())
-    )
-
-    seen_source_ids: set[str] = set()
-
-    cursor_result = await db.execute(
-        select(ContentProgressCursor, ContentProgress)
-        .outerjoin(
-            ContentProgress,
-            and_(
-                ContentProgress.user_id == ContentProgressCursor.user_id,
-                ContentProgress.source_type == "epub",
-                ContentProgress.source_id == ContentProgressCursor.content_id,
-            ),
-        )
-        .where(
-            ContentProgressCursor.user_id == user_id,
-            ContentProgressCursor.source_type == "epub",
-            _admitted_unit_clause(user_id, ContentProgressCursor.content_id, "epub"),
-            or_(
-                ContentProgress.is_completed.is_(False),
-                and_(
-                    ContentProgress.id.is_(None),
-                    ContentProgressCursor.is_finished.is_(False),
-                ),
-            ),
-        )
-        .order_by(
-            func.coalesce(
-                ContentProgress.last_activity_at,
-                ContentProgressCursor.last_activity_at,
-            ).desc()
-        )
-        .limit(3)
-    )
-    epub_cursor_rows = cursor_result.all()
-    cursor_unit_map = await _indexed_units_by_source_id(
+    visibility = visibility or await read_continue_visibility(db, user_id)
+    candidates = await _epub_candidates(db, user_id, visibility, finished=False)
+    units = await _indexed_units_by_source_id(
         db,
         user_id=user_id,
-        source_ids=[
-            cursor.content_id for cursor, _ in epub_cursor_rows if cursor.content_id
-        ],
+        source_ids=[row.source_id for row, _ in candidates],
         source_type="epub",
     )
-
-    for cursor, progress in epub_cursor_rows:
-        source_id = cursor.content_id
-        if not source_id:
-            continue
-
-        parsed = parse_source_id(source_id)
-        if not parsed or parsed.source_type != "epub":
-            continue
-
-        unit_row = cursor_unit_map.get(source_id)
+    items = []
+    for row, item_id in candidates:
+        source_id = row.source_id
+        unit_row = units.get(source_id)
         if not unit_row:
             continue
         unit, source_item, _ = unit_row
-
         unit_label, chapter_title = _unit_label(unit)
-        # Reading and /progress/resolve use ContentProgress. A legacy cursor can
-        # retain an old furthest-read position; it is only a fallback, never a
-        # competing resume authority.
-        duration = max(
-            0.0,
-            float(unit.progress_total if progress else cursor.duration_seconds or 0.0),
-        )
-        position = max(
-            0.0,
-            float(
-                progress.anchor_index + 1
-                if progress
-                else cursor.position_seconds or 0.0
-            ),
-        )
-        if duration > 0 and position >= duration:
-            seen_source_ids.add(source_id)
-            continue
         progress_percent = (
-            int(max(0, min(100, round((position / duration) * 100))))
-            if duration > 0
+            int(max(0, min(100, round((row.position / row.duration) * 100))))
+            if row.duration > 0
             else None
         )
-
         items.append(
             {
                 "id": f"epub:{source_id}:reading",
                 "source_type": "epub",
-                "content_id": parsed.item_id,
+                "content_id": item_id,
                 "source_id": source_id,
                 "mode": "reading",
-                "title": source_item.title or f"EPUB {parsed.item_id}",
+                "title": source_item.title or f"EPUB {item_id}",
                 "subtitle": f"Continue in Reading - {unit_label}",
                 "chapter_title": chapter_title,
                 "cover_image_url": source_item.cover_image_url,
                 "progress_percent": progress_percent,
-                "updated_at": _iso(
-                    progress_activity_at(progress if progress else cursor)
-                ),
+                "updated_at": _iso(row.updated_at),
                 "path": f"/reading?source_id={quote(source_id, safe='')}",
                 "source_collection_id": "reading",
-                "source_card_id": f"epub:{parsed.item_id}",
+                "source_card_id": f"epub:{item_id}",
             }
         )
-        seen_source_ids.add(source_id)
-        if len(items) >= 3:
-            return items
-
-    batch_size = 20
-    offset = 0
-    while len(items) < 3:
-        epub_result = await db.execute(epub_query.offset(offset).limit(batch_size))
-        epub_progress_rows = epub_result.scalars().all()
-        if not epub_progress_rows:
-            break
-
-        unit_map = await _indexed_units_by_source_id(
-            db,
-            user_id=user_id,
-            source_ids=[row.source_id for row in epub_progress_rows if row.source_id],
-            source_type="epub",
-        )
-
-        for progress in epub_progress_rows:
-            if not progress.source_id:
-                continue
-            if progress.source_id in seen_source_ids:
-                continue
-
-            parsed = parse_source_id(progress.source_id)
-            if not parsed or parsed.source_type != "epub":
-                continue
-
-            unit_row = unit_map.get(progress.source_id)
-            if not unit_row:
-                continue
-            unit, source_item, _ = unit_row
-            mode = "reading"
-            unit_label, chapter_title = _unit_label(unit)
-            progress_total = int(unit.progress_total or 0)
-            if progress_total <= 0:
-                continue
-
-            progress_current = min(
-                max(int(progress.anchor_index or 0) + 1, 0),
-                progress_total,
-            )
-            if progress_current >= progress_total:
-                continue
-
-            subtitle_prefix = (
-                "Continue in Sentence Study"
-                if mode == "sentence_study"
-                else "Continue in Reading"
-            )
-            subtitle = f"{subtitle_prefix} - {unit_label}"
-
-            progress_percent = int(
-                max(0, min(100, round((progress_current / progress_total) * 100)))
-            )
-
-            items.append(
-                {
-                    "id": f"epub:{progress.source_id}:{mode}",
-                    "source_type": "epub",
-                    "content_id": parsed.item_id,
-                    "source_id": progress.source_id,
-                    "mode": mode,
-                    "title": source_item.title or f"EPUB {parsed.item_id}",
-                    "subtitle": subtitle,
-                    "chapter_title": chapter_title,
-                    "cover_image_url": source_item.cover_image_url,
-                    "progress_percent": progress_percent,
-                    "updated_at": _iso(progress_activity_at(progress)),
-                    "path": (
-                        f"/sentence-study?source_id={quote(progress.source_id, safe='')}"
-                        if mode == "sentence_study"
-                        else f"/reading?source_id={quote(progress.source_id, safe='')}"
-                    ),
-                    "source_collection_id": "reading",
-                    "source_card_id": f"epub:{parsed.item_id}",
-                }
-            )
-
-            if len(items) >= 3:
-                break
-
-        if len(items) >= 3 or len(epub_progress_rows) < batch_size:
-            break
-        offset += batch_size
-
     return items
 
 
@@ -1316,13 +1267,18 @@ async def build_continue_items(
     user_id: str,
     *,
     include_device_local: bool = False,
+    visibility: ContinueVisibilityState | None = None,
 ) -> list[dict[str, Any]]:
-    items = await _build_epub_continue_items(db=db, user_id=user_id)
+    visibility = visibility or await read_continue_visibility(db, user_id)
+    items = await _build_epub_continue_items(
+        db=db, user_id=user_id, visibility=visibility
+    )
     items.extend(
         await _build_epub_next_chapter_handoff(
             db,
             user_id,
             current_items=items,
+            visibility=visibility,
         )
     )
 

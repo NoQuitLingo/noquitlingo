@@ -45,6 +45,7 @@ const state = {
 };
 const progress = {
   source_id: id,
+  learning_language: "en" as const,
   studied_count: 1,
   clear_count: 1,
   unclear_count: 0,
@@ -145,7 +146,7 @@ describe("Sentence Study content/state separation", () => {
     "does not replace failed learning counters with zero (HTTP %s)",
     async (status) => {
       request.mockImplementation(async (path: string) =>
-        path.endsWith("/progress")
+        path.endsWith("/progress?learning_language=en")
           ? new Response(null, { status })
           : Response.json(path.includes("/core?") ? core : state),
       );
@@ -181,13 +182,13 @@ describe("Sentence Study content/state separation", () => {
       code: "invalid-response",
     });
     expect(request.mock.lastCall![0]).toBe(
-      `/api/sentence-study/${encodeURIComponent(canonical)}/progress`,
+      `/api/sentence-study/${encodeURIComponent(canonical)}/progress?learning_language=en`,
     );
   });
   it("cancels a held learning read across A to B to A", async () => {
     const held = deferred<Response>();
     request.mockImplementation(async (path: string) =>
-      path.endsWith("/progress")
+      path.endsWith("/progress?learning_language=en")
         ? held.promise
         : Response.json(path.includes("/core?") ? core : state),
     );
@@ -202,7 +203,7 @@ describe("Sentence Study content/state separation", () => {
   it("has a deadline for live learning state", async () => {
     vi.useFakeTimers();
     request.mockImplementation(async (path: string) =>
-      path.endsWith("/progress")
+      path.endsWith("/progress?learning_language=en")
         ? new Promise(() => {})
         : Response.json(path.includes("/core?") ? core : state),
     );

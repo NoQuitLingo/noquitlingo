@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { modalSupportedOrientations, useModalInsets } from "../ui/modalLayout";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { useLibraryEntryRemoval } from "@lumoralingo/shared";
 
@@ -26,6 +26,7 @@ export function LibraryEntryRemovalSheet(
   if (!selection) return null;
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       transparent
       animationType="fade"
       presentationStyle="overFullScreen"
@@ -50,7 +51,7 @@ export function LibraryEntryRemovalContent({
 }: ReturnType<typeof useLibraryEntryRemoval>) {
   const { t } = useI18n();
   const styles = useThemedStyles(removalStyles);
-  const insets = useSafeAreaInsets();
+  const insets = useModalInsets(16);
   const heading = useRef<Text>(null);
   useEffect(() => {
     if (!selection) return;
@@ -71,6 +72,7 @@ export function LibraryEntryRemovalContent({
       accessibilityViewIsModal
       style={[
         styles.root,
+        insets.sidePadding,
         {
           paddingTop: Math.max(insets.top, 16),
           paddingBottom: Math.max(insets.bottom, 16),

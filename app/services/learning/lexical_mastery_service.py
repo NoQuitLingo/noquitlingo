@@ -5,17 +5,21 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
+from app.language_core import DEFAULT_LEARNING_LANGUAGE
 from app.models.learning.lexical_mastery_orm import UserMasteredLexicalItem
 from app.models.learning.lexical_mastery_schemas import ReadingMasteryTarget
 from app.services.core.cache_invalidation import invalidate_vocab_review_content
 from app.services.learning.lexical_item import (
     LexicalItemIdentity,
+    LexicalItemType,
     LexicalItemKey,
     canonicalize_lexical_item,
 )
 
 
-def mastered_lexical_keys_statement(user_id: str, *, keys=None):
+def mastered_lexical_keys_statement(
+    user_id: str, learning_language: str = DEFAULT_LEARNING_LANGUAGE, *, keys=None
+):
     """Exact persisted keys; an optional candidate set never broadens an empty set.
 
     Callers bound parameter batches and result bytes. Do not normalize database
@@ -24,7 +28,10 @@ def mastered_lexical_keys_statement(user_id: str, *, keys=None):
     statement = select(
         UserMasteredLexicalItem.item_type,
         UserMasteredLexicalItem.canonical_text,
-    ).where(UserMasteredLexicalItem.user_id == user_id)
+    ).where(
+        UserMasteredLexicalItem.user_id == user_id,
+        UserMasteredLexicalItem.learning_language == learning_language,
+    )
     if keys is not None:
         statement = statement.where(
             tuple_(
@@ -46,18 +53,25 @@ def project_mastered_lexical_keys(rows) -> set[LexicalItemKey]:
 async def get_mastered_lexical_item_keys(
     db: AsyncSession,
     user_id: str,
+    learning_language: str = DEFAULT_LEARNING_LANGUAGE,
 ) -> set[LexicalItemKey]:
-    result = await db.execute(mastered_lexical_keys_statement(user_id))
+    result = await db.execute(
+        mastered_lexical_keys_statement(user_id, learning_language)
+    )
     return project_mastered_lexical_keys(result.all())
 
 
 async def get_mastered_lexical_items(
     db: AsyncSession,
     user_id: str,
+    learning_language: str = DEFAULT_LEARNING_LANGUAGE,
 ) -> list[UserMasteredLexicalItem]:
     result = await db.execute(
         select(UserMasteredLexicalItem)
-        .where(UserMasteredLexicalItem.user_id == user_id)
+        .where(
+            UserMasteredLexicalItem.user_id == user_id,
+            UserMasteredLexicalItem.learning_language == learning_language,
+        )
         .order_by(UserMasteredLexicalItem.id)
     )
     return list(result.scalars().all())
@@ -71,6 +85,7 @@ async def is_lexical_item_mastered(
     row_id = await db.scalar(
         select(UserMasteredLexicalItem.id).where(
             UserMasteredLexicalItem.user_id == user_id,
+            UserMasteredLexicalItem.learning_language == identity.learning_language,
             UserMasteredLexicalItem.item_type == identity.item_type,
             UserMasteredLexicalItem.canonical_text == identity.canonical_text,
         )
@@ -83,6 +98,8 @@ async def set_lexical_mastery(
     db: AsyncSession,
     user_id: str,
     text: str,
+    learning_language: str,
+    item_type: LexicalItemType,
     mastered: bool,
     reading_target: ReadingMasteryTarget | None = None,
     commit: bool = True,
@@ -94,7 +111,7 @@ async def set_lexical_mastery(
         reconcile_target_mastery,
     )
 
-    identity = canonicalize_lexical_item(text)
+    identity = canonicalize_lexical_item(text, learning_language, item_type=item_type)
     if not mastered and reading_target is not None:
         # Source publication must be locked before account and target. Both
         # effects commit together; stale material only clears lexical mastery.
@@ -104,6 +121,7 @@ async def set_lexical_mastery(
     await lock_target_account(db, user_id)
     identity_filters = (
         UserMasteredLexicalItem.user_id == user_id,
+        UserMasteredLexicalItem.learning_language == identity.learning_language,
         UserMasteredLexicalItem.item_type == identity.item_type,
         UserMasteredLexicalItem.canonical_text == identity.canonical_text,
     )
@@ -119,6 +137,7 @@ async def set_lexical_mastery(
                     db.add(
                         UserMasteredLexicalItem(
                             user_id=user_id,
+                            learning_language=identity.learning_language,
                             item_type=identity.item_type,
                             canonical_text=identity.canonical_text,
                             created_at=now,
@@ -139,6 +158,7 @@ async def set_lexical_mastery(
         await reconcile_target_mastery(
             db=db,
             user_id=user_id,
+            learning_language=identity.learning_language,
             kind=identity.item_type,
             text=identity.canonical_text,
         )

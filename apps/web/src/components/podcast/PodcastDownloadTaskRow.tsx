@@ -95,7 +95,7 @@ export function PodcastDownloadTaskRow({
           {!failed ? (
             <span
               aria-hidden="true"
-              className="h-1 w-14 shrink-0 overflow-hidden rounded-full bg-surface-raised"
+              className="h-1 w-14 shrink-0 overflow-hidden rounded-full bg-surface-raised sm:w-40"
             >
               <span
                 className={`block h-full rounded-full bg-action-primary-bg ${easeProgress ? "motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out" : ""}`}

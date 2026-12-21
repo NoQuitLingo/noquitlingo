@@ -1,3 +1,7 @@
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import { runWithRequestDeadline, type components } from "@lumoralingo/api";
 import { CacheReadError, cacheReadErrorForStatus } from "../clientCache/errors";
 
@@ -10,7 +14,7 @@ export type SentenceStudyHighlights = Omit<
 export type StudyHighlightsLoader = (
   sourceId: string,
   totalSentences: number,
-  options: { signal: AbortSignal },
+  options: { signal: AbortSignal; learningLanguage: LearningLanguage },
 ) => Promise<unknown>;
 
 /** Live, per-record results. Progress uses a different distinct-sentence count;
@@ -20,12 +24,14 @@ export async function readSentenceStudyHighlights(
   sourceId: string,
   totalSentences: number,
   signal: AbortSignal,
+  learningLanguage: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
 ): Promise<SentenceStudyHighlights> {
   try {
     return await runWithRequestDeadline(
       async (activeSignal) => {
         const value = await load(sourceId, totalSentences, {
           signal: activeSignal,
+          learningLanguage,
         });
         if (activeSignal.aborted) throw new CacheReadError("obsolete");
         if (!value || typeof value !== "object")
@@ -37,6 +43,7 @@ export async function readSentenceStudyHighlights(
         const unclear = raw.unclear_sentences;
         if (
           raw.source_id !== sourceId ||
+          raw.learning_language !== learningLanguage ||
           !isStrings(raw.word_clicks) ||
           !isStrings(raw.phrase_clicks) ||
           !Number.isSafeInteger(raw.studied_count) ||
@@ -61,6 +68,7 @@ export async function readSentenceStudyHighlights(
           throw new CacheReadError("invalid-response");
         return {
           source_id: sourceId,
+          learning_language: learningLanguage,
           word_clicks: raw.word_clicks,
           phrase_clicks: raw.phrase_clicks,
           unclear_sentences: unclear,

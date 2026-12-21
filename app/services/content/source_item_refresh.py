@@ -1,5 +1,7 @@
 import logging
 import hashlib
+from app.language_core import resolve_language_context
+from app.language_core.material import LANGUAGE_FIELDS
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
 from fastapi.concurrency import run_in_threadpool
@@ -56,6 +58,7 @@ CONTENT_INDEX_DETAIL_KEYS = {
     "epub_parser_schema_version",
     "epub_document_schema_version",
     "epub_index_schema_version",
+    *LANGUAGE_FIELDS,
     "epub_word_count_model_version",
     "epub_unit_aliases",
     "epub_unit_reference_migration",
@@ -890,6 +893,15 @@ async def refresh_reading_source_items(
                 existing.detail_json,
             )
         )
+        if (
+            LearningMode.SENTENCE_STUDY.value in capabilities
+            and not resolve_language_context(
+                next_detail.get("content_language")
+            ).learning_language
+        ):
+            capabilities[LearningMode.SENTENCE_STUDY.value] = (
+                ModeCapabilityState.UNSUPPORTED.value
+            )
         existing_source_format = str(existing_detail.get("source_format") or "").lower()
         next_source_format = str(next_detail.get("source_format") or "").lower()
         previous_revision = _normalized_sha256_revision(existing.checksum)

@@ -32,6 +32,34 @@ afterEach(async () => {
     cache.dispose();
     cache = undefined;
   }
+  vi.unstubAllGlobals();
+});
+
+it("restores a Desktop checkpoint conflict as a local-data error without publishing a commit", async () => {
+  platform.desktop = true;
+  vi.stubGlobal("lumoraDesktop", {
+    localData: {
+      admit: async () => 1,
+      apply: async () => ({ status: "conflict" }),
+    },
+  });
+  const { getWebClientCache } = await import("./webClientCache");
+  const { getLocalDataRuntime, LocalDataError } =
+    await import("@lumoralingo/shared/local-data");
+  cache = getWebClientCache();
+  const runtime = getLocalDataRuntime(cache)!;
+  runtime.setAvailable(false);
+  runtime.setScope(JSON.stringify(["https://desktop.test", "account"]));
+  const context = await runtime.context();
+  const changed = vi.fn();
+  runtime.subscribe(changed);
+  const commit = context.commit({
+    origin: "remote",
+    ifCheckpoint: { id: "subscriptions", snapshot: "old" },
+  });
+  await expect(commit).rejects.toBeInstanceOf(LocalDataError);
+  await expect(commit).rejects.toMatchObject({ code: "conflict" });
+  expect(changed).not.toHaveBeenCalled();
 });
 
 it.each([false, true])(

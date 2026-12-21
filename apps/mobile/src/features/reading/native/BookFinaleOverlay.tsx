@@ -44,6 +44,7 @@ import {
   getBookCoverIdentity,
   getBookModeLayout,
 } from "../../sources/components/bookModeLayout";
+import { modalSupportedOrientations } from "../../../components/ui/modalLayout";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 import { rgbaToken } from "../../../styles/tokens";
@@ -276,6 +277,7 @@ export function BookFinaleOverlay({
   const artworkReady = useCallback(() => {}, []);
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       transparent
       animationType="none"
       presentationStyle="overFullScreen"

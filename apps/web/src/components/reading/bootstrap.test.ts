@@ -40,17 +40,28 @@ describe("resolveReadingBootstrapTarget", () => {
     ).toBe("50e4830c9f80152e");
   });
 
-  it("ignores plain text source ids", () => {
+  it("opens a plain-text document without selecting an EPUB book", () => {
     expect(
       resolveReadingBootstrapTarget(
-        "?source_id=plain_text%3Aplain-text-item%3A0",
+        "?book_id=unrelated&source_id=plain_text%3Aplain-text-item%3A0",
       ),
     ).toEqual({
-      sourceId: null,
+      sourceId: "plain_text:plain-text-item:0",
       preferredBookId: null,
       reviewMode: null,
       reviewItemId: null,
     });
+  });
+
+  it.each([
+    "plain_text::0",
+    "plain_text:item:1",
+    "plain_text:item:0:1",
+    "rss:item:0",
+  ])("ignores unsupported Reading target %s", (id) => {
+    expect(
+      resolveReadingBootstrapTarget(`?source_id=${id}`).sourceId,
+    ).toBeNull();
   });
 
   it("falls back to book_id when source_id is missing", () => {

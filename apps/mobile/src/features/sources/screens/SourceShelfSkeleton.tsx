@@ -12,9 +12,16 @@ export function SourceShelfSkeletonCard() {
 }
 
 /** Loading rows live in the same LegendList layer as resolved rows. */
-export function SourceShelfSkeletonRow({ label }: { label: string }) {
+export function SourceShelfSkeletonRow({
+  columnCount,
+  label,
+}: {
+  columnCount?: number;
+  label: string;
+}) {
   return (
     <MobileLibraryGridSkeletonRow
+      columnCount={columnCount}
       label={label}
       testID="source-shelf-skeleton-row"
       variant="book"

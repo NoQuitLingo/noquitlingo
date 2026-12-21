@@ -148,6 +148,12 @@ def test_pdf_provider_get_units_returns_page_progress_unit(monkeypatch, tmp_path
             "index": 0,
             "title": "sample",
             "preview": "3 pages",
+            "content_language": "und",
+            "language_source": "unknown",
+            "language_revision": None,
+            "language_rule_version": 1,
+            "raw_language_tag": None,
+            "processor_version": 1,
             "source_id": "pdf:pdf-item:0",
             "sentence_count": 0,
             "progress_total": 3,
@@ -291,15 +297,6 @@ async def test_pdf_provider_fetch_returns_page_refs_without_sentence_study(
         "_open_pdf_document",
         lambda self, _path: _FakePdfDocument(page_count=2),
     )
-    monkeypatch.setattr(
-        "app.services.content_providers.pdf.provider.describe_content_ocr_capability",
-        lambda: {
-            "available": False,
-            "provider": "disabled",
-            "triggers": [],
-            "reason": "OCR is disabled on this server.",
-        },
-    )
     provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
 
     bundle = await provider.fetch(
@@ -314,12 +311,7 @@ async def test_pdf_provider_fetch_returns_page_refs_without_sentence_study(
     assert bundle.metadata["page_count"] == 2
     assert bundle.metadata["document_asset_path"] == "document"
     assert bundle.metadata["capabilities"]["supports_sentence_study"] is False
-    assert bundle.metadata["capabilities"]["ocr"] == {
-        "available": False,
-        "provider": "disabled",
-        "triggers": [],
-        "reason": "OCR is disabled on this server.",
-    }
+    assert "ocr" not in bundle.metadata["capabilities"]
     assert bundle.metadata["page_refs"][0]["asset_path"] == "pages/0"
     assert bundle.metadata["page_refs"][0]["thumbnail_asset_path"] == (
         "page-thumbnails/v1/0"

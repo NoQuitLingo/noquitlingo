@@ -21,13 +21,25 @@ import {
 } from "../../utils/mediaUrl";
 
 let workerConfigured = false;
+let sessionWorker: pdfjsLib.PDFWorker | undefined;
+
+declare global {
+  interface Window {
+    /** Static worker prepared by the Android APK shell, never a document. */
+    lumoraPdfWorker?: Promise<Worker | null>;
+  }
+}
 
 export const PDFJS_MAX_IMAGE_PIXELS = 20_000_000;
 export const PDFJS_CANVAS_MAX_AREA_BYTES = 80_000_000;
 export const PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE = 16 * 1024;
 // Same-origin public decoder code, never the authenticated document/backend URL.
 // PDF.js also needs this base for its non-WASM fallback module imports.
-export const PDFJS_WASM_URL = `${import.meta.env.BASE_URL}pdfjs/${pdfjsVersion}/wasm/`;
+const PDFJS_ROOT = `${import.meta.env.BASE_URL}pdfjs/${pdfjsVersion}/`;
+export const PDFJS_WASM_URL = `${PDFJS_ROOT}wasm/`;
+// Only the isolated Metro build defines this. Its worker resolves these names
+// from its own immutable resource table, not from the virtual document origin.
+const packaged = import.meta.env.MODE === "native-pdf";
 
 type PromiseWithResolvers<T> = {
   promise: Promise<T>;
@@ -216,7 +228,7 @@ export const installPdfJsCompatibilityPolyfills = () => {
 const configurePdfWorker = () => {
   installPdfJsCompatibilityPolyfills();
   if (workerConfigured) return;
-  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  if (pdfWorkerUrl) pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   workerConfigured = true;
 };
 
@@ -270,7 +282,9 @@ export const loadPdfDocument = async (
   const runtimeCurrent = authService.captureRuntimeGuard();
   configurePdfWorker();
   const deliveryUrl =
-    assetPath === "document"
+    // The packaged WebView can connect only to the admitted API, not an edge
+    // capability URL. Use the ordinary authorized HEAD/Range asset contract.
+    !packaged && assetPath === "document"
       ? projectPdfDeliveryUrl(options.deliveryUrl, options.documentRevision)
       : undefined;
   const url = deliveryUrl
@@ -317,6 +331,25 @@ export const loadPdfDocument = async (
       ? await Promise.resolve("")
       : await getAccessToken().catch(() => "");
   assertCurrent();
+  if (packaged && !pdfWorkerUrl) {
+    assertNativeRequest();
+    const port = await window.lumoraPdfWorker;
+    if (!isNativePdfSessionActive()) port?.terminate();
+    assertCurrent();
+    if (!port) throw new Error("Packaged PDF worker unavailable");
+    // This WebView owns one session. A document retry must not race PDF.js
+    // destroying the previous document's worker or change global defaults.
+    if (!sessionWorker) {
+      sessionWorker = pdfjsLib.PDFWorker.create({ port });
+      const unsubscribe = subscribeNativePdfSession(() => {
+        if (isNativePdfSessionActive()) return;
+        unsubscribe();
+        sessionWorker?.destroy();
+        sessionWorker = undefined;
+        port.terminate();
+      });
+    }
+  }
   let delivery: PdfDeliverySession | undefined;
   if (deliveryUrl) {
     const expectedUrl = new URL(url, nativeSession?.baseUrl).href;
@@ -377,6 +410,7 @@ export const loadPdfDocument = async (
   try {
     loadingTask = pdfjsLib.getDocument({
       url,
+      ...(sessionWorker ? { worker: sessionWorker } : {}),
       httpHeaders,
       ...(lumoraFetch ? { lumoraFetch } : {}),
       // Exact native assets support authenticated HEAD. Discover ranges without
@@ -397,6 +431,15 @@ export const loadPdfDocument = async (
         ? { rangeChunkSize: PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE }
         : {}),
       wasmUrl: PDFJS_WASM_URL,
+      ...(packaged
+        ? {
+            cMapUrl: `${PDFJS_ROOT}cmaps/`,
+            standardFontDataUrl: `${PDFJS_ROOT}standard_fonts/`,
+            iccUrl: `${PDFJS_ROOT}iccs/`,
+            useWorkerFetch: true,
+            useSystemFonts: false,
+          }
+        : {}),
       maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
       canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
     });

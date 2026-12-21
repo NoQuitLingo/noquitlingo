@@ -5,6 +5,16 @@ import pytest
 from app.services.learning import collocation_bootstrap_service as bootstrap_module
 
 
+@pytest.mark.asyncio
+async def test_disabled_language_does_not_read_even_a_matching_english_cache():
+    db = AsyncMock()
+    result = await bootstrap_module.collocation_bootstrap_service.build_cached_snapshot(
+        db=db, sentences=["Sit down."], learning_language=None
+    )
+    assert result is None
+    db.execute.assert_not_awaited()
+
+
 def test_resolve_collocation_bootstrap_anchor_prefers_hint_then_resume():
     assert bootstrap_module.resolve_collocation_bootstrap_anchor(
         sentence_count=50,

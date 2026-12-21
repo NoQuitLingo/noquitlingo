@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import yaml
@@ -36,6 +37,21 @@ def test_environment_templates_quote_compose_sensitive_values() -> None:
         assert len(value) >= 2 and value[0] == value[-1] == "'"
     assert _raw_env_value(self_host_env, "CORS_ALLOWED_ORIGINS") == "'[]'"
     assert _raw_env_value(self_host_env, "WS_ALLOWED_ORIGINS") == "'[]'"
+
+
+def test_self_host_template_keeps_ai_services_opt_in() -> None:
+    template = SELF_HOST_ROOT / ".env.example"
+    for endpoint in ("LLM_PRIMARY", "LLM_FALLBACK"):
+        assert _raw_env_value(template, f"{endpoint}_BASE_URL") == ""
+        assert _raw_env_value(template, f"{endpoint}_API_KEY") == "''"
+        assert _raw_env_value(template, f"{endpoint}_MODEL") == ""
+    assert _raw_env_value(template, "OPENAI_API_KEY") == "''"
+    assert _raw_env_value(template, "GEMINI_API_KEY") == "''"
+    assert _raw_env_value(template, "LIVE_ASSISTANT_ENABLED_MODELS") == ""
+    assert (
+        "# ASR_MAIN_WORKSPACE_HOST=example-workspace.region.maas.aliyuncs.com"
+        in template.read_text(encoding="utf-8").splitlines()
+    )
 
 
 def test_self_host_compose_uses_prebuilt_versioned_images_only() -> None:
@@ -242,7 +258,16 @@ def test_self_host_gateway_bakes_http_https_and_podcast_cache_contracts() -> Non
     assert "voice-lab/tts" not in locations
     assert "^/api/(tts|" not in locations
     assert "context/[^/]+/audio" not in locations
-    assert "voice/captions/ws" in locations
+    ws_location = next(
+        block
+        for block in locations.split("location ~ ")
+        if block.startswith("^/api/") and "limit_req zone=req_ws " in block
+    )
+    ws_pattern = ws_location.split()[0]
+    assert re.match(ws_pattern, "/api/voice/captions/ws")
+    assert re.match(ws_pattern, "/api/assistant/v2/ws")
+    assert not re.match(ws_pattern, "/api/assistant/v2/query")
+    assert "proxy_set_header Upgrade $http_upgrade;" in ws_location
     assert "realtime-captions/ws" not in locations
     assert "TLS certificate is not readable" in entrypoint
     assert "nginx -t" in entrypoint

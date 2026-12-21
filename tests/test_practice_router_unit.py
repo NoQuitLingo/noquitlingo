@@ -32,9 +32,10 @@ class _FakePracticeService:
     def __init__(self):
         self.last_create_kwargs = None
 
-    async def get_or_create_day(self, _db, user_id, timezone):
+    async def get_or_create_day(self, _db, user_id, timezone, *, learning_language):
         return SimpleNamespace(
             id=1,
+            learning_language=learning_language,
             local_date=date(2026, 5, 11),
             timezone=timezone,
             status="active",
@@ -53,7 +54,7 @@ class _FakePracticeService:
             skeleton_hints_enabled=True,
         )
 
-    async def list_active_memories(self, _db, *, user_id, limit=20):
+    async def list_active_memories(self, _db, *, user_id, learning_language, limit=20):
         return []
 
     async def list_steps_for_session(self, _db, *, user_id, session_id):
@@ -63,6 +64,7 @@ class _FakePracticeService:
         self.last_create_kwargs = kwargs
         return SimpleNamespace(
             id=2,
+            learning_language="en",
             day_id=1,
             origin=kwargs["origin"],
             status="active",
@@ -110,13 +112,20 @@ class _FakeContinuationPracticeService(_FakePracticeService):
     async def get_session(self, _db, *, user_id, session_id):
         return SimpleNamespace(
             id=session_id,
+            learning_language="en",
             day_id=1,
             origin="practice_page",
             status="completed",
             title="Old sentence",
             ai_recommended_goal="Old sentence",
             difficulty="core",
-            context_snapshot={},
+            context_snapshot={
+                "language_policy": {
+                    "learning_language": "en",
+                    "explanation_locale": "ja-JP",
+                    "feedback_mode": "explanation",
+                }
+            },
             summary="Old summary",
             suggested_review_points=[],
             user_feedback={},
@@ -162,6 +171,7 @@ class _FakeExistingContinuationPracticeService(_FakeContinuationPracticeService)
     ):
         return SimpleNamespace(
             id=5,
+            learning_language="en",
             day_id=1,
             origin="continuation",
             status="active",
@@ -180,6 +190,7 @@ class _FakeExistingContinuationPracticeService(_FakeContinuationPracticeService)
     async def get_day(self, _db, *, user_id, day_id):
         return SimpleNamespace(
             id=day_id,
+            learning_language="en",
             local_date=date(2026, 5, 11),
             timezone="UTC",
             status="active",
@@ -242,10 +253,11 @@ class _FakeContinuationCollisionPracticeService(
 
 
 class _FakeHistoryPracticeService(_FakePracticeService):
-    async def list_days(self, _db, *, user_id, limit, offset):
+    async def list_days(self, _db, *, user_id, learning_language, limit, offset):
         return [
             SimpleNamespace(
                 id=1,
+                learning_language="en",
                 local_date=date(2026, 5, 12),
                 timezone="UTC",
                 status="active",
@@ -256,13 +268,14 @@ class _FakeHistoryPracticeService(_FakePracticeService):
             )
         ]
 
-    async def count_days(self, _db, *, user_id):
+    async def count_days(self, _db, *, user_id, learning_language):
         return 1
 
     async def list_sessions_for_day(self, _db, *, user_id, day_id):
         return [
             SimpleNamespace(
                 id=10,
+                learning_language="en",
                 day_id=day_id,
                 origin="continuation",
                 status="active",
@@ -279,6 +292,7 @@ class _FakeHistoryPracticeService(_FakePracticeService):
             ),
             SimpleNamespace(
                 id=11,
+                learning_language="en",
                 day_id=day_id,
                 origin="practice_page",
                 status="completed",
@@ -329,6 +343,7 @@ class _NestedSourceContextPracticeService(_FakePracticeService):
     async def get_session(self, _db, *, user_id, session_id):
         return SimpleNamespace(
             id=session_id,
+            learning_language="en",
             day_id=1,
             origin="continuation",
             status="completed",
@@ -356,6 +371,7 @@ class _FeedbackOrderPracticeService(_FakePracticeService):
     async def get_session(self, _db, *, user_id, session_id):
         return SimpleNamespace(
             id=session_id,
+            learning_language="en",
             day_id=1,
             origin="practice_page",
             status="active",
@@ -416,6 +432,7 @@ class _ConversationTurnPracticeService(_FeedbackOrderPracticeService):
     async def get_session(self, _db, *, user_id, session_id):
         return SimpleNamespace(
             id=session_id,
+            learning_language="en",
             day_id=1,
             origin="practice_page",
             status=self.session_status,
@@ -566,6 +583,7 @@ class _CompletePracticeService(_FeedbackOrderPracticeService):
     async def get_session(self, _db, *, user_id, session_id):
         return SimpleNamespace(
             id=session_id,
+            learning_language="en",
             day_id=1,
             origin="practice_page",
             status=self.session_status,
@@ -636,6 +654,11 @@ async def test_continue_session_returns_new_task_step(monkeypatch):
     assert (
         response.session.steps[0].prompt == "Write one sentence from the saved context."
     )
+    assert response.session.context_snapshot["language_policy"] == {
+        "learning_language": "en",
+        "explanation_locale": "ja-JP",
+        "feedback_mode": "explanation",
+    }
     assert response.session.context_snapshot["request"]["source_session_id"] == 2
     assert response.session.context_snapshot["source_session"]["id"] == 2
     assert practice_service.last_create_kwargs["source_session_id"] == 2
@@ -702,27 +725,14 @@ async def test_build_context_does_not_nest_source_sessions(monkeypatch):
         router, "practice_service", _NestedSourceContextPracticeService()
     )
 
-    context = await router._build_context(
+    source = await router.practice_service.get_session(
+        object(), user_id="u1", session_id=2
+    )
+    _, context = await router._build_context(
         object(),
         user_id="u1",
-        day=SimpleNamespace(
-            id=1,
-            local_date=date(2026, 5, 11),
-            timezone="UTC",
-            status="active",
-            daily_summary=None,
-            daily_memory_summary=None,
-            session_count=1,
-            total_minutes=0,
-        ),
-        settings=SimpleNamespace(
-            user_id="u1",
-            feedback_mode="bilingual",
-            difficulty_preference="auto",
-            reflection_prompt_enabled=True,
-            skeleton_hints_enabled=True,
-        ),
-        source_session_id=2,
+        request=PracticeRecommendRequest(source_session_id=2),
+        source_session=source,
     )
 
     assert context["source_session"]["context_snapshot"] == {
@@ -908,6 +918,7 @@ async def test_append_step_rejects_new_step_on_completed_session(monkeypatch):
 def test_session_response_accepts_string_review_points_from_legacy_ai_payload():
     session = SimpleNamespace(
         id=3,
+        learning_language="en",
         day_id=1,
         origin="practice_page",
         status="completed",

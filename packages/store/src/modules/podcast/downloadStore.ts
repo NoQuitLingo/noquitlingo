@@ -13,6 +13,8 @@ export interface DownloadedEpisode {
   localPath: string;
   size: number;
   downloadedAt: number;
+  /** Unconfirmed local playback stays authoritative until the batch agrees. */
+  positionConfirmed?: boolean;
   scopeId?: string;
   subtitleAlignment?: DownloadSubtitleAlignment;
 }
@@ -51,6 +53,7 @@ interface DownloadState {
     episodeId: number,
     update: Partial<PodcastEpisode>,
     scopeId?: string,
+    origin?: "local" | "server",
   ) => void;
   updateDownloadSubtitleAlignment: (
     target: DownloadSubtitleAlignmentTarget,
@@ -120,6 +123,7 @@ export const useDownloadStore = create<DownloadState>()(
               localPath,
               size,
               downloadedAt: Date.now(),
+              positionConfirmed: true,
               scopeId,
             },
           },
@@ -136,7 +140,7 @@ export const useDownloadStore = create<DownloadState>()(
           return { downloads: newDownloads };
         }),
 
-      updateDownloadEpisode: (episodeId, update, scopeId) =>
+      updateDownloadEpisode: (episodeId, update, scopeId, origin = "local") =>
         set((state) => {
           let changed = false;
           const nextDownloads = { ...state.downloads };
@@ -148,6 +152,9 @@ export const useDownloadStore = create<DownloadState>()(
             changed = true;
             nextDownloads[key] = {
               ...item,
+              ...(update.position_seconds !== undefined
+                ? { positionConfirmed: origin === "server" }
+                : {}),
               episode: {
                 ...item.episode,
                 ...update,

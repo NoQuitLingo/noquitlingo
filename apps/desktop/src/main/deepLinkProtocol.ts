@@ -1,6 +1,7 @@
 import type { App, BrowserWindow } from "electron";
 
 export const DESKTOP_PROTOCOL = "lumoralingo";
+export const DESKTOP_PROVIDER_RETURN = "lumoralingo://auth/complete";
 
 export function normalizeDeepLinkToAppUrl(
   rawDeepLink: string,
@@ -18,13 +19,20 @@ export function normalizeDeepLinkToAppUrl(
     return null;
   }
 
-  if (parsed.protocol !== `${protocol}:`) {
+  if (
+    parsed.protocol !== `${protocol}:` ||
+    parsed.username ||
+    parsed.password ||
+    parsed.port
+  ) {
     return null;
   }
 
   const host = parsed.hostname ? `/${parsed.hostname}` : "";
-  const path = parsed.pathname || "";
-  const suffix = `${host}${path}${parsed.search}${parsed.hash}`;
+  const path = `${host}${parsed.pathname}`;
+  // Neither malformed desktop callbacks nor mobile receipts are renderer routes.
+  if (/^\/+auth\/+(?:complete|provider-return)/i.test(path)) return null;
+  const suffix = `${path}${parsed.search}${parsed.hash}`;
   const base = resolveAppUrl().replace(/\/$/, "");
   return `${base}${suffix}`;
 }
@@ -55,8 +63,22 @@ export async function handleDeepLink(options: {
     logDesktop,
     getMainWindow,
     createMainWindow,
-    protocol,
+    protocol = DESKTOP_PROTOCOL,
   } = options;
+
+  // Only the polling renderer has the verifier. Never reload it or create a
+  // replacement for a cold return, and compare before any URL normalization.
+  if (
+    protocol === DESKTOP_PROTOCOL &&
+    rawDeepLink === DESKTOP_PROVIDER_RETURN
+  ) {
+    const existing = getMainWindow();
+    if (!existing || existing.isDestroyed()) return;
+    if (existing.isMinimized()) existing.restore();
+    existing.show();
+    existing.focus();
+    return;
+  }
 
   const targetUrl = normalizeDeepLinkToAppUrl(rawDeepLink, {
     resolveAppUrl,
@@ -66,7 +88,7 @@ export async function handleDeepLink(options: {
     return;
   }
 
-  logDesktop(`Handling deep link: ${rawDeepLink} -> ${targetUrl}`);
+  logDesktop("Handling deep link.");
 
   let mainWindow = getMainWindow();
   if (!mainWindow) {

@@ -13,6 +13,9 @@ services:
     pull_policy: never
     ports:
       - "${HTTP_BIND_ADDRESS:+${HTTP_BIND_ADDRESS}:}${HTTP_PORT:-80}:80"
+    environment:
+      AUTH_SOCIAL_PUBLIC_ORIGIN: "${AUTH_SOCIAL_PUBLIC_ORIGIN:-}"
+      AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN: "${AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN:-}"
     volumes:
       - ${CACHE_ROOT:?CACHE_ROOT must be configured}/podcast:/var/cache/nginx
       - ${DATA_ROOT:?DATA_ROOT must be configured}/acme:/var/www/acme:ro

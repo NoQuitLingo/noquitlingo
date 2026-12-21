@@ -9,8 +9,8 @@ import {
   type InspectorData,
 } from "@lumoralingo/shared";
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
-import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Modal, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { modalSupportedOrientations, useModalInsets } from "../../../components/ui/modalLayout";
 import { DictionaryModal } from "../../../components/DictionaryModal";
 import { CompactHeaderButton } from "../../../components/ui/CompactHeaderButton";
 import { ForwardChevronIcon } from "../../../components/ui/DirectionalIcons";
@@ -126,6 +126,7 @@ export function ReadingGuide(props: ReadingGuideProps) {
 
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       transparent
       statusBarTranslucent
       navigationBarTranslucent
@@ -147,7 +148,7 @@ function ReadingGuideSession({
   const { t, formatter } = useI18n();
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(guideStyles);
-  const insets = useSafeAreaInsets();
+  const insets = useModalInsets();
   const [step, setStep] = useState<GuideStep>("highlights");
   const [highlightsOn, setHighlightsOn] = useState(false);
   const [markerOn, setMarkerOn] = useState(false);
@@ -234,14 +235,17 @@ function ReadingGuideSession({
     <View
       accessibilityViewIsModal
       onAccessibilityEscape={onDismiss}
-      style={styles.overlay}
+      style={[
+        styles.overlay,
+        Platform.OS === "ios" && { paddingBottom: insets.bottom },
+      ]}
       testID="reading-guide"
     >
       <View
         style={[
           styles.panel,
-          {
-            paddingTop: insets.top,
+          { paddingTop: insets.top },
+          insets.sidePadding ?? {
             paddingLeft: insets.left,
             paddingRight: insets.right,
           },
@@ -380,10 +384,7 @@ function ReadingGuideSession({
         toc={practiceToc}
         currentSourceId={chapterId}
         onClose={closeContents}
-        onSelectSourceId={(id) => {
-          setChapterId(id);
-          closeContents();
-        }}
+        onSelectSourceId={setChapterId}
       />
     </View>
   );

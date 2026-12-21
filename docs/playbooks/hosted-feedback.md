@@ -24,9 +24,9 @@ Use `require_account`, not `get_current_user_id`: the latter can admit Local-Onl
 
 ## Client seams
 
-`packages/api/src/endpoints/feedback.ts` uses shared account/runtime-guarded auth transport, capability and submission deadlines, explicit idempotency and strict receipt checks. Multipart Content-Type belongs to the transport. Native uploads use `nativeMultipartFetch` with selected file URIs, not base64 or whole-file JS hydration. File extensions and MIME types are picker hints only. Web/Desktop show the filename if the browser cannot preview the original; an unavailable preview does not remove the attachment.
+`packages/api/src/endpoints/feedback.ts` uses shared account/runtime-guarded auth transport, a submission deadline, explicit idempotency and strict receipt checks. Multipart Content-Type belongs to the transport. Native uploads use `nativeMultipartFetch` with selected file URIs, not base64 or whole-file JS hydration. File extensions and MIME types are picker hints only. Web/Desktop show the filename if the browser cannot preview the original; an unavailable preview does not remove the attachment.
 
-`useFeedbackCapability` fails closed on old or disabled servers. Retirement discards stale data but leaves retry possible. Both forms key drafts by cache-admission epoch, retain drafts after failed sends and fence late results after account/backend changes. Blob previews and request controllers are released on unmount. Feedback text belongs only to transient form state, not analytics or general caches.
+`useFeedbackCapability` reads `features.feedback` from the [shared capability response](api-client.md#backend-capabilities) and fails closed if unavailable. Discovery failures never produce a retry prompt. Expiry hides new entry points but keeps an open draft; check current eligibility again before dispatch. Both forms key drafts by cache-admission epoch, retain drafts after failed sends and fence late results after account/backend changes. Blob previews and request controllers are released on unmount. Feedback text belongs only to transient form state, not analytics or general caches.
 
 ## Verification and isolated real services
 

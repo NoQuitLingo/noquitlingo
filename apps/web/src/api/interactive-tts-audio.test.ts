@@ -62,6 +62,35 @@ describe("Pcm16StreamPlayer", () => {
     expect(fake.sources[1].start).toHaveBeenCalledWith(2 + 2 / 24000);
   });
 
+  it("ignores late PCM and stale completions after interrupting a tracked reply", () => {
+    const fake = createFakeAudioContext();
+    const player = new Pcm16StreamPlayer(() => fake.context);
+    const drained = vi.fn();
+    const edges: boolean[] = [];
+    const unsubscribe = player.subscribePlaying(() =>
+      edges.push(player.playing),
+    );
+    const pcm = new Int16Array(2400).buffer;
+    player.beginPlaybackItem("first", drained);
+    player.enqueue(pcm);
+    const lateEnd = fake.sources[0].onended!;
+    fake.rawContext.currentTime += 0.04;
+    expect(player.interruptPlayback()).toEqual([{ id: "first", playedMs: 40 }]);
+    player.enqueue(pcm);
+    expect(player.playing).toBe(false);
+
+    player.beginPlaybackItem("next", drained);
+    player.enqueue(pcm);
+    player.finish();
+    lateEnd();
+    expect(player.playing).toBe(true);
+    expect(drained).not.toHaveBeenCalled();
+    fake.sources[1].onended!();
+    expect(drained).toHaveBeenCalledWith("next", 100);
+    expect(edges).toEqual([true, false, true, false]);
+    unsubscribe();
+  });
+
   it("immediately stops every scheduled source on interruption", async () => {
     const fake = createFakeAudioContext();
     const player = new Pcm16StreamPlayer(() => fake.context);

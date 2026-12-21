@@ -276,6 +276,8 @@ export function useUnifiedPlayerCore(options: {
           metadata: {
             book_id: contentId,
             book_title: retained.parentTitle,
+            content_language: retained.transcriptLanguage,
+            audio_language: retained.language,
             author: retained.creator ?? undefined,
             track_id: retained.resourceId,
             track_index: retained.chapterIndex ?? 0,
@@ -398,6 +400,8 @@ export function useUnifiedPlayerCore(options: {
           metadata: {
             book_id: contentId,
             book_title: book.title,
+            content_language: transcript.content_language,
+            audio_language: book.language,
             author: book.author ?? undefined,
             track_id: chapter.track_id,
             track_index: chapter.track_index,
@@ -735,6 +739,7 @@ export function useUnifiedPlayerCore(options: {
                   })),
                   metadata: {
                     ...previous.bundle.metadata,
+                    content_language: transcript.content_language,
                     subtitle_revision: transcript.transcript_revision,
                     transcript_status: "ready",
                   },

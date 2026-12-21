@@ -481,7 +481,7 @@ class ContentBundle(BaseModel):
     sentences: List[ContentSentence] = []  # 句子列表 (Podcast/RSS uses this)
 
     # Optional fields - Provider-dependent
-    language: str = "en"  # 语言代码 (默认为 English)
+    language: str = "und"  # Only a lookup may apply the account default.
     audio_url: Optional[str] = None  # 整体音频 URL (Podcast/Audiobook)
     thumbnail_url: Optional[str] = None  # 封面图
     published_at: Optional[datetime] = None  # 发布时间
@@ -574,6 +574,12 @@ class ContentBundleResponseCapabilities(BaseModel):
 class ContentBundleResponseMetadata(BaseModel):
     model_config = ConfigDict(extra="allow")
 
+    content_language: str = "und"
+    raw_language_tag: str | None = None
+    language_source: Literal["metadata", "sample", "parent", "unknown"] = "unknown"
+    language_revision: str | None = None
+    language_rule_version: int | None = None
+    processor_version: int | None = None
     capabilities: Optional[ContentBundleResponseCapabilities] = None
     pdf_load_policy: PdfLoadPolicy | None = None
 

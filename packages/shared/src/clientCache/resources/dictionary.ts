@@ -4,6 +4,11 @@ import type {
   DictionaryMultiLookupResponse,
   DictionarySourceListResponse,
 } from "@lumoralingo/api";
+import { dictionaryLanguagePath } from "@lumoralingo/api";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import { CacheReadError } from "../errors";
 import { localInputDigest } from "../../localData/identity";
 import { fetchConditionalCacheJson } from "../conditionalJson";
@@ -211,6 +216,13 @@ export function projectDictionarySources(
       capabilities: list(item.capabilities, text),
       status: member(item.status, ["ready", "missing", "error"] as const),
       artifact_version: integer(item.artifact_version),
+      ...fields(item, ["headword_language"]),
+      ...(item.entry_languages != null
+        ? { entry_languages: list(item.entry_languages, text) }
+        : {}),
+      ...(item.pronunciation_languages != null
+        ? { pronunciation_languages: list(item.pronunciation_languages, text) }
+        : {}),
       translation_languages:
         item.translation_languages == null
           ? []
@@ -325,11 +337,17 @@ function resource<T>(
   };
 }
 
-export const dictionarySourcesResource = (request: NavigationRequest) =>
+// Preserve installed English snapshots. New languages are separate partitions,
+// including source discovery, before network access or conditional validation.
+export const dictionarySourcesResource = (
+  request: NavigationRequest,
+  learningLanguage: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+) =>
   resource(request, {
     representation: "dictionary-sources-v2",
     id: "sources",
-    path: "/api/dictionary/sources",
+    parameters: learningLanguage === "en" ? undefined : { learningLanguage },
+    path: dictionaryLanguagePath("/api/dictionary/sources", learningLanguage),
     project: projectDictionarySources,
     usable: (data) => data.runtime?.state !== "unavailable",
   });
@@ -341,6 +359,7 @@ export function dictionaryLookupResource(
   request: NavigationRequest,
   word: string,
   sourceIds?: readonly string[],
+  learningLanguage: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
 ) {
   if (!word.trim()) invalid();
   const ids = [...new Set((sourceIds ?? []).map(sourceId))].sort();
@@ -350,10 +369,16 @@ export function dictionaryLookupResource(
   return resource<DictionaryMultiLookupResponse>(request, {
     representation: "dictionary-lookup-v2",
     id: word,
-    parameters: { sourceIds: ids },
-    path: `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}${query ? "&" : "?"}retained_result=true`,
+    parameters:
+      learningLanguage === "en"
+        ? { sourceIds: ids }
+        : { sourceIds: ids, learningLanguage },
+    path: dictionaryLanguagePath(
+      `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}${query ? "&" : "?"}retained_result=true`,
+      learningLanguage,
+    ),
     content: {
-      key: `dictionary-lookup/${encodeURIComponent(word)}/${ids.join(",") || "all"}/v1`,
+      key: `dictionary-lookup/${learningLanguage === "en" ? "" : learningLanguage + "/"}${encodeURIComponent(word)}/${ids.join(",") || "all"}/v1`,
       revisionOf: (data) =>
         localInputDigest(
           [...data.results]

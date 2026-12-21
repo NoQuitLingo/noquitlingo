@@ -7,6 +7,7 @@ import hashlib
 
 from app.core.db import get_db
 from app.core.datetime_utils import ensure_utc_datetime
+from app.models.core.language_schemas import LearningLanguage
 from app.models.orm import SentenceReviewItem, VocabLearningLog
 from app.services.content.subscription import source_title_service
 from app.services.learning.vocabulary_service import (
@@ -31,22 +32,32 @@ from app.services.core.cache_invalidation import (
     invalidate_lookup_log_write,
     invalidate_vocab_review_content,
 )
+from app.services.core.local_command_receipts import claim_local_command
 from app.services.core.cache_service import cache_service
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
 )
 from app.services.learning.lexical_item import (
+    LexicalItemIdentity,
+    LexicalItemType,
     LexicalItemValidationError,
+    canonicalize_lexical_item,
     try_canonicalize_lexical_item,
 )
 from app.services.learning.lexical_mastery_service import (
     get_mastered_lexical_item_keys,
 )
-from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
+from app.services.learning.source_admission import learning_book_id
+from app.services.learning.vocabulary_lookup_service import (
+    record_vocabulary_lookup,
+    verify_lookup_source,
+    vocabulary_lookup_source_clause,
+)
 from app.services.learning.reading_review_service import (
     lock_reading_review_query_source,
     record_ordinary_reading_query,
 )
+
 
 router = APIRouter(prefix="/api/vocabulary", tags=["vocabulary"])
 
@@ -83,6 +94,24 @@ async def log_vocabulary_lookup(
 ):
     """Create or update one vocabulary lookup record per source context."""
     try:
+        receipt, fresh = await claim_local_command(
+            db,
+            user_id=user_id,
+            operation_id=payload.operation_id,
+            domain="vocabulary-log",
+            payload=payload.model_dump(mode="json"),
+        )
+        if not fresh:
+            return VocabularyLogWriteResponse.model_validate(receipt.result)
+        await verify_lookup_source(
+            db,
+            user_id=user_id,
+            source_type=payload.source_type,
+            source_id=payload.source_id,
+            learning_language=payload.learning_language,
+            content_revision=payload.content_revision,
+            context_sentence=payload.context_sentence,
+        )
         reading_source_admitted = False
         if payload.source_id and payload.sentence_index is not None:
             reading_source_admitted = await lock_reading_review_query_source(
@@ -93,6 +122,8 @@ async def log_vocabulary_lookup(
         result = await record_vocabulary_lookup(
             db=db,
             user_id=user_id,
+            learning_language=payload.learning_language,
+            item_type=payload.item_type,
             word=payload.word,
             source_type=payload.source_type,
             source_id=payload.source_id,
@@ -113,6 +144,7 @@ async def log_vocabulary_lookup(
                 unit_source_id=payload.source_id,
                 sentence_index=payload.sentence_index,
                 sentence_text=payload.context_sentence or payload.word,
+                learning_language=payload.learning_language,
                 query=payload.word,
                 title=payload.chapter_title,
                 subtitle=payload.source_title,
@@ -121,6 +153,10 @@ async def log_vocabulary_lookup(
                 commit=False,
             )
         response = VocabularyLogWriteResponse(
+            operation_id=payload.operation_id,
+            learning_language=result.identity.learning_language,
+            item_type=result.identity.item_type,
+            canonical_text=result.identity.canonical_text,
             status=result.status,
             id=result.record_id,
             lookup_count=result.lookup_count,
@@ -128,6 +164,7 @@ async def log_vocabulary_lookup(
             last_looked_up_at=result.last_looked_up_at,
         )
 
+        receipt.result = response.model_dump(mode="json")
         if result.changed:
             await record_desktop_local_mutation_if_enabled(
                 db,
@@ -155,7 +192,7 @@ async def log_vocabulary_lookup(
     except Exception:
         await db.rollback()
         raise
-    if result.changed:
+    if result.changed or reading_source_admitted:
         await invalidate_lookup_log_write(user_id)
     return response
 
@@ -163,6 +200,7 @@ async def log_vocabulary_lookup(
 @router.delete("/logs/{log_id}", response_model=VocabularyDeleteResponse)
 async def delete_lookup_log(
     log_id: int,
+    learning_language: LearningLanguage,
     current_source_id: Optional[str] = Query(default=None),
     current_sentence_index: Optional[int] = Query(default=None, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -170,6 +208,7 @@ async def delete_lookup_log(
 ):
     stmt = select(VocabLearningLog).where(
         VocabLearningLog.id == log_id,
+        VocabLearningLog.learning_language == learning_language,
         VocabLearningLog.user_id == user_id,
     )
     result = await db.execute(stmt)
@@ -180,8 +219,10 @@ async def delete_lookup_log(
     review_item_updated = False
     review_item_deleted = False
 
-    log_identity = try_canonicalize_lexical_item(log_entry.word)
-    normalized_word = log_identity.canonical_text if log_identity else ""
+    log_identity = LexicalItemIdentity(
+        log_entry.learning_language, log_entry.item_type, log_entry.canonical_text
+    )
+    normalized_word = log_identity.canonical_text
     normalized_sentence = (log_entry.context_sentence or "").strip()
     source_id = (log_entry.source_id or "").strip()
     current_source_id_value = str(
@@ -217,6 +258,7 @@ async def delete_lookup_log(
             review_source_id = current_source_id_value
         review_stmt = select(SentenceReviewItem).where(
             SentenceReviewItem.user_id == user_id,
+            SentenceReviewItem.learning_language == log_identity.learning_language,
             SentenceReviewItem.source_id == review_source_id,
             SentenceReviewItem.sentence_text == normalized_sentence,
         )
@@ -233,9 +275,8 @@ async def delete_lookup_log(
                 item
                 for item in current_items
                 if (
-                    (item_identity := try_canonicalize_lexical_item(item)) is None
-                    or log_identity is None
-                    or item_identity.key != log_identity.key
+                    try_canonicalize_lexical_item(item, log_identity.learning_language)
+                    != log_identity
                 )
             ]
 
@@ -244,11 +285,10 @@ async def delete_lookup_log(
                 review_item_updated = True
 
     await db.delete(log_entry)
-    await db.commit()
-
-    await invalidate_vocab_review_content(user_id)
-
     response = VocabularyDeleteResponse(
+        learning_language=log_identity.learning_language,
+        item_type=log_identity.item_type,
+        canonical_text=log_identity.canonical_text,
         status="deleted",
         deleted_log_id=log_id,
         review_item_updated=review_item_updated,
@@ -264,25 +304,30 @@ async def delete_lookup_log(
         operation="delete",
         payload={
             **response.model_dump(mode="json"),
-            "word": normalized_word,
+            "word": log_entry.word,
             "source_id": source_id,
             "current_source_id": current_source_id_value or None,
             "current_sentence_index": current_sentence_index_value,
-            "context_sentence": normalized_sentence,
+            "context_sentence": log_entry.context_sentence,
         },
+        commit=False,
     )
+    await db.commit()
+    await invalidate_vocab_review_content(user_id)
     return response
 
 
 @router.get("/logs", response_model=List[VocabularyLogItem])
 async def get_lookup_logs(
+    learning_language: LearningLanguage,
+    item_type: LexicalItemType | None = None,
     source_id: Optional[str] = Query(default=None),
-    scope: Literal["unit", "current_book"] = "unit",
+    scope: Literal["unit", "current_book", "book"] = "unit",
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(
         default=0,
         ge=0,
-        description="Legacy offset pagination; prefer the before_* cursor pair.",
+        description="Offset pagination; prefer the before_* cursor pair.",
     ),
     before_created_at: Optional[datetime] = Query(
         default=None,
@@ -321,18 +366,35 @@ async def get_lookup_logs(
         ensure_utc_datetime(before_created_at_value) if has_cursor_time else None
     )
     cursor_id = int(before_id_value) if has_cursor_id else None
-    target_source_id = (source_id or "").strip()
+    target_source_id = (getattr(source_id, "default", source_id) or "").strip()
     is_current_book_scope = scope == "current_book"
-    stmt = select(VocabLearningLog).where(VocabLearningLog.user_id == user_id)
+    stmt = select(VocabLearningLog).where(
+        VocabLearningLog.user_id == user_id,
+        VocabLearningLog.learning_language == learning_language,
+    )
+    if item_type is not None:
+        stmt = stmt.where(VocabLearningLog.item_type == item_type)
     if is_current_book_scope:
         stmt = apply_epub_artifact_source_filter(
             stmt,
             VocabLearningLog.source_id,
             target_source_id,
         )
+    elif scope == "book":
+        if learning_book_id(target_source_id) is None:
+            raise HTTPException(422, "Book scope requires a book ID")
+        stmt = stmt.where(vocabulary_lookup_source_clause(user_id, target_source_id))
     elif target_source_id:
         stmt = stmt.where(VocabLearningLog.source_id == target_source_id)
     if cursor_created_at is not None and cursor_id is not None:
+        anchor = await db.scalar(
+            stmt.with_only_columns(VocabLearningLog.id).where(
+                VocabLearningLog.id == cursor_id,
+                VocabLearningLog.last_looked_up_at == cursor_created_at,
+            )
+        )
+        if anchor is None:
+            raise HTTPException(409, "vocabulary_cursor_changed")
         stmt = _apply_vocab_log_before_cursor(
             stmt,
             before_created_at=cursor_created_at,
@@ -380,7 +442,7 @@ async def get_lookup_logs(
         result = await db.execute(page_stmt.limit(limit_value))
         rows = list(result.scalars().all())
 
-    mastered_keys = await get_mastered_lexical_item_keys(db, user_id)
+    mastered_keys = await get_mastered_lexical_item_keys(db, user_id, learning_language)
 
     unresolved_title_rows = []
     for row in rows:
@@ -437,6 +499,9 @@ async def get_lookup_logs(
         )
         items.append(
             VocabularyLogItem(
+                learning_language=row.learning_language,
+                item_type=row.item_type,
+                canonical_text=row.canonical_text,
                 id=row.id,
                 word=row.word,
                 source_type=row.source_type,
@@ -449,18 +514,24 @@ async def get_lookup_logs(
                 lookup_count=max(1, int(row.lookup_count or 1)),
                 first_looked_up_at=row.first_looked_up_at,
                 last_looked_up_at=row.last_looked_up_at,
-                is_mastered=(
-                    (identity := try_canonicalize_lexical_item(row.word)) is not None
-                    and identity.key in mastered_keys
-                ),
+                is_mastered=(row.item_type, row.canonical_text) in mastered_keys,
             )
         )
     return items
 
 
+def _read_identity(word: str, learning_language: str, item_type: LexicalItemType):
+    try:
+        return canonicalize_lexical_item(word, learning_language, item_type=item_type)
+    except LexicalItemValidationError as exc:
+        raise HTTPException(422, "learning_item_invalid") from exc
+
+
 @router.get("/contexts", response_model=List[VocabularyContext])
 async def get_word_contexts(
     word: str,
+    learning_language: LearningLanguage,
+    item_type: LexicalItemType,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
@@ -469,10 +540,12 @@ async def get_word_contexts(
     Lookup history for a specific item.
     This endpoint is dedicated to explicit user lookups (VocabLearningLog).
     """
+    _read_identity(word, learning_language, item_type)
     return await fetch_word_contexts(
         db=db,
         user_id=user_id,
         word=word,
+        learning_language=learning_language,
         limit=limit,
     )
 
@@ -480,6 +553,8 @@ async def get_word_contexts(
 @router.get("/usages", response_model=List[VocabularyContext])
 async def get_word_usages(
     word: str,
+    learning_language: LearningLanguage,
+    item_type: LexicalItemType,
     limit: int = 10,
     exclude_sentence: Optional[str] = Query(default=None),
     source_type: Optional[str] = Query(default=None),
@@ -491,6 +566,7 @@ async def get_word_usages(
     """
     Explore other usages for a word/collocation, regardless of prior lookup history.
     """
+    identity = _read_identity(word, learning_language, item_type)
     vocab_ver = await cache_service.get_version("vocab", user_id)
     key = cache_service.namespaced(
         "vocab",
@@ -499,8 +575,10 @@ async def get_word_usages(
         user_id,
         "ver",
         str(vocab_ver),
+        learning_language,
+        item_type,
         "w",
-        _hash_token(word),
+        _hash_token(identity.canonical_text),
         "ex",
         _hash_token(exclude_sentence),
         "st",
@@ -521,6 +599,7 @@ async def get_word_usages(
         db=db,
         user_id=user_id,
         word=word,
+        learning_language=learning_language,
         limit=limit,
         exclude_sentence=exclude_sentence,
         source_type=source_type,

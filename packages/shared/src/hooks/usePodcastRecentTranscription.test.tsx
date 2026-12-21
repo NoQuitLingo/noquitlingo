@@ -8,7 +8,20 @@ import {
 } from "@lumoralingo/api";
 import { usePodcastRecentTranscription } from "./usePodcastRecentTranscription";
 
+const capabilities = vi.hoisted(() => vi.fn());
+vi.mock("../client-policy", async (original) => ({
+  ...(await original<typeof import("../client-policy")>()),
+  useClientCapabilities: capabilities,
+}));
+
+const recent = {
+  state: "available",
+  window_seconds: 15,
+  prepared_audio: true,
+  tempo_restoration: true,
+};
 const response: PodcastRecentTranscriptionResponse = {
+  content_language: "en-US",
   text: "I'd listen again.",
   media_start_seconds: 100,
   media_end_seconds: 115,
@@ -28,16 +41,71 @@ function options() {
 }
 beforeEach(() => {
   authService.setSessionScope("recent-account-a");
-  vi.spyOn(podcastApi, "recentTranscriptionCapability").mockResolvedValue({
-    available: true,
-    window_seconds: 15,
-    prepared_audio: true,
-    tempo_restoration: true,
+  capabilities.mockReturnValue({
+    features: { podcast_recent_transcription: recent },
   });
 });
 afterEach(() => {
   vi.restoreAllMocks();
   authService.setSessionScope(null);
+});
+
+it.each([
+  { ...recent, state: "locked" },
+  null,
+  { ...recent, prepared_audio: false },
+])(
+  "does not capture, pause, or upload when prepared Clip is unsupported",
+  async (feature) => {
+    capabilities.mockReturnValue({
+      features: { podcast_recent_transcription: feature },
+    });
+    const input = {
+      ...options(),
+      pause: vi.fn(),
+      prepareAudio: true,
+      waitForCapture: true,
+    };
+    const post = vi.spyOn(podcastApi, "transcribeRecent");
+    const { result } = renderHook(() => usePodcastRecentTranscription(input));
+    expect(result.current.available).toBe(false);
+    await act(() => result.current.transcribe());
+    expect(input.snapshot).not.toHaveBeenCalled();
+    expect(input.pause).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  },
+);
+
+it("retires a pending capture if Clip is withdrawn while permission is being checked", async () => {
+  const input = options();
+  let approve!: (value: boolean) => void;
+  const confirmUpload = () =>
+    new Promise<boolean>((resolve) => {
+      approve = resolve;
+    });
+  const pause = vi.fn();
+  const post = vi.spyOn(podcastApi, "transcribeRecent");
+  const { result, rerender } = renderHook(() =>
+    usePodcastRecentTranscription({
+      ...input,
+      confirmUpload,
+      pause,
+      waitForCapture: true,
+    }),
+  );
+  let pending!: Promise<void>;
+  act(() => {
+    pending = result.current.transcribe();
+  });
+  expect(input.snapshot).toHaveBeenCalledWith(15);
+  capabilities.mockReturnValue(null);
+  rerender();
+  await act(async () => {
+    approve(true);
+    await pending;
+  });
+  expect(pause).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
 });
 
 it("reports unsupported native binaries and unreadable sources without submitting ASR", async () => {
@@ -161,6 +229,38 @@ it("retries preparation against the same capture and pauses only when taking the
     audio: { pcm_base64: "prepared" },
     replayAudio,
   });
+});
+
+it("does not retry a frozen sped-up clip after tempo restoration is withdrawn", async () => {
+  const input = options();
+  const window = await input.snapshot();
+  const snapshot = vi.fn(async () => ({
+    ...window,
+    captureStage: "post_speed" as const,
+    playbackRate: 1.5,
+  }));
+  const post = vi
+    .spyOn(podcastApi, "transcribeRecent")
+    .mockRejectedValue(new Error("offline"));
+  const { result, rerender } = renderHook(() =>
+    usePodcastRecentTranscription({
+      ...input,
+      snapshot,
+      prepareAudio: true,
+    }),
+  );
+  await act(() => result.current.transcribe());
+  expect(result.current.state.status).toBe("error");
+  capabilities.mockReturnValue({
+    features: {
+      podcast_recent_transcription: { ...recent, tempo_restoration: false },
+    },
+  });
+  rerender();
+  await act(() => result.current.transcribe());
+  expect(result.current.state.status).toBe("unavailable");
+  expect(post).toHaveBeenCalledOnce();
+  expect(snapshot).toHaveBeenCalledOnce();
 });
 
 it("does not reuse a frozen window for upload when a retry discovers permission is Off", async () => {

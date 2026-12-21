@@ -42,8 +42,10 @@ Web / Electron
 
 Mobile native app
   native PDF screen
-    └─ dedicated WebView at /mobile-pdf/:itemId
-         └─ PDF.js pages; no desktop thumbnail sidebar
+    └─ WebView with the packaged PDF reader shell
+         └─ PDF.js pages from the selected account's API
+
+Older mobile builds still load /mobile-pdf/:itemId on the website.
 ```
 
 Web/Desktop PDF and native-hosted Mobile PDF fold top chrome on downward scroll and reveal it on reverse travel. EPUB uses the same focused `@lumoralingo/shared/reader-chrome` direction owner, including native prose/image-page renderers and the native PDF visual fallback. Chrome is a translated overlay over a stable reader viewport, not an animated grid row/height. Reserve its measured height once in scrollable content (never toggle that inset on collapse), so folding cannot resize, rescale, or reposition pages. Only user wheel/touch/keyboard/scrollbar input owns folding; programmatic resume and page jumps must not hide the header. Open tools remain visible, and Web Tab/Escape reveals controls for keyboard access. Fold chrome without unmounting the reader, changing page identity, or writing progress.
@@ -81,13 +83,21 @@ Every bridge operation retains finite deadlines, bounds, session/source checks a
 native epoch fences; explicit RETIRE/pagehide/logout/revocation still retire all
 ports. Raster restoration is cache-only. Speculative preview acquisition needs a
 current native token and synchronizable runtime; retained admission alone cannot
-start it. This does not install an offline WebView shell or persist PDF.js full bytes.
+start it. Admission and a packaged shell alone do not make PDF.js bytes available
+offline. Use the [automatic page cache](#automatic-pdf-page-cache) for offline reading instead.
 
-The native shell request uses `Cache-Control: no-cache` to revalidate deployable
-HTML rather than indefinitely reuse WebKit's old HTML/asset graph across upgrades.
-This does not clear native content, annotations, bookmarks or the instant preview;
-missing shell recovery retains its existing visual fallback. Suppress WebView's
-built-in diagnostic error page; the translated native overlay owns Retry, visual
+Metro runs `apps/mobile/scripts/prepare-native-pdf-reader.cjs` to build a
+self-contained reader from `NativePdfReaderApp`, including its worker, CSS,
+translations, decoders, fonts, CMaps and licenses. The native loader verifies the
+packaged size and SHA-256 before admitting the HTML. The profile's backend origin
+sets the WebView's logical same-origin base, not the source of the HTML.
+Navigation outside the initial shell is denied. Only this document's scoped API calls use the profile's backend;
+never fetch the shell from that backend or fall back to the website. Keep the
+website's `/mobile-pdf` route for older binaries.
+
+Test a packaged build with the website unavailable, then block the API separately
+to distinguish retained metadata/preview from missing document bytes. Suppress
+WebView's built-in diagnostic error page; the native overlay owns Retry, visual
 fallback and Back without exposing native domains, URLs or descriptions.
 PDF.js text spans must opt back into pointer events inside the inert text-layer
 root. Each page wrapper is `select-none`, with the text layer explicitly
@@ -204,10 +214,11 @@ its target until the matching viewport observation; intermediate page-zero
 observations cannot become new progress. Annotation reads remain independent.
 
 Embedded PDF manifest caching must use the existing native Expo SQLite owner, not a
-second WebView IndexedDB database. Its session-bound cache bridge exposes only this
-document's projected PDF manifest: no SQL, paths, other resources/accounts, or
-caller-selected quotas. Native validates keys/payloads and owns timestamps and
-limits. Bridge requests are bounded, expire, and fail back to online reads when
+second WebView IndexedDB database. Its session-bound cache bridge exposes this
+document's projected manifest and read-only, bounded parts of admitted page
+images: no SQL, paths, other resources/accounts, or caller-selected quotas.
+Native validates keys and payloads and owns timestamps and limits. Bridge
+requests are bounded, expire, and fail back to online reads when
 storage is unavailable; retirement rejects pending replies. Native cache clears
 notify the embedded cache after durable invalidation, while denial retires its
 display immediately. Final native artifact verification remains on the delivery
@@ -221,9 +232,9 @@ not issue image HTTP or delay the ordinary reader. No thumbnail substitution,
 base64 bridge snapshot, new image store or WebView pool is needed. Withdraw the
 preview on identity/revision changes, denial, expiry, clear, navigation, errors or
 the matching real canvas. It never records reading activity or progress. After
-that canvas, a bounded delayed prefetch may fill the existing page-image cache for
-only the current page, cancelling obsolete work. Measure preview decode and real
-canvas separately; a cache miss keeps the normal loading path.
+that canvas, use [automatic page caching](#automatic-pdf-page-cache).
+Measure preview decode and real canvas separately; a cache miss keeps the
+normal loading path.
 
 Durable page bookmarks use a separate, bounded `PDF_PROGRESS_REQUEST` bridge to
 native business MMKV. It permits only read/CAS/list for this account and PDF;
@@ -284,8 +295,11 @@ claims.
 
 An HTTP-200 text response can contain `status: unavailable` with
 `pdf_text_extraction_failed` for a page. Preserve this as a retryable window
-failure, never as a successful empty-page check. Annotation reads have their own
-15-second deadlines and are aborted on scope/source retirement.
+failure, never as a successful empty-page check. Keep denial and revision handling
+independent of UI. Show the window retry only when the current page finished
+rendering without selectable text: a failed request does not mean the PDF.js
+text layer is empty. Annotation reads have their own 15-second deadlines and
+are aborted on scope/source retirement.
 
 The embedded runtime forwards only successful scoped PDF progress and OCR
 mutations via a fixed `PDF_CONTENT_CHANGED` operation. No request body, query,
@@ -369,8 +383,9 @@ existing bundle and asset endpoints, not a second public API:
 - Desktop thumbnail visibility is demand eligibility, not permission to start an
   unbounded image burst. Wait for document/resume readiness, admit at most two
   unresolved thumbnail images per account/source/revision, and release slots on
-  load or error. Keep completed images visible without auto-retrying failures;
-  ignore retired callbacks. Thumbnail work must not consume all managed reader
+  load or error. Keep successful images visible; failed images leave a numbered
+  page target, not a broken image or a retry loop. Ignore retired callbacks.
+  Thumbnail work must not consume all managed reader
   leases and prevent the primary PDF ticket/byte request from starting.
 - Existing `local-book` cover aliases use freshly admitted small cover objects.
   Their HEAD/304 reads no provider body; GET requires no PDF materialization,
@@ -481,18 +496,50 @@ same backend/account/source/exact revision and enables immediate local resume an
 navigation saves. A failed remote read is unknown, never a fabricated page-zero
 cursor. `POST /api/content/progress/sync` conditionally applies pending changes
 using an opaque progress version, not the file revision as a concurrency token.
-Applying a late resume must not override explicit user navigation; initial scroll
-alignment must not emit a new page write. Normal sync is quiet; local save failure
+Apply the local resume immediately. A distinct, clean server position can correct
+it in either direction only while the reader is untouched. A conflict, explicit
+page request or user interaction stops automatic moves. Initial and corrected
+scroll alignment must not emit page writes. Normal sync is quiet; local save failure
 and an entry-time choice between independently changed positions are actionable.
 See [Local-first page progress](../plans/2026-09-13-local-first-page-progress.md).
 
 PDF.js document objects are also fenced by account scope/source/revision; old
 objects are immediately hidden when that identity changes and asynchronously
-destroyed by their loader. Permission denial on manifest, progress or PDF bytes withdraws the
-manifest; transient metadata/progress failures retain eligible content quietly.
-Unavailable required PDF bytes retain their own direct retry.
-This cache does not make the PDF bytes an explicit offline download.
-Native-device verification must not be inferred from browser coverage.
+destroyed by their loader. Permission denial or confirmed PDF revision replacement
+on the manifest, progress read or document bytes withdraws the directory through
+the cache owner. A progress write conflict alone is not a revision change.
+Transient metadata/progress failures retain eligible content quietly. If the
+first position lookup fails without a local bookmark, reveal the painted page
+without inventing a resume position. Ordinary directory caching does not
+download the document.
+
+## Automatic PDF Page Cache
+
+- No download action, dedicated document store or offline mode. Keep the
+  admitted directory, page bookmarks and existing full-page image cache as
+  separate owners. PDF.js still reads the original online; do not assume that
+  a partial set of byte ranges can reconstruct a page after restart.
+- After a displayed page settles for 500 ms, warm its exact-revision
+  `pages/{index}` image. Only on confirmed Wi-Fi, read **up to the next two**
+  pages in order. Unknown or cellular means the current page only. Stop on
+  navigation, loss of Wi-Fi during look-ahead, cancellation, a failed or
+  transient read, or the end of the document. The general visual preparation
+  job must not issue PDF image requests. Never block painting, scan the book,
+  substitute thumbnails or extend storage/retention limits.
+- On a connection failure, keep normal navigation and show available pages
+  from the account/backend/source/revision-scoped image cache. Native owns
+  the files; the WebView requests at most 192 KiB of page bytes per packet.
+  Check the projected directory, exact revision, page bounds, session and
+  retention before serving parts. A loading preview alone is not a read.
+  Do not promise selectable text or OCR on offline images.
+- At a miss, let the reader go back or retry; reconnect should recover in
+  place. Reacquire missing credentials through the same admitted native host,
+  not cookies. Respect newer navigation while recovering. Save only a selected
+  page that actually painted; a missing page never replaces the last readable
+  bookmark. Denial, retirement and revision changes are not offline permission.
+- Verify by reopening in a new reader lifetime without content HTTP, checking
+  real image pixels, a cache miss, progress and reconnection. Separately test
+  packaged cold starts from the shelf; cache eviction can remove any page.
 
 ## PDF.js Worker Contract
 

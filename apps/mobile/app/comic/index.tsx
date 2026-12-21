@@ -3,7 +3,7 @@ import ComicLibraryScreen from "../../src/features/visual-reading/ComicLibrarySc
 
 export default function ComicLibraryRoute() {
   return (
-    <FeatureRoute feature="comics">
+    <FeatureRoute feature="comics" workflowKey="comic-library">
       <ComicLibraryScreen />
     </FeatureRoute>
   );

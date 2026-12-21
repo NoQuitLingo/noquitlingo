@@ -34,6 +34,7 @@ interface SentenceItem {
 
 interface CompletedViewProps {
   article: ArticleData | null;
+  contentLanguage: string;
   sentences?: Array<string | SentenceItem>;
   studyHighlights: SentenceStudyHighlights;
   progress: Progress;
@@ -100,6 +101,7 @@ const HighlightedText = ({
 
 const CompletedView = ({
   article,
+  contentLanguage,
   sentences = [],
   studyHighlights,
   progress,
@@ -321,6 +323,7 @@ const CompletedView = ({
       {/* Sentence Inspector */}
       <SentenceInspector
         sentence={selectedSentence}
+        contentLanguage={contentLanguage}
         unclearInfo={
           selectedSentenceInfo
             ? {

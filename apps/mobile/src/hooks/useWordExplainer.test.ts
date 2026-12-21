@@ -168,6 +168,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   activityProbe.clear();
   vi.mocked(useSharedWordExplainer).mockReturnValue({
+    learningLanguage: "en",
     selectedWord: null,
     lookupObservationContext: null,
     activeInspectorSection: "dictionary",
@@ -351,6 +352,7 @@ describe("mobile useWordExplainer wrapper", () => {
   it("records review enrollment only after the mastery mutation succeeds", async () => {
     const recordLookupInteraction = vi.fn();
     vi.mocked(useSharedWordExplainer).mockReturnValueOnce({
+      learningLanguage: "en",
       selectedWord: null,
       lookupObservationContext: null,
       activeInspectorSection: "dictionary",
@@ -372,6 +374,8 @@ describe("mobile useWordExplainer wrapper", () => {
     );
 
     expect(lexicalMasteryApi.set).toHaveBeenCalledWith({
+      learning_language: "en",
+      item_type: "word",
       text: "tenacious",
       mastered: false,
     });

@@ -1,8 +1,16 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { sentenceStudyApi, type StudyLearningInput } from "@lumoralingo/api";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+import { resolveTeachingLanguage } from "../language/learningLanguage";
 import type { SentenceHelpMode, SentenceHelpTarget } from "./useSentenceHelp";
 
-type StudyHelpTarget = SentenceHelpTarget & { sentenceIndex: number };
+type StudyHelpTarget = Omit<SentenceHelpTarget, "learningLanguage"> & {
+  sentenceIndex: number;
+  learningLanguage?: LearningLanguage | null;
+};
 
 export type SentenceStudyAnswer = Pick<
   StudyLearningInput,
@@ -13,7 +21,7 @@ export type SentenceStudyAnswer = Pick<
 >;
 
 type StudyHelpPopup = {
-  target: StudyHelpTarget;
+  target: SentenceHelpTarget & { sentenceIndex: number };
   isCurrent: () => boolean;
   beforeReveal: () => Promise<boolean>;
 };
@@ -31,7 +39,9 @@ type StudyHelpEvidence = {
 };
 
 /** Owns explicit confusion on one Study item, independent of the popup's lifetime. */
-export function useSentenceStudyHelp() {
+export function useSentenceStudyHelp(
+  learningLanguage: LearningLanguage | null = DEFAULT_LEARNING_LANGUAGE,
+) {
   const [popup, setPopup] = useState<StudyHelpPopup | null>(null);
   const active = useRef<StudyHelpPopup | null>(null);
   const evidence = useRef<StudyHelpEvidence | null>(null);
@@ -60,44 +70,65 @@ export function useSentenceStudyHelp() {
       highlightedItems: string[],
       onEnrollmentError: (error: unknown) => void,
     ) => {
-      if (active.current || !target.text.trim() || !itemCurrent()) return false;
+      const requested =
+        target.learningLanguage === undefined
+          ? learningLanguage
+          : target.learningLanguage;
+      const { learningLanguage: language, contentLanguage } =
+        resolveTeachingLanguage(target.contentLanguage, requested);
+      if (
+        !language ||
+        language !== requested ||
+        active.current ||
+        !target.text.trim() ||
+        !itemCurrent()
+      )
+        return false;
+      const key = JSON.stringify([
+        target.key,
+        language,
+        contentLanguage,
+        target.revision,
+        target.sentenceIndex,
+      ]);
       const item: StudyHelpEvidence =
-        evidence.current?.key === target.key
+        evidence.current?.key === key
           ? evidence.current
-          : { key: target.key, enrolled: false, requests: [] };
+          : { key, enrolled: false, requests: [] };
+      const intent = {
+        learning_language: language,
+        content_language: contentLanguage,
+        source_id: target.sourceId,
+        content_revision: target.revision ?? undefined,
+        sentence_index: target.sentenceIndex,
+        sentence_text: target.text,
+        reason: "sentence_unclear" as const,
+        highlighted_items: [...highlightedItems],
+        difficulty_type: "meaning",
+      };
       evidence.current = item;
 
       const enroll = () => {
         if (item.enrolled) return Promise.resolve(true);
         if (!itemCurrent()) return Promise.resolve(false);
         // A retry waits for the same in-flight write; mode changes never enroll again.
-        item.saving ??= sentenceStudyApi
-          .recordReviewEvidence({
-            source_id: target.sourceId,
-            content_revision: target.revision ?? undefined,
-            sentence_index: target.sentenceIndex,
-            sentence_text: target.text,
-            reason: "sentence_unclear",
-            highlighted_items: highlightedItems,
-            difficulty_type: "meaning",
-          })
-          .then(
-            () => {
-              item.enrolled = true;
-              item.saving = undefined;
-              return true;
-            },
-            (error) => {
-              item.saving = undefined;
-              if (itemCurrent()) onEnrollmentError(error);
-              return false;
-            },
-          );
+        item.saving ??= sentenceStudyApi.recordReviewEvidence(intent).then(
+          () => {
+            item.enrolled = true;
+            item.saving = undefined;
+            return true;
+          },
+          (error) => {
+            item.saving = undefined;
+            if (itemCurrent()) onEnrollmentError(error);
+            return false;
+          },
+        );
         return item.saving;
       };
       let initialWrite: Promise<boolean> | undefined = enroll();
       const session: StudyHelpPopup = {
-        target,
+        target: { ...target, learningLanguage: language, contentLanguage },
         isCurrent: () => active.current === session && itemCurrent(),
         beforeReveal: () => {
           const writing = initialWrite ?? enroll();
@@ -109,7 +140,7 @@ export function useSentenceStudyHelp() {
       setPopup(session);
       return true;
     },
-    [],
+    [learningLanguage],
   );
 
   const noteMode = useCallback((mode: SentenceHelpMode) => {

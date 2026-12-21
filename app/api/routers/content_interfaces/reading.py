@@ -32,7 +32,9 @@ async def api_reading_wordwise(
 ):
     """Generate hints without recording lookups, mastery or review activity."""
     try:
-        return await reading_wordwise_service.generate(user_id, request.items)
+        return await reading_wordwise_service.generate(
+            user_id, request.items, learning_language=request.learning_language
+        )
     except WordWiseBusyError as exc:
         raise ApplicationError(
             code="WORDWISE_BUSY",

@@ -115,10 +115,13 @@ async function mockSettingsApis(page: Page) {
   await installStrictApiMock(page, "critical settings", async (route, url) => {
     switch (url.pathname) {
       case "/api/settings/wordbooks":
+        expect(url.searchParams.get("learning_language")).toBe("en");
         await fulfillJson(route, {
+          learning_language: "en",
           items: [
             {
               id: 6101,
+              learning_language: "en",
               lifetime_id: wordbookLifetimeId,
               name: "Core Review Words",
               is_active: true,
@@ -139,6 +142,7 @@ async function mockSettingsApis(page: Page) {
         expect(url.searchParams.get("offset")).toBe("0");
         expect(url.searchParams.get("limit")).toBe("200");
         await fulfillJson(route, {
+          learning_language: "en",
           book_id: 6101,
           book_lifetime_id: wordbookLifetimeId,
           revision: "critical-wordbook:1",
@@ -151,8 +155,9 @@ async function mockSettingsApis(page: Page) {
       case "/api/learning/highlight-state":
         expect(route.request().method()).toBe("GET");
         await fulfillJson(route, {
-          schema_version: 2,
-          revision: `v2:sha256:${"c".repeat(64)}`,
+          schema_version: 3,
+          learning_language: "en",
+          revision: `v3:sha256:${"c".repeat(64)}`,
           generated_at: "2026-06-28T00:00:00.000Z",
           wordbook: { words: ["context", "phrase", "review"], phrases: [] },
           unfamiliar: { words: [], phrases: [] },
@@ -284,7 +289,7 @@ for (const viewport of [
     });
     const panel = page.locator("section").filter({ has: heading });
     const toggle = panel.getByRole("button", {
-      name: "Share usage analytics",
+      name: "Share usage data",
       exact: true,
     });
     await panel.evaluate((element) =>
@@ -293,9 +298,8 @@ for (const viewport of [
     await expect(heading).toBeVisible();
     await expect(toggle).toBeDisabled();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await expect(
-      panel.getByText(/not configured for this server/),
-    ).toBeVisible();
+    const unavailable = panel.getByText(/isn’t enabled on this server/);
+    await expect(unavailable).toBeVisible();
     expect(
       await panel.evaluate(
         (element) => element.scrollWidth <= element.clientWidth,
@@ -304,11 +308,11 @@ for (const viewport of [
     const bounds = await panel.boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
-    const retention = panel.getByText(
-      /Turning this off deletes unsent analytics/,
-    );
+    await expect(
+      panel.getByText(/Turning this off deletes unsent analytics/),
+    ).toHaveCount(0);
     expect(
-      await retention.evaluate((element) => {
+      await unavailable.evaluate((element) => {
         const rect = element.getBoundingClientRect();
         const visible = document.elementFromPoint(
           rect.x + rect.width / 2,
@@ -421,10 +425,9 @@ test("settings toggle responds to keyboard input and moves toward the inline end
   await page.addStyleTag({
     content: "*, *::before, *::after { transition-duration: 0s !important; }",
   });
-  const toggle = page
-    .getByRole("heading", { name: "Auto-Pronunciation" })
-    .locator("..")
-    .getByRole("button");
+  const toggle = page.getByRole("button", {
+    name: "Play pronunciation on lookup",
+  });
   await expect(toggle).toBeVisible();
   for (const direction of ["ltr", "rtl"] as const) {
     await page.evaluate((value) => {
@@ -450,6 +453,51 @@ test("settings toggle responds to keyboard input and moves toward the inline end
     else
       await expect.poll(async () => (await thumbX()) - off).toBeLessThan(-10);
   }
+});
+
+test("saving an AI permission only dims the edited switch", async ({
+  page,
+}) => {
+  await mockSettingsApis(page);
+  const { promise: pending, resolve: releaseSave } =
+    Promise.withResolvers<void>();
+  const choices = ["phrase", "library"].map((feature) => ({
+    feature,
+    enabled: true,
+    disclosure_version: "v1",
+    recipients: ["Fixture provider"],
+  }));
+  await page.route("**/api/settings/ai-consent", async (route) => {
+    if (route.request().method() === "GET") {
+      await fulfillJson(route, { choices });
+      return;
+    }
+    expect(route.request().method()).toBe("PATCH");
+    expect(route.request().postDataJSON()).toEqual({
+      feature: "phrase",
+      enabled: false,
+      disclosure_version: "v1",
+    });
+    await pending;
+    await fulfillJson(route, {
+      choices: choices.map((choice) =>
+        choice.feature === "phrase" ? { ...choice, enabled: false } : choice,
+      ),
+    });
+  });
+
+  await page.goto("/settings");
+  const edited = page.getByRole("button", { name: "Explain a phrase" });
+  const peer = page.getByRole("button", { name: "Organize your library" });
+  await edited.click();
+  try {
+    await expect(edited).toHaveCSS("opacity", "0.5");
+    await expect(peer).toHaveCSS("opacity", "1");
+  } finally {
+    releaseSave();
+  }
+  await expect(edited).toHaveAttribute("aria-pressed", "false");
+  await expect(peer).toHaveAttribute("aria-pressed", "true");
 });
 
 test("settings bounds language choices and persists other preferences", async ({

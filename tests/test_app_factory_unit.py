@@ -294,6 +294,7 @@ def test_configure_cors_and_mount_frontend(monkeypatch, tmp_path):
     cors = [m for m in app.user_middleware if m.cls.__name__ == "CORSMiddleware"]
     assert cors
     assert cors[0].kwargs["allow_origins"] == ["*"]
+    assert "Retry-After" in cors[0].kwargs["expose_headers"]
     assert "ETag" in cors[0].kwargs["expose_headers"]
     assert "Last-Modified" in cors[0].kwargs["expose_headers"]
     assert "X-Lumora-Audio-Sample-Rate-Hz" in cors[0].kwargs["expose_headers"]
@@ -405,7 +406,7 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
         "verified_public_tls_context",
         lambda: calls.append("auth_tls_ready"),
     )
-    monkeypatch.setattr(app_factory, "resolve_qwen_flash_clip", lambda _: object())
+    monkeypatch.setattr(app_factory, "resolve_clip_asr", lambda _: object())
     monkeypatch.setattr(
         app_factory, "verified_env_tls_context", lambda: calls.append("clip_tls_ready")
     )
@@ -703,7 +704,7 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
     )
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_QUERY_MODE", "remote")
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", True)
-    monkeypatch.setattr(app_factory, "resolve_qwen_flash_clip", lambda _: None)
+    monkeypatch.setattr(app_factory, "resolve_clip_asr", lambda _: None)
     monkeypatch.setattr(
         app_factory, "verified_env_tls_context", lambda: calls.append("probe_tls_ready")
     )
@@ -779,7 +780,7 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
     )
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_QUERY_MODE", "local")
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", False)
-    monkeypatch.setattr(app_factory, "resolve_qwen_flash_clip", lambda _: None)
+    monkeypatch.setattr(app_factory, "resolve_clip_asr", lambda _: None)
     monkeypatch.setattr(
         app_factory, "verified_env_tls_context", lambda: pytest.fail("no env TLS user")
     )

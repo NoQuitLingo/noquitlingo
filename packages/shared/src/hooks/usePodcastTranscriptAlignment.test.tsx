@@ -16,6 +16,12 @@ import {
   usePodcastTranscriptAlignment,
 } from "./usePodcastTranscriptAlignment";
 
+const capabilities = vi.hoisted(() => vi.fn());
+vi.mock("../client-policy", async (original) => ({
+  ...(await original<typeof import("../client-policy")>()),
+  useClientCapabilities: capabilities,
+}));
+
 const response = (
   status: PodcastAlignmentResponse["status"] = "matched",
 ): PodcastAlignmentResponse => ({
@@ -49,6 +55,15 @@ function options() {
 
 beforeEach(() => {
   authService.setSessionScope("alignment-account-a");
+  capabilities.mockReturnValue({
+    features: {
+      podcast_alignment: {
+        state: "available",
+        window_seconds: 15,
+        max_window_seconds: 30,
+      },
+    },
+  });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -108,6 +123,28 @@ describe("podcast transcript alignment action", () => {
       37,
       expect.objectContaining({ pcmBase64: "window-15" }),
     );
+  });
+
+  it("does not offer alignment on a locked server even with permission", async () => {
+    const input = options();
+    const { result, rerender } = renderHook(() =>
+      usePodcastTranscriptAlignment(input),
+    );
+    const align = result.current.align;
+    capabilities.mockReturnValue({
+      features: {
+        podcast_alignment: {
+          state: "locked",
+          window_seconds: 15,
+          max_window_seconds: 30,
+        },
+      },
+    });
+    rerender();
+    expect(result.current.available).toBe(false);
+    expect(await align()).toBeNull();
+    expect(input.permission.confirm).not.toHaveBeenCalled();
+    expect(input.snapshot).not.toHaveBeenCalled();
   });
 
   it("never snapshots or uploads when the grant cannot be confirmed", async () => {
@@ -172,7 +209,14 @@ describe("podcast transcript alignment action", () => {
     expect(input.onAligned).not.toHaveBeenCalled();
   });
 
-  it.each(["seek", "manual", "account", "revision", "permission"])(
+  it.each([
+    "seek",
+    "manual",
+    "account",
+    "revision",
+    "permission",
+    "capability",
+  ])(
     "discards an in-flight result after %s and prevents duplicate requests",
     async (reason) => {
       const input = options();
@@ -210,6 +254,10 @@ describe("podcast transcript alignment action", () => {
         }
         if (reason === "revision")
           rerender({ ...input, transcriptRevision: "r2" });
+        if (reason === "capability") {
+          capabilities.mockReturnValue({ features: {} });
+          rerender(input);
+        }
         if (reason === "permission") {
           input.permission.canUse.mockReturnValue(false);
           rerender({

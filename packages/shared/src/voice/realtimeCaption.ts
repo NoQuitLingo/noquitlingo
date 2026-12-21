@@ -1,4 +1,8 @@
-import { isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
+import {
+  isUsageErrorCode,
+  safeUsageParams,
+  type ClientCapabilities,
+} from "@lumoralingo/api";
 import {
   getSafeVoiceErrorCode,
   getSafeVoiceProtocolId,
@@ -9,10 +13,15 @@ export type RealtimeCaptionMode = "dictation" | "continuous";
 export type RealtimeCaptionConnectionState =
   "disconnected" | "connecting" | "ready" | "finalizing" | "closing";
 
-export interface RealtimeCaptionCapability {
-  enabled: boolean;
-  mode: "streaming";
-  max_seconds: number;
+export function isRealtimeCaptionAvailable(
+  feature: ClientCapabilities["features"]["captions"],
+): boolean {
+  return (
+    feature?.state === "available" &&
+    feature.mode === "streaming" &&
+    Number.isFinite(feature.max_seconds) &&
+    feature.max_seconds > 0
+  );
 }
 
 export interface CaptionSessionReadyEvent {
@@ -83,8 +92,6 @@ export interface RealtimeCaptionClientDependencies {
 }
 
 export const REALTIME_CAPTION_WS_PATH = "/api/voice/captions/ws";
-export const REALTIME_CAPTION_CAPABILITY_PATH =
-  "/api/voice/captions/capability";
 
 const PROTOCOL_VERSION = 1;
 const CONNECTING = 0;
@@ -100,6 +107,12 @@ export class RealtimeCaptionClientError extends Error {
     this.name = "RealtimeCaptionClientError";
   }
 }
+
+const cancelled = () =>
+  new RealtimeCaptionClientError(
+    "Realtime caption connection was cancelled.",
+    "cancelled",
+  );
 
 const permissionError = () =>
   new RealtimeCaptionClientError(
@@ -137,7 +150,12 @@ export class ProviderNeutralRealtimeCaptionClient {
     return this.state;
   }
 
-  async connect(mode: RealtimeCaptionMode): Promise<CaptionSessionReadyEvent> {
+  // A new offer is needed through dispatch of session.start, not for the
+  // lifetime of a session. Consent (canUse) still applies to every frame.
+  async connect(
+    mode: RealtimeCaptionMode,
+    canOpen?: () => boolean,
+  ): Promise<CaptionSessionReadyEvent> {
     if (this.socket || this.state !== "disconnected") {
       throw new RealtimeCaptionClientError(
         "Realtime captions are already connected.",
@@ -152,17 +170,13 @@ export class ProviderNeutralRealtimeCaptionClient {
     let url: string;
     try {
       url = await this.resolveUrl(REALTIME_CAPTION_WS_PATH);
+      if (canOpen?.() === false) throw cancelled();
       if (!this.canUse()) throw permissionError();
     } catch (error) {
       if (this.generation === generation) this.setState("disconnected");
       throw error;
     }
-    if (this.generation !== generation) {
-      throw new RealtimeCaptionClientError(
-        "Realtime caption connection was cancelled.",
-        "cancelled",
-      );
-    }
+    if (this.generation !== generation) throw cancelled();
 
     const socket = this.createWebSocket(url);
     this.socket = socket;
@@ -180,6 +194,10 @@ export class ProviderNeutralRealtimeCaptionClient {
 
       socket.onopen = () => {
         if (this.generation !== generation) return;
+        if (canOpen?.() === false) {
+          this.failConnection(cancelled(), false);
+          return;
+        }
         if (!this.canUse()) {
           this.failConnection(permissionError(), false);
           return;

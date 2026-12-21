@@ -1,3 +1,8 @@
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  isLearningLanguage,
+} from "@lumoralingo/language-core";
+
 export type DictionarySourceSelectionSummary = {
   source_id: string;
   display_name?: string;
@@ -5,12 +10,25 @@ export type DictionarySourceSelectionSummary = {
   kind?: string;
   capabilities?: string[];
   status?: string;
+  headword_language?: string;
+  entry_languages?: string[];
+  pronunciation_languages?: string[];
   translation_languages?: string[];
   is_synthetic?: boolean;
   license?: {
     redistributable?: boolean;
   } | null;
 };
+
+/** Pre-language catalogs and linked MDX grants belong to the English partition.
+ * Neither an entry's original language nor its translations identify the index. */
+export const matchesDictionaryLanguage = (
+  headwordLanguage: string | undefined,
+  learningLanguage: string | null = DEFAULT_LEARNING_LANGUAGE,
+) =>
+  isLearningLanguage(learningLanguage) &&
+  (headwordLanguage === undefined ? "en" : headwordLanguage) ===
+    learningLanguage;
 
 const isReadyEntryDictionarySource = (
   source: DictionarySourceSelectionSummary,
@@ -21,8 +39,13 @@ const isReadyEntryDictionarySource = (
 
 export const getDefaultDictionarySourceIds = (
   sources: DictionarySourceSelectionSummary[],
+  learningLanguage: string | null = DEFAULT_LEARNING_LANGUAGE,
 ): string[] => {
-  const readySources = sources.filter(isReadyEntryDictionarySource);
+  const readySources = sources.filter(
+    (source) =>
+      matchesDictionaryLanguage(source.headword_language, learningLanguage) &&
+      isReadyEntryDictionarySource(source),
+  );
   const freeSourceIds = readySources
     .filter(
       (source) =>

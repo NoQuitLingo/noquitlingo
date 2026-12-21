@@ -10,11 +10,13 @@ Create a `.env` file in the project root. Use `.env.example` for the full option
 ## Minimum Local Setup
 
 ```env
-# Required for LLM features
-DEEPSEEK_API_KEY=your_key
-MODEL_NAME=deepseek-v4-flash
+# Optional text AI: one OpenAI-compatible endpoint (DeepSeek example)
+LLM_PRIMARY_BASE_URL=https://api.deepseek.com/v1
+LLM_PRIMARY_API_KEY='your_key'
+LLM_PRIMARY_MODEL=deepseek-v4-flash
+LLM_PRIMARY_PROVIDER=deepseek
 
-# Required for Voice feature
+# Required for Gemini Voice Practice
 GEMINI_API_KEY=your_key
 
 # Database
@@ -111,6 +113,35 @@ pnpm --filter @lumoralingo/api test src/auth.registration.test.ts
 pnpm --filter @lumoralingo/web test:ui src/main.bootstrap.behavior.test.tsx src/views/auth/RegistrationChallenge.behavior.test.tsx src/views/auth/TurnstileChallengePage.behavior.test.tsx
 pnpm --filter @lumoralingo/mobile test:jest --runTestsByPath src/components/auth/RegistrationChallenge.jest.test.tsx
 ```
+
+## Optional business policies
+
+With `POLICY_PLUGIN_PATH` and `POLICY_REQUIRED_OPERATIONS` unset, registration
+uses the built-in signup checks and Wordbook imports use the configured public
+limits (`WORD_BOOK_MAX_BOOKS_PER_USER`, `WORD_BOOK_MAX_ENTRIES_PER_BOOK`,
+`WORD_BOOK_MAX_ENTRIES_PER_USER`). Neither feature needs a plugin, extra tables,
+or a network service.
+
+`POLICY_PLUGIN_PATH` must name an absolute, trusted Python file. Mount its
+operator-owned directory read-only in **every** serving slot; do not put code,
+rules or secrets in the application tree. The file executes with backend
+privileges, not in a sandbox. Workers open it once at startup.
+
+The [typed contract](../../app/services/policy/contract.py) requires `API_VERSION = 2`:
+`open_policy()` is an async context manager yielding `Policies`. Each override is
+optional. A registration `admit` decision runs inside the pending account
+transaction, with the resolved peer, signup method, provider, invite use and
+normalized email domain. Never commit or roll back in the plugin. Wordbook
+`limits` is synchronous and returns `WordbookLimits` for the authenticated actor
+and learning language. The service still locks, counts and deduplicates; file
+and entry-size safeguards are not allowances.
+
+A missing override keeps its public default. A broken override fails its operation
+with 503; a configured file that cannot load blocks both protected writes, not
+returning sign-ins. For managed workers, list mandatory overrides in
+`POLICY_REQUIRED_OPERATIONS` (comma-separated `registration`, `wordbook`). Unknown,
+missing or invalid required overrides prevent startup. Keep storage setup
+and access grants separate from worker startup and public Alembic revisions.
 
 ## Account Email Verification (Resend)
 
@@ -289,21 +320,26 @@ LLM_ATTEMPT_TIMEOUT_SECONDS=60
 LLM_TOTAL_TIMEOUT_SECONDS=120
 ```
 
-Each configured endpoint requires all three fields; partial configuration fails
-startup without printing credentials. Generic primary settings take precedence
-over the retained `LLM_PROVIDER` / `DEEPSEEK_*` / `MINIMAX_*` settings. Leaving
-all generic primary fields empty preserves the legacy primary. A fallback can
-also be added to a legacy primary. Keep keys backend-only and restart the backend
-after edits; Compose installations must recreate App to reload environment.
-Desktop Local-Only continues to use its explicit provider settings; its launcher
-clears inherited generic endpoints so a disabled AI domain cannot acquire a paid
-fallback. Feature-level outer deadlines still apply: choose a shorter attempt
-budget when both providers must fit inside a particular caller's deadline.
+Leave both endpoints blank to disable text AI. Each configured endpoint requires
+a base URL, API key and model. A partial endpoint or a fallback without a primary
+stops startup without printing credentials. Keep keys backend-only. After edits,
+restart the backend or [recreate App on Self-host](#self-host-quoting-and-reload-semantics).
 
-Optional `LLM_PRIMARY_PROVIDER` / `LLM_FALLBACK_PROVIDER` are bounded identifiers
-(default `openai` for generic endpoints), used for hosted pricing bindings and
-compatibility defaults. Select `deepseek` or `minimax` to retain their existing
-request-option normalization, or configure endpoint-local JSON
+Desktop Local-Only never enables the fallback. It uses a complete primary from
+the launch environment only when the selected service address matches, or when
+a remote service selected by name matches the explicit provider ID. Desktop
+settings cannot redirect the key to a different address.
+
+Feature-level outer deadlines still apply: choose a shorter attempt budget when
+both providers must fit inside a particular caller's deadline.
+
+`LLM_PRIMARY_PROVIDER` and `LLM_FALLBACK_PROVIDER` default to `openai`.
+Other example IDs include `deepseek`, `qwen`, `openrouter`, `groq`, and `mistral`.
+You can use your own ID (1–32 lowercase letters, digits, dots, underscores or
+hyphens). The ID controls hosted pricing bindings and provider-specific request
+defaults where available. It does not supply a URL, key or model.
+
+For custom options, set endpoint-local JSON
 `LLM_PRIMARY_EXTRA_BODY` / `LLM_FALLBACK_EXTRA_BODY`. Primary-specific options and
 model overrides are never copied to the alternate endpoint. Qualification must
 cover tools, JSON, streaming and usage receipts, not just an HTTP 200 response.
@@ -314,7 +350,7 @@ invalid requests, credentials, cancellation and safety refusals do not trigger a
 switch. Streaming may switch only before emitting content, reasoning, refusal or
 tool-call deltas. Provider circuits are process-local: three eligible failures
 open a circuit for 30 seconds, followed by one recovery trial. SDK retries stay
-disabled. Explicit DashScope and native/live voice paths are not migrated.
+disabled. Explicit DashScope and native/live voice paths are configured separately.
 
 Hosted installations must approve both exact provider/endpoint/model/account
 bindings in `config/usage/`, fund each submission and allow sufficient attempts.
@@ -423,6 +459,52 @@ session. The V1 client sends PCM16 little-endian, 16 kHz mono microphone frames
 and receives PCM16 little-endian, 24 kHz mono response frames. Provider errors
 never fall back to another provider.
 
+### Live Assistant Beta v2
+
+On a self-hosted backend, the model allowlist controls Live Assistant calls. This does not
+change Voice Practice v1, Voice Lab transcription, pronunciation, or the primary
+and fallback chat models.
+
+```env
+# Empty or unset disables all live calls. The local Lab fixture still supports manual checks.
+LIVE_ASSISTANT_ENABLED_MODELS=gemini-4-live,gpt-realtime-2.1-mini,gpt-live-1.1,gpt-live-1.2
+# Keep just the models you want and set the matching backend keys.
+OPENAI_API_KEY='<your-openai-api-key>'
+GEMINI_API_KEY='<your-gemini-api-key>'
+OPENAI_LIVE_BACKEND_MODEL=gpt-6-luna
+```
+
+List approved public model IDs (CSV or JSON array). Order selects neither a
+preferred model nor a fallback. Each session names one model and needs its
+matching provider grant, even when two providers share a key.
+
+- `gemini-4-live` requires the Gemini key, voice and matching voice model above.
+- `gpt-realtime-2.1-mini` and `gpt-realtime-2.1` are independent OpenAI Realtime
+  options. List either or both.
+- Offer `gpt-live-1.1`, `gpt-live-1.2`, or both. To offer just these two, use
+  `LIVE_ASSISTANT_ENABLED_MODELS=gpt-live-1.1,gpt-live-1.2`. Update clients before
+  enabling 1.2: clients that do not recognize a model reject the entire model list.
+  The key needs access to each enabled voice model and the Responses backend
+  `gpt-6-luna` (default) or `gpt-6-sol`. Budget for Live session duration **and**
+  separate Responses calls. OpenAI models do not require a Gemini key.
+
+A ChatGPT subscription is not an API key. Restart the backend or
+fixture after changes. Discovery checks local configuration, not upstream
+model access or quota. The voice and backend models are pinned for the session;
+clients cannot supply a key, endpoint or model override.
+
+When at least one model is configured and available to the account, enable
+**Beta features → Live Assistant** on the client. Use HTTPS for remote backends.
+The self-hosted gateway must forward WebSocket upgrades for `/api/assistant/v2/ws`.
+For a separate Web or connected Desktop renderer, allow its exact origin in
+`CORS_ALLOWED_ORIGINS` and, if configured, `WS_ALLOWED_ORIGINS`.
+Camera sharing requires a capable session and device, an explicit user action
+and permission, not another environment switch.
+
+Clients select the product or [local fixture](voice-integrations.md#live-assistant-beta-protocol-v2)
+routes from the authenticated capability response. Neither mode enables hosted
+access. Remove a model from the allowlist and retire existing sessions to disable it.
+
 ### Interactive speech synthesis
 
 Interactive TTS is independent from the complete-text request API above. It is
@@ -457,92 +539,132 @@ clients require the configured default profile; the backend never infers one
 from allowlist order. Provider failures do not trigger fallback, and
 interruption never migrates an utterance to another profile.
 
-### Realtime ASR profiles
+## Speech recognition profiles
 
-For Podcast Live CC (`live_cc`), backend Dictation (`dictation`), and Podcast
-Subtitle Alignment (`podcast_alignment`), add optional `REALTIME_ASR` JSON on
-one line in the **existing backend dotenv** (local
-`.env` or Self-host `shared/.env`). Set the referenced keys separately in the same
-file, or use process environment variables when launching the backend directly.
-Do not put key values in the JSON.
+Speech recognition is optional. Put these four lines in the backend `.env`
+(Self-host: `shared/.env`). Replace the entire example hostname with your
+Alibaba Cloud Model Studio workspace hostname and use a key authorized for
+the models you need. Delete any unwanted features.
 
 ```env
-REALTIME_ASR='{"default_profile":"main","profiles":{"main":{"provider":"fun_asr","model":"fun-asr-realtime","endpoint":"wss://example-workspace.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference","api_key_env":"ASR_MAIN_API_KEY"}},"use_profiles_for":["live_cc","dictation"]}'
-ASR_MAIN_API_KEY='<workspace-api-key>'
+ASR_MAIN_PROVIDER=aliyun
+ASR_MAIN_WORKSPACE_HOST=example-workspace.region.maas.aliyuncs.com
+ASR_MAIN_API_KEY='<your-api-key>'
+ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,clip,podcast_transcription
 ```
 
-- Use the actual workspace hostname and matching workspace API key. Key names
-  must be uppercase `ASR_<NAME>_API_KEY` (letters, digits and underscore-separated
-  words within the name). A process value wins over the dotenv value, even if
-  explicitly blank.
-- Only `fun_asr` is supported in named profiles. Endpoints are exact WSS
-  `/api-ws/v1/inference` URLs on one workspace label under
-  `ap-southeast-1.maas.aliyuncs.com` or `cn-beijing.maas.aliyuncs.com`, or the
-  legacy hosts `dashscope.aliyuncs.com` and `dashscope-intl.aliyuncs.com`. No
-  user info, ports, query, fragments or redirects. Audio stays PCM16 mono at
-  16 kHz, with the existing duration limits and proxy policy.
-- Opt in explicitly in `use_profiles_for`. An optional
-  `"overrides":{"dictation":"other"}` sends an opted-in feature to another
-  named entry in `profiles`. An override alone does not opt in. A selected
-  feature with an unresolved name, unsupported provider, invalid endpoint or
-  missing key is unavailable; neither the default nor the legacy route is a
-  fallback. Invalid JSON or an invalid configuration shape is a startup error.
-- Unselected Live CC and Dictation retain their existing routing and enablement.
-  To offer Subtitle Alignment, append `"podcast_alignment"` to `use_profiles_for`
-  after upgrading to a compatible App Release. It can reuse `main` and its key
-  or select a different named profile through `overrides`. Alignment is not
-  offered without a disclosed Live CC route, without this selection, or when
-  `PODCAST_ALIGNMENT_ENABLED=false`. After
-  [reloading the App environment](#self-host-quoting-and-reload-semantics), use
-  **Settings → AI permissions → Podcast subtitles** on an updated client.
-  Accounts that already enabled Live CC can use Align without another opt-in.
-  Remove the selector before rolling back to an App Release that does not
-  recognize it.
-  Hosted routes still require exact provider, endpoint, model, protocol and
-  account matches in the existing usage policy; adding a profile does not change
-  hosted or paid enablement.
-  `USAGE_PROVIDER_ACCOUNT_REF` is global to the App instance: profiles can route
-  to distinct endpoints, but one App cannot attribute them to different hosted
-  provider accounts. Only use profiles consistent with that configured account.
-- Self-host requires Runtime 2.5.6 or later with a compatible App Release. Only
-  referenced ASR keys are forwarded, and only to the private App environment.
-  Before downgrading to an App without profile support, deliberately restore
-  the prior `shared/.env` settings, including removing `REALTIME_ASR` and any
-  profile-only keys. The renderer for the older App rejects non-empty
-  `REALTIME_ASR` rather than silently switching selected features to legacy.
+| Feature                 | What the backend sends                          | Supported providers                                                                                |
+| ----------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `live_cc`               | Playback audio for continuous Podcast captions  | `aliyun`, `voxtral`, `xfyun`                                                                       |
+| `podcast_alignment`     | A playback window for word timing, only on tap  | `aliyun` realtime; requires a disclosed Live CC route, not an active session                       |
+| `dictation`             | Microphone audio for short dictation            | Web: `aliyun`, `voxtral`, `xfyun`. Android lookup: `aliyun` only. Native Apple speech is separate. |
+| `clip`                  | A short recording of recent playback            | `aliyun`, `deepgram` (operator-funded only)                                                        |
+| `podcast_transcription` | A public episode URL or the exact uploaded file | `aliyun`; `worker` and `local` accept uploads only                                                 |
 
-See [Realtime Captions](voice-integrations.md#realtime-captions) for capability
-and consent behavior.
+Use `ASR_<NAME>_<FIELD>`. A name starts with an uppercase letter followed by
+zero or more uppercase letters or digits. `MAIN` is not a default or priority.
+Each feature can appear once across all `FEATURES` lists. A missing or empty
+list enables nothing. Different profiles may use the same provider with
+different workspaces or credentials. A key alone never enables a route;
+`DASHSCOPE_API_KEY` and `DEEPGRAM_API_KEY` remain separate service credentials.
+
+For `aliyun`, enter only the hostname: one workspace label under
+`cn-beijing.maas.aliyuncs.com` or `ap-southeast-1.maas.aliyuncs.com`.
+The backend builds the WSS and HTTPS paths for each operation. Defaults:
+
+- `ASR_MAIN_REALTIME_MODEL=fun-asr-realtime` for Live CC, dictation and alignment.
+- `ASR_MAIN_CLIP_MODEL=fun-asr-flash-2026-06-15` for Clip.
+- `ASR_MAIN_FILE_MODEL=fun-asr` for full episodes. Submission and polling
+  use the workspace host unless you set `ASR_MAIN_FILE_HOST` to a qualified
+  same-region recording host (for example `dashscope.aliyuncs.com` for Beijing
+  or `dashscope-intl.aliyuncs.com` for Singapore). Verify authorization for
+  that host and model independently; realtime success does not prove it.
 
 ### Podcast Clip transcription
 
-Clip uses only `qwen3-asr-flash` over Alibaba Cloud Model Studio's native HTTPS
-API. Set both backend-only values in the local `.env` or Self-host
-`shared/.env`:
+To send **only Clip** to Deepgram, replace the `ASR_MAIN_FEATURES` line in
+the first example with the following. Leave the other three lines unchanged.
 
 ```env
-PODCAST_CLIP_ASR_ENDPOINT='https://example-workspace.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation'
-PODCAST_CLIP_ASR_API_KEY='<matching-workspace-api-key>'
+ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,podcast_transcription
+ASR_SHORT_PROVIDER=deepgram
+ASR_SHORT_API_KEY='<clip-key>'
+ASR_SHORT_FEATURES=clip
 ```
 
-Use one workspace label under `cn-beijing.maas.aliyuncs.com` or
-`ap-southeast-1.maas.aliyuncs.com` and the exact path above. The Clip key must be
-authorized for that workspace; a working realtime WebSocket key does not
-qualify an HTTPS route. Do not expose the key to clients. A missing or invalid
-setting disables Clip; neither Fun-ASR nor an LLM credential is a fallback.
-Subtitle Alignment uses the separate named Fun-ASR route described above.
+The new Clip recipient appears in **Settings → AI permissions**.
+The other four routes are unchanged. Clip submits one
+in-memory WAV over HTTPS, with no second attempt or fallback. Alibaba Fun-ASR
+Flash and Deepgram Nova-3 support optional timing. If keeping Clip on the
+Alibaba `MAIN` profile, set `ASR_MAIN_CLIP_MODEL=qwen3-asr-flash` for
+text-only recognition. Follow-up questions require Text AI and its own
+permission. With `USAGE_ENFORCEMENT=on`, neither Clip provider is offered.
 
-Before starting the upgraded backend, remove `podcast_clip` from both
-`REALTIME_ASR.use_profiles_for` and `REALTIME_ASR.overrides` if present. The
-realtime parser rejects that selector. Leave the Live CC and Dictation profiles,
-keys, selectors and overrides as they are. Restart the local backend, or
-[recreate the App container](#self-host-quoting-and-reload-semantics) on Self-host.
-An account enables Clip once in Step 3 or **Settings → AI permissions**.
-Changing backend settings does not reset the saved choice.
+### Other speech recognition providers
 
-Only operator-funded deployments offer this route today. With
-`USAGE_ENFORCEMENT=on`, Clip stays unavailable until the HTTPS provider has a
-verified hosted metering contract. The realtime tariff does not authorize it.
+This example needs no Alibaba Cloud account. Run
+[Voxtral](vllm-wsl2-voxtral-realtime.md) on the backend's loopback interface
+(inside the same network namespace for Docker). Prepare a separate
+[transcription worker](podcast-transcription-deployment-modes.md#mode-c-main-backend-and-worker-are-separate-self-hosted-services)
+for Mobile uploads. Replace both example domains and the worker key.
+
+```env
+ASR_LIVE_PROVIDER=voxtral
+ASR_LIVE_ENDPOINT=ws://127.0.0.1:8001/v1/realtime
+ASR_LIVE_FEATURES=live_cc,dictation
+
+ASR_FILES_PROVIDER=worker
+ASR_FILES_ENDPOINT=https://worker.example.com/api/transcribe
+ASR_FILES_API_KEY='<worker-key>'
+ASR_FILES_FEATURES=podcast_transcription
+PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload
+TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://app.example.com
+```
+
+- `voxtral` accepts optional `ASR_LIVE_API_KEY` and `ASR_LIVE_REALTIME_MODEL`
+  settings. It is loopback only and never uses a proxy. Neither alignment
+  nor Android lookup is available from this route.
+- For iFLYTEK instead, use `ASR_LIVE_PROVIDER=xfyun` with `ASR_LIVE_APP_ID`,
+  `ASR_LIVE_ACCESS_KEY_ID` and `ASR_LIVE_ACCESS_KEY_SECRET`. Remove the
+  Voxtral-only fields, including `ASR_LIVE_ENDPOINT`. The adapter signs
+  requests to its fixed endpoint. `ASR_LIVE_LANGUAGE` is optional.
+- For local full episodes, replace the worker profile with
+  `ASR_FILES_PROVIDER=local` and `ASR_FILES_FEATURES=podcast_transcription`.
+  Prepare the engine selected by `TRANSCRIPTION_LOCAL_ENGINE` first. No remote
+  staging base is required. The standard App image is not an inference worker.
+- Mobile defaults to `publisher_url`, available only with qualified Alibaba
+  file ASR. Connected Desktop defaults to `desktop_local`. These choices
+  are independent; no failure silently changes the input. See
+  [transcription deployment modes](podcast-transcription-deployment-modes.md).
+
+### Validation and permissions
+
+Unknown providers, undeclared profile fields, unknown features and duplicate
+assignments reject configuration. Missing credentials, invalid destinations
+or unsupported model/operation pairs leave the affected feature unavailable.
+There is no provider fallback. Keep secrets on the backend. When launching
+directly, process settings override the selected dotenv file field by field,
+even when explicitly blank. Explicit Settings constructor input takes precedence
+over both.
+
+Self-host needs Runtime `1.0.18` or newer and a compatible App. Only validated
+fields of selected profiles reach the private `app.env`. Existing operator
+files are not converted. Replace earlier speech routing settings by hand and
+[recreate the App](#self-host-quoting-and-reload-semantics); for a direct launch,
+restart the backend. Remove profile settings before rolling back to an App
+without support. Do not print expanded Compose configuration or service files.
+
+Check the authenticated [capabilities](api-client.md#backend-capabilities)
+and recipients in **Settings → AI permissions** before using audio. Live CC
+and alignment share **Podcast subtitles**, covering both recipients;
+dictation and Clip have separate choices. New approvals must match the current
+disclosure. Changing a profile does not reset saved choices or prompt users again.
+Before switching providers, verify that the existing permission covers the new
+recipient. See [Realtime Captions](voice-integrations.md#realtime-captions).
+
+A profile is not a hosted spending approval. Hosted usage still requires an
+exact provider, account, model, endpoint and protocol match. Profile names
+are not tariff IDs; `USAGE_PROVIDER_ACCOUNT_REF` is global to the App instance.
 
 ### Self-host quoting and reload semantics
 
@@ -586,14 +708,13 @@ BETA_OPT_IN_AVAILABLE=true
   including token issuance and access with previously issued relay tokens.
   Clients use publisher audio or an existing local copy instead. RSS fetching
   remains server-side and is unaffected.
-- `BETA_OPT_IN_AVAILABLE=false` hides **Try Beta features** and disables the
+- `BETA_OPT_IN_AVAILABLE=false` hides **Beta features** and disables the
   client Beta experience. It does not change release channels or clear the
   saved opt-in. This UI policy is not an API authorization mechanism.
 
-Update the backend before rolling out the new clients. Those clients require an
-affirmative policy response; a missing or unavailable response does not grant
-either opt-in. Older clients do not hide their switches based on policy, but the
-server still enforces relay denial for them.
+The [shared capability response](api-client.md#backend-capabilities) advertises
+`features.podcast_audio_relay` and `features.beta_opt_in`. A missing or unavailable
+response does not grant either opt-in. The server also enforces relay denial.
 
 Restart the backend after editing the environment. On installed Self-host, edit
 `/opt/lumoralingo/shared/.env` and [recreate App](#self-host-quoting-and-reload-semantics);

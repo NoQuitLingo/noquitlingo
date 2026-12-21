@@ -5,11 +5,9 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
-import { pathToFileURL } from "node:url";
 import { IPC_CHANNELS } from "../shared/ipc";
 import type { DesktopActivityHub } from "./activityHub";
 import type { ContextInspectorWindowController } from "./contextInspectorWindow";
-import { resolveContextInspectorHtmlPath } from "./paths";
 
 type ActivityIpcEvent = IpcMainEvent | IpcMainInvokeEvent;
 
@@ -38,8 +36,6 @@ export function registerActivityIpcHandlers({
   closeInspector,
   logDesktop,
 }: RegisterActivityIpcHandlersOptions): void {
-  const inspectorUrl = pathToFileURL(resolveContextInspectorHtmlPath()).href;
-
   const isCurrentMainWindowSender = (event: ActivityIpcEvent): boolean => {
     const mainWindow = getMainWindow();
     return Boolean(
@@ -58,7 +54,7 @@ export function registerActivityIpcHandlers({
       !inspectorWindow.isDestroyed() &&
       event.sender === inspectorWindow.webContents &&
       isMainFrame(event) &&
-      event.senderFrame?.url === inspectorUrl,
+      event.senderFrame?.url === inspector.url,
     );
   };
 

@@ -28,12 +28,7 @@ jest.mock("react-native-reanimated", () => {
         // eviction exposes this initial React style on the next native commit.
         const initialStyle = ReactRuntime.useRef<unknown>(undefined);
         if (initialStyle.current === undefined) {
-          const styles = props.style as Array<{
-            __animatedStyleFactory?: () => unknown;
-          }>;
-          initialStyle.current = styles
-            .find((style) => style?.__animatedStyleFactory)
-            ?.__animatedStyleFactory?.();
+          initialStyle.current = mockResolveAnimatedStyle(props.style);
         }
         return ReactRuntime.createElement(View, {
           ...props,
@@ -79,14 +74,25 @@ type TestAnimatedStyle = {
   transform: Array<{ scale?: number; translateX?: number }>;
 };
 
+function mockResolveAnimatedStyle(
+  style: unknown,
+): TestAnimatedStyle | undefined {
+  // The track nests the animated bounds and transform inside a style array.
+  const parts = [style].flat(Infinity).flatMap((entry) => {
+    const factory = (
+      entry as {
+        __animatedStyleFactory?: () => Partial<TestAnimatedStyle>;
+      } | null
+    )?.__animatedStyleFactory;
+    return factory ? [factory()] : [];
+  });
+  return parts.length ? Object.assign({}, ...parts) : undefined;
+}
+
 function readAnimatedStyle(testID: string): TestAnimatedStyle {
-  const styles = screen.getByTestId(testID).props.style as Array<{
-    __animatedStyleFactory?: () => TestAnimatedStyle;
-  }>;
-  const animatedStyle = styles.find(
-    (style) => typeof style?.__animatedStyleFactory === "function",
+  const resolvedStyle = mockResolveAnimatedStyle(
+    screen.getByTestId(testID).props.style,
   );
-  const resolvedStyle = animatedStyle?.__animatedStyleFactory?.();
   if (!resolvedStyle) {
     throw new Error(`Missing animated style for ${testID}`);
   }
@@ -208,7 +214,7 @@ describe("PlaybackSeekBar under Jest", () => {
     render(
       <PlaybackSeekBar
         accessibilityLabel="Seek test audio"
-        durationMillis={1}
+        durationMillis={120_000}
         onSeek={jest.fn()}
         positionMillis={0}
         testIDPrefix="test-seek-bar"
@@ -282,6 +288,7 @@ describe("PlaybackSeekBar under Jest", () => {
     view.rerender(seekBar(30_000, 1));
 
     expect(target).toBeDisabled();
+    expect(readAnimatedStyle("test-seek-bar-thumb").opacity).toBe(0);
     expect(readFillTranslateX()).toBeCloseTo(-200);
 
     mockWithTiming.mockClear();
@@ -311,6 +318,9 @@ describe("PlaybackSeekBar under Jest", () => {
       pan.__handlers.onUpdate({ x: 150 });
     });
     expect(readFillTranslateX()).toBeCloseTo(-50);
+    expect(readAnimatedStyle("test-seek-bar-thumb").transform).toContainEqual({
+      scale: 1.2,
+    });
 
     act(() => {
       pan.__handlers.onEnd({ x: 150 }, false);
@@ -318,6 +328,9 @@ describe("PlaybackSeekBar under Jest", () => {
     });
     expect(onSeek).not.toHaveBeenCalled();
     expect(readFillTranslateX()).toBeCloseTo(-150);
+    expect(readAnimatedStyle("test-seek-bar-thumb").transform).toContainEqual({
+      scale: 1,
+    });
   });
 
   it("holds the released preview while the native seek is pending", async () => {

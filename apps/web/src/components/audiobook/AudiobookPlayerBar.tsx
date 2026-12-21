@@ -291,7 +291,6 @@ export default function AudiobookPlayerBar() {
             book.id,
             next.track_index,
             false,
-            undefined,
             playback.contentOrigin,
           );
         }

@@ -6,7 +6,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -23,6 +29,10 @@ import {
   useLibraryCollectionsReadModel,
   useLibraryEntryRemoval,
 } from "@lumoralingo/shared";
+import {
+  refreshCapabilitiesOnRejection,
+  useClientCapabilities,
+} from "@lumoralingo/shared/client-policy";
 import { Images, RefreshCw } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -31,6 +41,8 @@ import { BookCoverAnimationProvider } from "../../components/library/BookCoverAn
 import { LibraryCategoryNav } from "../../components/library/LibraryCategoryNav";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 import { MobileLibraryToolbar } from "../../components/library/MobileLibraryToolbar";
+import { useTabScrollPadding } from "../../navigation/MobileTabScreen";
+import { useLegendCoverGrid } from "../../components/library/useCoverGridLayout";
 import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import {
@@ -214,6 +226,13 @@ function ComicLibraryContent({
       ),
     [collectionFilteredItems, librarySearchQuery, locale],
   );
+  const paddingBottom = useTabScrollPadding(142);
+  const { listRef, columnCount, coverWidth, onLayout, scrollProps } =
+    useLegendCoverGrid(visibleItems, {
+      itemKey: "id",
+      paddingTop: 16,
+      fullPane: embeddedInLibraryPager,
+    });
   const organizerSource =
     collectionSource &&
     supportsLibraryCollectionOrganizer(collectionSource) &&
@@ -232,6 +251,9 @@ function ComicLibraryContent({
     [sortedItems],
   );
   const ocrSourceIds = activeInLibraryPager ? sourceIds : NO_COMIC_SOURCE_IDS;
+  const ocr = useClientCapabilities(activeInLibraryPager)?.features.ocr;
+  const canStartOcrJob =
+    ocr?.state === "available" && ocr.comic_item_jobs === true;
 
   useEffect(() => {
     if (!activeCollectionKey || !collections.data.hasDirectory) return;
@@ -297,7 +319,9 @@ function ComicLibraryContent({
       const current = authService.captureRuntimeGuard();
 
       try {
-        const job = await startJob(sourceId, item.title);
+        const job = await refreshCapabilitiesOnRejection(
+          startJob(sourceId, item.title),
+        );
         if (!current()) return;
         if (job) {
           trackEvent({
@@ -403,12 +427,13 @@ function ComicLibraryContent({
             sourceId ? Boolean(startingOcrSourceIds[sourceId]) : false
           }
           onOpen={openComic}
-          onStartOcrJob={startOcrJob}
+          onStartOcrJob={canStartOcrJob ? startOcrJob : undefined}
           onRemove={requestRemoval}
         />
       );
     },
     [
+      canStartOcrJob,
       imageAuthToken,
       ocrJobs,
       openComic,
@@ -420,13 +445,16 @@ function ComicLibraryContent({
 
   const content = (
     <>
-      {/* FlatList combines both item keys into a row key; an insertion can
+      {/* FlatList combines item keys into a row key; an insertion can
           unmount every following cover. LegendList retains the item keys. */}
       <LegendList
+        ref={listRef}
         data={visibleItems}
-        numColumns={2}
+        numColumns={columnCount}
+        onLayout={onLayout}
+        {...scrollProps}
         recycleItems={false}
-        estimatedItemSize={300}
+        estimatedItemSize={coverWidth ? coverWidth * 1.5 + 48 : 300}
         extraData={renderComicCard}
         maintainVisibleContentPosition={false}
         keyExtractor={(item, index) => getComicItemId(item) || `comic-${index}`}
@@ -437,7 +465,7 @@ function ComicLibraryContent({
         columnWrapperStyle={
           visibleItems.length > 0 ? styles.gridRow : undefined
         }
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom }]}
         ListHeaderComponent={
           <View>
             <MobileLibraryToolbar
@@ -561,12 +589,11 @@ function ComicLibraryContent({
 
 const comicLibraryStyles = createThemedStyles(({ colors }) => ({
   gridRow: {
-    columnGap: 13,
+    columnGap: Platform.OS === "ios" ? 12 : 13,
     rowGap: 18,
   },
   listContent: {
     flexGrow: 1,
-    paddingBottom: 142,
     paddingHorizontal: 16,
     paddingTop: 16,
   },

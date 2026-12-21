@@ -18,6 +18,7 @@ import {
 } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
+  getReturningLoginBackend,
   getSignInErrorFeedback,
   readAccountOwnerSubject,
   socialSignInErrorKey,
@@ -149,6 +150,7 @@ export default function LoginPage({
   const [appliedConnectionSettings, setAppliedConnectionSettings] = useState(
     () => readStoredBackendOverrideSettings(),
   );
+  const serverChanged = useRef(false);
   const [email, setEmail] = useState(() =>
     isReauthenticationMode
       ? (savedAccountRegistry.accounts.find(
@@ -584,6 +586,15 @@ export default function LoginPage({
         throw new SignInConfigurationError("auth:extension.invalid");
       return transaction.webOrigin;
     }
+    if (
+      isDesktopRuntime() &&
+      !localOnly &&
+      !isAddAccountMode &&
+      !serverChanged.current
+    ) {
+      const saved = getReturningLoginBackend(readAccountRegistry(), email);
+      if (saved) return saved;
+    }
     return resolveSignInBackendOrigin(appliedConnectionSettings);
   };
 
@@ -611,6 +622,7 @@ export default function LoginPage({
       nextSettings.backendBaseUrl = validation.origin;
     }
 
+    serverChanged.current = true;
     applyConnectionSettings(nextSettings);
     dismissSignInNotice();
     setError(null);

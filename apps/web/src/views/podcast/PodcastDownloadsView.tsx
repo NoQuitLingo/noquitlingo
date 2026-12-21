@@ -8,6 +8,7 @@ import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { authService } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { subscribeContentProgressChanged } from "@lumoralingo/shared";
 import { readPodcastLibraryEpisodes } from "@lumoralingo/shared/local-data";
 import { useNavigate } from "react-router-dom";
 import {
@@ -15,7 +16,6 @@ import {
   Loader2,
   AlertCircle,
   Music,
-  BookOpen,
   CheckCircle2,
   Heart,
   ListPlus,
@@ -31,6 +31,8 @@ import { PodcastDownloadTaskRow } from "../../components/podcast/PodcastDownload
 import {
   PODCAST_EPISODE_ACTION_BUTTON_CLASS,
   PODCAST_EPISODE_ACTION_ICON_CLASS,
+  PODCAST_EPISODE_NEUTRAL_ACTION_CLASS,
+  PODCAST_EPISODE_SWIPE_ICON_CLASS,
   PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
   PODCAST_EPISODE_COVER_ICON_CLASS,
   PODCAST_EPISODE_COVER_SIZE_CLASS,
@@ -42,6 +44,7 @@ import {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
+import { PodcastEpisodeTranscriptIcon } from "../../components/podcast/PodcastEpisodeTranscriptIcon";
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import {
   usePodcast,
@@ -58,14 +61,13 @@ import {
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import {
   getTranscriptDesktopButtonClass,
-  getTranscriptActionIconKind,
+  canShowPodcastTranscriptAction,
   getTranscriptActionMeta,
   getTranscriptBadgeMeta,
   getTranscriptStatusIconKind,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
   shouldRenderTranscriptBadge,
-  shouldRenderTranscriptSpinner,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import {
@@ -80,7 +82,10 @@ import {
 } from "../../utils/podcastLocalAdapter";
 import { listDesktopExportedAudioRecordsAsync } from "../../utils/desktopAudioLibrary";
 import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
-import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
+import {
+  runDesktopPodcastTranscription,
+  useDesktopPodcastTranscriptionAvailable,
+} from "./runDesktopPodcastTranscription";
 import {
   mapActiveTranscriptionJobsToTranscriptStatus,
   resolveLocalOnlyTranscriptStatus,
@@ -214,6 +219,7 @@ export default function PodcastDownloadsView() {
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
     desktopRuntime && desktopRuntimeState?.desktopRuntimeMode === "local-only";
+  const canTranscribe = useDesktopPodcastTranscriptionAvailable(localOnlyMode);
   const runtimeReady = !desktopRuntime || !desktopRuntimeState?.loading;
   const [retranscribingEpisodeIds, setRetranscribingEpisodeIds] = useState<
     Record<number, boolean>
@@ -297,159 +303,187 @@ export default function PodcastDownloadsView() {
   }, []);
 
   // Load offline episodes
-  const loadEpisodes = useCallback(async () => {
-    const loadVersion = ++metadataLoadVersionRef.current;
-    if (!runtimeReady || offlineEpisodesLoading || offlineEpisodesError) {
-      return;
-    }
-    const isCurrentRuntime = authService.captureRuntimeGuard();
-    const isCurrent = () =>
-      isCurrentRuntime() && metadataLoadVersionRef.current === loadVersion;
-    const scope = authService.getSessionScope();
-    if (metadataScopeRef.current !== scope) {
-      metadataScopeRef.current = scope;
-      setEpisodes([]);
-    }
-    const allIds = episodeMetadataIdsKey
-      ? episodeMetadataIdsKey.split(",").map((id) => Number(id))
-      : [];
+  const loadEpisodes = useCallback(
+    async (refreshProgress = true) => {
+      const loadVersion = ++metadataLoadVersionRef.current;
+      if (!runtimeReady || offlineEpisodesLoading || offlineEpisodesError) {
+        return;
+      }
+      const isCurrentRuntime = authService.captureRuntimeGuard();
+      const isCurrent = () =>
+        isCurrentRuntime() && metadataLoadVersionRef.current === loadVersion;
+      const scope = authService.getSessionScope();
+      if (metadataScopeRef.current !== scope) {
+        metadataScopeRef.current = scope;
+        setEpisodes([]);
+      }
+      const allIds = episodeMetadataIdsKey
+        ? episodeMetadataIdsKey.split(",").map((id) => Number(id))
+        : [];
 
-    if (allIds.length === 0) {
-      setEpisodes([]);
-      setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+      if (allIds.length === 0) {
+        setEpisodes([]);
+        setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+        setLoadError(null);
+        setLoading(false);
+        return;
+      }
+
+      const sortEpisodes = (items: Map<number, EpisodeBatchItem>) =>
+        [...allIds]
+          .reverse()
+          .map((id) => items.get(id))
+          .filter((item): item is EpisodeBatchItem => Boolean(item));
+      const retained = new Map<number, EpisodeBatchItem>();
+      setLoading(true);
       setLoadError(null);
-      setLoading(false);
-      return;
-    }
-
-    const sortEpisodes = (items: Map<number, EpisodeBatchItem>) =>
-      [...allIds]
-        .reverse()
-        .map((id) => items.get(id))
-        .filter((item): item is EpisodeBatchItem => Boolean(item));
-    const retained = new Map<number, EpisodeBatchItem>();
-    setLoading(true);
-    setLoadError(null);
-    try {
-      if (desktopRuntime && !localOnlyMode && scope) {
-        const records = await listDesktopExportedAudioRecordsAsync().catch(
-          () => [],
-        );
-        if (!isCurrent()) return;
-        const requestedIds = new Set(allIds);
-        for (const { episodeId, record } of records) {
-          if (!requestedIds.has(episodeId) || !record.sourceTitle) continue;
-          // The index owns the file and title, not publisher URLs or feeds.
-          retained.set(episodeId, {
-            episode: {
-              id: episodeId,
-              title: record.sourceTitle,
-              audio_url: "",
-            },
-            feed: null,
-          });
+      try {
+        if (desktopRuntime && !localOnlyMode && scope) {
+          const records = await listDesktopExportedAudioRecordsAsync().catch(
+            () => [],
+          );
+          if (!isCurrent()) return;
+          const requestedIds = new Set(allIds);
+          for (const { episodeId, record } of records) {
+            if (!requestedIds.has(episodeId) || !record.sourceTitle) continue;
+            // The index owns the file and title, not publisher URLs or feeds.
+            retained.set(episodeId, {
+              episode: {
+                id: episodeId,
+                title: record.sourceTitle,
+                audio_url: "",
+              },
+              feed: null,
+            });
+          }
+          if (retained.size) {
+            setEpisodes((previous) =>
+              sortEpisodes(
+                new Map([
+                  ...retained,
+                  ...previous.map((item) => [item.episode.id, item] as const),
+                ]),
+              ),
+            );
+            setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+            setLoading(false);
+          }
         }
-        if (retained.size) {
-          setEpisodes((previous) =>
-            sortEpisodes(
-              new Map([
-                ...retained,
-                ...previous.map((item) => [item.episode.id, item] as const),
+
+        const episodesData = localOnlyMode
+          ? await getLocalPodcastEpisodesBatch(allIds)
+          : (
+              await readPodcastLibraryEpisodes(allIds, {
+                // Show saved rows immediately, then apply fresh playback positions.
+                // Transcript polls keep the normal metadata refresh interval.
+                force: refreshProgress,
+                onCached: ({ data }) => {
+                  if (!refreshProgress || !isCurrent() || !data.length) return;
+                  for (const item of data) retained.set(item.episode.id, item);
+                  setEpisodes(sortEpisodes(retained));
+                  setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+                  setLoading(false);
+                },
+              })
+            ).data;
+        if (!isCurrent()) return;
+        const sortedEpisodes = sortEpisodes(
+          new Map([
+            ...retained,
+            ...episodesData.map((item) => [item.episode.id, item] as const),
+          ]),
+        );
+        const nextEpisodes = localOnlyMode
+          ? sortedEpisodes.map((item) => ({
+              ...item,
+              episode: {
+                ...item.episode,
+                transcript_status: resolveLocalOnlyTranscriptStatus(
+                  item.episode.id,
+                  item.episode.transcript_status,
+                ),
+              },
+            }))
+          : sortedEpisodes;
+
+        setEpisodes(nextEpisodes);
+        setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+        setLoading(false);
+        let activeJobStatuses: Record<number, string> = {};
+        if (!localOnlyMode && nextEpisodes.length > 0) {
+          // Online transcription status must not hide saved episodes offline.
+          const jobs = await podcastApi
+            .getPodcastTranscriptionJobsBatch(
+              nextEpisodes.map((item) => item.episode.id),
+            )
+            .catch(() => ({ jobs: {} }));
+          if (!isCurrent()) return;
+          activeJobStatuses =
+            mapActiveTranscriptionJobsToTranscriptStatus(jobs);
+        }
+        if (nextEpisodes.length > 0) {
+          setTranscriptStatus((prev) => ({
+            ...prev,
+            ...Object.fromEntries(
+              nextEpisodes.map((item) => [
+                item.episode.id,
+                activeJobStatuses[item.episode.id] ||
+                  item.episode.transcript_status ||
+                  item.transcript_status ||
+                  "none",
               ]),
             ),
-          );
-          setLoadedMetadataIdsKey(episodeMetadataIdsKey);
-          setLoading(false);
+          }));
         }
-      }
-
-      const episodesData = localOnlyMode
-        ? await getLocalPodcastEpisodesBatch(allIds)
-        : ((await readPodcastLibraryEpisodes(allIds))
-            .data as EpisodeBatchItem[]);
-      if (!isCurrent()) return;
-      const sortedEpisodes = sortEpisodes(
-        new Map([
-          ...retained,
-          ...episodesData.map((item) => [item.episode.id, item] as const),
-        ]),
-      );
-      const nextEpisodes = localOnlyMode
-        ? sortedEpisodes.map((item) => ({
-            ...item,
-            episode: {
-              ...item.episode,
-              transcript_status: resolveLocalOnlyTranscriptStatus(
-                item.episode.id,
-                item.episode.transcript_status,
+      } catch (e: unknown) {
+        if (!isCurrent() || retained.size) return;
+        setLoadError(
+          getErrorMessage(
+            e,
+            {
+              titleDescriptor: describeMessage(
+                "podcast:downloads.unavailableTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:downloads.unavailableMessage",
               ),
             },
-          }))
-        : sortedEpisodes;
-
-      setEpisodes(nextEpisodes);
-      setLoadedMetadataIdsKey(episodeMetadataIdsKey);
-      setLoading(false);
-      let activeJobStatuses: Record<number, string> = {};
-      if (!localOnlyMode && nextEpisodes.length > 0) {
-        // Online transcription status must not hide saved episodes offline.
-        const jobs = await podcastApi
-          .getPodcastTranscriptionJobsBatch(
-            nextEpisodes.map((item) => item.episode.id),
-          )
-          .catch(() => ({ jobs: {} }));
-        if (!isCurrent()) return;
-        activeJobStatuses = mapActiveTranscriptionJobsToTranscriptStatus(jobs);
-      }
-      if (nextEpisodes.length > 0) {
-        setTranscriptStatus((prev) => ({
-          ...prev,
-          ...Object.fromEntries(
-            nextEpisodes.map((item) => [
-              item.episode.id,
-              activeJobStatuses[item.episode.id] ||
-                item.episode.transcript_status ||
-                item.transcript_status ||
-                "none",
-            ]),
+            "podcast.downloads.load",
           ),
-        }));
+        );
+      } finally {
+        if (isCurrent()) setLoading(false);
       }
-    } catch (e: unknown) {
-      if (!isCurrent() || retained.size) return;
-      setLoadError(
-        getErrorMessage(
-          e,
-          {
-            titleDescriptor: describeMessage(
-              "podcast:downloads.unavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "podcast:downloads.unavailableMessage",
-            ),
-          },
-          "podcast.downloads.load",
-        ),
-      );
-    } finally {
-      if (isCurrent()) setLoading(false);
-    }
-  }, [
-    desktopRuntime,
-    episodeMetadataIdsKey,
-    localOnlyMode,
-    runtimeReady,
-    offlineEpisodesLoading,
-    offlineEpisodesError,
-  ]);
+    },
+    [
+      desktopRuntime,
+      episodeMetadataIdsKey,
+      localOnlyMode,
+      runtimeReady,
+      offlineEpisodesLoading,
+      offlineEpisodesError,
+    ],
+  );
 
   useEffect(() => {
-    // Metadata reloads only when the ordered episode ID set changes; progress renders from downloadState.
     void loadEpisodes();
+    // The final write can settle after the learner has already returned.
+    const ids = new Set(episodeMetadataIdsKey.split(","));
+    const unsubscribe = subscribeContentProgressChanged((event) => {
+      if (
+        event.sourceType === "podcast" &&
+        event.status === "finished" &&
+        event.contentId &&
+        ids.has(event.contentId)
+      ) {
+        void loadEpisodes();
+      }
+    });
     return () => {
+      unsubscribe();
       metadataLoadVersionRef.current += 1;
     };
-  }, [loadEpisodes]);
+  }, [episodeMetadataIdsKey, loadEpisodes]);
 
   const retryDownloads = () => {
     if (offlineEpisodesError) reloadOfflineEpisodes();
@@ -478,7 +512,7 @@ export default function PodcastDownloadsView() {
     }
 
     const interval = window.setInterval(() => {
-      void loadEpisodes();
+      void loadEpisodes(false);
     }, TRANSCRIPTION_STATUS_POLL_INTERVAL_MS);
 
     return () => window.clearInterval(interval);
@@ -884,16 +918,7 @@ export default function PodcastDownloadsView() {
                 ),
                 "info",
               );
-              return;
             }
-            addToast(
-              t(
-                forceRestart
-                  ? "podcast:feed.transcript.savingAgain"
-                  : "podcast:feed.transcript.saving",
-              ),
-              "info",
-            );
           },
           transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
           activity: {
@@ -990,7 +1015,14 @@ export default function PodcastDownloadsView() {
         },
         showProgress: () => {
           closeInteractions();
-          addToast(t("podcast:feed.transcript.progressHint"), "info");
+          addToast(
+            t(
+              canTranscribe
+                ? "podcast:feed.transcript.progressHint"
+                : "podcast:transcription.inProgressMessage",
+            ),
+            "info",
+          );
         },
         startTranscription: (forceRestart) => {
           closeInteractions();
@@ -1003,7 +1035,7 @@ export default function PodcastDownloadsView() {
       });
       const pressController = createTranscriptLongPressController({
         onClick: controller.onPrimaryAction,
-        onLongPress: controller.onLongPressAction,
+        onLongPress: canTranscribe ? controller.onLongPressAction : undefined,
       });
 
       return {
@@ -1029,7 +1061,13 @@ export default function PodcastDownloadsView() {
         },
       };
     },
-    [addToast, handleIntensiveListening, openTranscriptConfirmAction, t],
+    [
+      addToast,
+      canTranscribe,
+      handleIntensiveListening,
+      openTranscriptConfirmAction,
+      t,
+    ],
   );
 
   // Render intensive listening button
@@ -1040,12 +1078,13 @@ export default function PodcastDownloadsView() {
       episode.id,
       episode.transcript_status,
     );
+    if (!canShowPodcastTranscriptAction(status, canTranscribe)) return null;
     const desktopButtonClass = getTranscriptDesktopButtonClass(status);
     const pressHandlers = createTranscriptPressHandlers(episode, status);
     const title =
       status === "none"
         ? t("podcast:feed.transcript.generateForIntensive")
-        : formatMessage(getTranscriptActionMeta(status).title);
+        : formatMessage(getTranscriptActionMeta(status, canTranscribe).title);
 
     return (
       <button
@@ -1057,13 +1096,7 @@ export default function PodcastDownloadsView() {
         className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${desktopButtonClass}`}
         title={title}
       >
-        {shouldRenderTranscriptSpinner(status) ? (
-          <Loader2
-            className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} animate-spin`}
-          />
-        ) : (
-          <BookOpen className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
-        )}
+        <PodcastEpisodeTranscriptIcon status={status} />
       </button>
     );
   };
@@ -1261,11 +1294,9 @@ export default function PodcastDownloadsView() {
               );
               const transcriptActionMeta = getTranscriptActionMeta(
                 mobileTranscriptStatus,
+                canTranscribe,
               );
               const transcriptBadgeMeta = getTranscriptBadgeMeta(
-                mobileTranscriptStatus,
-              );
-              const transcriptActionIconKind = getTranscriptActionIconKind(
                 mobileTranscriptStatus,
               );
               const transcriptStatusIconKind = getTranscriptStatusIconKind(
@@ -1295,7 +1326,7 @@ export default function PodcastDownloadsView() {
                 {
                   icon: (
                     <Heart
-                      className="w-4 h-4"
+                      className={PODCAST_EPISODE_SWIPE_ICON_CLASS}
                       fill={
                         favoriteEpisodeIds.has(ep.id) ? "currentColor" : "none"
                       }
@@ -1315,19 +1346,25 @@ export default function PodcastDownloadsView() {
                   ),
                 },
                 {
-                  icon: <ListPlus className="w-4 h-4" />,
+                  icon: (
+                    <ListPlus className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
+                  ),
                   onClick: () => setPlaylistDialogEpisode(ep),
                   className:
                     "text-text-secondary bg-surface-raised border-border border",
                   title: t("podcast:actions.addEpisodeToPlaylist"),
                 },
                 {
-                  icon:
-                    transcriptActionIconKind === "loader" ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <BookOpen className="w-4 h-4" />
-                    ),
+                  icon: (
+                    <PodcastEpisodeTranscriptIcon
+                      compact
+                      status={mobileTranscriptStatus}
+                    />
+                  ),
+                  show: canShowPodcastTranscriptAction(
+                    mobileTranscriptStatus,
+                    canTranscribe,
+                  ),
                   onClick: mobileTranscriptPressHandlers.onClick,
                   onPointerDown: mobileTranscriptPressHandlers.onPointerDown,
                   onPointerUp: mobileTranscriptPressHandlers.onPointerUp,
@@ -1342,9 +1379,11 @@ export default function PodcastDownloadsView() {
                 },
                 {
                   icon: deleting[ep.id] ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2
+                      className={`${PODCAST_EPISODE_SWIPE_ICON_CLASS} animate-spin`}
+                    />
                   ) : (
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
                   ),
                   onClick: () => void handleDelete(item),
                   disabled: deleting[ep.id],
@@ -1414,10 +1453,8 @@ export default function PodcastDownloadsView() {
                         )}
 
                         {shouldRenderTranscriptBadge(mobileTranscriptStatus) &&
-                          !(
-                            desktopRuntime &&
-                            mobileTranscriptStatus === "completed"
-                          ) && (
+                          (!desktopRuntime ||
+                            mobileTranscriptStatus === "failed") && (
                             <span
                               className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
                             >
@@ -1483,7 +1520,7 @@ export default function PodcastDownloadsView() {
                           e.stopPropagation();
                           setPlaylistDialogEpisode(ep);
                         }}
-                        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
+                        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${PODCAST_EPISODE_NEUTRAL_ACTION_CLASS}`}
                         title={t("podcast:actions.addEpisodeToPlaylist")}
                       >
                         <ListPlus
@@ -1500,7 +1537,7 @@ export default function PodcastDownloadsView() {
                           handleDelete(item);
                         }}
                         disabled={deleting[ep.id]}
-                        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} relative z-10 text-text-muted/70 hover:border-status-error-fg/20 hover:bg-status-error-fg/10 hover:text-status-error-fg`}
+                        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} relative z-10 text-text-muted hover:border-status-error-fg/20 hover:bg-status-error-fg/10 hover:text-status-error-fg`}
                         title={t("podcast:actions.deleteDownloadedEpisode")}
                       >
                         {deleting[ep.id] ? (

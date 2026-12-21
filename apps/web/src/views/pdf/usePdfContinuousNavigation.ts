@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,7 +14,7 @@ type UsePdfContinuousNavigationOptions = {
   sourceId: string | null;
   scopeKey: string | null;
   thumbnailsReady: boolean;
-  progressReady?: boolean;
+  progressReady: boolean;
   saveProgress: (pageIndex: number) => Promise<unknown>;
   documentRevision: string | null;
   pageCount: number;
@@ -31,7 +32,7 @@ const PDF_GUTTER_DRAG_THRESHOLD = 12;
 const PDF_SCROLL_RENDER_RADIUS = 3;
 const PDF_THUMBNAIL_RENDER_RADIUS = 4;
 const PDF_THUMBNAIL_LOAD_LIMIT = 2;
-type ThumbnailStatus = "pending" | "loading" | "settled";
+type ThumbnailStatus = "pending" | "loading" | "settled" | "failed";
 const createThumbnailQueue = (identity: string) => ({
   identity,
   owner: {},
@@ -51,11 +52,41 @@ const clampPageIndex = (value: number, pageCount: number) => {
   return Math.min(Math.max(0, value), pageCount - 1);
 };
 
+/** Stop automatic positioning on the first input, even if it didn't turn a
+ * page. Scroll events themselves can come from restoring the bookmark. */
+export function usePdfResumeGuard(identity: string | null) {
+  const interrupted = useRef(false);
+  useLayoutEffect(() => {
+    interrupted.current = false;
+    const interrupt = () => {
+      interrupted.current = true;
+    };
+    const inputs = [
+      "pointerdown",
+      "touchstart",
+      "wheel",
+      "keydown",
+      "click",
+      "selectstart",
+    ];
+    for (const type of inputs)
+      window.addEventListener(type, interrupt, {
+        capture: true,
+        passive: true,
+      });
+    return () => {
+      for (const type of inputs)
+        window.removeEventListener(type, interrupt, true);
+    };
+  }, [identity]);
+  return interrupted;
+}
+
 export const usePdfContinuousNavigation = ({
   sourceId,
   scopeKey,
   thumbnailsReady,
-  progressReady = true,
+  progressReady,
   saveProgress,
   documentRevision,
   pageCount,
@@ -75,10 +106,15 @@ export const usePdfContinuousNavigation = ({
   const thumbnailElementsRef = useRef<Map<number, HTMLButtonElement>>(
     new Map(),
   );
-  const initialScrollAlignmentKeyRef = useRef<string | null>(null);
+  const resumeInterruptedRef = usePdfResumeGuard(scopeKey);
+  const scrollInputRef = useRef(false);
+  const scrollAlignedRef = useRef(false);
   const scrollSyncFrameRef = useRef<number | null>(null);
   const pageIndexRef = useRef(pageIndex);
-  const pendingPageRef = useRef<number | null>(null);
+  const pendingPageRef = useRef<{
+    page: number;
+    scopeKey: string | null;
+  } | null>(null);
   const [savingProgress, setSavingProgress] = useState(false);
   const [readerMode, setReaderMode] = useState<PdfReaderMode>(() =>
     readStoredPdfReaderMode(),
@@ -98,48 +134,47 @@ export const usePdfContinuousNavigation = ({
   }
   const thumbnailOwner = thumbnailQueue.owner;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     pageIndexRef.current = pageIndex;
   }, [pageIndex]);
 
   const goToPage = useCallback(
     async (nextIndex: number) => {
       if (!sourceId || !documentRevision || pageCount <= 0) return;
+      resumeInterruptedRef.current = true;
       const boundedIndex = clampPageIndex(nextIndex, pageCount);
       if (boundedIndex === pageIndexRef.current) return;
       pageIndexRef.current = boundedIndex;
+      pendingPageRef.current = { page: boundedIndex, scopeKey };
       onPageIndexChange(boundedIndex);
-      if (!progressReady) {
-        pendingPageRef.current = boundedIndex;
-        return;
-      }
-      setSavingProgress(true);
-      try {
-        await saveProgress(boundedIndex);
-      } catch {
-        // Reading can continue if the progress write fails; the next page turn retries.
-      } finally {
-        setSavingProgress(false);
-      }
     },
     [
       documentRevision,
       onPageIndexChange,
       pageCount,
+      scopeKey,
       sourceId,
-      progressReady,
-      saveProgress,
+      resumeInterruptedRef,
     ],
   );
 
   useEffect(() => {
-    if (!progressReady || pendingPageRef.current === null) return;
-    const pendingPage = pendingPageRef.current;
+    const pending = pendingPageRef.current;
+    if (!pending) return;
+    if (pending.scopeKey !== scopeKey) {
+      pendingPageRef.current = null;
+      return;
+    }
+    // The preceding page being readable authorizes nothing about the target.
+    if (!progressReady || pending.page !== pageIndex) return;
     pendingPageRef.current = null;
-    void saveProgress(pendingPage).catch(() => {
-      /* Reader exposes local-save recovery. */
-    });
-  }, [progressReady, saveProgress]);
+    setSavingProgress(true);
+    void saveProgress(pageIndex)
+      .catch(() => {
+        /* Reader exposes local-save recovery. */
+      })
+      .finally(() => setSavingProgress(false));
+  }, [pageIndex, progressReady, saveProgress, scopeKey]);
 
   const scrollPageIndexes = useMemo(
     () => Array.from({ length: pageCount }, (_, index) => index),
@@ -155,7 +190,7 @@ export const usePdfContinuousNavigation = ({
   );
 
   const settleThumbnailImage = useCallback(
-    (thumbnailIndex: number) => {
+    (thumbnailIndex: number, status: "settled" | "failed" = "settled") => {
       setThumbnailQueue((previous) => {
         if (
           previous.owner !== thumbnailOwner ||
@@ -163,8 +198,9 @@ export const usePdfContinuousNavigation = ({
         )
           return previous;
         const pages = new Map(previous.pages);
-        // Errors settle too; retain the img and never retry it automatically.
-        pages.set(thumbnailIndex, "settled");
+        // A failure releases the slot without leaving a broken image or
+        // retrying every time its page scrolls back into view.
+        pages.set(thumbnailIndex, status);
         return { ...previous, pages };
       });
     },
@@ -306,10 +342,11 @@ export const usePdfContinuousNavigation = ({
     if (readerMode !== "scroll" || !root) return undefined;
 
     const handleScroll = () => {
-      if (scrollSyncFrameRef.current !== null) return;
+      if (!scrollInputRef.current || scrollSyncFrameRef.current !== null)
+        return;
       scrollSyncFrameRef.current = window.requestAnimationFrame(() => {
         scrollSyncFrameRef.current = null;
-        syncScrollPageFromLayout();
+        if (scrollInputRef.current) syncScrollPageFromLayout();
       });
     };
 
@@ -358,7 +395,8 @@ export const usePdfContinuousNavigation = ({
             bestIntersectionRatio = intersectionRatio;
           }
         });
-        if (nextIndex !== pageIndexRef.current) void goToPage(nextIndex);
+        if (scrollInputRef.current && nextIndex !== pageIndexRef.current)
+          void goToPage(nextIndex);
       },
       {
         root,
@@ -420,6 +458,7 @@ export const usePdfContinuousNavigation = ({
     (nextIndex: number) => {
       const boundedIndex = clampPageIndex(nextIndex, pageCount);
       if (readerMode === "scroll") {
+        scrollInputRef.current = false;
         scrollPageElementsRef.current
           .get(boundedIndex)
           ?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -495,6 +534,8 @@ export const usePdfContinuousNavigation = ({
       if (hasActiveSelection || window.getSelection()?.toString().trim()) {
         return;
       }
+      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key))
+        scrollInputRef.current = true;
       if (
         event.key === "ArrowRight" ||
         event.key === "PageDown" ||
@@ -515,24 +556,47 @@ export const usePdfContinuousNavigation = ({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [goToPage, hasActiveSelection, pageIndex]);
 
-  useEffect(() => {
-    if (readerMode !== "scroll") {
-      initialScrollAlignmentKeyRef.current = null;
-      return undefined;
-    }
-    if (!scrollLayoutReady || pageCount <= 0) return undefined;
+  // Viewport observations during a local or live restore are not navigation.
+  // Only a gesture in the viewport (or a scroll key) can start writing pages.
+  useLayoutEffect(() => {
+    scrollInputRef.current = false;
+    scrollAlignedRef.current = false;
+    const root = readerViewportRef.current;
+    if (readerMode !== "scroll" || !root) return;
+    const begin = () => {
+      scrollInputRef.current = true;
+    };
+    const gestures = ["pointerdown", "touchstart", "wheel"];
+    for (const type of gestures)
+      root.addEventListener(type, begin, { capture: true, passive: true });
+    return () => {
+      for (const type of gestures) root.removeEventListener(type, begin, true);
+    };
+  }, [readerMode, scopeKey, scrollLayoutReady]);
 
-    const alignmentKey = `${sourceId ?? "unknown"}:scroll`;
-    if (initialScrollAlignmentKeyRef.current === alignmentKey) return undefined;
-    initialScrollAlignmentKeyRef.current = alignmentKey;
-
-    const frame = window.requestAnimationFrame(() => {
-      scrollPageElementsRef.current
-        .get(clampPageIndex(pageIndex, pageCount))
-        ?.scrollIntoView({ block: "start" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [pageCount, pageIndex, readerMode, scrollLayoutReady, sourceId]);
+  useLayoutEffect(() => {
+    if (
+      readerMode !== "scroll" ||
+      !scrollLayoutReady ||
+      pageCount <= 0 ||
+      scrollInputRef.current ||
+      (scrollAlignedRef.current && resumeInterruptedRef.current)
+    )
+      return;
+    const target = scrollPageElementsRef.current.get(
+      clampPageIndex(pageIndex, pageCount),
+    );
+    if (!target) return;
+    scrollAlignedRef.current = true;
+    target.scrollIntoView({ block: "start" });
+  }, [
+    pageCount,
+    pageIndex,
+    readerMode,
+    resumeInterruptedRef,
+    scopeKey,
+    scrollLayoutReady,
+  ]);
 
   const registerReaderViewport = useCallback((element: HTMLElement | null) => {
     readerViewportRef.current = element;
@@ -567,6 +631,7 @@ export const usePdfContinuousNavigation = ({
     },
     refs: {
       readerViewportRef,
+      resumeInterruptedRef,
     },
     actions: {
       goToPage,

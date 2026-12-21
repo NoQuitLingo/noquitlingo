@@ -1,3 +1,5 @@
+import { materialLanguage } from "@lumoralingo/language-core";
+
 export interface SentenceStudyCapabilities {
   supports_sentence_study?: boolean | null;
 }
@@ -79,7 +81,10 @@ export function getSentenceStudySentenceCount(
 export function isSentenceStudyCapableArticle(
   article: SentenceStudyArticleLike,
 ): boolean {
-  if (article.capabilities?.supports_sentence_study === false) {
+  if (
+    !materialLanguage(article).learningLanguage ||
+    article.capabilities?.supports_sentence_study === false
+  ) {
     return false;
   }
   return Number(article.sentence_count ?? 0) > 0;
@@ -89,7 +94,10 @@ export function isSentenceStudyCapableBundle(
   bundle: SentenceStudyBundleLike,
 ): boolean {
   const capabilities = bundle.metadata?.capabilities ?? bundle.capabilities;
-  if (capabilities?.supports_sentence_study === false) {
+  if (
+    !materialLanguage(bundle.metadata).learningLanguage ||
+    capabilities?.supports_sentence_study === false
+  ) {
     return false;
   }
   return getSentenceStudySentenceCount(bundle) > 0;

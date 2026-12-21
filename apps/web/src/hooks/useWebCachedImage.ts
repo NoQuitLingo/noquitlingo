@@ -25,6 +25,7 @@ export function useWebCachedImage(
   version?: string | number,
   requestAdmission?: ImageRequestAdmission,
   directSource = false,
+  cacheOnly = false,
 ) {
   const backend = resolveBackendOrigin();
   const originalCandidate = isOriginalImageDeliverySource(uri);
@@ -92,7 +93,9 @@ export function useWebCachedImage(
     ]),
     // Negotiated images (including invalid attempts) never escape this owner.
     fallbackUri: managedImage ? null : uri,
-    warmKey: directAsset || originalCandidate ? null : descriptor,
+    cacheOnly,
+    warmKey:
+      directAsset || originalCandidate || pageDescriptor ? null : descriptor,
     enabled: enabled && (!originalCandidate || foreground.visible),
     // A non-advertised formula can be SVG. Its scope-admitted browser URI must
     // not first probe SVG through the raster-only storage/decoder transport.

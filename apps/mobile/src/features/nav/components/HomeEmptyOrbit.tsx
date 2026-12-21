@@ -9,6 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Circle, Ellipse, G, Path } from "react-native-svg";
+import { isLocalDictionaryAvailable } from "../../../../modules/local-dictionaries";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { rgbaToken } from "../../../styles/tokens";
 import { createThemedStyles } from "../../../theme/mobileTheme";
@@ -17,7 +18,7 @@ import {
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 
-// The same four overview pairs as the website, bundled for offline first use.
+// The website's tour pairs, bundled for offline first use.
 export const HOME_TOUR = [
   {
     titleKey: "navigation:dashboard.tour.library",
@@ -73,6 +74,25 @@ export const HOME_TOUR = [
       },
     ],
   },
+  {
+    titleKey: "navigation:tabs.dictionary",
+    localDictionaryTitleKey: "navigation:dashboard.tour.localDictionaries",
+    shots: [
+      {
+        labelKey: "navigation:dashboard.tour.dictionaryInApp",
+        source: () => require("../../../../assets/home-orbit/dictionary.webp"),
+        motionSource: () =>
+          require("../../../../assets/home-orbit/home-pull-word-lookup.webp"),
+      },
+      {
+        labelKey: "navigation:dashboard.tour.dictionaryInSafari",
+        source: () =>
+          require("../../../../assets/home-orbit/share-lookup.webp"),
+        motionSource: () =>
+          require("../../../../assets/home-orbit/safari-share-lookup.webp"),
+      },
+    ],
+  },
 ] as const;
 
 type OrbitState = {
@@ -80,6 +100,7 @@ type OrbitState = {
   position: SharedValue<number>;
   swapped: boolean;
   swapTurn: SharedValue<number>;
+  playMotion: boolean;
   onSwap: () => void;
   onIntroShotDisplay: (slot: 0 | 1) => void;
 };
@@ -138,13 +159,17 @@ function ShotLayer({
   shot,
   index,
   position,
+  playMotion,
   onDisplay,
 }: {
   shot: Shot;
   index: number;
   position: SharedValue<number>;
+  playMotion: boolean;
   onDisplay?: () => void;
 }) {
+  const motionSource =
+    playMotion && "motionSource" in shot ? shot.motionSource : undefined;
   // Adjacent photos are decoded before they are needed. Change the photo on
   // each physical card near the crossover, rather than remounting the deck.
   const fade = useAnimatedStyle(() => ({
@@ -157,7 +182,8 @@ function ShotLayer({
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]}>
       <Image
         accessible={false}
-        source={shot.source()}
+        source={(motionSource ?? shot.source)()}
+        useAppleWebpCodec={!motionSource}
         onDisplay={onDisplay}
         contentFit="contain"
         style={StyleSheet.absoluteFill}
@@ -174,6 +200,7 @@ function OrbitCard({
   position,
   swapped,
   swapTurn,
+  playMotion,
   onSwap,
   onIntroShotDisplay,
 }: OrbitState & {
@@ -241,6 +268,7 @@ function OrbitCard({
                 shot={shots[(index + slot) % 2]}
                 index={index}
                 position={position}
+                playMotion={playMotion && index === chapter}
                 onDisplay={
                   index === 0 ? () => onIntroShotDisplay(slot) : undefined
                 }
@@ -269,6 +297,11 @@ export function HomeEmptyOrbit({
     },
   );
   const slots = firstInFront ? ([1, 0] as const) : ([0, 1] as const);
+  const chapter = HOME_TOUR[props.chapter];
+  const headingKey =
+    "localDictionaryTitleKey" in chapter && isLocalDictionaryAvailable()
+      ? chapter.localDictionaryTitleKey
+      : chapter.titleKey;
   const { t } = useI18n();
   const style = useThemedStyles(styles);
   const { colors } = useMobileTheme();
@@ -304,7 +337,7 @@ export function HomeEmptyOrbit({
         adjustsFontSizeToFit
         style={[style.title, { top: Math.max(0, photoTop - TITLE_GAP) }]}
       >
-        {t(HOME_TOUR[props.chapter].titleKey)}
+        {t(headingKey)}
       </Text>
       <View
         pointerEvents="box-none"

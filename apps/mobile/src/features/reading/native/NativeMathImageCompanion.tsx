@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { useNavigation } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { modalSupportedOrientations, useModalInsets } from "../../../components/ui/modalLayout";
 import { focusManager } from "@tanstack/react-query";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { MathImageCompanion } from "@lumoralingo/shared";
@@ -35,7 +35,7 @@ export function NativeMathImageCompanion({
   const { t } = useI18n();
   const themed = useThemedStyles(styles);
   const screen = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const insets = useModalInsets();
   const navigation = useNavigation();
   const model = useMobileCachedImage(
     imageUrl,
@@ -126,9 +126,11 @@ export function NativeMathImageCompanion({
     setPreview(null);
     model.actions.failed();
   };
+  const viewportWidth =
+    screen.width - (insets.sidePadding ? insets.left + insets.right : 0);
   const previewWidth = Math.min(
     4096,
-    Math.max(screen.width - 32, companion.width * 2),
+    Math.max(viewportWidth - 32, companion.width * 2),
   );
   const previewHeight = Math.min(
     4096,
@@ -200,6 +202,8 @@ export function NativeMathImageCompanion({
       </View>
       {uri && ready && preview === imageIdentity ? (
         <Modal
+          supportedOrientations={modalSupportedOrientations}
+          presentationStyle="overFullScreen"
           visible
           animationType="none"
           onRequestClose={() => setPreview(null)}
@@ -208,6 +212,7 @@ export function NativeMathImageCompanion({
             accessibilityViewIsModal
             style={[
               themed.preview,
+              insets.sidePadding,
               { paddingTop: insets.top, paddingBottom: insets.bottom },
             ]}
           >

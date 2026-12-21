@@ -8,6 +8,7 @@ import {
   type Page,
   type Request,
 } from "@playwright/test";
+import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
 
 // Reuse the Python-owned App/SQLite/local-storage/runtime and real authentication.
 // These are real PNG inputs, not API/media mocks. The shared fixture's controlled
@@ -79,7 +80,7 @@ async function account(request: APIRequestContext, name: "alice" | "bob") {
   expect(
     (
       await request.post("/api/auth/register", {
-        data: credentials,
+        data: { ...credentials, terms_version: SIGNUP_TERMS_VERSION },
         timeout: 15_000,
       })
     ).status(),
@@ -93,7 +94,11 @@ async function account(request: APIRequestContext, name: "alice" | "bob") {
   return { credentials, headers: { Authorization: `Bearer ${access_token}` } };
 }
 
-async function signIn(page: Page, user: Awaited<ReturnType<typeof account>>) {
+async function signIn(
+  page: Page,
+  user: Awaited<ReturnType<typeof account>>,
+  destination: "/nav" | "/settings",
+) {
   await page
     .getByRole("textbox", { name: "Email address", exact: true })
     .fill(user.credentials.email);
@@ -101,14 +106,15 @@ async function signIn(page: Page, user: Awaited<ReturnType<typeof account>>) {
     .getByLabel("Password", { exact: true })
     .fill(user.credentials.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL("**/nav");
+  await page.waitForURL(destination);
 }
 
 const avatarButton = (page: Page) =>
   page.getByRole("button", { name: "Account avatar", exact: true });
 
 async function settings(page: Page, user: Awaited<ReturnType<typeof account>>) {
-  await page.goto("/settings");
+  if (new URL(page.url()).pathname !== "/settings")
+    await page.goto("/settings");
   await expect(
     page.getByRole("heading", { name: "Account Settings", exact: true }),
   ).toBeVisible();
@@ -458,7 +464,7 @@ test("real avatar picker, normalized private bytes, replacement and saved-accoun
     const alice = await account(request, "alice");
     const bob = await account(request, "bob");
     await page.goto("/login");
-    await signIn(page, alice);
+    await signIn(page, alice, "/nav");
     await settings(page, alice);
 
     phase = "Alice initial picker";
@@ -507,7 +513,6 @@ test("real avatar picker, normalized private bytes, replacement and saved-accoun
     ).toBeVisible();
     await expect(options.locator("img")).toHaveCount(0);
     await expect(page.locator('img[src^="blob:"]')).toHaveCount(0);
-    await retired([replacement.src]);
     expect(browserReads.slice(beforeLogin)).toEqual([]);
     await options
       .getByRole("button", { name: "Close sign-in options", exact: true })
@@ -516,7 +521,10 @@ test("real avatar picker, normalized private bytes, replacement and saved-accoun
 
     phase = "Bob signed in without an avatar";
     const beforeBob = browserReads.length;
-    await signIn(page, bob);
+    await signIn(page, bob, "/settings");
+    // Opening the account picker is still Alice’s session. Changing the
+    // active account must revoke her in-memory avatar, not just hide it.
+    await retired([replacement.src]);
     await settings(page, bob);
     await expect(avatarButton(page).locator("img")).toHaveCount(0);
     const switchToAlice = page.getByRole("button", {
@@ -574,6 +582,7 @@ test("real avatar picker, normalized private bytes, replacement and saved-accoun
       exact: true,
     });
     await expect(aliceMenu).toBeVisible();
+    await retired([independent.src]);
     expect(bobSources).not.toContain(
       await presented(null, aliceMenu.locator("img")),
     );
@@ -624,7 +633,7 @@ test("real avatar picker, normalized private bytes, replacement and saved-accoun
       .getByRole("button")
       .filter({ hasText: bob.credentials.email })
       .click();
-    await page.waitForURL("**/nav");
+    await page.waitForURL("/settings");
     await settings(page, bob);
     expect(await presented()).not.toBe(restored);
     completed.push(phase);

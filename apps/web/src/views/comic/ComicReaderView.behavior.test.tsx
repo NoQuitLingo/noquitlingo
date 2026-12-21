@@ -1,12 +1,51 @@
-import { render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { message as describeMessage } from "@lumoralingo/i18n";
-
+import { ApiError, authService } from "@lumoralingo/api";
 import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
+
+import ComicReaderView, {
   ComicReaderShell,
   type ComicOcrOverlayResult,
 } from "./ComicReaderView";
+
+const reader = vi.hoisted(() => ({
+  getCache: vi.fn(),
+  getModel: vi.fn(),
+  scan: vi.fn(),
+}));
+vi.mock("../../lib/webClientCache", () => ({
+  getWebClientCache: reader.getCache,
+}));
+vi.mock("./useWebComicReadModel", () => ({
+  useWebComicReadModel: reader.getModel,
+}));
+vi.mock("../../api/comic", () => ({
+  getComicOcrStatus: async () => ({ status: "missing" }),
+  scanComicOcrPage: reader.scan,
+}));
+vi.mock("../../hooks/useHighlightState", () => ({
+  useHighlightState: () => ({ studyWordSet: new Set() }),
+}));
+vi.mock("../../hooks/useWordExplainer", () => ({
+  useWordExplainer: () => ({}),
+}));
+vi.mock("../../components/reading/WordInspector", () => ({
+  default: () => null,
+}));
+vi.mock("../../utils/analyticsTracker", () => ({ trackEvent: vi.fn() }));
 
 const fakeOcr: ComicOcrOverlayResult = {
   sourceId: "comic:comic-id:0",
@@ -209,6 +248,80 @@ describe("ComicReaderView OCR behavior", () => {
     await user.click(trigger);
     await user.click(screen.getByRole("heading", { name: "Demo Comic" }));
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("withdraws scan and its shortcut after a feature denial without revoking the comic", async ({
+    onTestFinished,
+  }) => {
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope("comic-reader");
+    authService.setSessionScope("comic-reader");
+    const unbind = bindClientPolicyAdmission(cache);
+    onTestFinished(() => {
+      unbind();
+      cache.dispose();
+      authService.setSessionScope(null);
+      vi.restoreAllMocks();
+    });
+    const denyAccess = vi.fn();
+    reader.getCache.mockReturnValue(cache);
+    reader.getModel.mockReturnValue({
+      data: {
+        identity: fakeOcr.sourceId,
+        manifest: {
+          title: baseProps.title,
+          metadata: {
+            document_revision: `sha256:${"a".repeat(64)}`,
+            page_refs: [{ index: 0, asset_path: "pages/0" }],
+          },
+        },
+      },
+      actions: { canWrite: () => false, denyAccess },
+    });
+    reader.scan.mockRejectedValue(
+      new ApiError(403, "Unavailable", undefined, {
+        code: "feature.unavailable",
+        params: {},
+        retryable: false,
+      }),
+    );
+    const discovery = vi
+      .spyOn(authService, "authFetch")
+      .mockImplementation(async (path) => {
+        if (path !== "/api/client-capabilities")
+          throw new Error(`Unexpected ${path}`);
+        return Response.json({
+          schema_version: 1,
+          backend_version: null,
+          features: {
+            ocr: {
+              state: reader.scan.mock.calls.length ? "locked" : "available",
+              comic_item_jobs: false,
+            },
+          },
+        });
+      });
+    render(
+      <MemoryRouter initialEntries={["/comic/comic-id"]}>
+        <Routes>
+          <Route path="/comic/:itemId" element={<ComicReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reader tools" }));
+    const scan = await screen.findByRole("button", { name: "OCR Scan" });
+    await waitFor(() => expect(scan).toBeEnabled());
+    fireEvent.keyDown(window, { key: "o" });
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /ocr/i })).toBeNull(),
+    );
+    fireEvent.keyDown(window, { key: "o" });
+    expect(reader.scan).toHaveBeenCalledTimes(1);
+    expect(discovery).toHaveBeenCalledTimes(2);
+    expect(denyAccess).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("heading", { name: baseProps.title }),
+    ).toBeVisible();
   });
 
   it("starts an OCR scan from reader settings when no overlay result is available", async () => {

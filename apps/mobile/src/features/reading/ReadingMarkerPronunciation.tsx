@@ -4,10 +4,12 @@ import { useLookupPronunciation } from "../../hooks/useLookupPronunciation";
 
 export function ReadingMarkerPronunciation({
   ref,
+  learningLanguage,
   enabled,
   sourceId,
 }: {
   ref: Ref<(text: string) => void>;
+  learningLanguage?: string | null;
   enabled: boolean;
   sourceId: string;
 }) {
@@ -17,6 +19,7 @@ export function ReadingMarkerPronunciation({
   );
   const { play } = useLookupPronunciation({
     text: null,
+    learningLanguage,
     enabled,
     scopeKey: sourceId,
     source,

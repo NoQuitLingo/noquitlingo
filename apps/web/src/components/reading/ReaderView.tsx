@@ -522,7 +522,10 @@ const ReaderView = ({
     navigate(`/sentence-study?source_id=${encodeURIComponent(article.id)}`);
   };
   useWordWiseShortcut(
-    !isPageReader && !suppressReadingControls && !selectedWord && !practice,
+    readerChromeState.showTextLearningControls &&
+      !suppressReadingControls &&
+      !selectedWord &&
+      !practice,
     () => onToggleWordWise?.(),
   );
   const adjacentTocSections = useMemo(

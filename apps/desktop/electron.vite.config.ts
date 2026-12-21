@@ -2,10 +2,19 @@ import { defineConfig } from "electron-vite";
 
 export default defineConfig({
   main: {
+    define: {
+      __LUMORALINGO_OFFICIAL_UPDATES__: JSON.stringify(
+        process.env.LUMORALINGO_OFFICIAL_UPDATES === "true",
+      ),
+    },
     build: {
       outDir: "out/main",
       externalizeDeps: {
-        exclude: ["@lumoralingo/i18n", "@lumoralingo/shared"],
+        exclude: [
+          "@lumoralingo/i18n",
+          "@lumoralingo/shared",
+          "@lumoralingo/language-core",
+        ],
       },
       rollupOptions: {
         input: {
@@ -52,6 +61,22 @@ export default defineConfig({
     },
   },
   renderer: {
+    plugins: [
+      {
+        name: "context-inspector-dev-hmr",
+        apply: "serve",
+        transformIndexHtml(html, { path, server }) {
+          const address = server?.resolvedUrls?.local[0];
+          if (path !== "/context-inspector/index.html" || !address) return;
+          // Allow only this dev server's HMR socket. Built pages stay offline.
+          const socket = new URL(address.replace(/^http/, "ws"));
+          return html.replace(
+            "connect-src 'none'",
+            `connect-src ${socket.origin}`,
+          );
+        },
+      },
+    ],
     build: {
       outDir: "out/renderer",
       rollupOptions: {

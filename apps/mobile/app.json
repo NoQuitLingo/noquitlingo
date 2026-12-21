@@ -3,7 +3,7 @@
     "name": "LumoraLingo",
     "slug": "lumoralingo-mobile",
     "scheme": "lumoralingo",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -140,12 +140,14 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#ffffff",
+          "ios": { "dark": { "backgroundColor": "#0C0C0F" } }
         }
       ],
       "expo-status-bar"
     ],
     "extra": {
+      "minimumServerVersion": null,
       "router": {},
       "eas": {
         "projectId": "8a805081-2af4-496a-ba11-90917353f401"

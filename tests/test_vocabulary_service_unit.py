@@ -42,6 +42,7 @@ async def test_fetch_word_contexts_prefers_persisted_title_snapshots():
         user_id="u1",
         word="run",
         limit=5,
+        learning_language="en",
     )
 
     assert len(result) == 1
@@ -59,6 +60,8 @@ async def test_fetch_word_usages_uses_pipeline(monkeypatch):
         user_id,
         word,
         fetch_limit,
+        learning_language,
+        item_type,
         excluded_context,
         source_type=None,
         source_id=None,
@@ -94,11 +97,16 @@ async def test_fetch_word_usages_uses_pipeline(monkeypatch):
         calls.append(("enrich", user_id, len(usage_rows)))
         return usage_rows
 
-    def _map_usage_rows_to_schema(usage_rows, word_lower, limit):
+    def _map_usage_rows_to_schema(
+        usage_rows, word_lower, limit, learning_language, item_type
+    ):
         calls.append(("map", word_lower, limit))
         _ = usage_rows
         return [
             VocabularyContext(
+                learning_language=learning_language,
+                item_type=item_type,
+                canonical_text=word_lower,
                 source_type="epub",
                 source_id="epub:book:1",
                 source_title="Book",
@@ -135,6 +143,7 @@ async def test_fetch_word_usages_uses_pipeline(monkeypatch):
         user_id="u1",
         word="run",
         limit=5,
+        learning_language="en",
         exclude_sentence="ignored",
         source_type="epub",
         source_id="epub:book-a@u2:3",

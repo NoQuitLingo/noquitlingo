@@ -9,6 +9,8 @@ import hashlib
 import json
 from typing import Optional
 
+from app.language_core import resolve_capability
+
 from .schemas import AudioInput, TranscriptionResult
 
 
@@ -39,6 +41,43 @@ class BaseTranscriptionEngine(ABC):
     # URL-capable providers fetch public audio themselves. File-only engines
     # remain the conservative default; callers own temporary-file acquisition.
     supports_url_input: bool = False
+    # Undeclared worker policy is not a promise of automatic detection.
+    default_recognition_language = "und"
+    word_alignment_languages: frozenset[str] = frozenset()
+
+    def recognition_language(self, audio: AudioInput) -> str:
+        """Resolve an explicit recognition request without mutating shared engines."""
+        language = audio.requested_language
+        if language is None:
+            return self.default_recognition_language
+        if language == "auto":
+            if self.default_recognition_language == "auto":
+                return language
+            raise TranscriptionError(
+                "The selected recognizer does not support automatic detection",
+                engine=self.name,
+                code="missing_resource",
+            )
+        supported = self.get_supported_languages() or ()
+        reason = resolve_capability(
+            "transcription",
+            language,
+            {"recognizer"} if language in supported else set(),
+        )
+        if reason:
+            raise TranscriptionError(
+                "The selected recognizer cannot honor the requested language",
+                engine=self.name,
+                code=reason,
+            )
+        return language
+
+    def alignment_unavailable_reason(self, learning_language: str) -> str | None:
+        """Recognition (including auto-detection) alone does not promise word timing."""
+        resources = (
+            {"aligner"} if learning_language in self.word_alignment_languages else set()
+        )
+        return resolve_capability("alignment", learning_language, resources)
 
     @property
     @abstractmethod
@@ -106,7 +145,7 @@ class BaseTranscriptionEngine(ABC):
         Get list of supported languages.
 
         Returns:
-            List of ISO 639-1 language codes, or None if all languages supported
+            Verified explicit recognition codes. None means no targeting contract.
         """
         return None
 

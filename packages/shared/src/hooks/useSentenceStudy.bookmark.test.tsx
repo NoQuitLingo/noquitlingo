@@ -295,6 +295,7 @@ async function learningOperations() {
 }
 async function oldClear() {
   const saved = await sentenceStudyApi.recordLearning({
+    learning_language: "en",
     source_type: "epub",
     source_id: id,
     content_revision: documentRevision,
@@ -366,7 +367,8 @@ beforeEach(async () => {
     if (!online || !path.endsWith(`/study/${encodeURIComponent(id)}`))
       throw new Error("offline");
     return {
-      protocol_version: 1,
+      protocol_version: 3,
+      learning_language: "en",
       domain: "study",
       target: id,
       basis: `sha256:${"c".repeat(64)}`,
@@ -476,6 +478,7 @@ describe("Study canonical bookmark and committed learning integration", () => {
   it("migrates the original pending offline CLEAR/UNCLEAR journal before transport without duplicating evidence, including physical cold reopen", async () => {
     const original = await oldClear();
     await sentenceStudyApi.recordReviewEvidence({
+      learning_language: "en",
       source_id: id,
       content_revision: documentRevision,
       sentence_index: 1,
@@ -781,6 +784,7 @@ describe("Study canonical bookmark and committed learning integration", () => {
     await received.promise;
     runtime.setAvailable(false);
     await sentenceStudyApi.recordReviewEvidence({
+      learning_language: "en",
       source_id: id,
       content_revision: documentRevision,
       sentence_index: 0,
@@ -795,7 +799,8 @@ describe("Study canonical bookmark and committed learning integration", () => {
     const command = (first.payload as unknown as { command: LearningCommand })
       .command;
     ack.resolve({
-      protocol_version: 1,
+      protocol_version: 3,
+      learning_language: "en",
       operation_id: first.id,
       domain: "study",
       target: id,
@@ -803,6 +808,7 @@ describe("Study canonical bookmark and committed learning integration", () => {
       command_type: command.type,
       basis: `sha256:${"e".repeat(64)}`,
       result: {
+        learning_language: "en",
         progress: {
           source_id: id,
           current_index: 0,
@@ -975,12 +981,12 @@ describe("Study canonical bookmark and committed learning integration", () => {
         expect.objectContaining({
           source_id: id,
           title: "Lake",
-          progress_percent: (100 * 2) / 24,
+          progress_percent: 8,
         }),
         expect.objectContaining({
           source_id: second.id,
           title: "Earlier Lake chapter",
-          progress_percent: (100 * 4) / 24,
+          progress_percent: 17,
         }),
       ]),
     );

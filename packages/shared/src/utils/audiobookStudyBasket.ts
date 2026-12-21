@@ -1,4 +1,63 @@
-export const AUDIOBOOK_STUDY_DOCUMENT_SCHEMA_VERSION = 1 as const;
+import {
+  identifyLexicalItem,
+  isLearningLanguage,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+
+export const AUDIOBOOK_STUDY_DOCUMENT_SCHEMA_VERSION = 2 as const;
+
+export function studyBasketLexicalIdentity(
+  text: string,
+  learningLanguage: LearningLanguage,
+) {
+  const { itemType: kind, canonicalText } = identifyLexicalItem(
+    text,
+    learningLanguage,
+  );
+  return {
+    key: JSON.stringify(["v2", learningLanguage, kind, canonicalText]),
+    learningLanguage,
+    kind,
+    canonicalText,
+  };
+}
+
+function legacyLookupKey(key: string) {
+  // Schema 1 used the English-only kind:display representation. Never resolve
+  // a stored operation against today's active transcript or preference.
+  const separator = key.indexOf(":");
+  const identity = studyBasketLexicalIdentity(key.slice(separator + 1), "en");
+  if (separator < 1 || identity.kind !== key.slice(0, separator))
+    throw new Error("Unverifiable Study Basket reference");
+  return identity;
+}
+
+export function restoreStudyBasketLookup(item: {
+  key: string;
+  text: string;
+  kind: string;
+  learningLanguage?: unknown;
+  canonicalText?: unknown;
+}) {
+  const legacy =
+    item.learningLanguage === undefined && item.canonicalText === undefined;
+  const identity = legacy
+    ? legacyLookupKey(item.key)
+    : isLearningLanguage(item.learningLanguage)
+      ? studyBasketLexicalIdentity(item.text, item.learningLanguage)
+      : null;
+  if (
+    !identity ||
+    identity.kind !== item.kind ||
+    (legacy
+      ? identity.key !==
+        studyBasketLexicalIdentity(item.text, identity.learningLanguage).key
+      : identity.key !== item.key ||
+        identity.canonicalText !== item.canonicalText)
+  )
+    throw new Error("Conflicting Study Basket identity");
+  return identity;
+}
 
 export type AudiobookStudyOrigin = "local" | "remote";
 export type AudiobookStudyCollectionName =
@@ -25,6 +84,8 @@ export interface AudiobookStudyReference {
 }
 
 export interface AudiobookStudyLookupItem extends AudiobookStudyReference {
+  learningLanguage: LearningLanguage;
+  canonicalText: string;
   kind: "word" | "phrase";
   text: string;
   count: number;
@@ -161,6 +222,12 @@ export function isLocalAudiobookStudyDocument(
     finiteNonNegative(document.localUpdatedAt) &&
     !!document.collections &&
     Array.isArray(document.collections.lookupItems) &&
+    document.collections.lookupItems.every(
+      (item) =>
+        !!item &&
+        isLearningLanguage(item.learningLanguage) &&
+        typeof item.canonicalText === "string",
+    ) &&
     Array.isArray(document.collections.bookmarkedSentences) &&
     Array.isArray(document.collections.unclearMarks) &&
     Array.isArray(document.removedItems) &&
@@ -171,6 +238,76 @@ export function isLocalAudiobookStudyDocument(
         Number.isSafeInteger(document.pending.sequence) &&
         Number.isSafeInteger(document.pending.basisVersion)))
   );
+}
+
+/** Convert before validation. An unverifiable document must block a rewrite,
+ * not look like a missing chapter that can be overwritten by a fresh GET. */
+export function restoreAudiobookStudyDocument(
+  value: unknown,
+  ownerScope: string,
+  scopeId?: string,
+): LocalAudiobookStudyDocument {
+  let restored = value;
+  if (
+    value &&
+    typeof value === "object" &&
+    "schema" in value &&
+    value.schema === 1
+  ) {
+    const legacy = value as Omit<LocalAudiobookStudyDocument, "schema"> & {
+      schema: 1;
+    };
+    const upgradeRef = (ref: AudiobookStudyItemRef) =>
+      ref.collection === "lookup_items"
+        ? { ...ref, key: legacyLookupKey(ref.key).key }
+        : ref;
+    restored = {
+      ...legacy,
+      schema: AUDIOBOOK_STUDY_DOCUMENT_SCHEMA_VERSION,
+      collections: {
+        ...legacy.collections,
+        lookupItems: legacy.collections.lookupItems.map((item) => ({
+          ...item,
+          ...restoreStudyBasketLookup(item),
+        })),
+      },
+      removedItems: legacy.removedItems.map(upgradeRef),
+      revivedItems: legacy.revivedItems.map(upgradeRef),
+    };
+  }
+  if (
+    !isLocalAudiobookStudyDocument(restored) ||
+    restored.ownerScope !== ownerScope ||
+    restored.scopeId !== buildAudiobookStudyScopeId(restored.identity) ||
+    (scopeId != null && restored.scopeId !== scopeId)
+  )
+    throw new Error("Invalid Study Basket document");
+  const keys = new Set<string>();
+  for (const item of restored.collections.lookupItems) {
+    const { key } = restoreStudyBasketLookup(item);
+    if (keys.has(key)) throw new Error("Duplicate Study Basket lookup");
+    keys.add(key);
+  }
+  for (const ref of [...restored.removedItems, ...restored.revivedItems]) {
+    if (ref.collection !== "lookup_items") continue;
+    const parts: unknown = JSON.parse(ref.key);
+    if (
+      !Array.isArray(parts) ||
+      !isLearningLanguage(parts[1]) ||
+      typeof parts[3] !== "string" ||
+      studyBasketLexicalIdentity(parts[3], parts[1]).key !== ref.key
+    )
+      throw new Error("Invalid Study Basket reference");
+  }
+  if (
+    restored.removedItems.some(
+      (ref) => ref.collection === "lookup_items" && keys.has(ref.key),
+    ) ||
+    dedupeRefs([...restored.removedItems, ...restored.revivedItems]).length !==
+      restored.removedItems.length + restored.revivedItems.length
+  )
+    throw new Error("Conflicting Study Basket references");
+  return restored;
 }
 
 export function acceptAudiobookStudyServerSnapshot(input: {
@@ -287,28 +424,36 @@ export function normalizeAudiobookStudyServerSnapshot(
     sourceId: String(item.source_id ?? ""),
     chapterId: String(item.chapter_id ?? identity.chapterId),
     mediaRevision:
-      typeof item.media_revision === "string"
-        ? item.media_revision
-        : identity.mediaRevision,
+      typeof item.media_revision === "string" ? item.media_revision : null,
     transcriptRevision:
       typeof item.transcript_revision === "string"
         ? item.transcript_revision
-        : identity.transcriptRevision,
+        : null,
     startTime: nonNegative(item.start_time),
     endTime: nonNegative(item.end_time),
   });
   return {
     version: Math.max(0, Math.floor(nonNegative(response.version))),
     collections: {
-      lookupItems: array("lookup_items")
-        .map((item) => ({
+      lookupItems: array("lookup_items").map((item) => {
+        if (
+          !isLearningLanguage(item.learning_language) ||
+          typeof item.text !== "string"
+        )
+          throw new Error("Invalid Study Basket response");
+        return {
           ...reference(item),
-          kind:
-            item.kind === "phrase" ? ("phrase" as const) : ("word" as const),
-          text: String(item.text ?? ""),
+          ...restoreStudyBasketLookup({
+            key: String(item.key),
+            kind: String(item.kind),
+            text: item.text,
+            learningLanguage: item.learning_language,
+            canonicalText: item.canonical_text,
+          }),
+          text: item.text,
           count: Math.max(1, Math.floor(nonNegative(item.count) || 1)),
-        }))
-        .filter((item) => item.key.length > 0),
+        };
+      }),
       bookmarkedSentences: array("bookmarked_sentences")
         .map(reference)
         .filter((item) => item.key.length > 0),
@@ -349,6 +494,8 @@ export function buildAudiobookStudySyncPayload(
   return {
     lookup_items: record.collections.lookupItems.map((item) => ({
       ...reference(item),
+      learning_language: item.learningLanguage,
+      canonical_text: item.canonicalText,
       kind: item.kind,
       text: item.text,
       count: item.count,
@@ -385,20 +532,19 @@ export function acknowledgeAudiobookStudyMutation(input: {
     });
   }
 
+  // A delayed response cannot change a newer operation's bytes or basis.
+  // The next successful ACK will carry the authoritative merged collection.
+  if (
+    input.record.pending ||
+    input.server.version <= input.record.serverVersion
+  )
+    return input.record;
   const removed = new Set(input.record.removedItems.map(refKey));
   return {
     ...input.record,
     serverVersion: Math.max(input.record.serverVersion, input.server.version),
     localUpdatedAt: input.now ?? Date.now(),
-    pending: input.record.pending
-      ? {
-          ...input.record.pending,
-          basisVersion: Math.max(
-            input.record.pending.basisVersion,
-            input.server.version,
-          ),
-        }
-      : null,
+    pending: null,
     collections: {
       lookupItems: mergeCollection(
         input.server.collections.lookupItems,

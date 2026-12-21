@@ -94,7 +94,8 @@ const snapshot = (
   target: string,
   sourceId: string,
 ): LearningSnapshot => ({
-  protocol_version: domain === "reading-target" ? 2 : 1,
+  protocol_version: 3,
+  learning_language: "en",
   domain,
   target,
   content_revision: revision,
@@ -106,6 +107,7 @@ const snapshot = (
           cycle: 0,
           attempt: null,
           target: {
+            learning_language: "en",
             id: target,
             source_id: sourceId,
             source_type: "epub",

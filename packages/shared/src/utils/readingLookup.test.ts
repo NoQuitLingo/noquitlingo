@@ -1,12 +1,32 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  assertReadingLookupPage,
   isReadingLookupEligible,
   resolveReadingLookupText,
   splitReadingLookupRuns,
 } from "./readingLookup";
 
 describe("reading lookup policy", () => {
+  it("rejects a mixed page before foreign mastery can affect reading counts", () => {
+    const word = {
+      word: "Pan",
+      canonical_text: "pan",
+      item_type: "word",
+      learning_language: "en",
+      is_mastered: false,
+    };
+    assertReadingLookupPage([word], "en");
+    for (const mismatch of [
+      { learning_language: "es" },
+      { item_type: "phrase" },
+      { canonical_text: "pans" },
+    ]) {
+      const foreign = { ...word, ...mismatch, is_mastered: true };
+      expect(() => assertReadingLookupPage([word, foreign], "en")).toThrow();
+    }
+  });
+
   it("accepts Latin words and phrases but rejects Han and other scripts", () => {
     expect(isReadingLookupEligible("ChatGPT")).toBe(true);
     expect(isReadingLookupEligible("GPT-4")).toBe(true);

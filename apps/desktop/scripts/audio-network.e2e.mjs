@@ -678,16 +678,7 @@ async function run() {
     false,
   );
 
-  stage = "publisher download bytes and IPC progress";
-  assertSaved(
-    await download(
-      page,
-      request("public-download", `${publisher}/download.wav`),
-    ),
-    "public-download",
-  );
-
-  stage = "active download cancellation and upstream closure";
+  stage = "start a slow publisher download";
   await evaluate(
     page,
     (request) => {
@@ -708,6 +699,17 @@ async function run() {
     null,
     { timeout: timeoutMs },
   );
+  stage = "second publisher download finishes while the first is still open";
+  assertSaved(
+    await download(
+      page,
+      request("public-download", `${publisher}/download.wav`),
+    ),
+    "public-download",
+  );
+  assert.equal(await evaluate(page, () => window.slowResult), null);
+
+  stage = "active download cancellation and upstream closure";
   assert.equal(
     await evaluate(page, () =>
       window.lumoraDesktop.cancelPodcastEpisodeDownloadToPath({

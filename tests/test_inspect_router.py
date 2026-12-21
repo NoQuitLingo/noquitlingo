@@ -75,6 +75,7 @@ async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
     async def _record_lookup(**kwargs):
         assert kwargs["word"] == "Pivot"
         return SimpleNamespace(
+            identity=SimpleNamespace(canonical_text="pivot"),
             changed=True,
             record_id=7,
             lookup_count=1,
@@ -92,6 +93,8 @@ async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
 
     db = _FakeDB()
     result = await router.inspect_word(
+        learning_language="en",
+        item_type="word",
         word="Pivot",
         source_type="dictionary",
         source_id=None,
@@ -111,13 +114,16 @@ async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_inspect_word_never_enrolls_sentence_review(monkeypatch):
+async def test_inspect_word_never_enrolls_sentence_review(monkeypatch, db_session):
+    from tests.review_test_factory import readable_review_source
+
     class _Service:
         async def lookup_sources(self, word):
             return [_Parsed(False, {}, source_id="free_ecdict")]
 
     async def _record_lookup(**_kwargs):
         return SimpleNamespace(
+            identity=SimpleNamespace(canonical_text="pivot"),
             changed=True,
             record_id=8,
             lookup_count=2,
@@ -133,21 +139,24 @@ async def test_inspect_word_never_enrolls_sentence_review(monkeypatch):
     monkeypatch.setattr(router, "record_vocabulary_lookup", _record_lookup)
     monkeypatch.setattr(router, "invalidate_lookup_log_write", _invalidate)
 
-    db = _FakeDB()
+    await readable_review_source(db_session, source_id="epub:book:1", user_id="u2")
 
     result = await router.inspect_word(
+        content_revision="a" * 64,
+        learning_language="en",
+        item_type="word",
         word="pivot",
         source_type="epub",
         source_id="epub:book:1",
         context="We pivot quickly.",
         timestamp=3.4,
         user_id="u2",
-        db=db,
+        db=db_session,
     )
 
     assert "review_item_created" not in result
     assert result["lookup_count"] == 2
-    assert db.added == []
+    assert not db_session.new
 
 
 @pytest.mark.asyncio
@@ -176,7 +185,9 @@ async def test_get_word_history_returns_serialized_items():
     ]
     db = _FakeDB(execute_results=[_ExecResult(scalars_values=logs)])
 
-    result = await router.get_word_history("Pivot", user_id="u3", db=db)
+    result = await router.get_word_history(
+        "Pivot", learning_language="en", item_type="word", user_id="u3", db=db
+    )
 
     assert result["word"] == "Pivot"
     assert result["total_encounters"] == 3

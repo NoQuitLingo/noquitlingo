@@ -23,13 +23,14 @@ jest.mock("lucide-react-native", () => {
   return {
     AlertCircle: Icon,
     BookOpen: Icon,
+    BookOpenText: Icon,
     Check: Icon,
     CheckCircle2: Icon,
-    CheckCheck: () => {
+    Icon: ({ icon }: { icon: { name: string } }) => {
       const ReactRuntime = require("react");
       const { View } = require("react-native");
       return ReactRuntime.createElement(View, {
-        testID: "downloaded-double-check",
+        testID: icon.name,
       });
     },
     Download: Icon,
@@ -213,6 +214,7 @@ describe("PodcastDetailView download hydration", () => {
       data: finishedDetail as never,
       onPlayEpisode: jest.fn(),
       onIntensiveEpisode: jest.fn(),
+      canTranscribe: true,
       onProgressFilterChange: jest.fn(),
     };
     const view = render(<PodcastDetailView {...props} progressFilter="all" />);
@@ -273,6 +275,7 @@ describe("PodcastDetailView download hydration", () => {
       data: { ...detail, episodes: [episode, other] } as never,
       onPlayEpisode: jest.fn(),
       onIntensiveEpisode: jest.fn(),
+      canTranscribe: true,
       progressFilter: "all" as const,
       onProgressFilterChange: jest.fn(),
     };
@@ -307,9 +310,15 @@ describe("PodcastDetailView download hydration", () => {
     view.rerender(
       <PodcastDetailView
         {...props}
+        canTranscribe={false}
         transcriptStatus={{ [episode.id]: "processing" }}
       />,
     );
+    expect(
+      screen.queryByRole("button", {
+        name: `Open ${other.title} in Intensive Listening`,
+      }),
+    ).toBeNull();
     const processing = screen.getByRole("button", {
       ...action,
       busy: true,
@@ -362,7 +371,7 @@ describe("PodcastDetailView download hydration", () => {
     expect(screen.queryByText("Episodes")).toBeNull();
     expect(screen.queryByText("Feed limit")).toBeNull();
     expect(screen.getByText(/Offline/)).toBeTruthy();
-    expect(screen.getAllByTestId("downloaded-double-check")).toHaveLength(1);
+    expect(screen.getAllByTestId("download-check")).toHaveLength(1);
     fireEvent.press(
       screen.getByRole("button", {
         name: "Delete download for Hydrated offline episode",

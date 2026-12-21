@@ -1,3 +1,4 @@
+import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
 import React, {
   useState,
   useEffect,
@@ -76,7 +77,6 @@ import {
 import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
 import { getActiveAccountProfile } from "../../auth/accountProfiles";
-import type { WordWiseClient, WordWiseResponse } from "@lumoralingo/api";
 import {
   apiPost,
   apiPut,
@@ -92,6 +92,7 @@ import {
 } from "../../utils/readingContentAdapter";
 import { vocabularyApi, runWithRequestDeadline } from "@lumoralingo/api";
 import { learningContentRevision } from "@lumoralingo/shared/local-data";
+import type { Target } from "@lumoralingo/shared/assistant";
 import { trackEvent } from "../../utils/analyticsTracker";
 import { resolveReadingBootstrapTarget } from "./bootstrap";
 import {
@@ -117,8 +118,11 @@ import {
   useCollocationLoader,
   useReadingWordWise,
   getActionFailureFeedback,
+  getReadingReviewTargetStudySets,
+  ReadingTextContext,
   ReadingWordWiseContext,
   loadReadingContent,
+  reopenContinueBook,
   readReadingState,
   readingStateMatchesCore,
   combineReadingCoreState,
@@ -156,6 +160,7 @@ import { useToast } from "../ui";
 import { useScopedToast } from "../ui/Toast";
 import {
   parseReviewChapterLocation,
+  assertReadingLookupPage,
   canonicalizeLexicalText,
   normalizeContextualLookupSentence,
   resolveReadingReviewTarget,
@@ -174,15 +179,7 @@ const api = {
   put: apiPut,
 };
 
-const requestWebWordWise: WordWiseClient = (items, signal) =>
-  apiPost(
-    "/api/reading/wordwise",
-    { items },
-    { signal },
-  ) as Promise<WordWiseResponse>;
-
-const normalizeLookupText = (value: string) =>
-  value.toLowerCase().trim().replace(/\s+/g, " ");
+const normalizeLookupText = (value: string) => canonicalizeLexicalText(value);
 
 const CUSTOM_WORDBOOK_BANNER_DISMISSED_KEY =
   "reading_custom_wordbook_banner_dismissed_v1";
@@ -386,7 +383,9 @@ const ReadingMode = () => {
       desktop.desktopRuntimeMode === "self-hosted");
   const Reader = connected ? ConnectedReadingMode : ScopedReadingMode;
   const reader = (
-    <Reader key={`${admission.scope ?? "unbound"}:${admission.epoch}`} />
+    <Reader
+      key={`${admission.scope ?? "unbound"}:${admission.epoch}:${location.state?.readingSessionKey ?? ""}`}
+    />
   );
   return route ? (
     <ReviewChapterWorkspace
@@ -508,6 +507,8 @@ const ScopedReadingMode = ({
     return chapterUnitId ? { ...target, sourceId: chapterUnitId } : target;
   }, [location.search, chapterUnitId]);
   const isContentReviewMode = Boolean(chapter);
+  const assistantPassage = location.state?.assistantPassage as
+    Extract<Target, { kind: "passage" }> | undefined;
   // --- State ---
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
   const [articleListPage, setArticleListPage] = useState<ArticleListPageState>({
@@ -612,7 +613,12 @@ const ScopedReadingMode = ({
   } = useGlobalState();
   const activeAccount = getActiveAccountProfile();
   const { addToast } = useToast();
+  const { learningLanguage, contentLanguage } = materialLanguage(
+    selectedArticle?.metadata,
+    settings.learningLanguage,
+  );
   const wordWiseScopeKey = JSON.stringify([
+    learningLanguage,
     activeAccount?.backendBaseUrl,
     activeAccount?.id,
     selectedArticle?.id,
@@ -631,6 +637,13 @@ const ScopedReadingMode = ({
     showScopedToast: showReadingWriteNotice,
     dismissScopedToast: clearReadingWriteNotice,
   } = useScopedToast(noticeScopeKey);
+  const readingText = useMemo(
+    () => ({
+      learningLanguage,
+      revision: selectedArticle?.core_revision ?? undefined,
+    }),
+    [learningLanguage, selectedArticle?.core_revision],
+  );
   const wordWiseOwner = useMemo(() => Symbol(noticeScopeKey), [noticeScopeKey]);
   const [wordWiseRetry, setWordWiseRetry] = useState<{
     owner: symbol;
@@ -659,8 +672,13 @@ const ScopedReadingMode = ({
     autoEnabled: settings.readingWordWiseEnabled === true,
     includeUnhighlightedCollocations:
       settings.readingWordWiseIncludeUnhighlightedCollocations === true,
-    active: readerForeground && !isContentReviewMode && !!selectedArticle,
-    client: requestWebWordWise,
+    active:
+      !!learningLanguage &&
+      readerForeground &&
+      !isContentReviewMode &&
+      !!selectedArticle,
+    learningLanguage,
+    contentLanguage,
     onUsageDenied: (error, automatic) => {
       const reason = formatMessage(
         getActionFailureFeedback(error).messageDescriptor,
@@ -682,7 +700,7 @@ const ScopedReadingMode = ({
       showWordWiseNotice(t("reading:wordWise.failed"), "warning", 5000);
     },
   });
-  const highlightState = useHighlightState();
+  const highlightState = useHighlightState(learningLanguage);
   const readerKnownWords = useMemo(
     () =>
       new Set([
@@ -825,7 +843,8 @@ const ScopedReadingMode = ({
     recordLookupInteraction,
     prefetchContextExplanation,
   } = useWordExplainer({
-    logLookups: !isContentReviewMode,
+    contentLanguage,
+    logLookups: !!learningLanguage && !isContentReviewMode,
     contentRevision: selectedArticle
       ? learningContentRevision(selectedArticle)
       : undefined,
@@ -1055,6 +1074,7 @@ const ScopedReadingMode = ({
   const readingActivityContribution = useMemo(
     () =>
       buildReadingActivityContribution({
+        learningLanguage,
         article: selectedArticle,
         visibleRange: activityVisibleRange,
         selectedLookup: activitySelectedLookup,
@@ -1067,12 +1087,15 @@ const ScopedReadingMode = ({
       activitySelectedLookup,
       activityVisibleRange,
       selectedArticle,
+      learningLanguage,
     ],
   );
   const readingActivitySignature = useMemo(
     () =>
       [
         selectedArticle?.id || "",
+        selectedArticle?.core_revision || "",
+        learningLanguage,
         activityVisibleRange?.start ?? "",
         activityVisibleRange?.end ?? "",
         activitySelectedLookup?.term || "",
@@ -1091,6 +1114,8 @@ const ScopedReadingMode = ({
       activitySelectedLookup,
       activityVisibleRange,
       selectedArticle?.id,
+      selectedArticle?.core_revision,
+      learningLanguage,
     ],
   );
 
@@ -1123,7 +1148,11 @@ const ScopedReadingMode = ({
   }, []);
 
   // Sentence Inspector state (for unclear sentences)
-  const [selectedSentence, setSelectedSentence] = useState<string | null>(null);
+  const [selectedSentence, setSelectedSentence] = useState<{
+    text: string;
+    learningLanguage: NonNullable<typeof learningLanguage>;
+    contentLanguage: string;
+  } | null>(null);
   const [selectedSentenceInfo, setSelectedSentenceInfo] =
     useState<UnclearSentenceInfo | null>(null);
   const handleSentenceAssistanceRequested = useCallback(
@@ -1167,6 +1196,7 @@ const ScopedReadingMode = ({
   );
   const { getCollocations, loadCollocations, prefetchCollocations } =
     useCollocationLoader({
+      learningLanguage,
       prefetchAhead: 5,
       generationPermission: phrasePermission,
       // Core/position can paint immediately. Only hint demand waits for the
@@ -1527,26 +1557,68 @@ const ScopedReadingMode = ({
     [cancelDeferredLookupLogHydration],
   );
 
+  const lookupScope = useRef({ source: selectedArticle?.id, learningLanguage });
+  useLayoutEffect(() => {
+    const previous = lookupScope.current;
+    const source = selectedArticle?.id;
+    if (
+      previous.source === source &&
+      previous.learningLanguage === learningLanguage
+    )
+      return;
+    lookupScope.current = { source, learningLanguage };
+    if (!source || previous.source !== source) return;
+    // Reclassification can keep the source and reading anchor unchanged.
+    cancelDeferredLookupLogHydration();
+    lookupLogsRequestRef.current = null;
+    lookupLogsNextOffsetRef.current = 0;
+    setLookupItems([]);
+    setLookupLogsLoadedSourceId("");
+    setLookupLogsLoading(false);
+    setLookupLogsHasMore(false);
+    setLookupLogsLoadFailed(false);
+    setSelectedArticle((article) =>
+      article?.id === source
+        ? { ...article, knownWords: new Set<string>() }
+        : article,
+    );
+  }, [cancelDeferredLookupLogHydration, selectedArticle?.id, learningLanguage]);
+
   const fetchLookupLogsPageForSource = useCallback(
-    async (sourceId: string, offset: number) => {
+    async (
+      sourceId: string,
+      offset: number,
+      language: typeof learningLanguage,
+    ) => {
+      if (!language) return [];
       const page = await getVocabularyLookupLogs(
+        language,
         sourceId,
         LOOKUP_LOG_PAGE_SIZE,
         offset,
         getReadingLookupLogScope(sourceId),
       );
-      return Array.isArray(page) ? page : [];
+      assertReadingLookupPage(page, language);
+      return page;
     },
     [],
   );
 
   const fetchRemainingLookupLogsForSource = useCallback(
-    async (sourceId: string, initialOffset: number) => {
+    async (
+      sourceId: string,
+      initialOffset: number,
+      language: typeof learningLanguage,
+    ) => {
       let offset = initialOffset;
       const allLogs: VocabularyLookupLogItem[] = [];
 
       while (true) {
-        const page = await fetchLookupLogsPageForSource(sourceId, offset);
+        const page = await fetchLookupLogsPageForSource(
+          sourceId,
+          offset,
+          language,
+        );
         if (page.length === 0) {
           break;
         }
@@ -1725,17 +1797,18 @@ const ScopedReadingMode = ({
         // Study highlights baseline: global unknown list from bundle.study_highlights
         // (aggregated from SentenceLearningRecord word/phrase clicks).
         // Then we merge source-scoped lookup logs below for per-article lookup cards.
-        const studyWordSet = new Set<string>();
-        const studyPhraseSet = new Set<string>();
-        (data.study_highlights || []).forEach((item: string) => {
-          const lower = item.toLowerCase().trim();
-          if (!lower) return;
-          if (lower.includes(" ")) {
-            studyPhraseSet.add(lower);
-          } else if (lower.length > 1) {
-            studyWordSet.add(lower);
-          }
-        });
+        const lookupLanguage = materialLanguage(
+          data.metadata,
+          settings.learningLanguage,
+        ).learningLanguage;
+        const studySets = (values: string[]) =>
+          getReadingReviewTargetStudySets(
+            values.map((normalized_query) => ({ normalized_query })),
+            lookupLanguage,
+          );
+        const { wordSet: studyWordSet, phraseSet: studyPhraseSet } = studySets(
+          data.study_highlights ?? [],
+        );
         data.studyWordSet = studyWordSet;
         data.studyPhraseSet = studyPhraseSet;
         if (!loaded.bookmark || !options.background || stoppingPrevious) {
@@ -1793,13 +1866,9 @@ const ScopedReadingMode = ({
               )
                 return;
               const previousBaseline = studyHighlightsBaselineRef.current;
-              const words = new Set<string>(),
-                phrases = new Set<string>();
-              for (const value of live.study_highlights) {
-                const text = value.toLowerCase().trim();
-                if (text.includes(" ")) phrases.add(text);
-                else if (text.length > 1) words.add(text);
-              }
+              const { wordSet: words, phraseSet: phrases } = studySets(
+                live.study_highlights,
+              );
               studyHighlightsBaselineRef.current = {
                 wordSet: words,
                 phraseSet: phrases,
@@ -2017,10 +2086,7 @@ const ScopedReadingMode = ({
             throw error;
           }
 
-          if (
-            isUnmountedRef.current ||
-            loadEpoch !== articleLoadEpochRef.current
-          ) {
+          if (!readCurrent()) {
             await tracker.end();
             return;
           }
@@ -2029,7 +2095,24 @@ const ScopedReadingMode = ({
           trackerRef.current = null;
         }
 
+        const lookupOwner = {
+          source: data.id,
+          learningLanguage: lookupLanguage,
+        };
+        lookupScope.current = lookupOwner;
         setSelectedArticle(data);
+        if (
+          !options.background &&
+          !isContentReviewMode &&
+          data.source_type === "epub"
+        ) {
+          void reopenContinueBook(data.id).catch((error) => {
+            reportWebActionFailure(error, {
+              operation: "reading.continue.reopen",
+              severity: "warning",
+            });
+          });
+        }
         refreshDecorations();
         setCachedReadingPreview(null);
         collocationFilterCacheRef.current.clear();
@@ -2062,7 +2145,7 @@ const ScopedReadingMode = ({
           }
           if (mappedItemsAll.length > 0) {
             setSelectedArticle((prev) => {
-              if (!prev) return prev;
+              if (!prev || prev.id !== data.id) return prev;
               const nextWordSet = new Set(prev.studyWordSet || []);
               const nextPhraseSet = new Set(prev.studyPhraseSet || []);
               const nextKnownWords = new Set(prev.knownWords || []);
@@ -2071,7 +2154,10 @@ const ScopedReadingMode = ({
                   nextKnownWords.add(item.text);
                   return;
                 }
-                if (item.text.includes(" ")) {
+                if (
+                  lexicalFields(item.text, lookupLanguage).item_type ===
+                  "phrase"
+                ) {
                   nextPhraseSet.add(item.text);
                 } else {
                   nextWordSet.add(item.text);
@@ -2089,10 +2175,15 @@ const ScopedReadingMode = ({
 
         const lookupLogSourceId = data.id || sourceId;
         if (isContentReviewMode) {
-          void fetchLookupLogsPageForSource(lookupLogSourceId, 0)
+          void fetchLookupLogsPageForSource(
+            lookupLogSourceId,
+            0,
+            lookupLanguage,
+          )
             .then((logs) => {
               if (
                 isUnmountedRef.current ||
+                lookupOwner !== lookupScope.current ||
                 loadEpoch !== articleLoadEpochRef.current
               ) {
                 return;
@@ -2106,10 +2197,12 @@ const ScopedReadingMode = ({
                 void fetchRemainingLookupLogsForSource(
                   lookupLogSourceId,
                   logs.length,
+                  lookupLanguage,
                 )
                   .then((remainingLogs) => {
                     if (
                       isUnmountedRef.current ||
+                      lookupOwner !== lookupScope.current ||
                       loadEpoch !== articleLoadEpochRef.current ||
                       remainingLogs.length === 0
                     ) {
@@ -2198,6 +2291,7 @@ const ScopedReadingMode = ({
       cache,
       locale,
       scheduleDeferredLookupLogHydration,
+      settings.learningLanguage,
       shutdownTracker,
     ],
   );
@@ -2285,6 +2379,7 @@ const ScopedReadingMode = ({
         return lookupLogsRequestRef.current;
       }
 
+      const owner = lookupScope.current;
       const sourceId = selectedArticle.id;
       const append =
         options.append === true && lookupLogsLoadedSourceId === sourceId;
@@ -2299,9 +2394,14 @@ const ScopedReadingMode = ({
         setLookupLogsLoadFailed(false);
         try {
           const offset = append ? lookupLogsNextOffsetRef.current : 0;
-          const logs = await fetchLookupLogsPageForSource(sourceId, offset);
+          const logs = await fetchLookupLogsPageForSource(
+            sourceId,
+            offset,
+            learningLanguage,
+          );
           if (
             isUnmountedRef.current ||
+            owner !== lookupScope.current ||
             loadEpoch !== articleLoadEpochRef.current
           ) {
             return;
@@ -2323,6 +2423,7 @@ const ScopedReadingMode = ({
             severity: "warning",
           });
           if (
+            owner === lookupScope.current &&
             !isUnmountedRef.current &&
             loadEpoch === articleLoadEpochRef.current
           ) {
@@ -2330,7 +2431,10 @@ const ScopedReadingMode = ({
             setLookupLogsLoadedSourceId(sourceId);
           }
         } finally {
-          if (loadEpoch === articleLoadEpochRef.current) {
+          if (
+            owner === lookupScope.current &&
+            loadEpoch === articleLoadEpochRef.current
+          ) {
             setLookupLogsLoading(false);
           }
         }
@@ -2346,6 +2450,7 @@ const ScopedReadingMode = ({
       fetchLookupLogsPageForSource,
       findUniqueSentenceIndex,
       isContentReviewMode,
+      learningLanguage,
       lookupLogsLoadedSourceId,
       selectedArticle,
     ],
@@ -2396,7 +2501,9 @@ const ScopedReadingMode = ({
     if (!isDirectArticleBootstrapPending || !selectedArticle) return;
 
     setIsDirectArticleBootstrapPending(false);
-    void fetchBooks(bootstrapTarget.preferredBookId || undefined);
+    if (selectedArticle.source_type !== "plain_text") {
+      void fetchBooks(bootstrapTarget.preferredBookId || undefined);
+    }
   }, [
     bootstrapTarget.preferredBookId,
     fetchBooks,
@@ -2505,7 +2612,8 @@ const ScopedReadingMode = ({
 
   const removeLookupItem = useCallback(
     async (item: ReadingLookupItem) => {
-      if (isContentReviewMode) return;
+      if (isContentReviewMode || !learningLanguage) return;
+      const owner = lookupScope.current;
       const previousItems = lookupItems;
       const nextItems = lookupItems.filter((it) => it.key !== item.key);
       setLookupItems(nextItems);
@@ -2535,6 +2643,7 @@ const ScopedReadingMode = ({
         );
         await deleteVocabularyLookup(
           item.id,
+          learningLanguage,
           selectedArticle?.id,
           currentSentenceIndex ?? undefined,
         );
@@ -2551,12 +2660,15 @@ const ScopedReadingMode = ({
           },
           { operation: "reading.lookup.delete" },
         );
+        if (lookupScope.current !== owner) return;
         setLookupItems(previousItems);
         setSelectedArticle((prev) => {
           if (!prev) return prev;
           const nextWordSet = new Set(prev.studyWordSet || []);
           const nextPhraseSet = new Set(prev.studyPhraseSet || []);
-          if (item.text.includes(" ")) {
+          if (
+            lexicalFields(item.text, learningLanguage).item_type === "phrase"
+          ) {
             nextPhraseSet.add(item.text);
           } else {
             nextWordSet.add(item.text);
@@ -2575,6 +2687,7 @@ const ScopedReadingMode = ({
       findUniqueSentenceIndex,
       formatMessage,
       isContentReviewMode,
+      learningLanguage,
       lookupItems,
       selectedArticle,
     ],
@@ -2587,7 +2700,7 @@ const ScopedReadingMode = ({
     return () => {
       masteryOwner.current += 1;
     };
-  }, [selectedArticle?.id, reviewContentRevision]);
+  }, [selectedArticle?.id, reviewContentRevision, learningLanguage]);
   const updateLookupMastery = useCallback(
     async (
       word: string,
@@ -2601,8 +2714,9 @@ const ScopedReadingMode = ({
         runtimeCurrent() &&
         epoch === articleLoadEpochRef.current &&
         owner === masteryOwner.current;
+      if (!learningLanguage) return false;
       const lowerWord = normalizeLookupText(word);
-      const term = canonicalizeLexicalText(word);
+      const term = canonicalizeLexicalText(word, learningLanguage);
       if (!term || masteryInFlight.current.has(term)) return false;
       masteryInFlight.current.add(term);
       if (source === "quick-mark") {
@@ -2623,6 +2737,7 @@ const ScopedReadingMode = ({
               )
             : undefined;
         await setLexicalMastery({
+          ...lexicalFields(word, learningLanguage),
           text: word,
           mastered,
           ...(readingTarget ? { reading_target: readingTarget } : {}),
@@ -2643,7 +2758,10 @@ const ScopedReadingMode = ({
               newKnownWords.delete(term);
               // The marker owns its highlight after rechecking the tapped sentence.
               if (source !== "marker") {
-                if (lowerWord.includes(" ")) {
+                if (
+                  lexicalFields(lowerWord, learningLanguage).item_type ===
+                  "phrase"
+                ) {
                   newStudyPhraseSet.add(lowerWord);
                 } else {
                   newStudyWordSet.add(lowerWord);
@@ -2725,6 +2843,7 @@ const ScopedReadingMode = ({
       formatMessage,
       getReadingMasteryTarget,
       isContentReviewMode,
+      learningLanguage,
       recordLookupInteraction,
       reviewArticleSentences,
       reviewContentRevision,
@@ -2756,6 +2875,7 @@ const ScopedReadingMode = ({
         !targetLocatorReady
       )
         return;
+      if (!learningLanguage) return;
       const normalizedLookupText = normalizeLookupText(word);
       const sourceId = (selectedArticle?.id || "").trim();
       const articleSentences = collectArticleSentences(selectedArticle);
@@ -2902,7 +3022,9 @@ const ScopedReadingMode = ({
 
         void vocabularyApi
           .logLookup({
-            word: normalizedText,
+            word,
+            ...lexicalFields(word, learningLanguage),
+            content_language: contentLanguage,
             context_sentence: sentence,
             source_type: sourceType,
             source_id: sourceId,
@@ -2975,6 +3097,8 @@ const ScopedReadingMode = ({
       currentChapterEntry,
       targetLocatorReady,
       effectiveMarkerModeEnabled,
+      learningLanguage,
+      contentLanguage,
       hookOpenLookup,
       isContentReviewMode,
       lookupSourceTitle,
@@ -3070,6 +3194,10 @@ const ScopedReadingMode = ({
     }
 
     if (!(await retireReader())) return;
+    if (bootstrapTarget.sourceId?.startsWith("plain_text:")) {
+      exitReading();
+      return;
+    }
     setIsLoading(false);
     setArticleLoadFailure(null);
     setSelectedArticle(null);
@@ -3083,8 +3211,10 @@ const ScopedReadingMode = ({
       refreshArticleList: fetchArticleList,
     });
   }, [
+    bootstrapTarget.sourceId,
     closeInspector,
     chapter?.route.returnTo,
+    exitReading,
     fetchArticleList,
     isContentReviewMode,
     navigate,
@@ -3149,6 +3279,17 @@ const ScopedReadingMode = ({
     selectedArticle && pendingTocFragmentTarget?.sourceId === selectedArticle.id
       ? pendingTocFragmentTarget.depth
       : null;
+  const assistantSentenceIndex =
+    assistantPassage?.kind === "passage" &&
+    assistantPassage.source_id === selectedArticle?.id &&
+    assistantPassage.revision === selectedArticle?.core_revision &&
+    Number.isSafeInteger(assistantPassage.sentence_index) &&
+    assistantPassage.sentence_index >= 0 &&
+    collectArticleSentences(selectedArticle)[
+      assistantPassage.sentence_index
+    ] === assistantPassage.quote
+      ? assistantPassage.sentence_index
+      : undefined;
   const readerArticle = useMemo(() => {
     if (!selectedArticle) {
       return null;
@@ -3222,7 +3363,8 @@ const ScopedReadingMode = ({
     !isWaitingForInitialPosition;
   useActiveLearning(readerUsable, selectedArticle?.id);
   useReaderNanoWarmup(
-    readerUsable &&
+    learningLanguage === "en" &&
+      readerUsable &&
       readerForeground &&
       preferencesHydrated === true &&
       settings.lookupPronunciationSource === "client" &&
@@ -3377,13 +3519,21 @@ const ScopedReadingMode = ({
   const selectHelpSentence = useCallback(
     (text: string, index: number, reveal = false) => {
       const selectedArticle = selectedArticleRef.current;
-      if (!selectedArticle || !Number.isSafeInteger(index) || index < 0) return;
+      if (
+        !selectedArticle ||
+        !learningLanguage ||
+        !Number.isSafeInteger(index) ||
+        index < 0
+      )
+        return;
       const sentences = collectArticleSentences(selectedArticle);
       if (sentences[index] !== text) return;
       lookupSelectionGeneration.current += 1;
       setSelectedHelpSentence({
         key: `${selectedArticle.id}:${learningContentRevision(selectedArticle)}:${index}:${reviewTaskRef.current}`,
         text,
+        learningLanguage,
+        contentLanguage,
         sourceId: selectedArticle.id,
         sourceType: selectedArticle.source_type,
         revision: learningContentRevision(selectedArticle),
@@ -3393,7 +3543,7 @@ const ScopedReadingMode = ({
       });
       if (reveal) setHelpOpen(true);
     },
-    [collectArticleSentences],
+    [collectArticleSentences, learningLanguage, contentLanguage],
   );
   useEffect(() => {
     if (!hasChapter) return;
@@ -3696,93 +3846,104 @@ const ScopedReadingMode = ({
         }
         aria-hidden={isWaitingForInitialPosition || undefined}
       >
-        <ReadingWordWiseContext.Provider
-          value={isContentReviewMode ? null : wordWise}
-        >
-          <ReaderView
-            terminalBookSection={terminalBookSection}
-            finaleBook={finaleBook}
-            onFinaleActiveChange={setFinaleActive}
-            article={readerArticle || selectedArticle}
-            visibleCount={visibleCount}
-            setVisibleCount={setVisibleCount}
-            showWordlistHighlights={showWordlistHighlights}
-            setShowWordlistHighlights={setShowWordlistHighlights}
-            wordbookSize={highlightState.wordbookWordSet.size}
-            selectedWord={selectedWord}
-            onWordClick={handleReaderWordClick}
-            onVisibleSentenceRangeChange={setActivityVisibleRange}
-            reviewPosition={reviewPosition}
-            markerModeEnabled={effectiveMarkerModeEnabled}
-            wordWiseEnabled={settings.readingWordWiseEnabled === true}
-            onRetryWordWise={retryWordWise}
-            onToggleWordWise={() =>
-              updateSetting(
-                "readingWordWiseEnabled",
-                !settings.readingWordWiseEnabled,
-              )
-            }
-            onMarkKnown={
-              isContentReviewMode
-                ? undefined
-                : (word) => void updateLookupMastery(word, true, "quick-mark")
-            }
-            onQuickHighlight={handleReaderQuickHighlight}
-            setMarkerModeEnabled={
-              isContentReviewMode ? () => {} : setMarkerModeEnabled
-            }
-            selectedHelpSentenceIndex={
-              chapter ? (validHelpSentence?.sentenceIndex ?? null) : undefined
-            }
-            onSentenceSelect={chapter ? selectHelpSentence : undefined}
-            onSentenceClick={(sentence, info) => {
-              if (chapter) {
-                const index = Number(info?.sentence_index);
-                selectHelpSentence(sentence, index, true);
-                return;
+        <ReadingTextContext.Provider value={readingText}>
+          <ReadingWordWiseContext.Provider
+            value={!learningLanguage || isContentReviewMode ? null : wordWise}
+          >
+            <ReaderView
+              terminalBookSection={terminalBookSection}
+              finaleBook={finaleBook}
+              onFinaleActiveChange={setFinaleActive}
+              article={readerArticle || selectedArticle}
+              visibleCount={visibleCount}
+              setVisibleCount={setVisibleCount}
+              showWordlistHighlights={showWordlistHighlights}
+              setShowWordlistHighlights={setShowWordlistHighlights}
+              wordbookSize={highlightState.wordbookWordSet.size}
+              selectedWord={selectedWord}
+              onWordClick={handleReaderWordClick}
+              onVisibleSentenceRangeChange={setActivityVisibleRange}
+              reviewPosition={reviewPosition}
+              markerModeEnabled={effectiveMarkerModeEnabled}
+              wordWiseEnabled={settings.readingWordWiseEnabled === true}
+              onRetryWordWise={retryWordWise}
+              onToggleWordWise={() =>
+                updateSetting(
+                  "readingWordWiseEnabled",
+                  !settings.readingWordWiseEnabled,
+                )
               }
-              setSelectedSentence(sentence);
-              setSelectedSentenceInfo(
-                (info || null) as UnclearSentenceInfo | null,
-              );
-            }}
-            onBackToLibrary={handleBackToLibrary}
-            onBookComplete={handleBookComplete}
-            onNavigateToSource={handleReaderNavigateToSource}
-            onImageClick={handleImageClick}
-            trackerRef={
-              isContentReviewMode
-                ? undefined
-                : (trackerRef as unknown as RefObject<
-                    import("../content/types").ReadingTrackerRef | null
-                  >)
-            }
-            customWordbookBanner={customWordbookBanner}
-            onDismissCustomWordbookBanner={handleDismissCustomWordbookBanner}
-            getCollocations={getFilteredCollocations}
-            loadCollocations={loadCollocations}
-            prefetchCollocations={prefetchCollocations}
-            readerHandleRef={readerHandleRef}
-            initialTocFragment={initialTocFragment}
-            initialTocDepth={initialTocDepth}
-            onTocFragmentHandled={handleTocFragmentHandled}
-            reviewWorkspaceHeader={null}
-            suppressReadingControls={isContentReviewMode}
-            desktopReader={desktopReader}
-            readingGuideReady={
-              activityReadyArticle === selectedArticle.id &&
-              !isWaitingForInitialPosition
-            }
-            reviewTitle={undefined}
-            tocProgressBySourceId={tocProgressBySourceId}
-            onTocOpen={handleReaderTocOpen}
-            onInitialPositionReady={handleReaderInitialPositionReady}
-            resumeSentenceIndexOverride={isContentReviewMode ? null : undefined}
-            emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
-            emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
-            interactiveLookupScope={isContentReviewMode ? "highlighted" : "all"}
-          />
-        </ReadingWordWiseContext.Provider>
+              onMarkKnown={
+                isContentReviewMode
+                  ? undefined
+                  : (word) => void updateLookupMastery(word, true, "quick-mark")
+              }
+              onQuickHighlight={handleReaderQuickHighlight}
+              setMarkerModeEnabled={
+                isContentReviewMode ? () => {} : setMarkerModeEnabled
+              }
+              selectedHelpSentenceIndex={
+                chapter ? (validHelpSentence?.sentenceIndex ?? null) : undefined
+              }
+              onSentenceSelect={chapter ? selectHelpSentence : undefined}
+              onSentenceClick={(sentence, info) => {
+                if (chapter) {
+                  const index = Number(info?.sentence_index);
+                  selectHelpSentence(sentence, index, true);
+                  return;
+                }
+                if (!learningLanguage) return;
+                setSelectedSentence({
+                  text: sentence,
+                  learningLanguage,
+                  contentLanguage,
+                });
+                setSelectedSentenceInfo(
+                  (info || null) as UnclearSentenceInfo | null,
+                );
+              }}
+              onBackToLibrary={handleBackToLibrary}
+              onBookComplete={handleBookComplete}
+              onNavigateToSource={handleReaderNavigateToSource}
+              onImageClick={handleImageClick}
+              trackerRef={
+                isContentReviewMode
+                  ? undefined
+                  : (trackerRef as unknown as RefObject<
+                      import("../content/types").ReadingTrackerRef | null
+                    >)
+              }
+              customWordbookBanner={customWordbookBanner}
+              onDismissCustomWordbookBanner={handleDismissCustomWordbookBanner}
+              getCollocations={getFilteredCollocations}
+              loadCollocations={loadCollocations}
+              prefetchCollocations={prefetchCollocations}
+              readerHandleRef={readerHandleRef}
+              initialTocFragment={initialTocFragment}
+              initialTocDepth={initialTocDepth}
+              onTocFragmentHandled={handleTocFragmentHandled}
+              reviewWorkspaceHeader={null}
+              suppressReadingControls={isContentReviewMode}
+              desktopReader={desktopReader}
+              readingGuideReady={
+                activityReadyArticle === selectedArticle.id &&
+                !isWaitingForInitialPosition
+              }
+              reviewTitle={undefined}
+              tocProgressBySourceId={tocProgressBySourceId}
+              onTocOpen={handleReaderTocOpen}
+              onInitialPositionReady={handleReaderInitialPositionReady}
+              resumeSentenceIndexOverride={
+                isContentReviewMode ? null : assistantSentenceIndex
+              }
+              emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
+              emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
+              interactiveLookupScope={
+                isContentReviewMode ? "highlighted" : "all"
+              }
+            />
+          </ReadingWordWiseContext.Provider>
+        </ReadingTextContext.Provider>
       </div>
 
       {!isContentReviewMode ? (
@@ -3877,7 +4038,9 @@ const ScopedReadingMode = ({
       )}
 
       <SentenceInspector
-        sentence={selectedSentence}
+        sentence={selectedSentence?.text ?? null}
+        learningLanguage={selectedSentence?.learningLanguage}
+        contentLanguage={selectedSentence?.contentLanguage}
         unclearInfo={selectedSentenceInfo}
         isOpen={!!selectedSentence}
         onClose={() => {

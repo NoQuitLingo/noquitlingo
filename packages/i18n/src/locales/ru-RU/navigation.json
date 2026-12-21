@@ -31,7 +31,10 @@
       "listen": "Слушать",
       "intensive": "Интенсивное слушание",
       "studyTime": "Время занятий",
-      "ranking": "Рейтинг подкастов"
+      "ranking": "Рейтинг подкастов",
+      "localDictionaries": "Свои локальные словари",
+      "dictionaryInApp": "Поиск слова в приложении",
+      "dictionaryInSafari": "Поиск слова в Safari на iPhone"
     },
     "setup": {
       "title": "Руководство по настройке",
@@ -284,6 +287,8 @@
       }
     },
     "continue": {
+      "hideBook": "Скрыть «{{title}}» из раздела «Продолжить обучение»",
+      "hideFailed": "Не удалось скрыть книгу. Попробуйте ещё раз.",
       "types": {
         "reading": "Чтение",
         "podcast": "Подкаст",

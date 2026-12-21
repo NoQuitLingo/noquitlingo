@@ -3,14 +3,12 @@ import {
   Pressable,
   useWindowDimensions,
   ScrollView,
-  Text,
+  StyleSheet,
   TouchableOpacity,
   View,
 } from "react-native";
 import {
-  BookOpen,
   Clock,
-  CheckCheck,
   CloudOff,
   Download,
   Heart,
@@ -24,9 +22,13 @@ import {
   Trash2,
 } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { memo, useCallback } from "react";
+import { memo, useCallback, useContext } from "react";
 import { FlatList as GestureFlatList } from "react-native-gesture-handler";
 import { useEventCallback } from "../../hooks/useEventCallback";
+import {
+  ChromeFontScale,
+  ChromeText as Text,
+} from "../../components/ui/ChromeText";
 import { StateTransition } from "../../components/ui/StateTransition";
 
 import { MobileLibraryEmptyState } from "../../components/library/MobileLibraryEmptyState";
@@ -37,6 +39,11 @@ import {
 import { SurfaceCard } from "../../components/ui";
 import { rgbaToken } from "../../styles/tokens";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
+import {
+  episodeActionIconSize,
+  PodcastDownloadedIcon,
+  PodcastEpisodeTranscriptIcon,
+} from "./PodcastControlIcons";
 import { resolvePodcastFavoritePlaybackBadgeState } from "./podcastHomeHelpers";
 import {
   useMobileTheme,
@@ -202,7 +209,7 @@ export const PodcastHomeContinueRail = memo(function PodcastHomeContinueRail({
     <View className="mb-5">
       <View className="mb-2 flex-row items-center">
         <Clock size={13} color={colors.text.primary} />
-        <Text className="ml-2 text-text-muted text-xs font-bold uppercase">
+        <Text className="ml-2 shrink text-text-muted text-xs font-bold uppercase">
           {t("podcast:continueListening.title")}
         </Text>
       </View>
@@ -239,16 +246,17 @@ const PodcastContinueCard = memo(function PodcastContinueCard({
   const { surfaces } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const progress = clampPercent(item.progressPercent);
+  const largeType = useContext(ChromeFontScale) > 1.3;
   return (
     <TouchableOpacity
       onPress={() => onPressItem(item)}
-      className="mr-3 w-36 overflow-hidden rounded-xl border bg-surface-card"
-      style={surfaces.card}
+      className="mr-3 overflow-hidden rounded-xl border bg-surface-card"
+      style={[surfaces.card, { width: largeType ? 174 : 126 }]}
     >
       <View className="relative" style={squareAspectStyle}>
         <PodcastArtworkImage
           uris={item.artworkUris}
-          className="h-full w-full"
+          style={StyleSheet.absoluteFill}
           revealOnDisplay
         />
         <View
@@ -264,14 +272,22 @@ const PodcastContinueCard = memo(function PodcastContinueCard({
       <View className="p-2.5">
         <Text
           className="text-text-primary text-xs font-semibold"
+          maxFontSizeMultiplier={1.8}
           numberOfLines={2}
         >
           {item.title}
         </Text>
-        <Text className="mt-0.5 text-text-muted text-[10px]" numberOfLines={1}>
+        <Text
+          className="mt-0.5 text-text-muted text-[10px]"
+          maxFontSizeMultiplier={1.7}
+          numberOfLines={1}
+        >
           {item.feedTitle}
         </Text>
-        <Text className="mt-1 text-action-primary-bg text-[10px] font-mono uppercase">
+        <Text
+          className="mt-1 text-action-primary-bg text-[10px] font-mono uppercase"
+          maxFontSizeMultiplier={1.7}
+        >
           {item.remainingLabel}
         </Text>
       </View>
@@ -640,7 +656,7 @@ function PodcastHomeEpisodeRow({
                 <ActivityIndicator size="small" color={colors.text.muted} />
               ) : (
                 <Heart
-                  size={16}
+                  size={episodeActionIconSize}
                   color={isFavorite ? colors.status.error : colors.text.muted}
                   fill={isFavorite ? colors.status.error : "none"}
                 />
@@ -656,43 +672,38 @@ function PodcastHomeEpisodeRow({
             onPress={onAddToPlaylist}
             style={themedStyles.episodeActionButton}
           >
-            <ListPlus size={16} color={colors.text.muted} />
+            <ListPlus size={episodeActionIconSize} color={colors.text.muted} />
           </Pressable>
-          <Pressable
-            accessibilityLabel={t("podcast:actions.openNamedIntensive", {
-              title,
-            })}
-            accessibilityHint={formatMessage(
-              transcriptAction.descriptionDescriptor,
-            )}
-            accessibilityRole="button"
-            accessibilityState={{
-              busy: Boolean(transcriptWait),
-              disabled: Boolean(transcriptWait),
-            }}
-            disabled={Boolean(transcriptWait)}
-            hitSlop={7}
-            onPress={onOpenIntensive}
-            style={themedStyles.episodeActionButton}
-          >
-            {transcriptWait ? (
-              <ActivityIndicator
-                accessible={false}
-                color={colors.text.muted}
-                size="small"
-                testID={testID ? `${testID}-transcript-spinner` : undefined}
-              />
-            ) : (
-              <BookOpen
-                size={16}
-                color={
-                  transcriptAction.kind === "open"
-                    ? colors.action.primaryBg
-                    : colors.text.muted
-                }
-              />
-            )}
-          </Pressable>
+          {onOpenIntensive ? (
+            <Pressable
+              accessibilityLabel={t("podcast:actions.openNamedIntensive", {
+                title,
+              })}
+              accessibilityHint={formatMessage(
+                transcriptAction.descriptionDescriptor,
+              )}
+              accessibilityRole="button"
+              accessibilityState={{
+                busy: Boolean(transcriptWait),
+                disabled: Boolean(transcriptWait),
+              }}
+              disabled={Boolean(transcriptWait)}
+              hitSlop={7}
+              onPress={onOpenIntensive}
+              style={themedStyles.episodeActionButton}
+            >
+              {transcriptWait ? (
+                <ActivityIndicator
+                  accessible={false}
+                  color={colors.text.muted}
+                  size="small"
+                  testID={testID ? `${testID}-transcript-spinner` : undefined}
+                />
+              ) : (
+                <PodcastEpisodeTranscriptIcon kind={transcriptAction.kind} />
+              )}
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityLabel={t(
               downloadBusy
@@ -714,13 +725,22 @@ function PodcastHomeEpisodeRow({
             {downloadBusy ? (
               <ActivityIndicator size="small" color={colors.text.muted} />
             ) : downloadRetry ? (
-              <RefreshCw size={16} color={colors.text.muted} />
+              <RefreshCw
+                size={episodeActionIconSize}
+                color={colors.text.muted}
+              />
             ) : downloadAction === "delete" ? (
-              <Trash2 size={16} color={colors.status.error} />
+              <Trash2
+                size={episodeActionIconSize}
+                color={colors.status.error}
+              />
             ) : downloadAction === "downloaded" ? (
-              <CheckCheck size={19} color={colors.status.success} />
+              <PodcastDownloadedIcon />
             ) : (
-              <Download size={16} color={colors.text.muted} />
+              <Download
+                size={episodeActionIconSize}
+                color={colors.text.muted}
+              />
             )}
           </Pressable>
         </View>

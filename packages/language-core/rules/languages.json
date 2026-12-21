@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "default": "en",
+  "release": ["en"],
+  "test": ["en", "es", "fr", "ja"],
+  "languages": {
+    "en": {
+      "name": "English",
+      "tags": [
+        "en",
+        "en-US",
+        "en-GB",
+        "en-AU",
+        "en-CA",
+        "en-NZ",
+        "en-IN",
+        "en-IE",
+        "en-ZA",
+        "en-SG",
+        "en-PH",
+        "en-001",
+        "en-150",
+        "en-Latn",
+        "en-Latn-US",
+        "en-Latn-GB"
+      ],
+      "processor": "latin"
+    },
+    "es": {
+      "name": "Spanish",
+      "tags": ["es", "es-ES", "es-MX", "es-419", "es-AR", "es-US"],
+      "processor": "latin"
+    },
+    "fr": {
+      "name": "French",
+      "tags": ["fr", "fr-FR", "fr-CA"],
+      "processor": "latin"
+    },
+    "ja": {
+      "name": "Japanese",
+      "tags": ["ja", "ja-JP"],
+      "processor": "japanese-test"
+    }
+  },
+  "aliases": {
+    "eng": "en",
+    "spa": "es",
+    "fra": "fr",
+    "fre": "fr",
+    "jpn": "ja",
+    "iw": "he",
+    "in": "id"
+  },
+  "tagPattern": "^[a-zA-Z]{2,8}(?:-[a-zA-Z]{4})?(?:-[a-zA-Z]{2}|-[0-9]{3})?(?:-[a-zA-Z0-9]{5,8}|-[0-9][a-zA-Z0-9]{3})*(?:-[a-wy-zA-WY-Z0-9](?:-[a-zA-Z0-9]{2,8})+)*(?:-[xX](?:-[a-zA-Z0-9]{1,8})+)?$",
+  "priority": ["metadata", "sample", "parent"],
+  "normalization": ["NFKC", "apostrophe", "whitespace", "casefold"],
+  "apostrophes": "‘’",
+  "connectors": "'‘’-",
+  "sentenceEnd": "[.!?؟。！？]+[”’\"')\\]]*(?=\\s|$)|[。！？؟]+",
+  "abbreviations": [
+    "mr.",
+    "mrs.",
+    "dr.",
+    "ms.",
+    "prof.",
+    "e.g.",
+    "i.e.",
+    "u.s."
+  ],
+  "testSegments": ["今日", "東京", "行く"],
+  "features": {
+    "save": ["processor"],
+    "lookup": ["processor", "dictionary"],
+    "translation": ["translator"],
+    "explanation": ["processor", "prompts", "model"],
+    "wordwise": ["processor", "extractor", "prompts", "model", "validator"],
+    "speech": ["voice"],
+    "transcription": ["recognizer"],
+    "alignment": ["aligner"],
+    "scoring": ["scorer"],
+    "practice": ["prompts", "model"]
+  },
+  "detector": {
+    "minimumWords": 2,
+    "minimumScript": 4,
+    "minimumScriptShare": 0.25,
+    "budget": 8192,
+    "scripts": {
+      "ja": "[ぁ-ヿ]",
+      "ko": "[가-힣]",
+      "zh": "[一-鿿]",
+      "ar": "[ء-ي]",
+      "ru": "[А-яЁё]",
+      "hi": "[ऀ-ॿ]",
+      "th": "[ก-๛]"
+    },
+    "profiles": {
+      "en": "the of and to is in it with his have was were has their you that an this for on he we her at are there from i she a not but they as my your will be had by what where book",
+      "es": "el la los las un una del que y se en con para por es como su sus al esta está sobre no más ha hay fue puede también muy entre libro compra una",
+      "fr": "le la les une un des est dans du ce cette et je en au sur pour il elle que avec pas ses nous sont vous de à plus qui c'est livre très",
+      "it": "il lo gli di che della dei sono una per si con da nel questa ma del le non come ha anche è libro",
+      "de": "der die das ein eine ich und ist den zu mit sich von im in für nicht auch auf sie des dem als zu er hat wir sind war wird buch",
+      "pt": "o os as uma um que de em por para eu dos das como com da do se é não ao mais na no foi são ele livro",
+      "nl": "het een van de ik dat en zijn voor te met op als er niet wordt hij ook maar naar wat deze bij",
+      "id": "dan yang ini adalah itu dengan untuk dari dalam tidak juga bisa akan pada sebagai atau ada saya mereka tentang ke",
+      "vi": "của và là một các với không này trong những người được cho có đã khi chúng để từ trên như về",
+      "tr": "ve bir bu için da olan ile daha olarak ben çok gibi de ancak var o kadar veya nasıl değil"
+    }
+  }
+}

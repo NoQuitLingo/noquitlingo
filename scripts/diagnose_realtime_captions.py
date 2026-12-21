@@ -1,9 +1,9 @@
-"""Run a redacted end-to-end smoke against the configured caption provider.
+"""Run a redacted adapter smoke against the ASR route selected for this mode.
 
 The script loads backend settings normally but never prints credentials,
 signed URLs, provider payloads, or transcript content. It sends the repository's
 short speech fixture as canonical PCM16/16 kHz/mono audio and reports only safe
-structural counters.
+structural counters. This bypasses product consent and hosted admission.
 """
 
 from __future__ import annotations
@@ -22,9 +22,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from app.services.voice.realtime_caption.configured import (  # noqa: E402
-    FUN_ASR_PROVIDER,
-    VOXTRAL_PROVIDER,
-    XFYUN_PROVIDER,
+    build_caption_adapters,
     realtime_caption_profile_resolver,
 )
 from app.services.voice.realtime_caption.models import (  # noqa: E402
@@ -33,11 +31,6 @@ from app.services.voice.realtime_caption.models import (  # noqa: E402
     CaptionProviderTerminal,
     CaptionTranscriptFinal,
     CaptionTranscriptSnapshot,
-)
-from app.services.voice.realtime_caption.providers import (  # noqa: E402
-    FunAsrRealtimeCaptionAdapter,
-    VoxtralRealtimeCaptionAdapter,
-    XfyunRealtimeCaptionAdapter,
 )
 from app.services.voice.shared.errors import VoiceError  # noqa: E402
 from app.services.voice.shared.ids import new_caption_session_id, new_trace_id  # noqa: E402
@@ -89,12 +82,7 @@ async def run_smoke(
 ) -> dict[str, object]:
     pcm, audio_seconds = read_canonical_pcm(audio_path)
     profile = realtime_caption_profile_resolver.resolve("caption-smoke", mode)
-    adapters = {
-        VOXTRAL_PROVIDER: VoxtralRealtimeCaptionAdapter(),
-        FUN_ASR_PROVIDER: FunAsrRealtimeCaptionAdapter(),
-        XFYUN_PROVIDER: XfyunRealtimeCaptionAdapter(),
-    }
-    adapter = adapters[profile.provider_id]
+    adapter = build_caption_adapters()[profile.provider_id]
     metadata = ProviderSessionMetadata(
         session_id=new_caption_session_id(),
         trace_id=new_trace_id(),

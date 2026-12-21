@@ -1,28 +1,15 @@
-import { apiDelete, apiGet } from "../api/auth";
-import { reviewApi } from "@lumoralingo/api";
+import { reviewApi, type SetLexicalMasteryRequest } from "@lumoralingo/api";
 import { setLexicalMastery as requestLexicalMastery } from "../api/client";
+export {
+  getVocabularyLookupLogs,
+  deleteVocabularyLookup,
+  type VocabularyLookupLogItem,
+  type DeleteVocabularyLookupResponse as VocabularyDeleteResponse,
+} from "../api/client";
 
 type RuntimeSettingsSnapshot = Record<string, unknown> & {
   desktopRuntimeMode?: string;
 };
-
-export interface VocabularyLookupLogItem {
-  id: number;
-  word: string;
-  source_type: string;
-  source_id?: string | null;
-  context_sentence?: string | null;
-  sentence_index?: number | null;
-  created_at: string;
-  is_mastered?: boolean;
-}
-
-export interface VocabularyDeleteResponse {
-  status: string;
-  deleted_log_id: number;
-  review_item_updated: boolean;
-  review_item_deleted: boolean;
-}
 
 export interface ReviewQueueItem {
   id: number;
@@ -41,40 +28,7 @@ export interface ReviewQueueResponse {
   count: number;
 }
 
-export interface LexicalMasteryRequest {
-  text: string;
-  mastered: boolean;
-}
-
-export async function getVocabularyLookupLogs(
-  sourceId?: string,
-  limit = 100,
-  offset = 0,
-  settings?: RuntimeSettingsSnapshot | null,
-): Promise<VocabularyLookupLogItem[]> {
-  void settings;
-
-  const params = new URLSearchParams({
-    limit: String(limit),
-    offset: String(Math.max(0, Math.floor(offset))),
-  });
-  if (sourceId?.trim()) {
-    params.set("source_id", sourceId.trim());
-  }
-  return apiGet(`/api/vocabulary/logs?${params.toString()}`) as Promise<
-    VocabularyLookupLogItem[]
-  >;
-}
-
-export async function deleteVocabularyLookup(
-  logId: number,
-  settings?: RuntimeSettingsSnapshot | null,
-): Promise<VocabularyDeleteResponse> {
-  void settings;
-  return apiDelete(
-    `/api/vocabulary/logs/${logId}`,
-  ) as Promise<VocabularyDeleteResponse>;
-}
+export type LexicalMasteryRequest = SetLexicalMasteryRequest;
 
 export async function setLexicalMastery(
   payload: LexicalMasteryRequest,

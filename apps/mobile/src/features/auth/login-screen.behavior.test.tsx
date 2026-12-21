@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type SocialProvider } from "@lumoralingo/api";
+import { onlineManager } from "@tanstack/react-query";
 import { Pressable, Text } from "react-native";
 import { useSettingsStore } from "@lumoralingo/store";
 
@@ -189,6 +190,12 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+async function advanceDiscovery(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
 const inviteOnlyStatus = {
   registration_allowed: false,
   invite_signup_available: true,
@@ -219,6 +226,7 @@ describe("LoginScreen behavior", () => {
   beforeEach(() => {
     resetNativeDialogsForTests();
     resetNativeNoticesForTests();
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
     loginMocks.signedInUser = { email: "reader@test.com" };
     loginMocks.login.mockReset();
     loginMocks.reauthenticate.mockReset().mockResolvedValue(undefined);
@@ -263,6 +271,84 @@ describe("LoginScreen behavior", () => {
     resetNativeDialogsForTests();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("recovers both iOS buttons on the same build origin after an early transport failure", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test/");
+    loginMocks.signedInUser = null;
+    loginMocks.socialChannel = "ios";
+    loginMocks.fetch
+      .mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValueOnce(
+        Response.json({
+          providers: ["google", "apple"],
+          email_registration_allowed: false,
+          provider_registration_allowed: false,
+        }),
+      );
+
+    renderWithProviders(<LoginScreen />);
+    await advanceDiscovery(0);
+    expect(loginMocks.fetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "google" })).toBeNull();
+    expect(screen.queryByText("Create account")).toBeNull();
+    expect(screen.getByTestId("login-submit-button")).toBeTruthy();
+
+    await advanceDiscovery(5_000);
+    expect(screen.getByRole("button", { name: "google" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "apple" })).toBeTruthy();
+    expect(screen.queryByText("Create account")).toBeNull();
+    const url = "https://native.test/api/auth/social/providers?channel=ios";
+    expect(loginMocks.fetch.mock.calls.map(([target]) => target)).toEqual([
+      url,
+      url,
+    ]);
+  });
+
+  it("pauses recovery while disconnected and stops after two retries", async () => {
+    vi.useFakeTimers();
+    loginMocks.signedInUser = null;
+    loginMocks.socialChannel = "ios";
+    loginMocks.fetch.mockRejectedValue(new TypeError("Network request failed"));
+    renderWithProviders(<LoginScreen />);
+    await advanceDiscovery(0);
+    onlineManager.setOnline(false);
+    try {
+      await advanceDiscovery(60_000);
+      expect(loginMocks.fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    await advanceDiscovery(60_000);
+    expect(loginMocks.fetch).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole("button", { name: "apple" })).toBeNull();
+    expect(screen.queryByText("Create account")).toBeNull();
+  });
+
+  it("cancels the old server's retry and stops on a denial from the new server", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test");
+    loginMocks.signedInUser = null;
+    loginMocks.socialChannel = "ios";
+    loginMocks.fetch
+      .mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
+    renderWithProviders(<LoginScreen />);
+    await advanceDiscovery(0);
+    await act(() => {
+      useSettingsStore.setState({
+        backendBaseUrl: "https://self-hosted.example.com",
+        backendOverrideEnabled: true,
+      });
+    });
+    await advanceDiscovery(60_000);
+    expect(loginMocks.fetch.mock.calls.map(([url]) => url)).toEqual([
+      "https://native.test/api/auth/social/providers?channel=ios",
+      "https://self-hosted.example.com/api/auth/social/providers?channel=ios",
+    ]);
+    expect(screen.queryByText("Create account")).toBeNull();
   });
 
   it("uses the chosen server's confirmed sign-up policy and supports older servers", async () => {
@@ -299,6 +385,8 @@ describe("LoginScreen behavior", () => {
       });
     });
     expect(await screen.findByText("Create account")).toBeTruthy();
+    // Legacy email registration status does not grant provider signup.
+    expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
     expect(getActiveNativeDialog()).toBeNull();
     expect(loginMocks.fetch.mock.calls.map(([url]) => url)).toEqual([
       "https://app.lumoralingo.com/api/auth/social/providers?channel=ios",
@@ -544,6 +632,49 @@ describe("LoginScreen behavior", () => {
     },
   );
 
+  it.each([
+    ["reader@test.com", "https://web.test/tenant"],
+    ["new@test.com", "https://native.test"],
+  ])(
+    "selects the password backend for %s after a pilot upgrade",
+    async (email, expected) => {
+      vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test/");
+      loginMocks.signedInUser = null;
+      loginMocks.readMobileAccountRegistry.mockResolvedValue({
+        version: 1,
+        activeAccountId: "saved",
+        migratedLegacy: true,
+        tokensByAccountId: {},
+        accounts: [
+          {
+            id: "saved",
+            email: "Reader@test.com",
+            backendBaseUrl: "https://web.test/tenant",
+          },
+        ],
+      });
+      renderWithProviders(<LoginScreen />);
+      fireEvent.changeText(screen.getByLabelText("Email address"), email);
+      fireEvent.changeText(
+        screen.getByLabelText("Password"),
+        "fixture-password",
+      );
+      fireEvent.press(screen.getByTestId("login-submit-button"));
+
+      await waitFor(() => expect(loginMocks.login).toHaveBeenCalledOnce());
+      expect(loginMocks.beginMobileLoginAccountAttempt).toHaveBeenCalledWith({
+        email,
+        backendBaseUrl: expected,
+      });
+      if (email === "new@test.com") {
+        expect(loginMocks.fetch).toHaveBeenCalledWith(
+          "https://native.test/api/auth/registration-status",
+          expect.objectContaining({ credentials: "omit" }),
+        );
+      }
+    },
+  );
+
   it("shows a sign-in service notice and lets the user resubmit the same draft", async () => {
     loginMocks.login.mockRejectedValueOnce(
       new ApiError(503, "private failure"),
@@ -701,6 +832,31 @@ describe("LoginScreen behavior", () => {
     await waitFor(() => {
       expect(loginMocks.replace).toHaveBeenCalledWith("/nav");
     });
+  });
+
+  it("stays on sign-in when a saved profile refresh resolves without a user", async () => {
+    loginMocks.signedInUser = null;
+    const account = {
+      id: "acct-b",
+      email: "reader@test.com",
+      backendBaseUrl: "https://reader.example.com",
+    };
+    loginMocks.readMobileAccountRegistry.mockResolvedValue({
+      activeAccountId: null,
+      accounts: [account],
+    });
+    loginMocks.activateMobileAccountById.mockResolvedValue({
+      activeAccountId: account.id,
+      accounts: [account],
+    });
+    renderWithProviders(<LoginScreen />);
+    fireEvent.press(screen.getByLabelText(/Open sign-in options/));
+    fireEvent.press(await screen.findByLabelText(/Use reader@test.com/));
+    expect(
+      await screen.findByText(/This saved session could not be used/),
+    ).toBeTruthy();
+    expect(loginMocks.refreshUser).toHaveBeenCalledOnce();
+    expect(loginMocks.replace).not.toHaveBeenCalled();
   });
 
   it("shows saved accounts in advanced options and switches to one", async () => {

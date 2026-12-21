@@ -19,6 +19,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  type PressableStateCallbackType,
 } from "react-native";
 import {
   LegendList,
@@ -27,7 +28,17 @@ import {
 } from "@legendapp/list/react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CachedCoverImage as Image } from "../../../src/components/CachedCoverImage";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  useFocusEffect,
+  useIsFocused,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
+import {
+  lexicalFields,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+import { useAssistantPlayback } from "@lumoralingo/shared/assistant";
 import { useMutation } from "@tanstack/react-query";
 import {
   audiobookApi,
@@ -39,7 +50,6 @@ import {
 import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { StateTransition } from "../../../src/components/ui/StateTransition";
 import {
   buildActiveSegmentLookup,
   buildAudiobookStudySourceId,
@@ -47,8 +57,12 @@ import {
   type CollocationDisplayLevel,
   type CollocationStore,
   filterCollocationsByLevel,
-  buildEffectiveHighlightSets,
+  studyBasketLexicalIdentity,
+  subtitleLanguage,
+  subtitleLookupSource,
+  getPodcastABLoopPointProblem,
   getPodcastClipPlanScopeKey,
+  MIN_PODCAST_AB_LOOP_SECONDS,
   mergeLookupItemsIntoStudyHighlights,
   useCollocationLoader,
   usePodcastClipPlan,
@@ -68,24 +82,27 @@ import {
 } from "../../../src/utils/analyticsTracker";
 import {
   ArrowLeft,
-  Bookmark,
+  ChevronDown,
   ChevronLeft,
+  ChevronUp,
   FileWarning,
-  Flag,
+  Headphones,
   ListChecks,
   LocateFixed,
   Repeat,
+  Repeat1,
   Scissors,
   X,
 } from "lucide-react-native";
-import { rgbaToken } from "../../../src/styles/tokens";
 import { showNativeAlert } from "../../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../../src/components/ui/nativeNotice";
 import { NativeBottomSheet } from "../../../src/components/ui/NativeBottomSheet";
+import { ABLoopIcon } from "../../../src/components/ui/ABLoopIcon";
 import {
   COMPACT_HEADER_BUTTON_HEIGHT,
   CompactHeaderButton,
 } from "../../../src/components/ui/CompactHeaderButton";
+import { GlossyIcon } from "../../../src/components/ui/GlossyIcon";
 import { HeaderBackButton } from "../../../src/components/ui/HeaderBackButton";
 import { ReadFailureRow } from "../../../src/components/ui/ReadFailureRow";
 import { RetryIconButton } from "../../../src/components/ui/RetryIconButton";
@@ -121,6 +138,7 @@ import {
 } from "../../../src/features/player/activeSegmentLookup";
 import { useMobilePodcastAlignmentOffset } from "../../../src/features/player/useMobilePodcastAlignmentOffset";
 import { usePodcastDownloadPosition } from "../../../src/features/player/usePodcastDownloadPosition";
+import { usePodcastIntensiveProgress } from "../../../src/features/player/usePodcastIntensiveProgress";
 import { usePodcastIntensiveSessionTracking } from "../../../src/features/player/usePodcastIntensiveSessionTracking";
 import {
   clamp,
@@ -135,15 +153,19 @@ import {
 } from "../../../src/features/player/UnifiedPlayerPanels";
 import { PlaybackSeekBar } from "../../../src/features/player/PlaybackSeekBar";
 import { SessionToolsSheet } from "../../../src/features/player/SessionToolsSheet";
+import { usePodcastPlayerAdjustment } from "../../../src/features/podcast/usePodcastPlayerAdjustment";
+import { PodcastEpisodeHeaderTitle } from "../../../src/features/player/PodcastEpisodeHeaderTitle";
 import { PodcastTranscriptVisibilityButton } from "../../../src/features/player/PodcastTranscriptVisibilityButton";
 import {
-  PodcastMarkButton,
+  LearningActions,
   UnifiedPlayerPlayButton,
 } from "../../../src/features/player/UnifiedPlayerPrimaryControls";
 import {
-  PodcastPlaybackTransport,
-  PodcastSkipButton,
+  PodcastPlaybackControls,
+  PlaybackButtons,
+  PlaybackTimeline,
 } from "../../../src/features/podcast/PodcastListenLayout";
+import { AUDIOBOOK_COVER_ASPECT_RATIO } from "../../../src/features/podcast/playerLayout";
 import {
   getMobileUnifiedAudioControlsState,
   getMobileUnifiedAudioFallbackMessage,
@@ -169,14 +191,15 @@ import {
 } from "../../../src/features/reading/native/NativeSentence";
 import { mobileRoutes } from "../../../src/navigation/routes";
 import {
-  getHighlightStateSnapshot,
+  useEffectiveHighlightSets,
   refreshActiveWordbookSnapshot,
-  subscribeHighlightState,
 } from "../../../src/lib/activeWordbookSnapshot";
+import { mobileMMKV } from "../../../src/lib/mmkvStorage";
 import { useActiveMobilePersistenceScopeKey } from "../../../src/lib/useActiveMobilePersistenceScopeKey";
 import { usePodcastSubtitleOffsetSession } from "../../../src/features/player/podcastSubtitleOffsetSessionStore";
 import { useFocusedActivitySource } from "../../../src/currentActivity/useFocusedActivitySource";
 import { PodcastClipPlanCardView } from "../../../src/features/player/PodcastClipPlanCard";
+import { isPodcastClipExportAvailable } from "../../../src/features/podcast/media3Audio";
 import {
   flushPendingPodcastClipUploads,
   materializePodcastClipUploads,
@@ -188,10 +211,23 @@ import {
 import { createThemedStyles } from "../../../src/theme/mobileTheme";
 
 const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
-const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
 const TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS = 2;
 const TRANSCRIPT_INITIAL_PREVIEW_ROWS = 8;
-const TRANSCRIPT_LOCATE_BUTTON_SIZE = 44;
+const TRANSCRIPT_ACTION_BUTTON_SIZE = 44;
+const TRANSCRIPT_SIDE_INSET = 16;
+const PODCAST_TRANSCRIPT_ACTIONS_EXPANDED_KEY =
+  "podcast:intensive:transcript-actions-expanded";
+
+function readPodcastTranscriptActionsExpanded() {
+  return mobileMMKV.getBoolean(PODCAST_TRANSCRIPT_ACTIONS_EXPANDED_KEY) ?? true;
+}
+
+function subscribeToPodcastTranscriptActions(onChange: () => void) {
+  const subscription = mobileMMKV.addOnValueChangedListener((key) => {
+    if (key === PODCAST_TRANSCRIPT_ACTIONS_EXPANDED_KEY) onChange();
+  });
+  return () => subscription.remove();
+}
 
 type TranscriptVisibleWindow = {
   visibleStartIndex: number;
@@ -205,23 +241,53 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
     borderRadius: 8,
     backgroundColor: colors.surface.raised,
   },
+  headerBookCover: {
+    width: COMPACT_HEADER_BUTTON_HEIGHT * AUDIOBOOK_COVER_ASPECT_RATIO,
+  },
   transcriptViewport: { flex: 1, minHeight: 0 },
   transcriptList: { flex: 1 },
-  transcriptLocateButton: {
+  transcriptDivider: {
+    // Center the chevron on the rule, with half its touch target on each side.
+    height: TRANSCRIPT_ACTION_BUTTON_SIZE / 2,
+    borderTopWidth: 1,
+    borderTopColor: colors.border.default,
+    backgroundColor: colors.surface.canvas,
+  },
+  transcriptActionsToggle: {
     position: "absolute",
-    end: 16,
-    bottom: 12,
-    zIndex: 1,
-    width: TRANSCRIPT_LOCATE_BUTTON_SIZE,
-    height: TRANSCRIPT_LOCATE_BUTTON_SIZE,
-    borderRadius: TRANSCRIPT_LOCATE_BUTTON_SIZE / 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border.default,
-    backgroundColor: colors.surface.card,
+    end: TRANSCRIPT_SIDE_INSET,
+    bottom: 0,
+    width: TRANSCRIPT_ACTION_BUTTON_SIZE,
+    height: TRANSCRIPT_ACTION_BUTTON_SIZE,
     alignItems: "center",
     justifyContent: "center",
   },
-  transcriptLocateButtonPressed: { backgroundColor: colors.surface.raised },
+  transcriptChevron: { backgroundColor: colors.surface.canvas },
+  transcriptActions: {
+    position: "absolute",
+    end: TRANSCRIPT_SIDE_INSET,
+    bottom: TRANSCRIPT_ACTION_BUTTON_SIZE,
+    zIndex: 1,
+    gap: 6,
+  },
+  floatingStudyBasket: {
+    position: "absolute",
+    right: 0,
+    top: "50%",
+    transform: [{ translateY: -36 }],
+    zIndex: 50,
+  },
+  transcriptActionButton: {
+    width: TRANSCRIPT_ACTION_BUTTON_SIZE,
+    height: TRANSCRIPT_ACTION_BUTTON_SIZE,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: TRANSCRIPT_ACTION_BUTTON_SIZE / 2,
+    borderWidth: 1,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
+  },
+  transcriptActionButtonPressed: { backgroundColor: colors.surface.raised },
   unavailableHeader: {
     alignItems: "center",
     flexDirection: "row",
@@ -249,6 +315,9 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
     textAlign: "center",
   },
   studyBasketClipBadge: {
+    position: "absolute",
+    top: -4,
+    end: -2,
     backgroundColor: colors.action.primaryBg,
     borderRadius: 8,
     paddingHorizontal: 5,
@@ -263,19 +332,9 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.surface.card,
   },
   studyBasketHeaderButton: {
-    minWidth: 36,
-    minHeight: 32,
-    borderRadius: 8,
-    borderCurve: "continuous",
+    minWidth: 44,
+    minHeight: 44,
     paddingHorizontal: 8,
-    paddingVertical: 4,
-    backgroundColor: "transparent",
-    borderColor: colors.border.default,
-    borderWidth: 1,
-  },
-  studyBasketHeaderButtonActive: {
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
-    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.35),
   },
   studyBasketSurface: {
     backgroundColor: colors.surface.card,
@@ -283,6 +342,7 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
 }));
 
 function InteractiveSegmentText({
+  learningLanguage,
   segment,
   selected,
   playbackActive,
@@ -302,6 +362,7 @@ function InteractiveSegmentText({
   trackLookupItem,
   handleWordClick,
 }: {
+  learningLanguage: LearningLanguage | null;
   segment: SegmentItem;
   selected: boolean;
   playbackActive: boolean;
@@ -327,7 +388,10 @@ function InteractiveSegmentText({
   ) => void;
 }) {
   const { themeId } = useMobileTheme();
-  const showCollocations = collocationPreviewActive && !transcriptTextHidden;
+  const showCollocations =
+    learningLanguage != null &&
+    collocationPreviewActive &&
+    !transcriptTextHidden;
   const subscribeCollocations = useCallback(
     (listener: () => void) =>
       showCollocations
@@ -348,7 +412,7 @@ function InteractiveSegmentText({
     getCollocationSnapshot,
   );
 
-  if (transcriptTextHidden) {
+  if (transcriptTextHidden || !learningLanguage) {
     // Keep real wrapping text under the veil, but don't mount a control per
     // word (or subscribe to its decorations) until the user can see it.
     return (
@@ -413,7 +477,8 @@ function InteractiveSegmentText({
         pointerEvents={lookupEnabled ? "auto" : "none"}
         onPress={(event) => {
           event?.stopPropagation?.();
-          const lookupText = span.lookupText!.toLowerCase().trim();
+          const { canonicalText: lookupText, kind } =
+            studyBasketLexicalIdentity(span.lookupText!, learningLanguage);
           if (
             shouldSelectMobileUnifiedSegmentForLookup({
               segmentSelected: selected,
@@ -423,7 +488,7 @@ function InteractiveSegmentText({
           }
           handleWordClick(lookupText, segment.text, span.keyWord, segment);
           startTransition(() => {
-            if (lookupText.includes(" ")) {
+            if (kind === "phrase") {
               setGlobalStudyPhraseSet((prev) => {
                 if (prev.has(lookupText)) return prev;
                 const next = new Set(prev);
@@ -438,7 +503,7 @@ function InteractiveSegmentText({
                 return next;
               });
             }
-            trackLookupItem(lookupText, segment);
+            trackLookupItem(span.lookupText!, segment);
           });
         }}
         style={[
@@ -457,6 +522,12 @@ export default function UnifiedPlayerRoute() {
 
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const themedPlayerRouteStyles = useThemedStyles(playerRouteStyles);
+  const transcriptActionButtonStyle = ({
+    pressed,
+  }: PressableStateCallbackType) => [
+    themedPlayerRouteStyles.transcriptActionButton,
+    pressed && themedPlayerRouteStyles.transcriptActionButtonPressed,
+  ];
   const router = useRouter();
   const {
     sourceType,
@@ -483,8 +554,19 @@ export default function UnifiedPlayerRoute() {
     startSeconds: number;
     endSeconds: number;
   } | null>(null);
+  const adjustment = usePodcastPlayerAdjustment();
   const [showSessionTools, setShowSessionTools] = useState(false);
   const [showStudyBasketDrawer, setShowStudyBasketDrawer] = useState(false);
+  const [
+    audiobookTranscriptActionsExpanded,
+    setAudiobookTranscriptActionsExpanded,
+  ] = useState(false);
+  const podcastTranscriptActionsExpanded = useSyncExternalStore(
+    subscribeToPodcastTranscriptActions,
+    readPodcastTranscriptActionsExpanded,
+    readPodcastTranscriptActionsExpanded,
+  );
+  const [transcriptActionsHeight, setTranscriptActionsHeight] = useState(0);
   const [transcriptVisibility, setTranscriptVisibility] =
     useState<MobileTranscriptVisibility>("mask");
   const [visibleTranscriptWindow, setVisibleTranscriptWindow] =
@@ -499,6 +581,7 @@ export default function UnifiedPlayerRoute() {
   const [loopStart, setLoopStart] = useState<number | null>(null);
   const [loopEnd, setLoopEnd] = useState<number | null>(null);
   const [loopSegmentId, setLoopSegmentId] = useState<string | null>(null);
+  const markerGuard = useRef<() => boolean>(() => false);
   const [manualClipEvidenceBySegment, setManualClipEvidenceBySegment] =
     useState<Map<number, { evidenceKey: string; positionSeconds: number }>>(
       new Map(),
@@ -527,11 +610,9 @@ export default function UnifiedPlayerRoute() {
   const transcriptFollowingPlaybackRef = useRef(true);
   const pendingTranscriptCollocationWindowRef =
     useRef<TranscriptVisibleWindow | null>(null);
-  const transcriptUserScrollSuppressUntilRef = useRef(0);
   const transcriptViewabilityConfigRef = useRef({
     itemVisiblePercentThreshold: 20,
   });
-  const lastFocusActionSegmentRef = useRef<SegmentItem | null>(null);
   const previousActiveSegmentsRef = useRef<readonly SegmentItem[] | null>(null);
   const previousActiveSegmentIndexRef = useRef<number | null>(null);
   const stickyTranscriptActiveSegmentIndexRef = useRef<number | null>(null);
@@ -576,17 +657,7 @@ export default function UnifiedPlayerRoute() {
   const setAudiobookSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.setAudiobookSubtitleOffsetSeconds,
   );
-  const highlightSnapshot = useSyncExternalStore(
-    subscribeHighlightState,
-    getHighlightStateSnapshot,
-    getHighlightStateSnapshot,
-  );
-  const effectiveHighlightSets = useMemo(
-    () => buildEffectiveHighlightSets(highlightSnapshot),
-    [highlightSnapshot],
-  );
-  const activeWordbookSet = effectiveHighlightSets.wordbookWordSet;
-  const activeWordbookPhraseSet = effectiveHighlightSets.wordbookPhraseSet;
+  const accountLanguage = useSettingsStore((state) => state.learningLanguage);
   const [globalStudyWordSet, setGlobalStudyWordSet] = useState<Set<string>>(
     new Set(),
   );
@@ -597,14 +668,70 @@ export default function UnifiedPlayerRoute() {
     new Set(),
   );
 
+  const manualSubtitleOffsetSeconds =
+    sourceType === "podcast"
+      ? podcastSubtitleOffsetSeconds
+      : audiobookSubtitleOffsetSeconds;
+
+  const {
+    normalizedSourceType,
+    loading,
+    error,
+    restrictionError,
+    retry: retryContentLoad,
+    title,
+    trackMetadata,
+    segments: unshiftedSegments,
+    adjustedSegments: manuallyAdjustedSegments,
+    podcastTranscriptRevision,
+    playbackUrl,
+    playbackAccessPending,
+    playbackSessionKey,
+    downloadedPodcastAudioPath,
+    artworkUrl,
+    transcriptionStatus,
+    transcribeCurrentAudiobook,
+    transcriptChoices,
+    audiobookChapter,
+    audiobookTrackId,
+    audiobookMediaRevision,
+    audiobookTranscriptRevision,
+    audiobookProgress,
+  } = useUnifiedPlayerContent({
+    sourceType,
+    contentId,
+    subtitleOffsetSeconds: manualSubtitleOffsetSeconds,
+    podcastScopeKey: podcastAccountScopeKey,
+    audiobookTrackIndex,
+  });
+  const { contentLanguage, learningLanguage } = useMemo(
+    () => subtitleLanguage(trackMetadata, unshiftedSegments, accountLanguage),
+    [trackMetadata, unshiftedSegments, accountLanguage],
+  );
+  const selectedRevision =
+    (normalizedSourceType === "audiobook"
+      ? audiobookTranscriptRevision
+      : podcastTranscriptRevision) ?? undefined;
+  const trackKey = JSON.stringify([
+    playbackSessionKey,
+    audiobookTrackId,
+    contentLanguage,
+    selectedRevision,
+  ]);
+  const latestTrack = useRef(trackKey);
+  latestTrack.current = trackKey;
+  const effectiveHighlightSets = useEffectiveHighlightSets(learningLanguage);
+  const activeWordbookSet = effectiveHighlightSets.wordbookWordSet;
+  const activeWordbookPhraseSet = effectiveHighlightSets.wordbookPhraseSet;
   const phrasePermission = useAiFeaturePermission("phrase");
   const collocationLoaderOptions = getMobileUnifiedCollocationLoaderOptions();
   const { collocationStore, loadCollocations, prefetchCollocations } =
     useCollocationLoader({
       ...collocationLoaderOptions,
+      learningLanguage,
+      enabled: Boolean(learningLanguage),
       generationPermission: phrasePermission,
     });
-
   const {
     selectedWord,
     inspectorData,
@@ -622,42 +749,20 @@ export default function UnifiedPlayerRoute() {
     closeInspector,
     changeExplainStyle,
     recordLookupInteraction,
-  } = useWordExplainer();
-
-  const manualSubtitleOffsetSeconds =
-    sourceType === "podcast"
-      ? podcastSubtitleOffsetSeconds
-      : audiobookSubtitleOffsetSeconds;
-
-  const {
-    normalizedSourceType,
-    loading,
-    error,
-    restrictionError,
-    retry: retryContentLoad,
-    title,
-    segments: unshiftedSegments,
-    adjustedSegments: manuallyAdjustedSegments,
-    podcastTranscriptRevision,
-    playbackUrl,
-    playbackAccessPending,
-    playbackSessionKey,
-    downloadedPodcastAudioPath,
-    artworkUrl,
-    transcriptionStatus,
-    transcribeCurrentAudiobook,
-    transcriptChoices,
-    audiobookTrackId,
-    audiobookMediaRevision,
-    audiobookTranscriptRevision,
-    audiobookProgress,
-  } = useUnifiedPlayerContent({
-    sourceType,
-    contentId,
-    subtitleOffsetSeconds: manualSubtitleOffsetSeconds,
-    podcastScopeKey: podcastAccountScopeKey,
-    audiobookTrackIndex,
+  } = useWordExplainer({
+    learningLanguage: learningLanguage ?? undefined,
+    contentLanguage,
+    contentRevision: selectedRevision,
   });
+  const displayedTrack = useRef(trackKey);
+  useEffect(() => {
+    if (displayedTrack.current === trackKey) return;
+    displayedTrack.current = trackKey;
+    closeInspector();
+    setSessionKnownWords(new Set());
+    setGlobalStudyWordSet(new Set());
+    setGlobalStudyPhraseSet(new Set());
+  }, [trackKey, closeInspector]);
   const retryPending = useRef(false);
   const [contentRetrying, setContentRetrying] = useState(false);
   const retryUnavailableContent = async () => {
@@ -792,7 +897,7 @@ export default function UnifiedPlayerRoute() {
     contentId,
     normalizedSourceType,
   ]);
-  const studyBasketDrawerKey = JSON.stringify([
+  const transcriptListKey = JSON.stringify([
     podcastAccountScopeKey,
     normalizedSourceType,
     contentId,
@@ -802,9 +907,9 @@ export default function UnifiedPlayerRoute() {
     key: string;
     state: StudyBasketDrawerState;
   } | null>(null);
-  if (studyBasketDrawerStateRef.current?.key !== studyBasketDrawerKey) {
+  if (studyBasketDrawerStateRef.current?.key !== transcriptListKey) {
     studyBasketDrawerStateRef.current = {
-      key: studyBasketDrawerKey,
+      key: transcriptListKey,
       state: {},
     };
   }
@@ -816,6 +921,7 @@ export default function UnifiedPlayerRoute() {
     [audiobookStudyIdentity, contentId, normalizedSourceType],
   );
   const {
+    serverReady: studyBasketServerReady,
     lookupItems,
     setLookupItems,
     unclearMarks,
@@ -833,7 +939,9 @@ export default function UnifiedPlayerRoute() {
   const mergedStudyHighlights = useMemo(
     () =>
       mergeLookupItemsIntoStudyHighlights(
-        lookupItems,
+        lookupItems.filter(
+          (item) => item.learningLanguage === learningLanguage,
+        ),
         new Set([
           ...effectiveHighlightSets.studyWordSet,
           ...globalStudyWordSet,
@@ -844,6 +952,7 @@ export default function UnifiedPlayerRoute() {
         ]),
       ),
     [
+      learningLanguage,
       effectiveHighlightSets.studyPhraseSet,
       effectiveHighlightSets.studyWordSet,
       globalStudyPhraseSet,
@@ -898,6 +1007,7 @@ export default function UnifiedPlayerRoute() {
     setSessionKnownWords(new Set());
     setShowSessionTools(false);
     setShowStudyBasketDrawer(false);
+    setAudiobookTranscriptActionsExpanded(false);
     setTranscriptVisibility(
       normalizedSourceType
         ? getMobileUnifiedInitialTranscriptVisibility(normalizedSourceType)
@@ -927,7 +1037,6 @@ export default function UnifiedPlayerRoute() {
     pendingTranscriptCollocationWindowRef.current = null;
     transcriptBrowsingActiveRef.current = false;
     transcriptFollowingPlaybackRef.current = true;
-    transcriptUserScrollSuppressUntilRef.current = 0;
     previousActiveSegmentsRef.current = null;
     previousActiveSegmentIndexRef.current = null;
     stickyTranscriptActiveSegmentIndexRef.current = null;
@@ -973,9 +1082,26 @@ export default function UnifiedPlayerRoute() {
     sessionKey: playbackSessionKey,
   });
 
+  const isABLoopActive =
+    loopMode === "ab" &&
+    loopStart !== null &&
+    loopEnd !== null &&
+    loopEnd > loopStart;
+  const podcastProgress = usePodcastIntensiveProgress({
+    episodeId: normalizedSourceType === "podcast" ? podcastEpisodeId : null,
+    sessionKey: playbackSessionKey,
+    repeating:
+      loopMode === "segment" ||
+      isABLoopActive ||
+      Boolean(activeReplayInfo) ||
+      replayTransitionActive,
+    saveDownload: savePodcastDownloadPosition,
+  });
+
   const {
     audioObservationRef,
     audioPositionSecondsRef,
+    audioPlaybackRateRef,
     isAudioPlayingRef,
     isAudioReady,
     audioLoadFailed,
@@ -984,9 +1110,11 @@ export default function UnifiedPlayerRoute() {
     currentAudioSeconds,
     totalAudioSeconds,
     hasAudioPlayer,
+    observeAudio,
     pauseAudio,
     resumeAudio,
     seekAudio,
+    audioPlaybackRate,
     setAudioPlaybackRate,
     retryAudioLoad,
     canCaptureRecentAudio,
@@ -1012,15 +1140,17 @@ export default function UnifiedPlayerRoute() {
           )
         : podcastDownloadPosition,
     savedPodcastDurationSeconds: podcastDownloadDuration,
+    onPodcastPlayback: podcastProgress.onPlayback,
     onResetReplay: resetReplay,
   });
 
   // Checkpoint when playback pauses or the route leaves, even without a
   // server listening session. Opening a download alone does not move it.
   useEffect(() => {
-    if (!isAudioPlaying || !savePodcastDownloadPosition) return;
-    return () => savePodcastDownloadPosition(audioObservationRef.current);
-  }, [audioObservationRef, isAudioPlaying, savePodcastDownloadPosition]);
+    const pause = podcastProgress.onPause;
+    if (!isAudioPlaying || !pause) return;
+    return pause;
+  }, [isAudioPlaying, podcastProgress.onPause]);
 
   const alignmentEpisodeId =
     normalizedSourceType === "podcast" && canCaptureRecentAudio
@@ -1094,9 +1224,9 @@ export default function UnifiedPlayerRoute() {
       sourceType: normalizedSourceType,
       contentId,
       isAudioPlaying,
-      currentAudioSeconds,
-      totalAudioSeconds,
+      isFinished: podcastProgress.isFinished,
       audioPositionSecondsRef,
+      audioPlaybackRateRef,
       isAudioPlayingRef,
     });
   const podcastAnalyticsSessionId = podcastTrackingSessionKey?.startsWith(
@@ -1110,13 +1240,15 @@ export default function UnifiedPlayerRoute() {
       ? podcastEpisodeId
       : null,
     podcastTranscriptRevision,
+    learningLanguage,
   );
   const practiceSegmentLookup = useMemo(
     () => buildActiveSegmentLookup(adjustedSegments),
     [adjustedSegments],
   );
   const podcastClipAvailable =
-    Platform.OS === "android" &&
+    Boolean(learningLanguage) &&
+    isPodcastClipExportAvailable() &&
     normalizedSourceType === "podcast" &&
     Number.isInteger(podcastEpisodeId) &&
     podcastEpisodeId > 0 &&
@@ -1130,26 +1262,30 @@ export default function UnifiedPlayerRoute() {
   }, [podcastAccountScopeKey]);
 
   useEffect(() => {
-    if (
-      !podcastClipAvailable ||
-      !podcastClipScopeKey ||
-      !Number.isInteger(podcastEpisodeId) ||
-      podcastEpisodeId <= 0
-    ) {
-      setManualClipEvidenceBySegment(new Map());
+    setManualClipEvidenceBySegment(new Map());
+    if (!learningLanguage || !podcastClipAvailable || !podcastClipScopeKey)
       return;
-    }
+    const admitted = authService.captureRuntimeGuard();
     let cancelled = false;
+    // A callback belongs to this visit, even if we switch A → B → A.
+    const current = () =>
+      !cancelled && latestTrack.current === trackKey && admitted();
+    markerGuard.current = current;
     void podcastReviewApi
-      .getEvidence(podcastEpisodeId, podcastClipScopeKey)
+      .getEvidence(podcastEpisodeId, podcastClipScopeKey, learningLanguage)
       .then((evidence) => {
-        if (cancelled) return;
+        if (!current()) return;
         setManualClipEvidenceBySegment(
           new Map(
             evidence
               .filter(
                 (item) =>
-                  item.kind === "manual_clip" && item.sentence_index != null,
+                  item.kind === "manual_clip" &&
+                  item.learning_language === learningLanguage &&
+                  (item.transcript_revision ?? null) ===
+                    (podcastTranscriptRevision ?? null) &&
+                  item.session_key === podcastClipScopeKey &&
+                  item.sentence_index != null,
               )
               .map((item) => [
                 item.sentence_index as number,
@@ -1162,7 +1298,7 @@ export default function UnifiedPlayerRoute() {
         );
       })
       .catch((clipError: unknown) => {
-        if (!cancelled) {
+        if (current()) {
           reportMobileActionFailure(clipError, {
             operation: "podcast.clip_markers.load",
             severity: "warning",
@@ -1172,9 +1308,19 @@ export default function UnifiedPlayerRoute() {
     return () => {
       cancelled = true;
     };
-  }, [podcastClipAvailable, podcastClipScopeKey, podcastEpisodeId]);
+  }, [
+    podcastAccountScopeKey,
+    trackKey,
+    learningLanguage,
+    podcastTranscriptRevision,
+    podcastClipAvailable,
+    podcastClipScopeKey,
+    podcastEpisodeId,
+  ]);
 
   const podcastClipPlanController = usePodcastClipPlan({
+    learningLanguage,
+    transcriptRevision: podcastTranscriptRevision,
     episodeId: podcastEpisodeId,
     audioDurationSeconds: totalAudioSeconds,
     enabled: podcastClipAvailable,
@@ -1275,10 +1421,8 @@ export default function UnifiedPlayerRoute() {
     previousActiveSegmentsRef.current = adjustedSegments;
     previousActiveSegmentIndexRef.current = activeSegmentIndex;
   }, [activeSegmentIndex, adjustedSegments]);
-  const stickyTranscriptContentKey = `${normalizedSourceType || ""}:${contentId || ""}`;
-  const transcriptListKey = `${stickyTranscriptContentKey}:${audiobookStudyIdentity?.chapterId ?? ""}`;
-  if (stickyTranscriptContentKeyRef.current !== stickyTranscriptContentKey) {
-    stickyTranscriptContentKeyRef.current = stickyTranscriptContentKey;
+  if (stickyTranscriptContentKeyRef.current !== transcriptListKey) {
+    stickyTranscriptContentKeyRef.current = transcriptListKey;
     stickyTranscriptActiveSegmentIndexRef.current = null;
   }
   useEffect(() => {
@@ -1300,16 +1444,12 @@ export default function UnifiedPlayerRoute() {
       ? null
       : (adjustedSegments[visualActiveSegmentIndex] ?? null);
   const actionSegment = selectedSegment ?? activeSegment;
-  if (actionSegment) {
-    lastFocusActionSegmentRef.current = actionSegment;
-  }
-  const focusActionSegment = actionSegment ?? lastFocusActionSegmentRef.current;
+  // Stick to the highlighted line in gaps, never to a previous chapter's data.
+  const focusActionSegment = actionSegment ?? visualActiveSegment;
   const visualActiveSegmentId =
     selectedSegmentId ?? activeSegment?.id ?? visualActiveSegment?.id ?? null;
   const activeTranscriptSegmentIndex =
     visualActiveSegment?.segmentIndex ?? null;
-  const showTranscriptLocator =
-    normalizedSourceType === "podcast" && visualActiveSegmentIndex !== null;
 
   const clearManualPeek = useCallback(() => {
     setManuallyRevealedSegmentIds(new Set());
@@ -1332,6 +1472,8 @@ export default function UnifiedPlayerRoute() {
     clearManualPeek();
   }, [clearManualPeek, contentId, transcriptVisibility]);
 
+  const isPlayerFocused = useIsFocused();
+  const activityPlaybackRate = observeAudio().speed;
   const roundedActivityPositionSeconds = Math.floor(
     Math.max(0, currentAudioSeconds),
   );
@@ -1350,9 +1492,20 @@ export default function UnifiedPlayerRoute() {
             title: title || undefined,
             sourceId:
               normalizedSourceType === "audiobook" ? contentId : undefined,
+            revision:
+              (normalizedSourceType === "podcast"
+                ? podcastTranscriptRevision
+                : audiobookTranscriptRevision) || undefined,
           }
         : null,
-    [audiobookStudyIdentity?.chapterId, contentId, normalizedSourceType, title],
+    [
+      audiobookStudyIdentity?.chapterId,
+      contentId,
+      normalizedSourceType,
+      title,
+      podcastTranscriptRevision,
+      audiobookTranscriptRevision,
+    ],
   );
   const activitySegments = useMemo(
     () =>
@@ -1363,6 +1516,18 @@ export default function UnifiedPlayerRoute() {
         endSeconds: segment.endTime,
       })),
     [adjustedSegments],
+  );
+  const [activityManualReveal, activityReplayReveal] = useMemo(
+    () =>
+      [manuallyRevealedSegmentIds, replayRevealedSegmentIds].map(
+        (ids) =>
+          new Set(
+            adjustedSegments
+              .filter((segment) => ids.has(segment.id))
+              .map((segment) => segment.segmentIndex),
+          ),
+      ),
+    [adjustedSegments, manuallyRevealedSegmentIds, replayRevealedSegmentIds],
   );
   const playerActivityContribution = useMemo(
     () =>
@@ -1378,7 +1543,18 @@ export default function UnifiedPlayerRoute() {
               isPlaying: isAudioPlaying,
               positionSec: roundedActivityPositionSeconds,
               durationSec: totalAudioSeconds,
+              playbackRate: activityPlaybackRate,
             },
+            transcriptVisibility,
+            manuallyRevealedSegmentIndexes: activityManualReveal,
+            replayRevealedSegmentIndexes: activityReplayReveal,
+            subtitleOffsetSeconds,
+            intensiveListening: {
+              enabled: true,
+              focusedSegmentIndex: activeSegment?.segmentIndex,
+              loopMode: loopMode !== "off",
+            },
+            studyBasket: { count: studyBasket.length, recentItems: [] },
             activeSegmentIndex:
               selectedSegment?.segmentIndex ??
               activeSegment?.segmentIndex ??
@@ -1405,6 +1581,13 @@ export default function UnifiedPlayerRoute() {
     [
       activeSegment?.segmentIndex,
       activitySegments,
+      activityPlaybackRate,
+      activityManualReveal,
+      activityReplayReveal,
+      loopMode,
+      studyBasket.length,
+      subtitleOffsetSeconds,
+      transcriptVisibility,
       buildLearningSourceId,
       contentId,
       currentSentenceContext,
@@ -1427,17 +1610,31 @@ export default function UnifiedPlayerRoute() {
           contribution: playerActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${normalizedSourceType || ""}:${mediaActivityResource?.id || ""}:${selectedSegment?.segmentIndex ?? activeSegment?.segmentIndex ?? ""}:${roundedActivityPositionSeconds}:${isAudioPlaying ? "playing" : "paused"}:${selectedWord || ""}`,
+          signature: JSON.stringify([
+            mediaActivityResource,
+            playerActivityContribution.state,
+          ]),
         }
       : null,
   );
 
-  const loopStartLabel =
-    loopStart == null ? undefined : formatSeconds(loopStart);
-  const loopEndLabel = loopEnd == null ? undefined : formatSeconds(loopEnd);
-  const hasABRange =
-    loopStart != null && loopEnd != null && loopEnd > loopStart;
-  const isABLoopActive = loopMode === "ab" && hasABRange;
+  const awaitingABEnd =
+    loopMode === "ab" && loopStart !== null && !isABLoopActive;
+  const abLoopIntentRef = useRef(0);
+  useEffect(
+    () => () => {
+      abLoopIntentRef.current += 1;
+    },
+    [playbackSessionKey],
+  );
+  const clearABLoop = useCallback(() => {
+    abLoopIntentRef.current += 1;
+    setLoopStart(null);
+    setLoopEnd(null);
+    setLoopMode((previousMode) =>
+      previousMode === "ab" ? "off" : previousMode,
+    );
+  }, []);
   const loopSegment = loopSegmentId
     ? (adjustedSegments.find((segment) => segment.id === loopSegmentId) ?? null)
     : null;
@@ -1450,7 +1647,7 @@ export default function UnifiedPlayerRoute() {
       return;
     }
 
-    const target = actionSegment ?? activeSegment;
+    const target = focusActionSegment;
     if (!target) {
       showNativeNotice({
         message: describeMessage("player:errors.selectTranscriptLineFirst"),
@@ -1460,57 +1657,70 @@ export default function UnifiedPlayerRoute() {
     }
 
     playMobileHaptic("selection");
+    clearABLoop();
     setLoopSegmentId(target.id);
     setLoopMode("segment");
-  }, [actionSegment, activeSegment, loopMode, resetReplay]);
-  const setABStart = useCallback(() => {
-    if (loopStart !== currentAudioSeconds || loopMode !== "ab")
-      playMobileHaptic("selection");
-    resetReplay();
-    setLoopStart(currentAudioSeconds);
-    setLoopEnd((previousEnd) =>
-      previousEnd != null && previousEnd <= currentAudioSeconds
-        ? null
-        : previousEnd,
-    );
-    setLoopMode("ab");
-  }, [currentAudioSeconds, loopMode, loopStart, resetReplay]);
-  const setABEnd = useCallback(() => {
-    const nextEnd =
-      loopStart != null && currentAudioSeconds <= loopStart
-        ? loopStart + 0.1
-        : currentAudioSeconds;
-    if (loopEnd !== nextEnd || loopMode !== "ab") playMobileHaptic("selection");
-    resetReplay();
-    setLoopEnd(
-      loopStart != null && currentAudioSeconds <= loopStart
-        ? loopStart + 0.1
-        : currentAudioSeconds,
-    );
-    setLoopMode("ab");
-  }, [currentAudioSeconds, loopEnd, loopMode, loopStart, resetReplay]);
-  const clearABLoop = useCallback(() => {
-    setLoopStart(null);
-    setLoopEnd(null);
-    setLoopMode((previousMode) =>
-      previousMode === "ab" ? "off" : previousMode,
-    );
-  }, []);
-  const toggleABLoop = useCallback(() => {
+  }, [focusActionSegment, clearABLoop, loopMode, resetReplay]);
+  const advanceABLoop = useEventCallback(async () => {
+    if (isABLoopActive) {
+      clearABLoop();
+      return;
+    }
+    const audio = observeAudio();
+    const duration = audio.duration || totalAudioSeconds;
     if (
-      loopMode === "ab" ||
-      (loopStart != null && loopEnd != null && loopEnd > loopStart)
+      !audio.ready ||
+      !Number.isFinite(duration) ||
+      duration < MIN_PODCAST_AB_LOOP_SECONDS
     )
-      playMobileHaptic("selection");
+      return;
+    const start = awaitingABEnd ? loopStart : null;
+    const position = audio.position;
+    const problem = getPodcastABLoopPointProblem({ start, position, duration });
+    if (problem) {
+      showNativeNotice({
+        message: t(
+          problem === "tooLateForA"
+            ? "podcast:review.mobile.loopMoveBack"
+            : "podcast:review.mobile.loopMoveForward",
+          {
+            time: formatter.formatNumber(MIN_PODCAST_AB_LOOP_SECONDS, {
+              style: "unit",
+              unit: "second",
+              unitDisplay: "short",
+              maximumFractionDigits: 2,
+            }),
+          },
+        ),
+        dedupeKey: problem,
+      });
+      return;
+    }
+    playMobileHaptic("selection");
     resetReplay();
-    setLoopMode((previousMode) => {
-      if (previousMode === "ab") return "off";
-      if (loopStart != null && loopEnd != null && loopEnd > loopStart) {
-        return "ab";
-      }
-      return previousMode;
-    });
-  }, [loopEnd, loopMode, loopStart, resetReplay]);
+    if (start === null) {
+      setLoopStart(position);
+      setLoopEnd(null);
+      setLoopMode("ab");
+      return;
+    }
+
+    const intent = ++abLoopIntentRef.current;
+    const isCurrent = authService.captureLocalAdmissionGuard();
+    setLoopEnd(position);
+    const seeked = await seekAudio(start, "replay");
+    if (!isCurrent() || intent !== abLoopIntentRef.current) return;
+    if (!seeked) {
+      setLoopEnd(null);
+      showNativeNotice({
+        message: describeMessage("player:errors.seekAudio"),
+        tone: "warning",
+        dedupeKey: "unified-player-loop-seek-failed",
+      });
+      return;
+    }
+    if (!audio.playing) await resumeAudio("play");
+  });
 
   useEffect(() => {
     if (!isAudioPlaying || activeReplayInfo || replayTransitionActive) return;
@@ -1621,9 +1831,7 @@ export default function UnifiedPlayerRoute() {
         targetIndex: transcriptAutoScrollIndex,
         activeSegmentId: activeSegment?.id ?? null,
         lastAutoScrolledSegmentId: lastTranscriptScrollTargetIdRef.current,
-        userScrollSuppressed:
-          !transcriptFollowingPlaybackRef.current ||
-          Date.now() < transcriptUserScrollSuppressUntilRef.current,
+        userScrollSuppressed: !transcriptFollowingPlaybackRef.current,
       })
     ) {
       return;
@@ -1648,24 +1856,13 @@ export default function UnifiedPlayerRoute() {
     }
   }, []);
 
-  const suppressTranscriptAutoScrollForUserBrowse = useCallback(() => {
-    if (normalizedSourceType === "podcast") {
-      transcriptFollowingPlaybackRef.current = false;
-    }
-    transcriptUserScrollSuppressUntilRef.current =
-      Date.now() + TRANSCRIPT_USER_SCROLL_SUPPRESS_MS;
-    pendingTranscriptJumpRef.current = null;
-  }, [normalizedSourceType]);
-
   const beginTranscriptBrowse = useCallback(() => {
-    suppressTranscriptAutoScrollForUserBrowse();
+    // Manual browsing lasts until the user follows a sentence or taps the locator.
+    transcriptFollowingPlaybackRef.current = false;
+    pendingTranscriptJumpRef.current = null;
     transcriptBrowsingActiveRef.current = true;
-    // Keep the latest observed window as a drag hands off to momentum.
     cancelTranscriptCollocationTimers();
-  }, [
-    cancelTranscriptCollocationTimers,
-    suppressTranscriptAutoScrollForUserBrowse,
-  ]);
+  }, [cancelTranscriptCollocationTimers]);
 
   useEffect(() => {
     if (selectedWord && !inspectorOpenRef.current) {
@@ -1758,7 +1955,6 @@ export default function UnifiedPlayerRoute() {
   );
 
   const endTranscriptBrowse = useCallback(() => {
-    suppressTranscriptAutoScrollForUserBrowse();
     if (transcriptBrowseIdleTimeoutRef.current) {
       clearTimeout(transcriptBrowseIdleTimeoutRef.current);
     }
@@ -1770,7 +1966,6 @@ export default function UnifiedPlayerRoute() {
   }, [
     collocationLoaderOptions.windowLoadDebounceMs,
     flushPendingTranscriptCollocationWindow,
-    suppressTranscriptAutoScrollForUserBrowse,
   ]);
 
   const beginTranscriptMomentum = useCallback(() => {
@@ -1792,7 +1987,6 @@ export default function UnifiedPlayerRoute() {
     // even when the active sentence has not changed.
     transcriptBrowsingActiveRef.current = false;
     transcriptFollowingPlaybackRef.current = true;
-    transcriptUserScrollSuppressUntilRef.current = 0;
     requestTranscriptJump(segmentId, index);
   });
 
@@ -1832,24 +2026,33 @@ export default function UnifiedPlayerRoute() {
   }, [activeTranscriptSegmentIndex, adjustedSegments, loadCollocations]);
 
   const trackLookupItem = useCallback(
-    (lookupText: string, segment: SegmentItem) => {
-      if (!normalizedSourceType || !contentId) return;
-      const normalized = lookupText.toLowerCase().trim();
-      if (!normalized) return;
-
-      const kind: LookupItem["kind"] = normalized.includes(" ")
-        ? "phrase"
-        : "word";
-      const key = `${kind}:${normalized}`;
+    (lookupText: string, segment: SegmentItem, onlyIfMissing = false) => {
+      if (
+        !normalizedSourceType ||
+        !contentId ||
+        !learningLanguage ||
+        !lookupText.trim()
+      )
+        return;
+      const identity = studyBasketLexicalIdentity(lookupText, learningLanguage);
+      const { key } = identity;
+      const track = {
+        transcriptRevision: selectedRevision,
+        mediaRevision: audiobookMediaRevision,
+        startTime: segment.startTime,
+        endTime: segment.endTime,
+      };
       const sourceId = buildLearningSourceId(segment.segmentIndex);
 
       setLookupItems((prev) => {
         const existingIndex = prev.findIndex((item) => item.key === key);
         if (existingIndex >= 0) {
+          if (onlyIfMissing) return prev;
           const next = [...prev];
           const existing = next[existingIndex];
           next[existingIndex] = {
             ...existing,
+            ...track,
             sentence: segment.text || existing.sentence,
             sentenceIndex: segment.segmentIndex,
             sourceId,
@@ -1860,9 +2063,9 @@ export default function UnifiedPlayerRoute() {
 
         return [
           {
-            key,
-            kind,
-            text: normalized,
+            ...identity,
+            ...track,
+            text: lookupText.trim(),
             sentence: segment.text || "",
             sentenceIndex: segment.segmentIndex,
             sourceId,
@@ -1872,7 +2075,53 @@ export default function UnifiedPlayerRoute() {
         ];
       });
     },
-    [buildLearningSourceId, contentId, normalizedSourceType],
+    [
+      buildLearningSourceId,
+      contentId,
+      normalizedSourceType,
+      learningLanguage,
+      selectedRevision,
+      audiobookMediaRevision,
+      setLookupItems,
+    ],
+  );
+
+  const changePlaybackRate = (rate: number) => {
+    if (setAudioPlaybackRate(rate) && normalizedSourceType === "podcast") {
+      setPodcastSpeed(rate);
+    }
+  };
+
+  useAssistantPlayback(
+    "mobile:unified-player",
+    isPlayerFocused && isAudioReady && playbackSessionKey ? trackKey : null,
+    {
+      learningLanguage,
+      observe: observeAudio,
+      play: async () => {
+        await resumeAudio("play");
+      },
+      pause: async () => {
+        await pauseAudio();
+      },
+      seek: async (seconds) => {
+        await seekAudio(seconds);
+      },
+      rate: changePlaybackRate,
+      saveWord:
+        normalizedSourceType === "podcast" &&
+        learningLanguage &&
+        studyBasketServerReady
+          ? (word, segment) => {
+              const current = adjustedSegments.find(
+                (row) => row.segmentIndex === segment.index,
+              );
+              if (!current) return false;
+              trackLookupItem(word, current, true);
+              return true;
+            }
+          : undefined,
+    },
   );
 
   // Playback ticks change the event-time scene, not the rendered transcript.
@@ -1884,7 +2133,7 @@ export default function UnifiedPlayerRoute() {
       directSegment?: SegmentItem,
       lookupOrigin?: LookupOrigin,
     ) => {
-      if (!normalizedSourceType || !contentId) return;
+      if (!normalizedSourceType || !contentId || !learningLanguage) return;
       const segment = directSegment || selectedSegment || activeSegment;
       const segmentIndex = segment?.segmentIndex ?? 0;
       const segmentPosition = Math.max(
@@ -1909,8 +2158,13 @@ export default function UnifiedPlayerRoute() {
         keyWord,
         sceneKind: normalizedSourceType,
         source: {
+          ...subtitleLookupSource(
+            contentLanguage,
+            learningLanguage,
+            selectedRevision,
+          ),
           sourceType: normalizedSourceType,
-          resourceId: contentId,
+          resourceId: mediaActivityResource?.id || contentId,
           sourceId: buildLearningSourceId(segmentIndex),
           sourceTitle: title || null,
         },
@@ -1959,6 +2213,7 @@ export default function UnifiedPlayerRoute() {
     ) => {
       return (
         <InteractiveSegmentText
+          learningLanguage={learningLanguage}
           segment={segment}
           selected={selected}
           playbackActive={state.playbackActive}
@@ -1986,6 +2241,7 @@ export default function UnifiedPlayerRoute() {
       collocationStore,
       collocationDisplayLevel,
       handleContextualWordClick,
+      learningLanguage,
       mergedStudyHighlights,
       sessionKnownWords,
       trackLookupItem,
@@ -1993,14 +2249,18 @@ export default function UnifiedPlayerRoute() {
   );
 
   const buildReviewPayload = useCallback(
-    (item: { text: string; segmentIndex: number }) => ({
-      source_id: buildLearningSourceId(item.segmentIndex),
-      sentence_index: Math.max(0, item.segmentIndex),
-      sentence_text: item.text.trim(),
-      difficulty_type: "vocabulary",
-      enrollment_reason: "explicit_sentence" as const,
-    }),
-    [buildLearningSourceId],
+    (item: { text: string; segmentIndex: number }) => {
+      if (!learningLanguage) throw new Error("unsupported_language");
+      return {
+        learning_language: learningLanguage,
+        source_id: buildLearningSourceId(item.segmentIndex),
+        sentence_index: Math.max(0, item.segmentIndex),
+        sentence_text: item.text.trim(),
+        difficulty_type: "vocabulary",
+        enrollment_reason: "explicit_sentence" as const,
+      };
+    },
+    [buildLearningSourceId, learningLanguage],
   );
 
   const addToReviewMutation = useMutation({
@@ -2198,16 +2458,7 @@ export default function UnifiedPlayerRoute() {
     [adjustedSegments, revealContextOnFinalReplay, transcriptVisibility],
   );
 
-  const markUnclear = () => {
-    const targetSegment = focusActionSegment;
-    if (!targetSegment) {
-      showNativeNotice({
-        message: describeMessage("player:errors.selectSentenceFirst"),
-        tone: "warning",
-      });
-      return;
-    }
-
+  const markUnclear = (targetSegment: SegmentItem) => {
     const duplicate = unclearMarks.some(
       (mark) =>
         mark.text === targetSegment.text &&
@@ -2221,6 +2472,8 @@ export default function UnifiedPlayerRoute() {
           ...prev,
           {
             id: markId,
+            mediaRevision: audiobookStudyIdentity?.mediaRevision,
+            transcriptRevision: selectedRevision,
             text: targetSegment.text,
             markTime: targetSegment.startTime,
             sentenceIndex: targetSegment.segmentIndex,
@@ -2450,6 +2703,7 @@ export default function UnifiedPlayerRoute() {
       trigger: "seek" | "skip" | "keyboard" | "touch" | "programmatic",
       triggerDetail?: string,
     ) => {
+      if (adjustment.activeAdjustment) adjustment.collapseAdjustmentControl();
       const fromSec = Math.max(0, audioPositionSecondsRef.current);
       const current = authService.captureLocalAdmissionGuard();
       const boundedTarget = Math.max(
@@ -2539,10 +2793,7 @@ export default function UnifiedPlayerRoute() {
         });
         return;
       }
-      setAudioPlaybackRate(playbackRate);
-      if (normalizedSourceType === "podcast") {
-        setPodcastSpeed(playbackRate);
-      }
+      changePlaybackRate(playbackRate);
       setUnclearMarks((previous) =>
         previous.map((entry) =>
           entry.id === mark.id
@@ -2588,6 +2839,8 @@ export default function UnifiedPlayerRoute() {
         ...prev,
         {
           id: targetSegment.id,
+          mediaRevision: audiobookStudyIdentity?.mediaRevision,
+          transcriptRevision: selectedRevision,
           text: targetSegment.text,
           startTime: targetSegment.startTime,
           endTime: targetSegment.endTime,
@@ -2627,6 +2880,8 @@ export default function UnifiedPlayerRoute() {
       return [
         {
           id: targetSegment.id,
+          mediaRevision: audiobookStudyIdentity?.mediaRevision,
+          transcriptRevision: selectedRevision,
           text: targetSegment.text,
           startTime: targetSegment.startTime,
           endTime: targetSegment.endTime,
@@ -2675,6 +2930,8 @@ export default function UnifiedPlayerRoute() {
         return [
           {
             id: targetSegment.id,
+            mediaRevision: audiobookStudyIdentity?.mediaRevision,
+            transcriptRevision: selectedRevision,
             text: targetSegment.text,
             startTime: targetSegment.startTime,
             endTime: targetSegment.endTime,
@@ -2710,6 +2967,8 @@ export default function UnifiedPlayerRoute() {
       });
     },
     [
+      audiobookStudyIdentity,
+      selectedRevision,
       bookmarkedSentences,
       contentId,
       mediaActivityResource,
@@ -2719,30 +2978,24 @@ export default function UnifiedPlayerRoute() {
     ],
   );
 
-  const saveFocusActionSegment = useCallback(() => {
-    const targetSegment = lastFocusActionSegmentRef.current;
-    if (targetSegment) {
-      toggleSegmentBookmark(targetSegment);
-    }
-  }, [toggleSegmentBookmark]);
-
   const togglePodcastClip = useCallback(
-    (directSegment?: SegmentItem) => {
-      const targetSegment = directSegment ?? lastFocusActionSegmentRef.current;
+    (targetSegment: SegmentItem) => {
       if (
+        !learningLanguage ||
         !podcastClipAvailable ||
         !podcastClipScopeKey ||
-        !targetSegment ||
         !Number.isInteger(podcastEpisodeId) ||
         podcastEpisodeId <= 0
       ) {
         return;
       }
       const segmentIndex = targetSegment.segmentIndex;
+      const current = markerGuard.current;
+      if (!current()) return;
       const existing = manualClipEvidenceBySegment.get(segmentIndex);
       const evidenceKey =
         existing?.evidenceKey ??
-        `manual:${podcastClipScopeKey}:segment:${segmentIndex}`;
+        `manual:${podcastClipScopeKey}:${podcastTranscriptRevision ?? "und"}:segment:${segmentIndex}`;
       const positionSeconds = Math.max(0, currentAudioSeconds || 0);
       setManualClipEvidenceBySegment((current) => {
         const next = new Map(current);
@@ -2750,14 +3003,16 @@ export default function UnifiedPlayerRoute() {
         else next.set(segmentIndex, { evidenceKey, positionSeconds });
         return next;
       });
-      const current = authService.captureRuntimeGuard();
       const request = existing
         ? podcastReviewApi.removeEvidence(
             podcastEpisodeId,
             podcastClipScopeKey,
             evidenceKey,
+            learningLanguage,
           )
         : podcastReviewApi.putEvidence(podcastEpisodeId, {
+            learning_language: learningLanguage,
+            transcript_revision: podcastTranscriptRevision,
             session_key: podcastClipScopeKey,
             evidence_key: evidenceKey,
             kind: "manual_clip",
@@ -2768,11 +3023,12 @@ export default function UnifiedPlayerRoute() {
             occurrence_count: 1,
             metadata: {
               input_mode: "intensive_listening",
-              client: "android",
+              client: Platform.OS,
             },
           });
       void request
         .then(() => {
+          if (!current()) return;
           playMobileHaptic("confirm", current);
           showNativeNotice({
             message: describeMessage(
@@ -2784,6 +3040,7 @@ export default function UnifiedPlayerRoute() {
           });
         })
         .catch((clipError: unknown) => {
+          if (!current()) return;
           setManualClipEvidenceBySegment((current) => {
             const next = new Map(current);
             if (existing) next.set(segmentIndex, existing);
@@ -2806,6 +3063,8 @@ export default function UnifiedPlayerRoute() {
     [
       currentAudioSeconds,
       manualClipEvidenceBySegment,
+      learningLanguage,
+      podcastTranscriptRevision,
       podcastClipAvailable,
       podcastClipScopeKey,
       podcastEpisodeId,
@@ -2815,11 +3074,13 @@ export default function UnifiedPlayerRoute() {
   const onMarkAsKnown = useCallback(
     async (word: string) => {
       const current = authService.captureLocalAdmissionGuard();
+      if (!learningLanguage) return false;
       const mastery = await lexicalMasteryApi.set({
+        ...lexicalFields(word, learningLanguage),
         text: word,
         mastered: true,
       });
-      if (!current()) return false;
+      if (!current() || latestTrack.current !== trackKey) return false;
       playMobileHaptic("confirm", current);
       const canonicalText = mastery.canonical_text;
       recordLookupInteraction({
@@ -2847,17 +3108,19 @@ export default function UnifiedPlayerRoute() {
       });
       return true;
     },
-    [recordLookupInteraction],
+    [recordLookupInteraction, learningLanguage, trackKey],
   );
 
   const onAddWordToReview = useCallback(
     async (word: string) => {
       const current = authService.captureLocalAdmissionGuard();
+      if (!learningLanguage) return false;
       const mastery = await lexicalMasteryApi.set({
+        ...lexicalFields(word, learningLanguage),
         text: word,
         mastered: false,
       });
-      if (!current()) return false;
+      if (!current() || latestTrack.current !== trackKey) return false;
       playMobileHaptic("confirm", current);
       recordLookupInteraction({ type: "vocabulary_review_enrolled" });
       setSessionKnownWords((prev) => {
@@ -2873,7 +3136,7 @@ export default function UnifiedPlayerRoute() {
       });
       return true;
     },
-    [recordLookupInteraction],
+    [recordLookupInteraction, learningLanguage, trackKey],
   );
 
   const bookmarkedSegmentIds = useMemo(
@@ -2887,26 +3150,21 @@ export default function UnifiedPlayerRoute() {
     focusActionSegment &&
     manualClipEvidenceBySegment.has(focusActionSegment.segmentIndex),
   );
-  const mobileLayout = normalizedSourceType
-    ? getMobileUnifiedPlayerLayout({
-        sourceType: normalizedSourceType,
-      })
-    : {
-        primaryHeaderSections: [],
-        headerControlRows: [],
-        footerControlRows: [],
-        inlineToolSections: [],
-        modalToolSections: [],
-        footerStatusKind: "statusAndPlayback" as const,
-        showsHeaderModeBadge: false,
-      };
-  const fallbackTitle = t(
-    normalizedSourceType === "podcast"
-      ? "podcast:title"
-      : "player:status.audiobook",
-  );
+  const isPodcast = normalizedSourceType === "podcast";
+  const headerTitle =
+    audiobookChapter?.title ||
+    title ||
+    t(isPodcast ? "podcast:title" : "player:status.audiobook");
   const hasPlaybackUrl = Boolean(playbackUrl);
   const showAudioControls = hasPlaybackUrl || playbackAccessPending;
+  const hasTranscript = adjustedSegments.length > 0;
+  const transcriptActionsExpanded = isPodcast
+    ? podcastTranscriptActionsExpanded
+    : audiobookTranscriptActionsExpanded;
+  const showTranscriptActions = hasTranscript && transcriptActionsExpanded;
+  const TranscriptChevron = transcriptActionsExpanded ? ChevronDown : ChevronUp;
+  const segmentLoopActive = loopMode === "segment";
+  const LoopIcon = segmentLoopActive ? Repeat1 : Repeat;
   const audioFallbackState = getMobileUnifiedAudioFallbackMessage({
     audioLoadFailed,
     playbackAccessPending,
@@ -3016,10 +3274,6 @@ export default function UnifiedPlayerRoute() {
           replayRevealedSegmentIds.has(segment.id)
         }
         onPress={handleTranscriptSegmentPress}
-        onToggleBookmark={
-          normalizedSourceType === "podcast" ? undefined : toggleSegmentBookmark
-        }
-        onToggleClip={undefined}
         renderText={renderInteractiveSegmentText}
       />
     ),
@@ -3030,12 +3284,10 @@ export default function UnifiedPlayerRoute() {
       handleTranscriptSegmentPress,
       manualClipEvidenceBySegment,
       manuallyRevealedSegmentIds,
-      normalizedSourceType,
       previewStartIndex,
       previewEndIndex,
       renderInteractiveSegmentText,
       replayRevealedSegmentIds,
-      toggleSegmentBookmark,
       transcriptVisibility,
       visualActiveSegmentId,
     ],
@@ -3130,6 +3382,27 @@ export default function UnifiedPlayerRoute() {
     );
   }
 
+  const mobileLayout = getMobileUnifiedPlayerLayout({
+    sourceType: normalizedSourceType,
+  });
+  const showSegmentLoop =
+    showAudioControls &&
+    mobileLayout.inlineToolSections.includes("segmentLoop");
+  // Reserve the podcast buttons before the resume seek finds a sentence.
+  const showLearningActions = isPodcast
+    ? hasTranscript
+    : Boolean(focusActionSegment);
+  const canSaveFocus =
+    !mobileLayout.requiresRevealToSave ||
+    transcriptVisibility === "show" ||
+    (focusActionSegment &&
+      (manuallyRevealedSegmentIds.has(focusActionSegment.id) ||
+        replayRevealedSegmentIds.has(focusActionSegment.id)));
+  const headerCoverStyle = [
+    themedPlayerRouteStyles.headerCover,
+    !isPodcast && themedPlayerRouteStyles.headerBookCover,
+  ];
+
   return (
     <SafeAreaView
       className="flex-1 bg-surface-canvas"
@@ -3164,48 +3437,29 @@ export default function UnifiedPlayerRoute() {
             <ChevronLeft size={21} color={colors.text.secondary} />
           </CompactHeaderButton>
 
-          {normalizedSourceType === "podcast" ? (
-            artworkUrl ? (
-              <Image
-                source={{ uri: artworkUrl }}
-                contentFit="cover"
-                style={themedPlayerRouteStyles.headerCover}
-              />
-            ) : (
-              <View
-                className="border border-border-default items-center justify-center"
-                style={[
-                  themedPlayerRouteStyles.headerCover,
-                  nativeWindFallbacks.borderDefault,
-                ]}
-              >
-                <Text className="text-text-muted text-[9px] font-bold">P</Text>
-              </View>
-            )
-          ) : null}
-
-          <View className="min-w-0 flex-1">
-            <Text className="text-text-muted text-[9px] uppercase font-bold">
-              {t(
-                normalizedSourceType === "podcast"
-                  ? "podcast:title"
-                  : "player:status.audiobook",
-              )}
-            </Text>
-            <Text
-              className="text-text-primary text-xs font-bold"
-              numberOfLines={1}
-            >
-              {title || fallbackTitle}
-            </Text>
-          </View>
-
-          {mobileLayout.headerControlRows.includes("transcriptVisibility") ? (
-            <PodcastTranscriptVisibilityButton
-              value={transcriptVisibility}
-              onChange={handleTranscriptVisibilityChange}
+          {artworkUrl ? (
+            <Image
+              source={{ uri: artworkUrl }}
+              contentFit="cover"
+              style={headerCoverStyle}
             />
-          ) : null}
+          ) : (
+            <View
+              className="border border-border-default items-center justify-center"
+              style={[headerCoverStyle, nativeWindFallbacks.borderDefault]}
+            >
+              {isPodcast ? (
+                <Text className="text-text-muted text-[9px] font-bold">P</Text>
+              ) : (
+                <Headphones size={16} color={colors.text.muted} />
+              )}
+            </View>
+          )}
+          <PodcastEpisodeHeaderTitle
+            key={headerTitle}
+            title={headerTitle}
+            active={isPlayerFocused}
+          />
 
           {mobileLayout.headerControlRows.includes("sessionControls") ? (
             <ToolsToggleButton
@@ -3229,15 +3483,19 @@ export default function UnifiedPlayerRoute() {
             ? transcriptChoices.actions.open
             : undefined
         }
-        podcast={
-          normalizedSourceType === "podcast"
+        replay={
+          hasTranscript
             ? {
-                replay: {
-                  count: unclearMarkAutoReplayCount,
-                  onCountChange: setUnclearMarkAutoReplayCount,
-                  revealOnFinal: revealContextOnFinalReplay,
-                  onRevealOnFinalChange: setRevealContextOnFinalReplay,
-                },
+                count: unclearMarkAutoReplayCount,
+                onCountChange: setUnclearMarkAutoReplayCount,
+                revealOnFinal: revealContextOnFinalReplay,
+                onRevealOnFinalChange: setRevealContextOnFinalReplay,
+              }
+            : undefined
+        }
+        podcast={
+          isPodcast
+            ? {
                 alignmentBusy: transcriptAlignment.busy,
                 onAlign: transcriptAlignment.available
                   ? alignSubtitles
@@ -3264,10 +3522,11 @@ export default function UnifiedPlayerRoute() {
           estimatedItemSize={88}
           recycleItems={false}
           contentContainerStyle={{
-            paddingHorizontal: 16,
+            paddingHorizontal: TRANSCRIPT_SIDE_INSET,
             paddingTop: 12,
-            paddingBottom: showTranscriptLocator
-              ? 24 + TRANSCRIPT_LOCATE_BUTTON_SIZE
+            // Let the last sentence scroll above the floating controls.
+            paddingBottom: showTranscriptActions
+              ? transcriptActionsHeight + TRANSCRIPT_ACTION_BUTTON_SIZE / 2 + 12
               : 24,
           }}
           onLayout={flushPendingTranscriptJump}
@@ -3333,331 +3592,240 @@ export default function UnifiedPlayerRoute() {
           onViewableItemsChanged={handleTranscriptViewableItemsChanged}
           viewabilityConfig={transcriptViewabilityConfigRef.current}
         />
-        {showTranscriptLocator ? (
-          <StyledPressable
-            accessible
-            accessibilityRole="button"
-            accessibilityLabel={t("player:actions.backToPlaying")}
-            onPress={returnToPlayingTranscript}
-            style={({ pressed }) => [
-              themedPlayerRouteStyles.transcriptLocateButton,
-              pressed && themedPlayerRouteStyles.transcriptLocateButtonPressed,
-            ]}
+        {showTranscriptActions ? (
+          <View
+            pointerEvents="box-none"
+            testID="intensive-transcript-actions"
+            style={themedPlayerRouteStyles.transcriptActions}
+            onLayout={({ nativeEvent }) =>
+              setTranscriptActionsHeight(nativeEvent.layout.height)
+            }
           >
-            <LocateFixed size={18} color={colors.text.secondary} />
-          </StyledPressable>
-        ) : null}
-      </View>
-
-      <View
-        className="border-t border-border-default bg-surface-card px-4 pt-2 pb-3"
-        style={nativeWindFallbacks.borderTopDefault}
-      >
-        {normalizedSourceType === "podcast" && focusActionSegment ? (
-          <View className="mb-2 flex-row items-center gap-1.5">
-            <PodcastMarkButton onPress={markUnclear} />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t(
-                focusActionSegmentBookmarked
-                  ? "player:actions.removeSavedSentence"
-                  : "player:actions.saveCurrentSentence",
-              )}
-              accessibilityState={{ selected: focusActionSegmentBookmarked }}
-              onPress={saveFocusActionSegment}
-              className="h-9 flex-1 rounded-lg border border-border-default flex-row items-center justify-center gap-1.5"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <StateTransition stateKey={focusActionSegmentBookmarked}>
-                <Bookmark
-                  size={14}
-                  color={
-                    focusActionSegmentBookmarked
-                      ? colors.action.primaryBg
-                      : colors.text.secondary
-                  }
-                  fill={
-                    focusActionSegmentBookmarked
-                      ? colors.action.primaryBg
-                      : "none"
-                  }
-                />
-              </StateTransition>
-              <Text
-                className={`text-[10px] font-bold uppercase ${
-                  focusActionSegmentBookmarked
-                    ? "text-action-primary-bg"
-                    : "text-text-secondary"
-                }`}
-              >
-                {t("player:actions.save")}
-              </Text>
-            </Pressable>
-            {podcastClipAvailable ? (
-              <Pressable
+            {showSegmentLoop ? (
+              <StyledPressable
+                accessible
                 accessibilityRole="button"
-                accessibilityLabel={t(
-                  focusActionSegmentClipped
-                    ? "player:actions.removeClip"
-                    : "player:actions.clipMoment",
-                )}
-                accessibilityState={{ selected: focusActionSegmentClipped }}
-                onPress={() => togglePodcastClip()}
-                className="h-9 flex-1 rounded-lg border border-border-default flex-row items-center justify-center gap-1.5"
-                style={
-                  focusActionSegmentClipped
-                    ? nativeWindFallbacks.primarySoft
-                    : nativeWindFallbacks.borderDefault
-                }
+                accessibilityLabel={t("player:loop.currentSegment")}
+                accessibilityState={{ selected: segmentLoopActive }}
+                disabled={!hasPlaybackUrl}
+                onPress={toggleSegmentLoop}
+                style={transcriptActionButtonStyle}
               >
-                <Scissors
-                  size={14}
-                  color={
-                    focusActionSegmentClipped
-                      ? colors.action.primaryBg
-                      : colors.text.secondary
-                  }
-                />
-                <Text
-                  className={`text-[10px] font-bold uppercase ${
-                    focusActionSegmentClipped
-                      ? "text-action-primary-bg"
-                      : "text-text-secondary"
-                  }`}
-                >
-                  {t("player:actions.clip")}
-                </Text>
-              </Pressable>
+                <LoopIcon size={18} color={colors.text.secondary} />
+              </StyledPressable>
+            ) : null}
+            <PodcastTranscriptVisibilityButton
+              value={transcriptVisibility}
+              onChange={handleTranscriptVisibilityChange}
+              style={transcriptActionButtonStyle}
+            />
+            {visualActiveSegmentIndex !== null ? (
+              <StyledPressable
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel={t("player:actions.backToPlaying")}
+                onPress={returnToPlayingTranscript}
+                style={transcriptActionButtonStyle}
+              >
+                <LocateFixed size={18} color={colors.text.secondary} />
+              </StyledPressable>
             ) : null}
           </View>
         ) : null}
-
-        {activeReplayInfo ? (
-          <Text
-            accessibilityRole="text"
-            className="mb-2 text-center text-action-info-bg text-[10px] font-bold uppercase"
-          >
-            {t("player:notices.replayProgress", {
-              current: formatter.formatNumber(
-                activeReplayInfo.totalLoops -
-                  activeReplayInfo.remainingLoops +
-                  1,
-              ),
-              total: formatter.formatNumber(activeReplayInfo.totalLoops),
-            })}
-            {activeReplayInfo.remainingLoops === 1 &&
-            revealContextOnFinalReplay &&
-            transcriptVisibility === "mask"
-              ? ` · ${t("player:notices.contextRevealed")}`
-              : ""}
-          </Text>
-        ) : null}
-
-        <PlaybackSeekBar
-          accessibilityLabel={t("player:actions.seekAudio")}
-          disabled={audioControlsState.seekDisabled}
-          durationMillis={totalAudioSeconds * 1000}
-          positionMillis={currentAudioSeconds * 1000}
-          onSeek={seekFromProgress}
-          testIDPrefix="intensive-seek-bar"
-        />
-        <View className="flex-row justify-between mt-1 mb-2">
-          <Text className="text-text-muted text-[10px]">
-            {formatSeconds(currentAudioSeconds)}
-          </Text>
-          <Text className="text-text-muted text-[10px]">
-            {totalAudioSeconds > 0 ? formatSeconds(totalAudioSeconds) : "—"}
-          </Text>
-        </View>
-
-        {showAudioControls ? (
+        {hasTranscript ? (
           <>
-            <PodcastPlaybackTransport fitWidth>
-              <PodcastSkipButton
-                direction="back"
-                label={t("player:actions.skipBack")}
-                disabled={audioControlsState.seekDisabled}
-                onPress={() =>
-                  void seekWithActivity(
-                    currentAudioSeconds - 15,
-                    "skip",
-                    "skip_back_15",
-                  )
+            <View style={themedPlayerRouteStyles.transcriptDivider} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("player:session.listeningControls")}
+              accessibilityState={{ expanded: transcriptActionsExpanded }}
+              onPress={() => {
+                if (isPodcast) {
+                  mobileMMKV.set(
+                    PODCAST_TRANSCRIPT_ACTIONS_EXPANDED_KEY,
+                    !readPodcastTranscriptActionsExpanded(),
+                  );
+                } else {
+                  setAudiobookTranscriptActionsExpanded((open) => !open);
                 }
-              />
-              <UnifiedPlayerPlayButton
-                isPlaying={hasPlaybackUrl && isAudioPlaying}
-                isBusy={
-                  playbackAccessPending ||
-                  audioControlsState.showPlayBusyIndicator
-                }
-                onPress={() => void toggleAudioPlay()}
-                disabled={audioControlsState.playDisabled}
-              />
-              <PodcastSkipButton
-                direction="forward"
-                label={t("player:actions.skipForward")}
-                disabled={audioControlsState.seekDisabled}
-                onPress={() =>
-                  void seekWithActivity(
-                    currentAudioSeconds + 15,
-                    "skip",
-                    "skip_forward_15",
-                  )
-                }
-              />
-            </PodcastPlaybackTransport>
-
-            {mobileLayout.footerControlRows.includes("loopControls") ? (
-              <View className="mt-2 flex-row flex-wrap justify-center items-center gap-1.5">
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={t("player:loop.currentSegment")}
-                  accessibilityState={{ selected: loopMode === "segment" }}
-                  className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
-                  style={
-                    loopMode === "segment"
-                      ? nativeWindFallbacks.primarySoft
-                      : nativeWindFallbacks.borderDefault
-                  }
-                  disabled={!hasPlaybackUrl}
-                  onPress={toggleSegmentLoop}
-                >
-                  <Repeat
-                    size={12}
-                    color={
-                      loopMode === "segment"
-                        ? colors.action.primaryBg
-                        : colors.text.secondary
-                    }
-                  />
-                  <Text
-                    className={`text-[10px] font-bold ${
-                      loopMode === "segment"
-                        ? "text-action-primary-bg"
-                        : "text-text-secondary"
-                    }`}
-                  >
-                    {t("player:loop.action")}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={t("player:loop.setA")}
-                  accessibilityValue={
-                    loopStartLabel ? { text: loopStartLabel } : undefined
-                  }
-                  className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
-                  style={
-                    loopStart != null
-                      ? nativeWindFallbacks.primarySoft
-                      : nativeWindFallbacks.borderDefault
-                  }
-                  disabled={!hasPlaybackUrl}
-                  onPress={setABStart}
-                >
-                  <Flag
-                    size={12}
-                    color={
-                      loopStart != null
-                        ? colors.action.primaryBg
-                        : colors.text.secondary
-                    }
-                  />
-                  <Text
-                    className={`text-[10px] font-bold ${
-                      loopStart != null
-                        ? "text-action-primary-bg"
-                        : "text-text-secondary"
-                    }`}
-                    style={{ writingDirection: "ltr" }}
-                  >
-                    {loopStartLabel ? `A ${loopStartLabel}` : "A"}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={t("player:loop.setB")}
-                  accessibilityValue={
-                    loopEndLabel ? { text: loopEndLabel } : undefined
-                  }
-                  className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
-                  style={
-                    loopEnd != null
-                      ? nativeWindFallbacks.primarySoft
-                      : nativeWindFallbacks.borderDefault
-                  }
-                  disabled={!hasPlaybackUrl}
-                  onPress={setABEnd}
-                >
-                  <Flag
-                    size={12}
-                    color={
-                      loopEnd != null
-                        ? colors.action.primaryBg
-                        : colors.text.secondary
-                    }
-                  />
-                  <Text
-                    className={`text-[10px] font-bold ${
-                      loopEnd != null
-                        ? "text-action-primary-bg"
-                        : "text-text-secondary"
-                    }`}
-                    style={{ writingDirection: "ltr" }}
-                  >
-                    {loopEndLabel ? `B ${loopEndLabel}` : "B"}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={t("player:loop.toggleAb")}
-                  accessibilityState={{ selected: isABLoopActive }}
-                  className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
-                  style={[
-                    isABLoopActive
-                      ? nativeWindFallbacks.primarySoft
-                      : nativeWindFallbacks.borderDefault,
-                    !hasABRange ? { opacity: 0.4 } : null,
-                  ]}
-                  disabled={!hasPlaybackUrl || !hasABRange}
-                  onPress={toggleABLoop}
-                >
-                  <Repeat
-                    size={12}
-                    color={
-                      isABLoopActive
-                        ? colors.action.primaryBg
-                        : colors.text.secondary
-                    }
-                  />
-                  <Text
-                    className={`text-[10px] font-bold ${
-                      isABLoopActive
-                        ? "text-action-primary-bg"
-                        : "text-text-secondary"
-                    }`}
-                  >
-                    {t("player:loop.ab")}
-                  </Text>
-                </TouchableOpacity>
-
-                {loopStart != null || loopEnd != null ? (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={t("player:loop.clearPoints")}
-                    className="h-7 w-7 items-center justify-center"
-                    onPress={clearABLoop}
-                  >
-                    <X size={14} color={colors.text.secondary} />
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-            ) : null}
+              }}
+              style={themedPlayerRouteStyles.transcriptActionsToggle}
+            >
+              {({ pressed }) => (
+                <TranscriptChevron
+                  size={24}
+                  strokeWidth={1.6}
+                  color={pressed ? colors.text.primary : colors.text.secondary}
+                  style={themedPlayerRouteStyles.transcriptChevron}
+                />
+              )}
+            </Pressable>
           </>
+        ) : null}
+      </View>
+
+      <View className="bg-surface-canvas">
+        <PodcastPlaybackControls
+          intensive
+          pinPlayback
+          tools={
+            showAudioControls
+              ? {
+                  adjustment,
+                  rate: isPodcast ? podcastSpeed : audioPlaybackRate,
+                  speedDisabled: audioControlsState.seekDisabled,
+                  onRateChange: changePlaybackRate,
+                }
+              : undefined
+          }
+          actions={
+            showLearningActions ? (
+              <LearningActions
+                segment={focusActionSegment}
+                compact={
+                  podcastClipAvailable &&
+                  adjustment.activeAdjustment === "speed"
+                }
+                bookmarked={focusActionSegmentBookmarked}
+                clipped={focusActionSegmentClipped}
+                onMark={markUnclear}
+                onSave={canSaveFocus ? toggleSegmentBookmark : undefined}
+                onClip={podcastClipAvailable ? togglePodcastClip : undefined}
+              />
+            ) : null
+          }
+          progress={
+            <>
+              {activeReplayInfo ? (
+                <Text
+                  accessibilityRole="text"
+                  className="mb-2 text-center text-action-info-bg text-[10px] font-bold uppercase"
+                >
+                  {t("player:notices.replayProgress", {
+                    current: formatter.formatNumber(
+                      activeReplayInfo.totalLoops -
+                        activeReplayInfo.remainingLoops +
+                        1,
+                    ),
+                    total: formatter.formatNumber(activeReplayInfo.totalLoops),
+                  })}
+                  {activeReplayInfo.remainingLoops === 1 &&
+                  revealContextOnFinalReplay &&
+                  transcriptVisibility === "mask"
+                    ? ` · ${t("player:notices.contextRevealed")}`
+                    : ""}
+                </Text>
+              ) : null}
+              <PlaybackTimeline
+                elapsed={formatSeconds(currentAudioSeconds)}
+                end={
+                  totalAudioSeconds > 0 ? formatSeconds(totalAudioSeconds) : "—"
+                }
+              >
+                <PlaybackSeekBar
+                  accessibilityLabel={t("player:actions.seekAudio")}
+                  disabled={audioControlsState.seekDisabled}
+                  durationMillis={totalAudioSeconds * 1000}
+                  positionMillis={currentAudioSeconds * 1000}
+                  onSeek={seekFromProgress}
+                  testIDPrefix="intensive-seek-bar"
+                />
+              </PlaybackTimeline>
+            </>
+          }
+          transport={
+            showAudioControls ? (
+              <PlaybackButtons
+                seekDisabled={audioControlsState.seekDisabled}
+                back={{
+                  label: t("player:actions.skipBack"),
+                  onPress: () =>
+                    void seekWithActivity(
+                      currentAudioSeconds - 15,
+                      "skip",
+                      "skip_back_15",
+                    ),
+                }}
+                play={
+                  <UnifiedPlayerPlayButton
+                    isPlaying={hasPlaybackUrl && isAudioPlaying}
+                    isBusy={
+                      playbackAccessPending ||
+                      audioControlsState.showPlayBusyIndicator
+                    }
+                    onPress={() => {
+                      adjustment.collapseAdjustmentControl();
+                      void toggleAudioPlay();
+                    }}
+                    disabled={audioControlsState.playDisabled}
+                  />
+                }
+                forward={{
+                  label: t("player:actions.skipForward"),
+                  onPress: () =>
+                    void seekWithActivity(
+                      currentAudioSeconds + 15,
+                      "skip",
+                      "skip_forward_15",
+                    ),
+                }}
+              />
+            ) : null
+          }
+        />
+        {showAudioControls &&
+        mobileLayout.footerControlRows.includes("abLoop") ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={t(
+              isABLoopActive
+                ? "podcast:review.mobile.closeLoop"
+                : awaitingABEnd
+                  ? "player:loop.setB"
+                  : "player:loop.setA",
+            )}
+            accessibilityState={{ selected: isABLoopActive }}
+            accessibilityValue={
+              isABLoopActive
+                ? {
+                    text: `${formatSeconds(loopStart)}–${formatSeconds(loopEnd)}`,
+                  }
+                : awaitingABEnd
+                  ? { text: `A ${formatSeconds(loopStart)}` }
+                  : undefined
+            }
+            accessibilityActions={
+              awaitingABEnd
+                ? [{ name: "longpress", label: t("player:loop.clearPoints") }]
+                : undefined
+            }
+            onAccessibilityAction={({ nativeEvent }) => {
+              if (awaitingABEnd && nativeEvent.actionName === "longpress")
+                clearABLoop();
+            }}
+            onAccessibilityEscape={awaitingABEnd ? clearABLoop : undefined}
+            className="mt-2 self-center h-7 min-w-8 rounded border border-border-default bg-surface-card px-1.5 items-center justify-center"
+            style={nativeWindFallbacks.borderDefault}
+            disabled={
+              !isABLoopActive &&
+              !awaitingABEnd &&
+              audioControlsState.seekDisabled
+            }
+            onPress={() => void advanceABLoop()}
+            onLongPress={() => {
+              // Keep the handler installed through release so cancel can't set A again.
+              if (awaitingABEnd) clearABLoop();
+            }}
+          >
+            <ABLoopIcon
+              mark={isABLoopActive ? "AB" : awaitingABEnd ? "B" : "A"}
+              color={
+                awaitingABEnd || isABLoopActive
+                  ? colors.text.primary
+                  : colors.text.secondary
+              }
+            />
+          </TouchableOpacity>
         ) : null}
         {audioFallbackMessage ? (
           <View className="items-center pt-2">
@@ -3688,17 +3856,14 @@ export default function UnifiedPlayerRoute() {
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={t("player:basket.openDrawer")}
-          onPress={() => setShowStudyBasketDrawer(true)}
+          onPress={() => {
+            adjustment.collapseAdjustmentControl();
+            setShowStudyBasketDrawer(true);
+          }}
           className="rounded-l-2xl border border-r-0 border-border-default bg-surface-card px-2 py-2"
           style={[
             nativeWindFallbacks.borderDefault,
-            {
-              position: "absolute",
-              right: 0,
-              top: "50%",
-              transform: [{ translateY: -36 }],
-              zIndex: 50,
-            },
+            themedPlayerRouteStyles.floatingStudyBasket,
           ]}
         >
           <View className="items-center gap-1">
@@ -3748,22 +3913,16 @@ export default function UnifiedPlayerRoute() {
                     expanded: podcastClipPlanVisible,
                     selected: podcastClipPlanVisible,
                   }}
-                  hitSlop={6}
                   onPress={togglePodcastClipPlan}
                   className="flex-row items-center justify-center gap-1.5"
-                  style={[
-                    themedPlayerRouteStyles.studyBasketHeaderButton,
-                    podcastClipPlanVisible
-                      ? themedPlayerRouteStyles.studyBasketHeaderButtonActive
-                      : null,
-                  ]}
+                  style={themedPlayerRouteStyles.studyBasketHeaderButton}
                 >
-                  <Scissors
-                    size={16}
+                  <GlossyIcon
+                    icon={Scissors}
                     color={
                       podcastClipPlanVisible
                         ? colors.action.primaryBg
-                        : colors.text.muted
+                        : undefined
                     }
                   />
                   <Text className="text-text-secondary text-xs font-medium">
@@ -3797,7 +3956,7 @@ export default function UnifiedPlayerRoute() {
           </View>
 
           <StudyBasketDrawerContent
-            key={studyBasketDrawerKey}
+            key={transcriptListKey}
             retainedState={studyBasketDrawerStateRef.current.state}
             header={studyBasketListHeader}
             transcriptVisibility={transcriptVisibility}

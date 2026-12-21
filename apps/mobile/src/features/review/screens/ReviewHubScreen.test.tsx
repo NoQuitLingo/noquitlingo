@@ -693,7 +693,7 @@ describe("native Review workspace", () => {
     ).toBe("compact");
   });
 
-  it("keeps the directory independent of search and disclosure selects no task", async () => {
+  it("keeps the directory independent of search and opens a chapter from its count", async () => {
     mocks.params = { query: "curious" };
     mount();
     await expandBook();
@@ -718,14 +718,16 @@ describe("native Review workspace", () => {
         return !params.has("query") && !params.has("source_query");
       }),
     ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Chapter agenda · Chapter one"));
-    await screen.findByText("curious");
     expect(mocks.push).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByText("curious"));
+    const chapter = screen.getByLabelText("Chapter one");
+    fireEvent.press(within(chapter).getByText("2"));
+    expect(mocks.push).toHaveBeenCalledTimes(1);
     expect(lastRoute().params).toMatchObject({
-      review_entry: "entry:1",
-      review_task: "reading_target:00000000-0000-4000-8000-000000000012",
+      review_unit: "epub:book:0",
+      review_query: "curious",
     });
+    expect(lastRoute().params.review_task).toBeUndefined();
+    expect(lastRoute().params.review_entry).toBeUndefined();
   });
 
   it("starts Reading review in the committed letter and returns to that letter", async () => {

@@ -1,11 +1,15 @@
 // Selected production designs. All fixture actions remain local to Storybook.
 import { useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { CheckCheck, Download } from "lucide-react-native";
+import { Download } from "lucide-react-native";
 import type { PodcastEpisode } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { PodcastEpisodeRow } from "../../components/podcast/PodcastDetailView";
+import {
+  episodeActionIconSize,
+  PodcastDownloadedIcon,
+} from "../../features/podcast/PodcastControlIcons";
 import { PodcastHomeDownloadedEpisodeRow } from "../../features/podcast/PodcastHomeSurfaces";
 import {
   PodcastDownloadTaskRow,
@@ -53,12 +57,12 @@ function DownloadedEpisodesFixture() {
         Clear Speech Lab
       </Text>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-        <CheckCheck size={19} color={colors.status.success} />
+        <PodcastDownloadedIcon />
         <Text className="text-text-secondary text-sm">
           {t("podcast:player.download.downloaded")}
         </Text>
       </View>
-      {titles.slice(0, 3).map((title, index) => {
+      {titles.slice(0, 4).map((title, index) => {
         const isOffline = saved.includes(index);
         return (
           <PodcastEpisodeRow
@@ -71,7 +75,7 @@ function DownloadedEpisodesFixture() {
                 audio_url: "https://example.invalid/storybook.mp3",
                 published_at: "2026-09-01T10:00:00Z",
                 duration_seconds: 1440,
-                transcript_status: "none",
+                transcript_status: index < 2 ? "none" : "completed",
               } as PodcastEpisode
             }
             isOffline={isOffline}
@@ -91,9 +95,9 @@ function DownloadedEpisodesFixture() {
                 { title },
               ),
               icon: isOffline ? (
-                <CheckCheck size={19} color={colors.status.success} />
+                <PodcastDownloadedIcon />
               ) : (
-                <Download size={15} color={colors.text.muted} />
+                <Download size={episodeActionIconSize} color={colors.text.muted} />
               ),
               onPress: () =>
                 setSaved((current) =>

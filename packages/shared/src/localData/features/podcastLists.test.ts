@@ -353,6 +353,8 @@ describe("Podcast list business ownership", () => {
     // Wait for the request itself, never for a guessed elapsed delay.
     await vi.waitFor(() => expect(release).toBeDefined());
     await podcastApi.removeFavoriteEpisode(7);
+    // Committing a removal during the first flush schedules its own replay.
+    vi.mocked(apiPost).mockRejectedValueOnce(new TypeError("response lost"));
     release!({
       operation_id: first.id,
       favorite: true,
@@ -366,8 +368,12 @@ describe("Podcast list business ownership", () => {
       (await podcastFavoriteIdsLocalResource().read(context)).data,
     ).toEqual([]);
     const removal = (await storage.operations(admission.scope, 20))[0];
-    vi.mocked(apiPost).mockRejectedValueOnce(new TypeError("response lost"));
     await runtime.flush();
+    expect(apiPost).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(apiPost).mock.calls[1][1]).toMatchObject({
+      operation_id: removal.id,
+      favorite: false,
+    });
     expect((await storage.operations(admission.scope, 20))[0].id).toBe(
       removal.id,
     );

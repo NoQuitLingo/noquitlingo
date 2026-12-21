@@ -114,7 +114,7 @@ export function ComicLibraryCard({
   ocrJob?: ContentOcrJobResponse | null;
   isStartingOcrJob?: boolean;
   onOpen: (item: ComicCatalogItemWithProgress) => void;
-  onStartOcrJob: (item: ComicCatalogItemWithProgress) => void;
+  onStartOcrJob?: (item: ComicCatalogItemWithProgress) => void;
   onRemove?: (item: ComicCatalogItemWithProgress) => void;
 }) {
   const { formatter, t } = useI18n();
@@ -156,6 +156,7 @@ export function ComicLibraryCard({
     [coverToken, coverUrl],
   );
   const canOpen = Boolean(itemId) && state !== "unreadable";
+  const canScan = canOpen && onStartOcrJob !== undefined;
   const canRemove =
     typeof item.id === "string" && Boolean(item.id.trim()) && Boolean(onRemove);
   const isOcrBusy = Boolean(isStartingOcrJob) || isActiveOcrJob(ocrJob);
@@ -227,14 +228,14 @@ export function ComicLibraryCard({
         ) : null}
       </StyledPressable>
 
-      {canOpen || canRemove ? (
+      {canScan || canRemove ? (
         <LibraryCoverMenu
           expanded={isMenuOpen}
           optionsLabel={t("sources:library.bookOverlay.options", { title })}
           removeLabel={t("content:libraryRemoval.a11y", { title })}
           onToggle={() => setIsMenuOpen((previous) => !previous)}
           scanAction={
-            canOpen
+            canScan
               ? {
                   label: t("content:comic.startOcr", { title }),
                   busy: isOcrBusy,

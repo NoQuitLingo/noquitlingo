@@ -30,6 +30,7 @@ jobs:
       - name: Run shared, API, locale and token contracts
         # Package commands do not inherit Turbo's local ^test dependency graph.
         run: |
+          pnpm --filter @lumoralingo/language-core test
           pnpm --filter @lumoralingo/api test
           pnpm --filter @lumoralingo/shared test
           pnpm --filter @lumoralingo/i18n test
@@ -39,6 +40,11 @@ jobs:
           pnpm lint:i18n
           pnpm --filter @lumoralingo/ui-tokens lint
           node --test scripts/__tests__/test-output.test.mjs scripts/format-staged.test.mjs scripts/install-git-hooks.test.mjs scripts/git-hooks/*.test.mjs
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+      - name: Verify generated language rules
+        run: python scripts/generate-language-core.py --check
       - name: Typecheck shared packages
         run: |
           pnpm --filter @lumoralingo/api typecheck
@@ -120,7 +126,8 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v6
         with:
-          node-version: 22
+          # Node 22 cannot link the ESM language rules from Playwright's CJS fixtures.
+          node-version: 24
           cache: pnpm
 
       - name: Install dependencies

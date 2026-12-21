@@ -31,7 +31,10 @@
       "listen": "استماع",
       "intensive": "الاستماع المكثّف",
       "studyTime": "وقت الدراسة",
-      "ranking": "ترتيب الاستماع"
+      "ranking": "ترتيب الاستماع",
+      "localDictionaries": "استخدم قواميسك المحلية",
+      "dictionaryInApp": "البحث عن كلمة في التطبيق",
+      "dictionaryInSafari": "البحث عن كلمة في Safari على آيفون"
     },
     "setup": {
       "title": "دليل الإعداد",
@@ -296,6 +299,8 @@
       }
     },
     "continue": {
+      "hideBook": "إخفاء «{{title}}» من «متابعة التعلّم»",
+      "hideFailed": "تعذّر إخفاء الكتاب. حاول مرة أخرى.",
       "types": {
         "reading": "القراءة",
         "podcast": "البودكاست",

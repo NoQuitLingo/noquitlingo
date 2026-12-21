@@ -1,4 +1,8 @@
 import { useMemo } from "react";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import { getLocalDataRuntime } from "../localData/runtime";
 import { LocalDataError } from "../localData/contracts";
 import {
@@ -19,12 +23,26 @@ function runtime() {
   if (!owner) throw new LocalDataError("storage-unavailable");
   return owner;
 }
-export function useLocalHighlights() {
-  const resource = useMemo(highlightsLocalResource, []);
-  return useLocalDataResource({ runtime: runtime(), resource });
+export function useLocalHighlights(
+  learningLanguage: LearningLanguage | null = DEFAULT_LEARNING_LANGUAGE,
+) {
+  const resource = useMemo(
+    () => highlightsLocalResource(learningLanguage),
+    [learningLanguage],
+  );
+  return useLocalDataResource({
+    runtime: runtime(),
+    resource,
+    enabled: learningLanguage !== null,
+  });
 }
-export function useLocalWordbooks() {
-  const resource = useMemo(wordbooksLocalResource, []);
+export function useLocalWordbooks(
+  learningLanguage: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+) {
+  const resource = useMemo(
+    () => wordbooksLocalResource(learningLanguage),
+    [learningLanguage],
+  );
   return useLocalDataResource({ runtime: runtime(), resource });
 }
 export function useContentNotes(

@@ -256,6 +256,10 @@ def test_transcribe_unloads_recognizer_before_loading_aligner_and_offsets_chunks
     assert result.segments[0].end_time == 1.5
     assert result.segments[1].start_time == 10.25
     assert result.segments[1].end_time == 11.25
+    assert result.segments[1].to_dict()["timed_spans"] == [
+        {"text_start": 0, "text_end": 4, "start_ms": 10250, "end_ms": 10750},
+        {"text_start": 5, "text_end": 13, "start_ms": 10750, "end_ms": 11250},
+    ]
     assert all(not path.exists() for path in prepared_paths)
 
 

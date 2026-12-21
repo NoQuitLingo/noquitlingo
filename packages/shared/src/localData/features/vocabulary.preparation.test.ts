@@ -33,6 +33,7 @@ const lifetime = (id: number) =>
   `11111111-1111-4111-8111-${String(id).padStart(12, "0")}`;
 const book = (id: number, entries = 1): WordbookSummary => ({
   id,
+  learning_language: "en",
   lifetime_id: lifetime(id),
   name: `Book ${id}`,
   is_active: false,
@@ -49,6 +50,7 @@ const page = (
   next: number | null = null,
   revision = "one",
 ) => ({
+  learning_language: "en",
   book_id: id,
   book_lifetime_id: lifetime(id),
   revision,
@@ -83,7 +85,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
         await runtime.context();
         const register = runtime.registerRecipe.bind(runtime);
         vi.spyOn(runtime, "registerRecipe").mockImplementation((value) => {
-          if (value.id === "wordbooks:entries") recipe = value;
+          if (value.id === "wordbooks:entries:en") recipe = value;
           return register(value);
         });
         unregister = registerVocabulary(runtime);
@@ -93,7 +95,10 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
         unregister?.();
         runtime.dispose();
       });
-      vi.mocked(apiGet).mockResolvedValueOnce({ items: books });
+      vi.mocked(apiGet).mockResolvedValueOnce({
+        learning_language: "en",
+        items: books,
+      });
       await wordbooksLocalResource().synchronize(await runtime.context());
       vi.mocked(apiGet).mockReset();
       return {
@@ -109,7 +114,10 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
       vi.mocked(apiGet).mockResolvedValueOnce(page(1, ["old"]));
       await f.turn();
       const replacement = { ...book(1), lifetime_id: lifetime(2) };
-      vi.mocked(apiGet).mockResolvedValueOnce({ items: [replacement] });
+      vi.mocked(apiGet).mockResolvedValueOnce({
+        learning_language: "en",
+        items: [replacement],
+      });
       await wordbooksLocalResource().synchronize(await f.context());
       await expect(
         userSettingsApi.setWordbookActive(1, lifetime(2), true),
@@ -139,19 +147,19 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
       await f.restart();
       await f.turn();
       expect(apiGet).toHaveBeenLastCalledWith(
-        `/api/settings/wordbooks/2/entries?book_lifetime_id=${lifetime(2)}&offset=0&limit=200`,
+        `/api/settings/wordbooks/2/entries?learning_language=en&book_lifetime_id=${lifetime(2)}&offset=0&limit=200`,
         expect.anything(),
       );
       expect(
         await (
           await f.context()
-        ).checkpoint(`wordbook:active:2:${lifetime(2)}`),
+        ).checkpoint(`wordbook:active:en:2:${lifetime(2)}`),
       ).toMatchObject({ coverage: "complete" });
       expect(
         (
           await (
             await f.context()
-          ).query({ collection: "wordbooks", ids: ["book:1"], limit: 1 })
+          ).query({ collection: "wordbooks", ids: ["book:en:1"], limit: 1 })
         ).records[0].pendingOperation,
       ).toBe(original.id);
       // The original conflict must still block the later Delete; acquisition is
@@ -179,23 +187,23 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
       expect(
         await (
           await f.context()
-        ).checkpoint(`wordbook:active:1:${lifetime(1)}`),
+        ).checkpoint(`wordbook:active:en:1:${lifetime(1)}`),
       ).toBeNull();
       await f.restart();
       await f.turn();
       expect(
         await (
           await f.context()
-        ).checkpoint(`wordbook:active:2:${lifetime(2)}`),
+        ).checkpoint(`wordbook:active:en:2:${lifetime(2)}`),
       ).toMatchObject({ coverage: "complete" });
       expect(
         await (
           await f.context()
-        ).checkpoint(`wordbook:active:1:${lifetime(1)}`),
+        ).checkpoint(`wordbook:active:en:1:${lifetime(1)}`),
       ).toBeNull();
       await f.turn();
       expect(apiGet).toHaveBeenLastCalledWith(
-        `/api/settings/wordbooks/1/entries?book_lifetime_id=${lifetime(1)}&offset=200&limit=200&revision=one`,
+        `/api/settings/wordbooks/1/entries?learning_language=en&book_lifetime_id=${lifetime(1)}&offset=200&limit=200&revision=one`,
         expect.anything(),
       );
       await userSettingsApi.setWordbookActive(1, lifetime(1), true);
@@ -230,12 +238,12 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
       expect(
         await (
           await f.context()
-        ).checkpoint(`wordbook:active:1:${lifetime(1)}`),
+        ).checkpoint(`wordbook:active:en:1:${lifetime(1)}`),
       ).toBeNull();
       expect(
         await (
           await f.context()
-        ).checkpoint(`wordbook:pending:1:${lifetime(1)}`),
+        ).checkpoint(`wordbook:pending:en:1:${lifetime(1)}`),
       ).toMatchObject({ snapshot: null });
       await f.restart();
       await f.turn();

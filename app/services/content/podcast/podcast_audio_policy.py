@@ -3,11 +3,17 @@
 from urllib.parse import urlsplit
 
 from app.config import settings
+from app.services.core import feature_access
 from app.services.core.observability import ApplicationError
 
 
-def require_podcast_audio_relay_allowed() -> None:
-    if not settings.PODCAST_AUDIO_RELAY_ALLOWED:
+def require_podcast_audio_relay_allowed(user_id: str | None) -> None:
+    # The trusted slice data plane has no account. Its authorization subrequest
+    # separately checks the authenticated subject before every cache lookup.
+    if not settings.PODCAST_AUDIO_RELAY_ALLOWED or (
+        user_id is not None
+        and not feature_access.feature_allowed(user_id, "podcast_audio_relay")
+    ):
         raise ApplicationError(
             code="podcast.audio.relay.disabled",
             status_code=403,

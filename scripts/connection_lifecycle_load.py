@@ -20,6 +20,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import AsyncIterator, Sequence
+from unittest.mock import patch
 
 import httpx
 
@@ -125,7 +126,10 @@ async def _in_process_client(
     from app.api.routers.core.auth import router as auth_router
     from app.api.routers.learning.sentence_study import router as sentence_router
     from app.core.db import get_async_session_factory
+    from app.models.core.ai_consent_schemas import AiConsentUpdate
+    from app.models.core.preferences_orm import UserPreference
     from app.models.orm import SentenceCollocationCache, User
+    from app.services.core import ai_consent
     from app.services.core.auth import create_access_token
     from app.services.learning import sentence_study_service as service_module
     from app.services.learning.collocation_detection_service import (
@@ -176,6 +180,18 @@ async def _in_process_client(
         async with engine.begin() as connection:
             await connection.run_sync(User.__table__.create)
             await connection.run_sync(SentenceCollocationCache.__table__.create)
+            await connection.run_sync(UserPreference.__table__.create)
+
+        # Exercise real consent checks for the synthetic user and fake provider.
+        # Never depend on the operator's configured routes or grants.
+        disclosure = ai_consent.Disclosure(
+            "lifecycle-fixture", ("Fixture provider",), ()
+        )
+        resources.enter_context(
+            patch.object(
+                ai_consent, "current_disclosures", lambda: {"phrase": disclosure}
+            )
+        )
         async with session_factory() as db:
             db.add(
                 User(
@@ -187,6 +203,15 @@ async def _in_process_client(
                 )
             )
             await db.commit()
+            await ai_consent.update_ai_consent(
+                db,
+                "1",
+                AiConsentUpdate(
+                    feature="phrase",
+                    enabled=True,
+                    disclosure_version=disclosure.version,
+                ),
+            )
 
         app = FastAPI()
         app.include_router(auth_router)
@@ -365,7 +390,7 @@ async def _run_load_owned(
                     kind="slow",
                     method="POST",
                     path="/api/sentence-study/detect-collocations-batch",
-                    payload={"sentences": [sentence]},
+                    payload={"sentences": [sentence], "learning_language": "en"},
                 )
 
         async def core_worker(worker_id: int) -> None:

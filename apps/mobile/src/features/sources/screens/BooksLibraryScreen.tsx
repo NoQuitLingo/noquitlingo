@@ -64,6 +64,7 @@ import {
 import { useProtectedImageAuthToken } from "../../../hooks/useProtectedImageAuthToken";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 import { LibraryCollectionFilter } from "../../../components/library/LibraryCollectionFilter";
+import { useTabScrollPadding } from "../../../navigation/MobileTabScreen";
 import { SourceShelfGrid } from "./SourceShelfGrid";
 import { styles } from "./SourcesScreen.styles";
 import {
@@ -365,11 +366,13 @@ export function BooksLibraryScreen({
       .map((collection) => ({
         count: collection.item_count,
         key: collection.collection_key,
-        label: collection.title,
+        label: collection.collection_key === "system:unclassified"
+          ? t("sources:organizer.rows.unclassified")
+          : collection.title,
         matchRules: collection.match_rules,
         summary: collection.summary,
       }));
-  }, [activeSource]);
+  }, [activeSource, t]);
 
   const activeCollection = activeLibraryCollectionKey
     ? (libraryCollectionOptions.find(
@@ -1018,10 +1021,11 @@ export function BooksLibraryScreen({
       publishSession({ ...current, phase: "open", pendingMode: null });
   }, [publishSession]);
 
+  const paddingBottom = useTabScrollPadding(140);
   const pageContentContainerStyle = {
     paddingHorizontal: 16,
     paddingTop: hideBack ? 16 : 12,
-    paddingBottom: 140,
+    paddingBottom,
   };
 
   const cacheFailure = library.data.failure;
@@ -1160,6 +1164,7 @@ export function BooksLibraryScreen({
             {t("sources:library.activityTitle")}
           </Text>
           <SourceShelfGrid
+            fullPane={embeddedInLibraryPager}
             coverRegistryRef={coverRegistry}
             interactive={!shelfBlocked}
             key={accountScopeKey ?? "unbound"}
@@ -1197,6 +1202,7 @@ export function BooksLibraryScreen({
                 : loadingMoreShelf)
             }
             items={filteredItems}
+            searchQuery={shelfSearchQuery.trim()}
             menuItemId={menuItemId}
             onToggleMenu={setMenuItemId}
             onRequestRemove={requestRemoval}

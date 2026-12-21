@@ -29,6 +29,7 @@ from app.core.db import (
 from app.models.auth.auth_schemas import (
     AccountDeletionRequest,
     AccountDeletionResponse,
+    CurrentUserResponse,
     AuthRetryStatus,
     SecurityRetryReport,
     EmailVerificationSend,
@@ -61,12 +62,14 @@ from app.api.deps.content_runtime import get_managed_user_avatars
 from app.services.core.managed_byte_response import managed_object_response
 from app.services.core.managed_user_avatar import ManagedUserAvatars, avatar_error
 from app.config import settings
+from app.services.core.client_capabilities import profile_capabilities
 from app.services.core.email_verification import EmailVerification
 from app.services.core.auth_retry import AuthRetry, retry_error
 from app.services.core.observability import ApplicationError
 from app.services.core.signup_invites import require_invitation_code
 from app.services.core.signup_terms import require_signup_terms
 from app.services.core.operations_health import bind_login_identity
+from app.services.policy import registration_admission
 from app.services.core.registration_challenge import (
     registration_status,
     verify_protected_challenge,
@@ -216,6 +219,7 @@ async def register(
             username=user_data.username,
             terms_version=terms_version,
             invitation_code=invitation,
+            admission=registration_admission(request),
         )
     except ApplicationError:
         await db.rollback()
@@ -541,15 +545,32 @@ async def logout(response: Response) -> dict:
 # --- User Profile ---
 
 
-@router.get("/me", response_model=UserResponse)
+@router.get("/me", response_model=CurrentUserResponse)
 async def get_current_user_profile(
+    request: Request,
+    response: Response,
     principal: AuthenticatedPrincipal = Depends(require_account),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
-) -> UserResponse:
+) -> CurrentUserResponse:
     """Get the current user's profile."""
+    response.headers["Cache-Control"] = "private, no-store"
     async with open_async_session(session_factory) as db:
         user = await _load_active_user(db, principal.user_id)
-        return UserResponse.model_validate(user)
+        profile = CurrentUserResponse.model_validate(user)
+
+    # Extension tokens may read /me, but not /client-capabilities.
+    # If verification changed between the two reads, let discovery recheck it.
+    if not principal.is_extension and (
+        not profile.email_verification_required
+        or principal.is_verified == profile.is_verified
+    ):
+        profile.client_capabilities = await profile_capabilities(
+            str(principal.user_id),
+            verification_only=profile.email_verification_required
+            and not profile.is_verified,
+            fixture=bool(getattr(request.app.state, "assistant_fixture", False)),
+        )
+    return profile
 
 
 @router.patch("/me", response_model=UserResponse)

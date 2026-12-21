@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, nullcontext
+from dataclasses import replace
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
@@ -91,6 +92,7 @@ def test_configuration_selects_default_alias_or_explicit_target(
         {"remote_dir": "/srv/../staging"},
         {"use_sudo": "false"},
         {"sudo_password": "must-not-be-stored"},
+        {"operator_profile": "../another-target"},
     ],
 )
 def test_configuration_rejects_unsafe_or_unsupported_target_fields(
@@ -115,6 +117,36 @@ def test_generic_cli_requires_configuration_before_commands():
     with pytest.raises(SystemExit) as exc:
         _MODULE.main(["--health"])
     assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "option", ["--non-interactive", "--health", "--build-only", "--drain"]
+)
+def test_admin_setup_rejects_non_deployment_modes(deployment_config, option, capsys):
+    with pytest.raises(SystemExit) as exc:
+        _MODULE.main(["--setup-admin", option], default_config=deployment_config)
+    assert exc.value.code == 2
+    assert "--setup-admin requires an interactive deployment" in capsys.readouterr().err
+
+
+def test_admin_setup_uses_a_separate_ssh_terminal_without_password_input(monkeypatch):
+    target = replace(TARGET, use_sudo=True, sudo_password="synthetic-sudo-secret")
+    calls = []
+    monkeypatch.setattr(
+        _MODULE.CommandRunner,
+        "run",
+        lambda self, command, **kwargs: calls.append((command, kwargs)),
+    )
+    _MODULE._setup_admin(_MODULE.CommandRunner(), target)
+    ((command, options),) = calls
+    assert command[-3:] == [
+        "-t",
+        target.host,
+        "sudo -- /usr/local/bin/lumora setup-admin",
+    ]
+    assert options["interactive"] is True
+    assert "input_bytes" not in options
+    assert target.sudo_password not in repr(calls)
 
 
 def test_unknown_target_fails_before_commands(deployment_config, capsys):
@@ -988,6 +1020,163 @@ def test_only_confirmed_maintenance_update_is_retried(monkeypatch, tmp_path, rep
             "prompt" if reply == "legacy rejected" else "confirmation required"
         )
         assert "maintenance" not in events
+
+
+@pytest.mark.parametrize(
+    "mode", ["reload", "offline", "migration failed", "audit failed", "no prompt"]
+)
+def test_policy_only_never_builds_and_only_resumes_on_success(
+    deployment_config, monkeypatch, mode
+):
+    config = json.loads(deployment_config.read_text())
+    config["targets"]["staging"]["operator_profile"] = "demo"
+    deployment_config.write_text(json.dumps(config))
+    events = []
+    monkeypatch.setattr(_MODULE, "_prepare_target", lambda runner, target, **kw: target)
+    monkeypatch.setattr(
+        _MODULE, "_discover_origin", lambda *args: "https://test.invalid"
+    )
+    monkeypatch.setattr(
+        _MODULE,
+        "_remote_status",
+        lambda *a, **kw: {
+            "current_release": "v1.0.0",
+            "observed_alembic_revision": "r1",
+            "postgres_major": "17",
+        },
+    )
+    monkeypatch.setattr(
+        _MODULE, "_ssh", lambda runner, command, **kw: events.append(command)
+    )
+    monkeypatch.setattr(
+        _MODULE, "verify_public_ingress", lambda _: events.append("healthy")
+    )
+    monkeypatch.setattr("builtins.input", lambda _: "y")
+
+    def apply():
+        events.append("apply")
+        if mode == "migration failed":
+            raise _MODULE.DeployError("injected migration failure")
+
+    def audit():
+        events.append("audit")
+        if mode == "audit failed":
+            raise _MODULE.DeployError("injected acceptance failure")
+
+    def prepare(runner, target, current, version, source):
+        assert source is None
+        assert target.operator_profile == "demo" and current == version == "v1.0.0"
+        return _MODULE.OperatorUpdate(
+            mode != "reload", apply, audit, lambda: events.append("verified")
+        )
+
+    args = ["--target", "staging", "--policy-only"]
+    if mode == "no prompt":
+        args.append("--non-interactive")
+    result = _MODULE.main(
+        args, default_config=deployment_config, operator_update=prepare
+    )
+    backup = f"{_MODULE.LUMORA_BIN} backup --defer-start --yes"
+    if mode == "no prompt":
+        assert result == 1 and not events
+    elif mode == "migration failed":
+        assert result == 1 and events == [backup, "apply"]
+    elif mode == "audit failed":
+        assert result == 1 and events == [backup, "apply", "audit"]
+    else:
+        expected = (
+            ["apply"]
+            if mode == "reload"
+            else [backup, "apply", "audit", f"{_MODULE.LUMORA_BIN} resume"]
+        )
+        assert result == 0 and events == [*expected, "healthy", "verified"]
+
+
+def test_policy_only_requires_target_opt_in_and_excludes_release_options(
+    deployment_config,
+):
+    def invoke(*extra):
+        return _MODULE.main(
+            ["--policy-only", *extra],
+            default_config=deployment_config,
+            operator_update=lambda *args: pytest.fail("must not run"),
+        )
+
+    assert invoke() == 1
+    with pytest.raises(SystemExit):
+        invoke("--build-only")
+
+
+@pytest.mark.parametrize("change", ["rules", "code", "code and schema", "audit failed"])
+def test_combined_deployment_orders_operator_work(monkeypatch, tmp_path, change):
+    status = {
+        "current_release": "v1.0.0",
+        "observed_alembic_revision": "r1",
+        "lumora_version": "1.0.14",
+    }
+    manifest = tmp_path / "release-manifest.json"
+    revision = "r2" if change == "code and schema" else "r1"
+    manifest.write_text(json.dumps({"database": {"alembic_revision": revision}}))
+    descriptor = SimpleNamespace(
+        version="v1.0.1",
+        source_commit="a" * 40,
+        platform="linux/amd64",
+        manifest_path=manifest,
+    )
+    events = []
+    monkeypatch.setattr(_MODULE, "_remote_status", lambda *args, **kw: status)
+    monkeypatch.setattr(
+        _MODULE, "_stage_release", lambda *a, **kw: ("/manifest", "/images", "/runtime")
+    )
+    monkeypatch.setattr(
+        _MODULE, "verify_public_ingress", lambda _: events.append("healthy")
+    )
+    monkeypatch.setattr("builtins.input", lambda _: "y")
+
+    def ssh(runner, command, **kw):
+        if command.startswith(_MODULE.LUMORA_BIN):
+            events.append(command.split()[1])
+            if " update " in command:
+                assert ("--keep-maintenance --defer-start --yes" in command) == (
+                    change != "rules"
+                )
+
+    monkeypatch.setattr(_MODULE, "_ssh", ssh)
+
+    def audit():
+        events.append("audit")
+        if change == "audit failed":
+            raise _MODULE.DeployError("database acceptance failed")
+
+    operator = _MODULE.OperatorUpdate(
+        change != "rules",
+        lambda: events.append("apply"),
+        audit,
+        lambda: events.append("verify"),
+    )
+
+    def deploy():
+        _MODULE.deploy_release(
+            None,
+            descriptor,
+            status,
+            target=TARGET,
+            origin="https://test.invalid",
+            source_root=SCRIPT.parents[1],
+            operator=operator,
+        )
+
+    if change == "audit failed":
+        with pytest.raises(_MODULE.DeployError, match="acceptance failed"):
+            deploy()
+        assert events == ["backup", "update", "apply", "audit"]
+        return
+    deploy()
+    expected = ["backup"] if change == "code" else []
+    expected += ["update", "apply"]
+    if change != "rules":
+        expected.extend(["audit", "resume"])
+    assert events == [*expected, "healthy", "verify"]
 
 
 def test_status_accepts_expanded_schema_only_when_the_host_verified_compatibility():

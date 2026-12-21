@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 import httpx
 
 from app.config import settings
+from app.models.content.transcript_timing import TranscriptTimedSpan, read_timed_spans
 
 
 @dataclass
@@ -33,6 +34,7 @@ class TranscriptionSegment:
     emotion: Optional[str] = None  # Emotion label (SenseVoice feature)
     events: Optional[list[str]] = None  # Event tags: [Music], [Laughter], [Cough]
     confidence: Optional[float] = None  # Confidence score 0.0-1.0
+    timed_spans: list[TranscriptTimedSpan] | None = None
 
     def to_dict(self) -> dict:
         """Convert to dictionary for JSON serialization."""
@@ -49,6 +51,8 @@ class TranscriptionSegment:
             result["events"] = self.events
         if self.confidence is not None:
             result["confidence"] = self.confidence
+        if self.timed_spans:
+            result["timed_spans"] = [span.model_dump() for span in self.timed_spans]
         return result
 
     @classmethod
@@ -62,6 +66,7 @@ class TranscriptionSegment:
             emotion=data.get("emotion"),
             events=data.get("events"),
             confidence=data.get("confidence"),
+            timed_spans=read_timed_spans(data.get("timed_spans"), data["text"]),
         )
 
 
@@ -109,9 +114,14 @@ class AudioInput:
     _local_path: Optional[Path] = None
     _source_url: Optional[str] = None
     _is_temp: bool = field(default=False, repr=False)
+    # None keeps the engine's legacy policy. 'auto' requests detection; 'und'
+    # is absence of evidence, not a request to select a default recognizer.
+    requested_language: str | None = None
 
     @staticmethod
-    def from_file(path: Path | str) -> "AudioInput":
+    def from_file(
+        path: Path | str, *, requested_language: str | None = None
+    ) -> "AudioInput":
         """
         Create AudioInput from a local file.
 
@@ -127,10 +137,12 @@ class AudioInput:
         path = Path(path)
         if not path.exists():
             raise FileNotFoundError(f"Audio file not found: {path}")
-        return AudioInput(_local_path=path, _is_temp=False)
+        return AudioInput(
+            _local_path=path, _is_temp=False, requested_language=requested_language
+        )
 
     @staticmethod
-    def from_url(url: str) -> "AudioInput":
+    def from_url(url: str, *, requested_language: str | None = None) -> "AudioInput":
         """
         Create AudioInput from a URL.
 
@@ -146,7 +158,9 @@ class AudioInput:
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             raise ValueError(f"Invalid audio URL: {url}")
 
-        return AudioInput(_source_url=url, _is_temp=True)
+        return AudioInput(
+            _source_url=url, _is_temp=True, requested_language=requested_language
+        )
 
     @staticmethod
     def from_bytes(data: bytes, suffix: str = ".wav") -> "AudioInput":

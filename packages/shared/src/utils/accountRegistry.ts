@@ -164,14 +164,15 @@ function normalizeAccountRegistry(
       return (
         typeof item?.id === "string" &&
         typeof item?.email === "string" &&
-        typeof item?.backendBaseUrl === "string"
+        (item.backendBaseUrl == null || typeof item.backendBaseUrl === "string")
       );
     })
     .map((item) => ({
       id: item.id,
       email: item.email,
       label: item.label,
-      backendBaseUrl: item.backendBaseUrl,
+      // Old profiles could leave the installation's default implicit.
+      backendBaseUrl: item.backendBaseUrl ?? "",
       status: item.status || "active",
       createdAt: item.createdAt || DEFAULT_NOW_ISO,
       lastUsedAt: item.lastUsedAt || item.createdAt || DEFAULT_NOW_ISO,
@@ -233,6 +234,24 @@ export function readAccountRegistrySync(
   );
 }
 
+function findProfileIndex(
+  registry: AccountRegistry,
+  input: CreateAccountInput,
+  backendBaseUrl: string,
+): number {
+  return registry.accounts.findIndex((item) => {
+    if (input.id && item.id === input.id) {
+      if (normalizeBackend(item.backendBaseUrl) !== backendBaseUrl)
+        throw new Error("Cannot change a saved account's backend");
+      return true;
+    }
+    return (
+      item.email.toLowerCase() === input.email.toLowerCase() &&
+      normalizeBackend(item.backendBaseUrl) === backendBaseUrl
+    );
+  });
+}
+
 export async function createOrUpdateAccountProfile(
   input: CreateAccountInput,
   storage: StorageLike,
@@ -241,15 +260,7 @@ export async function createOrUpdateAccountProfile(
   const registry = await readAccountRegistry(storage);
   const timestamp = nowIso();
 
-  const existingIndex = registry.accounts.findIndex((item) => {
-    if (input.id && item.id === input.id) {
-      return true;
-    }
-    return (
-      item.email.toLowerCase() === input.email.toLowerCase() &&
-      item.backendBaseUrl === backendBaseUrl
-    );
-  });
+  const existingIndex = findProfileIndex(registry, input, backendBaseUrl);
 
   const nextProfile: AccountProfile = {
     id:
@@ -288,15 +299,7 @@ export function createOrUpdateAccountProfileSync(
   const registry = readAccountRegistrySync(storage);
   const timestamp = nowIso();
 
-  const existingIndex = registry.accounts.findIndex((item) => {
-    if (input.id && item.id === input.id) {
-      return true;
-    }
-    return (
-      item.email.toLowerCase() === input.email.toLowerCase() &&
-      item.backendBaseUrl === backendBaseUrl
-    );
-  });
+  const existingIndex = findProfileIndex(registry, input, backendBaseUrl);
 
   const nextProfile: AccountProfile = {
     id:
@@ -449,6 +452,21 @@ export function clearAccountTokenSync(
   return registry;
 }
 
+/** A normal password login may resume the explicitly selected profile after
+ * logout. Never route credentials to an inactive server just by matching email.
+ * Add Account and an explicit server change are new connection intents. */
+export function getReturningLoginBackend(
+  registry: AccountRegistry,
+  email: string,
+): string | null {
+  const active = registry.accounts.find(
+    (account) => account.id === registry.activeAccountId,
+  );
+  if (!active || active.email.toLowerCase() !== email.trim().toLowerCase())
+    return null;
+  return normalizeBackend(active.backendBaseUrl);
+}
+
 export async function getActiveAccountProfile(
   storage: StorageLike,
 ): Promise<AccountProfile | null> {
@@ -563,13 +581,12 @@ export function createAccountAwareTokenStorage(
 
       const registry = await readAccountRegistry(storage);
       if (!registry.activeAccountId) {
-        return storage.getItem(key);
+        return registry.migratedLegacy ? null : storage.getItem(key);
       }
 
+      // The legacy mirror may still belong to the previous selection.
       const tokenState = registry.tokensByAccountId[registry.activeAccountId];
-      if (!tokenState) {
-        return storage.getItem(key);
-      }
+      if (!tokenState) return null;
 
       if (key === LEGACY_ACCESS_TOKEN_KEY) {
         return tokenState.accessToken || null;
@@ -668,12 +685,6 @@ export async function beginLoginAccountAttempt(
   storage: StorageLike,
 ): Promise<LoginAccountAttempt> {
   const registry = await readAccountRegistry(storage);
-  const existingId = registry.accounts.find(
-    (item) =>
-      item.email.toLowerCase() === input.email.toLowerCase() &&
-      item.backendBaseUrl === input.backendBaseUrl,
-  )?.id;
-
   const account = await createOrUpdateAccountProfile(
     {
       email: input.email,
@@ -686,7 +697,9 @@ export async function beginLoginAccountAttempt(
 
   return {
     accountId: account.id,
-    createdNewAccount: !existingId,
+    createdNewAccount: !registry.accounts.some(
+      (item) => item.id === account.id,
+    ),
     previousActiveAccountId: registry.activeAccountId,
   };
 }
@@ -719,12 +732,6 @@ export function beginLoginAccountAttemptSync(
   storage: SyncAccountStorage,
 ): LoginAccountAttempt {
   const registry = readAccountRegistrySync(storage);
-  const existingId = registry.accounts.find(
-    (item) =>
-      item.email.toLowerCase() === input.email.toLowerCase() &&
-      item.backendBaseUrl === input.backendBaseUrl,
-  )?.id;
-
   const account = createOrUpdateAccountProfileSync(
     {
       email: input.email,
@@ -737,7 +744,9 @@ export function beginLoginAccountAttemptSync(
 
   return {
     accountId: account.id,
-    createdNewAccount: !existingId,
+    createdNewAccount: !registry.accounts.some(
+      (item) => item.id === account.id,
+    ),
     previousActiveAccountId: registry.activeAccountId,
   };
 }
@@ -758,22 +767,33 @@ export function rollbackLoginAccountAttemptSync(
   }
 }
 
+/** Materialize every old implicit deployment before a new build can choose
+ * an address. This includes inactive rows in already-migrated v1 registries. */
+function pinImplicitBackends(
+  registry: AccountRegistry,
+  defaultBackendOrigin: string,
+): boolean {
+  let changed = false;
+  for (const account of registry.accounts) {
+    if (account.backendBaseUrl.trim()) continue;
+    account.backendBaseUrl = normalizeBackend(defaultBackendOrigin);
+    changed = true;
+  }
+  return changed;
+}
+
 export async function migrateLegacySingleAccount(
   storage: StorageLike,
   options: MigrateLegacySingleAccountOptions,
 ): Promise<AccountRegistry> {
   const current = await readAccountRegistry(storage);
-  if (current.migratedLegacy) {
+  if (current.accounts.length > 0 || current.migratedLegacy) {
+    const pinned = pinImplicitBackends(current, options.defaultBackendOrigin);
+    if (pinned || !current.migratedLegacy) {
+      current.migratedLegacy = true;
+      await writeRegistry(current, storage);
+    }
     return current;
-  }
-
-  if (current.accounts.length > 0) {
-    const next = {
-      ...current,
-      migratedLegacy: true,
-    };
-    await writeRegistry(next, storage);
-    return next;
   }
 
   const legacyToken = (await storage.getItem(LEGACY_ACCESS_TOKEN_KEY))?.trim();
@@ -832,17 +852,13 @@ export function migrateLegacySingleAccountSync(
   options: MigrateLegacySingleAccountSyncOptions,
 ): AccountRegistry {
   const current = readAccountRegistrySync(storage);
-  if (current.migratedLegacy) {
+  if (current.accounts.length > 0 || current.migratedLegacy) {
+    const pinned = pinImplicitBackends(current, options.defaultBackendOrigin);
+    if (pinned || !current.migratedLegacy) {
+      current.migratedLegacy = true;
+      writeRegistrySync(current, storage);
+    }
     return current;
-  }
-
-  if (current.accounts.length > 0) {
-    const next = {
-      ...current,
-      migratedLegacy: true,
-    };
-    writeRegistrySync(next, storage);
-    return next;
   }
 
   const legacyToken = storage.getItem(LEGACY_ACCESS_TOKEN_KEY)?.trim();

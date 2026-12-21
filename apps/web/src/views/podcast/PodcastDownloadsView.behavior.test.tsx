@@ -7,8 +7,26 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { authService } from "@lumoralingo/api";
+import * as api from "@lumoralingo/api";
+import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import {
+  ClientReadCache,
+  createCacheScope,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createWebLocalFixture } from "../../test/localDataFixture";
+
+vi.mock("@lumoralingo/shared/client-policy", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@lumoralingo/shared/client-policy")
+  >()),
+  useClientCapabilities: () => ({
+    features: {
+      podcast_transcription: { state: "available", desktop_executor: "server" },
+    },
+  }),
+}));
 
 const mocks = vi.hoisted(() => ({
   addToast: vi.fn(),
@@ -77,6 +95,7 @@ vi.mock("../../utils/desktopBridge", () => ({
 }));
 
 import PodcastDownloadsView from "./PodcastDownloadsView";
+import * as desktopTranscription from "./runDesktopPodcastTranscription";
 
 beforeEach(() => {
   mocks.readPodcastLibraryEpisodes.mockImplementation(
@@ -143,7 +162,7 @@ describe("PodcastDownloadsView", () => {
   });
 
   afterEach(() => {
-    authService.setSessionScope(null);
+    api.authService.setSessionScope(null);
     vi.restoreAllMocks();
   });
 
@@ -388,7 +407,7 @@ describe("PodcastDownloadsView", () => {
 
   it("opens a scoped desktop download before a cold metadata read completes", async () => {
     const scope = "test-backend/download-owner";
-    authService.setSessionScope(scope);
+    api.authService.setSessionScope(scope);
     localStorage.setItem(
       `desktop_exported_audio_map_v2::${encodeURIComponent(scope)}`,
       JSON.stringify({
@@ -455,6 +474,73 @@ describe("PodcastDownloadsView", () => {
     );
     expect(mocks.usePodcast().cancelDownload).toHaveBeenCalledWith(42);
     expect(screen.queryByText("Transcript Missing")).not.toBeInTheDocument();
+  });
+
+  it("follows saved, refreshed and late completion progress without reopening Downloads", async () => {
+    const local = await vi.importActual<
+      typeof import("@lumoralingo/shared/local-data")
+    >("@lumoralingo/shared/local-data");
+    mocks.readPodcastLibraryEpisodes.mockImplementation(
+      local.readPodcastLibraryEpisodes,
+    );
+    mocks.isDesktopRuntime.mockReturnValue(true);
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      downloadState: {},
+    });
+    const scope = createCacheScope("https://backend.test", "listener");
+    api.authService.setSessionScope(scope);
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope(scope);
+    const fixture = await createWebLocalFixture(cache);
+    const record = (position_seconds: number, is_finished = false) => ({
+      episode: {
+        id: 42,
+        title: "Science Hour",
+        audio_url: "https://example.com/science.mp3",
+        duration_seconds: 100,
+        position_seconds,
+        progress_percent: position_seconds,
+        is_finished,
+      },
+      feed: { id: 7, title: "Learning Feed" },
+    });
+    try {
+      await local.ingestPodcastRecords(await fixture.runtime.context(), [
+        record(54),
+      ]);
+      const refresh = Promise.withResolvers<ReturnType<typeof record>[]>();
+      vi.spyOn(api, "apiPost")
+        .mockReturnValueOnce(refresh.promise)
+        .mockResolvedValue([record(100, true)]);
+      const { unmount } = render(
+        <MemoryRouter>
+          <PodcastDownloadsView />
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText("54% complete")).toBeVisible();
+      refresh.resolve([record(100)]);
+      expect(await screen.findByText("100% complete")).toBeVisible();
+
+      act(() =>
+        notifyContentProgressChanged({
+          sourceType: "podcast",
+          contentId: "42",
+          status: "finished",
+          origin: "web",
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.getByTitle("Play")).toHaveAccessibleDescription(
+          "Completed",
+        ),
+      );
+      expect(screen.queryByText("100% complete")).not.toBeInTheDocument();
+      unmount();
+    } finally {
+      fixture.dispose();
+      cache.dispose();
+    }
   });
 
   it("asks the player to resolve saved progress for a downloaded episode", async () => {
@@ -700,6 +786,39 @@ describe("PodcastDownloadsView", () => {
     expect(mocks.usePodcast().removeDownload).not.toHaveBeenCalled();
   });
 
+  it("announces transcription completion without a saving notice", async () => {
+    mocks.isDesktopRuntime.mockReturnValue(true);
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      downloadState: {},
+    });
+    vi.spyOn(
+      desktopTranscription,
+      "runDesktopPodcastTranscription",
+    ).mockImplementationOnce(async ({ onAccepted, onStage }) => {
+      onAccepted("desktop_local");
+      onStage?.("saving");
+      return true;
+    });
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Generate transcript for intensive listening",
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.addToast).toHaveBeenCalledExactlyOnceWith(
+        "Transcript ready.",
+        "success",
+      ),
+    );
+  });
+
   it("stops a hydrated transcription spinner after the durable job fails", async () => {
     vi.useFakeTimers();
     localStorage.setItem(
@@ -793,54 +912,63 @@ describe("PodcastDownloadsView desktop transcript badge visibility", () => {
     mocks.saveTranscriptionResult.mockResolvedValue(undefined);
   });
 
-  it("hides 'Transcript Ready' badge on desktop runtime for completed transcripts", async () => {
-    mocks.isDesktopRuntime.mockReturnValue(true);
+  it.each([
+    [
+      "completed",
+      "Transcript Ready",
+      "Click to enter intensive listening. Press and hold to retranscribe.",
+    ],
+    [
+      "processing",
+      "Transcribing",
+      "Transcription in progress. Press and hold to force restart if it seems stuck.",
+    ],
+  ])(
+    "hides the %s badge on desktop and keeps the transcript action",
+    async (status, badge, actionTitle) => {
+      mocks.isDesktopRuntime.mockReturnValue(true);
 
-    mocks.getEpisodesBatch.mockResolvedValue([
-      {
-        episode: {
-          id: 42,
-          title: "Science Hour",
-          audio_url: "https://example.com/science.mp3",
-          transcript_status: "completed",
+      mocks.getEpisodesBatch.mockResolvedValue([
+        {
+          episode: {
+            id: 42,
+            title: "Science Hour",
+            audio_url: "https://example.com/science.mp3",
+            transcript_status: status,
+          },
+          feed: { id: 7, title: "Learning Feed" },
         },
-        feed: { id: 7, title: "Learning Feed" },
-      },
-    ]);
-    mocks.usePodcast.mockReturnValue({
-      currentEpisode: null,
-      playbackErrorEpisodeId: null,
-      isPlaying: false,
-      playEpisode: vi.fn(),
-      togglePlayPause: vi.fn(),
-      offlineEpisodes: new Set([42]),
-      storageInfo: {
-        used: 1048576,
-        quota: 10485760,
-        usedMB: "1.0",
-      },
-      downloadState: {},
-      finishedEpisodes: new Set(),
-      startDownload: vi.fn(),
-      removeDownload: vi.fn(),
-      cancelDownload: vi.fn(),
-    });
+      ]);
+      mocks.usePodcast.mockReturnValue({
+        currentEpisode: null,
+        playbackErrorEpisodeId: null,
+        isPlaying: false,
+        playEpisode: vi.fn(),
+        togglePlayPause: vi.fn(),
+        offlineEpisodes: new Set([42]),
+        storageInfo: {
+          used: 1048576,
+          quota: 10485760,
+          usedMB: "1.0",
+        },
+        downloadState: {},
+        finishedEpisodes: new Set(),
+        startDownload: vi.fn(),
+        removeDownload: vi.fn(),
+        cancelDownload: vi.fn(),
+      });
 
-    render(
-      <MemoryRouter>
-        <PodcastDownloadsView />
-      </MemoryRouter>,
-    );
+      render(
+        <MemoryRouter>
+          <PodcastDownloadsView />
+        </MemoryRouter>,
+      );
 
-    await waitFor(() => {
-      expect(screen.getByText("Science Hour")).toBeInTheDocument();
-    });
-
-    expect(screen.queryByText("Transcript Ready")).not.toBeInTheDocument();
-    expect(
-      screen.getAllByTitle(
-        "Click to enter intensive listening. Press and hold to retranscribe.",
-      ).length,
-    ).toBeGreaterThan(0);
-  });
+      await screen.findByText("Science Hour");
+      expect(screen.queryByText(badge)).not.toBeInTheDocument();
+      expect(
+        screen.getAllByRole("button", { name: actionTitle }),
+      ).not.toHaveLength(0);
+    },
+  );
 });

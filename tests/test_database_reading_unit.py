@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
 
 from app.database import reading as reading_db
@@ -67,11 +65,7 @@ class _FakeSession:
 
 @pytest.mark.asyncio
 async def test_get_reading_stats_success_and_error():
-    logs = [
-        SimpleNamespace(context_sentence="one two three"),
-        SimpleNamespace(context_sentence="a b"),
-        SimpleNamespace(context_sentence=None),
-    ]
+    logs = ["one two three", "a b", None]
     session = _FakeSession(
         results=[
             _ExecResult(scalars_all=logs),

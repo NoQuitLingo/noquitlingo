@@ -97,12 +97,12 @@ it("reports an authoritative denial without waiting for a pending local restorat
 it("retries genuine local-read failures even when acquisition itself succeeded", async () => {
   const owner = await fixture();
   let failRead = true;
-  const checkpoint = owner.storage.checkpoint.bind(owner.storage);
-  vi.spyOn(owner.storage, "checkpoint").mockImplementation(
-    async (scope, id) => {
-      if (failRead && id === "library:directory")
+  const readPage = owner.storage.checkpointIdPage!.bind(owner.storage);
+  vi.spyOn(owner.storage, "checkpointIdPage").mockImplementation(
+    async (scope, query, signal) => {
+      if (failRead && query.checkpointId === "library:directory")
         throw new LocalDataError("storage-unavailable");
-      return checkpoint(scope, id);
+      return readPage(scope, query, signal);
     },
   );
   const view = owner.mount("builtin:reading:local");

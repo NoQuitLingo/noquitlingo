@@ -1,10 +1,13 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { createPcmS16leWavHeader } from "../../../packages/api/src/endpoints/speechSynthesis";
 import {
+  fulfillNavBootstrapRoute as fulfillPassiveBootstrapRoute,
   fulfillDictionaryRoute,
   fulfillReadingResponse,
   fulfillReadingBookRoute,
 } from "./helpers/apiMock";
 import {
+  fulfillActivityReceipt,
   fulfillIdleInteractionRoute,
   assertInteractionRequestMethod,
   interactionIdleGetPaths,
@@ -33,6 +36,7 @@ const readingSecondSentence = "That phrase became useful context for review.";
 
 const podcastEpisodeId = "42";
 const globalPodcastEpisodeId = "99";
+const globalPodcastAudioUrl = `https://podcast-audio.test/episodes/${globalPodcastEpisodeId}.mp3`;
 const audiobookId = "context-audiobook";
 const podcastSegments = [
   {
@@ -74,6 +78,30 @@ const audiobookSegments = [
   },
 ];
 
+const audiobook = {
+  id: audiobookId,
+  title: "Context Audiobook",
+  source_kind: "operator",
+  canonical_id: audiobookId,
+  track_count: 1,
+  has_subtitles: true,
+  transcript_status: "completed",
+  managed: false,
+  subscribed: false,
+};
+const chapter = {
+  track_id: "context-track",
+  track_index: 0,
+  display_order: 0,
+  title: "Context Audiobook Chapter",
+  duration_seconds: 11,
+  start_time_seconds: 0,
+  end_time_seconds: 11,
+  availability: "available",
+  transcript_status: "ready",
+  media_revision: interactionRevision,
+};
+
 const currentActivityApiMethods = {
   GET: [
     ...interactionIdleGetPaths,
@@ -82,7 +110,6 @@ const currentActivityApiMethods = {
     "/api/settings/ai-consent",
     "/api/settings/wordbooks",
     "/api/settings/wordbooks/active-entries",
-    "/api/voice/captions/capability",
     "/api/content/uploads/sessions",
     "/api/content/continue",
     "/api/content/source-summary",
@@ -106,6 +133,9 @@ const currentActivityApiMethods = {
     /^\/api\/podcast\/episode\/(?:42|99)\/artwork$/,
     `/api/content/player/podcast/${podcastEpisodeId}`,
     `/api/content/player/audiobook/${audiobookId}`,
+    "/api/content/audiobook/library",
+    `/api/content/audiobook/books/${audiobookId}`,
+    `/api/content/audiobook/${audiobookId}/media-access`,
     `/api/content/audiobook/${audiobookId}`,
     `/api/content/audiobook/${audiobookId}/audio`,
     `/api/content/audiobook/${audiobookId}/transcription`,
@@ -114,12 +144,12 @@ const currentActivityApiMethods = {
     `/api/podcast/episode/${podcastEpisodeId}/position`,
     `/api/podcast/episode/${podcastEpisodeId}/audio`,
     `/api/podcast/episode/${globalPodcastEpisodeId}/position`,
-    `/api/podcast/episode/${globalPodcastEpisodeId}/audio`,
     `/api/study-basket/podcast/${podcastEpisodeId}`,
     `/api/study-basket/audiobook/${audiobookId}`,
   ],
   POST: [
     "/api/logs",
+    "/api/performance/snapshots",
     "/api/analytics/events/batch",
     "/api/sentence-study/explain-word",
     "/api/contextual-lookup/follow-up",
@@ -141,6 +171,7 @@ const currentActivityApiMethods = {
     `/api/podcast/episode/${globalPodcastEpisodeId}/position/sync`,
   ],
   PUT: [
+    `/api/content/audiobook/${audiobookId}/progress`,
     `/api/study-basket/podcast/${podcastEpisodeId}`,
     `/api/study-basket/audiobook/${audiobookId}`,
   ],
@@ -252,6 +283,13 @@ function buildSourcePreviews(count: number) {
   }));
 }
 
+async function readFollowUpBody(getBody: () => Record<string, unknown> | null) {
+  await expect.poll(getBody).not.toBeNull();
+  const body = getBody();
+  if (!body) throw new Error("Missing follow-up request body");
+  return body;
+}
+
 async function fulfillDictionaryOrExplanationRoute(
   route: Route,
   url: URL,
@@ -318,7 +356,7 @@ async function fulfillNavBootstrapRoute(route: Route, url: URL) {
       return true;
     case "/api/practice/today":
       await fulfillJson(route, {
-        day: { session_count: 0 },
+        day: { learning_language: "en", session_count: 0 },
         active_session: null,
       });
       return true;
@@ -373,22 +411,32 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (url.pathname === "/api/performance/snapshots")
+    return fulfillPassiveBootstrapRoute(route, url);
+
+  if (url.pathname === "/api/content/local-source-library") {
+    expect(url.searchParams.get("items_limit")).toBe("0");
+    await fulfillJson(route, { schema_version: "1.0", sources: [] });
+    return true;
+  }
+
+  if (url.pathname === "/api/podcast/current-list/context") {
+    await fulfillJson(route, { status: "ok" });
+    return true;
+  }
+
+  if (url.pathname === "/api/podcast/session/local-activity") {
+    await fulfillActivityReceipt(route);
+    return true;
+  }
+
   if (url.pathname === "/api/logs") {
     await route.fulfill({ status: 204 });
     return true;
   }
 
-  if (url.pathname === "/api/voice/captions/capability") {
-    await fulfillJson(route, {
-      enabled: false,
-      mode: "streaming",
-      max_seconds: 60,
-    });
-    return true;
-  }
-
   if (url.pathname === "/api/settings/wordbooks") {
-    expect(url.search).toBe("");
+    expect(url.search).toBe("?learning_language=en");
     await fulfillJson(route, { items: [] });
     return true;
   }
@@ -632,6 +680,27 @@ async function mockAuthenticatedPlayerApis(
           },
         });
         return;
+      case "/api/content/audiobook/library":
+        expect(url.searchParams.get("limit")).toBe("50");
+        expect(url.searchParams.get("offset")).toBe("0");
+        await fulfillJson(route, {
+          items: [audiobook],
+          total: 1,
+          limit: 50,
+          offset: 0,
+        });
+        return;
+      case `/api/content/audiobook/books/${audiobookId}`:
+        await fulfillJson(route, { ...audiobook, chapters: [chapter] });
+        return;
+      case `/api/content/audiobook/${audiobookId}/media-access`:
+        expect(url.search).toBe("?track=0");
+        await fulfillJson(route, {
+          audio_url: `/api/content/audiobook/${audiobookId}/audio?track=0`,
+          cover_url: null,
+          expires_in: 300,
+        });
+        return;
       case `/api/content/player/audiobook/${audiobookId}`:
         await fulfillPlayerCore(route, {
           id: `audiobook:${audiobookId}:0`,
@@ -643,7 +712,7 @@ async function mockAuthenticatedPlayerApis(
             duration_seconds: 11,
             current_position: 0,
             track_index: 0,
-            subtitle_revision: "missing",
+            subtitle_revision: interactionRevision,
           },
         });
         return;
@@ -693,9 +762,21 @@ async function mockAuthenticatedPlayerApis(
         await fulfillJson(route, []);
         return;
       case `/api/content/audiobook/${audiobookId}/transcription`:
-        await fulfillJson(route, { subtitle_revision: "missing", job: null });
+        await fulfillJson(route, {
+          subtitle_revision: interactionRevision,
+          job: null,
+        });
         return;
       case `/api/content/audiobook/${audiobookId}/progress`:
+        if (request.method() === "PUT") {
+          const progress = request.postDataJSON();
+          expect(progress.track_index).toBe(0);
+          await fulfillJson(route, {
+            ...progress,
+            updated_at: new Date().toISOString(),
+          });
+          return;
+        }
         await fulfillJson(route, {
           track_index: 0,
           position_seconds: 0,
@@ -704,8 +785,19 @@ async function mockAuthenticatedPlayerApis(
           last_mode: "timeline",
         });
         return;
+      case `/api/content/audiobook/${audiobookId}/audio`: {
+        // Normal listening owns a real <audio>, independent of window.Audio.
+        const pcm = Buffer.alloc(chapter.duration_seconds * 8000 * 2);
+        await route.fulfill({
+          contentType: "audio/wav",
+          body: Buffer.concat([
+            createPcmS16leWavHeader(pcm.length, 8000, 1),
+            pcm,
+          ]),
+        });
+        return;
+      }
       case `/api/podcast/episode/${podcastEpisodeId}/audio`:
-      case `/api/content/audiobook/${audiobookId}/audio`:
         await route.fulfill({
           status: 204,
           contentType: "audio/mpeg",
@@ -741,16 +833,6 @@ async function mockAuthenticatedPlayerApis(
         });
         return;
       }
-      case "/api/podcast/current-list/context":
-        expect(request.method()).toBe("POST");
-        await fulfillJson(route, { status: "ok" });
-        return;
-      case "/api/podcast/session/local-activity": {
-        expect(request.method()).toBe("POST");
-        const { event_id } = request.postDataJSON();
-        await fulfillJson(route, { status: "ok", event_id });
-        return;
-      }
       case "/api/sentence-study/prefetch-collocations":
         await fulfillJson(route, {});
         return;
@@ -774,7 +856,13 @@ async function mockAuthenticatedPodcastLibraryApis(page: Page) {
       return;
     }
 
-    if (await fulfillCommonAuthenticatedRoute(route, url)) return;
+    // The idle handler returns empty lists for these two library reads.
+    if (
+      url.pathname === "/api/podcast/feeds" ||
+      url.pathname === "/api/podcast/recently-played"
+    ) {
+      assertInteractionRequestMethod(route, currentActivityApiMethods);
+    } else if (await fulfillCommonAuthenticatedRoute(route, url)) return;
 
     switch (url.pathname) {
       case "/api/podcast/feeds":
@@ -793,7 +881,7 @@ async function mockAuthenticatedPodcastLibraryApis(page: Page) {
             episode: {
               id: Number(globalPodcastEpisodeId),
               title: "Global Context Episode",
-              audio_url: `/api/podcast/episode/${globalPodcastEpisodeId}/audio`,
+              audio_url: globalPodcastAudioUrl,
               duration_seconds: 120,
               position_seconds: 12,
               progress_percent: 10,
@@ -816,7 +904,7 @@ async function mockAuthenticatedPodcastLibraryApis(page: Page) {
             episode: {
               id: Number(globalPodcastEpisodeId),
               title: "Global Context Episode",
-              audio_url: `/api/podcast/episode/${globalPodcastEpisodeId}/audio`,
+              audio_url: globalPodcastAudioUrl,
               duration_seconds: 120,
               position_seconds: 12,
               is_finished: false,
@@ -830,13 +918,6 @@ async function mockAuthenticatedPodcastLibraryApis(page: Page) {
           position_seconds: 12,
           progress_percent: 10,
           is_finished: false,
-        });
-        return;
-      case `/api/podcast/episode/${globalPodcastEpisodeId}/audio`:
-        await route.fulfill({
-          status: 204,
-          contentType: "audio/mpeg",
-          body: "",
         });
         return;
       case "/api/podcast/session/start-v2":
@@ -1058,8 +1139,7 @@ test("reading follow-up sends a frozen bounded reading request", async ({
   await composer.fill("What tone does this have?");
   await page.getByLabel("Send follow-up question").click();
 
-  await expect.poll(() => followUpBody).not.toBeNull();
-  const body = followUpBody as {
+  const body = (await readFollowUpBody(() => followUpBody)) as {
     question: string;
     context: {
       target: { text: string };
@@ -1204,8 +1284,7 @@ test("unified podcast follow-up sends the clicked segment window", async ({
   await composer.fill("Why is context used here?");
   await page.getByLabel("Send follow-up question").click();
 
-  await expect.poll(() => followUpBody).not.toBeNull();
-  const body = followUpBody as {
+  const body = (await readFollowUpBody(() => followUpBody)) as {
     context: {
       target: { text: string };
       source: { id: string; locator_id: string };
@@ -1289,9 +1368,39 @@ test("casual audiobook publishes live playback and replay context", async ({
   await mockAuthenticatedPlayerApis(page);
   await page.goto(`/audiobook/${audiobookId}?origin=remote`);
 
-  await expect(
-    page.getByRole("heading", { name: "Context Audiobook" }),
-  ).toBeVisible();
+  // The legacy book URL starts normal listening in the app-wide player.
+  await expect(page).toHaveURL(/\/audiobook$/);
+  const playerTitle = page.getByTestId("desktop-audiobook-title");
+  await expect(playerTitle).toBeVisible();
+  await expect(playerTitle).toHaveAccessibleName("Context Audiobook Chapter");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__LL_CURRENT_ACTIVITY__
+          ?.getContext()
+          .ongoing.companions.find(
+            (activity) => activity.source.sourceId === "web:audiobook-player",
+          ),
+      ),
+    )
+    .toMatchObject({
+      activity: "listening",
+      resource: {
+        type: "audiobook_chapter",
+        id: "context-track",
+        sourceId: audiobookId,
+        sourceTitle: "Context Audiobook",
+      },
+      state: {
+        type: "media",
+        sourceType: "audiobook",
+        playback: { isPlaying: true, playbackRate: 1, durationSec: 11 },
+      },
+    });
+
+  // Only Intensive Listening owns the active transcript and segment replay.
+  await page.getByRole("button", { name: "Chapters", exact: true }).click();
+  await page.getByRole("button", { name: "Study with transcript" }).click();
 
   await expect
     .poll(async () =>
@@ -1311,13 +1420,18 @@ test("casual audiobook publishes live playback and replay context", async ({
       }),
     )
     .toMatchObject({
-      sourceId: "web:audiobook-player",
+      sourceId: "web:unified-player",
       activeSegment: "Audiobook context begins with a timeline sentence.",
       isPlaying: false,
       playbackRate: 1,
     });
 
+  // A zero-to-zero jump is not a replay. Seek inside the first sentence.
+  const seek = page.getByRole("slider", { name: "Seek audio" });
+  await seek.press("ArrowRight");
+  await expect(seek).toHaveValue("0.1");
   await page.getByRole("button", { name: "Jump backward 30 seconds" }).click();
+  await expect(seek).toHaveValue("0");
 
   await expect
     .poll(async () =>

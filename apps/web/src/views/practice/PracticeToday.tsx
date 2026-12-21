@@ -65,8 +65,9 @@ export default function PracticeToday({
       setError(null);
       try {
         const response = await recommendPracticeSession({
+          learning_language: today.day.learning_language,
           quick_action: initialQuickAction || "one_minute",
-          timezone: today?.day.timezone || resolveTimezone(),
+          timezone: today.day.timezone || resolveTimezone(),
         });
         setRecommendation(response);
         onSessionStarted?.(response);

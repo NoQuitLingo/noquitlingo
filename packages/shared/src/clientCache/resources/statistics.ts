@@ -1,3 +1,8 @@
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  isLearningLanguage,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import { CacheReadError } from "../errors";
 import { resolveTimeZone } from "@lumoralingo/i18n";
 import { fetchConditionalCacheJson } from "../conditionalJson";
@@ -62,6 +67,7 @@ export interface PerformanceData {
   };
 }
 export interface ProfileData {
+  learning_language: LearningLanguage;
   total_sentences_studied: number;
   clear_count: number;
   unclear_count: number;
@@ -132,8 +138,16 @@ export function projectPerformanceTotals(value: unknown): PerformanceData {
     },
   };
 }
-export function projectPerformanceProfile(value: unknown): ProfileData {
+export function projectPerformanceProfile(
+  value: unknown,
+  learningLanguage: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+): ProfileData {
   const input = row(value);
+  if (
+    !isLearningLanguage(learningLanguage) ||
+    input.learning_language !== learningLanguage
+  )
+    invalid();
   const result = Object.fromEntries(
     [
       "total_sentences_studied",
@@ -145,9 +159,9 @@ export function projectPerformanceProfile(value: unknown): ProfileData {
       "meaning_gap_count",
       "collocation_gap_count",
     ].map((key) => [key, number(input[key])]),
-  ) as unknown as ProfileData;
+  ) as Omit<ProfileData, "learning_language">;
   if (result.clear_rate > 1) invalid();
-  return result;
+  return { learning_language: learningLanguage, ...result };
 }
 export function projectStatisticsDetail(value: unknown): StatisticsDetail {
   const input = row(value),
@@ -217,7 +231,7 @@ function resource<T>(
 ): CacheResource<T> {
   return {
     domain: "statistics",
-    representation: `statistics-${id}-v1`,
+    representation: `statistics-${id}-v${id === "profile" ? 2 : 1}`,
     id,
     parameters,
     validate: (value): value is T => {
@@ -268,13 +282,18 @@ export function performanceTotalsResource(
     projectPerformanceTotals,
   );
 }
-export function performanceProfileResource(request: NavigationRequest) {
+export function performanceProfileResource(
+  request: NavigationRequest,
+  learningLanguage: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+) {
+  if (!isLearningLanguage(learningLanguage)) invalid();
+  const params = new URLSearchParams({ learning_language: learningLanguage });
   return resource(
     request,
     "profile",
-    {},
-    "/api/sentence-study/profile",
-    projectPerformanceProfile,
+    { learningLanguage },
+    `/api/sentence-study/profile?${params}`,
+    (value) => projectPerformanceProfile(value, learningLanguage),
   );
 }
 export function statisticsDetailResource(

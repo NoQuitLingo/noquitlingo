@@ -1,3 +1,8 @@
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  isLearningLanguage,
+} from "@lumoralingo/language-core";
+import { unsupportedDictionaryLookup } from "./dictionaryLookupReader";
 import type {
   DictionaryLookupOptions,
   DictionaryLookupOwner,
@@ -14,7 +19,14 @@ import {
 export function observeStandaloneDictionaryLookup(
   options: DictionaryLookupOptions,
 ): DictionaryLookupOwner {
-  const { reader, word } = options;
+  const {
+    reader,
+    word,
+    learningLanguage: requested = DEFAULT_LEARNING_LANGUAGE,
+  } = options;
+  if (!isLearningLanguage(requested))
+    return unsupportedDictionaryLookup(options);
+  const learningLanguage = requested;
   const scope = reader.getScope?.();
   let alive = true;
   let controller: AbortController | undefined;
@@ -49,6 +61,7 @@ export function observeStandaloneDictionaryLookup(
     let sources: InspectorSourceData[] = [];
     let cataloguePending = true;
     let dictionaryState: InspectorData["dictionaryState"];
+    let dictionaryReason: InspectorData["dictionaryReason"];
     let failed = false;
     const publish = () => {
       if (!current()) return;
@@ -58,6 +71,7 @@ export function observeStandaloneDictionaryLookup(
           sources: [...sources],
           found: sources.some((source) => source.found),
           ...(dictionaryState ? { dictionaryState } : {}),
+          ...(dictionaryReason ? { dictionaryReason } : {}),
           ...(failed ? { refreshFailed: true } : {}),
         },
         pending:
@@ -67,14 +81,25 @@ export function observeStandaloneDictionaryLookup(
     };
     publish();
     void reader
-      .sources({ signal: active.signal, force: true, onCached: () => {} })
+      .sources({
+        signal: active.signal,
+        learningLanguage,
+        force: true,
+        onCached: () => {},
+      })
       .then(async ({ data }) => {
         if (!current()) return;
         cataloguePending = false;
-        const config = resolveDictionaryLookupConfig(data, options.sourceIds);
+        const config = resolveDictionaryLookupConfig(
+          data,
+          options.sourceIds,
+          learningLanguage,
+        );
+        dictionaryReason = config.dictionaryReason;
         dictionaryState = config.dictionaryState;
-        sources = [...new Set(options.sourceIds ?? config.sourceIds)].map(
-          (id) => ({
+        sources = [...new Set(options.sourceIds ?? config.sourceIds)]
+          .filter((id) => config.sourceMetaById.has(id))
+          .map((id) => ({
             sourceId: id,
             displayName: config.sourceMetaById.get(id)?.display_name || id,
             found: false,
@@ -83,8 +108,7 @@ export function observeStandaloneDictionaryLookup(
               !config.skipLookup && config.sourceIds.includes(id)
                 ? "pending"
                 : "unavailable",
-          }),
-        );
+          }));
         publish();
         const queue = sources.flatMap((source, index) =>
           source.status === "pending" ? [index] : [],
@@ -98,6 +122,7 @@ export function observeStandaloneDictionaryLookup(
               try {
                 const result = await reader.lookup(word, [source.sourceId], {
                   signal: active.signal,
+                  learningLanguage,
                   force: true,
                   onCached: () => {},
                 });
@@ -135,6 +160,7 @@ export function observeStandaloneDictionaryLookup(
         cataloguePending = false;
         failed = true;
         dictionaryState = "unavailable";
+        dictionaryReason = "temporarily_unavailable";
         publish();
       });
   }

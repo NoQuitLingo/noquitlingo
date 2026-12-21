@@ -340,6 +340,7 @@ class ECDICTCompiler:
             source_hash=_file_fingerprint(self.source_db_path),
             compiler_version=self.compiler_version,
             parser_version="ecdict.v3",
+            entry_languages=["en", "zh"],
             translation_languages=["zh"],
             entry_count=entry_count,
             capabilities=["entry"],

@@ -24,8 +24,6 @@ export function PodcastSeekBar({
       positionMillis={positionMillis}
       syncBlocked={isBuffering}
       testIDPrefix="podcast-seek-bar"
-      thumbTone="foreground"
-      trackTone="subtle"
     />
   );
 }

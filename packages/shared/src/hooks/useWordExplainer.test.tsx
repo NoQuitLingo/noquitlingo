@@ -341,7 +341,8 @@ describe("useWordExplainer lookup logging", () => {
     apiGet.mockImplementation(async (url: string) => {
       if (url.startsWith("/api/learning/local/prepare/study/"))
         return {
-          protocol_version: 1,
+          protocol_version: 3,
+          learning_language: "en",
           domain: "study",
           target: decodeURIComponent(url.split("/").at(-1)!),
           content_revision: contentRevision,
@@ -539,7 +540,9 @@ describe("useWordExplainer lookup logging", () => {
     expect(onLookupLogged).toHaveBeenCalledWith(
       expect.objectContaining({
         id: undefined,
-        selectedText: "sanitized",
+        selectedText: "Sanitized",
+        learningLanguage: "en",
+        itemType: "word",
         sourceType: "epub",
         sourceId: "epub:book:0",
       }),
@@ -576,9 +579,11 @@ describe("useWordExplainer lookup logging", () => {
 
     expect(hook.inspectorData).toEqual({
       word: "clarity",
+      learningLanguage: "en",
       sources: [],
       found: false,
       dictionaryState: "unconfigured",
+      dictionaryReason: "missing_resource",
     });
     expect(apiGet).toHaveBeenCalledTimes(1);
   });
@@ -660,12 +665,47 @@ describe("useWordExplainer lookup logging", () => {
       await flushPromises();
     });
 
-    expect(apiPost).toHaveBeenCalledWith("/api/vocabulary/log", {
-      word: "clarity",
-      context_sentence: "Clarity matters.",
-      source_type: "sentence_study",
-      source_id: undefined,
+    expect(apiPost).toHaveBeenCalledWith(
+      "/api/vocabulary/log",
+      {
+        word: "Clarity",
+        operation_id: expect.any(String),
+        learning_language: "en",
+        content_language: "und",
+        item_type: "word",
+        context_sentence: "Clarity matters.",
+        source_type: "sentence_study",
+        source_id: undefined,
+      },
+      { mutationNotification: "none" },
+    );
+  });
+
+  it("keeps the dictionary usable without publishing a failed reading lookup", async () => {
+    const onLookupLogged = vi.fn();
+    let hook!: ReturnType<typeof useWordExplainer>;
+    function Harness() {
+      hook = useWordExplainer({
+        contentRevision: "unprepared",
+        onLookupLogged,
+      });
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
     });
+    await act(async () => {
+      hook.handleWordClick("Clarity", "Clarity matters.", undefined, {
+        sourceType: "epub",
+        sourceId: lookupSourceId,
+        sentenceIndex: 1,
+      });
+      await flushPromises();
+    });
+    expect(hook.inspectorData?.word).toBe("clarity");
+    expect(hook.isInspecting).toBe(false);
+    expect(onLookupLogged).not.toHaveBeenCalled();
+    expect(await local.storage.operations(scopeA, 100)).toEqual([]);
   });
 
   it("persists source and chapter title snapshots with reading lookups once per action, not dictionary or style refresh", async () => {
@@ -703,7 +743,9 @@ describe("useWordExplainer lookup logging", () => {
       command: {
         type: "reading.lookup",
         value: {
-          word: "clarity",
+          word: "Clarity",
+          learning_language: "en",
+          item_type: "word",
           context_sentence: "Clarity matters.",
           source_type: "epub",
           source_id: lookupSourceId,

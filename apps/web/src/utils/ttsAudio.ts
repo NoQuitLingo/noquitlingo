@@ -5,6 +5,7 @@ import {
   type SpeechSynthesisPlaybackFormat,
   type SpeechSynthesisRequest,
 } from "@lumoralingo/api";
+import { refreshCapabilitiesOnRejection } from "@lumoralingo/shared/client-policy";
 
 export interface TtsPlaybackHandle {
   audio: HTMLAudioElement;
@@ -34,12 +35,14 @@ export async function requestAuthenticatedTtsAudio(
     throw new Error("Text is required for TTS playback");
   }
 
-  const response = await speechSynthesisApi.synthesize(
-    {
-      ...request,
-      text: trimmedText,
-    },
-    { signal },
+  const response = await refreshCapabilitiesOnRejection(
+    speechSynthesisApi.synthesize(
+      {
+        ...request,
+        text: trimmedText,
+      },
+      { signal },
+    ),
   );
 
   let format: SpeechSynthesisPlaybackFormat;

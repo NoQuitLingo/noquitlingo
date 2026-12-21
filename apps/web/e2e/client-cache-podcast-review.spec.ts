@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { learningEnvelope } from "./helpers/interactionLocalData";
 import { installPodcastTestAudio } from "./helpers/podcastTestAudio";
 import {
   retainedPlayerHeaders,
@@ -144,7 +145,7 @@ test("review restores transcript context across reload before validation while s
       if (phase === "held") await barrier;
       await route.fulfill({
         json: {
-          protocol_version: 1,
+          ...learningEnvelope,
           domain: "podcast",
           target: "42",
           basis: `sha256:${"c".repeat(64)}`,
@@ -164,7 +165,7 @@ test("review restores transcript context across reload before validation while s
       expect(route.request().method()).toBe("POST");
       const body = route.request().postDataJSON();
       expect(body).toMatchObject({
-        protocol_version: 1,
+        ...learningEnvelope,
         domain: "podcast",
         target: "42",
         content_revision: `sha256:${"d".repeat(64)}`,
@@ -175,19 +176,14 @@ test("review restores transcript context across reload before validation while s
       if (body.command.type === "podcast.start") sessionEvidence++;
       await route.fulfill({
         json: {
-          protocol_version: 1,
+          ...learningEnvelope,
           operation_id: body.operation_id,
           domain: "podcast",
           target: "42",
           content_revision: `sha256:${"d".repeat(64)}`,
           command_type: body.command.type,
           basis: `sha256:${"c".repeat(64)}`,
-          result: {
-            review_session_id: 12,
-            item,
-            progress_state: progressState,
-            resumed: true,
-          },
+          result: { session_id: 12 },
         },
       });
       return true;

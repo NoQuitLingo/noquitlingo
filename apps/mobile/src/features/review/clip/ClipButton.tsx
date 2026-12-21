@@ -1,55 +1,12 @@
 import { isValidElement, type ReactElement } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import type { LucideIcon } from "lucide-react-native";
-import Svg, { Path } from "react-native-svg";
+import { SkipBack, SkipForward, type LucideIcon } from "lucide-react-native";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import {
   useMobileTheme,
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
-import { podcastControlIconSize } from "../../podcast/PodcastControlIcons";
 import { styles } from "./styles";
-
-export function ClipLoopFlag({ mark }: { mark?: "A" | "B" }) {
-  const { colors } = useMobileTheme();
-  const ink = mark ? colors.action.primaryBg : colors.text.muted;
-  return (
-    <Svg
-      width={podcastControlIconSize}
-      height={podcastControlIconSize}
-      viewBox="0 0 24 24"
-      accessible={false}
-    >
-      <Path
-        d="M3 21.5V2.5"
-        stroke={ink}
-        strokeWidth={2}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M3 3h18l-2.5 6.8L21 17H3Z"
-        fill={mark ? ink : "none"}
-        stroke={ink}
-        strokeWidth={1.8}
-        strokeLinejoin="round"
-      />
-      {mark && (
-        <Path
-          d={
-            mark === "A"
-              ? "M7 14.1l3.6-8.4h.5l3.6 8.4M8.2 11.6h5.3"
-              : "M8.5 5.8h3.4c3.4 0 3.5 4.1.1 4.1H8.5m0-4.1v8.4h3.8c3.7 0 3.7-4.3-.3-4.3"
-          }
-          fill="none"
-          stroke={colors.action.primaryFg}
-          strokeWidth={1.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      )}
-    </Svg>
-  );
-}
 
 export function ClipButton(
   props: {
@@ -90,9 +47,15 @@ export function ClipButton(
     quiet = kind === "quiet";
   const busyChoice = kind === "choice" && busy;
   // Keep the long-press handler installed through release. If it disappears on
-  // cancel, Pressability dispatches a short press too and reopens the flag.
+  // cancel, Pressability dispatches a short press too and sets A again.
   const cancelAction = expanded ? cancel : undefined;
-  const utilityInk = active ? colors.action.primaryBg : colors.text.muted;
+  const utilityInk = active ? colors.action.primaryBg : colors.text.primary;
+  const Step =
+    props.kind === "step"
+      ? props.direction === "back"
+        ? SkipBack
+        : SkipForward
+      : null;
   const ink =
     kind === "utility"
       ? utilityInk
@@ -162,21 +125,8 @@ export function ClipButton(
               style={busyChoice ? StyleSheet.absoluteFill : undefined}
             />
           )}
-          {props.kind === "step" && !busy && (
-            <Svg width={24} height={24} viewBox="0 0 24 24">
-              <Path
-                d={
-                  props.direction === "back"
-                    ? "M16.7 3 L7 12 L16.7 21"
-                    : "M7.3 3 L17 12 L7.3 21"
-                }
-                fill="none"
-                stroke={ink}
-                strokeWidth={1.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
+          {Step && !busy && (
+            <Step size={23} color={ink} fill={ink} accessible={false} />
           )}
           {Icon &&
             !(iconOnly && busy) &&
@@ -184,13 +134,7 @@ export function ClipButton(
               Icon
             ) : (
               <Icon
-                size={
-                  kind === "utility"
-                    ? podcastControlIconSize
-                    : companion
-                      ? 17
-                      : 16
-                }
+                size={kind === "utility" ? 22 : companion ? 17 : 16}
                 color={ink}
               />
             ))}

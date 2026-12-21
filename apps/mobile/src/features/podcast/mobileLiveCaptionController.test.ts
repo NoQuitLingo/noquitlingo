@@ -46,6 +46,7 @@ function createControllerHarness(
   isPlaybackActive = () => true,
   configureClient: (client: FakeCaptionClient) => void = () => {},
 ) {
+  const canOpen = vi.fn(() => true);
   const statuses: string[] = [];
   const partials: string[] = [];
   const finals: Array<string | undefined> = [];
@@ -73,6 +74,7 @@ function createControllerHarness(
       return client;
     },
     startAudioSampleStream,
+    canOpen,
     canStartLiveCaptions: () => true,
     isPlaybackActive,
     onStatus: (status) => statuses.push(status),
@@ -85,6 +87,7 @@ function createControllerHarness(
 
   return {
     controller,
+    canOpen,
     clients,
     get client() {
       const client = clients.at(-1);
@@ -112,7 +115,7 @@ describe("mobile live caption controller", () => {
 
     await harness.controller.start();
 
-    expect(harness.client.connect).toHaveBeenCalledWith("continuous");
+    expect(harness.client.connect.mock.calls[0][0]).toBe("continuous");
     expect(harness.statuses).toEqual(["connecting", "listening"]);
   });
 
@@ -198,6 +201,17 @@ describe("mobile live caption controller", () => {
     harness.sampleListener(createSample([0, 0.25, 0.5, 0.25]));
     expect(harness.client.sendAudio).toHaveBeenCalledOnce();
     await harness.controller.dispose();
+  });
+
+  it("does not open a new socket on resume after the offer expired", async () => {
+    const harness = createControllerHarness();
+    await harness.controller.start();
+    harness.controller.pause();
+    harness.canOpen.mockReturnValue(false);
+    harness.controller.resume();
+    expect(harness.clients).toHaveLength(1);
+    expect(harness.statuses.at(-1)).toBe("idle");
+    expect(harness.errors).toEqual([]);
   });
 
   it("ignores an interrupted startup after a newer resume has connected", async () => {
@@ -325,6 +339,23 @@ describe("mobile live caption controller", () => {
     expect(setCaptionLookaheadSeconds).toHaveBeenCalledWith(4.5);
     expect(setPlaybackRate).toHaveBeenCalledWith(1.25);
     expect(harness.clearPartial).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels a pending reconnect before native sample removal finishes", async () => {
+    let release!: () => void;
+    const harness = createControllerHarness({
+      remove: () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    });
+    await harness.controller.start();
+    harness.controller.seek(5);
+    harness.client.connectionState = "connecting";
+    const stopped = harness.controller.stop();
+    expect(harness.client.disconnect).toHaveBeenCalledOnce();
+    release();
+    await stopped;
   });
 
   it("stops by finalizing input and removing the sample listener", async () => {

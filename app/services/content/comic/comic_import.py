@@ -8,6 +8,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import hashlib
+from app.language_core.material import material_language
 from io import BytesIO
 from pathlib import Path
 import shutil
@@ -583,6 +584,7 @@ async def activate_managed_comic_index(
         "filename": metadata.filename,
         "format": metadata.format,
         "page_count": metadata.page_count,
+        **material_language(metadata.revision, tags=[metadata.comic_metadata.language]),
         "document_revision": metadata.revision,
         "cover_asset_path": metadata.cover_asset_path,
         "metadata": metadata.comic_metadata.to_dict(),

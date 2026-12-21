@@ -34,8 +34,8 @@ export function usePodcastDownloadPosition({
   const savePosition = useMemo(() => {
     if (!scopeKey || !localPath) return undefined;
     const isCurrent = authService.captureLocalAdmissionGuard();
-    return (observation: InlineAudioObservation | null) => {
-      if (!isCurrent() || observation?.sessionKey !== sessionKey) return;
+    return (observation: InlineAudioObservation, finished: boolean) => {
+      if (!isCurrent() || observation.sessionKey !== sessionKey) return;
       const { positionSeconds, durationSeconds } = observation;
       if (!Number.isFinite(positionSeconds) || positionSeconds < 0) return;
 
@@ -53,7 +53,10 @@ export function usePodcastDownloadPosition({
           : download.episode.duration_seconds;
       if (
         download.episode.position_seconds === positionSeconds &&
-        download.episode.duration_seconds === duration
+        download.episode.duration_seconds === duration &&
+        (!finished ||
+          (download.episode.is_finished &&
+            download.episode.progress_percent === 100))
       )
         return;
       store.updateDownloadEpisode(
@@ -69,6 +72,7 @@ export function usePodcastDownloadPosition({
                 ),
               }
             : {}),
+          ...(finished ? { is_finished: true, progress_percent: 100 } : {}),
         },
         scopeKey,
       );

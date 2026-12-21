@@ -18,7 +18,6 @@ import {
   Loader2,
   Gauge,
   Bookmark,
-  Flag,
   Repeat,
   Scissors,
   Eye,
@@ -46,11 +45,14 @@ import {
 } from "../shared/collocationWindow";
 import { resolveBackendResourceUrl } from "../../../utils/mediaUrl";
 import { getSegmentSentences } from "../../../views/player/segmentText";
+import { PlaybackSeekTrack } from "../../audio/PlaybackSeekTrack";
 import {
   PodcastTranscriptActionDock,
   type PodcastKeymapMode,
   type PodcastTranscriptVisibility,
 } from "../../podcast/PodcastIntensiveControls";
+import { PodcastABLoopControl } from "../../podcast/PodcastABLoopControl";
+import { ABLoopIcon } from "../../ui/ABLoopIcon";
 import { reportWebActionFailure } from "../../../utils/actionFailureReporting";
 import {
   formatTime,
@@ -305,6 +307,12 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
                   className={getSegmentBookmarkIconClass(bookmarked)}
                 />
               </button>
+            ) : transcriptVisible && bookmarked ? (
+              <Bookmark
+                role="img"
+                aria-label={t("player:basket.saved")}
+                className={getSegmentBookmarkIconClass(true)}
+              />
             ) : null}
             {onToggleClip ? (
               <button
@@ -572,6 +580,7 @@ interface PlayerControlsProps {
   onSetABEnd: () => void;
   onClearABLoop: () => void;
   onToggleABLoop: () => void;
+  podcastABLoopControl?: React.ReactNode;
   showShortcutHints: boolean;
   keymapMode: PodcastKeymapMode;
 }
@@ -599,12 +608,12 @@ function PlayerControls({
   onSetABEnd,
   onClearABLoop,
   onToggleABLoop,
+  podcastABLoopControl,
   showShortcutHints,
   keymapMode,
 }: PlayerControlsProps) {
   const { t } = useI18n();
   const [speedMenuOpen, setSpeedMenuOpen] = React.useState(false);
-  const [isHovering, setIsHovering] = React.useState(false);
   const [scrubTime, setScrubTime] = React.useState<number | null>(null);
   const isScrubbingRef = useRef(false);
   const seekDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
@@ -639,29 +648,14 @@ function PlayerControls({
   const nextSentenceShortcut = keymapMode === "vim" ? "j" : "ArrowDown";
 
   return (
-    <div className="shrink-0 border-t border-border bg-surface-card/95 backdrop-blur-2xl z-30 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-3">
-      {/* Progress Bar Container */}
+    <div className="shrink-0 bg-surface-card/95 backdrop-blur-2xl z-30 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-3">
       <div
         dir="ltr"
-        className="group relative h-4 -mt-2 cursor-pointer flex items-center"
-        onMouseEnter={() => setIsHovering(true)}
-        onMouseLeave={() => setIsHovering(false)}
+        className="relative -mt-1.5 h-4 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-action-primary-bg"
       >
-        {/* Track Background */}
-        <div className="absolute left-0 right-0 h-1 bg-border/60 group-hover:h-1.5 transition-all duration-200" />
-
-        {/* Buffered/Progress Track */}
-        <div
-          className="absolute left-0 h-1 bg-action-primary-bg group-hover:h-1.5 transition-[height] duration-200 shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)]"
-          style={{ width: `${displayedProgress}%` }}
-        />
-
-        {/* A native range owns click, drag and keyboard seeking. Paint the
-            existing track/thumb above it without intercepting its gestures. */}
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute h-3 w-3 bg-action-primary-bg rounded-full shadow-soft transform -translate-x-1/2 transition-opacity duration-200 group-focus-within:opacity-100 ${isHovering || scrubTime != null ? "opacity-100" : "opacity-0"}`}
-          style={{ left: `${displayedProgress}%` }}
+        <PlaybackSeekTrack
+          progressPercent={displayedProgress}
+          scrubbing={scrubTime != null}
         />
         <input
           type="range"
@@ -819,60 +813,63 @@ function PlayerControls({
               </span>
             </button>
 
-            <button
-              onClick={onSetABStart}
-              aria-label={startTime ? `${setALabel} (${startTime})` : setALabel}
-              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
-                loopStart != null
-                  ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
-              }`}
-              title={setALabel}
-            >
-              <Flag className="h-3 w-3" />
-              <span dir="ltr">{startTime ? `A ${startTime}` : "A"}</span>
-            </button>
+            {podcastABLoopControl ?? (
+              <>
+                <button
+                  onClick={onSetABStart}
+                  aria-label={
+                    startTime ? `${setALabel} (${startTime})` : setALabel
+                  }
+                  className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
+                    loopStart != null
+                      ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
+                      : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
+                  }`}
+                  title={setALabel}
+                >
+                  <ABLoopIcon mark="A" />
+                  {startTime && <span dir="ltr">{startTime}</span>}
+                </button>
 
-            <button
-              onClick={onSetABEnd}
-              aria-label={endTime ? `${setBLabel} (${endTime})` : setBLabel}
-              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
-                loopEnd != null
-                  ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
-              }`}
-              title={setBLabel}
-            >
-              <Flag className="h-3 w-3" />
-              <span dir="ltr">{endTime ? `B ${endTime}` : "B"}</span>
-            </button>
+                <button
+                  onClick={onSetABEnd}
+                  aria-label={endTime ? `${setBLabel} (${endTime})` : setBLabel}
+                  className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
+                    loopEnd != null
+                      ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
+                      : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
+                  }`}
+                  title={setBLabel}
+                >
+                  <ABLoopIcon mark="B" />
+                  {endTime && <span dir="ltr">{endTime}</span>}
+                </button>
 
-            <button
-              onClick={onToggleABLoop}
-              aria-label={t("player:loop.toggleAb")}
-              aria-pressed={abActive}
-              disabled={!hasABRange}
-              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-40 ${
-                abActive
-                  ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
-                  : "bg-surface-card text-text-secondary border-border hover:bg-surface-raisedHover"
-              }`}
-              title={t("player:loop.toggleAb")}
-            >
-              <Repeat className="h-3 w-3" />
-              <span>{t("player:loop.ab")}</span>
-            </button>
+                <button
+                  onClick={onToggleABLoop}
+                  aria-label={t("player:loop.toggleAb")}
+                  aria-pressed={abActive}
+                  disabled={!hasABRange}
+                  className={`inline-flex shrink-0 items-center rounded border bg-surface-card px-1.5 py-0.5 text-text-secondary transition-colors hover:bg-surface-raisedHover aria-pressed:text-text-primary disabled:opacity-40 sm:px-2 sm:py-1 ${
+                    abActive ? "border-border-strong" : "border-border"
+                  }`}
+                  title={t("player:loop.toggleAb")}
+                >
+                  <ABLoopIcon mark="AB" />
+                </button>
 
-            {(loopStart != null || loopEnd != null) && (
-              <button
-                type="button"
-                onClick={onClearABLoop}
-                aria-label={t("player:loop.clearPoints")}
-                className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover"
-                title={t("player:loop.clearPoints")}
-              >
-                <X className="h-3 w-3" />
-              </button>
+                {(loopStart != null || loopEnd != null) && (
+                  <button
+                    type="button"
+                    onClick={onClearABLoop}
+                    aria-label={t("player:loop.clearPoints")}
+                    className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover"
+                    title={t("player:loop.clearPoints")}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </>
             )}
 
             <SpeedMenu
@@ -1484,6 +1481,11 @@ export function AudioPlayerUI({
         onSetABEnd={actions.setABEnd}
         onClearABLoop={actions.clearABLoop}
         onToggleABLoop={actions.toggleABLoop}
+        podcastABLoopControl={
+          showPodcastIntensiveControls ? (
+            <PodcastABLoopControl state={state} actions={actions} />
+          ) : undefined
+        }
         showShortcutHints={showPodcastIntensiveControls}
         keymapMode={podcastKeymapMode}
       />

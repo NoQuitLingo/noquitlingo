@@ -1,6 +1,7 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { memo, useEffect } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
+import { ChromeText as Text } from "../ui/ChromeText";
 // Use expo-image (not react-native's bare Image): RN core rejects non-standard
 // MIME types like `image/jpg` (some podcast CDNs, notably cloudfront-served
 // uploads, serve covers with that MIME instead of `image/jpeg`). The rest of
@@ -74,6 +75,7 @@ export const CoverCard = memo(function CoverCard({
   toneIndex,
   imageAuthToken,
   typeLabel,
+  sourceType,
   formatBadge,
   showTypeLabel = true,
   modeBadge,
@@ -92,6 +94,7 @@ export const CoverCard = memo(function CoverCard({
   imageAuthToken?: string | null;
   toneIndex: number;
   typeLabel: string;
+  sourceType?: string;
   formatBadge?: string;
   showTypeLabel?: boolean;
   modeBadge?: string;
@@ -112,15 +115,17 @@ export const CoverCard = memo(function CoverCard({
   useEffect(() => {
     if (!coverImage) onCoverReady?.();
   }, [coverImage, onCoverReady]);
-  const generatedCoverKind = getGeneratedCoverKind(typeLabel);
+  const { formatter } = useI18n();
+  const generatedCoverKind = getGeneratedCoverKind(sourceType ?? typeLabel);
   const badgeLabel =
     formatBadge ?? (imageSource && showTypeLabel ? typeLabel : null);
   const pillBorderClass = showBorder ? "border border-border-subtle" : "";
   const progressLabel =
     typeof progress === "number"
-      ? Number.isInteger(progress)
-        ? String(progress)
-        : progress.toFixed(1)
+      ? formatter.formatNumber(progress / 100, {
+          style: "percent",
+          maximumFractionDigits: 1,
+        })
       : null;
 
   return (
@@ -158,7 +163,7 @@ export const CoverCard = memo(function CoverCard({
         />
       )}
 
-      <View className="absolute inset-x-2 top-2 flex-row items-start justify-between gap-2">
+      <View className="absolute inset-x-2 top-2 flex-row flex-wrap items-start justify-between gap-1">
         {badgeLabel ? (
           <View
             className={`rounded-full px-2 py-1 ${pillBorderClass}`}
@@ -167,7 +172,7 @@ export const CoverCard = memo(function CoverCard({
               showBorder ? nativeWindFallbacks.borderSubtle : undefined,
             ]}
           >
-            <Text className="text-text-primary text-[9px] font-semibold uppercase">
+            <Text className="text-text-primary text-[9px] font-semibold uppercase" numberOfLines={1} maxFontSizeMultiplier={1.2}>
               {badgeLabel}
             </Text>
           </View>
@@ -176,13 +181,13 @@ export const CoverCard = memo(function CoverCard({
         )}
 
         {imageSource && (problemLabel || modeBadge || chapterBadge) ? (
-          <View className="items-end">
+          <View className="ms-auto max-w-full items-end">
             {problemLabel ? (
               <View
                 className="mb-1 rounded-full border px-2 py-1"
                 style={themedNavCardStyles.problemBadge}
               >
-                <Text className="text-text-inverse text-[9px] font-black uppercase">
+                <Text className="text-text-inverse text-[9px] font-black uppercase" numberOfLines={1} maxFontSizeMultiplier={1.2}>
                   {problemLabel}
                 </Text>
               </View>
@@ -195,7 +200,7 @@ export const CoverCard = memo(function CoverCard({
                   showBorder ? nativeWindFallbacks.borderSubtle : undefined,
                 ]}
               >
-                <Text className="text-text-primary text-[9px] font-semibold uppercase">
+                <Text className="text-text-primary text-[9px] font-semibold uppercase" numberOfLines={1} maxFontSizeMultiplier={1.2}>
                   {modeBadge}
                 </Text>
               </View>
@@ -208,7 +213,7 @@ export const CoverCard = memo(function CoverCard({
                   showBorder ? nativeWindFallbacks.borderSubtle : undefined,
                 ]}
               >
-                <Text className="text-text-primary text-[9px] font-semibold uppercase">
+                <Text className="text-text-primary text-[9px] font-semibold uppercase" numberOfLines={1} maxFontSizeMultiplier={1.2}>
                   {chapterBadge}
                 </Text>
               </View>
@@ -223,8 +228,8 @@ export const CoverCard = memo(function CoverCard({
             className="rounded-full px-2 py-1"
             style={themedNavCardStyles.pillSurface}
           >
-            <Text className="text-text-primary text-[10px] font-semibold">
-              {progressLabel}%
+            <Text className="text-text-primary text-[10px] font-semibold" numberOfLines={1} maxFontSizeMultiplier={1.4}>
+              {progressLabel}
             </Text>
           </View>
         </View>

@@ -43,6 +43,7 @@ LumoraLingo is an AI-powered English learning platform with hybrid dictionaries,
 - Shared: `packages/api`, `packages/shared`, `packages/store`, `packages/ui-tokens`.
 - Dictionaries: `resources/dictionaries/` and `packages/python/lumoralingo_dictionary/`.
 - Browser extension: sibling `../lumoralingo-chrome-extension`; read its own `AGENTS.md` before changing it.
+- Language-core package or generator changes: [sync and verify the extension](docs/playbooks/post-change-verification.md#language-core-and-the-chrome-extension) with `pnpm language:sync-extension`. Commit any updated extension pin **before** the main commit.
 
 ## Common Commands
 
@@ -123,10 +124,11 @@ not in this bootstrap file. Check scope/status before using historical examples.
 | Log bridge                                | `docs/playbooks/log-bridge.md`                               |
 | Mobile CDP/ADB debugging                  | `docs/playbooks/mobile-cdp-adb-debugging.md`                 |
 | Mobile React profiler                     | `docs/playbooks/mobile-react-profiler.md`                    |
+| Mobile adaptive layout, Duo, list patches | `docs/playbooks/mobile-adaptive-layout.md`                   |
 | Mobile architecture                       | `docs/playbooks/mobile-architecture.md`                      |
 | Mobile dev pitfalls                       | `docs/playbooks/mobile-dev-pitfalls.md`                      |
 | Mobile podcast Android Media3 automation  | `docs/playbooks/mobile-podcast-android-media3-automation.md` |
-| Mobile viewport pitfalls                  | `docs/playbooks/mobile-viewport-pitfalls.md`                 |
+| Mobile viewport pitfalls (Web)            | `docs/playbooks/mobile-viewport-pitfalls.md`                 |
 | Mobile voice debugging                    | `docs/playbooks/mobile-voice-debugging.md`                   |
 | Offline image deployment                  | `docs/playbooks/offline-image-deploy.md`                     |
 | Offline voice API documentation lookup    | `docs/playbooks/api-docs-query.md`                           |

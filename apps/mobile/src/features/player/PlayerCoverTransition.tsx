@@ -12,6 +12,7 @@ import {
 } from "react";
 import {
   BackHandler,
+  I18nManager,
   Platform,
   StyleSheet,
   View,
@@ -30,12 +31,14 @@ import Animated, {
   ReduceMotion,
   runOnUI,
   useAnimatedRef,
+  useAnimatedReaction,
   useAnimatedProps,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withTiming,
   type AnimatedRef,
+  type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { authService } from "@lumoralingo/api";
@@ -43,6 +46,7 @@ import { usePodcastStore } from "@lumoralingo/store";
 
 import type { PlayerBarHandoff } from "../../components/ui/useMiniPlayerMotion";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
+import { isBoundedViewport, useMobileWindowFrame } from "../../lib/mobileWindowInsets";
 import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { useAudiobookPlaybackValue } from "../audiobook/useAudiobookPlayback";
 import { audiobookPlaybackService } from "../../services/AudiobookPlaybackService";
@@ -51,6 +55,7 @@ import { CurrentPodcastArtworkImage } from "../podcast/CurrentPodcastArtwork";
 import {
   getPodcastCoverCornerRadius,
   getPodcastPlayerArtworkSize,
+  PODCAST_FULL_COVER_RADIUS,
 } from "../podcast/playerLayout";
 import { getNormalPlayerPresentation } from "./normalPlayerPresentation";
 import {
@@ -69,6 +74,7 @@ type CoverTarget = {
   visible: boolean;
   circular: boolean;
   cornerRadiusRatio?: number;
+  cornerRadius?: number;
   layoutKey: string;
   ready?: boolean;
 };
@@ -91,6 +97,12 @@ type CoverTransitionContext = {
   mediaKey: string | null;
   scopeKey: string | null;
   handoff: PlayerBarHandoff;
+  surfaceShown?: SharedValue<boolean>;
+  openingAudiobook?: string | null;
+  setOpeningAudiobook?: (id: string | null) => void;
+  // A transition can expose only the mini-player controls; the full
+  // surface additionally tracks its native destination while opening.
+  fullLanding?: { root: AnimatedRef<View>; pose: SharedValue<Pose> };
   updateSurface(owner: object, children: ReactNode, focused: boolean): void;
   removeSurface(owner: object): void;
   registerTarget(target: CoverTarget): () => void;
@@ -122,6 +134,40 @@ export function FullPlayerSurface({ children }: { children: ReactNode }) {
 
 export const usePlayerCoverTransition = () => useContext(Context);
 
+// The root navigator may have already changed routes while the outgoing
+// player is still painted. Retain the feedback measurement, but don't move
+// an interactive card across either transport during the cover handoff.
+export function PlayerFeedbackFrame({
+  overPlayer,
+  children,
+}: {
+  overPlayer: boolean;
+  children: ReactNode;
+}) {
+  const transition = usePlayerCoverTransition();
+  const active = transition?.handoff.active;
+  const shown = transition?.surfaceShown;
+  const { width, height } = useMobileWindowFrame();
+  const hidden = () => {
+    "worklet";
+    return Boolean(active?.value || (shown && shown.value !== overPlayer));
+  };
+  const style = useAnimatedStyle(() => ({ opacity: hidden() ? 0 : 1 }));
+  const props = useAnimatedProps<ViewProps>(() => ({
+    pointerEvents: hidden() ? "none" : "box-none",
+    accessibilityElementsHidden: hidden(),
+  }));
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      animatedProps={props}
+      style={[{ position: "absolute", top: 0, start: 0, width, height, zIndex: 900 }, style]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 export function useFullPlayerCover(
   mediaKey: string | null,
   artworkUrl?: string | null,
@@ -135,8 +181,31 @@ export function useFullPlayerCover(
   );
   const activeCover = transition?.mediaKey === mediaKey ? transition : null;
   const handoff = activeCover?.handoff;
+  const root = activeCover?.fullLanding?.root;
+  const landing = activeCover?.fullLanding?.pose;
+  // The first layout can precede attachment of the native safe-area
+  // provider. Ancestor padding then moves the face without another local
+  // onLayout. During opening, land on the face actually on screen.
+  useAnimatedReaction(
+    () => landing && handoff?.active.value &&
+      handoff.destination.value === "full" && !handoff.preparing?.value
+        ? handoff.progress.value
+        : null,
+    (progress) => {
+      if (progress === null || !landing || !root || root() == null || artworkRef() == null) return;
+      const face = measure(artworkRef);
+      const origin = measure(root);
+      if (!face || !origin || face.width <= 0 || face.height <= 0) return;
+      const x = face.pageX - origin.pageX;
+      const y = face.pageY - origin.pageY;
+      const pose = landing.value;
+      if (pose.x !== x || pose.y !== y || pose.width !== face.width || pose.height !== face.height) {
+        landing.value = { x, y, width: face.width, height: face.height, radius: pose.radius };
+      }
+    },
+  );
   const artworkVisibilityStyle = useAnimatedStyle(() => ({
-    opacity: handoff?.active.value ? 0 : 1,
+    opacity: handoff?.active.value && !handoff.preparing?.value ? 0 : 1,
   }));
   const register = activeCover?.registerFullTarget;
   const displayIdentity = JSON.stringify([
@@ -159,6 +228,7 @@ export function useFullPlayerCover(
       view: artworkRef,
       visible: focused,
       circular: false,
+      cornerRadius: PODCAST_FULL_COVER_RADIUS,
       layoutKey,
       ready,
     });
@@ -206,9 +276,10 @@ export function PlayerCoverTransitionProvider({
 }) {
   const root = useAnimatedRef<View>();
   const viewport = useWindowDimensions();
+  const bounded = isBoundedViewport(viewport);
   const viewportKey = `${viewport.width}:${viewport.height}:${viewport.fontScale}`;
-  const imageSize = Math.max(1, getPodcastPlayerArtworkSize(viewport));
   const kind = useNormalPlaybackKind();
+  const imageSize = Math.max(1, getPodcastPlayerArtworkSize(viewport, true));
   const episode = usePodcastStore((state) =>
     kind === "podcast" ? state.currentEpisode : null,
   );
@@ -255,6 +326,9 @@ export function PlayerCoverTransitionProvider({
   const reduceMotion = useReducedMotion();
   const surfaceOwner = useRef<object | null>(null);
   const surfaceFocused = useRef(false);
+  // Home resolves the chapter and starts playback before pushing the
+  // route. Don't expose the new mini-player in that intermediate commit.
+  const [openingAudiobook, setOpeningAudiobook] = useState<string | null>(null);
   const [surface, setSurface] = useState<{
     children: ReactNode;
     focused: boolean;
@@ -439,11 +513,9 @@ export function PlayerCoverTransitionProvider({
         landing.viewportKey === viewportKey &&
         landing.layoutKey === targets.current[to]?.layoutKey,
       );
-      if (
-        reduceMotion ||
-        imageReady.current !== imageIdentity ||
-        (from === "full" && !hasLanding)
-      ) {
+      const canFly = imageReady.current === imageIdentity && (from === "mini" || hasLanding);
+      const surfaceOnly = bounded && from === "full" && !canFly;
+      if (!surfaceOnly && (reduceMotion || !canFly)) {
         // Without admitted artwork (or a return target), ordinary navigation
         // remains available. A full page need not be preloaded to animate open.
         runOnUI(() => {
@@ -491,6 +563,39 @@ export function PlayerCoverTransitionProvider({
         from === "mini"
           ? !hasLanding || !surfaceOwner.current
           : getNormalPlayerPresentation(Platform.OS).navigateOnReturnStart;
+      // A generated cover has no floating bitmap. Keep both real covers
+      // painted and the outgoing surface opaque until the underlying route
+      // actually registers a visible mini player, not just a cached pose.
+      if (surfaceOnly) {
+        flight.current = {
+          id,
+          mediaKey: requestedMediaKey,
+          destination: "mini",
+          motionDone: false,
+          navigate: navigateOnce,
+          isCurrent,
+          startMeasuredMotion: () => {
+            if (!isCurrent()) return finish(id);
+            runOnUI(() => {
+              if (!active.value) return;
+              progress.value = withTiming(1, { duration: reduceMotion ? 0 : 220 }, (done) => {
+                if (done) scheduleOnRN(finish, id);
+              });
+            })();
+          },
+        };
+        timeout.current = setTimeout(fallback, 750);
+        runOnUI(() => {
+          cancelAnimation(floatingCoverOpacity);
+          floatingCoverOpacity.value = 0;
+          destination.value = "mini";
+          progress.value = 0;
+          preparing.value = true;
+          active.value = true;
+          scheduleOnRN(navigateOnce);
+        })();
+        return;
+      }
       const startMeasuredMotion = (end: Pose) => {
         if (flight.current?.id !== id || !isCurrent()) {
           finish(id);
@@ -543,6 +648,7 @@ export function PlayerCoverTransitionProvider({
       const sourceShape = {
         circular: targets.current[from]?.circular ?? false,
         cornerRadiusRatio: targets.current[from]?.cornerRadiusRatio,
+        cornerRadius: targets.current[from]?.cornerRadius,
       };
       // Capture the source before navigation. Cold opens keep the complete mini
       // painted until destination layout starts motion; returns retain the cover.
@@ -589,6 +695,7 @@ export function PlayerCoverTransitionProvider({
     [
       active,
       arrivedFlightId,
+      bounded,
       destination,
       finish,
       floatingCoverOpacity,
@@ -657,6 +764,10 @@ export function PlayerCoverTransitionProvider({
       mediaKey,
       scopeKey,
       handoff,
+      surfaceShown,
+      openingAudiobook,
+      setOpeningAudiobook,
+      fullLanding: bounded ? { root, pose: toPose } : undefined,
       updateSurface,
       removeSurface,
       registerTarget,
@@ -669,6 +780,11 @@ export function PlayerCoverTransitionProvider({
       mediaKey,
       scopeKey,
       handoff,
+      surfaceShown,
+      openingAudiobook,
+      bounded,
+      root,
+      toPose,
       updateSurface,
       removeSurface,
       registerTarget,
@@ -684,54 +800,30 @@ export function PlayerCoverTransitionProvider({
   // overwritten for one frame by an older mount while the cover keeps moving.
   // This default-valued prop must share the opacity update to bypass that path.
   const orderedSurfaceFade = Platform.OS === "android";
-  const surfaceStyle = useAnimatedStyle<ViewStyle>(() => ({
-    opacity: active.value
-      ? interpolate(
-          progress.value,
-          destination.value === "full" ? [0, 0.8] : [0, 0.35],
-          destination.value === "full" ? [0, 1] : [1, 0],
-          Extrapolation.CLAMP,
-        )
-      : surfaceShown.value
-        ? 1
-        : 0,
-    ...(orderedSurfaceFade ? { backfaceVisibility: "visible" } : {}),
-  }));
+  const surfaceStyle = useAnimatedStyle<ViewStyle>(() => {
+    const opening = destination.value === "full";
+    // Let the native card finish revealing the return screen behind an
+    // opaque player. Only the artwork should move over that screen, never
+    // a second set of controls. Generated covers keep their surface fade.
+    const flying = bounded && !preparing.value;
+    const fade = opening
+      // Don't expose an almost-empty page while the cover is tiny.
+      // The mini leaves first; reveal the page as the artwork grows.
+      ? (flying ? [0.04, 0.42] : [0, 0.8])
+      : (flying ? [0.48, 0.6] : [0, bounded && preparing.value ? 1 : 0.35]);
+    return {
+      opacity: active.value
+        ? interpolate(progress.value, fade, opening ? [0, 1] : [1, 0], Extrapolation.CLAMP)
+        : surfaceShown.value ? 1 : 0,
+      ...(orderedSurfaceFade ? { backfaceVisibility: "visible" as const } : {}),
+    };
+  });
   const surfaceProps = useAnimatedProps<ViewProps>(() => ({
     pointerEvents: !active.value && surfaceShown.value ? "auto" : "none",
     accessibilityElementsHidden: active.value || !surfaceShown.value,
     importantForAccessibility:
       !active.value && surfaceShown.value ? "auto" : "no-hide-descendants",
   }));
-
-  const coverStyle = useAnimatedStyle((): ViewStyle => {
-    const p = progress.value;
-    const a = fromPose.value;
-    const b = toPose.value;
-    const width = a.width + (b.width - a.width) * p;
-    const height = a.height + (b.height - a.height) * p;
-    const x = a.x + (b.x - a.x) * p;
-    const y = a.y + (b.y - a.y) * p;
-    const radius = a.radius + (b.radius - a.radius) * p;
-    if (audiobookId) {
-      // Resize the isolated clip so a portrait cover is cropped throughout
-      // the flight and keeps its aspect ratio at the square mini landing.
-      return {
-        opacity: floatingCoverOpacity.value,
-        width,
-        height,
-        borderRadius: radius,
-        transform: [{ translateX: x }, { translateY: y }],
-      };
-    }
-    const scaleX = width / imageSize;
-    const scaleY = height / imageSize;
-    return {
-      opacity: floatingCoverOpacity.value,
-      borderRadius: radius / Math.min(scaleX, scaleY),
-      transform: [{ translateX: x }, { translateY: y }, { scaleX }, { scaleY }],
-    };
-  });
 
   const surfaceElement = surface ? (
     <Animated.View
@@ -751,17 +843,14 @@ export function PlayerCoverTransitionProvider({
         <Animated.View ref={root} collapsable={false} style={styles.root}>
           {children}
           {episode || audiobookArtwork ? (
-            <Animated.View
+            <FlyingCover
               key={imageIdentity}
-              testID="normal-player-cover-flight"
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={[
-                styles.cover,
-                { width: imageSize, height: imageSize },
-                coverStyle,
-              ]}
+              crop={Boolean(audiobookId)}
+              imageSize={imageSize}
+              progress={progress}
+              fromPose={fromPose}
+              toPose={toPose}
+              floatingCoverOpacity={floatingCoverOpacity}
             >
               {episode ? (
                 <CurrentPodcastArtworkImage
@@ -778,7 +867,7 @@ export function PlayerCoverTransitionProvider({
                   onDisplay={artworkDisplayed}
                 />
               ) : null}
-            </Animated.View>
+            </FlyingCover>
           ) : null}
         </Animated.View>
       </SurfaceHostContext.Provider>
@@ -786,11 +875,79 @@ export function PlayerCoverTransitionProvider({
   );
 }
 
+// Keep the animated style and native clip under the same artwork key.
+// An audiobook writes real clip bounds; a podcast uses transform-only
+// motion. Reusing the updater can leave the previous clip's 40pt bounds
+// on a full-resolution image even after React replaces the native view.
+function FlyingCover({
+  children,
+  crop,
+  imageSize,
+  progress,
+  fromPose,
+  toPose,
+  floatingCoverOpacity,
+}: {
+  children: ReactNode;
+  crop: boolean;
+  imageSize: number;
+  progress: SharedValue<number>;
+  fromPose: SharedValue<Pose>;
+  toPose: SharedValue<Pose>;
+  floatingCoverOpacity: SharedValue<number>;
+}) {
+  const coverStyle = useAnimatedStyle((): ViewStyle => {
+    const p = progress.value;
+    const a = fromPose.value;
+    const b = toPose.value;
+    const width = a.width + (b.width - a.width) * p;
+    const height = a.height + (b.height - a.height) * p;
+    const x = a.x + (b.x - a.x) * p;
+    const y = a.y + (b.y - a.y) * p;
+    const radius = a.radius + (b.radius - a.radius) * p;
+    if (crop) {
+      // Resize the isolated clip so a portrait cover is cropped throughout
+      // the flight and keeps its aspect ratio at the square mini landing.
+      return {
+        opacity: floatingCoverOpacity.value,
+        width,
+        height,
+        borderRadius: radius,
+        transform: [{ translateX: x }, { translateY: y }],
+      };
+    }
+    const scaleX = width / imageSize;
+    const scaleY = height / imageSize;
+    return {
+      opacity: floatingCoverOpacity.value,
+      borderRadius: radius / Math.min(scaleX, scaleY),
+      transform: [{ translateX: x }, { translateY: y }, { scaleX }, { scaleY }],
+    };
+  });
+
+  return (
+    <Animated.View
+      testID="normal-player-cover-flight"
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.cover,
+        { width: imageSize, height: imageSize },
+        coverStyle,
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
   cover: {
     position: "absolute",
-    left: 0,
+    // The cover flight interpolates physical window coordinates.
+    ...(I18nManager.isRTL ? { end: 0 } : { start: 0 }),
     top: 0,
     overflow: "hidden",
     transformOrigin: "top left",

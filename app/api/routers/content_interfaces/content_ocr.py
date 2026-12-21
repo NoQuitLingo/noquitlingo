@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content.content_schemas import (
-    ContentOcrCapability,
     ContentOcrJobCreateRequest,
     ContentOcrJobResponse,
     ContentOcrJobStatusResponse,
@@ -15,12 +14,14 @@ from app.models.content.content_schemas import (
     ContentOcrScanRequest,
     ContentOcrTarget,
 )
-from app.services.content.ocr.capabilities import describe_content_ocr_capability
+from app.services.content.ocr.capabilities import content_ocr_available
 from app.services.content.ocr.content_ocr_job_service import ContentOcrJobService
 from app.services.content.ocr.content_ocr_service import (
     ContentOcrError,
     ContentOcrService,
+    ContentOcrUnavailable,
 )
+from app.services.core.feature_access import require_feature
 from app.services.core.observability import ApplicationError
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
@@ -202,6 +203,12 @@ async def get_content_ocr(
         raise _map_ocr_error(exc) from exc
 
 
+def _require_ocr_action(user_id: str) -> None:
+    require_feature(user_id, "ocr")
+    if not content_ocr_available():
+        raise _map_ocr_error(ContentOcrUnavailable())
+
+
 @router.post("/api/content/ocr/scan", response_model=ContentOcrResponse)
 async def scan_content_ocr(
     request: ContentOcrScanRequest,
@@ -209,6 +216,7 @@ async def scan_content_ocr(
     db: AsyncSession = Depends(get_db),
     service: Annotated[ContentOcrService, Depends(get_content_ocr_service)] = None,
 ):
+    _require_ocr_action(user_id)
     try:
         response = await (service or content_ocr_service).scan(
             source_id=request.source_id,
@@ -242,13 +250,6 @@ async def scan_content_ocr(
         raise _map_ocr_error(exc) from exc
 
 
-@router.get("/api/content/ocr/capability", response_model=ContentOcrCapability)
-async def get_content_ocr_capability(_user_id: str = Depends(get_current_user_id)):
-    return ContentOcrCapability(
-        comic_item_jobs=describe_content_ocr_capability()["available"]
-    )
-
-
 @router.post("/api/content/ocr/jobs", response_model=ContentOcrJobResponse)
 async def start_content_ocr_job(
     request: ContentOcrJobCreateRequest,
@@ -256,6 +257,7 @@ async def start_content_ocr_job(
     db: AsyncSession = Depends(get_db),
     service: Annotated[ContentOcrJobService, Depends(get_content_ocr_jobs)] = None,
 ):
+    _require_ocr_action(user_id)
     try:
         if request.scope != "item":
             raise HTTPException(status_code=400, detail="Unsupported OCR job scope")

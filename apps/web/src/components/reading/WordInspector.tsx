@@ -45,6 +45,10 @@ import {
   type useSentenceHelp,
 } from "@lumoralingo/shared";
 import { getWordContexts, getWordUsages } from "../../api/client";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import { WORD_INSPECTOR_Z_CLASS } from "./reviewState";
 import {
   scheduleWordInspectorBackgroundFetch,
@@ -86,7 +90,10 @@ interface DictionarySourcePayload {
   status?: "pending" | "found" | "not-found" | "unavailable" | "error";
 }
 
-interface InspectorData extends Pick<SharedInspectorData, "lookupOwnership"> {
+interface InspectorData extends Pick<
+  SharedInspectorData,
+  "lookupOwnership" | "learningLanguage"
+> {
   word?: string;
   lookupPolicy?: "local-only" | "selected-online";
   preferredSourceId?: string;
@@ -374,20 +381,23 @@ function WordInspectorFrame({
 }
 
 interface ReviewToggleProps {
+  learningLanguage: LearningLanguage;
   term: string;
   onAddToReview: LookupReviewAction;
   onMarkAsKnown: LookupReviewAction;
 }
 
 function WordInspectorReviewToggle({
+  learningLanguage,
   term,
   onAddToReview,
   onMarkAsKnown,
 }: ReviewToggleProps) {
   const { t, formatMessage } = useI18n();
   const toast = useOptionalToast();
-  const highlights = useHighlightState();
+  const highlights = useHighlightState(learningLanguage);
   const { action, pending, press } = useLookupReviewToggle({
+    learningLanguage,
     term,
     highlights,
     onAddToReview,
@@ -546,6 +556,8 @@ const LexicalWordInspector = ({
   const toast = useOptionalToast();
   const globalSettings = useOptionalGlobalState()?.state.settings;
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
+  const learningLanguage =
+    typedInspectorData?.learningLanguage ?? DEFAULT_LEARNING_LANGUAGE;
   const localOnly =
     Boolean(practice) || typedInspectorData?.lookupPolicy === "local-only";
   const disclosureIdentity = JSON.stringify([
@@ -643,7 +655,7 @@ const LexicalWordInspector = ({
     owner: string;
     tab: ActiveTab;
   } | null>(null);
-  const lookupSourceKey = `${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`;
+  const lookupSourceKey = `${learningLanguage}::${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`;
   const tabOwner = JSON.stringify([
     disclosureIdentity,
     lookupSourceKey,
@@ -676,6 +688,7 @@ const LexicalWordInspector = ({
     (typedInspectorData?.lookupOwnership === "remote" &&
       !typedInspectorData.preferredSourceId?.startsWith("device:"));
   const pronunciation = useLookupPronunciation({
+    learningLanguage: typedInspectorData ? learningLanguage : null,
     automaticOwner: pronunciationOwner,
     text: selectedWord,
     enabled: Boolean(selectedWord) && !localOnly,
@@ -966,7 +979,7 @@ const LexicalWordInspector = ({
 
       setIsUsagesLoading(true);
 
-      getWordContexts(selectedWord, { limit: 30 })
+      getWordContexts(selectedWord, { learningLanguage, limit: 30 })
         .then((res) => {
           if (!cancelled)
             setHistoryResult({
@@ -993,6 +1006,7 @@ const LexicalWordInspector = ({
           : {};
 
       getWordUsages(selectedWord, {
+        learningLanguage,
         limit: 10,
         excludeSentence: currentSentenceContext || undefined,
         ...usageScopeOptions,
@@ -1023,6 +1037,7 @@ const LexicalWordInspector = ({
     };
   }, [
     tabOwner,
+    learningLanguage,
     selectedWord,
     currentSentenceContext,
     lookupSourceMeta?.sourceType,
@@ -1060,7 +1075,7 @@ const LexicalWordInspector = ({
             <span className="line-clamp-2 min-w-0 break-words text-2xl font-serif font-bold tracking-tight text-text-primary drop-shadow-sm">
               {typedInspectorData?.word || selectedWord}
             </span>
-            {!localOnly && (
+            {!localOnly && pronunciation.hasVoice && (
               <button
                 onClick={() => {
                   if (!needsNanoPreparation)
@@ -1113,6 +1128,7 @@ const LexicalWordInspector = ({
           ) : null}
           {!practice && showVocabularyActions && onAddToReview && (
             <WordInspectorReviewToggle
+              learningLanguage={learningLanguage}
               key={JSON.stringify([disclosureIdentity, lookupSourceKey])}
               term={selectedWord}
               onAddToReview={onAddToReview}

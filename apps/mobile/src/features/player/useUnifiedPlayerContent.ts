@@ -249,6 +249,7 @@ export function useUnifiedPlayerContent({
             status: "ready" as const,
             source_revision: offlineChapter.sourceRevision ?? null,
             transcript_revision: offlineChapter.transcriptRevision,
+            content_language: offlineChapter.transcriptLanguage,
             segments: offlineChapter.transcript.map((segment) => ({
               start_time: segment.startTime,
               end_time: segment.endTime,
@@ -278,6 +279,8 @@ export function useUnifiedPlayerContent({
       })),
       metadata: {
         book_id: book.id,
+        content_language: transcript?.content_language,
+        audio_language: book.language,
         track_id: chapter.track_id,
         track_index: chapter.track_index,
         media_revision: offlineChapter?.mediaRevision ?? sourceRevision,
@@ -552,16 +555,19 @@ export function useUnifiedPlayerContent({
     audiobookProgressQuery.isLoading,
   ]);
 
+  const bookCover = coreQuery.data?.metadata?.cover_url;
   const artworkUrl = useMemo(() => {
     if (!normalizedSourceType) return null;
-    if (isRssAudiobook && rssBook?.cover_image_url) {
-      return resolveAssetUrl(rssBook.cover_image_url);
+    if (normalizedSourceType === "audiobook") {
+      const cover = isRssAudiobook ? rssBook?.cover_image_url : bookCover;
+      return typeof cover === "string" ? resolveAssetUrl(cover) : null;
     }
     return resolveUnifiedPlayerArtworkUrl({
       sourceType: normalizedSourceType,
       contentId,
     });
   }, [
+    bookCover,
     contentId,
     isRssAudiobook,
     normalizedSourceType,
@@ -735,6 +741,7 @@ export function useUnifiedPlayerContent({
         : null,
     retry,
     title: coreData?.title,
+    trackMetadata: coreData?.metadata,
     audiobookBook: rssBook,
     audiobookChapter: rssChapter,
     audiobookTrackId:

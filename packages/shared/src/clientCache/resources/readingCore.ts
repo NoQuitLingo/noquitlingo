@@ -1,4 +1,5 @@
 import type { components } from "@lumoralingo/api";
+import { resolveContentLanguage } from "@lumoralingo/language-core";
 import { getMathImageCompanion } from "../../utils/mathImageCompanion";
 import { SOURCE_TEXT_ALIGNS } from "../../utils/sourceTextLayout";
 import { fetchConditionalCacheJson } from "../conditionalJson";
@@ -182,6 +183,10 @@ function metadata(value: unknown): Record<string, unknown> {
     [
       "source_item_id",
       "source_format",
+      "content_language",
+      "raw_language_tag",
+      "language_source",
+      "language_revision",
       "artifact_key",
       "document_revision",
       "start_fragment",
@@ -194,6 +199,8 @@ function metadata(value: unknown): Record<string, unknown> {
     raw,
     result,
     [
+      "language_rule_version",
+      "processor_version",
       "chapter_index",
       "total_chapters",
       "anchor_version",
@@ -344,9 +351,29 @@ export function readingCoreResource(
     domain: "reading-core",
     representation: "reading-core-v1",
     id: options.sourceId,
-    // Core learning text is English and independent of the UI locale. Locale
-    // changes must reuse the exact same retained chapter representation.
+    // The retained chapter is independent of the UI locale.
     parameters: { includeSentences: options.includeSentences },
+    restore(core) {
+      // Older retained chapters predate the server's language decision. Sample
+      // only those: an explicit und may represent conflicting book-wide evidence.
+      if (core.metadata.content_language) return core;
+      const decision = resolveContentLanguage({ text: core.full_text });
+      // A 304 revalidates the canonical projection, including referenced image
+      // delivery URLs that are projected separately from scalar metadata.
+      return projectReadingCore(
+        {
+          ...core,
+          metadata: {
+            ...core.metadata,
+            content_language: decision.contentLanguage,
+            language_source: decision.source,
+            language_rule_version: decision.ruleVersion,
+            language_revision: core.core_revision,
+          },
+        },
+        options,
+      );
+    },
     validate: (value): value is ReadingCore => {
       try {
         return (

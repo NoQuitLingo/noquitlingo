@@ -151,6 +151,38 @@ const event = (id: string, delivered = false) =>
   });
 
 describe("statistics snapshot publication", () => {
+  it("publishes one validated learning summary per language without changing activity totals", async () => {
+    const ctx = await context();
+    const summary = {
+      learning_language: "en",
+      mastered_words: 4,
+      mastered_phrases: 2,
+      looked_up_words: 8,
+      looked_up_phrases: 1,
+      proficiency_score: 0.8,
+      reading_speed_wpm: null,
+      average_stability_days: 1.7,
+      due_reviews: 5,
+    };
+    const report = {
+      ...snapshot(undefined, 60),
+      learning_summaries: [{ ...summary, private: "not persisted" }],
+    };
+    vi.mocked(apiPost).mockResolvedValue(report);
+    await finish(ctx);
+    const { data } = await resource().read(ctx);
+    expect(data?.learningSummaries).toEqual([summary]);
+    expect(data?.totals.study_time.total_seconds).toBe(60);
+    for (const invalid of [
+      [summary, summary],
+      [{ ...summary, learning_language: "und" }],
+      [{ ...summary, due_reviews: -1 }],
+    ])
+      expect(() =>
+        projectStatisticsSnapshot({ ...report, learning_summaries: invalid }),
+      ).toThrow();
+  });
+
   it("counts distinct active dates within each window before grouping weeks or months", async () => {
     const ctx = await context();
     const report = snapshot();
@@ -188,6 +220,40 @@ describe("statistics snapshot publication", () => {
       upserts: [event("event:same-day"), event("event:another-session")],
     });
     expect((await resource().read(ctx)).data?.activeDays).toBe(4);
+  });
+
+  it("reads only the selected feed window and reuses the published daily payload", async () => {
+    const ctx = await context();
+    const report = { ...snapshot(undefined, 120), feed_rows: 3 };
+    vi.mocked(apiPost).mockResolvedValue(report);
+    vi.mocked(apiGet).mockResolvedValue({
+      snapshot_id: report.snapshot_id,
+      next_offset: null,
+      rows: ["2026-09-03", "2026-09-04", "2026-10-04"].map((date) => ({
+        date,
+        feed_id: 1,
+        title: "Test",
+        image_url: null,
+        normal_seconds: 30,
+        intensive_seconds: 0,
+      })),
+    });
+    await finish(ctx);
+    const read = { days: 0, feeds: 0 };
+    const result = await resource().read({
+      ...ctx,
+      async query(input) {
+        const page = await ctx.query(input);
+        if (input.collection === "statistics-days")
+          read.days += page.records.length;
+        if (input.collection === "statistics-feeds")
+          read.feeds += page.records.length;
+        return page;
+      },
+    });
+    expect(result.data?.detail.total_seconds).toBe(120);
+    expect(result.data?.detail.podcast_channels[0]?.total_seconds).toBe(60);
+    expect(read).toEqual({ days: 0, feeds: 2 });
   });
 
   it("rebuilds an outdated acquisition without losing the published report or local activity", async () => {

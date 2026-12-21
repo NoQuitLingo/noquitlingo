@@ -50,6 +50,7 @@ async def test_workspace_counts_locations_separately_from_tasks_and_search(db_se
     await readable_review_source(db_session, source_id="epub:private:0", user_id="u2")
     lexical_targets = [
         await enroll_target(
+            learning_language="en",
             db=db_session,
             user_id="u1",
             source_id="epub:first:0",
@@ -62,6 +63,7 @@ async def test_workspace_counts_locations_separately_from_tasks_and_search(db_se
         for kind, text in [("word", "curious"), ("phrase", "jumped over")]
     ]
     await enroll_target(
+        learning_language="en",
         db=db_session,
         user_id="u1",
         source_id="epub:second:0",
@@ -72,6 +74,7 @@ async def test_workspace_counts_locations_separately_from_tasks_and_search(db_se
         enrolled_at=now,
     )
     private_target = await enroll_target(
+        learning_language="en",
         db=db_session,
         user_id="u2",
         source_id="epub:private:0",
@@ -82,6 +85,7 @@ async def test_workspace_counts_locations_separately_from_tasks_and_search(db_se
         enrolled_at=now - timedelta(days=2),
     )
     waited = await record_ordinary_reading_query(
+        learning_language="en",
         db=db_session,
         user_id="u1",
         source_type="epub",
@@ -193,8 +197,10 @@ async def test_workspace_counts_locations_separately_from_tasks_and_search(db_se
         .values(status="paused")
     )
     await db_session.flush()
-    for text in ("curious", "jumped over"):
+    for kind, text in (("word", "curious"), ("phrase", "jumped over")):
         await set_lexical_mastery(
+            learning_language="en",
+            item_type=kind,
             db=db_session,
             user_id="u1",
             text=text,
@@ -331,6 +337,7 @@ async def test_count_proof_version_changes_when_cycle_changes_without_count_chan
     now = utc_now()
     await readable_review_source(db_session, source_id="epub:cycle:0", user_id="u1")
     target = await enroll_target(
+        learning_language="en",
         db=db_session,
         user_id="u1",
         source_id="epub:cycle:0",

@@ -46,6 +46,7 @@ function bounded(value: unknown): ReviewBrowseCheckpoint | null {
 export function useReviewBrowseCheckpoint(
   cache: ClientReadCache,
   location: ReviewBrowseLocation,
+  restore = true,
 ) {
   const admission = useCacheAdmission(cache);
   // Density changes presentation, not the list's navigation identity.
@@ -57,6 +58,7 @@ export function useReviewBrowseCheckpoint(
     value: ReviewBrowseCheckpoint | null;
   } | null>(null);
   useEffect(() => {
+    if (!restore) return;
     let cancelled = false;
     const current = authService.captureLocalAdmissionGuard();
     const runtime = getLocalDataRuntime(cache);
@@ -85,7 +87,7 @@ export function useReviewBrowseCheckpoint(
     return () => {
       cancelled = true;
     };
-  }, [cache, id, identity]);
+  }, [cache, id, identity, restore]);
   const save = useCallback(
     async (value: ReviewBrowseCheckpoint) => {
       const runtime = getLocalDataRuntime(cache);
@@ -115,8 +117,8 @@ export function useReviewBrowseCheckpoint(
   );
   return {
     identity,
-    loaded: state?.identity === identity,
-    value: state?.identity === identity ? state.value : null,
+    loaded: !restore || state?.identity === identity,
+    value: restore && state?.identity === identity ? state.value : null,
     save,
   };
 }

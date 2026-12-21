@@ -117,6 +117,59 @@ def test_public_installer_pins_a_repeatable_runtime_archive(tmp_path, release_ke
     assert archive.read_bytes() == original
 
 
+@pytest.mark.skipif(os.name == "nt", reason="The Runtime targets Linux")
+def test_packaged_guide_works_offline_without_reading_host_settings(
+    tmp_path, release_keys
+):
+    build_runtime(RUNTIME, tmp_path, ORIGIN, release_keys[1])
+    (archive,) = tmp_path.glob("runtime/*.tar.gz")
+    runtime = tmp_path / "runtime-source"
+    with tarfile.open(archive) as bundle:
+        bundle.extractall(runtime, filter="data")
+
+    host = tmp_path / "host"
+    binary = tmp_path / "bin/lumora"
+    env = {"LUMORA_ROOT": str(host), "LUMORA_BIN_PATH": str(binary)}
+    subprocess.run(["bash", "install-runtime.sh"], cwd=runtime, env=env, check=True)
+
+    def guide():
+        return subprocess.run(
+            [str(binary), "guide"], env=env, text=True, capture_output=True, timeout=5
+        )
+
+    before = guide()
+    assert before.returncode == 0, before.stderr
+    assert not (host / "shared").exists()
+    features, setup = before.stdout.split("Configure AI Services")
+    assert re.findall(r"^  \d+\. (.+)$", features, re.M) == [
+        "Text AI",
+        "Live Assistant",
+        "Podcast Clip & Transcription",
+        "Podcast Subtitles",
+        "Dictation",
+    ]
+    assert "API_KEY=" not in features
+    assert f"sudoedit {host}/shared/.env" in setup
+    assert "LLM_PRIMARY_BASE_URL=<your-api-base-url>" in setup
+    assert "LIVE_ASSISTANT_ENABLED_MODELS=gpt-realtime-2.1-mini,gemini-4-live" in setup
+    assert "ASR_MAIN_WORKSPACE_HOST=example-workspace.region.maas.aliyuncs.com" in setup
+    assert (
+        "sudo lumora compose up -d --no-build --no-deps --force-recreate app" in setup
+    )
+
+    # A pending deployment must not block help. Opening the FIFO for reading
+    # would hang until the timeout, even if the CLI never prints its contents.
+    (host / "shared/deployment").mkdir(parents=True)
+    (host / "shared/deployment/pending.json").touch()
+    os.mkfifo(host / "shared/.env")
+    env["OPENAI_API_KEY"] = "fixture-must-not-leak"
+    after = guide()
+    assert after.returncode == 0, after.stderr
+    assert not after.stderr
+    assert after.stdout == before.stdout
+    assert (host / "shared/.env").is_fifo()
+
+
 def test_public_channel_requires_two_matching_digest_pinned_descriptors(
     tmp_path, release_keys
 ):

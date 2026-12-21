@@ -3,7 +3,13 @@ import {
   authService,
   podcastApi,
   runWithRequestDeadline,
+  type ClientCapabilities,
 } from "@lumoralingo/api";
+import {
+  ensureClientCapabilities,
+  refreshCapabilitiesOnRejection,
+  useClientCapabilities,
+} from "@lumoralingo/shared/client-policy";
 import {
   getPodcastBackgroundTasks,
   podcastTaskActivity,
@@ -27,6 +33,20 @@ import {
   forgetDesktopLocalTranscriptionJob,
   rememberDesktopLocalTranscriptionJob,
 } from "./podcastTranscriptionJobs";
+
+function desktopExecutor(capabilities: ClientCapabilities | null | undefined) {
+  const feature = capabilities?.features.podcast_transcription;
+  if (feature?.state !== "available") return null;
+  const executor = feature.desktop_executor;
+  return executor === "server" || executor === "desktop_local"
+    ? executor
+    : null;
+}
+
+export function useDesktopPodcastTranscriptionAvailable(localOnly: boolean) {
+  const capabilities = useClientCapabilities(!localOnly);
+  return localOnly || desktopExecutor(capabilities) !== null;
+}
 
 const active = new Map<number, () => boolean>();
 const POLL_INTERVAL_MS = 2_000;
@@ -165,18 +185,21 @@ export async function runDesktopPodcastTranscription(
   try {
     const executor = localOnly
       ? "desktop_local"
-      : (await podcastApi.getTranscriptionCapability()).desktop_executor;
+      : desktopExecutor(await ensureClientCapabilities());
     if (!isCurrent() || !isSurfaceCurrent()) return false;
-    if (executor === "unavailable") {
+    if (!executor) {
       throw new ApiError(503, "Podcast transcription is unavailable.");
     }
     const publisher = executor === "server";
     if (!publisher) await assertPodcastLocalTranscriptionCanPersist();
     if (!isCurrent() || !isSurfaceCurrent()) return false;
-    const response = await startPodcastTranscriptionJob(episodeId, {
+    const job = startPodcastTranscriptionJob(episodeId, {
       force,
       executor: publisher ? "publisher_url" : "desktop_local",
     });
+    const response = await (localOnly
+      ? job
+      : refreshCapabilitiesOnRejection(job));
     if (!isCurrent()) return false;
     if (publisher) {
       const cache = getWebClientCache();

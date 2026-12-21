@@ -1,6 +1,7 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { memo } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
+import { ChromeText as Text } from "../../../components/ui/ChromeText";
 import { Highlighter, Languages, List, Zap } from "lucide-react-native";
 import { rgbaToken } from "../../../styles/tokens";
 import type { MobileReaderChromeState } from "./readerMode";
@@ -224,6 +225,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                 <List color={colors.text.secondary} size={15} />
                 <Text
                   className="text-text-secondary font-bold uppercase tracking-wider text-[10px]"
+                  maxFontSizeMultiplier={1.8}
                   numberOfLines={1}
                 >
                   {tocNavigableCount

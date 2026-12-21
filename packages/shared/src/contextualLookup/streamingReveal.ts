@@ -310,9 +310,12 @@ function advanceRevealState(
 export function usePacedStreamingTextReveal({
   text,
   isStreaming,
+  paceOnMount = false,
 }: {
   text: string;
   isStreaming: boolean;
+  /** A live response can arrive with its terminal event before the first render. */
+  paceOnMount?: boolean;
 }): StreamingTextReveal {
   const targetText = getStreamingVisibleText(text, isStreaming);
   const targetTextRef = useRef(targetText);
@@ -321,7 +324,7 @@ export function usePacedStreamingTextReveal({
   isStreamingRef.current = isStreaming;
 
   const [revealState, setRevealState] = useState(() =>
-    createInitialRevealState(targetText, isStreaming),
+    createInitialRevealState(targetText, isStreaming || paceOnMount),
   );
   const needsReset = !targetText.startsWith(revealState.visibleText);
   const hasBufferedText = revealState.visibleText.length < targetText.length;

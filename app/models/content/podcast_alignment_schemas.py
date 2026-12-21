@@ -7,6 +7,8 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.models.content.transcript_timing import TranscriptTimedSpan
+
 
 class PodcastAudioWindow(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -73,14 +75,15 @@ class PodcastPreparedAudio(BaseModel):
 
 
 class PodcastRecentTranscriptionResponse(BaseModel):
+    content_language: str = "und"
     text: str
+    timed_spans: list[TranscriptTimedSpan] | None = None
     media_start_seconds: float
     media_end_seconds: float
     prepared_audio: PodcastPreparedAudio | None = None
 
 
 class PodcastRecentTranscriptionCapability(BaseModel):
-    available: bool
     window_seconds: Literal[15] = 15
     prepared_audio: bool = True
     tempo_restoration: bool = False
@@ -112,6 +115,5 @@ class PodcastAlignmentResponse(BaseModel):
 
 
 class PodcastAlignmentCapability(BaseModel):
-    available: bool
     window_seconds: Literal[15] = 15
     max_window_seconds: Literal[30] = 30

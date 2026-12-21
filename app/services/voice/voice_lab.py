@@ -31,6 +31,9 @@ except ImportError:
 
 
 class VoiceProvider(abc.ABC):
+    # A speech recognizer or a test voice does not establish assessment support.
+    scoring_languages: frozenset[str] = frozenset()
+
     @abc.abstractmethod
     async def stt(self, audio_data: bytes, model: str = "general") -> str:
         """Transcribe audio bytes."""
@@ -112,13 +115,7 @@ class MockProvider(VoiceProvider):
         return {"voices": ["mock-male", "mock-female"]}
 
     async def assess(self, audio_data: bytes, reference_text: str) -> Dict[str, Any]:
-        return {
-            "accuracy": 95.0,
-            "fluency": 90.0,
-            "completeness": 100.0,
-            "pronunciation": 92.0,
-            "words": [],
-        }
+        raise NotImplementedError("Mock voices cannot assess pronunciation.")
 
 
 class GoogleProvider(VoiceProvider):

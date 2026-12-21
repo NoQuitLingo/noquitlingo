@@ -259,6 +259,62 @@ describe("AudioService Media3 reconciliation", () => {
     }
   });
 
+  it("keeps the live Media3 clock when a checkpoint has an older position and longer saved duration", async () => {
+    const service = audioService as any;
+    service.player = null;
+    service.media3PlaybackSession = { remove: vi.fn() };
+    service.media3PlaybackGeneration = 1;
+    vi.mocked(hasMedia3LocalActivity).mockReturnValue(true);
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      guid: "episode-42",
+      title: "Playing episode",
+      audio_url: "https://example.com/42.mp3",
+      transcript_status: "none",
+      duration_seconds: 60,
+    });
+    const syncScopeId = "test-native-scope";
+    vi.mocked(getPendingMedia3PodcastProgressSnapshots).mockResolvedValueOnce([
+      {
+        syncScopeId,
+        episodeId: 42,
+        progress: {
+          fact: "progress",
+          activityVersion: 3,
+          syncScopeId,
+          episodeId: 42,
+          reason: "playing_checkpoint",
+          isPlaying: true,
+          positionSeconds: 10,
+          durationSeconds: 55,
+          updatedAtMs: Date.now(),
+          nativeRunId: "run-playing",
+          snapshotSeq: 1,
+          sourceGeneration: 1,
+        },
+      },
+    ]);
+
+    await service.onMedia3PlaybackStatusUpdate(
+      createMedia3Status({
+        mediaId: "42",
+        reason: "tick",
+        currentTime: 10.5,
+        positionMillis: 10_500,
+        duration: 55,
+        durationMillis: 55_000,
+      }),
+      1,
+    );
+    // Inspect the repair result before the next native tick can hide a jump.
+    await service.media3LedgerReconciliationInFlight;
+    expect(usePodcastStore.getState()).toMatchObject({
+      currentEpisode: { position_seconds: 10, duration_seconds: 60 },
+      position: 10_500,
+      duration: 55_000,
+    });
+  });
+
   it("reconciles Media3 native queue transitions after background auto-advance", async ({
     onTestFinished,
   }) => {

@@ -5,6 +5,7 @@ import type { CacheResource } from "../clientCache/types";
 import {
   LocalDataError,
   type LocalCollection,
+  type LocalReadContext,
   type LocalRecord,
   type LocalResource,
 } from "./contracts";
@@ -30,6 +31,32 @@ async function retryStorageAdmission<T>(
   }
 }
 
+/** Complete snapshots and exact write receipts share the same monotonic floor.
+ * A receipt fences a stale list without giving that list a new validation time. */
+export async function snapshotRevisionFence(
+  context: LocalReadContext,
+  id: string,
+  revision: number | undefined,
+) {
+  const previous = await retryStorageAdmission(context.signal, () =>
+    context.checkpoint(id),
+  );
+  const prior = (previous?.cursor as { revision?: number } | null)?.revision;
+  if (prior !== undefined && (revision === undefined || revision < prior))
+    return;
+  return {
+    ifCheckpoint: { id, snapshot: previous?.snapshot ?? null },
+    checkpoint: {
+      id,
+      recipe: 1,
+      cursor: revision === undefined ? null : { revision },
+      snapshot: revision === undefined ? null : String(revision),
+      coverage: previous?.coverage ?? "partial",
+      synchronizedAt: previous?.synchronizedAt ?? 0,
+    },
+  };
+}
+
 /** Small, domain-declared snapshots reuse an existing strict allowlist projection.
  * This helper does not intercept requests or persist arbitrary query results.
  * Catalog pagination, commands and versioned bytes have their own owners. */
@@ -37,6 +64,7 @@ export function snapshotLocalResource<T>(
   feature: string,
   resource: CacheResource<T>,
   collection: LocalCollection = "resource-snapshots",
+  revisionOf?: (data: T) => number | undefined,
 ): LocalResource<T> {
   const id = `${feature}:${createCacheKey(resource)}`;
   const admissionId = `${id}:admission`;
@@ -120,8 +148,13 @@ export function snapshotLocalResource<T>(
         throw new LocalDataError("invalid-data");
       if (resource.validateStored && !resource.validateStored(response.data))
         return;
+      const fence = revisionOf
+        ? await snapshotRevisionFence(context, id, revisionOf(response.data))
+        : undefined;
+      if (revisionOf && !fence) return;
       await commit({
         origin: "remote",
+        ifCheckpoint: fence?.ifCheckpoint,
         upserts: [
           projectedRecord(collection, id, response.data, { parent: feature }),
         ],
@@ -129,9 +162,9 @@ export function snapshotLocalResource<T>(
         checkpoint: {
           id,
           recipe: 1,
-          cursor: null,
+          cursor: fence?.checkpoint.cursor ?? null,
           coverage: "complete",
-          snapshot: response.etag ?? null,
+          snapshot: fence?.checkpoint.snapshot ?? response.etag ?? null,
           synchronizedAt: Date.now(),
         },
       });

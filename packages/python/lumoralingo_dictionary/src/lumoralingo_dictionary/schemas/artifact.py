@@ -42,7 +42,17 @@ class DictionaryLicense(BaseModel):
     redistributable: bool = False
 
 
-class DictionaryArtifactManifest(BaseModel):
+class DictionarySourceLanguages(BaseModel):
+    # Unqualified legacy packages were built for English headwords. Neither
+    # the definition language nor an available translation changes that index.
+    headword_language: DictionaryLanguage = "en"
+    entry_languages: list[DictionaryLanguage] = Field(default_factory=lambda: ["en"])
+    pronunciation_languages: list[DictionaryLanguage] = Field(
+        default_factory=lambda: ["en"]
+    )
+
+
+class DictionaryArtifactManifest(DictionarySourceLanguages):
     source_id: str
     display_name: str
     kind: DictionarySourceKind
@@ -75,7 +85,7 @@ class DictionaryArtifactManifest(BaseModel):
         return list(dict.fromkeys(cleaned))
 
 
-class DictionarySourceSummary(BaseModel):
+class DictionarySourceSummary(DictionarySourceLanguages):
     source_id: str
     display_name: str
     kind: DictionarySourceKind
@@ -141,6 +151,14 @@ class DictionaryRuntimeStatus(BaseModel):
 class DictionarySourceListResponse(BaseModel):
     items: list[DictionarySourceSummary] = Field(default_factory=list)
     runtime: DictionaryRuntimeStatus = Field(default_factory=DictionaryRuntimeStatus)
+
+    def for_language(self, learning_language: str) -> "DictionarySourceListResponse":
+        items = [s for s in self.items if s.headword_language == learning_language]
+        if len(items) == len(self.items):
+            return self
+        if self.runtime.state == "unavailable":
+            return self.model_copy(update={"items": items})
+        return DictionarySourceListResponse(items=items)
 
     @model_validator(mode="after")
     def _derive_runtime_when_omitted(self) -> "DictionarySourceListResponse":

@@ -2,18 +2,13 @@
 
 from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import Field, TypeAdapter
 
-Id = Annotated[str, Field(min_length=1, max_length=256)]
-Quote = Annotated[str, Field(min_length=1, max_length=768)]
-Rate = Annotated[float, Field(ge=0.5, le=2.0)]
-Seconds = Annotated[float, Field(ge=0, le=604800)]
-Counter = Annotated[int, Field(ge=0, le=9_007_199_254_740_991)]
-Day = Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+from app.assistant_config import AssistantModelId, ProviderId
+from app.models.core.language_schemas import LearningLanguage
 
-
-class Wire(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False, hide_input_in_errors=True)
+from .learning import ActivePage, LearningAction, LearningResult
+from .wire import Counter, Day, Id, Quote, Rate, Seconds, Wire
 
 
 class Envelope(Wire):
@@ -74,6 +69,7 @@ class ReadContext(Wire):
 
 
 class FindHighlight(Wire):
+    learning_language: LearningLanguage
     name: Literal["find_highlight"]
     query: Annotated[str, Field(max_length=96)]
 
@@ -95,13 +91,48 @@ class LessonCommand(Wire):
 
 
 class WordCommand(Wire):
+    learning_language: LearningLanguage
     name: Literal["lookup_word", "save_word"]
     source_id: Id
     word: Annotated[str, Field(min_length=1, max_length=96)]
 
 
-Action = SetSpeed | Seek | RepeatSegment | OpenDestination | ReadContext | FindHighlight | StudyTime | DeviceContext | LessonCommand | WordCommand
-Name = Literal["set_speed", "seek", "repeat_segment", "open_destination", "read_context", "find_highlight", "recorded_study_time", "device_context", "play", "pause", "next_sentence", "previous_sentence", "lookup_word", "save_word"]
+Action = (
+    SetSpeed
+    | Seek
+    | RepeatSegment
+    | OpenDestination
+    | ReadContext
+    | FindHighlight
+    | StudyTime
+    | DeviceContext
+    | LessonCommand
+    | WordCommand
+    | LearningAction
+)
+Name = Literal[
+    "set_speed",
+    "seek",
+    "repeat_segment",
+    "open_destination",
+    "read_context",
+    "find_highlight",
+    "recorded_study_time",
+    "device_context",
+    "play",
+    "pause",
+    "next_sentence",
+    "previous_sentence",
+    "lookup_word",
+    "save_word",
+    "list_highlights",
+    "read_chapter",
+    "word_activity",
+    "due_review_words",
+    "podcast_history",
+    "podcast_transcript",
+]
+ServerAction = FindHighlight | StudyTime | LearningAction
 TOOL_COUNT = len(get_args(Name))
 ACTION = TypeAdapter(Action)
 
@@ -120,6 +151,7 @@ class Player(Wire):
 
 
 class Snapshot(Wire):
+    learning_language: LearningLanguage | None = None
     revision: Counter
     observed_ms: Counter
     scene: Id
@@ -129,6 +161,7 @@ class Snapshot(Wire):
     source_id: Id | None
     timezone: Id
     actions: Annotated[list[Name], Field(max_length=TOOL_COUNT)]
+    page: ActivePage | None = None
 
 
 class ToolCall(Envelope):
@@ -177,6 +210,7 @@ class Evidence(Wire):
 
 
 class SearchResult(Wire):
+    learning_language: LearningLanguage
     name: Literal["find_highlight"]
     coverage: Literal["complete", "partial"]
     entries: Annotated[list[Evidence], Field(max_length=8)]
@@ -210,6 +244,7 @@ class SentencePosition(Wire):
 
 
 class WordDefinition(Wire):
+    learning_language: LearningLanguage
     name: Literal["lookup_word"]
     source_id: Id
     word: Id
@@ -218,6 +253,7 @@ class WordDefinition(Wire):
 
 
 class SavedWord(Wire):
+    learning_language: LearningLanguage
     name: Literal["save_word"]
     source_id: Id
     word: Id
@@ -226,12 +262,44 @@ class SavedWord(Wire):
 
 class Success(Wire):
     status: Literal["succeeded"]
-    data: AppliedSpeed | AppliedSeek | PlayedSegment | Opened | ContextWindow | SearchResult | RecordedTime | DeviceReading | PlaybackState | SentencePosition | WordDefinition | SavedWord
+    data: (
+        AppliedSpeed
+        | AppliedSeek
+        | PlayedSegment
+        | Opened
+        | ContextWindow
+        | SearchResult
+        | RecordedTime
+        | DeviceReading
+        | PlaybackState
+        | SentencePosition
+        | WordDefinition
+        | SavedWord
+        | LearningResult
+    )
 
 
 class Failure(Wire):
-    status: Literal["failed", "denied", "unsupported", "stale", "cancelled", "timed_out", "outcome_unknown"]
-    code: Literal["invalid_arguments", "not_admitted", "not_available", "target_changed", "cancelled", "deadline", "unconfirmed", "capacity", "scope_retired"]
+    status: Literal[
+        "failed",
+        "denied",
+        "unsupported",
+        "stale",
+        "cancelled",
+        "timed_out",
+        "outcome_unknown",
+    ]
+    code: Literal[
+        "invalid_arguments",
+        "not_admitted",
+        "not_available",
+        "target_changed",
+        "cancelled",
+        "deadline",
+        "unconfirmed",
+        "capacity",
+        "scope_retired",
+    ]
 
 
 class ToolResult(Envelope):
@@ -240,11 +308,30 @@ class ToolResult(Envelope):
     result: Success | Failure
 
 
+class LiveAssistantModel(Wire):
+    id: AssistantModelId
+    provider: ProviderId
+    name: str
+
+
+class LiveAssistantCapability(Wire):
+    state: Literal["available", "locked"]
+    surface: Literal["api", "fixture"]
+    models: list[LiveAssistantModel]
+
+
 class Start(Envelope):
     type: Literal["session.start"]
+    model_id: AssistantModelId
+    provider: ProviderId
     platform: Literal["web", "desktop", "mobile"]
     capabilities: Annotated[list[Capability], Field(max_length=TOOL_COUNT)]
-    permission: Literal["allow_google_live_for_session"]
+    available: Annotated[list[Name], Field(max_length=TOOL_COUNT)] | None = None
+    permission: Literal[
+        "allow_google_live_for_session",
+        "allow_openai_realtime_for_session",
+        "allow_openai_live_for_session",
+    ]
     resume: bool
     camera_version: Literal[1, 2] | None = None
 
@@ -262,7 +349,11 @@ MAX_CAMERA_BASE64 = 4 * ((CAMERA_LIMITS.max_bytes + 2) // 3)
 
 class CameraStart(Envelope):
     type: Literal["camera.start"]
-    permission: Literal["share_camera_with_google_for_session"]
+    permission: Literal[
+        "share_camera_with_google_for_session",
+        "share_camera_with_openai_realtime_for_session",
+        "share_camera_with_openai_live_for_session",
+    ]
 
 
 class CameraFrame(Envelope):
@@ -279,13 +370,26 @@ class FrameReceipt(Envelope):
 
 class UserSpeech(Envelope):
     """Server observation of microphone activity; never a grant or an instruction to open a sensor."""
+
     type: Literal["user.speech"]
     active: bool
     audio_offset_ms: Counter | None = None
+    utterance_id: Id | None = None
+
+
+class SessionProfile(Wire):
+    """Server-selected behavior, not client authorization or model configuration."""
+
+    conversation_mode: Literal["turn_based", "full_duplex"]
+    tool_mode: Literal["native", "delegated"]
+    playback_mode: Literal["stream", "tracked_items", "continuous"]
+    supports_camera: bool
+    supports_recovery: bool
 
 
 class Ready(Envelope):
     type: Literal["session.ready"]
+    profile: SessionProfile
     reconcile: Annotated[list[Id], Field(max_length=8)]
     camera: CameraLimits | None = None
 
@@ -298,6 +402,25 @@ class Context(Envelope):
 class Input(Envelope):
     type: Literal["input.text"]
     text: Annotated[str, Field(min_length=1, max_length=2048)]
+
+
+class InputRoute(Envelope):
+    """Observed speaker route for microphone input, not a request to switch devices."""
+
+    type: Literal["input.route"]
+    speakerphone: bool
+
+
+class PlaybackItem(Envelope):
+    type: Literal["playback.item"]
+    playback_id: Id
+
+
+class PlaybackReport(Envelope):
+    type: Literal["playback.report"]
+    playback_id: Id
+    played_ms: Counter
+    interrupted: bool
 
 
 class Control(Envelope):
@@ -314,10 +437,36 @@ class Output(Envelope):
     type: Literal["transcript.delta"]
     role: Literal["user", "assistant"]
     text: Annotated[str, Field(min_length=1, max_length=4096)]
+    utterance_id: Id | None = None
 
 
 class State(Envelope):
-    type: Literal["response.done", "response.interrupted", "speech.done", "session.lost"]
+    type: Literal[
+        "response.done",
+        "response.interrupted",
+        "speech.done",
+        "session.lost",
+        "session.recovering",
+        "session.recovered",
+    ]
 
 
-MESSAGE = TypeAdapter(ToolCall | ToolResult | Start | Ready | Context | Input | Control | Cancel | Output | State | CameraStart | CameraFrame | FrameReceipt | UserSpeech)
+MESSAGE = TypeAdapter(
+    ToolCall
+    | ToolResult
+    | Start
+    | Ready
+    | Context
+    | Input
+    | InputRoute
+    | Control
+    | Cancel
+    | Output
+    | State
+    | CameraStart
+    | CameraFrame
+    | FrameReceipt
+    | UserSpeech
+    | PlaybackItem
+    | PlaybackReport
+)

@@ -53,6 +53,8 @@
     "local-data:check": "pnpm local-data:boundaries && pnpm local-data:coverage:check && node --test scripts/__tests__/local-data-boundaries.test.mjs",
     "format:staged": "node scripts/format-staged.mjs --write",
     "format:staged:check": "node scripts/format-staged.mjs --check",
+    "language:sync-extension": "uv run python scripts/sync_language_extension.py",
+    "language:check-extension": "uv run python scripts/sync_language_extension.py --check",
     "hooks:install": "node scripts/install-git-hooks.mjs"
   },
   "devDependencies": {

@@ -223,14 +223,16 @@ const styles = createThemedStyles(({ colors }) => ({
     paddingBottom: 24,
     width: "49%",
   },
+  // Cap the stage first. On wide grids Yoga otherwise derives the height
+  // from the percentage width before applying maxWidth.
   coverStage: {
-    aspectRatio: 1,
     marginBottom: 8,
     maxWidth: 184,
     width: "80%",
   },
   coverButton: {
-    ...StyleSheet.absoluteFill,
+    width: "100%",
+    aspectRatio: 1,
     borderRadius: 12,
   },
   pressed: {

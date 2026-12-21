@@ -6,6 +6,10 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import {
+  pageProgressKey,
+  type PageBookmark,
+} from "@lumoralingo/shared/page-progress";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pdfApiMocks = vi.hoisted(() => ({
@@ -140,6 +144,10 @@ vi.mock("../../components/layout/AppTopNav", () => ({
   default: () => <nav aria-label="Primary navigation" />,
 }));
 
+import {
+  getPdfProgressStoreForTest,
+  getPdfReadModelTestCache,
+} from "./pdfReadModelTestAdapter";
 import {
   renderReader,
   createPdfDocumentMock,
@@ -399,18 +407,95 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     fireEvent.load(initialImages[0]);
     expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(3);
     fireEvent.error(initialImages[1]);
-    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(4);
+    expect(initialImages[1]).not.toBeInTheDocument();
+    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(3);
     fireEvent.load(initialImages[0]);
-    fireEvent.error(initialImages[1]);
     act(() => observer?.trigger(buttons));
-    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(4);
+    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(3);
     expect(initialImages[0]).toBeVisible();
-    expect(initialImages[1]).toBeInTheDocument();
+    expect(buttons[1]).toBeEnabled();
+    expect(buttons[1].querySelector("img")).toBeNull();
     const user = userEvent.setup();
     await user.click(buttons[99]);
     expect(await screen.findByLabelText("PDF page 100 canvas")).toBeVisible();
-    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(4);
+    expect(thumbnailNav.querySelectorAll("img[src]")).toHaveLength(3);
   });
+
+  it.each(["page", "scroll", "wheel", "conflict"])(
+    "reconciles an opening bookmark only while the reader is untouched (%s)",
+    async (scenario) => {
+      const observers = controlThumbnailObserver();
+      const aligned: string[] = [];
+      vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(
+        function (this: HTMLElement) {
+          const index = this.dataset.pdfScrollPageIndex;
+          if (index !== undefined) aligned.push(index);
+        },
+      );
+      if (scenario === "scroll")
+        window.localStorage.setItem("lumoralingo.pdf.readerMode", "scroll");
+      const saved: PageBookmark = {
+        schema: 1,
+        scope: getPdfReadModelTestCache().getScope()!,
+        sourceType: "pdf",
+        sourceId: "pdf:sample-pdf:0",
+        revision: PDF_DOCUMENT_REVISION,
+        pageCount: 6,
+        pageIndex: 3,
+        completed: false,
+        pending: scenario === "conflict",
+        writeId: "existing-page-four",
+        baseVersion: "a".repeat(64),
+      };
+      const store = getPdfProgressStoreForTest();
+      const key = pageProgressKey(saved);
+      await store.compareAndSet(key, null, JSON.stringify(saved));
+      const live = deferred<Record<string, unknown>>();
+      pdfApiMocks.getPdfBundle.mockResolvedValue(createPdfBundleMock(6));
+      pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValue(
+        createPdfDocumentMock(6),
+      );
+      pdfApiMocks.getPdfProgress.mockReturnValueOnce(live.promise);
+      renderReader();
+      expect(await screen.findByText("Page 4 of 6")).toBeVisible();
+      expect(await screen.findByLabelText("PDF page 4 canvas")).toBeVisible();
+      if (scenario === "wheel")
+        fireEvent.wheel(screen.getByLabelText("PDF page 4 canvas"));
+      if (scenario === "scroll") {
+        await waitFor(() => expect(aligned).toContain("3"));
+        const first = document.querySelector(
+          '[data-pdf-scroll-page-index="0"]',
+        )!;
+        const observer = observers.findLast((item) =>
+          item.observe.mock.calls.some(([element]) => element === first),
+        );
+        // The viewport can still report its old position during alignment.
+        await act(async () => observer!.trigger([first]));
+        expect(screen.getByText("Page 4 of 6")).toBeVisible();
+      }
+      await act(async () => {
+        live.resolve({ anchor: { kind: "page", index: 5 } });
+      });
+      if (scenario === "conflict") {
+        expect(
+          await screen.findByRole("region", { name: /continue/i }),
+        ).toBeVisible();
+      } else {
+        await waitFor(async () =>
+          expect(JSON.parse((await store.read(key))!).pageIndex).toBe(5),
+        );
+      }
+      const expected = scenario === "wheel" || scenario === "conflict" ? 4 : 6;
+      expect(await screen.findByText(`Page ${expected} of 6`)).toBeVisible();
+      expect(
+        await screen.findByLabelText(`PDF page ${expected} canvas`),
+      ).toBeVisible();
+      if (scenario === "scroll")
+        await waitFor(() => expect(aligned.at(-1)).toBe("5"));
+      expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
+      expect(pdfApiMocks.getPdfProgress).toHaveBeenCalledOnce();
+    },
+  );
 
   it("scrolls restored continuous PDF reading progress into view", async () => {
     window.localStorage.setItem("lumoralingo.pdf.readerMode", "scroll");
@@ -554,6 +639,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
       instance.observe.mock.calls.some(([target]) => target === thirdPageSlot),
     );
     expect(pageObserver).toBeDefined();
+    fireEvent.wheel(thirdPageSlot as Element);
     pageObserver?.trigger([
       {
         target: thirdPageSlot as Element,
@@ -633,16 +719,19 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
         });
       });
 
+    fireEvent.pointerDown(viewport);
     fireEvent.scroll(viewport);
 
     await waitFor(() =>
       expect(screen.getByText("Page 11 of 20")).toBeVisible(),
     );
     expect(await screen.findByLabelText("PDF page 11 canvas")).toBeVisible();
-    expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
-      "pdf:sample-pdf:0",
-      10,
-      PDF_DOCUMENT_REVISION,
+    await waitFor(() =>
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        10,
+        PDF_DOCUMENT_REVISION,
+      ),
     );
   });
 
@@ -706,6 +795,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
         });
       });
 
+    fireEvent.wheel(viewport);
     fireEvent.scroll(viewport);
 
     await waitFor(() => expect(screen.getByText("Page 6 of 8")).toBeVisible());
@@ -755,6 +845,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     const tenthThumbnail = screen.getByRole("button", {
       name: "Page thumbnail 10",
     });
+    fireEvent.wheel(tenthPageSlot as Element);
     const thumbnailScrollIntoView = vi.fn();
     Object.defineProperty(tenthThumbnail, "scrollIntoView", {
       configurable: true,
@@ -826,6 +917,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     const firstThumbnailImage =
       within(thumbnailNav).getByAltText("Page 1 thumbnail");
     fireEvent.load(firstThumbnailImage);
+    fireEvent.wheel(document.querySelector("[data-pdf-reader-viewport]")!);
     const tenthPageSlot = document.querySelector(
       '[data-pdf-scroll-page-index="9"]',
     );

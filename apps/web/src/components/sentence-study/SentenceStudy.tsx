@@ -10,6 +10,11 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  canonicalizeText,
+  identifyLexicalItem,
+  materialLanguage,
+} from "@lumoralingo/language-core";
 import { X } from "lucide-react";
 import {
   useActiveLearning,
@@ -56,6 +61,7 @@ import {
   isSentenceStudyCapableBundle,
   type LookupOrigin,
   loadSentenceStudyContent,
+  reopenContinueBook,
   parseResumeAnchor,
   createReadingProgressBinding,
   createReadingBookmarkController,
@@ -68,6 +74,7 @@ import {
   useSentenceStudyHelp,
   type SentenceHelpMode,
   useLocalDataResource,
+  ReadingTextContext,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
@@ -146,6 +153,7 @@ interface ArticleBlock {
 
 interface CurrentArticle {
   id: string;
+  core_revision?: string;
   content_revision?: string;
   title: string;
   full_text?: string;
@@ -173,6 +181,13 @@ interface AcceptedStudyAdvance {
 
 interface LastSession {
   source_id?: string;
+}
+
+// A retry must retain whether this was a chosen chapter or a passive restore.
+interface StudyTarget {
+  sourceId: string;
+  intent: "open" | "restore" | "refresh";
+  initialIndex?: number;
 }
 
 interface CollocationResponse {
@@ -210,7 +225,7 @@ const ScopedSentenceStudy = () => {
   const cache = getWebClientCache();
   const [cachedPreview, setCachedPreview] = useState<ReadingCore | null>(null);
   const readAbortRef = useRef<AbortController | null>(null);
-  const studyTargetRef = useRef<string | null>(null);
+  const studyTargetRef = useRef<StudyTarget | null>(null);
   const studyReadBusyRef = useRef(false);
   const studyRefreshQueuedRef = useRef(false);
   const studyOwnerRef = useRef<{
@@ -257,7 +272,6 @@ const ScopedSentenceStudy = () => {
   const [wordClicks, setWordClicks] = useState<string[]>([]);
   const [phraseClicks, setPhraseClicks] = useState<string[]>([]);
   const [startTime, setStartTime] = useState<number | null>(null);
-  const studyHelp = useSentenceStudyHelp();
   const [isStudyContextVisible, setIsStudyContextVisible] = useState(false);
 
   // Global difficult words (for highlighting)
@@ -278,6 +292,18 @@ const ScopedSentenceStudy = () => {
   } = useSentenceStudyCompletion(sentenceStudyApi.getStudyHighlights);
 
   const {
+    state: { settings },
+  } = useGlobalState();
+  const { learningLanguage, contentLanguage } = materialLanguage(
+    currentArticle?.metadata,
+    settings.learningLanguage,
+  );
+  const readingText = useMemo(
+    () => ({ learningLanguage, revision: currentArticle?.core_revision }),
+    [learningLanguage, currentArticle?.core_revision],
+  );
+  const studyHelp = useSentenceStudyHelp(learningLanguage);
+  const {
     selectedWord,
     inspectorData,
     isInspecting,
@@ -293,7 +319,10 @@ const ScopedSentenceStudy = () => {
     setExtraContext,
     recordLookupInteraction,
     addToReview,
-  } = useWordExplainer({ contentRevision: currentArticle?.content_revision });
+  } = useWordExplainer({
+    contentLanguage,
+    contentRevision: currentArticle?.content_revision,
+  });
 
   // Collocations
   const [collocations, setCollocations] = useState<Collocation[]>([]);
@@ -301,10 +330,7 @@ const ScopedSentenceStudy = () => {
   const { allowed: phraseAllowed, canUse: canGeneratePhrases } =
     useAiFeaturePermission("phrase", view === VIEW_STATES.STUDYING);
 
-  const {
-    state: { settings },
-  } = useGlobalState();
-  const highlightState = useHighlightState();
+  const highlightState = useHighlightState(learningLanguage);
   const catalogResource = useMemo(
     () => snapshotLocalResource("library", epubStudyCatalogResource(authFetch)),
     [],
@@ -325,19 +351,37 @@ const ScopedSentenceStudy = () => {
   const globalDifficultWords = useMemo(() => {
     const next = new Set(highlightState.studyWordSet);
     sessionDifficultItems.forEach((item) => {
-      if (!item.includes(" ")) next.add(item);
+      if (
+        learningLanguage &&
+        identifyLexicalItem(item, learningLanguage).itemType === "word"
+      )
+        next.add(item);
     });
     sessionKnownWords.forEach((item) => next.delete(item));
     return next;
-  }, [highlightState.studyWordSet, sessionDifficultItems, sessionKnownWords]);
+  }, [
+    highlightState.studyWordSet,
+    learningLanguage,
+    sessionDifficultItems,
+    sessionKnownWords,
+  ]);
   const globalDifficultPhrases = useMemo(() => {
     const next = new Set(highlightState.studyPhraseSet);
     sessionDifficultItems.forEach((item) => {
-      if (item.includes(" ")) next.add(item);
+      if (
+        learningLanguage &&
+        identifyLexicalItem(item, learningLanguage).itemType === "phrase"
+      )
+        next.add(item);
     });
     sessionKnownWords.forEach((item) => next.delete(item));
     return next;
-  }, [highlightState.studyPhraseSet, sessionDifficultItems, sessionKnownWords]);
+  }, [
+    highlightState.studyPhraseSet,
+    learningLanguage,
+    sessionDifficultItems,
+    sessionKnownWords,
+  ]);
   const effectiveKnownWords = useMemo(
     () =>
       new Set([
@@ -379,16 +423,7 @@ const ScopedSentenceStudy = () => {
   const collocationOwner = useRef<{ sourceId: string; paused: boolean } | null>(
     null,
   );
-  const startStudyingRef = useRef<
-    (
-      sourceId: string,
-      options?: {
-        background?: boolean;
-        initialIndex?: number;
-        forcePreparation?: boolean;
-      },
-    ) => Promise<void>
-  >(async () => {});
+  const startStudyingRef = useRef<typeof startStudying>(async () => {});
   const advanceToNextRef = useRef<
     (
       result: "clear" | "unclear",
@@ -611,7 +646,9 @@ const ScopedSentenceStudy = () => {
   const helpLoading = helpActive && (help.gating || help.loading);
   const sentenceStudyActivityContribution = useMemo(
     () =>
-      currentArticle?.id && flatSentences.length > 0
+      currentArticle?.id &&
+      view === VIEW_STATES.STUDYING &&
+      flatSentences.length > 0
         ? createFocusedSentenceActivityContribution({
             id: "web:sentence-study",
             platform: getActivityPlatform(),
@@ -619,9 +656,11 @@ const ScopedSentenceStudy = () => {
             title: currentArticle.title,
             priority: 50,
             resource: {
+              learningLanguage,
               type: "article",
               id: currentArticle.id,
               title: currentArticle.title,
+              revision: currentArticle.core_revision,
             },
             sentences: flatSentences.map((sentence, index) => ({
               index,
@@ -648,6 +687,7 @@ const ScopedSentenceStudy = () => {
           })
         : null,
     [
+      learningLanguage,
       currentArticle,
       currentIndex,
       flatSentences,
@@ -665,6 +705,7 @@ const ScopedSentenceStudy = () => {
     () =>
       [
         currentArticle?.id || "",
+        currentArticle?.core_revision || "",
         studySessionId,
         currentIndex,
         selectedWord || "",
@@ -904,7 +945,9 @@ const ScopedSentenceStudy = () => {
                   });
               });
           }
-          await startStudyingRef.current(urlSourceId, {
+          await startStudyingRef.current({
+            sourceId: urlSourceId,
+            intent: "open",
             initialIndex: sentenceIndex ?? undefined,
           });
           return;
@@ -912,7 +955,7 @@ const ScopedSentenceStudy = () => {
 
         const [booksData, lastSession] = (await Promise.all([
           sentenceStudyApi.getBooks({ refresh: initialReloadVersion > 0 }),
-          sentenceStudyApi.getLastSession(),
+          sentenceStudyApi.getLastSession(settings.learningLanguage),
         ])) as [{ items?: BookItem[] }, LastSession | null];
         if (cancelled) return;
 
@@ -925,7 +968,10 @@ const ScopedSentenceStudy = () => {
           lastSourceId &&
           getSentenceStudySourceType(lastSourceId) === "plain_text"
         ) {
-          await startStudyingRef.current(lastSourceId);
+          await startStudyingRef.current({
+            sourceId: lastSourceId,
+            intent: "restore",
+          });
           return;
         }
 
@@ -964,7 +1010,10 @@ const ScopedSentenceStudy = () => {
           lastSourceId &&
           sorted.some((article) => article.source_id === lastSourceId)
         ) {
-          await startStudyingRef.current(lastSourceId);
+          await startStudyingRef.current({
+            sourceId: lastSourceId,
+            intent: "restore",
+          });
         }
       } catch (e) {
         if (cancelled) return;
@@ -991,7 +1040,12 @@ const ScopedSentenceStudy = () => {
     return () => {
       cancelled = true;
     };
-  }, [initialReloadVersion, sortArticlesByActivity, t]);
+  }, [
+    initialReloadVersion,
+    settings.learningLanguage,
+    sortArticlesByActivity,
+    t,
+  ]);
 
   // Update extra context for explain-word API when sentence changes
   useEffect(() => {
@@ -1090,7 +1144,12 @@ const ScopedSentenceStudy = () => {
   useEffect(() => {
     const sourceId = currentArticle?.id;
     const currentSentenceText = flatSentences[currentIndex]?.text;
-    if (!sourceId || !currentSentenceText || view !== VIEW_STATES.STUDYING) {
+    if (
+      learningLanguage !== "en" ||
+      !sourceId ||
+      !currentSentenceText ||
+      view !== VIEW_STATES.STUDYING
+    ) {
       collocationSentence.current = null;
       setCollocations([]);
       return;
@@ -1157,25 +1216,24 @@ const ScopedSentenceStudy = () => {
     currentIndex,
     view,
     flatSentences,
+    learningLanguage,
     canGeneratePhrases,
     phraseAllowed,
   ]);
 
   async function startStudying(
-    sourceId: string,
-    options: {
-      background?: boolean;
-      initialIndex?: number;
-      forcePreparation?: boolean;
-    } = {},
+    target: StudyTarget,
+    options: { forcePreparation?: boolean } = {},
   ) {
+    const { sourceId, intent } = target;
+    const background = intent === "refresh";
     const sessionEpoch = nextSessionEpoch();
     readAbortRef.current?.abort();
     const controller = new AbortController();
     readAbortRef.current = controller;
-    studyTargetRef.current = sourceId;
+    studyTargetRef.current = target;
     studyReadBusyRef.current = true;
-    if (!options.background) studyRefreshQueuedRef.current = false;
+    if (!background) studyRefreshQueuedRef.current = false;
     const admission = cache.getAdmission();
     const scope = admission.scope;
     const runtimeCurrent = authService.captureLocalAdmissionGuard();
@@ -1239,7 +1297,7 @@ const ScopedSentenceStudy = () => {
           if (!readCurrent()) return;
           const owner = studyOwnerRef.current;
           if (
-            options.background &&
+            background &&
             owner?.id === snapshot.data.id &&
             owner.revision === snapshot.data.core_revision &&
             owner.binding.isCurrent()
@@ -1267,7 +1325,7 @@ const ScopedSentenceStudy = () => {
           return pending?.request ?? null;
         },
         prepareProgress: async (source, signal) => {
-          if (options.background && !retired) return false;
+          if (background && !retired) return false;
           await stoppingPrevious;
           return createReadingProgressPreparer({
             storage: getWebReadingProgressStorage(),
@@ -1313,7 +1371,7 @@ const ScopedSentenceStudy = () => {
 
       article.highlightSet = buildCurrentHighlightsRef.current(article);
       if (
-        options.background &&
+        background &&
         !retired &&
         studyOwnerRef.current?.id === article.id &&
         studyOwnerRef.current.binding.isCurrent()
@@ -1346,11 +1404,11 @@ const ScopedSentenceStudy = () => {
       setPhraseClicks([]);
 
       const initialIndex =
-        options.initialIndex !== undefined
+        target.initialIndex !== undefined
           ? Math.max(
               0,
               Math.min(
-                Math.floor(options.initialIndex),
+                Math.floor(target.initialIndex),
                 Math.max(0, totalSentences - 1),
               ),
             )
@@ -1423,6 +1481,10 @@ const ScopedSentenceStudy = () => {
         setCurrentIndex(0);
         setView(VIEW_STATES.COMPLETED);
         void loadCompletion({
+          learningLanguage: materialLanguage(
+            article.metadata,
+            settings.learningLanguage,
+          ).learningLanguage,
           sourceId: article.id,
           totalSentences,
           isCurrent: owner.binding.isCurrent,
@@ -1444,6 +1506,14 @@ const ScopedSentenceStudy = () => {
       setCurrentIndex(initialIndex);
       setStartTime(Date.now());
       setView(VIEW_STATES.STUDYING);
+      if (intent === "open" && owner.sourceType === "epub") {
+        void reopenContinueBook(owner.id).catch((error) => {
+          reportWebActionFailure(error, {
+            operation: "sentence_study.continue.reopen",
+            severity: "warning",
+          });
+        });
+      }
     } catch (e) {
       if (!readCurrent()) {
         return;
@@ -1454,7 +1524,7 @@ const ScopedSentenceStudy = () => {
         ["unauthorized", "forbidden", "not-found", "revision-changed"].includes(
           e.code,
         );
-      if (options.background && studyOwnerRef.current && !withdrawal) return;
+      if (background && studyOwnerRef.current && !withdrawal) return;
       if (withdrawal) {
         retireStudyOwner();
         closeInspector();
@@ -1491,7 +1561,10 @@ const ScopedSentenceStudy = () => {
           queueMicrotask(() => {
             const owner = studyOwnerRef.current;
             if (owner)
-              void startStudyingRef.current(owner.id, { background: true });
+              void startStudyingRef.current({
+                sourceId: owner.id,
+                intent: "refresh",
+              });
           });
         }
       }
@@ -1511,7 +1584,7 @@ const ScopedSentenceStudy = () => {
         studyRefreshQueuedRef.current = true;
         return;
       }
-      void startStudyingRef.current(owner.id, { background: true });
+      void startStudyingRef.current({ sourceId: owner.id, intent: "refresh" });
     };
     const unsubscribe = cache.subscribe((change) => {
       if (
@@ -1593,10 +1666,13 @@ const ScopedSentenceStudy = () => {
         (activeView === VIEW_STATES.STUDYING && index !== currentIndex)
       )
         return;
-      const cleanWord = word.toLowerCase().trim();
+      if (!learningLanguage || !word.trim()) return;
+      const { canonicalText: cleanWord, itemType } = identifyLexicalItem(
+        word,
+        learningLanguage,
+      );
       if (cleanWord.length < 2) return;
-
-      const hasMultipleWords = cleanWord.includes(" ");
+      const hasMultipleWords = itemType === "phrase";
 
       // Immediately mark as "difficult"/highlighted for this session
       setSessionDifficultItems((prev) => {
@@ -1622,6 +1698,8 @@ const ScopedSentenceStudy = () => {
       void (async () => {
         try {
           await sentenceStudyApi.recordReviewEvidence({
+            learning_language: learningLanguage,
+            content_language: contentLanguage,
             source_id: currentArticle.id,
             content_revision: currentArticle.content_revision,
             sentence_index: currentIndex,
@@ -1672,7 +1750,7 @@ const ScopedSentenceStudy = () => {
             index: Math.max(0, currentIndex - 1) + offset,
           }));
         baseOpenLookup({
-          text: cleanWord,
+          text: word,
           sentence: sentenceText,
           keyWord,
           sceneKind: "sentence_study",
@@ -1692,6 +1770,8 @@ const ScopedSentenceStudy = () => {
       wordClicks,
       phraseClicks,
       baseOpenLookup,
+      learningLanguage,
+      contentLanguage,
       flatSentences,
       currentIndex,
       currentArticle?.id,
@@ -1722,7 +1802,10 @@ const ScopedSentenceStudy = () => {
         const { record, helpMode } = studyHelp.getAnswer();
         const dwellTime = Date.now() - (startTime ?? Date.now());
         const currentSentence = flatSentences[currentIndex];
+        if (!learningLanguage) return;
         const saved = await sentenceStudyApi.recordLearning({
+          learning_language: learningLanguage,
+          content_language: contentLanguage,
           source_type: getSentenceStudySourceType(currentArticle.id),
           source_id: currentArticle.id,
           content_revision: currentArticle.content_revision,
@@ -1761,6 +1844,8 @@ const ScopedSentenceStudy = () => {
     }
   }, [
     currentArticle,
+    learningLanguage,
+    contentLanguage,
     currentIndex,
     wordClicks,
     phraseClicks,
@@ -1780,6 +1865,7 @@ const ScopedSentenceStudy = () => {
       {
         key: `${studySessionId}:${currentIndex}`,
         text: sentence,
+        contentLanguage,
         sourceId: currentArticle.id,
         sourceType: owner.sourceType,
         revision: currentArticle.content_revision,
@@ -1861,6 +1947,7 @@ const ScopedSentenceStudy = () => {
       viewRef.current = VIEW_STATES.COMPLETED;
       setView(VIEW_STATES.COMPLETED);
       void loadCompletion({
+        learningLanguage,
         sourceId: currentArticle.id,
         totalSentences: flatSentences.length,
         isCurrent: owner.binding.isCurrent,
@@ -2006,9 +2093,9 @@ const ScopedSentenceStudy = () => {
   const handleMarkAsKnown = useCallback(
     async (word: string) => {
       const owner = studyOwnerRef.current;
-      if (!owner?.binding.isCurrent()) return false;
+      if (!learningLanguage || !owner?.binding.isCurrent()) return false;
       // Update the sentence highlight while the lookup remains open.
-      const lowerWord = word.toLowerCase();
+      const lowerWord = canonicalizeText(word, learningLanguage);
 
       setSessionDifficultItems((prev) => {
         const next = new Set(prev);
@@ -2025,7 +2112,7 @@ const ScopedSentenceStudy = () => {
       });
 
       try {
-        await sentenceStudyApi.markWordAsMastered(word);
+        await sentenceStudyApi.markWordAsMastered(word, learningLanguage);
         if (studyOwnerRef.current !== owner || !owner.binding.isCurrent())
           return false;
         recordLookupInteraction({
@@ -2065,34 +2152,30 @@ const ScopedSentenceStudy = () => {
         return false;
       }
     },
-    [addToast, formatMessage, recordLookupInteraction, t],
+    [addToast, formatMessage, learningLanguage, recordLookupInteraction, t],
   );
 
   const addLookupTermToReview = useCallback(
     async (word: string) => {
       const owner = studyOwnerRef.current;
-      if (!owner?.binding.isCurrent()) return false;
+      if (!learningLanguage || !owner?.binding.isCurrent()) return false;
       await addToReview(word);
       if (studyOwnerRef.current !== owner || !owner.binding.isCurrent())
         return false;
       setSessionKnownWords((prev) => {
         const next = new Set(prev);
         next.delete(word);
-        next.delete(word.toLowerCase());
+        next.delete(canonicalizeText(word, learningLanguage));
         return next;
       });
       return true;
     },
-    [addToReview],
+    [addToReview, learningLanguage],
   );
 
   const retryLoad = () => {
     if (studyTargetRef.current) {
-      void startStudying(studyTargetRef.current, {
-        background: true,
-        forcePreparation: true,
-      });
-      return;
+      return startStudying(studyTargetRef.current, { forcePreparation: true });
     }
     setLoading(true);
     initialLoadDoneRef.current = false;
@@ -2105,11 +2188,7 @@ const ScopedSentenceStudy = () => {
       return (
         <ReadingEntryState
           error={loadError}
-          onRetry={() => {
-            const sourceId = studyTargetRef.current;
-            if (sourceId)
-              return startStudying(sourceId, { forcePreparation: true });
-          }}
+          onRetry={retryLoad}
           onBack={() => {
             void handleBack();
           }}
@@ -2193,7 +2272,9 @@ const ScopedSentenceStudy = () => {
             articles={articles}
             loading={loading && articles.length === 0}
             onBack={handleBack}
-            onSelectArticle={startStudying}
+            onSelectArticle={(sourceId) =>
+              void startStudying({ sourceId, intent: "open" })
+            }
             books={displayedBooks}
             onSelectBook={selectBook}
           />
@@ -2232,6 +2313,7 @@ const ScopedSentenceStudy = () => {
         return (
           <CompletedView
             article={currentArticle}
+            contentLanguage={contentLanguage}
             sentences={currentArticle?.sentences || []}
             studyHighlights={completion.data}
             progress={completion.data}
@@ -2293,7 +2375,9 @@ const ScopedSentenceStudy = () => {
 
   return (
     <>
-      {renderView()}
+      <ReadingTextContext.Provider value={readingText}>
+        {renderView()}
+      </ReadingTextContext.Provider>
 
       {progressNotice || loadNotice ? (
         <div className="pointer-events-none fixed inset-x-4 top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] z-[70] mx-auto flex max-w-xl flex-col items-center gap-2">

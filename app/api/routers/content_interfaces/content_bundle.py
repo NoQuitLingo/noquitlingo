@@ -844,8 +844,14 @@ async def _read_reading_projection_source(
     core_revision = await run_in_threadpool(reading_core_revision, payload)
     # Plain text is user-private. The authorized bundle lookup above must precede
     # every state read, including requests for a previously cached source.
+    overlay_language = await content_bundle_overlay_service.overlay_language(
+        db, user_id, payload["metadata"].get("content_language")
+    )
     overlay = await content_bundle_overlay_service.build_study_overlay_for_source(
-        db=db, user_id=user_id, source_id=payload["id"]
+        db=db,
+        user_id=user_id,
+        source_id=payload["id"],
+        learning_language=overlay_language,
     )
     payload["study_highlights"] = overlay["study_highlights"]
     payload["lookup_highlight_indices"] = overlay["lookup_highlight_indices"]
@@ -873,6 +879,7 @@ async def _read_reading_projection_source(
         snapshot = await collocation_bootstrap_service.build_cached_snapshot(
             db=db,
             sentences=_get_sentence_texts_from_bundle_payload(payload),
+            learning_language=overlay_language,
             anchor_hint=collocation_anchor_index,
             resume_anchor=payload["metadata"].get("resume_anchor"),
         )
@@ -1677,10 +1684,14 @@ async def get_article_content(
 
         content_ver = await cache_service.get_version("content", user_id)
         overlay_source_id = str(result.get("id") or source_id)
+        overlay_language = await content_bundle_overlay_service.overlay_language(
+            db, user_id, (result.get("metadata") or {}).get("content_language")
+        )
         overlay_cache_key = cache_service.namespaced(
             "content",
             "bundle_overlay",
-            "v2",
+            "v3",
+            overlay_language or "unsupported",
             "u",
             user_id,
             "ver",
@@ -1696,6 +1707,7 @@ async def get_article_content(
                         db=db,
                         user_id=user_id,
                         source_id=overlay_source_id,
+                        learning_language=overlay_language,
                     )
                 )
                 await cache_service.set(
@@ -1793,6 +1805,7 @@ async def get_article_content(
                 snapshot = await collocation_bootstrap_service.build_cached_snapshot(
                     db=db,
                     sentences=_get_sentence_texts_from_bundle_payload(result),
+                    learning_language=overlay_language,
                     anchor_hint=collocation_anchor_index,
                     resume_anchor=metadata.get("resume_anchor"),
                 )

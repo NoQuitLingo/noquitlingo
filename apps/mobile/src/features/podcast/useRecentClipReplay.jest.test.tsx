@@ -41,6 +41,8 @@ const clip: PreparedRecentPodcastClip = {
   episodeId: 1,
   request: {
     capture_id: "native-rate-contract",
+    content_language: "en",
+    learning_language: "en",
     start_seconds: 10,
     end_seconds: 25,
     transcript: "A frozen segment.",

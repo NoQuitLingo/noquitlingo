@@ -658,6 +658,9 @@ export function usePodcastSessionLifecycle({
     bundle?.metadata?.episode_id,
     audioRef,
     audioState.loopMode,
+    // Resolving a downloaded source can replace the audio element while
+    // keeping the same transcript and ref. Follow the element that plays.
+    podcastAudioSource,
     desktopLocal,
     finalizePodcastSession,
   ]);

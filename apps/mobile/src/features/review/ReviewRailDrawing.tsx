@@ -120,7 +120,10 @@ export const ReviewRailDrawing = memo(function ReviewRailDrawing({
       const grow = d < 1 ? 0.5 - 0.32 * d : Math.max(0, (2 - d) * 0.18);
       const i = Math.floor(d);
       const gap = d < 4 ? gaps[i] + (gaps[i + 1] - gaps[i]) * (d - i) : 0;
-      const scale = (1 + grow * amount) / resolution;
+      // On a short landscape pane keep the ink inside each touch slot.
+      // The texture has 1.7 em cells; the lens can still enlarge a selection.
+      const slot = h / railLetters.length;
+      const scale = (1 + grow * amount) * Math.min(1 / resolution, (1.7 * slot) / cell);
       const y =
         ((index + 0.5) * h) / railLetters.length +
         Math.sign(relative) * gap * Math.min(h, 544) * amount;

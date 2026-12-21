@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   claimShortAudio,
   prepareRecentPodcastReplayWav,
-  type PreparedRecentPodcastClip,
+  type RecentPodcastReplay,
   type RecentPodcastReplayAudio,
 } from "@lumoralingo/shared";
 
 export function useRecentClipReplay(
-  clip: PreparedRecentPodcastClip | null,
+  clip: RecentPodcastReplay | null,
   replayAudio?: RecentPodcastReplayAudio,
 ) {
   const player = useRef<HTMLAudioElement | null>(null);

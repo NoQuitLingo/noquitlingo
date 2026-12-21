@@ -70,6 +70,7 @@ const readingQueue = (items = [readingItem()]) => ({
 });
 const snapshot = (item: ReadingReviewItem, eligible = true) => ({
   protocol_version: 1,
+  learning_language: "en",
   domain: "reading",
   target: String(item.id),
   content_revision: revision,
@@ -169,6 +170,7 @@ async function readingFixture(items = [readingItem()], prepare = true) {
           `reading:${localInputDigest(String(item.id))}`,
           {
             snapshot: retained,
+            requiresPreparation: true,
             data: retained.data,
             head: null,
             preparedAt: 1,
@@ -253,11 +255,13 @@ function preparation(
     },
     items: ids.map((id) => ({
       clip_id: id,
+      learning_language: "en",
       basis,
       content_revision: `sha256:${revision}`,
       clip: {
         id,
         episode_id: 3,
+        learning_language: "en",
         candidate_key: `clip:${id}`,
         title: `Clip ${id}`,
         start_seconds: 0,

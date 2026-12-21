@@ -5,10 +5,13 @@ import re
 import time
 from urllib.parse import parse_qs
 
-from fastapi import APIRouter, Depends, Request, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.routing import APIRoute
+from starlette.datastructures import MutableHeaders
 
 from app.core.db import AsyncSessionFactory, get_async_session_factory
+from app.core.native_api import NATIVE_API_SCOPE
 from app.models.auth.auth_schemas import (
     DesktopSocialLoginFinish,
     SocialChannel,
@@ -26,16 +29,38 @@ from app.services.core.email_verification import EmailVerification
 from app.services.core.observability import ApplicationError
 from app.services.core.registration_challenge import registration_status
 from app.services.core.operations_health import bind_login_identity
+from app.services.policy import registration_admission
 
-router = APIRouter(prefix="/api/auth/social", tags=["auth"])
-_HEADERS = {"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"}
+
+class _PrivateSocialRoute(APIRoute):
+    async def handle(self, scope, receive, send):
+        # Include validation and policy errors, not only successful handoffs.
+        async def private_send(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["Cache-Control"] = "private, no-store"
+                headers["Referrer-Policy"] = "no-referrer"
+            await send(message)
+
+        await super().handle(scope, receive, private_send)
+
+
+router = APIRouter(
+    prefix="/api/auth/social", tags=["auth"], route_class=_PrivateSocialRoute
+)
+
+
+def _surface(request: Request) -> upstream.Surface:
+    return "native" if request.scope.get(NATIVE_API_SCOPE) is True else "web"
 
 
 @router.get("/providers", response_model=SocialLoginProviders)
-async def list_providers(channel: SocialChannel, response: Response):
-    response.headers.update(_HEADERS)
+async def list_providers(channel: SocialChannel, request: Request):
+    surface = _surface(request)
     providers: list[SocialProvider] = [
-        name for name in ("google", "apple") if upstream.provider_config(name, channel)
+        name
+        for name in ("google", "apple")
+        if upstream.provider_config(name, channel, surface=surface)
     ]
     signup = registration_status()
     can_offer_provider_signup = bool(providers) and channel != "desktop"
@@ -54,27 +79,31 @@ async def list_providers(channel: SocialChannel, response: Response):
 async def start_login(
     payload: SocialLoginStart,
     request: Request,
-    response: Response,
     sessions: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    if upstream.provider_config(payload.provider, payload.channel) is None:
+    config = upstream.provider_config(
+        payload.provider, payload.channel, surface=_surface(request)
+    )
+    if config is None:
         raise upstream.unavailable()
     await AuthRetry(sessions).reserve_request(
         "social", request.client.host if request.client else None, maximum=30
     )
-    response.headers.update(_HEADERS)
-    return await social_login.start(sessions, payload)
+    return await social_login.start(sessions, payload, config)
 
 
 @router.post("/finish", response_model=SocialLoginSession)
 async def finish_login(
     payload: SocialLoginFinish,
     request: Request,
-    response: Response,
     sessions: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    response.headers.update(_HEADERS)
-    result = await social_login.finish(sessions, payload)
+    result = await social_login.finish(
+        sessions,
+        payload,
+        surface=_surface(request),
+        admission=registration_admission(request),
+    )
     return await _issue_session(result, request, sessions)
 
 
@@ -82,11 +111,11 @@ async def finish_login(
 async def finish_desktop_login(
     payload: DesktopSocialLoginFinish,
     request: Request,
-    response: Response,
     sessions: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    response.headers.update(_HEADERS)
-    result = await social_login.finish_desktop(sessions, payload)
+    result = await social_login.finish_desktop(
+        sessions, payload, surface=_surface(request)
+    )
     if result is None:
         return None
     return await _issue_session(result, request, sessions)
@@ -131,7 +160,6 @@ def _browser_page(title: str, *, location: str = "", status: int = 200):
         f"<title>{title}</title><main><h1>{title}</h1>{link}</main></html>",
         status_code=status,
         headers={
-            **_HEADERS,
             "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
         },
     )
@@ -140,11 +168,14 @@ def _browser_page(title: str, *, location: str = "", status: int = 200):
 async def _callback(
     request: Request, provider: SocialProvider, sessions: AsyncSessionFactory
 ):
-    bad = _browser_page(
-        "Sign-in expired or unavailable. Return to LumoraLingo and try again.",
-        status=400,
+    surface = _surface(request)
+    message = "Sign-in expired or unavailable. Return to LumoraLingo and try again."
+    bad = (
+        PlainTextResponse(message, status_code=400)
+        if surface == "native"
+        else _browser_page(message, status=400)
     )
-    origin = upstream.public_origin()
+    origin = upstream.public_origin(surface)
     if origin is None:
         return bad
     if request.method == "GET":
@@ -155,7 +186,8 @@ async def _callback(
         }
     else:
         if (
-            request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            request.scope["query_string"]
+            or request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
             != "application/x-www-form-urlencoded"
         ):
             return bad
@@ -175,9 +207,11 @@ async def _callback(
         or not (
             len(code) == 1
             and 0 < len(code[0]) <= 2048
+            and code[0].strip()
             and not error
             or not code
             and len(error) == 1
+            and error[0].strip()
         )
     ):
         return bad
@@ -190,26 +224,32 @@ async def _callback(
             provider,
             state[0],
             code[0] if code else None,
+            surface=surface,
             cancelled=error == [cancel_code],
         )
     except ApplicationError:
         return bad
+    if surface == "native" and not code:
+        # Desktop can poll for the recorded cancellation/error, but a failed
+        # browser return must never launch an app or advertise a receipt.
+        return bad
     if channel == "desktop":
+        if surface == "native":
+            return RedirectResponse("lumoralingo://auth/complete", status_code=303)
         return _browser_page("Return to LumoraLingo to finish signing in.")
     if channel == "web":
         return RedirectResponse(
             f"{origin}/login?mode=add-account#provider-return={receipt}",
             status_code=303,
-            headers=_HEADERS,
         )
     mobile = upstream.mobile_redirect()
     if mobile is None:
         return bad
     target = f"{mobile}?receipt={receipt}"
-    if channel == "android":
-        # Browser apps may require a user gesture to leave for a custom scheme.
+    if channel == "android" and surface == "web":
+        # Preserve the legacy gesture-based Android handoff on the web host.
         return _browser_page("Continue to LumoraLingo", location=target)
-    return RedirectResponse(target, status_code=303, headers=_HEADERS)
+    return RedirectResponse(target, status_code=303)
 
 
 @router.get("/google/callback", include_in_schema=False)

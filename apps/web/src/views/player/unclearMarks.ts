@@ -1,4 +1,6 @@
 export interface UnclearMarkItem {
+  mediaRevision?: string | null;
+  transcriptRevision?: string | null;
   key: string;
   sentence: string;
   sentenceIndex: number;

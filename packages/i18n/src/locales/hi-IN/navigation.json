@@ -31,7 +31,10 @@
       "listen": "सुनें",
       "intensive": "गहन श्रवण",
       "studyTime": "पढ़ाई का समय",
-      "ranking": "पॉडकास्ट रैंकिंग"
+      "ranking": "पॉडकास्ट रैंकिंग",
+      "localDictionaries": "अपने स्थानीय शब्दकोशों का उपयोग करें",
+      "dictionaryInApp": "ऐप में शब्द खोजना",
+      "dictionaryInSafari": "iPhone के Safari में शब्द खोजना"
     },
     "setup": {
       "title": "सेटअप गाइड",
@@ -272,6 +275,8 @@
       }
     },
     "continue": {
+      "hideBook": "“सीखना जारी रखें” से {{title}} छिपाएँ",
+      "hideFailed": "किताब छिपाई नहीं जा सकी। फिर से कोशिश करें।",
       "types": {
         "reading": "पढ़ना",
         "podcast": "पॉडकास्ट",

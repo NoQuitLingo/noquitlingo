@@ -1,8 +1,14 @@
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
+import { LayoutText as Text } from "../../components/ui/ChromeText";
 import { Minus, Plus, Square } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import {
+  PODCAST_ACTION_OUTLINE,
+  PODCAST_ACTION_MIN_WIDTH,
+  PODCAST_ACTION_TARGET,
+} from "./playerLayout";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
   useMobileTheme,
@@ -44,13 +50,13 @@ export function PodcastLiveCaptionControl({
 
   return (
     <View
-      testID="podcast-live-caption-control"
-      style={[
-        STYLE_PLAYER_SPEED_OPTION,
-        styles.shell,
-        showStepper ? styles.expanded : styles.collapsed,
-      ]}
+      style={[styles.shell, showStepper ? styles.expanded : styles.collapsed]}
     >
+      <View
+        testID="podcast-live-caption-control"
+        pointerEvents="none"
+        style={[STYLE_PLAYER_SPEED_OPTION, styles.outline]}
+      />
       {showStepper ? (
         <Pressable
           accessibilityRole="button"
@@ -123,8 +129,9 @@ export function PodcastLiveCaptionControl({
           )}
         </View>
         <Text
-          className="font-mono text-[11px] font-bold"
+          className="font-mono font-bold"
           style={styles.label}
+          maxFontSizeMultiplier={1.7}
           numberOfLines={1}
         >
           {showStepper ? timingLabel : t("podcast:player.liveCaptions.label")}
@@ -150,11 +157,9 @@ export function PodcastLiveCaptionControl({
 }
 
 const controlStyles = createThemedStyles(({ colors }) => ({
+  outline: { ...PODCAST_ACTION_OUTLINE, backgroundColor: "transparent" },
   shell: {
-    backgroundColor: "transparent",
-    height: 44,
-    borderRadius: 999,
-    borderWidth: 1,
+    height: PODCAST_ACTION_TARGET,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -162,14 +167,14 @@ const controlStyles = createThemedStyles(({ colors }) => ({
     flexShrink: 0,
   },
   collapsed: {
-    minWidth: 92,
+    minWidth: PODCAST_ACTION_MIN_WIDTH,
   },
   expanded: {
     minWidth: 154,
     paddingHorizontal: 3,
   },
   centerButton: {
-    minHeight: 44,
+    minHeight: PODCAST_ACTION_TARGET,
     flexGrow: 1,
     flexDirection: "row",
     alignItems: "center",
@@ -179,8 +184,8 @@ const controlStyles = createThemedStyles(({ colors }) => ({
     borderRadius: 999,
   },
   stepButton: {
-    width: 36,
-    height: 44,
+    width: PODCAST_ACTION_TARGET,
+    height: PODCAST_ACTION_TARGET,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 999,
@@ -218,6 +223,7 @@ const controlStyles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.action.primaryFg,
   },
   label: {
+    fontSize: 11,
     color: colors.text.primary,
   },
 }));

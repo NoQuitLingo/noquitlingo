@@ -5,6 +5,7 @@ import {
   type AssistantLesson,
   type View,
 } from "@lumoralingo/shared/assistant";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useToast } from "../../components/ui/Toast";
 import { LabLessonChooser, LabToolBench } from "./LabPractice";
 import { LabToolPicker } from "./LabToolPicker";
@@ -13,6 +14,7 @@ const button =
   "rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50";
 type Lesson = NonNullable<ReturnType<AssistantLesson["get"]>["lesson"]>;
 function Audio({ lesson, owner }: { lesson: Lesson; owner: AssistantLesson }) {
+  const { t } = useI18n();
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -36,7 +38,7 @@ function Audio({ lesson, owner }: { lesson: Lesson; owner: AssistantLesson }) {
   }, [lesson, owner]);
   return (
     <audio
-      aria-label="Lesson player"
+      aria-label={t("settings:liveAssistant.lab.player")}
       ref={ref}
       controls
       preload="metadata"
@@ -69,6 +71,7 @@ export function LessonWorkbench({
   state: View;
 }) {
   const { addToast } = useToast();
+  const { t, formatter } = useI18n();
   const w = useLabWorkbench(owner, controller, state, (m) =>
     addToast(m, "warning"),
   );
@@ -85,14 +88,16 @@ export function LessonWorkbench({
             lesson={v.lesson}
           />
           <button className={button} onClick={w.vocabulary}>
-            {v.vocabulary ? "Close vocabulary" : "Open vocabulary"}
+            {v.vocabulary
+              ? t("settings:liveAssistant.lab.closeVocabulary")
+              : t("settings:liveAssistant.lab.openVocabulary")}
           </button>
           {v.vocabulary && (
-            <ul aria-label="Lesson vocabulary">
+            <ul aria-label={t("settings:liveAssistant.lab.vocabulary")}>
               {v.vocabulary.length ? (
                 v.vocabulary.map((s) => <li key={s}>{s}</li>)
               ) : (
-                <li>No saved words.</li>
+                <li>{t("settings:liveAssistant.lab.noWords")}</li>
               )}
             </ul>
           )}
@@ -100,30 +105,31 @@ export function LessonWorkbench({
       )}
       {(v.reader || v.statistics) && (
         <button className={button} onClick={() => owner.backToLesson()}>
-          Back to lesson
+          {t("settings:liveAssistant.lab.back")}
         </button>
       )}
       {v.statistics ? (
-        <section aria-label="Recorded study time">
-          <h2>Recorded study time</h2>
+        <section aria-label={t("settings:liveAssistant.lab.studyTime")}>
+          <h2>{t("settings:liveAssistant.lab.studyTime")}</h2>
           <p>
             {v.statistics.target.start_date} – {v.statistics.target.end_date} (
-            {v.statistics.target.timezone}): {v.statistics.recorded_seconds}{" "}
-            seconds
+            {v.statistics.target.timezone}):{" "}
+            {formatter.formatDuration(v.statistics.recorded_seconds)}
           </p>
         </section>
       ) : (
         w.sentence && (
-          <section aria-label="Lesson reader">
+          <section aria-label={t("settings:liveAssistant.lab.reader")}>
             <h2 className="font-semibold">
-              {v.reader?.title ?? "Transcript"} · Sentence {w.sentenceNumber}
+              {v.reader?.title ?? t("player:actions.transcript")} ·{" "}
+              {w.sentenceLabel}
             </h2>
             <p>{w.sentence}</p>
           </section>
         )
       )}
       {v.definition && (
-        <section aria-label="Dictionary entry">
+        <section aria-label={t("settings:liveAssistant.lab.entry")}>
           <b>{v.definition.word}</b> · {v.definition.dictionary}
           <p>{v.definition.definition}</p>
         </section>

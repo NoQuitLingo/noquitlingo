@@ -16,6 +16,8 @@ from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.services.asr import AsrRoute
+from app.services.core.feature_access import require_feature
 from app.services.core.observability import ApplicationError
 from app.core.db import AsyncSessionLocal
 from app.core.datetime_utils import parse_datetime_string, utc_now
@@ -28,7 +30,7 @@ from app.models.content.podcast_orm import (
 from app.services.content.podcast.podcast_upstream import (
     send_upstream_request_with_retry,
 )
-from app.services.transcription import AudioInput
+from app.services.transcription import AudioInput, engine_for_route
 from app.services.transcription.job_limiter import (
     BoundedJobLimiter,
     JobReservation,
@@ -71,7 +73,7 @@ ACTIVE_JOB_STATUSES = {"queued", "running"}
 TERMINAL_JOB_STATUSES = {"completed", "failed", "interrupted"}
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class StagedTranscriptionAudio:
     token: str
     file_path: Path
@@ -784,29 +786,26 @@ async def queue_episode_transcription(
     *,
     db: AsyncSession,
     episode_id: int,
+    route: AsrRoute,
     force: bool = False,
-    remote_url: Optional[str] = None,
-    api_key: Optional[str] = None,
-    local_file_path: Optional[str] = None,
-    remote_provider: Optional[str] = None,
-    remote_model: Optional[str] = None,
-    audio_url_override: Optional[str] = None,
-    cleanup_file_path: Optional[str | Path] = None,
+    staged_audio: StagedTranscriptionAudio | None = None,
     user_id: Optional[str] = None,
     trigger: Optional[str] = None,
-    provider: Optional[str] = None,
     publisher_audio: bool = False,
     create_task_fn: Optional[Callable[[Any], Any]] = None,
     run_job_fn: Optional[Callable[..., Any]] = None,
     job_limiter: Optional[BoundedJobLimiter] = None,
 ) -> str:
+    if route.feature != "podcast_transcription":
+        raise ValueError("A Podcast file route is required")
     if publisher_audio and (
-        not user_id
-        or audio_url_override is not None
-        or local_file_path is not None
-        or cleanup_file_path is not None
+        not user_id or staged_audio or not route.supports_publisher_url
     ):
-        raise ValueError("Publisher jobs require an owner and the stored enclosure")
+        raise ValueError(
+            "Publisher jobs require an owner, a qualified route and the stored enclosure"
+        )
+    if trigger == "mobile_upload" and staged_audio is None:
+        raise ValueError("Mobile transcription requires the staged recording")
 
     job_id: str | None = None
     existing_job: PodcastTranscriptionJob | None = None
@@ -817,6 +816,8 @@ async def queue_episode_transcription(
             episode_id=episode_id,
         )
         if existing_job is not None and not force:
+            if staged_audio is not None:
+                raise TranscriptionAlreadyRunningError(existing_job.status)
             return existing_job.status
 
     episode = await db.get(
@@ -847,9 +848,9 @@ async def queue_episode_transcription(
                 user_id=user_id,
                 episode_id=episode_id,
                 trigger=trigger,
-                provider=provider,
+                provider=route.model if route.provider == "local" else route.provider,
                 force=force,
-                commit=not publisher_audio,
+                commit=False,
             )
             job_id = job.id
         episode.transcript_status = "pending"
@@ -870,13 +871,9 @@ async def queue_episode_transcription(
     try:
         job_coro = run_job(
             episode_id=episode_id,
-            audio_url=audio_url_override or episode.audio_url,
-            remote_url=remote_url,
-            api_key=api_key,
-            local_file_path=local_file_path,
-            remote_provider=remote_provider,
-            remote_model=remote_model,
-            cleanup_file_path=str(cleanup_file_path) if cleanup_file_path else None,
+            audio_url=episode.audio_url if staged_audio is None else None,
+            route=route,
+            staged_audio=staged_audio,
             job_reservation=reservation,
             job_id=job_id,
             **(
@@ -905,13 +902,9 @@ async def queue_episode_transcription(
 async def run_transcription_job(
     *,
     episode_id: int,
-    audio_url: str,
-    remote_url: Optional[str] = None,
-    api_key: Optional[str] = None,
-    local_file_path: Optional[str] = None,
-    remote_provider: Optional[str] = None,
-    remote_model: Optional[str] = None,
-    cleanup_file_path: Optional[str] = None,
+    audio_url: str | None,
+    route: AsrRoute,
+    staged_audio: StagedTranscriptionAudio | None = None,
     session_factory: Callable[[], Any] = AsyncSessionLocal,
     run_in_threadpool_fn: Callable[..., Any] = run_in_threadpool,
     audio_input_cls: Any = AudioInput,
@@ -922,6 +915,10 @@ async def run_transcription_job(
 ) -> None:
     from urllib.parse import urlparse
 
+    from app.services.usage.media import media_job_scope, metered_transcribe_sync
+    from app.services.usage.runtime import get_usage_runtime
+
+    retain_artifact = False
     audio_input: Optional[AudioInput] = None
     temp_dir: Optional[Path] = None
     failed_status = (
@@ -929,7 +926,7 @@ async def run_transcription_job(
             (PodcastEpisode.transcript_revision != "missing", "completed"),
             else_="failed",
         )
-        if publisher_audio
+        if job_id
         else "failed"
     )
 
@@ -962,7 +959,23 @@ async def run_transcription_job(
                     task.cancel()
                     await asyncio.gather(task, return_exceptions=True)
 
+        owner = None
         async with session_factory() as db:
+            if job_id:
+                owner = await db.scalar(
+                    select(PodcastTranscriptionJob.user_id).where(
+                        PodcastTranscriptionJob.id == job_id,
+                        PodcastTranscriptionJob.episode_id == episode_id,
+                        PodcastTranscriptionJob.status == "queued",
+                    )
+                )
+                if not owner:
+                    # A replaced/interrupted job no longer owns the episode state.
+                    return
+                require_feature(owner, "podcast_transcription")
+                await ensure_episode_transcription_access(
+                    db=db, user_id=owner, episode_id=episode_id
+                )
             await _update_job_status(db=db, job_id=job_id, status="running")
             await db.execute(
                 update(PodcastEpisode)
@@ -972,36 +985,24 @@ async def run_transcription_job(
             await db.commit()
         logger.info("Episode %s status set to processing", episode_id)
 
-        provider_name = (remote_provider or "").strip().lower()
-        use_remote_audio_url = bool(remote_url) or provider_name == "aliyun_official"
-        local_path = (local_file_path or "").strip()
-
-        if not publisher_audio and local_path:
-            local_audio_path = Path(local_path)
-            if local_audio_path.exists() and local_audio_path.is_file():
-                logger.info(
-                    "Episode %s using desktop local file input: %s",
-                    episode_id,
-                    local_audio_path,
-                )
-                audio_input = audio_input_cls.from_file(local_audio_path)
+        hosted = get_usage_runtime().hosted
+        if staged_audio is not None:
+            # Hosted admission verifies the owned bytes, not a second download.
+            if hosted or route.provider == "local":
+                audio_input = audio_input_cls.from_file(staged_audio.file_path)
             else:
-                logger.warning(
-                    "Episode %s received missing local file path: %s",
-                    episode_id,
-                    local_path,
-                )
-                local_path = ""
-
-        if not publisher_audio and not local_path and use_remote_audio_url:
-            logger.info(
-                "Episode %s using URL input for provider=%s",
-                episode_id,
-                provider_name or "custom_remote",
-            )
+                audio_input = audio_input_cls.from_url(staged_audio.audio_url)
+        elif not audio_url:
+            raise ValueError("Missing episode recording")
+        elif publisher_audio or (route.supports_publisher_url and not hosted):
+            # A direct Web job may use an operator-funded publisher route. Never
+            # hand the publisher URL to an unqualified worker.
+            publisher_audio = True
+        elif hosted:
+            # The usage boundary fetches and decodes the recording before POST.
             audio_input = audio_input_cls.from_url(audio_url)
-        elif not publisher_audio and not local_path:
-            logger.info("Episode %s downloading audio before local ASR", episode_id)
+        else:
+            logger.info("Episode %s downloading audio before ASR", episode_id)
             temp_dir = Path(tempfile.mkdtemp(prefix="podcast_transcribe_"))
             parsed_url = urlparse(audio_url)
             original_ext = Path(parsed_url.path).suffix or ".mp3"
@@ -1048,35 +1049,10 @@ async def run_transcription_job(
         def do_transcription():
             if audio_input is None:
                 raise RuntimeError("Unable to prepare audio input for transcription")
-            from app.services.transcription import get_default_engine
-
-            engine = get_default_engine(
-                remote_url=remote_url,
-                api_key=api_key,
-                provider=remote_provider,
-                model=remote_model,
-            )
-            from app.services.usage.media import metered_transcribe_sync
-
-            return metered_transcribe_sync(engine, audio_input)
+            engine = engine_for_route(route)
+            return metered_transcribe_sync(engine, audio_input, route=route)
 
         logger.info("Episode %s starting ASR inference", episode_id)
-        from app.services.usage.media import media_job_scope
-        from app.services.usage.runtime import get_usage_runtime
-
-        owner = None
-        if job_id and (publisher_audio or get_usage_runtime().hosted):
-            async with session_factory() as db:
-                owner = await db.scalar(
-                    select(PodcastTranscriptionJob.user_id).where(
-                        PodcastTranscriptionJob.id == job_id,
-                        PodcastTranscriptionJob.episode_id == episode_id,
-                    )
-                )
-                if publisher_audio and owner:
-                    await ensure_episode_transcription_access(
-                        db=db, user_id=owner, episode_id=episode_id
-                    )
         if publisher_audio:
             from app.services.usage.publisher_transcription import (
                 transcribe_publisher_episode,
@@ -1084,6 +1060,7 @@ async def run_transcription_job(
 
             result = await run_with_heartbeat(
                 transcribe_publisher_episode(
+                    route=route,
                     episode_id=episode_id,
                     url=audio_url,
                     rss_duration_seconds=rss_duration_seconds,
@@ -1094,16 +1071,29 @@ async def run_transcription_job(
             )
         else:
             async with media_job_scope(owner, f"podcast:{job_id}" if job_id else None):
+                # A timeout or cancellation after submission does not prove a
+                # remote executor has finished fetching its expiring input.
+                retain_artifact = (
+                    staged_audio is not None
+                    and not hosted
+                    and route.provider != "local"
+                )
                 result = await run_with_heartbeat(
                     run_in_threadpool_fn(do_transcription),
                     label="asr_inference",
                 )
+                retain_artifact = False
         logger.info(
             "Episode %s ASR inference completed with %d segments",
             episode_id,
             len(result.segments),
         )
         segments_data = [segment.to_dict() for segment in result.segments]
+        # Some engines report the recognized language only on the result.
+        if language := getattr(result, "language", None):
+            for segment in segments_data:
+                if not segment.get("language"):
+                    segment["language"] = language
         logger.info(
             "Episode %s prepared segment payload (%d items)",
             episode_id,
@@ -1161,14 +1151,11 @@ async def run_transcription_job(
             )
         raise
     except Exception as exc:
-        if publisher_audio:
-            logger.info(
-                "podcast.transcription.publisher_failed episode_id=%s error=%s",
-                episode_id,
-                exc.code if isinstance(exc, ApplicationError) else type(exc).__name__,
-            )
-        else:
-            logger.exception("Transcription failed for episode %s", episode_id)
+        logger.info(
+            "podcast.transcription.failed episode_id=%s error=%s",
+            episode_id,
+            exc.code if isinstance(exc, ApplicationError) else type(exc).__name__,
+        )
         try:
             async with session_factory() as db:
                 logger.info("Episode %s writing failed status to DB", episode_id)
@@ -1184,8 +1171,6 @@ async def run_transcription_job(
                         exc.safe_message
                         if isinstance(exc, ApplicationError)
                         else "Transcription could not be completed."
-                        if publisher_audio
-                        else str(exc)
                     ),
                     completed=True,
                 )
@@ -1207,15 +1192,14 @@ async def run_transcription_job(
                 await run_in_threadpool_fn(shutil.rmtree, temp_dir)
         except Exception as exc:
             logger.warning("Failed to cleanup temp files: %s", exc)
-        if cleanup_file_path:
+        if staged_audio is not None and not retain_artifact:
             try:
                 await run_in_threadpool_fn(
                     cleanup_transcription_artifact,
-                    cleanup_file_path,
+                    staged_audio.file_path,
                 )
             except Exception as cleanup_exc:
                 logger.warning(
-                    "Failed to cleanup transcription artifact %s: %s",
-                    cleanup_file_path,
-                    cleanup_exc,
+                    "Failed to cleanup transcription artifact: %s",
+                    type(cleanup_exc).__name__,
                 )

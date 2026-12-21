@@ -15,23 +15,25 @@ describe("PDF annotation story lifecycle", () => {
       "Your highlights are kept on this device.",
     );
 
-    await user.click(screen.getByRole("button", { name: "Try again" }));
+    const retry = screen.getByRole("button", { name: "Reload highlights" });
+    expect(retry).toHaveTextContent(/^$/);
+    await user.click(retry);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Try again" }),
+      screen.queryByRole("button", { name: "Reload highlights" }),
     ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Reset fixture" }));
     expect(screen.getByRole("status")).toHaveTextContent(
       "Your highlights are kept on this device. Check your access.",
     );
-    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await user.click(screen.getByRole("button", { name: "Reload highlights" }));
 
     view.rerender(meta.render(CapacityErrorRetryLight.args));
     expect(screen.getByRole("status")).toHaveTextContent(
       "The originals are unchanged.",
     );
-    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await user.click(screen.getByRole("button", { name: "Reload highlights" }));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     view.unmount();
 

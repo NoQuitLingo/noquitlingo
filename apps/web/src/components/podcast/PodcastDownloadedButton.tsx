@@ -1,9 +1,26 @@
-import { CheckCheck } from "lucide-react";
+import { Icon } from "lucide-react";
+import { PODCAST_DOWNLOADED_ICON } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 
-import { PODCAST_EPISODE_ACTION_BUTTON_CLASS } from "./podcastEpisodeListStyles";
+import {
+  PODCAST_EPISODE_ACTION_BUTTON_CLASS,
+  PODCAST_EPISODE_ACTION_ICON_CLASS,
+} from "./podcastEpisodeListStyles";
 
-/** P07: downloaded audio is a double check, not the offline/navigation cloud. */
+export function PodcastDownloadedIcon({
+  className = PODCAST_EPISODE_ACTION_ICON_CLASS,
+}: {
+  className?: string;
+}) {
+  return (
+    <Icon
+      icon={PODCAST_DOWNLOADED_ICON}
+      aria-hidden="true"
+      className={className}
+    />
+  );
+}
+
 export function PodcastDownloadedButton({ onClick }: { onClick: () => void }) {
   const { t } = useI18n();
   return (
@@ -16,7 +33,7 @@ export function PodcastDownloadedButton({ onClick }: { onClick: () => void }) {
       title={t("podcast:feed.download.downloadedRemove")}
       className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-status-success-fg hover:border-status-success-fg/30 hover:bg-status-success-fg/10`}
     >
-      <CheckCheck aria-hidden="true" className="h-[19px] w-[19px]" />
+      <PodcastDownloadedIcon />
     </button>
   );
 }

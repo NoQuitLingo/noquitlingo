@@ -83,8 +83,9 @@ export function useLocalDataResource<T>({
   resource: LocalResource<T>;
   queryClient?: QueryClient;
   enabled?: boolean;
-  /** Observe committed data without starting remote work (e.g. idle warmup). */
-  synchronize?: boolean;
+  /** false is local-only. "if-missing" waits for a successful local read and
+   * starts the existing sync owner only when there is no usable saved value. */
+  synchronize?: boolean | "if-missing";
   /** Retain an admitted display while only its local window grows. Semantic
    * selection/filter changes must use a different key; scope/epoch are fenced. */
   continuityKey?: string;
@@ -110,10 +111,6 @@ export function useLocalDataResource<T>({
   const admission = runtime.getAdmission();
   const scope = admission?.scope ?? null,
     epoch = admission?.epoch ?? 0;
-  const resumeDeferred =
-    synchronize &&
-    runtime.canSynchronize() &&
-    runtime.refreshState(resource.id) === "deferred";
   const client = useQueryClient(queryClient);
   const [synchronizing, setSynchronizing] = useState(false);
   const queryKey = useMemo(
@@ -174,6 +171,16 @@ export function useLocalDataResource<T>({
     },
     queryClient,
   );
+  const shouldSynchronize =
+    synchronize === "if-missing"
+      ? query.isFetchedAfterMount &&
+        query.isSuccess &&
+        query.data.data === undefined
+      : synchronize;
+  const resumeDeferred =
+    shouldSynchronize &&
+    runtime.canSynchronize() &&
+    runtime.refreshState(resource.id) === "deferred";
   const refetch = query.refetch;
   const reread = useCallback(
     (change?: LocalChange) => {
@@ -206,7 +213,7 @@ export function useLocalDataResource<T>({
     [runtime, resource, reread, enabled, scope],
   );
   useEffect(() => {
-    if (!enabled || !scope || !synchronize) {
+    if (!enabled || !scope || !shouldSynchronize) {
       setSynchronizing(false);
       return;
     }
@@ -222,7 +229,7 @@ export function useLocalDataResource<T>({
     return () => {
       current = false;
     };
-  }, [runtime, resource, enabled, scope, epoch, synchronize]);
+  }, [runtime, resource, enabled, scope, epoch, shouldSynchronize]);
   useEffect(() => {
     // A mounted read deferred at login or offline should resume as soon as its
     // source is reachable, without waiting for focus or background preparation.
@@ -324,6 +331,8 @@ export function useLocalDataResource<T>({
     ...state,
     refreshStatus: state.refresh,
     isLoading,
+    // A retained page can render during this work, but absence in it is not final.
+    isSettling: enabled && (!scope || pending),
     isPlaceholderData: query.isPlaceholderData,
     failure,
     refresh,

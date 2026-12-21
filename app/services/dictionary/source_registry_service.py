@@ -9,6 +9,7 @@ from app.config import settings
 from app.services.core.observability import log_event
 from app.services.dictionary.remote_query_service import (
     DictionaryServiceClientError,
+    lookup_language_query,
     validate_remote_dictionary_response,
 )
 from lumoralingo_dictionary.artifacts import (
@@ -52,19 +53,23 @@ class RemoteDictionarySourceService:
         payload = await self._fetch(f"/api/dictionary/sources/{source_id}")
         return validate_remote_dictionary_response(DictionarySourceDetail, payload)
 
-    async def lookup(self, source_id: str, word: str) -> DictionaryLookupResponse:
+    async def lookup(
+        self, source_id: str, word: str, *, learning_language: str = "en"
+    ) -> DictionaryLookupResponse:
         safe_word = quote(word, safe="")
         payload = await self._fetch(
             f"/api/dictionary/sources/{source_id}/lookup/{safe_word}"
+            f"{lookup_language_query(learning_language)}"
         )
         return validate_remote_dictionary_response(DictionaryLookupResponse, payload)
 
     async def lookup_html(
-        self, source_id: str, word: str
+        self, source_id: str, word: str, *, learning_language: str = "en"
     ) -> DictionaryHtmlLookupResponse:
         safe_word = quote(word, safe="")
         payload = await self._fetch(
             f"/api/dictionary/sources/{source_id}/html/{safe_word}"
+            f"{lookup_language_query(learning_language)}"
         )
         return validate_remote_dictionary_response(
             DictionaryHtmlLookupResponse, payload

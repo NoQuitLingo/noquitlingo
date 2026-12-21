@@ -1,4 +1,7 @@
-import { normalizeBackendOrigin } from "@lumoralingo/shared/accounts";
+import {
+  normalizeBackendOrigin,
+  validateBackendOriginInput,
+} from "@lumoralingo/shared/accounts";
 
 export function getRuntimeOrigin(): string {
   const locationHref =
@@ -15,16 +18,14 @@ export function getRuntimeOrigin(): string {
 }
 
 export function getOfficialCloudApiOrigin(): string {
+  // Only a new Desktop connection consumes the cloud build setting. The
+  // renderer origin remains the website / legacy same-origin identity.
   const raw =
-    import.meta.env.VITE_LUMORALINGO_CLOUD_API_ORIGIN ||
+    import.meta.env.VITE_LUMORALINGO_CLOUD_API_ORIGIN?.trim() ||
     import.meta.env.VITE_OFFICIAL_CLOUD_API_ORIGIN ||
     "";
-  if (!raw.trim()) return "";
-  try {
-    return normalizeBackendOrigin(raw);
-  } catch {
-    return "";
-  }
+  const selected = validateBackendOriginInput(raw);
+  return selected.ok ? selected.origin : "";
 }
 
 export function isWebsiteAuthBackend(baseUrl: string): boolean {

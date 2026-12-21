@@ -1,4 +1,5 @@
 from typing import Any
+from app.language_core.material import material_language
 
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select, update
@@ -166,6 +167,9 @@ async def index_comic_content(
             "filename": filename,
             "format": book.get("format"),
             "page_count": page_count,
+            **material_language(
+                book.get("document_revision"), tags=[metadata.get("language")]
+            ),
             "document_revision": book.get("document_revision"),
             "cover_asset_path": book.get("cover_asset_path"),
             "metadata": metadata,

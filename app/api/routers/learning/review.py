@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.api.deps.content_runtime import get_content_read_stack, get_managed_files
 from app.core.datetime_utils import utc_now
+from app.models.core.language_schemas import LearningLanguage
 from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
 from app.models.learning.review_schemas import (
     CompleteReviewRequest,
@@ -43,7 +44,10 @@ from app.services.learning import review_command_service, review_context_service
 from app.services.learning.review_projection_service import (
     project_review_items_for_user,
 )
-from app.services.learning.source_admission import prepared_learning_source_clauses
+from app.services.learning.source_admission import (
+    prepared_learning_source_clauses,
+    review_languages,
+)
 from app.services.learning.review_scheduling_service import (
     ScheduleInactiveError,
     ScheduleNotDueError,
@@ -112,6 +116,7 @@ def _build_review_queue_item(
 ) -> ReviewQueueItem:
     metadata = metadata or {}
     return ReviewQueueItem(
+        learning_language=item.learning_language,
         id=item.id,
         source_id=item.source_id,
         source_type=metadata.get("source_type")
@@ -129,11 +134,16 @@ def _build_review_queue_item(
     )
 
 
-def _active_items_statement(user_id: str):
+def _active_items_statement(user_id: str, learning_language: str | None):
     return (
         select(SentenceReviewItem)
         .join(ReviewSchedule, ReviewSchedule.id == SentenceReviewItem.schedule_id)
-        .where(SentenceReviewItem.user_id == user_id)
+        .where(
+            SentenceReviewItem.user_id == user_id,
+            SentenceReviewItem.learning_language.in_(
+                review_languages(learning_language)
+            ),
+        )
         .where(ReviewSchedule.status == "active")
     )
 
@@ -165,8 +175,9 @@ async def get_review_queue(
     user_id: str = Depends(get_current_user_id),
     limit: int = 20,
     db: AsyncSession = Depends(get_db),
+    learning_language: LearningLanguage | None = None,
 ):
-    statement = _active_items_statement(user_id).where(
+    statement = _active_items_statement(user_id, learning_language).where(
         ReviewSchedule.due_at <= utc_now()
     )
     statement = _apply_review_queue_availability_filters(statement, user_id).order_by(
@@ -199,9 +210,10 @@ async def get_random_review(
     user_id: str = Depends(get_current_user_id),
     limit: int = 20,
     db: AsyncSession = Depends(get_db),
+    learning_language: LearningLanguage | None = None,
 ):
     statement = _apply_review_queue_availability_filters(
-        _active_items_statement(user_id), user_id
+        _active_items_statement(user_id, learning_language), user_id
     ).order_by(func.random())
     items = list((await db.scalars(statement)).all())
     projected = await project_review_items_for_user(db, user_id, items)
@@ -297,7 +309,9 @@ async def create_review_item(
         user_id=user_id,
         req=req,
     )
-    response = CreateReviewResponse(id=item.id, due_at=item.schedule.due_at)
+    response = CreateReviewResponse(
+        id=item.id, due_at=item.schedule.due_at, learning_language=req.learning_language
+    )
     return response
 
 
@@ -305,11 +319,13 @@ async def create_review_item(
 async def get_review_stats(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    learning_language: LearningLanguage | None = None,
 ):
     review_version = await cache_service.get_version("review", user_id)
     cache_key = cache_service.namespaced(
         "review",
         "stats",
+        learning_language or "all",
         "u",
         user_id,
         "ver",
@@ -320,7 +336,7 @@ async def get_review_stats(
         return cached
 
     statement = _apply_review_queue_availability_filters(
-        _active_items_statement(user_id), user_id
+        _active_items_statement(user_id, learning_language), user_id
     )
     items = list((await db.scalars(statement)).all())
     projected = await project_review_items_for_user(db, user_id, items)

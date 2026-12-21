@@ -115,7 +115,10 @@ describe("PdfJsPage", () => {
     restoreTouchCapabilityGlobals();
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
       configurable: true,
-      value: vi.fn(() => ({ canvas: document.createElement("canvas") })),
+      value: vi.fn(() => ({
+        canvas: document.createElement("canvas"),
+        drawImage: vi.fn(),
+      })),
     });
     window.getSelection()?.removeAllRanges();
     vi.restoreAllMocks();
@@ -1265,7 +1268,7 @@ describe("PdfJsPage", () => {
       />,
     );
 
-    await waitFor(() => expect(onRenderSuccess).toHaveBeenCalledOnce());
+    await waitFor(() => expect(onRenderSuccess).toHaveBeenCalledWith(true));
     expect(
       screen.getByText("language learning can happen quickly"),
     ).toBeInTheDocument();

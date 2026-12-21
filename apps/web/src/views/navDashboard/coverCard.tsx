@@ -136,6 +136,7 @@ export const CoverCard = ({
   showLoadingSkeleton = false,
   revealOnLoad = false,
   hideIllustratedTypeBadge = false,
+  hideCornerBadges = false,
 }: {
   item: CoverCardItem;
   forceAspectClass?: string;
@@ -145,6 +146,7 @@ export const CoverCard = ({
   showLoadingSkeleton?: boolean;
   revealOnLoad?: boolean;
   hideIllustratedTypeBadge?: boolean;
+  hideCornerBadges?: boolean;
 }) => {
   const { formatter, t } = useI18n();
   const isPodcast =
@@ -257,7 +259,13 @@ export const CoverCard = ({
           <div className={normalCoverBadgeClass}>{label}</div>
         )}
         {problemLabel || item.modeBadge || item.chapterBadge ? (
-          <div className="flex flex-wrap items-center justify-end gap-1">
+          <div
+            className={
+              hideCornerBadges
+                ? "sr-only"
+                : "flex flex-wrap items-center justify-end gap-1"
+            }
+          >
             {problemLabel ? (
               <span className="inline-flex items-center rounded-full border border-status-warning-fg/55 bg-status-warning-fg px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-text-inverse shadow-soft backdrop-blur-sm">
                 FAILED

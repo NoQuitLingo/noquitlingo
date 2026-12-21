@@ -1,11 +1,17 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { authService, podcastApi, type PodcastEpisode } from "@lumoralingo/api";
 import { isLabAudioUrl } from "./lesson";
 
 const pageSize = 24;
-const recent = "Recently played";
-const saved = "Saved episodes";
-type EpisodeChoice = { id: number; title: string; subtitle: string };
+const recent = "recent";
+const saved = "saved";
+type EpisodeChoice = {
+  id: number;
+  title: string;
+  show: string;
+  minutes?: number | null;
+};
 const option = (e: PodcastEpisode, show: string): EpisodeChoice[] => {
   if (e.transcript_status !== "completed" || !isLabAudioUrl(e.audio_url))
     return [];
@@ -15,7 +21,8 @@ const option = (e: PodcastEpisode, show: string): EpisodeChoice[] => {
     {
       id: e.id,
       title: e.title,
-      subtitle: minutes ? `${show} · ${minutes} min` : show,
+      show,
+      minutes,
     },
   ];
 };
@@ -65,6 +72,7 @@ async function listPage(source: string, offset: number, signal: AbortSignal) {
 }
 
 export function useLabEpisodes() {
+  const { t, formatter } = useI18n();
   const [source, setSource] = useState(recent);
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -110,26 +118,32 @@ export function useLabEpisodes() {
   }, [key, source, offset]);
   const visible = page?.key === key ? page : undefined;
   const message = !visible
-    ? "Looking for episodes with transcripts…"
+    ? t("common:status.loading")
     : visible.failed
-      ? "Couldn’t load episodes from this list."
+      ? t("settings:liveAssistant.lab.listFailed")
       : visible.choices.length
         ? ""
         : visible.more || offset
-          ? "No playable episodes with transcripts on this page. Try another page or show."
-          : "No playable episodes with transcripts in this list. Choose another list or show, or prepare a transcript in Podcasts.";
+          ? t("settings:liveAssistant.lab.emptyPage")
+          : t("settings:liveAssistant.lab.emptyList");
   return {
     source,
     sources: [
-      { value: recent, label: recent },
-      { value: saved, label: saved },
+      { value: recent, label: t("settings:liveAssistant.lab.recent") },
+      { value: saved, label: t("settings:liveAssistant.lab.saved") },
       ...shows,
     ],
     selectSource(s: string) {
       setSource(s);
       setOffset(0);
     },
-    choices: visible?.choices ?? [],
+    choices: (visible?.choices ?? []).map(({ id, title, show, minutes }) => ({
+      id,
+      title,
+      subtitle: minutes
+        ? `${show} · ${formatter.formatDuration(minutes * 60, { smallestUnit: "minute" })}`
+        : show,
+    })),
     message,
     showsFailed,
     failed: visible?.failed,

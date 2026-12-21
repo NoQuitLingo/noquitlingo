@@ -6,7 +6,6 @@ import {
 
 import { getActivityPlatform } from "../currentActivity/platform";
 import { apiGet, apiPost, apiPut } from "./auth";
-import type { components } from "../types/schema";
 import { isExactDocumentRevision } from "@lumoralingo/shared/client-cache";
 import {
   readWebPageOcr,
@@ -466,13 +465,6 @@ export function subscribeComicOcrItemJob(
     listeners.delete(listener);
     if (!listeners.size) comicOcrJobListeners.delete(sourceId);
   };
-}
-
-export async function getComicOcrCapability(signal: AbortSignal) {
-  const capability = await apiGet<
-    components["schemas"]["ContentOcrCapability"]
-  >("/api/content/ocr/capability", { signal });
-  return capability?.comic_item_jobs === true;
 }
 
 function observeComicOcrJob(job: ContentOcrJobResponse): void {

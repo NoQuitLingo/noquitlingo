@@ -10,6 +10,7 @@ import logging
 from .schemas import AudioInput, TranscriptionSegment, TranscriptionResult
 from .base import BaseTranscriptionEngine, TranscriptionError
 from app.config import settings
+from app.services.asr import AsrRoute
 
 __all__ = [
     "AudioInput",
@@ -18,6 +19,7 @@ __all__ = [
     "BaseTranscriptionEngine",
     "TranscriptionError",
     "get_default_engine",
+    "engine_for_route",
     "preload_engine",
     "run_idle_model_cleanup",
     "shutdown_engine",
@@ -29,66 +31,32 @@ logger = logging.getLogger(__name__)
 _default_engine: BaseTranscriptionEngine | None = None
 
 
-def get_default_engine(
-    remote_url: str | None = None,
-    api_key: str | None = None,
-    provider: str | None = None,
-    model: str | None = None,
-) -> BaseTranscriptionEngine:
-    """
-    Get the transcription engine.
-
-    Args:
-        remote_url: Optional URL for self-hosted remote transcription.
-                    If provided, returns a new RemoteTranscriptionEngine instance.
-        api_key: Optional API key for remote transcription.
-        provider: Optional provider id. Supports: "aliyun_official", "faster_whisper".
-        model: Optional model id for provider-specific engines.
-
-    Returns:
-        Transcription engine instance
-    """
-    global _default_engine
-
-    normalized_provider = (provider or "").strip().lower()
-    normalized_remote_url = (remote_url or "").strip()
-
-    # Backward-compatible shortcut: allow marker string in remote_url.
-    if not normalized_provider and normalized_remote_url.lower() in {
-        "aliyun://official",
-        "aliyun",
-        "dashscope",
-        "bailian",
-    }:
-        normalized_provider = "aliyun_official"
-        normalized_remote_url = ""
-
-    if normalized_provider == "aliyun_official":
+def engine_for_route(route: AsrRoute) -> BaseTranscriptionEngine:
+    """Construct only the file adapter bound at Podcast admission."""
+    if route.feature != "podcast_transcription":
+        raise ValueError("A Podcast file route is required")
+    if route.provider == "aliyun":
         from .aliyun_bailian import AliyunBailianTranscriptionEngine
 
         return AliyunBailianTranscriptionEngine(
-            api_key=api_key or "",
-            model=model,
+            api_key=route.api_key, model=route.model, base_url=route.file_base_url
         )
-
-    if normalized_provider == "faster_whisper":
-        from .faster_whisper_engine import FasterWhisperEngine
-
-        return FasterWhisperEngine()
-
-    # If remote URL is provided, always return a new self-hosted Remote engine.
-    if normalized_remote_url:
+    if route.provider == "worker":
         from .remote import RemoteTranscriptionEngine
 
-        resolved_api_key = (api_key or "").strip() or (
-            settings.TRANSCRIPTION_REMOTE_API_KEY or ""
-        ).strip()
-        return RemoteTranscriptionEngine(
-            normalized_remote_url,
-            api_key=resolved_api_key or None,
-        )
+        return RemoteTranscriptionEngine(route.endpoint, api_key=route.api_key)
+    if (
+        route.provider == "local"
+        and route.model == settings.TRANSCRIPTION_LOCAL_ENGINE.strip().lower()
+    ):
+        return get_default_engine()
+    raise ValueError("Unsupported transcription route")
 
-    # Otherwise return singleton local engine
+
+def get_default_engine() -> BaseTranscriptionEngine:
+    """The process-local engine, independent of any Podcast assignment."""
+    global _default_engine
+
     if _default_engine is None:
         local_engine = settings.TRANSCRIPTION_LOCAL_ENGINE.strip().lower()
         aligned_engines = {"qwen3_asr", "cohere_transcribe", "cohere_transcribe_2_nano"}
@@ -133,8 +101,7 @@ def get_default_engine(
                 # Provide a clear error if optional dependencies are missing
                 raise ImportError(
                     "Local transcription dependencies (funasr, torch) not found. "
-                    "Please install with 'uv sync --extra local-asr-sensevoice' "
-                    "or configure a Remote URL."
+                    "Please install with 'uv sync --extra local-asr-sensevoice'."
                 ) from e
 
     return _default_engine

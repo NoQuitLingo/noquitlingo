@@ -1,5 +1,5 @@
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { modalSupportedOrientations, useModalInsets } from "../../components/ui/modalLayout";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { AudiobookTranscriptChoicesModel } from "@lumoralingo/shared";
 import { Check, X } from "lucide-react-native";
@@ -18,7 +18,7 @@ export function AudiobookTranscriptPicker({
 }) {
   const { t, formatter } = useI18n();
   const styles = useThemedStyles(pickerStyles);
-  const insets = useSafeAreaInsets();
+  const insets = useModalInsets(16);
   const { data, actions } = model;
   if (!data.available) return null;
   const busy = data.loading || data.saving;
@@ -39,6 +39,7 @@ export function AudiobookTranscriptPicker({
         </CompactHeaderButton>
       ) : null}
       <Modal
+        supportedOrientations={modalSupportedOrientations}
         visible={data.open}
         transparent
         animationType="none"
@@ -48,6 +49,7 @@ export function AudiobookTranscriptPicker({
           accessibilityViewIsModal
           style={[
             styles.overlay,
+            insets.sidePadding,
             { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 },
           ]}
         >

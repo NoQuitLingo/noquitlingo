@@ -7,9 +7,11 @@ import {
   podcastApi,
   type PodcastRecentQuestionRequest,
 } from "@lumoralingo/api";
+import { lexicalFields } from "@lumoralingo/language-core";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   buildRecentPodcastLookup,
+  recentPodcastLanguage,
   getActionFailureFeedback,
   recentPodcastWords,
   useRecentPodcastClipSave,
@@ -46,7 +48,8 @@ export function PodcastRecentClipPanel({
   } = useGlobalState();
   const toast = useOptionalToast();
   const segment = controller.state.segment ?? null;
-  const highlights = useHighlightState();
+  const { contentLanguage, learningLanguage } = recentPodcastLanguage(segment);
+  const highlights = useHighlightState(learningLanguage);
   const transcript = segment?.transcript ?? "";
   const words = useMemo(
     () => recentPodcastWords(transcript, highlights),
@@ -56,10 +59,13 @@ export function PodcastRecentClipPanel({
     "dictation",
     Boolean(segment),
   );
-  const { allowed: phraseAllowed, confirm: confirmPhrase } =
-    useAiFeaturePermission("phrase", Boolean(segment));
+  const { allowed, confirm: confirmPhrase } = useAiFeaturePermission(
+    "phrase",
+    Boolean(segment && learningLanguage),
+  );
+  const phraseAllowed = allowed && Boolean(learningLanguage);
   const save = useRecentPodcastClipSave(segment, saveRecentPodcastClip);
-  const replay = useRecentClipReplay(save.prepared, segment?.replayAudio);
+  const replay = useRecentClipReplay(save.replay, segment?.replayAudio);
   const client = useMemo(
     () =>
       createWebFollowUpStreamClient<PodcastRecentQuestionRequest>(
@@ -76,10 +82,14 @@ export function PodcastRecentClipPanel({
   const conversation = useRecentPodcastQuestions({
     segment: phraseAllowed ? segment : null,
     client,
-    learningLanguage: settings.learningLanguage,
+    learningLanguage,
     explanationLocale: settings.explanationLocale,
   });
-  const dictionary = useWordExplainer();
+  const dictionary = useWordExplainer({
+    contentLanguage,
+    learningLanguage: learningLanguage ?? undefined,
+    contentRevision: segment?.captureId,
+  });
   const panelRef = useModalFocus<HTMLDivElement>({
     open: true,
     onClose: controller.clear,
@@ -89,7 +99,7 @@ export function PodcastRecentClipPanel({
     word: string,
     offset = segment?.transcript.indexOf(word) ?? 0,
   ) => {
-    if (!segment) return;
+    if (!segment || !learningLanguage) return;
     replay.pause();
     dictionary.openLookup(
       buildRecentPodcastLookup(segment, word, Math.max(0, offset), title),
@@ -98,7 +108,12 @@ export function PodcastRecentClipPanel({
   const markKnown = async (word: string) => {
     const current = authService.captureLocalAdmissionGuard();
     try {
-      await lexicalMasteryApi.set({ text: word, mastered: true });
+      if (!learningLanguage) return false;
+      await lexicalMasteryApi.set({
+        ...lexicalFields(word, learningLanguage),
+        text: word,
+        mastered: true,
+      });
       if (!current()) return false;
       dictionary.recordLookupInteraction({
         type: "vocabulary_mastery_changed",
@@ -193,7 +208,7 @@ export function PodcastRecentClipPanel({
                 <Loader2 className="h-5 w-5 animate-spin" />
               ) : null}
               <p role="status">{message}</p>
-              {status !== "loading" ? (
+              {controller.available && status !== "loading" ? (
                 <button
                   type="button"
                   onClick={() => void controller.transcribe()}
@@ -234,7 +249,7 @@ export function PodcastRecentClipPanel({
                 data-testid="podcast-recent-clip-transcript"
               >
                 {words.map((token) =>
-                  token.isWord ? (
+                  token.isWord && learningLanguage ? (
                     <button
                       key={token.offset}
                       type="button"

@@ -12,6 +12,7 @@ import {
 } from "react-native-gesture-handler";
 import Reanimated from "react-native-reanimated";
 import { X } from "lucide-react-native";
+import { modalSupportedOrientations, useModalInsets } from "../../../components/ui/modalLayout";
 import { useModalSheetMotion } from "../../../components/ui/useModalSheetMotion";
 import { rgbaToken } from "../../../styles/tokens";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
@@ -35,12 +36,14 @@ export function ReadingDrawer({
   testIDPrefix: string;
 }) {
   const { height } = useWindowDimensions();
+  const insets = useModalInsets();
   const { colors } = useMobileTheme();
   const motion = useModalSheetMotion(visible, onClose, height);
   if (!motion.presented) return null;
 
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       testID={`${testIDPrefix}-modal`}
       visible
       transparent
@@ -101,6 +104,7 @@ export function ReadingDrawer({
                 shadowOffset: { width: 0, height: -4 },
                 elevation: 24,
               },
+              insets.sidePadding,
               motion.sheetStyle,
             ]}
           >

@@ -136,6 +136,7 @@ async def test_get_current_user_projects_detached_verified_identity(
         "token_version": token_version,
         "token_expires_at": expires_at if has_expiry else None,
         "is_verified": False,
+        "is_extension": False,
     }
     for field in ("user_id", "token_version", "token_expires_at"):
         with pytest.raises(FrozenInstanceError):

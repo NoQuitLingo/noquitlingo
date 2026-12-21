@@ -9,9 +9,10 @@ import { bindLocalDataRuntime } from "../runtime";
 import { snapshotLocalResource } from "../snapshot";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import {
-  captureIosPodcastPositionWriter,
+  captureMobilePodcastPositionWriter,
   getIosPodcastResumeEpisode,
   readIosPodcastDownloadResumeEpisode,
+  readAcknowledgedPodcastPositions,
   registerIosPodcastPositionReplay,
 } from "./iosPodcastPosition";
 
@@ -69,7 +70,11 @@ it("syncs playing observations without eager refresh and revalidates the two res
     registerIosPodcastPositionReplay(runtime);
     const observedAt = Date.now();
     const clock = vi.spyOn(Date, "now").mockReturnValue(observedAt);
-    const save = captureIosPodcastPositionWriter(42, async () => "device-a")!;
+    const save = captureMobilePodcastPositionWriter(
+      42,
+      "ios",
+      async () => "device-a",
+    )!;
     clock.mockReturnValue(observedAt + 5500);
     await save(20, 100, 1, "playing");
     await runtime.flush();
@@ -121,6 +126,87 @@ it("syncs playing observations without eager refresh and revalidates the two res
   }
 });
 
+it("replays an Android offline finish before a rewind, merging completion if the server has a newer cursor", async () => {
+  const { storage, close } = await createLocalSqliteFixture();
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  const scope = createCacheScope("https://backend.test", "a");
+  cache.setScope(scope);
+  const runtime = bindLocalDataRuntime(cache, async () => storage);
+  runtime.setAvailable(false);
+  try {
+    await runtime.context();
+    registerIosPodcastPositionReplay(runtime);
+    const observed = vi
+      .spyOn(podcastApi, "syncObservedPosition")
+      .mockResolvedValueOnce({
+        conflict_resolved: true,
+        is_finished: false,
+        position_seconds: 5,
+      })
+      .mockResolvedValue({ success: true });
+    const finish = vi
+      .spyOn(podcastApi, "syncCompletionPosition")
+      .mockResolvedValue({
+        success: true,
+        outcome: "applied",
+        applied: true,
+        equivalent: false,
+        conflict: false,
+        state: {
+          exists: true,
+          is_finished: true,
+          position_seconds: 5,
+          duration_seconds: 30,
+          server_timestamp: 1800000000000,
+          progress_version: 2,
+        },
+      });
+    const save = captureMobilePodcastPositionWriter(
+      42,
+      "android",
+      async () => "device-b",
+    )!;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1800000000000);
+    await save(30, 30, 1.5, "finish");
+    clock.mockReturnValue(1800000012000);
+    await save(8, 30, 1, "pause");
+    expect(await readAcknowledgedPodcastPositions([42], scope)).toEqual(
+      new Map(),
+    );
+    expect(observed).not.toHaveBeenCalled();
+    runtime.setAvailable(true);
+    await runtime.flush();
+    expect(finish).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({
+        device_type: "android",
+        playback_rate: 1.5,
+        duration_seconds: 30,
+        position_seconds: 5,
+        timestamp: 1800000000000,
+      }),
+      { signal: expect.anything() },
+    );
+    expect(observed).toHaveBeenLastCalledWith(
+      42,
+      expect.objectContaining({ position_seconds: 8, is_finished: false }),
+      expect.anything(),
+    );
+    expect(await readAcknowledgedPodcastPositions([42, 43], scope)).toEqual(
+      new Map([[42, 8]]),
+    );
+    expect(await readAcknowledgedPodcastPositions([42], "other")).toEqual(
+      new Map(),
+    );
+    expect(await storage.operations(scope, 10)).toEqual([]);
+  } finally {
+    vi.restoreAllMocks();
+    runtime.dispose();
+    cache.dispose();
+    close();
+  }
+});
+
 it("retains an offline rewind before and after replay without overriding fresher server progress", async () => {
   const { storage, close } = await createLocalSqliteFixture();
   const cache = new ClientReadCache(createMemoryCacheStorage());
@@ -136,7 +222,11 @@ it("retains an offline rewind before and after replay without overriding fresher
     registerIosPodcastPositionReplay(runtime);
     const observedAt = 1800000000000;
     const clock = vi.spyOn(Date, "now").mockReturnValue(observedAt);
-    const save = captureIosPodcastPositionWriter(42, async () => "device-a")!;
+    const save = captureMobilePodcastPositionWriter(
+      42,
+      "ios",
+      async () => "device-a",
+    )!;
     await save(31, 90, 1, "pause");
     clock.mockReturnValue(observedAt + 500);
     await save(9, 90, 1, "seek");

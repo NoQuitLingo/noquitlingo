@@ -552,7 +552,7 @@ def verify(directory, state, cf):
         auth = {"Authorization": "Bearer " + state["access_token"]}
         admin = {"Authorization": "Bearer " + state["admin_secret"]}
         check(
-            client.get(base + "/api/feedback/capability").status_code == 401,
+            client.get(base + "/api/client-capabilities").status_code == 401,
             "Anonymous capability was accepted",
         )
         check(
@@ -571,11 +571,10 @@ def verify(directory, state, cf):
         )
         principal = client.get(base + "/api/auth/me", headers=auth)
         check(principal.status_code == 200, "Actual session principal unavailable")
-        capability = client.get(base + "/api/feedback/capability", headers=auth)
-        check(
-            capability.status_code == 200 and capability.json()["enabled"] is True,
-            "Hosted capability missing",
-        )
+        capability = client.get(base + "/api/client-capabilities", headers=auth)
+        check(capability.status_code == 200, "Client capability discovery failed")
+        offer = capability.json()["features"].get("feedback")
+        check(offer and offer["state"] == "available", "Hosted capability missing")
         checks.append("real signup/login and anonymous/relay denial")
         submission = str(uuid.uuid4())
         message = "Disposable real-service feedback E2E " + uuid.uuid4().hex
@@ -805,7 +804,7 @@ def verify_admission(directory, state, cf):
         )
         save(directory / "receipt.private.json", state)
         check(
-            client.get("/api/feedback/capability", headers=auth).status_code == 401,
+            client.get("/api/client-capabilities", headers=auth).status_code == 401,
             "Revoked token still reads feedback capability",
         )
         check(
@@ -823,9 +822,10 @@ def verify_admission(directory, state, cf):
         with httpx.Client(
             base_url=state["backend_url"], trust_env=False, timeout=30
         ) as client:
-            response = client.get("/api/feedback/capability", headers=auth)
+            response = client.get("/api/client-capabilities", headers=auth)
             check(
-                response.status_code == 200 and response.json()["enabled"] is False,
+                response.status_code == 200
+                and response.json()["features"].get("feedback") is None,
                 "Feedback capability remained enabled despite the disabled feature flag",
             )
             response = client.post(

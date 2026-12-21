@@ -15,9 +15,9 @@ import {
   ActivityIndicator,
   FlatList,
   Keyboard,
+  Platform,
   Pressable,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from "react-native";
@@ -35,7 +35,6 @@ import {
 import {
   authService,
   type ReviewWorkspaceBook,
-  type ReviewWorkspaceEntry,
   type ReviewWorkspaceScope,
   type ReviewWorkspaceSource,
   type ReviewWorkspaceUnit,
@@ -61,9 +60,10 @@ import {
   LayoutList,
   List,
   ChevronDown,
-  ChevronRight,
   X,
 } from "lucide-react-native";
+import { ForwardChevronIcon } from "../../../components/ui/DirectionalIcons";
+import { LayoutText as Text } from "../../../components/ui/ChromeText";
 import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
 import {
   ReviewPodcastUploadStatus,
@@ -71,7 +71,7 @@ import {
   type PodcastClipUploadStatus,
 } from "../ReviewPodcastUploadStatus";
 import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
-import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
+import { MobileTabScreen, useTabScrollPadding } from "../../../navigation/MobileTabScreen";
 import { mobileRoutes } from "../../../navigation/routes";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
@@ -85,6 +85,10 @@ import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { resolveSourceCoverUrl } from "../../sources/sourceCoverUrl";
 import { ReviewSourceIndex, useReviewIndexRail } from "../ReviewSourceIndex";
 import { ReviewRailViewport } from "../ReviewRailViewport";
+import {
+  REVIEW_BOOKS_PAGE_SIZE as SOURCE_PAGE_SIZE,
+  REVIEW_DIRECTORY_SIZE,
+} from "../reviewLanding";
 import { createReviewRailPreview } from "../reviewRailPreview";
 import { ReviewRailCoverHandoff } from "../reviewRailCoverHandoff";
 import {
@@ -96,7 +100,6 @@ import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import { rgbaToken } from "../../../styles/tokens";
 
-const SOURCE_PAGE_SIZE = 6;
 const BROWSE_BATCH_SIZE = 6;
 const SCRUB_HEAD_ROWS = 2; // First source and its first chapter (or the next source).
 const MIN_BROWSE_ROW_HEIGHT = 52;
@@ -236,6 +239,8 @@ const SourceHeader = memo(function SourceHeader({
           >
             <Text
               numberOfLines={1}
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={Platform.OS === "ios" ? 1.8 : undefined}
               style={{
                 color: colors.action.primaryFg,
                 fontSize: 11,
@@ -253,8 +258,10 @@ const SourceHeader = memo(function SourceHeader({
         )}
       </View>
       <View style={{ flex: 1 }}>
+        {/* This source stays pinned above the scrollable units. */}
         <Text
           numberOfLines={4}
+          maxFontSizeMultiplier={Platform.OS === "ios" ? 2 : undefined}
           ellipsizeMode="tail"
           style={{
             color: colors.text.primary,
@@ -266,7 +273,10 @@ const SourceHeader = memo(function SourceHeader({
           {title}
         </Text>
         {isPodcast && (
-          <Text style={{ color: colors.text.secondary, fontSize: 12 }}>
+          <Text
+            maxFontSizeMultiplier={Platform.OS === "ios" ? 2 : undefined}
+            style={{ color: colors.text.secondary, fontSize: 12 }}
+          >
             {savedCount}
           </Text>
         )}
@@ -274,7 +284,7 @@ const SourceHeader = memo(function SourceHeader({
       {expanded ? (
         <ChevronDown size={18} color={colors.text.secondary} />
       ) : (
-        <ChevronRight size={18} color={colors.text.secondary} />
+        <ForwardChevronIcon size={18} color={colors.text.secondary} />
       )}
     </Pressable>
   );
@@ -284,26 +294,31 @@ const UnitRow = memo(function UnitRow({
   unit,
   scope,
   density,
-  expanded,
+  evidenceExpanded,
   lastInSource,
   active,
   disabled,
-  onExpand,
+  onToggleEvidence,
   onOpen,
 }: {
   unit: ReviewWorkspaceUnit;
   scope: ReviewWorkspaceScope;
   density: string;
-  expanded: boolean;
+  evidenceExpanded: boolean;
   lastInSource: boolean;
   active: boolean;
   disabled: boolean;
-  onExpand: (id: string) => void;
-  onOpen: (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => void;
+  onToggleEvidence: (id: string) => void;
+  onOpen: (unit: ReviewWorkspaceUnit) => void;
 }) {
   const { t, formatter } = useI18n();
   const { colors } = useMobileTheme();
   const unresolved = unit.material_status === "unresolved";
+  // Historical evidence has no reader destination. Ignore old disclosure
+  // checkpoints for navigable chapters and episodes.
+  const expanded = unresolved && evidenceExpanded;
+  const handlePress = () =>
+    unresolved ? onToggleEvidence(unit.id) : onOpen(unit);
   const title = unresolved
     ? t("learning:reviewWorkspace.unresolvedTitle")
     : unit.title;
@@ -321,7 +336,20 @@ const UnitRow = memo(function UnitRow({
         marginBottom: lastInSource ? 12 : 0,
       }}
     >
-      <View
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityHint={
+          unresolved ? t("learning:reviewWorkspace.unresolvedMessage") : undefined
+        }
+        accessibilityState={unresolved ? { expanded, disabled } : { disabled }}
+        accessibilityValue={{
+          text:
+            savedCount ??
+            t("learning:reviewWorkspace.entries", { count: unit.entry_count }),
+        }}
+        disabled={disabled}
+        onPress={handlePress}
         style={{
           flexDirection: "row",
           alignItems: "center",
@@ -330,32 +358,24 @@ const UnitRow = memo(function UnitRow({
           gap: 10,
         }}
       >
-        <View style={{ flex: 1 }}>
-          <Pressable
-            onPress={() => (unresolved ? onExpand(unit.id) : onOpen(unit))}
-            accessibilityRole="button"
-            accessibilityState={{
-              disabled,
-              ...(unresolved ? { expanded } : {}),
-            }}
-            disabled={disabled}
+        <View
+          style={{
+            flex: 1,
+            minHeight: MIN_BROWSE_ROW_HEIGHT,
+            justifyContent: "center",
+            paddingVertical: 14,
+          }}
+        >
+          <Text
             style={{
-              minHeight: MIN_BROWSE_ROW_HEIGHT,
-              justifyContent: "center",
-              paddingVertical: 14,
+              color: colors.text.primary,
+              fontSize: 14,
+              fontWeight: "400",
+              lineHeight: 21,
             }}
           >
-            <Text
-              style={{
-                color: colors.text.primary,
-                fontSize: 14,
-                fontWeight: "400",
-                lineHeight: 21,
-              }}
-            >
-              {title}
-            </Text>
-          </Pressable>
+            {title}
+          </Text>
           {unresolved ? (
             <Text
               style={{
@@ -369,26 +389,10 @@ const UnitRow = memo(function UnitRow({
             </Text>
           ) : null}
         </View>
-        <Pressable
-          accessible
-          accessibilityRole="button"
-          accessibilityLabel={
-            unit.source_type === "podcast"
-              ? `${t("podcast:review.title")} · ${title}`
-              : t("learning:reviewWorkspace.agendaForChapter", { title })
-          }
-          accessibilityState={{ expanded, disabled }}
-          disabled={disabled}
-          accessibilityValue={{
-            text:
-              savedCount ??
-              t("learning:reviewWorkspace.entries", {
-                count: unit.entry_count,
-              }),
-          }}
-          onPress={() => onExpand(unit.id)}
+        <View
           style={{
             minWidth: 52,
+            maxWidth: "48%",
             minHeight: 48,
             paddingHorizontal: 8,
             flexDirection: "row",
@@ -398,7 +402,9 @@ const UnitRow = memo(function UnitRow({
           }}
         >
           <Text
+            maxFontSizeMultiplier={Platform.OS === "ios" ? 2 : undefined}
             style={{
+              flexShrink: 1,
               color: colors.text.muted,
               fontSize: 12,
               fontVariant: ["tabular-nums"],
@@ -408,15 +414,15 @@ const UnitRow = memo(function UnitRow({
           </Text>
           {expanded ? (
             <ChevronDown size={16} color={colors.text.secondary} />
-          ) : (
-            <ChevronRight size={16} color={colors.text.secondary} />
-          )}
-        </Pressable>
-      </View>
+          ) : unresolved ? (
+            <ForwardChevronIcon size={16} color={colors.text.secondary} />
+          ) : null}
+        </View>
+      </Pressable>
       {density === "context" && !expanded && unit.preview ? (
         <Pressable
           disabled={disabled}
-          onPress={() => (unresolved ? onExpand(unit.id) : onOpen(unit))}
+          onPress={handlePress}
           style={{ paddingHorizontal: 12, paddingBottom: 12 }}
         >
           <Text
@@ -432,33 +438,27 @@ const UnitRow = memo(function UnitRow({
         </Pressable>
       ) : null}
       {expanded ? (
-        <UnitEntries
+        <HistoricalEvidence
           unit={unit}
           scope={scope}
-          density={density}
           active={active}
           disabled={disabled}
-          onOpen={onOpen}
         />
       ) : null}
     </View>
   );
 });
 
-function UnitEntries({
+function HistoricalEvidence({
   unit,
   scope,
-  density,
   active,
   disabled,
-  onOpen,
 }: {
   unit: ReviewWorkspaceUnit;
   scope: ReviewWorkspaceScope;
-  density: string;
   active: boolean;
   disabled: boolean;
-  onOpen: (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => void;
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
@@ -476,50 +476,38 @@ function UnitEntries({
         paddingHorizontal: 12,
       }}
     >
-      {entries.data.items.map((entry) => {
-        const evidenceOnly =
-          unit.material_status === "unresolved" ||
-          entry.material_status === "unresolved";
-        const Row = evidenceOnly ? View : Pressable;
-        return (
-          <Row
-            key={entry.id}
-            accessibilityState={evidenceOnly ? undefined : { disabled }}
-            onPress={
-              evidenceOnly || disabled ? undefined : () => onOpen(unit, entry)
-            }
+      {entries.data.items.map((entry) => (
+        <View
+          key={entry.id}
+          style={{
+            paddingVertical: 12,
+            borderBottomWidth: 0.5,
+            borderColor: colors.border.default,
+          }}
+        >
+          <Text
             style={{
-              paddingVertical: 12,
-              borderBottomWidth: 0.5,
-              borderColor: colors.border.default,
+              color: colors.text.primary,
+              fontSize: 14,
+              fontWeight: "500",
             }}
           >
+            {entry.text}
+          </Text>
+          {entry.text !== entry.context ? (
             <Text
               style={{
-                color: colors.text.primary,
-                fontSize: 14,
-                fontWeight: "500",
+                color: colors.text.secondary,
+                fontSize: 12,
+                lineHeight: 20,
+                marginTop: 4,
               }}
             >
-              {entry.text}
+              {entry.context}
             </Text>
-            {(evidenceOnly || density === "context") &&
-            entry.text !== entry.context ? (
-              <Text
-                numberOfLines={evidenceOnly ? undefined : 2}
-                style={{
-                  color: colors.text.secondary,
-                  fontSize: 12,
-                  lineHeight: 20,
-                  marginTop: 4,
-                }}
-              >
-                {entry.context}
-              </Text>
-            ) : null}
-          </Row>
-        );
-      })}
+          ) : null}
+        </View>
+      ))}
       {entries.data.hasMore ? (
         <Pressable
           disabled={disabled}
@@ -553,6 +541,11 @@ export default function ReviewHubScreen() {
   return (
     <FocusedScreenContent
       key={JSON.stringify([admission.scope, admission.epoch])}
+      placeholder={
+        <View style={{ flex: 1, justifyContent: "center" }}>
+          <ReviewHubLoadingState />
+        </View>
+      }
     >
       <ScopedReviewHubScreen />
     </FocusedScreenContent>
@@ -584,7 +577,9 @@ function ScopedReviewHubScreen() {
     setSearching(false);
   }, []);
   useEffect(() => {
-    if (!searching) return;
+    // iOS withdraws the keyboard during a turn or display transfer without
+    // blurring the input. Let onBlur and explicit dismissals own focus there.
+    if (!searching || Platform.OS === "ios") return;
     const subscription = Keyboard.addListener("keyboardDidHide", dismissSearch);
     return () => subscription.remove();
   }, [searching, dismissSearch]);
@@ -716,7 +711,7 @@ function ScopedReviewHubScreen() {
     [dismissSearch],
   );
   return (
-    <MobileTabScreen testID="review-workspace">
+    <MobileTabScreen testID="review-workspace" avoidBottomTabs>
       <MobileTopTabPager
         tabs={tabs}
         activeTab={activeTab}
@@ -765,6 +760,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   const [browseLocation, setValue] = useState<ReviewBrowseLocation>(
     () => entry?.location ?? { category, density, query: "", view: "chapters" },
   );
+  const paddingBottom = useTabScrollPadding(110);
   const value = { ...browseLocation, density };
   // A rail preview changes the displayed group, not the saved browse location.
   const [preview] = useState(createReviewRailPreview);
@@ -865,7 +861,11 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
         Math.ceil(viewportHeight / MIN_BROWSE_ROW_HEIGHT),
       )
     : BROWSE_BATCH_SIZE;
-  const checkpoint = useReviewBrowseCheckpoint(cache, value);
+  const checkpoint = useReviewBrowseCheckpoint(
+    cache,
+    value,
+    entry?.restore === true,
+  );
   // Only an explicit chapter/session return restores a saved list position.
   // A fresh tab visit must not fetch extra pages to reach an old scroll anchor.
   const restoreIdentity = useRef(entry?.restore ? checkpoint.identity : null);
@@ -988,7 +988,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     view: "sources",
     scope: { category: value.category },
     // The directory supplies alphabet counts and covers for the source rows.
-    pageSize: 32,
+    pageSize: REVIEW_DIRECTORY_SIZE,
     active: focused,
   });
   const browse = useReviewBrowseReadModel({
@@ -1362,11 +1362,11 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
           unit={row.unit}
           scope={scope}
           density={density}
-          expanded={false}
+          evidenceExpanded={false}
           lastInSource={row.lastInSource}
           active={false}
           disabled
-          onExpand={noAction}
+          onToggleEvidence={noAction}
           onOpen={noAction}
         />
       );
@@ -1601,22 +1601,14 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     [checkpoint.identity, onExpand],
   );
   const open = useCallback(
-    (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => {
-      if (
-        searchRowsPending ||
-        unit.material_status === "unresolved" ||
-        entry?.material_status === "unresolved"
-      )
-        return;
+    (unit: ReviewWorkspaceUnit) => {
+      if (searchRowsPending || unit.material_status === "unresolved") return;
       const location = browseState.current.value;
       saveBrowse();
       dismissSearch();
       if (location.category === "podcast") {
-        const clipId = getPodcastReviewClipId(entry?.task);
-        if (entry && clipId === null) return;
         router.push(
           mobileRoutes.podcastEpisodeReview(unit.episode_id!, {
-            clip: clipId ?? undefined,
             query: location.query,
             returnTo: reviewReturnHref(location),
           }) as never,
@@ -1633,8 +1625,8 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                 unit_id: unit.id,
               },
               unit.id,
-              entry?.task,
-              entry?.id,
+              undefined,
+              undefined,
               reviewReturnHref(location),
             ),
           ) as never,
@@ -1757,6 +1749,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               placeholderTextColor={colors.text.muted}
               underlineColorAndroid="transparent"
               maxLength={200}
+              maxFontSizeMultiplier={Platform.OS === "ios" ? 2 : undefined}
               style={{
                 flex: 1,
                 minWidth: 0,
@@ -1821,6 +1814,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
             flexDirection: "row",
             alignItems: "center",
             gap: 12,
+            maxWidth: "100%",
             marginStart: "auto",
           }}
         >
@@ -1879,9 +1873,11 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
             disabled={reviewDisabled}
             onPress={() => void review()}
             style={{
-              height: 32,
+              minHeight: 32,
+              flexShrink: 1,
               borderRadius: 8,
               paddingHorizontal: 18,
+              paddingVertical: 6,
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: colors.action.primaryBg,
@@ -1889,6 +1885,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
             }}
           >
             <Text
+              maxFontSizeMultiplier={Platform.OS === "ios" ? 2 : undefined}
               style={{
                 fontSize: 12,
                 fontWeight: "600",
@@ -1996,11 +1993,11 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                       unit={item.unit}
                       scope={visibleScope}
                       density={value.density}
-                      expanded={visibleExpanded.includes(item.id)}
+                      evidenceExpanded={visibleExpanded.includes(item.id)}
                       lastInSource={item.lastInSource}
                       active={focused}
                       disabled={listReadOnly}
-                      onExpand={onExpand}
+                      onToggleEvidence={onExpand}
                       onOpen={open}
                     />
                   )}
@@ -2035,7 +2032,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               }
               onEndReachedThreshold={0.6}
               contentContainerStyle={{
-                paddingBottom: 110,
+                paddingBottom,
                 flexGrow: canRetryUpload && rows.length === 0 ? 1 : undefined,
               }}
               ListHeaderComponent={

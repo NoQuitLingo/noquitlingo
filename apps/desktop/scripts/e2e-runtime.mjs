@@ -169,6 +169,42 @@ async function run() {
     assert.equal(networkRoundTrip.invalidRejected, true);
     assert.deepEqual(networkRoundTrip.cleared, { trustedDnsCidrs: [] });
 
+    const waitForApplyLog = (stage) =>
+      electronApp.waitForEvent("console", {
+        predicate: (message) =>
+          message.text().includes(`desktop:local-data:apply stage=${stage} `),
+        timeout: 5000,
+      });
+    const [conflictLog, invalidLog, localData] = await Promise.all([
+      waitForApplyLog("apply"),
+      waitForApplyLog("validate"),
+      window.evaluate(async (origin) => {
+        const storage = window.lumoraDesktop.localData;
+        const scope = JSON.stringify([origin, "private-account"]);
+        const generation = await storage.admit(scope);
+        const conflict = await storage.apply(scope, generation, {
+          origin: "remote",
+          ifCheckpoint: { id: "private-checkpoint", snapshot: "stale" },
+        });
+        const invalid = await storage
+          .apply(scope, generation, { origin: "private-batch" })
+          .catch((error) => error.message);
+        const valid = await storage.apply(scope, generation, {
+          origin: "remote",
+        });
+        return { conflict, invalid, status: valid.status };
+      }, BASE_URL),
+    ]);
+    assert.deepEqual(localData.conflict, { status: "conflict" });
+    assert.match(localData.invalid, /Local data unavailable/);
+    assert.equal(localData.status, "committed");
+    assert.match(conflictLog.text(), /code=conflict$/);
+    assert.match(invalidLog.text(), /code=invalid-data$/);
+    assert.doesNotMatch(
+      conflictLog.text() + invalidLog.text(),
+      /private-account|private-checkpoint|private-batch/,
+    );
+
     const taskOpsAck = await window.evaluate(async () => {
       if (!window.lumoraDesktop?.clearTasks) {
         return false;

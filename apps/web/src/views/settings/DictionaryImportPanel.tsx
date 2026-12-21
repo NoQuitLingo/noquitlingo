@@ -39,7 +39,7 @@ const getDictionaryImportStatusClass = (
 
 type DictionaryImportPanelProps = {
   title: string;
-  description: string;
+  description?: string;
   capabilities: LocalDictionaryImportCapabilitiesResponse | null;
   capabilityLoading: boolean;
   canShowBuilder: boolean;
@@ -54,7 +54,6 @@ type DictionaryImportPanelProps = {
   jobs: LocalDictionaryImportJobResponse[];
   busy: boolean;
   message: string;
-  unavailableMessage: string;
   onRootChange: (value: string) => void;
   onChooseRoot: () => void | Promise<void>;
   onScan: () => void | Promise<void>;
@@ -83,7 +82,6 @@ export const DictionaryImportPanel = ({
   jobs: dictionaryImportJobs,
   busy: dictionaryImportBusy,
   message: dictionaryImportMessage,
-  unavailableMessage: dictionaryImportUnavailableMessage,
   onRootChange,
   onChooseRoot: handleChooseDictionaryImportRoot,
   onScan: handlePlanDictionaryImport,
@@ -190,16 +188,13 @@ export const DictionaryImportPanel = ({
       <div className="w-full space-y-4">
         {!canShowDictionaryImportBuilder ? (
           <div className="rounded-lg border border-border bg-surface-raised/30 px-3 py-3 text-sm text-text-muted">
-            <div className="text-text-primary">
-              {dictionaryImportCapabilityLoading
-                ? t("settings:web.dictionary.import.checkingCapability")
-                : dictionaryImportUnavailableMessage}
-            </div>
-            <div className="mt-2 leading-relaxed">
-              {isDesktopApp && !desktopBackendIsLocal
-                ? t("settings:web.dictionary.import.remoteDesktopHelp")
-                : t("settings:web.dictionary.import.availabilityHelp")}
-            </div>
+            {dictionaryImportCapabilityLoading
+              ? t("settings:web.dictionary.import.checkingCapability")
+              : !dictionaryImportCapabilities
+                ? t("settings:web.dictionary.import.notChecked")
+                : isDesktopApp && !desktopBackendIsLocal
+                  ? t("settings:web.dictionary.import.remoteDesktopHelp")
+                  : t("settings:web.dictionary.import.availabilityHelp")}
           </div>
         ) : null}
 

@@ -29,7 +29,6 @@ function DownloadedEpisode() {
       isPlaying={false}
       isLoading={false}
       isFinished={false}
-      isOffline
       position={0}
       progressPercent={0}
       isDownloading={false}

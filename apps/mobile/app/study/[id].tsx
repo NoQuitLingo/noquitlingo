@@ -1,3 +1,4 @@
+import { lexicalFields } from "@lumoralingo/language-core";
 import { playMobileHaptic } from "../../src/lib/mobileHaptics";
 import {
   View,
@@ -30,6 +31,7 @@ import {
   type ReadingProgressBinding,
 } from "@lumoralingo/shared";
 import { SentenceStudyCacheBoundary } from "../../src/features/reading/SentenceStudyCacheBoundary";
+import { useReopenContinueBook } from "../../src/features/reading/useReopenContinueBook";
 import { SentenceStudyCompletedView } from "../../src/features/reading/SentenceStudyCompletedView";
 import {
   buildSentenceStudyObservationAnalyticsEvent,
@@ -42,7 +44,10 @@ import {
 import { useSettingsStore } from "@lumoralingo/store";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer"; // Use mobile-specific version
 import { ChevronLeft, CheckCircle, HelpCircle } from "lucide-react-native";
-import { filterCollocationsByLevel } from "@lumoralingo/shared";
+import {
+  ReadingTextContext,
+  filterCollocationsByLevel,
+} from "@lumoralingo/shared";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
 import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
@@ -295,6 +300,8 @@ function ReadyStudyScreen({
   );
   const {
     view,
+    learningLanguage,
+    contentLanguage,
     article,
     progress,
     currentSentence,
@@ -309,7 +316,20 @@ function ReadyStudyScreen({
     captureSessionGuard,
     captureItemGuard,
   } = useSentenceStudy(content, { binding, onPermissionDenied: onDenied });
-  const highlightState = useEffectiveHighlightSets();
+  useReopenContinueBook(
+    content.core.source_type === "epub" &&
+      view === "STUDYING" &&
+      currentSentence &&
+      binding.isCurrent()
+      ? sourceId
+      : undefined,
+    "sentence_study",
+  );
+  const readingText = useMemo(
+    () => ({ learningLanguage, revision: content.core.core_revision }),
+    [learningLanguage, content.core.core_revision],
+  );
+  const highlightState = useEffectiveHighlightSets(learningLanguage);
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
   );
@@ -349,7 +369,7 @@ function ReadyStudyScreen({
   }, [collocations, collocationDisplayLevel]);
 
   // Use mobile-specific word explainer
-  const explainer = useWordExplainer();
+  const explainer = useWordExplainer({ contentRevision, contentLanguage });
   const sentenceStudySentences = useMemo(() => {
     if (Array.isArray(article?.blocks)) {
       return article.blocks.flatMap((block: any) =>
@@ -364,7 +384,7 @@ function ReadyStudyScreen({
         )
       : [];
   }, [article?.blocks, article?.sentences]);
-  const studyHelp = useSentenceStudyHelp();
+  const studyHelp = useSentenceStudyHelp(learningLanguage);
   const studySessionIdRef = useRef(createSentenceStudySessionId());
   const completeOptionalStudy = useLearningAttempt(
     "study",
@@ -438,7 +458,7 @@ function ReadyStudyScreen({
 
   const sentenceStudyActivityContribution = useMemo(
     () =>
-      sourceId && sentenceStudySentences.length > 0
+      sourceId && view === "STUDYING" && sentenceStudySentences.length > 0
         ? createFocusedSentenceActivityContribution({
             id: "mobile:sentence-study",
             platform: "mobile",
@@ -446,12 +466,15 @@ function ReadyStudyScreen({
             title: article?.title || t("learning:sentenceStudy.title"),
             priority: 50,
             resource: {
+              learningLanguage,
               type: "article",
               id: sourceId,
               title: article?.title,
+              revision: content.core.core_revision,
             },
             sentences: sentenceStudySentences,
             currentSentenceIndex: currentIndex,
+            contextVisible: false,
             session: {
               id: studySessionIdRef.current,
               current: currentIndex + 1,
@@ -470,7 +493,9 @@ function ReadyStudyScreen({
           })
         : null,
     [
+      learningLanguage,
       article?.title,
+      content.core.core_revision,
       currentIndex,
       currentSentence?.text,
       explainer.selectedWord,
@@ -493,7 +518,7 @@ function ReadyStudyScreen({
           contribution: sentenceStudyActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${sourceId}:${currentIndex}:${explainer.selectedWord || ""}:${helpMode || ""}:${helpLoading}`,
+          signature: `${sourceId}:${content.core.core_revision}:${currentIndex}:${explainer.selectedWord || ""}:${helpMode || ""}:${helpLoading}`,
         }
       : null,
   );
@@ -616,6 +641,7 @@ function ReadyStudyScreen({
       if (!current()) return false;
       try {
         const mastery = await lexicalMasteryApi.set({
+          ...lexicalFields(word, learningLanguage),
           text: word,
           mastered: true,
         });
@@ -658,6 +684,7 @@ function ReadyStudyScreen({
       const current = captureSessionGuard();
       if (!current()) return false;
       const mastery = await lexicalMasteryApi.set({
+        ...lexicalFields(word, learningLanguage),
         text: word,
         mastered: false,
       });
@@ -688,6 +715,7 @@ function ReadyStudyScreen({
         {
           key: `${studySessionIdRef.current}:${currentIndex}`,
           text: currentSentence.text,
+          contentLanguage,
           sourceId,
           sourceType: content.core.source_type,
           revision: contentRevision,
@@ -829,20 +857,22 @@ function ReadyStudyScreen({
         )}
 
         {view === "STUDYING" && (
-          <StudyingView
-            text={currentSentence?.text || ""}
-            index={currentIndex}
-            total={totalSentences}
-            onWordClick={onWordClickWrapper}
-            onClear={handleGotIt}
-            onUnclear={handleUnclear}
-            collocations={filteredCollocations}
-            wordbookWordSet={highlightState.wordbookWordSet}
-            studyWordSet={effectiveStudyWordSet}
-            studyPhraseSet={highlightState.studyPhraseSet}
-            wordbookPhraseSet={highlightState.wordbookPhraseSet}
-            knownWords={effectiveKnownWords}
-          />
+          <ReadingTextContext.Provider value={readingText}>
+            <StudyingView
+              text={currentSentence?.text || ""}
+              index={currentIndex}
+              total={totalSentences}
+              onWordClick={onWordClickWrapper}
+              onClear={handleGotIt}
+              onUnclear={handleUnclear}
+              collocations={filteredCollocations}
+              wordbookWordSet={highlightState.wordbookWordSet}
+              studyWordSet={effectiveStudyWordSet}
+              studyPhraseSet={highlightState.studyPhraseSet}
+              wordbookPhraseSet={highlightState.wordbookPhraseSet}
+              knownWords={effectiveKnownWords}
+            />
+          </ReadingTextContext.Provider>
         )}
 
         {view === "COMPLETED" && (

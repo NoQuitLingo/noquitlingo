@@ -13,6 +13,13 @@ description: Use when configuring, packaging, deploying, or debugging Content OC
 `provider_factory.py` selects providers and `content_ocr_service.py` owns scans.
 API routes delegate to this package and the App-owned OCR runtime.
 
+For new scans the [account snapshot](api-client.md#backend-capabilities) must
+offer `features.ocr.state === "available"`; whole-comic jobs additionally require
+`comic_item_jobs === true`. Do not embed server provider details in document
+metadata. The backend checks account access and provider configuration before
+accepting new work, independently of the client. Missing offers do not hide
+previously published results or prevent users from following existing jobs.
+
 ## Provider Modes
 
 Comic OCR results now bind to the archive's exact SHA256 `document_revision`,

@@ -1,4 +1,4 @@
-import { AppState } from "react-native";
+import { AppState, NativeModules } from "react-native";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import { Asset } from "expo-asset";
 import { CryptoDigestAlgorithm, digest } from "expo-crypto";
@@ -6,6 +6,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
   NANO_ARTIFACTS,
+  NANO_LANGUAGE,
   NANO_ENGLISH_FRONTEND,
   type NanoArtifactId,
   type NanoModelId,
@@ -207,6 +208,13 @@ const runtime: NanoRuntime = {
     const existing = sessions.get(id);
     if (existing) return existing;
     const work = (async () => {
+      // ORT calls install() at module evaluation. Metro treats a missing native
+      // binding there as fatal, even when the caller catches the import promise.
+      if (
+        !("OrtApi" in globalThis) &&
+        typeof NativeModules.Onnxruntime?.install !== "function"
+      )
+        throw new Error("Local pronunciation runtime is unavailable");
       const [ort, file] = await Promise.all([
         import("onnxruntime-react-native"),
         requirePreparedArtifact(id),
@@ -284,6 +292,9 @@ export function getNativeNanoEngine(): Promise<NanoSpeechEngine> {
 
 /** A single utterance's resources. The hook owns the shared short-audio lease. */
 export class NanoPlaybackSession {
+  constructor(
+    private readonly learningLanguage: string | null = NANO_LANGUAGE,
+  ) {}
   private generation = 0;
   private controller: AbortController | null = null;
   private sound: AudioPlayer | null = null;
@@ -296,6 +307,8 @@ export class NanoPlaybackSession {
     onEnded?: (error?: Error) => void,
   ): Promise<void> {
     this.stop();
+    if (this.learningLanguage !== NANO_LANGUAGE)
+      throw new Error("Unsupported Nano language");
     const epoch = this.generation;
     const controller = new AbortController();
     this.controller = controller;

@@ -97,18 +97,18 @@ function PreferenceSwitch({
       aria-label={label}
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${focusRingClass} ${
+      className={`inline-flex h-6 w-11 shrink-0 items-center rounded-full border px-[3px] transition-colors ${focusRingClass} ${
         checked
           ? "border-action-primary-bg bg-action-primary-bg"
-          : "border-border bg-surface-raised"
+          : "border-border-strong bg-surface-subtle hover:border-border-hover"
       }`}
     >
       <span
         aria-hidden="true"
-        className={`h-4 w-4 rounded-full bg-text-inverse shadow-soft transition-transform ${
+        className={`h-4 w-4 rounded-full transition-[transform,background-color] motion-reduce:transition-none ${
           checked
-            ? "ltr:translate-x-[1.35rem] rtl:-translate-x-[1.35rem]"
-            : "ltr:translate-x-1 rtl:-translate-x-1"
+            ? "bg-action-primary-fg ltr:translate-x-5 rtl:-translate-x-5"
+            : "bg-text-muted"
         }`}
       />
     </button>
@@ -130,9 +130,7 @@ function ReplayCountControl({
       role="group"
       aria-label={t("podcast:intensive.replayCount")}
       aria-disabled={disabled}
-      className={`inline-flex items-center overflow-hidden rounded-lg border border-border ${
-        disabled ? "opacity-45" : ""
-      }`}
+      className="inline-flex items-center overflow-hidden rounded-lg border border-border"
     >
       {[1, 2, 3, 4, 5].map((count) => {
         const selected = value === count;
@@ -143,10 +141,10 @@ function ReplayCountControl({
             disabled={disabled}
             aria-pressed={selected}
             onClick={() => onChange(count)}
-            className={`h-8 min-w-9 border-e border-border px-2 font-mono text-[11px] last:border-e-0 ${focusRingClass} ${
+            className={`h-8 min-w-9 border-e border-border px-2 font-mono text-[11px] last:border-e-0 disabled:cursor-not-allowed ${focusRingClass} ${
               selected
-                ? "bg-action-primary-bg text-text-inverse"
-                : "bg-surface-card text-text-secondary hover:text-text-primary"
+                ? "bg-action-primary-bg text-text-inverse disabled:bg-border-strong disabled:text-text-secondary"
+                : "bg-surface-card text-text-secondary enabled:hover:text-text-primary disabled:bg-surface-subtle disabled:text-text-disabled"
             }`}
           >
             ×{count}
@@ -202,7 +200,7 @@ function PodcastSessionToolsPanel({
       className="absolute end-0 top-full z-40 mt-2 max-h-[calc(100dvh-5.5rem)] w-[22rem] overflow-y-auto rounded-xl border border-border bg-surface-card shadow-soft"
     >
       <div className="px-4 py-3">
-        <p className="text-sm font-semibold text-text-primary">
+        <p className="text-sm text-text-primary">
           {t("podcast:intensive.sessionTools")}
         </p>
       </div>
@@ -212,7 +210,7 @@ function PodcastSessionToolsPanel({
         className="border-t border-border px-4 py-3"
       >
         <div className="flex items-center justify-between gap-4">
-          <p className="text-xs font-semibold text-text-primary">
+          <p className="text-xs text-text-primary">
             {t("podcast:intensive.replayAfterMark")}
           </p>
           <PreferenceSwitch
@@ -222,7 +220,7 @@ function PodcastSessionToolsPanel({
           />
         </div>
         <div className="mt-3 flex items-center justify-between gap-3">
-          <span className={monoLabelClass}>
+          <span className="text-[11px] text-text-secondary">
             {t("podcast:intensive.totalPlays")}
           </span>
           <ReplayCountControl
@@ -238,7 +236,7 @@ function PodcastSessionToolsPanel({
         className="border-t border-border px-4 py-3"
       >
         <div className="flex items-center justify-between gap-4">
-          <p className="text-xs font-semibold text-text-primary">
+          <p className="text-xs text-text-primary">
             {t("podcast:intensive.revealFinal")}
           </p>
           <PreferenceSwitch
@@ -254,7 +252,7 @@ function PodcastSessionToolsPanel({
         className="border-t border-border px-4 py-3"
       >
         <div className="flex items-center justify-between gap-3">
-          <p className="text-xs font-semibold text-text-primary">
+          <p className="text-xs text-text-primary">
             {t("podcast:intensive.subtitleTiming")}
           </p>
           <div className="inline-flex items-center overflow-hidden rounded-lg border border-border">
@@ -329,7 +327,7 @@ function PodcastSessionToolsPanel({
             onClick={onOpenShortcutMap}
             aria-label={t("podcast:intensive.shortcutMap")}
             title={shortcutTitle(t("podcast:intensive.shortcutMap"), "?")}
-            className={`inline-flex items-center gap-2 rounded px-1 py-1 text-xs font-semibold text-text-primary transition-colors hover:text-action-primary-bg ${focusRingClass}`}
+            className={`inline-flex items-center gap-2 rounded px-1 py-1 text-xs text-text-primary transition-colors hover:text-action-primary-bg ${focusRingClass}`}
           >
             <Keyboard className="h-3.5 w-3.5 text-text-muted" />
             {t("podcast:intensive.shortcutMap")}
@@ -345,7 +343,7 @@ function PodcastSessionToolsPanel({
                 type="button"
                 aria-pressed={keymapMode === mode}
                 onClick={() => onSetKeymapMode(mode)}
-                className={`h-8 px-3 text-[10px] font-semibold capitalize ${focusRingClass} ${
+                className={`h-8 px-3 text-[10px] capitalize ${focusRingClass} ${
                   keymapMode === mode
                     ? "bg-action-primary-bg text-text-inverse"
                     : "bg-surface-card text-text-secondary hover:text-text-primary"
@@ -377,6 +375,32 @@ export interface PodcastIntensiveHeaderProps extends PodcastSessionToolsPanelPro
   ) => void;
 }
 
+export function PodcastIntensiveHeaderFrame({
+  backLabel,
+  onBack,
+  children,
+}: {
+  backLabel: string;
+  onBack: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="relative z-30 shrink-0 border-b border-border bg-surface-canvas/95 backdrop-blur-xl">
+      <div className="mx-auto flex min-h-[3.75rem] max-w-6xl items-center gap-3 px-5 py-2">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label={backLabel}
+          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${focusRingClass}`}
+        >
+          <BackArrowIcon aria-hidden="true" className="h-4 w-4" />
+        </button>
+        {children}
+      </div>
+    </header>
+  );
+}
+
 export function PodcastIntensiveHeader({
   title,
   feedTitle,
@@ -398,7 +422,7 @@ export function PodcastIntensiveHeader({
   useEffect(() => {
     if (!menuOpen) return;
 
-    const handlePointerDown = (event: PointerEvent) => {
+    const dismissOutside = (event: PointerEvent | FocusEvent) => {
       const target = event.target;
       if (
         target instanceof Node &&
@@ -409,62 +433,57 @@ export function PodcastIntensiveHeader({
       onCloseMenu();
     };
 
-    document.addEventListener("pointerdown", handlePointerDown, true);
-    return () =>
-      document.removeEventListener("pointerdown", handlePointerDown, true);
+    document.addEventListener("pointerdown", dismissOutside, true);
+    document.addEventListener("focusin", dismissOutside, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      document.removeEventListener("focusin", dismissOutside, true);
+    };
   }, [menuOpen, onCloseMenu]);
 
   return (
-    <header className="relative z-30 shrink-0 border-b border-border bg-surface-canvas/95 backdrop-blur-xl">
-      <div className="mx-auto flex min-h-[3.75rem] max-w-6xl items-center gap-3 px-5 py-2">
+    <PodcastIntensiveHeaderFrame
+      onBack={onBack}
+      backLabel={backLabel ?? t("podcast:intensive.backToEpisode")}
+    >
+      <PodcastCoverArtwork seed={feedTitle} artworkUrl={artworkUrl} />
+
+      <div className="min-w-0 flex-1">
+        <p className={`truncate ${monoLabelClass}`}>{feedTitle}</p>
+        <h1 className="truncate font-sans text-sm font-semibold text-text-primary">
+          {title}
+        </h1>
+      </div>
+
+      {navigationActions}
+      <PodcastTranscriptVisibilityControl
+        value={transcriptVisibility}
+        onChange={onTranscriptVisibilityChange}
+      />
+
+      <div ref={menuContainerRef} className="relative shrink-0">
         <button
           type="button"
-          onClick={onBack}
-          aria-label={backLabel ?? t("podcast:intensive.backToEpisode")}
-          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${focusRingClass}`}
+          onClick={onToggleMenu}
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          aria-label={t("podcast:intensive.sessionTools")}
+          title={t("podcast:intensive.sessionTools")}
+          className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${focusRingClass}`}
         >
-          <BackArrowIcon className="h-4 w-4" />
+          <MoreHorizontal className="h-4 w-4" />
         </button>
-
-        <PodcastCoverArtwork seed={feedTitle} artworkUrl={artworkUrl} />
-
-        <div className="min-w-0 flex-1">
-          <p className={`truncate ${monoLabelClass}`}>{feedTitle}</p>
-          <h1 className="truncate font-sans text-sm font-semibold text-text-primary">
-            {title}
-          </h1>
-        </div>
-
-        {navigationActions}
-        <PodcastTranscriptVisibilityControl
-          value={transcriptVisibility}
-          onChange={onTranscriptVisibilityChange}
-        />
-
-        <div ref={menuContainerRef} className="relative shrink-0">
-          <button
-            type="button"
-            onClick={onToggleMenu}
-            aria-expanded={menuOpen}
-            aria-haspopup="menu"
-            aria-label={t("podcast:intensive.sessionTools")}
-            title={t("podcast:intensive.sessionTools")}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${focusRingClass}`}
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
-          {menuOpen ? (
-            <PodcastSessionToolsPanel
-              {...sessionToolsProps}
-              onOpenShortcutMap={() => {
-                onCloseMenu();
-                onOpenShortcutMap();
-              }}
-            />
-          ) : null}
-        </div>
+        {menuOpen ? (
+          <PodcastSessionToolsPanel
+            {...sessionToolsProps}
+            onOpenShortcutMap={() => {
+              onCloseMenu();
+              onOpenShortcutMap();
+            }}
+          />
+        ) : null}
       </div>
-    </header>
+    </PodcastIntensiveHeaderFrame>
   );
 }
 
@@ -579,7 +598,7 @@ export function PodcastTranscriptActionDock({
             aria-pressed={clipped}
             className={`${secondaryClass} ${
               clipped
-                ? "bg-action-primary-bg/10 text-action-primary-bg"
+                ? "text-action-primary-bg"
                 : "text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
             }`}
           >

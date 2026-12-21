@@ -6,6 +6,7 @@ Designed for future public deployment with proper validation.
 from datetime import datetime
 from typing import Literal, Optional
 from app.config import settings
+from app.models.core.client_capabilities_schemas import ClientCapabilitiesResponse
 from pydantic import BaseModel, EmailStr, Field, field_validator
 import re
 
@@ -184,9 +185,9 @@ class SocialLoginStart(BaseModel):
 
 
 class SocialLoginStarted(BaseModel):
-    attempt_id: str
-    authorization_url: str | None = None
-    nonce: str | None = None
+    attempt_id: str = Field(repr=False)
+    authorization_url: str | None = Field(default=None, repr=False)
+    nonce: str | None = Field(default=None, repr=False)
 
 
 class DesktopSocialLoginFinish(BaseModel):
@@ -226,11 +227,19 @@ class UserResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class CurrentUserResponse(UserResponse):
+    """Only a fresh authenticated profile can carry this optional snapshot."""
+
+    client_capabilities: ClientCapabilitiesResponse | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
 class TokenResponse(BaseModel):
     """JWT token pair response."""
 
-    access_token: str
-    refresh_token: str
+    access_token: str = Field(repr=False)
+    refresh_token: str = Field(repr=False)
     token_type: str = "bearer"
     expires_in: int  # Seconds until access_token expires
 

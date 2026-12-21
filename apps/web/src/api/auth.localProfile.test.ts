@@ -24,6 +24,10 @@ vi.mock("@lumoralingo/api", () => ({
   apiPut: vi.fn(async () => ({ ok: true })),
   authFetch: mocks.sharedAuthFetch,
   authService: {
+    captureRuntimeGuard: () => {
+      const generation = mocks.localAdmissionGeneration;
+      return () => generation === mocks.localAdmissionGeneration;
+    },
     captureLocalAdmissionGuard: () => {
       const generation = mocks.localAdmissionGeneration;
       return () => generation === mocks.localAdmissionGeneration;

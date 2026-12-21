@@ -25,6 +25,8 @@ import {
 } from "react-native-safe-area-context";
 import { Check, Eye, EyeOff, Settings2, X } from "lucide-react-native";
 
+import { modalSupportedOrientations, useModalInsets } from "../../components/ui/modalLayout";
+import { getSafeSidePadding } from "../../lib/mobileWindowInsets";
 import { rgbaToken } from "../../styles/tokens";
 import {
   useMobileTheme,
@@ -150,6 +152,7 @@ function ServerOption({
 
 function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
   const { t } = useI18n();
+  const insets = useModalInsets(12);
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const [draftBackendBaseUrl, setDraftBackendBaseUrl] = useState(
@@ -204,6 +207,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
 
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       animationType="fade"
       hardwareAccelerated
       navigationBarTranslucent
@@ -224,7 +228,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
         <KeyboardAvoidingView
           behavior="padding"
           pointerEvents="box-none"
-          style={themedStyles.modalKeyboardAvoider}
+          style={[themedStyles.modalKeyboardAvoider, insets.sidePadding]}
         >
           <SafeAreaView
             accessibilityViewIsModal
@@ -549,16 +553,14 @@ export function LoginSurface({
     ? {
         // Balance the 64-point navigation row when centering the form.
         paddingBottom: safeAreaInsets.bottom + 80,
-        paddingLeft: safeAreaInsets.left + 24,
-        paddingRight: safeAreaInsets.right + 24,
+        ...getSafeSidePadding(safeAreaInsets, 24),
         paddingTop: 16,
       }
     : {
         // Keep the safe areas inside the flex layout. On iOS, a top scroll
         // inset offsets the content after centering and pushes the form down.
         paddingBottom: Math.max(32, safeAreaInsets.bottom + 16),
-        paddingLeft: safeAreaInsets.left + 24,
-        paddingRight: safeAreaInsets.right + 24,
+        ...getSafeSidePadding(safeAreaInsets, 24),
         paddingTop: Math.max(32, safeAreaInsets.top + 16),
       };
 
@@ -598,8 +600,7 @@ export function LoginSurface({
           style={[
             themedStyles.navigationRow,
             {
-              paddingLeft: safeAreaInsets.left + 24,
-              paddingRight: safeAreaInsets.right + 24,
+              ...getSafeSidePadding(safeAreaInsets, 24),
               paddingTop: safeAreaInsets.top + 8,
             },
           ]}

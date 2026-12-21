@@ -15,20 +15,27 @@ import {
   Pressable,
   SectionList,
   StyleSheet,
-  Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from "react-native";
+import { ChromeText as Text } from "../../../components/ui/ChromeText";
+import {
+  useBoundedViewport,
+  useTabPlayerClearance,
+} from "../../../lib/mobileWindowInsets";
 import { BookCoverAnimationProvider } from "../../../components/library/BookCoverAnimation";
+import { useCoverGridRows } from "../../../components/library/useCoverGridLayout";
 import { mobileLibraryToolbarRowStyle } from "../../../components/library/MobileLibraryToolbar";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { onlineManager, useQuery } from "@tanstack/react-query";
 import {
+  canShowPodcastTranscriptAction,
   classifyPodcastSearchInput,
   usePodcastSearch,
 } from "@lumoralingo/shared";
+import { readAcknowledgedPodcastPositions } from "@lumoralingo/shared/local-data";
 import { useMobilePodcastSubscriptions } from "../subscriptionQueries";
 import {
   useMobilePodcastCategories as usePodcastCategories,
@@ -188,9 +195,8 @@ const styles = createThemedStyles(({ colors }) => ({
     paddingHorizontal: spacingTokens.lg,
     paddingTop: spacingTokens.lg,
   },
-  libraryColumnWrapper: {
-    justifyContent: "space-between",
-  },
+  discoveryRow: { flexDirection: "row", gap: 8 },
+  discoveryCell: { flex: 1, minWidth: 0 },
   libraryListContent: {
     paddingBottom: 142,
   },
@@ -208,6 +214,8 @@ const styles = createThemedStyles(({ colors }) => ({
     height: 56,
   },
   discoveryCategories: { marginBottom: 24 },
+  compactSearchGap: { marginBottom: 10 },
+  dockedContent: { paddingBottom: 16 },
   discoveryEmptyState: {
     backgroundColor: colors.surface.card,
     borderColor: colors.border.default,
@@ -330,12 +338,23 @@ export function PodcastHomeScreen() {
 function PodcastHomeContent() {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const dockHeight = useTabPlayerClearance();
+  const compactSearch = useWindowDimensions().height < 500 && dockHeight > 0;
+  const bounded = useBoundedViewport();
+  const gridContentStyle = useMemo(
+    () =>
+      bounded
+        ? themedStyles.dockedContent
+        : dockHeight
+          ? { paddingBottom: Math.max(142, dockHeight + 16) }
+          : themedStyles.libraryListContent,
+    [bounded, dockHeight, themedStyles],
+  );
   const { formatter, t } = useI18n();
   const router = useRouter();
   const params = useLocalSearchParams<{
     tab?: string | string[];
   }>();
-  const { width: viewportWidth } = useWindowDimensions();
 
   const routeTab = normalizeTopTab(readStringParam(params.tab));
   const [activeTab, setActiveTab] = useState<PodcastTopTab>(routeTab);
@@ -497,7 +516,11 @@ function PodcastHomeContent() {
     [podcastCategories, selectedPodcastCategorySlug],
   );
   const isDiscoverySearchMode = searchQuery.trim().length > 0;
-  const discoveryItems = isDiscoverySearchMode ? searchResults : trending;
+  const discoveryItems = isResolvingRssFeed
+    ? []
+    : isDiscoverySearchMode
+      ? searchResults
+      : trending;
   const discoveryLoading = isDiscoverySearchMode
     ? searchLoading
     : trendingLoading;
@@ -510,7 +533,18 @@ function PodcastHomeContent() {
       searchLoading &&
       classifiedSearchInput.kind !== "feed-url" &&
       classifiedSearchInput.kind !== "invalid-feed-url");
-  const visibleDiscoveryItems = isResolvingRssFeed ? [] : discoveryItems;
+  const {
+    columnCount,
+    rowWidth: discoveryRowWidth,
+    rows: visibleDiscoveryRows,
+    listProps: discoveryListProps,
+    onHeadingLayout,
+    onFirstRowLayout,
+  } = useCoverGridRows(discoveryItems, {
+    itemKey: "rss_url",
+    gap: 8,
+    paddingHorizontal: 0,
+  });
   const discoveryError = isDiscoverySearchMode
     ? !searchLoaded && (searchError || searchPaused)
     : trendingError || (trendingPaused && trending.length === 0);
@@ -712,13 +746,14 @@ function PodcastHomeContent() {
 
   const isPodcastHomeActive = useCallback(() => isMountedRef.current, []);
 
-  const { openIntensiveListening } = usePodcastIntensiveListeningAction({
-    podcastScopeKey: downloadScopeKey,
-    transcriptStatusByEpisodeId: transcriptStatus,
-    upsertEpisodeTranscriptStatus,
-    isStillActive: isPodcastHomeActive,
-    watchDownloadedTranscripts: activeTab === "downloads",
-  });
+  const { openIntensiveListening, canTranscribe } =
+    usePodcastIntensiveListeningAction({
+      podcastScopeKey: downloadScopeKey,
+      transcriptStatusByEpisodeId: transcriptStatus,
+      upsertEpisodeTranscriptStatus,
+      isStillActive: isPodcastHomeActive,
+      watchDownloadedTranscripts: activeTab === "downloads",
+    });
 
   const downloads = useMemo(
     () => selectScopedPodcastDownloads(downloadMap, downloadScopeKey),
@@ -862,6 +897,20 @@ function PodcastHomeContent() {
     const isCurrent = authService.captureRuntimeGuard();
     const downloadsAtRequest = useDownloadStore.getState().downloads;
     try {
+      const unconfirmed = selectScopedPodcastDownloads(
+        downloadsAtRequest,
+        downloadScopeKey,
+      ).filter((item) => item.positionConfirmed === false);
+      const acknowledged = await readAcknowledgedPodcastPositions(
+        unconfirmed.map((item) => item.episode.id),
+        getMobileClientCache().getScope(),
+      ).catch(() => new Map<number, number>());
+      if (
+        !isCurrent() ||
+        !isMountedRef.current ||
+        latestDownloadScopeKeyRef.current !== downloadScopeKey
+      )
+        return;
       const items = await podcastApi.getEpisodesBatch(episodeIds);
       if (
         !isCurrent() ||
@@ -909,17 +958,44 @@ function PodcastHomeContent() {
           resolveAssetUrl,
         );
         const update: Partial<PodcastEpisode> = {};
+        const initial = getScopedPodcastDownload(
+          downloadsAtRequest,
+          item.episode.id,
+          downloadScopeKey,
+        );
+        if (item.episode.is_finished && !current.episode.is_finished) {
+          update.is_finished = true;
+        }
+        // Batch responses have no observation time. Only move a confirmed
+        // cursor, and never overwrite playback that changed during this read.
+        const remotePosition = item.episode.position_seconds;
+        const localPosition = current.episode.position_seconds;
+        const canRefreshPosition =
+          current.positionConfirmed ||
+          localPosition == null ||
+          localPosition === remotePosition ||
+          acknowledged.get(item.episode.id) === localPosition;
+        if (
+          initial === current &&
+          canRefreshPosition &&
+          typeof remotePosition === "number" &&
+          Number.isFinite(remotePosition) &&
+          remotePosition >= 0 &&
+          (!current.episode.is_finished || item.episode.is_finished) &&
+          (!current.positionConfirmed ||
+            localPosition !== remotePosition ||
+            current.episode.progress_percent !== item.episode.progress_percent)
+        ) {
+          update.position_seconds = remotePosition;
+          update.progress_percent = item.episode.progress_percent;
+        }
         if (
           nextMetadata.image_url &&
           nextMetadata.image_url !== current.episode.image_url?.trim()
         ) {
           update.image_url = nextMetadata.image_url;
         }
-        const initialStatus = getScopedPodcastDownload(
-          downloadsAtRequest,
-          item.episode.id,
-          downloadScopeKey,
-        )?.episode.transcript_status;
+        const initialStatus = initial?.episode.transcript_status;
         const currentStatus = current.episode.transcript_status;
         const nextStatus = item.episode.transcript_status;
         // An episode batch can begin before a job is accepted or finish after
@@ -941,6 +1017,7 @@ function PodcastHomeContent() {
             item.episode.id,
             update,
             downloadScopeKey,
+            "server",
           );
         }
       }
@@ -985,8 +1062,6 @@ function PodcastHomeContent() {
     retrySubscriptions,
     subscriptionsRetrying,
   ]);
-
-  const cardWidth = Math.max(150, (viewportWidth - 32 - 8) / 2);
 
   // Route params select an entry tab; in-hub paging is local state. Writing each
   // swipe back to the router creates delayed echoes that can undo a newer swipe.
@@ -1053,23 +1128,36 @@ function PodcastHomeContent() {
     [submitSubscription, t],
   );
 
-  const renderDiscoveryItem = useCallback(
-    ({ item }: { item: PodcastCardItem }) => {
-      const rssUrl = item.rss_url?.trim() || "";
-      return (
-        <PodcastDiscoveryCard
-          item={item}
-          width={cardWidth}
-          onPress={openFeed}
-          onSubscribePress={handleDiscoverySubscribe}
-          isSubscribed={isDiscoveryItemSubscribed(item)}
-          isSubscriptionPending={subscriptionRequests.get(rssUrl) === null}
-          isSubscriptionDisabled={!podcastQueryOptions.enabled}
-        />
-      );
-    },
+  const renderDiscoveryRow = useCallback(
+    ({ item: row, index }: { item: PodcastCardItem[]; index: number }) => (
+      <View
+        style={[themedStyles.discoveryRow, { width: discoveryRowWidth }]}
+        onLayout={index === 0 ? onFirstRowLayout : undefined}
+      >
+        {row.map((item) => (
+          <View key={item.rss_url} style={themedStyles.discoveryCell}>
+            <PodcastDiscoveryCard
+              item={item}
+              onPress={openFeed}
+              onSubscribePress={handleDiscoverySubscribe}
+              isSubscribed={isDiscoveryItemSubscribed(item)}
+              isSubscriptionPending={
+                subscriptionRequests.get(item.rss_url?.trim() || "") === null
+              }
+              isSubscriptionDisabled={!podcastQueryOptions.enabled}
+            />
+          </View>
+        ))}
+        {Array.from({ length: columnCount - row.length }, (_, index) => (
+          <View key={index} style={themedStyles.discoveryCell} />
+        ))}
+      </View>
+    ),
     [
-      cardWidth,
+      columnCount,
+      discoveryRowWidth,
+      onFirstRowLayout,
+      themedStyles,
       handleDiscoverySubscribe,
       isDiscoveryItemSubscribed,
       openFeed,
@@ -1509,6 +1597,8 @@ function PodcastHomeContent() {
       const activeDownload = activeDownloadByEpisodeId.get(episodeId);
       const preparingDownload =
         preparingFavoriteDownloads[`${downloadScopeKey}:${episodeId}`];
+      const status =
+        transcriptStatus[episodeId] ?? item.episode.transcript_status;
       const episodeWithFeedArtwork = withFeedImageFallback(
         item.episode,
         resolvePodcastArtworkImageUrl(item.feed, resolveAssetUrl),
@@ -1531,11 +1621,13 @@ function PodcastHomeContent() {
             (preparingDownload ? "pending" : undefined)
           }
           downloadProgress={activeDownload?.progress}
-          transcriptStatus={
-            transcriptStatus[episodeId] ?? item.episode.transcript_status
-          }
+          transcriptStatus={status}
           onAddToPlaylist={() => void handleAddToPlaylist(episodeId)}
-          onOpenIntensive={() => handleOpenIntensive(episodeWithFeedArtwork)}
+          onOpenIntensive={
+            canShowPodcastTranscriptAction(status, canTranscribe)
+              ? () => handleOpenIntensive(episodeWithFeedArtwork)
+              : undefined
+          }
           onPress={(preview) => handlePlay(episodeId, "favorites", preview)}
           onRemoveFavorite={() => void handleToggleFavorite(episodeId, false)}
           onToggleDownload={() => {
@@ -1562,6 +1654,7 @@ function PodcastHomeContent() {
       downloadScopeKey,
       handleAddToPlaylist,
       handleDeleteDownload,
+      canTranscribe,
       handleOpenIntensive,
       handlePlay,
       handleToggleFavorite,
@@ -1591,12 +1684,15 @@ function PodcastHomeContent() {
             feeds={sortedSubscriptions}
             onOpen={openFeed}
             onUnsubscribe={handleLibraryFeedUnsubscribe}
-            contentContainerStyle={themedStyles.libraryListContent}
+            contentContainerStyle={gridContentStyle}
             ListHeaderComponent={
               <>
                 <View style={mobileLibraryToolbarRowStyle}>
                   {subscriptionsLoaded ? (
-                    <Text className="text-text-muted text-xs">
+                    <Text
+                      className="shrink text-text-muted text-xs"
+                      maxFontSizeMultiplier={1.7}
+                    >
                       {t("podcast:counts.subscription", {
                         count: subscriptions.length,
                         formattedCount: formatter.formatNumber(
@@ -1713,6 +1809,7 @@ function PodcastHomeContent() {
         colors,
         exporting,
         formatter,
+        gridContentStyle,
         handleExportOpml,
         handleImportOpml,
         handleLibraryFeedUnsubscribe,
@@ -1737,8 +1834,18 @@ function PodcastHomeContent() {
     ),
     search: useMemo(
       () => (
-        <View className="flex-1 px-4 pt-4">
-          <View className="mb-6 flex-row items-center">
+        <View
+          className="flex-1 px-4"
+          style={{ paddingTop: compactSearch ? 8 : 16 }}
+        >
+          <View
+            className="flex-row items-center"
+            style={
+              compactSearch
+                ? themedStyles.compactSearchGap
+                : themedStyles.discoveryCategories
+            }
+          >
             <SearchInput
               className="flex-1 rounded-2xl px-4 py-0"
               style={themedStyles.discoverySearchField}
@@ -1772,14 +1879,20 @@ function PodcastHomeContent() {
             categories={podcastCategories}
             selectedSlug={selectedPodcastCategorySlug}
             onSelect={setSelectedPodcastCategorySlug}
-            style={themedStyles.discoveryCategories}
+            style={
+              compactSearch
+                ? themedStyles.compactSearchGap
+                : themedStyles.discoveryCategories
+            }
           />
 
           <FlatList
             testID="podcast-discovery-list"
-            initialNumToRender={6}
-            maxToRenderPerBatch={4}
-            windowSize={5}
+            // Virtualization counts rows. Retaining six rows on a wide
+            // display rebuilds two dozen cards on every regroup.
+            initialNumToRender={columnCount > 2 ? 3 : 6}
+            maxToRenderPerBatch={columnCount > 2 ? 2 : 4}
+            windowSize={columnCount > 2 ? 3 : 5}
             key={
               isResolvingRssFeed
                 ? "rss-resolving"
@@ -1787,18 +1900,23 @@ function PodcastHomeContent() {
                   ? "search-results"
                   : "search-trending"
             }
-            data={visibleDiscoveryItems}
-            numColumns={2}
-            columnWrapperStyle={themedStyles.libraryColumnWrapper}
-            keyExtractor={(item) => `rss-${item.rss_url}`}
-            renderItem={renderDiscoveryItem}
+            {...discoveryListProps}
+            data={visibleDiscoveryRows}
+            keyExtractor={(row) => `rss-${row[0].rss_url}`}
+            renderItem={renderDiscoveryRow}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={themedStyles.libraryListContent}
+            contentContainerStyle={gridContentStyle}
             ListHeaderComponent={
-              visibleDiscoveryItems.length > 0 && !discoveryBusy ? (
-                <View className="mb-5 flex-row items-center">
+              visibleDiscoveryRows.length > 0 && !discoveryBusy ? (
+                <View
+                  onLayout={onHeadingLayout}
+                  className="pb-5 flex-row items-center"
+                >
                   <View className="mr-3 h-8 w-1.5 rounded-full bg-action-primary-bg" />
-                  <Text className="text-text-primary text-xl font-bold font-serif">
+                  <Text
+                    className="shrink text-text-primary text-xl font-bold font-serif"
+                    maxFontSizeMultiplier={1.7}
+                  >
                     {discoveryTitle}
                   </Text>
                 </View>
@@ -1858,14 +1976,19 @@ function PodcastHomeContent() {
       ),
       [
         colors,
+        compactSearch,
         discoveryBusy,
+        columnCount,
+        discoveryListProps,
+        gridContentStyle,
+        onHeadingLayout,
         discoveryRetrying,
         discoveryTitle,
         handleSubmitSearch,
         isDiscoverySearchMode,
         isResolvingRssFeed,
         podcastCategories,
-        renderDiscoveryItem,
+        renderDiscoveryRow,
         retryDiscovery,
         searchInput,
         searchQuery,
@@ -1874,7 +1997,7 @@ function PodcastHomeContent() {
         t,
         themedStyles,
         visibleDiscoveryError,
-        visibleDiscoveryItems,
+        visibleDiscoveryRows,
       ],
     ),
     downloads: useMemo(
@@ -1888,7 +2011,7 @@ function PodcastHomeContent() {
             windowSize={5}
             data={sortedDownloads}
             keyExtractor={(item) => item.episode.id.toString()}
-            contentContainerStyle={themedStyles.libraryListContent}
+            contentContainerStyle={gridContentStyle}
             ListHeaderComponent={
               activeDownloads.length > 0 ? (
                 <View className="mb-4">
@@ -1977,7 +2100,14 @@ function PodcastHomeContent() {
                   onAddToPlaylist={() =>
                     void handleAddToPlaylist(item.episode.id)
                   }
-                  onOpenIntensive={() => handleOpenIntensive(item.episode)}
+                  onOpenIntensive={
+                    canShowPodcastTranscriptAction(
+                      item.episode.transcript_status,
+                      canTranscribe,
+                    )
+                      ? () => handleOpenIntensive(item.episode)
+                      : undefined
+                  }
                   onDelete={() =>
                     handleConfirmDeleteDownload(
                       item.episode.id,
@@ -1992,6 +2122,7 @@ function PodcastHomeContent() {
       ),
       [
         activeDownloads,
+        gridContentStyle,
         colors,
         downloadCoverImageByEpisodeId,
         downloadScopeKey,
@@ -2000,6 +2131,7 @@ function PodcastHomeContent() {
         handleAddToPlaylist,
         handleCancelDownload,
         handleConfirmDeleteDownload,
+        canTranscribe,
         handleOpenIntensive,
         handlePlay,
         handleRetryDownload,
@@ -2081,7 +2213,7 @@ function PodcastHomeContent() {
               maxToRenderPerBatch={2}
               windowSize={5}
               keyExtractor={(item) => item.episode.id.toString()}
-              contentContainerStyle={themedStyles.libraryListContent}
+              contentContainerStyle={gridContentStyle}
               ListEmptyComponent={
                 <View className="mt-10 items-center">
                   <Text className="text-text-muted text-sm">
@@ -2099,7 +2231,7 @@ function PodcastHomeContent() {
               maxToRenderPerBatch={2}
               windowSize={5}
               keyExtractor={(item) => item.episode.id.toString()}
-              contentContainerStyle={themedStyles.libraryListContent}
+              contentContainerStyle={gridContentStyle}
               renderSectionHeader={({ section }) => (
                 <TouchableOpacity
                   className="mb-1 mt-2 flex-row items-center justify-between px-1 py-1"
@@ -2138,6 +2270,7 @@ function PodcastHomeContent() {
       ),
       [
         collapsedFavoriteFeedIds,
+        gridContentStyle,
         colors,
         favoritesLoading,
         favoritesRetrying,
@@ -2192,7 +2325,7 @@ function PodcastHomeContent() {
               playlists={playlists}
               coverImageUrls={playlistCoverImageUrls}
               coverCacheOnly={activeTab !== "playlists"}
-              contentContainerStyle={themedStyles.libraryListContent}
+              contentContainerStyle={gridContentStyle}
               onDeletePlaylist={handleDeletePlaylist}
             />
           )}
@@ -2201,6 +2334,7 @@ function PodcastHomeContent() {
       [
         activeTab,
         formatter,
+        gridContentStyle,
         handleDeletePlaylist,
         playlistCoverImageUrls,
         playlists,
@@ -2215,7 +2349,7 @@ function PodcastHomeContent() {
   };
 
   return (
-    <MobileTabScreen testID="podcast-screen">
+    <MobileTabScreen testID="podcast-screen" avoidBottomTabs>
       <PodcastDownloadArtworkRepair
         downloadScopeKey={downloadScopeKey}
         setDownloadCoverImageByEpisodeId={setDownloadCoverImageByEpisodeId}

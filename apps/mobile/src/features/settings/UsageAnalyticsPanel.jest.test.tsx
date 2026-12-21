@@ -87,8 +87,11 @@ async function setup() {
 
 it("discloses the destination and changes only local optional consent on explicit actions", async () => {
   const h = await setup();
-  const toggle = screen.getByRole("switch", { name: "Share usage analytics" });
+  const toggle = screen.getByRole("switch", { name: "Share usage data" });
   expect(toggle).not.toBeChecked();
+  expect(
+    screen.getByText(/Turning this off deletes unsent analytics/),
+  ).toBeTruthy();
   expect(
     screen.getByText("Recipient: Test recipient (https://capture.test)"),
   ).toBeTruthy();
@@ -110,9 +113,13 @@ it("discloses the destination and changes only local optional consent on explici
 it("keeps unavailable or unsaved consent off and shows a stable recovery message", async () => {
   const view = render(<UsageAnalyticsPanel runtime={null} />);
   expect(
-    screen.getByRole("switch", { name: "Share usage analytics" }),
+    screen.getByRole("switch", { name: "Share usage data" }),
   ).toBeDisabled();
   expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByText(/isn’t enabled on this server/)).toBeTruthy();
+  expect(
+    screen.queryByText(/Turning this off deletes unsent analytics/),
+  ).toBeNull();
   view.unmount();
   const h = await setup();
   jest.spyOn(h.storage, "setItem").mockImplementation(() => {

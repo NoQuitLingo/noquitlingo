@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Text, View, useWindowDimensions } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
-import { Check, RefreshCw } from "lucide-react-native";
+import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
+import { RefreshCw } from "lucide-react-native";
 import {
   authService,
   buildPodcastFeedArtworkPath,
@@ -27,12 +27,11 @@ import {
   showNativeNotice,
   showRefreshNotice,
 } from "../../../components/ui/nativeNotice";
-import {
-  useThemedStyles,
-  useMobileTheme,
-} from "../../../theme/mobileThemeContext";
+import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { ClipButton } from "../clip/ClipButton";
+import { ClipHeaderTitles } from "../clip/ClipHeaderTitles";
 import { useClipFailureNotice } from "../clip/useClipFailureNotice";
+import { useMobileReviewActivityTracker } from "../hooks/useMobileReviewActivityTracker";
 import { PodcastArtworkImage } from "../../podcast/PodcastArtworkImage";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
 import { PodcastPlayButtonSurface } from "../../podcast/PodcastPlayButtonSurface";
@@ -89,10 +88,14 @@ export function PodcastEpisodeReviewScreen({
       query,
       scope,
     });
+  const focused = useIsFocused();
+  const { recordInteraction } = useMobileReviewActivityTracker({
+    item: data.reviewActivityItem,
+    enabled: focused,
+  });
   const { t, formatter } = useI18n(),
     router = useRouter(),
-    st = useThemedStyles(styles),
-    { colors } = useMobileTheme();
+    st = useThemedStyles(styles);
   const { width, height, fontScale } = useWindowDimensions();
   const saving = useRef(false),
     memories = useRef(new Map<number, ClipMemory>());
@@ -146,8 +149,6 @@ export function PodcastEpisodeReviewScreen({
       actions.markAssistance,
     ],
   );
-  const index = data.items.findIndex((e) => e.id === current?.id) + 1;
-  const num = (n: number) => formatter.formatNumber(n);
   const errorMessage = data.scopeConflict
     ? t(
         data.scopeConflict === "saved-answers"
@@ -245,21 +246,21 @@ export function PodcastEpisodeReviewScreen({
     }
     if (!accepted || !guard()) return;
     playMobileHaptic("confirm", guard);
-    showNativeNotice({
-      tone: "success",
-      message: message("podcast:review.activity.accepted", {
-        number: num(index),
-      }),
-    });
   };
   const done = data.completed && data.answeredHere;
-  const sourceTime = clip
-    ? t("podcast:review.activity.sourceTime", {
-        show: clip.source_title || t("podcast:clip.sourceFallback"),
+  const show = clip?.source_title || t("podcast:clip.sourceFallback");
+  const subtitle = done ? t("podcast:review.activity.episodeDone") : show;
+  const openEpisodeDetails = () => {
+    if (!clip) return;
+    void showNativeAlert({
+      title: clip.title,
+      message: t("podcast:review.activity.sourceTime", {
+        show,
         time: clipClock(clip.start_seconds),
-      })
-    : "";
-  const subtitle = done ? t("podcast:review.activity.episodeDone") : sourceTime;
+      }),
+      confirmLabel: message("common:actions.close"),
+    });
+  };
   // Choose the footer from the original selection, not the visible episode list.
   // This read cannot navigate or grade; an explicit Continue revalidates before
   // navigating in case eligibility changed while the learner replayed the clip.
@@ -293,6 +294,7 @@ export function PodcastEpisodeReviewScreen({
       );
     }
   };
+  const stackAnswers = width / fontScale < 205;
   const decision = (pause: () => void) => {
     if (data.scopeConflict) return queueFailure;
     if (done)
@@ -324,29 +326,38 @@ export function PodcastEpisodeReviewScreen({
       (data.submitting && !data.preparing)
     )
       return (
-        <View style={[st.answerPair, width / fontScale < 205 && st.stack]}>
-          {(["still_unclear", "understood"] as const).map((value) => (
-            <ClipButton
-              key={value}
-              id={`clip-answer-${value}`}
-              label={t(
-                value === "understood"
-                  ? "podcast:clip.understood"
-                  : "podcast:clip.stillUnclear",
+        <View style={[st.answerPair, stackAnswers && st.stack]}>
+          {(["still_unclear", "understood"] as const).map((value, index) => (
+            <Fragment key={value}>
+              {index > 0 && (
+                <View
+                  style={[
+                    st.answerDivider,
+                    stackAnswers && st.stackedAnswerDivider,
+                  ]}
+                />
               )}
-              kind="choice"
-              busy={
-                answerAttempt?.clipId === clip?.id &&
-                answerAttempt?.outcome === value
-              }
-              disabled={
-                !!answerAttempt ||
-                !data.canAnswer ||
-                data.submitting ||
-                data.retrying
-              }
-              action={() => void submit(value, pause)}
-            />
+              <ClipButton
+                id={`clip-answer-${value}`}
+                label={t(
+                  value === "understood"
+                    ? "podcast:clip.understood"
+                    : "podcast:clip.stillUnclear",
+                )}
+                kind="choice"
+                busy={
+                  answerAttempt?.clipId === clip?.id &&
+                  answerAttempt?.outcome === value
+                }
+                disabled={
+                  !!answerAttempt ||
+                  !data.canAnswer ||
+                  data.submitting ||
+                  data.retrying
+                }
+                action={() => void submit(value, pause)}
+              />
+            </Fragment>
           ))}
         </View>
       );
@@ -407,9 +418,10 @@ export function PodcastEpisodeReviewScreen({
   }
   return (
     <SafeScreen edges={["top", "bottom", "left", "right"]} style={st.root}>
-      <View style={st.shell}>
+      <View style={st.shell} onTouchStart={recordInteraction}>
         <View style={st.header}>
           <HeaderBackButton
+            compact
             accessibilityLabel={t("common:actions.back")}
             onPress={() => {
               if (!saving.current) exit();
@@ -423,13 +435,7 @@ export function PodcastEpisodeReviewScreen({
                 type: "unit",
               })}
               accessibilityLiveRegion={done ? "polite" : "none"}
-              onPress={() =>
-                void showNativeAlert({
-                  title: clip.title,
-                  message: sourceTime,
-                  confirmLabel: message("common:actions.close"),
-                })
-              }
+              onPress={openEpisodeDetails}
               style={({ pressed }) => [
                 st.headerIdentity,
                 pressed && st.pressed,
@@ -442,27 +448,12 @@ export function PodcastEpisodeReviewScreen({
                 fallbackIconSize={19}
                 revealOnDisplay
               />
-              <View style={st.fill}>
-                <Text
-                  accessibilityRole="header"
-                  numberOfLines={1}
-                  style={st.episode}
-                >
-                  {clip.title}
-                </Text>
-                <View style={st.subtitle}>
-                  {done && (
-                    <Check
-                      size={14}
-                      accessible={false}
-                      color={colors.text.secondary}
-                    />
-                  )}
-                  <Text numberOfLines={1} style={st.subtitleText}>
-                    {subtitle}
-                  </Text>
-                </View>
-              </View>
+              <ClipHeaderTitles
+                episodeTitle={clip.title}
+                subtitle={subtitle}
+                completed={done}
+                focused={focused}
+              />
             </StyledPressable>
           ) : (
             <Text accessibilityRole="header" style={st.episode}>
@@ -471,7 +462,7 @@ export function PodcastEpisodeReviewScreen({
           )}
         </View>
         {body ?? (
-          <View style={st.page}>
+          <View style={st.card}>
             <View
               accessibilityRole="progressbar"
               accessibilityLabel={t("podcast:review.loadingClips")}

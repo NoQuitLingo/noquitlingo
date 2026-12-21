@@ -54,6 +54,7 @@
     "checkFailedMessage": "LumoraLingo không thể kiểm tra bản cập nhật.",
     "checkFailedDetail": "Hãy kiểm tra kết nối rồi thử lại.",
     "updateFoundTitle": "Đã tìm thấy bản cập nhật",
+    "releaseAvailableMessage": "Đã có LumoraLingo phiên bản {{version}}.",
     "updateFoundMessage": "LumoraLingo {{version}} đang được tải xuống trong nền.",
     "updateFoundDetail": "Bạn có thể tiếp tục dùng ứng dụng trong khi quá trình tải hoàn tất.",
     "upToDateTitle": "LumoraLingo đã được cập nhật",
@@ -65,6 +66,7 @@
       "close": "Đóng",
       "tryAgain": "Thử lại",
       "ok": "OK",
+      "viewRelease": "Xem bản phát hành",
       "restartNow": "Cài đặt và khởi động lại",
       "later": "Để sau"
     }

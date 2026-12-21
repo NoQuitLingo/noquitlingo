@@ -1,7 +1,7 @@
 import type { ReviewQueueObservation } from "../hooks/useReviewQueue";
 
-export type ReviewActivityMode = "due" | "random";
-export type ReviewActivityKind = "sentence" | "article";
+export type ReviewActivityMode = "due" | "random" | "new";
+export type ReviewActivityKind = "sentence" | "article" | "podcast_clip";
 
 export type ReviewActivityFlushReason =
   | "heartbeat"
@@ -332,8 +332,7 @@ const DEFAULT_MAX_DELTA_MS = 60_000;
 
 const createDefaultSessionId = (): string => {
   const cryptoRef = globalThis.crypto as
-    | { randomUUID?: () => string }
-    | undefined;
+    { randomUUID?: () => string } | undefined;
   if (cryptoRef?.randomUUID) return cryptoRef.randomUUID();
   return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 };

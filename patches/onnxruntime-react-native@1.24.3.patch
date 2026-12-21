@@ -14,7 +14,7 @@ index 2f814e871ad773c46a958c99ac5efc90d8e64357..091dc451132b5b9e56820320696275f1
  
  target_link_libraries(
 diff --git a/android/build.gradle b/android/build.gradle
-index 41b43599a9af6ef1c170047d39db1f3baa6ca682..9ce75bea12710fc7f3b2bcbe88668681c3cd5595 100644
+index 41b43599a9af6ef1c170047d39db1f3baa6ca682..a0b388584d89e33aa8d42d5d17f3c7ac2b239463 100644
 --- a/android/build.gradle
 +++ b/android/build.gradle
 @@ -1,17 +1,6 @@
@@ -36,8 +36,13 @@ index 41b43599a9af6ef1c170047d39db1f3baa6ca682..9ce75bea12710fc7f3b2bcbe88668681
  apply plugin: 'com.android.library'
 
  def getExtOrDefault(name) {
-@@ -242,12 +231,13 @@ dependencies {
-   implementation "junit:junit:4.12"
+@@ -237,17 +226,15 @@
+ dependencies {
+   //noinspection GradleDynamicVersion
+   implementation "com.facebook.react:react-android:"+ REACT_NATIVE_VERSION
+-  api "org.mockito:mockito-core:2.28.2"
+-
+-  implementation "junit:junit:4.12"
  
    if (useQnn) {
 -    extractLibs "com.microsoft.onnxruntime:onnxruntime-android-qnn:latest.integration@aar"

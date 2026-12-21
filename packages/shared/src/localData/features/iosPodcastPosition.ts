@@ -6,18 +6,20 @@ import {
 } from "@lumoralingo/api";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import { LocalDataError } from "../contracts";
-import { projectedRecord, readRecord } from "../records";
+import { projectedRecord, readRecord, readRecords } from "../records";
 import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
 import { expirePodcastPositionPreviews } from "./podcastPositionPreviews";
 
+// Keep the persisted command ID so pending iOS observations survive upgrades.
 const command = "podcast.ios-position";
-const rowId = (episodeId: number) => `podcast:position:${episodeId}`;
+const positionPrefix = "podcast:position:";
+const rowId = (episodeId: number) => `${positionPrefix}${episodeId}`;
 type PositionReason = "playing" | "pause" | "seek" | "finish";
 type Position = {
   position_seconds: number;
   timestamp: number;
   device_id: string;
-  device_type: "ios";
+  device_type: "ios" | "android";
   duration?: number;
   playback_rate: number;
   is_finished: boolean;
@@ -43,10 +45,37 @@ export function registerIosPodcastPositionReplay(runtime: LocalDataRuntime) {
       if (!position.is_finished && row?.pendingOperation !== operation.id)
         return { status: "acknowledged" };
       try {
-        await podcastApi.syncObservedPosition(episodeId, position, {
-          signal: context.signal,
-          ...(periodic ? { mutationNotification: "none" } : {}),
-        });
+        const result = await podcastApi.syncObservedPosition(
+          episodeId,
+          position,
+          {
+            signal: context.signal,
+            ...(periodic ? { mutationNotification: "none" } : {}),
+          },
+        );
+        // The completion endpoint can advance an unfinished cursor. Keep the
+        // newer server position when only the offline finish needs merging.
+        if (
+          position.is_finished &&
+          result?.conflict_resolved &&
+          !result.is_finished &&
+          !context.signal.aborted
+        ) {
+          const completion = await podcastApi.syncCompletionPosition(
+            episodeId,
+            {
+              position_seconds: result.position_seconds,
+              duration_seconds: position.duration ?? position.position_seconds,
+              timestamp: position.timestamp,
+              device_id: position.device_id,
+              device_type: position.device_type,
+              playback_rate: position.playback_rate,
+            },
+            { signal: context.signal },
+          );
+          if (!completion.success || !completion.state.is_finished)
+            throw new LocalDataError("conflict");
+        }
         // Continue and Recently Played should catch up on the next read,
         // not wake hidden shelves, statistics, or preparation on each tick.
         if (periodic && !context.signal.aborted)
@@ -64,8 +93,9 @@ export function registerIosPodcastPositionReplay(runtime: LocalDataRuntime) {
 }
 
 /** Capture the local admission when this native player is created, not on a late callback. */
-export function captureIosPodcastPositionWriter(
+export function captureMobilePodcastPositionWriter(
   episodeId: number,
+  deviceType: Position["device_type"],
   getDeviceId: () => Promise<string>,
 ) {
   const runtime = getLocalDataRuntime();
@@ -98,7 +128,7 @@ export function captureIosPodcastPositionWriter(
           : {}),
         playback_rate: rate,
         device_id: deviceId,
-        device_type: "ios",
+        device_type: deviceType,
         is_finished: reason === "finish",
       };
       const row = projectedRecord(
@@ -123,6 +153,34 @@ export function captureIosPodcastPositionWriter(
     writes = work.catch(() => undefined);
     return work;
   };
+}
+
+/** A queue receipt may arrive while Downloads is closed. Read it before
+ * starting the batch so a response older than a local upload cannot win. */
+export async function readAcknowledgedPodcastPositions(
+  episodeIds: number[],
+  scope: string | null,
+) {
+  const result = new Map<number, number>();
+  const runtime = getLocalDataRuntime();
+  if (!episodeIds.length || !scope || runtime?.getAdmission()?.scope !== scope)
+    return result;
+  const context = await runtime.context();
+  if (context.scope !== scope) return result;
+  const records = await readRecords(
+    context,
+    "resource-snapshots",
+    episodeIds.map(rowId),
+  );
+  for (const record of records) {
+    const position = record.value as unknown as Position;
+    if (!record.pendingOperation && Number.isFinite(position?.position_seconds))
+      result.set(
+        Number(record.id.slice(positionPrefix.length)),
+        position.position_seconds,
+      );
+  }
+  return result;
 }
 
 /** Use the last device observation only for a verified download without fresh

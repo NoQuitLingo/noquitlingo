@@ -4,8 +4,14 @@ import {
   readRetainedContent,
   readCommittedLocalData,
 } from "./helpers/retainedContent";
-import { reloadWithControlledCacheRestoration } from "./helpers/clientCache";
-import { readCanonicalBookmark } from "./helpers/interactionLocalData";
+import {
+  cacheRouteReady,
+  reloadWithControlledCacheRestoration,
+} from "./helpers/clientCache";
+import {
+  assertSentenceAnchor,
+  readCanonicalBookmark,
+} from "./helpers/interactionLocalData";
 import { createStudyPreparation } from "./helpers/studyPreparation";
 import {
   e2eAccessToken,
@@ -99,7 +105,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   let heldProgressReads = 0;
   const heldCoreValidators: (string | undefined)[] = [];
   const reads: Array<{ phase: string; lane: "core" | "state" }> = [];
-  const progressWrites: Array<{ phase: string; index: unknown }> = [];
+  const progressWrites: Array<{ phase: string; index: number }> = [];
   await installStrictApiMock(page, "Reading cache", async (route, url) => {
     if (
       await fulfillReadingBookRoute(
@@ -222,9 +228,10 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       expect(route.request().method()).toBe("POST");
       const body = await readJsonBody<{
         source_id: string;
-        anchor: { index: number };
+        anchor: { kind: string; index: number };
       }>(route);
       expect(body.source_id).toBe(id);
+      assertSentenceAnchor(body.anchor, sentences.length);
       progressWrites.push({ phase, index: body.anchor.index });
       state.metadata.resume_anchor.index = body.anchor.index;
       await route.fulfill({
@@ -244,6 +251,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       const body = await readJsonBody<{
         anchor: { kind: "sentence"; index: number };
       }>(route);
+      assertSentenceAnchor(body.anchor, sentences.length);
       progressWrites.push({ phase, index: body.anchor.index });
       state.metadata.resume_anchor.index = body.anchor.index;
       await route.fulfill({
@@ -298,7 +306,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
   await page.goto(`/reading?source_id=${encodeURIComponent(id)}`);
   await expect(
     page.getByRole("button", { name: "Show WordWise hints" }),
-  ).toBeVisible();
+  ).toBeVisible(cacheRouteReady);
   await expect(
     page.locator('[data-sentence-idx="18"]').first(),
   ).toBeInViewport();
@@ -319,6 +327,10 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       ),
     )
     .toBe(true);
+  // Age the saved chapter with the reader closed. Advancing the old document's
+  // timers can otherwise start a neighbor read during the new entry's validation.
+  const restartUrl = page.url();
+  await page.goto("about:blank");
   await page.clock.fastForward(60 * 60_000 + 1_000);
   phase = "held";
   try {
@@ -326,6 +338,7 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       page,
       () => heldProgressReads > 0,
       true,
+      { restartUrl },
     );
     // Let the bookmark's bounded online reconciliation window expire without
     // returning its response. The committed device anchor must admit the reader.

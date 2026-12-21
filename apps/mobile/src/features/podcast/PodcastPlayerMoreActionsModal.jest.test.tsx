@@ -1,5 +1,6 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
+import { renderWithProviders } from "../../test/renderWithProviders";
 
 import { PodcastPlayerMoreActionsModal } from "./PodcastPlayerMoreActionsModal";
 
@@ -15,7 +16,7 @@ describe("PodcastPlayerMoreActionsModal under Jest", () => {
     const onDownload = jest.fn();
     const onAddToPlaylist = jest.fn();
 
-    render(
+    renderWithProviders(
       <PodcastPlayerMoreActionsModal
         visible
         onClose={jest.fn()}

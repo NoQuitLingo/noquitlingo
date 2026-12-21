@@ -238,6 +238,7 @@ async def test_review_create_exposes_sentence_and_word_targets(client, db_sessio
     create_response = await client.post(
         "/api/review/create",
         json={
+            "learning_language": "en",
             "source_id": "plain_text:integration-review:0",
             "sentence_index": 0,
             "sentence_text": "Integration tests protect review behavior.",
@@ -289,6 +290,7 @@ async def test_duplicate_review_create_keeps_existing_target_and_adds_new_one(
     first_response = await client.post(
         "/api/review/create",
         json={
+            "learning_language": "en",
             "source_id": "plain_text:integration-review-merge:0",
             "sentence_index": 7,
             "sentence_text": "Review tests protect this behavior.",
@@ -303,6 +305,7 @@ async def test_duplicate_review_create_keeps_existing_target_and_adds_new_one(
     duplicate_response = await client.post(
         "/api/review/create",
         json={
+            "learning_language": "en",
             "source_id": "plain_text:integration-review-merge:0",
             "sentence_index": 7,
             "sentence_text": "Review tests protect this behavior.",
@@ -330,6 +333,7 @@ async def test_sentence_study_evidence_enrolls_before_the_sentence_is_completed(
     first_response = await client.post(
         "/api/sentence-study/review-evidence",
         json={
+            "learning_language": "en",
             "source_id": "epub:sentence-study-evidence:0",
             "sentence_index": 2,
             "sentence_text": "The learner requests help before moving on.",
@@ -344,6 +348,7 @@ async def test_sentence_study_evidence_enrolls_before_the_sentence_is_completed(
     second_response = await client.post(
         "/api/sentence-study/review-evidence",
         json={
+            "learning_language": "en",
             "source_id": "epub:sentence-study-evidence:0",
             "sentence_index": 2,
             "sentence_text": "The learner requests help before moving on.",
@@ -382,6 +387,7 @@ async def test_mastered_target_is_excluded_from_due_workspace(client, db_session
     create_response = await client.post(
         "/api/review/create",
         json={
+            "learning_language": "en",
             "source_id": "plain_text:integration-review-mastered:0",
             "sentence_index": 3,
             "sentence_text": "Known and fresh words occur together.",
@@ -417,6 +423,7 @@ async def test_create_review_rejects_synthetic_negative_locator(client):
     response = await client.post(
         "/api/review/create",
         json={
+            "learning_language": "en",
             "source_id": "manual:synthetic",
             "sentence_index": -1,
             "sentence_text": "A word lookup is not a sentence locator.",

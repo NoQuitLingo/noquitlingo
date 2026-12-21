@@ -87,6 +87,7 @@ import {
   type ThemePreference,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../context/GlobalContext";
+import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import { authFetch, getAuthBaseUrl } from "../api/auth";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
 import {
@@ -129,10 +130,12 @@ import {
 } from "../auth/accountProfiles";
 import { useAuth } from "../context/AuthContext";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
+import { DesktopUpdateIndicator } from "./settings/DesktopUpdateSettings";
 import { useDictionarySourceSelection } from "./settings/useDictionarySourceSelection";
 import { WordbookManagerPanel } from "./settings/WordbookManagerPanel";
 import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
 import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
+import { AssistantBetaSettings } from "./settings/AssistantBetaSettings";
 import { NanoPreparationRow } from "./settings/NanoPreparationRow";
 import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
 import { AiPermissionsPanel } from "./settings/AiPermissionsPanel";
@@ -228,11 +231,11 @@ const MobileCategoryRow = ({
       <span className="flex min-w-0 flex-1 items-center gap-3">
         <Icon className="h-5 w-5 shrink-0 text-text-muted" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-text-primary">
+          <span className="block text-sm font-medium text-text-primary">
             {title}
           </span>
           {summary ? (
-            <span className="mt-1 block truncate text-xs text-text-muted">
+            <span className="mt-1 block text-xs text-text-muted">
               {summary}
             </span>
           ) : null}
@@ -374,6 +377,7 @@ const COLLOCATION_DISPLAY_LEVEL_OPTIONS: CollocationDisplayLevel[] = [
 interface WebSettings {
   enabledDictionarySourceSelectionExplicit?: boolean;
   betaFeaturesEnabled: boolean;
+  showLiveAssistantShortcut: boolean;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   explanationLocale: ExplanationLocale;
@@ -818,8 +822,9 @@ const SortableDictionarySourceRow = ({
 
 const SettingsPage = () => {
   const { formatMessage, formatter, t } = useI18n();
-  const { key: historyKey } = useLocation();
-  const { revalidateUserProfile } = useAuth();
+  const { key: historyKey, hash } = useLocation();
+  const { isAuthenticated, revalidateUserProfile } = useAuth();
+  const desktopRuntime = useOptionalDesktopRuntime();
   const toast = useOptionalToast();
   const betaOptInAvailable = useBetaOptInAvailable();
   const podcastAudioRelayAllowed = usePodcastAudioRelayAllowed();
@@ -1036,6 +1041,14 @@ const SettingsPage = () => {
   );
   const isDesktopApp = Boolean(desktopInfo);
   const desktopLocalOnlyMode = desktopInfo?.desktopRuntimeMode === "local-only";
+  const assistantScope =
+    betaOptInAvailable &&
+    isAuthenticated &&
+    !desktopRuntime?.loading &&
+    (desktopRuntime?.desktopRuntimeMode ?? desktopInfo?.desktopRuntimeMode) !==
+      "local-only"
+      ? authService.getSessionScope()
+      : null;
   const desktopBackendIsLocal = desktopInfo?.backendIsLocal === true;
   const activeApiOrigin = getActiveApiOrigin();
   const activeApiIsLocal = isLoopbackHttpOrigin(activeApiOrigin);
@@ -1076,13 +1089,10 @@ const SettingsPage = () => {
     ? t("settings:web.dictionary.import.localDescription")
     : canUseServerDictionaryImport
       ? t("settings:web.dictionary.import.serverDescription")
-      : t("settings:web.dictionary.import.customDescription");
+      : undefined;
   const dictionaryImportUnavailableDescriptor = dictionaryImportCapabilities
     ? describeMessage("settings:web.dictionary.import.unavailable")
     : describeMessage("settings:web.dictionary.import.notChecked");
-  const dictionaryImportUnavailableMessage = formatMessage(
-    dictionaryImportUnavailableDescriptor,
-  );
   const desktopDictionaryArtifactDir =
     typeof desktopSettingsSnapshot?.dictionaryArtifactDir === "string"
       ? desktopSettingsSnapshot.dictionaryArtifactDir.trim()
@@ -1983,8 +1993,10 @@ const SettingsPage = () => {
   useEffect(() => {
     if (!isMobileSettingsViewport) {
       setMobileSettingsGroup(null);
+    } else if (assistantScope && hash === "#live-assistant") {
+      setMobileSettingsGroup("preferences");
     }
-  }, [isMobileSettingsViewport]);
+  }, [isMobileSettingsViewport, assistantScope, hash, historyKey]);
 
   const activateDesktopSection = useCallback((id: DesktopSettingsSectionId) => {
     setActiveDesktopSection(id);
@@ -2223,7 +2235,7 @@ const SettingsPage = () => {
           <MobileCategoryRow
             icon={Palette}
             title={t("settings:screen.categories.preferences")}
-            summary={t("settings:screen.categories.preferencesSummary")}
+            summary={t("settings:web.preferences.summary")}
             onClick={() => setMobileSettingsGroup("preferences")}
           />
         </div>
@@ -2308,7 +2320,7 @@ const SettingsPage = () => {
       <AppTopNav activeTab="settings" />
       <div
         ref={scrollContainerRef}
-        className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain"
+        className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain lg:[scrollbar-gutter:stable]"
       >
         {/* Background Ambience */}
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas lg:hidden" />
@@ -2324,7 +2336,7 @@ const SettingsPage = () => {
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:max-w-5xl md:p-12 md:pb-12 md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:items-start md:gap-8">
+        <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:max-w-7xl md:p-12 md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:items-start md:gap-8 lg:gap-12 lg:px-8">
           {isDesktopSettingsLayout ? (
             <nav
               aria-label={t("settings:screen.title")}
@@ -2351,6 +2363,7 @@ const SettingsPage = () => {
                     }`}
                   >
                     {t(labelKey)}
+                    {id === "about" && <DesktopUpdateIndicator />}
                   </button>
                 ))}
               </div>
@@ -2358,7 +2371,7 @@ const SettingsPage = () => {
           ) : null}
           <div
             ref={settingsContentRef}
-            className="min-w-0 space-y-8 animate-in slide-in-from-bottom-10 duration-700"
+            className="min-w-0 space-y-8 animate-in slide-in-from-bottom-10 duration-700 md:max-w-3xl"
           >
             {isMobileSettingsViewport && !mobileSettingsGroup
               ? renderMobileSettingsIndex()
@@ -2383,6 +2396,7 @@ const SettingsPage = () => {
 
             {showSettingsGroup("preferences") ? (
               <SettingsSection
+                compact
                 navigationId="preferences"
                 title={
                   isDesktopSettingsLayout
@@ -2391,10 +2405,7 @@ const SettingsPage = () => {
                 }
                 icon={Palette}
               >
-                <SettingsRow
-                  title={t("settings:language.uiTitle")}
-                  description={t("settings:language.uiDescription")}
-                >
+                <SettingsRow title={t("settings:language.uiTitle")}>
                   <Select
                     options={UI_LOCALE_OPTIONS}
                     value={settings.uiLocalePreference}
@@ -2407,10 +2418,7 @@ const SettingsPage = () => {
                     }}
                   />
                 </SettingsRow>
-                <SettingsRow
-                  title={t("settings:theme.title")}
-                  description={t("settings:web.preferences.themeDescription")}
-                >
+                <SettingsRow title={t("settings:theme.title")}>
                   <Select
                     options={THEME_OPTIONS}
                     value={settings.theme}
@@ -2422,7 +2430,12 @@ const SettingsPage = () => {
                     }}
                   />
                 </SettingsRow>
-                {betaOptInAvailable ? (
+                {assistantScope ? (
+                  <AssistantBetaSettings
+                    key={assistantScope}
+                    scope={assistantScope}
+                  />
+                ) : betaOptInAvailable ? (
                   <SettingsRow
                     title={t("settings:betaFeatures.title")}
                     description={t("settings:betaFeatures.description")}
@@ -2439,12 +2452,10 @@ const SettingsPage = () => {
                 ) : null}
                 <SettingsRow
                   title={t("settings:preferences.autoPronounce")}
-                  description={t(
-                    "settings:web.preferences.autoPronounceDescription",
-                  )}
                   layout="inline"
                 >
                   <Toggle
+                    ariaLabel={t("settings:preferences.autoPronounce")}
                     value={settings.autoPronounce}
                     onChange={(val) => updateSetting("autoPronounce", val)}
                   />
@@ -2463,6 +2474,7 @@ const SettingsPage = () => {
 
             {showLearningSection ? (
               <SettingsSection
+                compact
                 navigationId="learning"
                 title={learningSectionTitle}
                 icon={learningSectionIcon}
@@ -2522,40 +2534,15 @@ const SettingsPage = () => {
                         <NanoPreparationRow />
                       </>
                     )}
-                    {settings.lookupPronunciationSource === "server" && (
-                      <SettingsRow
-                        title={t("settings:lookupPronunciation.providerTitle")}
-                      >
-                        <div className="flex w-full flex-col gap-2 md:w-[240px]">
-                          {speechProviders.status === "loading" && (
-                            <p
-                              role="status"
-                              className="text-sm text-text-muted"
-                            >
-                              {t("common:status.loading")}
-                            </p>
+                    {settings.lookupPronunciationSource === "server" &&
+                      speechProviders.status === "ready" && (
+                        <SettingsRow
+                          title={t(
+                            "settings:lookupPronunciation.providerTitle",
                           )}
-                          {speechProviders.status === "error" && (
-                            <>
-                              <p
-                                role="status"
-                                className="text-sm text-text-muted"
-                              >
-                                {t(
-                                  "settings:lookupPronunciation.providersLoadFailed",
-                                )}
-                              </p>
-                              <button
-                                type="button"
-                                onClick={speechProviders.retry}
-                                className="text-sm text-text-primary underline"
-                              >
-                                {t("common:actions.retry")}
-                              </button>
-                            </>
-                          )}
-                          {speechProviders.status === "ready" &&
-                            (speechProviders.providers.length ? (
+                        >
+                          <div className="flex w-full flex-col gap-2 md:w-[240px]">
+                            {speechProviders.providers.length ? (
                               <>
                                 {speechProviders.unavailableSelection && (
                                   <p
@@ -2588,15 +2575,12 @@ const SettingsPage = () => {
                               >
                                 {t("settings:lookupPronunciation.noProviders")}
                               </p>
-                            ))}
-                        </div>
-                      </SettingsRow>
-                    )}
+                            )}
+                          </div>
+                        </SettingsRow>
+                      )}
                     <SettingsRow
                       title={t("settings:language.explanationTitle")}
-                      description={t(
-                        "settings:language.explanationDescription",
-                      )}
                     >
                       <Select
                         options={EXPLANATION_LOCALE_OPTIONS}
@@ -2611,51 +2595,45 @@ const SettingsPage = () => {
                       />
                     </SettingsRow>
                     <SettingsRow
-                      title={t("reading:wordWise.toggle")}
-                      description={t("reading:wordWise.description")}
+                      title={t("settings:learning.wordWiseTitle")}
+                      description={t("settings:learning.wordWiseHint")}
                       layout="inline"
                     >
                       <Toggle
-                        ariaLabel={t("reading:wordWise.toggle")}
+                        ariaLabel={t("settings:learning.wordWiseTitle")}
                         value={settings.readingWordWiseEnabled}
                         onChange={(value) =>
                           updateSetting("readingWordWiseEnabled", value)
                         }
                       />
                     </SettingsRow>
-                    <SettingsRow
-                      title={t(
-                        "reading:wordWise.includeUnhighlightedCollocations",
-                      )}
-                      description={t(
-                        "reading:wordWise.includeUnhighlightedCollocationsDescription",
-                      )}
-                      layout="inline"
-                    >
-                      <Toggle
-                        ariaLabel={t(
-                          "reading:wordWise.includeUnhighlightedCollocations",
-                        )}
-                        value={
-                          settings.readingWordWiseIncludeUnhighlightedCollocations ===
-                          true
-                        }
-                        onChange={(value) =>
-                          updateSetting(
-                            "readingWordWiseIncludeUnhighlightedCollocations",
-                            value,
-                          )
-                        }
-                      />
-                    </SettingsRow>
+                    {settings.readingWordWiseEnabled && (
+                      <SettingsRow
+                        subordinate
+                        title={t("settings:learning.wordWisePhrases")}
+                        layout="inline"
+                      >
+                        <Toggle
+                          ariaLabel={t("settings:learning.wordWisePhrases")}
+                          value={
+                            settings.readingWordWiseIncludeUnhighlightedCollocations ===
+                            true
+                          }
+                          onChange={(value) =>
+                            updateSetting(
+                              "readingWordWiseIncludeUnhighlightedCollocations",
+                              value,
+                            )
+                          }
+                        />
+                      </SettingsRow>
+                    )}
                     <SettingsRow
                       title={t("settings:learning.markerPrefetch")}
-                      description={t(
-                        "settings:web.learning.markerPrefetchDescription",
-                      )}
                       layout="inline"
                     >
                       <Toggle
+                        ariaLabel={t("settings:learning.markerPrefetch")}
                         value={settings.markerModePrefetchExplanation}
                         onChange={(val) =>
                           updateSetting("markerModePrefetchExplanation", val)
@@ -2664,9 +2642,6 @@ const SettingsPage = () => {
                     </SettingsRow>
                     <SettingsRow
                       title={t("settings:learning.collocationLevel")}
-                      description={t(
-                        `settings:learning.levelHelp.${settings.collocationDisplayLevel || "core"}`,
-                      )}
                     >
                       <Select
                         options={COLLOCATION_DISPLAY_LEVEL_OPTIONS}
@@ -2682,10 +2657,7 @@ const SettingsPage = () => {
                         }
                       />
                     </SettingsRow>
-                    <SettingsRow
-                      title={t("settings:learning.lookupLimit")}
-                      description={t("settings:web.learning.lookupDescription")}
-                    >
+                    <SettingsRow title={t("settings:learning.lookupLimit")}>
                       <Select
                         options={CONTEXTUAL_LOOKUP_TURN_OPTIONS}
                         value={settings.contextualLookupMaxTurns ?? 10}
@@ -2707,9 +2679,6 @@ const SettingsPage = () => {
                   <>
                     <SettingsRow
                       title={t("settings:web.learning.shortcutTitle")}
-                      description={t(
-                        "settings:web.learning.shortcutDescription",
-                      )}
                     >
                       <Select
                         options={KEYMAP_OPTIONS}
@@ -2724,14 +2693,12 @@ const SettingsPage = () => {
                       />
                     </SettingsRow>
 
-                    <SettingsRow
-                      title={t("settings:learning.replayAfterMark")}
-                      description={t("settings:web.learning.replayDescription")}
-                    >
+                    <SettingsRow title={t("settings:learning.replayAfterMark")}>
                       <Select
                         options={REPLAY_COUNT_OPTIONS}
                         value={settings.unclearMarkAutoReplayCount ?? 2}
                         mode="dropdown"
+                        wrapLabels
                         getOptionLabel={getReplayCountLabel}
                         onChange={(val) =>
                           updateSetting(
@@ -2742,32 +2709,36 @@ const SettingsPage = () => {
                       />
                     </SettingsRow>
 
-                    <SettingsRow
-                      title={t("settings:learning.revealContext")}
-                      description={t("settings:web.learning.revealDescription")}
-                      layout="inline"
-                    >
-                      <Toggle
-                        value={
-                          settings.unclearMarkRevealContextOnFinalReplay ?? true
-                        }
-                        onChange={(val) =>
-                          updateSetting(
-                            "unclearMarkRevealContextOnFinalReplay",
-                            val,
-                          )
-                        }
-                      />
-                    </SettingsRow>
+                    {(settings.unclearMarkAutoReplayCount ?? 2) > 0 && (
+                      <SettingsRow
+                        subordinate
+                        title={t("settings:learning.revealContext")}
+                        layout="inline"
+                      >
+                        <Toggle
+                          ariaLabel={t("settings:learning.revealContext")}
+                          value={
+                            settings.unclearMarkRevealContextOnFinalReplay ??
+                            true
+                          }
+                          onChange={(val) =>
+                            updateSetting(
+                              "unclearMarkRevealContextOnFinalReplay",
+                              val,
+                            )
+                          }
+                        />
+                      </SettingsRow>
+                    )}
 
                     <SettingsRow
                       title={t("settings:web.learning.transcriptOnDemandTitle")}
-                      description={t(
-                        "settings:web.learning.transcriptOnDemandDescription",
-                      )}
                       layout="inline"
                     >
                       <Toggle
+                        ariaLabel={t(
+                          "settings:web.learning.transcriptOnDemandTitle",
+                        )}
                         value={
                           settings.focusListeningTranscriptRevealOnDemand ??
                           true
@@ -2880,9 +2851,6 @@ const SettingsPage = () => {
                               ? formatMessage(dictionaryImportMessage)
                               : ""
                           }
-                          unavailableMessage={
-                            dictionaryImportUnavailableMessage
-                          }
                           onRootChange={(value) => {
                             setDictionaryImportRoot(value);
                             setDictionaryImportPlan(null);
@@ -2906,6 +2874,7 @@ const SettingsPage = () => {
 
             {showSettingsGroup("podcast") ? (
               <SettingsSection
+                compact
                 navigationId="podcast"
                 title={
                   isDesktopSettingsLayout
@@ -2914,12 +2883,7 @@ const SettingsPage = () => {
                 }
                 icon={Gauge}
               >
-                <SettingsRow
-                  title={t("settings:web.podcast.defaultSpeedTitle")}
-                  description={t(
-                    "settings:web.podcast.defaultSpeedDescription",
-                  )}
-                >
+                <SettingsRow title={t("settings:podcast.speed")}>
                   <Select
                     options={SPEED_OPTIONS}
                     value={settings.podcastSpeed}
@@ -2937,10 +2901,10 @@ const SettingsPage = () => {
                 {podcastAudioRelayAllowed ? (
                   <SettingsRow
                     title={t("settings:podcast.proxyAudio")}
-                    description={t("settings:web.podcast.proxyDescription")}
                     layout="inline"
                   >
                     <Toggle
+                      ariaLabel={t("settings:podcast.proxyAudio")}
                       value={settings.podcastProxyPlaybackEnabled ?? false}
                       onChange={(val) =>
                         updateSetting("podcastProxyPlaybackEnabled", val)
@@ -2957,6 +2921,7 @@ const SettingsPage = () => {
                 >
                   <input
                     type="url"
+                    aria-label={t("settings:web.podcast.transcriptionTitle")}
                     value={settings.transcriptionRemoteUrl || ""}
                     onChange={(e) =>
                       updateSetting("transcriptionRemoteUrl", e.target.value)
@@ -2964,7 +2929,7 @@ const SettingsPage = () => {
                     placeholder={t(
                       "settings:web.podcast.transcriptionPlaceholder",
                     )}
-                    className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
+                    className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full md:w-[22rem] max-w-full font-mono"
                   />
                 </SettingsRow>
               </SettingsSection>
@@ -2972,6 +2937,7 @@ const SettingsPage = () => {
 
             {showSettingsGroup("backend") ? (
               <SettingsSection
+                compact
                 navigationId="backend"
                 title={
                   isDesktopSettingsLayout
@@ -2980,13 +2946,10 @@ const SettingsPage = () => {
                 }
                 icon={Cloud}
               >
-                <SettingsRow
-                  title={t("settings:server.address")}
-                  contentMode="full"
-                >
+                <SettingsRow title={t("settings:server.address")}>
                   <bdi
                     dir="ltr"
-                    className="break-all font-mono text-sm text-text-primary"
+                    className="md:text-end break-all font-mono text-sm text-text-primary"
                   >
                     {activeApiOrigin}
                   </bdi>
@@ -3020,9 +2983,6 @@ const SettingsPage = () => {
                       <>
                         <SettingsRow
                           title={t("settings:web.desktop.operatingSystemTitle")}
-                          description={t(
-                            "settings:web.desktop.operatingSystemDescription",
-                          )}
                         >
                           <span className="text-sm font-mono text-text-primary">
                             {desktopInfo.platform}
@@ -3031,9 +2991,6 @@ const SettingsPage = () => {
 
                         <SettingsRow
                           title={t("settings:web.desktop.serviceModeTitle")}
-                          description={t(
-                            "settings:web.desktop.serviceModeDescription",
-                          )}
                         >
                           <span className="text-sm font-mono text-text-primary">
                             {getDesktopServiceModeLabel(
@@ -3044,9 +3001,6 @@ const SettingsPage = () => {
 
                         <SettingsRow
                           title={t("settings:web.desktop.logs.title")}
-                          description={t(
-                            "settings:web.desktop.logs.description",
-                          )}
                         >
                           <button
                             type="button"
@@ -3067,7 +3021,7 @@ const SettingsPage = () => {
                             "settings:web.desktop.diagnostics.description",
                           )}
                         >
-                          <div className="flex flex-wrap gap-2">
+                          <div className="flex flex-wrap gap-2 md:justify-end">
                             <button
                               type="button"
                               onClick={() => void handleCopyEnvironmentInfo()}
@@ -3344,9 +3298,10 @@ const SettingsPage = () => {
 
                         <SettingsRow
                           title={t("settings:web.desktop.contentFolder.title")}
-                          description={t(
-                            "settings:web.desktop.contentFolder.description",
-                          )}
+                          description={
+                            settings.desktopContentDownloadDir?.trim() ||
+                            undefined
+                          }
                         >
                           <div className="flex items-center gap-2">
                             <button

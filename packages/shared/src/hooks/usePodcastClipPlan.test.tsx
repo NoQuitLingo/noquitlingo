@@ -26,6 +26,7 @@ function plan(coverage: number, revision: number, episodeId = 7) {
   return {
     id: 11,
     episode_id: episodeId,
+    learning_language: "en" as const,
     session_key: `podcast-episode:${episodeId}`,
     batch_number: 1,
     revision,
@@ -59,6 +60,7 @@ function pendingClip() {
   return {
     id: 41,
     episode_id: 7,
+    learning_language: "en" as const,
     candidate_key: "candidate:1",
     title: "A useful show",
     source_title: "Source",
@@ -136,6 +138,7 @@ describe("usePodcastClipPlan", () => {
     });
 
     expect(apiMocks.createPlan).toHaveBeenNthCalledWith(2, 7, {
+      learning_language: "en",
       session_key: "podcast-episode:7",
       coverage: 3,
       observations: [],
@@ -163,6 +166,7 @@ describe("usePodcastClipPlan", () => {
     });
 
     expect(apiMocks.createPlan).toHaveBeenNthCalledWith(2, 8, {
+      learning_language: "en",
       session_key: "podcast-episode:8",
       coverage: 1,
       observations: [],

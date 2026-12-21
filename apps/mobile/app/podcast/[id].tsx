@@ -430,13 +430,14 @@ export default function PodcastDetailScreen() {
     [feedId, renderEpoch],
   );
 
-  const { openIntensiveListening } = usePodcastIntensiveListeningAction({
-    feedId,
-    podcastScopeKey,
-    transcriptStatusByEpisodeId: transcriptStatus,
-    upsertEpisodeTranscriptStatus,
-    isStillActive: isActiveTranscriptPoll,
-  });
+  const { openIntensiveListening, canTranscribe } =
+    usePodcastIntensiveListeningAction({
+      feedId,
+      podcastScopeKey,
+      transcriptStatusByEpisodeId: transcriptStatus,
+      upsertEpisodeTranscriptStatus,
+      isStillActive: isActiveTranscriptPoll,
+    });
 
   useEffect(() => {
     activeFeedIdRef.current = feedId;
@@ -819,6 +820,7 @@ export default function PodcastDetailScreen() {
         onLoadMore={() => {
           void loadMore();
         }}
+        canTranscribe={canTranscribe}
         transcriptStatus={{ ...liveJobs.data.statuses, ...transcriptStatus }}
         preparingTranscriptEpisodeIds={preparingTranscriptEpisodeIds}
         currentEpisodeId={currentEpisodeId}

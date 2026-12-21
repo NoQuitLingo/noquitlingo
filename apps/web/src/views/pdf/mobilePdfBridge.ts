@@ -45,6 +45,8 @@ export type PdfReaderErrorOperation =
   | "progress";
 
 export type PdfReaderToNativeMessage =
+  | { type: "PDF_RELOAD"; sourceId: string }
+  | { type: "PDF_OFFLINE_PAGE"; sourceId: string; readable: boolean }
   | {
       type: "PDF_PAGE_RENDERED";
       sourceId: string;
@@ -54,11 +56,13 @@ export type PdfReaderToNativeMessage =
   | { type: "PDF_INTERACTION"; sourceId: string }
   | {
       type: "PDF_READY";
+      contentLanguage?: string;
       sourceId: string;
       documentRevision?: string;
       title?: string;
       pageCount: number;
       annotationCount: number;
+      supportsHighlightsToolbar?: true;
       mode?: "learning" | "read-only";
       readOnlyReason?: PdfReadOnlyReason;
     }
@@ -111,7 +115,9 @@ export type NativeToPdfReaderMessage =
       retry?: boolean;
     }
   | { type: "GO_TO_PAGE"; pageIndex: number }
+  | { type: "PDF_CONNECTIVITY"; online: boolean }
   | { type: "REFRESH_ANNOTATIONS" }
+  | { type: "PDF_HIGHLIGHTS"; action: "attach" | "toggle" }
   | {
       type: "PDF_SELECTION_ACTION";
       selectionId: number;
@@ -158,12 +164,20 @@ export const parseNativeToPdfReaderMessage = (
         };
       }
       return null;
+    case "PDF_CONNECTIVITY":
+      return typeof parsed.online === "boolean"
+        ? { type: "PDF_CONNECTIVITY", online: parsed.online }
+        : null;
     case "GO_TO_PAGE":
       return isFiniteNumber(parsed.pageIndex)
         ? { type: "GO_TO_PAGE", pageIndex: parsed.pageIndex }
         : null;
     case "REFRESH_ANNOTATIONS":
       return { type: "REFRESH_ANNOTATIONS" };
+    case "PDF_HIGHLIGHTS":
+      return parsed.action === "attach" || parsed.action === "toggle"
+        ? { type: "PDF_HIGHLIGHTS", action: parsed.action }
+        : null;
     case "PDF_SELECTION_ACTION": {
       const { selectionId, action } = parsed;
       if (

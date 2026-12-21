@@ -1,8 +1,19 @@
 export const workspaceInset = 12;
 export const readerWaveGap = 12;
-export const waveformLead = 9;
-export const clipClockMinHeight = 32;
+export const waveformLead = 4;
+export const clipControlTarget = 48;
 export const clipPlaySize = (height: number) => (height < 360 ? 56 : 68);
+
+export function clipLineScrollOffset(
+  y: number,
+  height: number,
+  offset: number,
+  viewport: number,
+) {
+  if (y < offset || height > viewport) return Math.max(0, y);
+  if (y + height > offset + viewport) return y + height - viewport;
+  return offset;
+}
 
 // Height is the workspace itself: header, transport, tools and footer are
 // siblings, so neither the transcript nor Fine seek can displace them.

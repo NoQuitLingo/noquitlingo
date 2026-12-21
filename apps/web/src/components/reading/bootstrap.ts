@@ -18,16 +18,10 @@ export const resolveReadingBootstrapTarget = (
 
   if (sourceId) {
     const preferredBookId = parseEpubItemIdFromSourceId(sourceId);
-    if (!preferredBookId) {
-      return {
-        sourceId: null,
-        preferredBookId: null,
-        reviewMode,
-        reviewItemId,
-      };
-    }
+    // Private plain-text documents have a single unit and no EPUB catalog entry.
+    const plainText = /^plain_text:[^:\s/]+:0$/.test(sourceId);
     return {
-      sourceId,
+      sourceId: preferredBookId || plainText ? sourceId : null,
       preferredBookId,
       reviewMode,
       reviewItemId,

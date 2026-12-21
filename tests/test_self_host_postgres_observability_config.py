@@ -90,11 +90,19 @@ def test_self_host_environment_exposes_mobile_transcription_staging_settings():
     assert "TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912" in environment
 
 
-def test_self_host_environment_exposes_realtime_caption_provider_settings():
-    environment = Path("deploy/self-host/.env.example").read_text(encoding="utf-8")
-
-    assert "REALTIME_CAPTION_PROVIDER=disabled" in environment
-    assert "REALTIME_CAPTION_ENABLED_PROVIDERS=[]" in environment
+def test_environment_templates_keep_speech_recognition_opt_in():
+    for path in (Path(".env.example"), Path("deploy/self-host/.env.example")):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        assert not any(line.strip().startswith("ASR_") for line in lines)
+        assert "# ASR_MAIN_PROVIDER=aliyun" in lines
+        assert (
+            "# ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,clip,podcast_transcription"
+            in lines
+        )
+        assert "TRANSCRIPTION_SERVICE_API_KEYS=''" in lines
+        assert "REALTIME_CAPTION_USE_PROXY=true" in lines
+        assert "REALTIME_CAPTION_MAX_SECONDS=60" in lines
+        assert "REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS=14400" in lines
 
 
 def test_nginx_allows_mobile_transcription_uploads():

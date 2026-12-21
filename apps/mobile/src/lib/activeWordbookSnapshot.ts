@@ -1,4 +1,11 @@
-import { buildEffectiveHighlightSets } from "@lumoralingo/shared";
+import {
+  buildEffectiveHighlightSets,
+  useLocalHighlights,
+} from "@lumoralingo/shared";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import {
   canChangeHighlightSnapshot,
   getLocalDataRuntime,
@@ -10,8 +17,9 @@ import { useSettingsStore } from "@lumoralingo/store";
 import { useMemo, useSyncExternalStore } from "react";
 
 const EMPTY_SNAPSHOT: HighlightStateResponse = {
-  schema_version: 2,
-  revision: "v2:empty",
+  schema_version: 3,
+  learning_language: DEFAULT_LEARNING_LANGUAGE,
+  revision: "v3:empty",
   generated_at: new Date(0).toISOString(),
   wordbook: { words: [], phrases: [] },
   unfamiliar: { words: [], phrases: [] },
@@ -37,13 +45,31 @@ export const subscribeHighlightState = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
-export const useEffectiveHighlightSets = () => {
+export const useEffectiveHighlightSets = (
+  learningLanguage: LearningLanguage | null = DEFAULT_LEARNING_LANGUAGE,
+) => {
+  const extra = useLocalHighlights(
+    learningLanguage === DEFAULT_LEARNING_LANGUAGE ? null : learningLanguage,
+  );
   const snapshot = useSyncExternalStore(
     subscribeHighlightState,
     getHighlightStateSnapshot,
     getHighlightStateSnapshot,
   );
-  return useMemo(() => buildEffectiveHighlightSets(snapshot), [snapshot]);
+  const value =
+    learningLanguage === DEFAULT_LEARNING_LANGUAGE ? snapshot : extra.data;
+  return useMemo(
+    () =>
+      buildEffectiveHighlightSets(
+        value && value.learning_language === learningLanguage
+          ? value
+          : {
+              ...EMPTY_SNAPSHOT,
+              learning_language: learningLanguage ?? DEFAULT_LEARNING_LANGUAGE,
+            },
+      ),
+    [value, learningLanguage],
+  );
 };
 export const detachActiveWordbookSnapshot = () => {
   generation++;

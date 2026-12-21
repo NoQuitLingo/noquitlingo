@@ -153,7 +153,7 @@ describe("useUnifiedPlayerLocalState", () => {
     studyBasketApi.get.mockRejectedValue(new Error("offline"));
     audiobookStudyBasketService.load.mockResolvedValue(null);
     audiobookStudyBasketService.stage.mockImplementation(async (input) => ({
-      schema: 1,
+      schema: 2,
       ownerScope: "account-a",
       scopeId: "audiobook-chapter-v1|remote|8:rss-book|6:atrk-1",
       identity: input.identity,
@@ -181,6 +181,41 @@ describe("useUnifiedPlayerLocalState", () => {
       updated_at: null,
     });
     mobileStorageAsync.setItem.mockResolvedValue(undefined);
+  });
+
+  it("keeps ambiguous lookup evidence without blocking offline bookmark saves", async () => {
+    const key = "scoped:mobile:unified-player:lookups:podcast:42";
+    const original = JSON.stringify(
+      ["office", "ofﬁce"].map((text) => ({
+        key: `word:${text}`,
+        kind: "word",
+        text,
+        sourceId: "podcast:42:1",
+      })),
+    );
+    const rows = new Map([[key, original]]);
+    mobileStorageAsync.getItem.mockImplementation(
+      async (k) => rows.get(k) ?? null,
+    );
+    mobileStorageAsync.setItem.mockImplementation(async (k, value) => {
+      rows.set(k, value);
+    });
+    const first = renderLocalState();
+    await waitFor(() => expect(studyBasketApi.get).toHaveBeenCalled());
+    const bookmark = {
+      id: "segment-2",
+      text: "Saved",
+      startTime: 2,
+      endTime: 3,
+      segmentIndex: 2,
+    };
+    act(() => first.result.current.setBookmarkedSentences([bookmark]));
+    first.unmount();
+    const second = renderLocalState();
+    await waitFor(() =>
+      expect(second.result.current.bookmarkedSentences).toEqual([bookmark]),
+    );
+    expect(rows.get(key)).toEqual(original);
   });
 
   it("loads scoped persisted player collections before saving updates", async () => {
@@ -239,11 +274,11 @@ describe("useUnifiedPlayerLocalState", () => {
       bookId: "rss-book",
       origin: "remote" as const,
       chapterId: "atrk-1",
-      mediaRevision: "media-1",
-      transcriptRevision: "transcript-1",
+      mediaRevision: "media-2",
+      transcriptRevision: "transcript-2",
     };
     audiobookStudyBasketService.load.mockResolvedValueOnce({
-      schema: 1,
+      schema: 2,
       ownerScope: "account-a",
       scopeId: "audiobook-chapter-v1|remote|8:rss-book|6:atrk-1",
       identity,
@@ -280,8 +315,8 @@ describe("useUnifiedPlayerLocalState", () => {
         {
           id: "segment-1",
           text: "Stable chapter sentence",
-          startTime: 1,
-          endTime: 2,
+          startTime: 30,
+          endTime: 34,
           segmentIndex: 1,
         },
       ],
@@ -291,6 +326,10 @@ describe("useUnifiedPlayerLocalState", () => {
       expect(result.current.bookmarkedSentences).toEqual([
         {
           id: "segment-1",
+          basketKey: "bookmark:a",
+          sourceId: "stable:1",
+          mediaRevision: "media-1",
+          transcriptRevision: "transcript-1",
           text: "Stable chapter sentence",
           startTime: 1,
           endTime: 2,
@@ -305,7 +344,9 @@ describe("useUnifiedPlayerLocalState", () => {
     );
 
     await act(async () => {
-      result.current.setBookmarkedSentences([]);
+      result.current.setUnclearMarks([
+        { id: "new", text: "New sentence", markTime: 32 },
+      ]);
       await flushPromises();
     });
     await waitFor(() => {
@@ -313,11 +354,30 @@ describe("useUnifiedPlayerLocalState", () => {
         expect.objectContaining({
           identity,
           collections: expect.objectContaining({
-            bookmarkedSentences: [],
+            bookmarkedSentences: [
+              expect.objectContaining({
+                key: "bookmark:a",
+                sourceId: "stable:1",
+                mediaRevision: "media-1",
+                transcriptRevision: "transcript-1",
+                startTime: 1,
+                endTime: 2,
+              }),
+            ],
           }),
         }),
       );
     });
+    await act(async () => {
+      result.current.setBookmarkedSentences([]);
+      await flushPromises();
+    });
+    expect(audiobookStudyBasketService.stage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        identity,
+        collections: expect.objectContaining({ bookmarkedSentences: [] }),
+      }),
+    );
   });
 
   it("clears previous collections while a new scope is loading", async () => {
@@ -394,7 +454,9 @@ describe("useUnifiedPlayerLocalState", () => {
       content_id: "42",
       lookup_items: [
         {
-          key: "lookup:1",
+          key: '["v2","en","word","dense"]',
+          learning_language: "en",
+          canonical_text: "dense",
           kind: "word",
           text: "dense",
           sentence: "A dense sentence.",
@@ -432,7 +494,9 @@ describe("useUnifiedPlayerLocalState", () => {
     await waitFor(() => {
       expect(result.current.lookupItems).toEqual([
         {
-          key: "lookup:1",
+          key: '["v2","en","word","dense"]',
+          learningLanguage: "en",
+          canonicalText: "dense",
           kind: "word",
           text: "dense",
           sentence: "A dense sentence.",
@@ -445,6 +509,8 @@ describe("useUnifiedPlayerLocalState", () => {
     expect(result.current.bookmarkedSentences).toEqual([
       {
         id: "bookmark:podcast:42:4:segment-4",
+        basketKey: "bookmark:podcast:42:4:segment-4",
+        sourceId: "podcast:42:4",
         text: "Server bookmark.",
         startTime: 0,
         endTime: 0,
@@ -454,6 +520,7 @@ describe("useUnifiedPlayerLocalState", () => {
     expect(result.current.unclearMarks).toEqual([
       {
         id: "unclear:podcast:42:5:mark-1",
+        basketKey: "unclear:podcast:42:5:mark-1",
         text: "Server unclear.",
         markTime: 30,
         sentenceIndex: 5,
@@ -509,6 +576,8 @@ describe("useUnifiedPlayerLocalState", () => {
       expect(result.current.bookmarkedSentences).toEqual([
         {
           id: "segment-4",
+          basketKey: "bookmark:podcast:42:4:server-key",
+          sourceId: "podcast:42:4",
           text: "Server bookmark.",
           startTime: 40,
           endTime: 44,
@@ -616,12 +685,16 @@ describe("useUnifiedPlayerLocalState", () => {
         bookmarked_sentences: [
           {
             key: "basket:podcast:42:1:segment-1",
+            start_time: 1,
+            end_time: 2,
             sentence: "Saved sentence",
             sentence_index: 1,
             source_id: "podcast:42:1",
           },
           {
             key: "bookmark:podcast:42:2:segment-2",
+            start_time: 3,
+            end_time: 4,
             sentence: "Bookmarked sentence",
             sentence_index: 2,
             source_id: "podcast:42:2",
@@ -779,6 +852,10 @@ describe("useUnifiedPlayerLocalState", () => {
       bookmarked_sentences: [
         {
           key: "bookmark:podcast:42:4:server-key",
+          transcript_revision: "original",
+          media_revision: null,
+          start_time: 10,
+          end_time: 12,
           sentence: "Server bookmark.",
           sentence_index: 4,
           source_id: "podcast:42:4",
@@ -792,9 +869,13 @@ describe("useUnifiedPlayerLocalState", () => {
       expect(result.current.bookmarkedSentences).toEqual([
         {
           id: "bookmark:podcast:42:4:server-key",
+          basketKey: "bookmark:podcast:42:4:server-key",
+          sourceId: "podcast:42:4",
+          transcriptRevision: "original",
+          mediaRevision: null,
           text: "Server bookmark.",
-          startTime: 0,
-          endTime: 0,
+          startTime: 10,
+          endTime: 12,
           segmentIndex: 4,
         },
       ]);
@@ -806,7 +887,9 @@ describe("useUnifiedPlayerLocalState", () => {
     await act(async () => {
       result.current.setLookupItems([
         {
-          key: "lookup:1",
+          key: '["v2","en","word","dense"]',
+          learningLanguage: "en",
+          canonicalText: "dense",
           kind: "word",
           text: "dense",
           sentence: "Server bookmark.",
@@ -822,7 +905,9 @@ describe("useUnifiedPlayerLocalState", () => {
     expect(studyBasketApi.save).toHaveBeenCalledWith("podcast", "42", {
       lookup_items: [
         {
-          key: "lookup:1",
+          key: '["v2","en","word","dense"]',
+          learning_language: "en",
+          canonical_text: "dense",
           kind: "word",
           text: "dense",
           sentence: "Server bookmark.",
@@ -834,6 +919,10 @@ describe("useUnifiedPlayerLocalState", () => {
       bookmarked_sentences: [
         {
           key: "bookmark:podcast:42:4:server-key",
+          transcript_revision: "original",
+          media_revision: null,
+          start_time: 10,
+          end_time: 12,
           sentence: "Server bookmark.",
           sentence_index: 4,
           source_id: "podcast:42:4",
@@ -900,7 +989,9 @@ describe("useUnifiedPlayerLocalState", () => {
     await act(async () => {
       result.current.setLookupItems([
         {
-          key: "lookup:1",
+          key: '["v2","en","word","dense"]',
+          learningLanguage: "en",
+          canonicalText: "dense",
           kind: "word",
           text: "dense",
           sentence: "A dense sentence.",
@@ -918,7 +1009,9 @@ describe("useUnifiedPlayerLocalState", () => {
     expect(studyBasketApi.save).toHaveBeenCalledWith("podcast", "42", {
       lookup_items: [
         {
-          key: "lookup:1",
+          key: '["v2","en","word","dense"]',
+          learning_language: "en",
+          canonical_text: "dense",
           kind: "word",
           text: "dense",
           sentence: "A dense sentence.",
@@ -951,6 +1044,7 @@ describe("useUnifiedPlayerLocalState", () => {
       result.current.setUnclearMarks([
         {
           id: "mark-1",
+          transcriptRevision: "earlier",
           text: "A difficult sentence.",
           markTime: 42,
           sentenceIndex: 7,
@@ -973,6 +1067,7 @@ describe("useUnifiedPlayerLocalState", () => {
       unclear_marks: [
         {
           key: "unclear:podcast:42:7:mark-1",
+          transcript_revision: "earlier",
           sentence: "A difficult sentence.",
           sentence_index: 7,
           source_id: "podcast:42:7",

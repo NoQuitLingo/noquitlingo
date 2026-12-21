@@ -289,7 +289,7 @@ async def _capture_spools(
 
 @asynccontextmanager
 async def prepare_paged_study_projection(
-    files, read, statements, *, user_id, session_factory
+    files, read, statements, *, learning_language, user_id, session_factory
 ):
     """Yield only the reduced private database, after raw inputs are retired."""
     async with AsyncExitStack() as reduced_owner:
@@ -313,7 +313,9 @@ async def prepare_paged_study_projection(
                     )
                     with files.read_cache.reserve(working_bytes):
                         prepared = await reduced_owner.enter_async_context(
-                            prepare_study_projection(files, sources)
+                            prepare_study_projection(
+                                files, sources, learning_language=learning_language
+                            )
                         )
                 except BaseException as exc:
                     discard_reader_failure_frames(exc)

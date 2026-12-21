@@ -32,6 +32,12 @@ asar: true
 win:
   icon: assets/icons/app-icon.ico
   signAndEditExecutable: false
+  # Emit app-update.yml (cache identity) and latest.yml even for a beta.
+  # The running client supplies the approved target version's feed separately.
+  publish:
+    provider: generic
+    url: https://github.com/lumoralingo/releases/releases/download/desktop-v${version}/
+    channel: latest
   target:
     - nsis
 mac:

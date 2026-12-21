@@ -5,12 +5,14 @@ const { apiGetMock, apiPostMock } = vi.hoisted(() => ({
   apiPostMock: vi.fn(),
 }));
 
-vi.mock("../auth", () => ({
+vi.mock("../auth", async (original) => ({
+  ...(await original<typeof import("../auth")>()),
   apiGet: apiGetMock,
   apiPost: apiPostMock,
 }));
 
 import { sentenceStudyApi } from "./sentence-study";
+import { bindLocalLearningAccess } from "./local-learning";
 
 describe("sentenceStudyApi", () => {
   beforeEach(() => {
@@ -29,17 +31,19 @@ describe("sentenceStudyApi", () => {
       sentenceStudyApi.getStudyHighlights("plain_text:one:0", 3, { signal }),
     ).rejects.toBe(failure);
     expect(apiGetMock).toHaveBeenCalledWith(
-      "/api/sentence-study/plain_text%3Aone%3A0/study-highlights?total_sentences=3",
+      "/api/sentence-study/plain_text%3Aone%3A0/study-highlights?total_sentences=3&learning_language=en",
       { signal, cache: "no-store" },
     );
   });
 
   it("persists Sentence Review evidence before the study result is completed", async () => {
     apiPostMock.mockResolvedValue({
-      id: 7,
+      id: "33333333-1111-4111-8111-111111111111",
+      learning_language: "en",
       due_at: "2026-08-10T12:00:00Z",
     });
     const evidence = {
+      learning_language: "en" as const,
       source_id: "epub:book:1",
       sentence_index: 3,
       sentence_text: "A difficult sentence.",
@@ -53,7 +57,67 @@ describe("sentenceStudyApi", () => {
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/sentence-study/review-evidence",
       evidence,
+      { mutationNotification: "none" },
     );
+    apiPostMock.mockResolvedValueOnce({
+      id: "33333333-1111-4111-8111-111111111111",
+      due_at: "2026-08-10T12:00:00Z",
+      learning_language: "es",
+    });
+    await expect(
+      sentenceStudyApi.recordReviewEvidence(evidence),
+    ).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("binds both local evidence forms to the prepared language and revision", async () => {
+    const save = vi
+      .fn()
+      .mockResolvedValue({ status: "saved-local", operation_id: "id" });
+    const unbind = bindLocalLearningAccess({
+      save,
+      read: vi.fn(),
+      start: vi.fn(),
+      session: vi.fn(),
+    });
+    const input = {
+      source_id: "epub:book:1",
+      learning_language: "en" as const,
+      content_revision: "rev",
+      sentence_index: 0,
+      sentence_text: "Look up.",
+    };
+    try {
+      await sentenceStudyApi.recordLearning({
+        ...input,
+        source_type: "epub",
+        initial_response: "clear",
+      });
+      await sentenceStudyApi.recordReviewEvidence({
+        ...input,
+        reason: "lookup",
+      });
+      for (const [index, type] of ["study.record", "study.enroll"].entries()) {
+        expect(save).toHaveBeenNthCalledWith(
+          index + 1,
+          "study",
+          input.source_id,
+          {
+            type,
+            value: expect.objectContaining({
+              learning_language: "en",
+              source_id: input.source_id,
+            }),
+          },
+          { learning_language: "en", content_revision: "rev" },
+        );
+        expect(save.mock.calls[index][2].value).not.toHaveProperty(
+          "content_revision",
+        );
+      }
+      expect(apiPostMock).not.toHaveBeenCalled();
+    } finally {
+      unbind();
+    }
   });
 
   it("surfaces batch collocation request failures so loaders can retry", async () => {
@@ -76,7 +140,7 @@ describe("sentenceStudyApi", () => {
 
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/sentence-study/detect-collocations-batch",
-      { sentences, allow_partial_results: true },
+      { sentences, learning_language: "en", allow_partial_results: true },
     );
   });
 
@@ -95,6 +159,7 @@ describe("sentenceStudyApi", () => {
       1,
       "/api/sentence-study/detect-collocations-batch",
       {
+        learning_language: "en",
         sentences: ["Foreground sentence."],
         allow_partial_results: true,
       },
@@ -103,7 +168,7 @@ describe("sentenceStudyApi", () => {
     expect(apiPostMock).toHaveBeenNthCalledWith(
       2,
       "/api/sentence-study/prefetch-collocations",
-      { sentences: ["Prefetch sentence."] },
+      { learning_language: "en", sentences: ["Prefetch sentence."] },
       { signal: controller.signal },
     );
   });
@@ -119,7 +184,7 @@ describe("sentenceStudyApi", () => {
 
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/sentence-study/prefetch-collocations",
-      { sentences: sentences.slice(0, 5) },
+      { learning_language: "en", sentences: sentences.slice(0, 5) },
     );
   });
 

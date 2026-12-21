@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.db.upsert import with_for_update_if_supported
+from app.language_core import DEFAULT_LEARNING_LANGUAGE
 from app.models.learning.reading_review_schemas import (
     READING_REVIEW_PROGRESS_SOURCE_REQUIRED,
 )
@@ -35,7 +36,10 @@ from app.services.content.core.source_item_reads import (
 from app.services.learning.lexical_item import canonicalize_lexical_item
 from app.services.learning.reading_target_review_service import enroll_target
 from app.models.learning.reading_target_review_orm import ReadingReviewTarget
-from app.services.learning.source_admission import prepared_learning_source_clauses
+from app.services.learning.source_admission import (
+    prepared_learning_source_clauses,
+    review_languages,
+)
 from app.services.learning.review_scheduling_service import (
     accept_rating_on_locked_schedule,
     lock_schedule,
@@ -107,6 +111,7 @@ class ReadingCompletionResult:
 @dataclass(frozen=True, slots=True)
 class ReadingQueueItem:
     id: int
+    learning_language: str
     unit_source_id: str
     source_type: str
     title: str
@@ -145,8 +150,9 @@ def build_reading_evidence_key(
     sentence_index: int,
     query: str,
     query_type: str,
+    learning_language: str = DEFAULT_LEARNING_LANGUAGE,
 ) -> str:
-    identity = canonicalize_lexical_item(query)
+    identity = canonicalize_lexical_item(query, learning_language)
     if query_type != identity.item_type:
         raise ValueError(f"Reading query_type={query_type!r} does not match the query")
     payload = json.dumps(
@@ -301,11 +307,13 @@ async def _item_by_unit(
     *,
     user_id: str,
     unit_source_id: str,
+    learning_language: str,
 ) -> ReadingReviewItem | None:
     return await db.scalar(
         select(ReadingReviewItem).where(
             ReadingReviewItem.user_id == user_id,
             ReadingReviewItem.unit_source_id == unit_source_id,
+            ReadingReviewItem.learning_language == learning_language,
         )
     )
 
@@ -377,6 +385,7 @@ async def record_ordinary_reading_query(
     sentence_index: int,
     sentence_text: str,
     query: str,
+    learning_language: str,
     title: str | None = None,
     subtitle: str | None = None,
     observed_at: datetime | None = None,
@@ -395,8 +404,9 @@ async def record_ordinary_reading_query(
     )
     if unit_row is None:
         return None
-    identity = canonicalize_lexical_item(query)
+    identity = canonicalize_lexical_item(query, learning_language)
     target = await enroll_target(
+        learning_language=learning_language,
         db=db,
         user_id=user_id,
         source_id=unit_source_id,
@@ -404,7 +414,7 @@ async def record_ordinary_reading_query(
         sentence_index=sentence_index,
         sentence_text=sentence_text,
         kind=identity.item_type,
-        text=identity.canonical_text,
+        text=query,
         enrolled_at=observed_at,
     )
     await _finalize_write(db, commit=commit)
@@ -444,11 +454,13 @@ async def _review_targets(
     *,
     user_id: str,
     item_id: int,
+    learning_language: str,
 ) -> tuple[ReadingReviewEvidence, ...]:
     mastered_evidence = (
         select(UserMasteredLexicalItem.id)
         .where(
             UserMasteredLexicalItem.user_id == user_id,
+            UserMasteredLexicalItem.learning_language == learning_language,
             UserMasteredLexicalItem.item_type == ReadingReviewEvidence.query_type,
             UserMasteredLexicalItem.canonical_text
             == ReadingReviewEvidence.normalized_query,
@@ -485,6 +497,7 @@ async def start_reading_review_session(
         db,
         user_id=user_id,
         item_id=item.id,
+        learning_language=item.learning_language,
     )
     highlight_sentence_indexes = tuple(
         dict.fromkeys(target.sentence_index for target in review_targets)
@@ -602,9 +615,10 @@ async def record_reading_session_signal(
     if item.unit_source_id != unit_source_id.strip():
         raise ValueError("Reading signal does not belong to this Review Item")
 
-    identity = canonicalize_lexical_item(query)
+    identity = canonicalize_lexical_item(query, item.learning_language)
     sentence_index = max(0, int(sentence_index))
     signal_key = build_reading_evidence_key(
+        learning_language=item.learning_language,
         unit_source_id=item.unit_source_id,
         sentence_index=sentence_index,
         query=identity.canonical_text,
@@ -840,6 +854,7 @@ def _queue_view(
     )
     return ReadingQueueItem(
         id=item.id,
+        learning_language=item.learning_language,
         unit_source_id=item.unit_source_id,
         source_type=item.source_type,
         title=item.title,
@@ -860,6 +875,7 @@ async def get_due_reading_queue(
     db: AsyncSession,
     user_id: str,
     limit: int = 20,
+    learning_language: str | None = None,
     now: datetime | None = None,
 ) -> tuple[list[ReadingQueueItem], int, int]:
     now = _aware_utc(now or utc_now())
@@ -881,6 +897,9 @@ async def get_due_reading_queue(
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(
             ReadingReviewItem.user_id == user_id,
+            ReadingReviewItem.learning_language.in_(
+                review_languages(learning_language)
+            ),
             ReviewSchedule.status == "active",
             *prepared_learning_source_clauses(user_id),
             SourceItemUnit.progress_total > 0,
@@ -925,6 +944,7 @@ async def reconcile_reading_review_mastery(
     *,
     db: AsyncSession,
     user_id: str,
+    learning_language: str,
     query_type: str,
     normalized_query: str,
 ) -> int:
@@ -939,6 +959,7 @@ async def reconcile_reading_review_mastery(
                 )
                 .where(
                     ReadingReviewItem.user_id == user_id,
+                    ReadingReviewItem.learning_language == learning_language,
                     ReadingReviewEvidence.query_type == query_type,
                     ReadingReviewEvidence.normalized_query == normalized_query,
                 )
@@ -954,7 +975,7 @@ async def reconcile_reading_review_mastery(
         get_mastered_lexical_item_keys,
     )
 
-    mastered_keys = await get_mastered_lexical_item_keys(db, user_id)
+    mastered_keys = await get_mastered_lexical_item_keys(db, user_id, learning_language)
     paused = 0
     for item_id, schedule_id in candidate_rows:
         schedule = await lock_schedule(db, int(schedule_id))

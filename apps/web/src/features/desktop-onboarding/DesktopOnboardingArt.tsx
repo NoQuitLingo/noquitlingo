@@ -35,7 +35,11 @@ function OrbitLines() {
 export function WelcomeArtwork({
   shots,
 }: {
-  shots: readonly (readonly [label: MessageKey, src: string])[];
+  shots: readonly (readonly [
+    label: MessageKey,
+    src: string,
+    motionSrc?: string,
+  ])[];
 }) {
   const { t } = useI18n();
   return (
@@ -45,19 +49,33 @@ export function WelcomeArtwork({
         className="relative flex w-full max-w-sm items-center justify-center gap-4 sm:gap-7"
         dir="ltr"
       >
-        {shots.map(([label, src]) => (
+        {shots.map(([label, src, motionSrc]) => (
           <figure
             key={label}
             className="desktop-welcome-shot min-w-0 max-w-44 flex-1"
           >
-            <img
-              alt=""
-              src={src}
-              draggable={false}
-              width={880}
-              height={1912}
-              className="aspect-[11/20] w-full rounded-2xl border border-border-subtle bg-surface-card object-cover object-top shadow-float"
-            />
+            <picture className="block">
+              {motionSrc && (
+                <source
+                  media="(prefers-reduced-motion: no-preference)"
+                  srcSet={motionSrc}
+                />
+              )}
+              <img
+                alt=""
+                src={src}
+                draggable={false}
+                width={880}
+                height={1912}
+                // Narrow full-frame demos to keep the usual card height without
+                // cropping actions near the bottom of the phone.
+                className={`rounded-2xl border border-border-subtle bg-surface-card shadow-float ${
+                  motionSrc
+                    ? "mx-auto h-auto w-[84%]"
+                    : "aspect-[11/20] w-full object-cover object-top"
+                }`}
+              />
+            </picture>
             <figcaption
               dir="auto"
               className="mt-2 text-center text-xs font-medium text-text-secondary"

@@ -7,8 +7,16 @@ jest.mock("react-native-gesture-handler", () =>
   require("../../../test/reactNativeGestureHandlerMock"),
 );
 
+const mockLocalDictionaryAvailable = jest.fn(() => false);
+jest.mock("../../../../modules/local-dictionaries", () => ({
+  isLocalDictionaryAvailable: () => mockLocalDictionaryAvailable(),
+}));
+
 const direction = Object.getOwnPropertyDescriptor(I18nManager, "isRTL")!;
-afterEach(() => Object.defineProperty(I18nManager, "isRTL", direction));
+afterEach(() => {
+  Object.defineProperty(I18nManager, "isRTL", direction);
+  mockLocalDictionaryAvailable.mockReturnValue(false);
+});
 
 async function swipe(translationX: number) {
   const { __handlers } = screen.getByTestId("mobile-home-tour-artwork").props
@@ -22,8 +30,17 @@ async function swipe(translationX: number) {
   });
 }
 
+it("highlights local dictionaries on devices that support them", async () => {
+  mockLocalDictionaryAvailable.mockReturnValue(true);
+  renderWithProviders(<HomeFeatureTour />);
+  await fireEvent.press(screen.getByRole("tab", { name: "Dictionary" }));
+  expect(
+    screen.getByRole("header", { name: "Use your own local dictionaries" }),
+  ).toBeVisible();
+});
+
 it.each([false, true])(
-  "swaps paired cards and offers the setup action only on the fourth slide (RTL: %s)",
+  "swaps paired cards and offers setup only on the final Dictionary slide (RTL: %s)",
   async (rtl) => {
     Object.defineProperty(I18nManager, "isRTL", {
       configurable: true,
@@ -69,6 +86,11 @@ it.each([false, true])(
     ).toBeVisible();
     expect(button("Study time")).toBeVisible();
     expect(button("Podcast ranking")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    await swipe(forward);
+    expect(screen.getByRole("header", { name: "Dictionary" })).toBeVisible();
+    expect(button("In-app lookup")).toBeVisible();
+    expect(button("Safari lookup on iPhone")).toBeVisible();
     expect(start).not.toHaveBeenCalled();
     await fireEvent.press(button("Continue"));
     expect(start).toHaveBeenCalledTimes(1);

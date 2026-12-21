@@ -1,9 +1,19 @@
-const { withAppDelegate, withInfoPlist } = require("expo/config-plugins");
+const {
+  IOSConfig,
+  withAppDelegate,
+  withInfoPlist,
+} = require("expo/config-plugins");
 
 // Expo 57 provides the scene delegate, but its generated template still starts
 // React from AppDelegate. iOS 27 requires the scene to own the window instead.
 module.exports = function withSceneLifecycle(config) {
   config = withInfoPlist(config, (mod) => {
+    // Allow rotation on the outer display as well as resizing on the inner
+    // display. Keep the shared portrait setting for Android.
+    mod.modResults = IOSConfig.Orientation.setOrientation(
+      { orientation: "default" },
+      mod.modResults,
+    );
     mod.modResults.UIApplicationSceneManifest = {
       UIApplicationSupportsMultipleScenes: false,
       UISceneConfigurations: {

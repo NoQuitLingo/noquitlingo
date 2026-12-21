@@ -130,6 +130,27 @@ build/upload if sudo authorization is unavailable. Keep passwords out of JSON.
 The helper discovers the website from the selected host's ingress settings;
 `--origin https://deployment.example` is an explicit override.
 
+### Operator-managed updates
+
+A target can opt into an existing private launcher via a named `operator_profile`
+(not a path or command). The tracked helper refuses a normal rollout for that
+profile without its launcher. The launcher can supply a separate operator step
+and expose `--policy-only`, which uses the selected healthy host without building,
+staging or changing a public Release. Health, drainage and build-only modes do
+not apply private changes. After interrupted blue/green drainage, finish `--drain`
+then run the launcher's `--policy-only` for the same target to reconcile and verify.
+
+Online files are applied after a successful Release update. Offline changes are
+incompatible with `--blue-green` and require interactive confirmation. Schema
+changes use the Runtime's pre-update backup. For the same schema or no Release
+change, `lumora backup --defer-start --yes` (public Runtime 1.0.14+) verifies a
+backup and leaves ingress closed and managed writers stopped. Stop external
+writers separately. Both offline paths require an independent operator check
+before `resume`, then verify the live deployment. On failure inspect maintenance,
+the selected Release and the verified backup; do not blindly resume or repeat a
+migration. See the
+[stopped-writer handoff](../../deploy/self-host/README.md#keep-maintenance-until-an-offline-migration-is-complete).
+
 ## Backend blue/green updates
 
 Runtime 2.5.0 adds `lumora update --blue-green` and
@@ -229,10 +250,12 @@ Runtime 2.2.0 requires Docker Compose 2.30 or newer for literal generated
 `env_file` values. Compose resolves the operator-owned `.env` through a dedicated
 configuration input; the CLI then writes root-readable files under
 `shared/service-envs/`. It never sources `.env` as shell code. App receives only
-backend Settings fields and its runtime `DATABASE_URL`; bootstrap, migration,
-and backup credentials are excluded. Database URLs in `.env` must address the
-managed `postgres:5432` database; external database routing is outside this
-single-host lifecycle contract.
+backend Settings fields, validated fields from selected
+[speech recognition profiles](environment-configuration.md#speech-recognition-profiles)
+and its runtime `DATABASE_URL`. The App ignores dotenv values for speech
+profiles. The renderer excludes bootstrap, migration and backup credentials.
+Database URLs in `.env` must address the managed `postgres:5432` database;
+external database routing is outside this single-host lifecycle contract.
 
 `DB_USER` / `DB_PASSWORD` remain PostgreSQL bootstrap and restore administrator
 inputs. Persist the generated role credentials with the installation; ordinary
@@ -497,6 +520,23 @@ sudo lumora install ./release-manifest.json \
   --image-archive ./lumoralingo-images-v0.2.0-linux-amd64.tar.gz \
   --env-file ./lumora.env
 ```
+
+After health checks (and guided HTTPS verification, if applicable), interactive
+installs offer [first-admin setup](user-administration.md#first-administrator).
+Unattended installs skip it. Run `sudo lumora setup-admin` on the host to
+finish later. This needs Runtime 1.0.13 or newer and an App image with
+`scripts/user_admin.py setup-admin`; publish both for the first rollout.
+
+Starting with Runtime `1.0.19`, the first interactive install prints the
+[optional AI setup examples](../../deploy/self-host/README.md#ai-setup) after
+admin creation or a skip. Run `sudo lumora guide` to view them offline without
+reading the operator's `.env` or contacting the App.
+
+The production helper updates an existing installation. To offer the same
+prompt after a successful full or backend-only deployment, add `--setup-admin`.
+It opens a separate SSH terminal on that target; sudo may prompt again. It
+does not pass account credentials through the helper, staging, or target JSON.
+Ordinary updates and unattended deployments do not prompt for an account.
 
 Update:
 
@@ -792,8 +832,8 @@ uv run ruff check \
   tests/test_self_host_release_bundle.py \
   tests/test_self_host_rollback_script.py \
   tests/test_self_host_runtime_installer.py
-docker run --rm -v "${PWD}:/mnt:ro" -w /mnt koalaman/shellcheck:stable \
-  deploy/self-host/lumora deploy/self-host/install-runtime.sh \
+docker run --rm -v "${PWD}/deploy/self-host:/mnt/deploy/self-host:ro" -w /mnt koalaman/shellcheck:stable \
+  -x deploy/self-host/lumora deploy/self-host/install-runtime.sh \
   deploy/self-host/scripts/backup.sh
 ```
 
@@ -801,6 +841,8 @@ Run lifecycle tests on Linux:
 
 ```bash
 python3 -m pytest --noconftest \
+  tests/test_self_host_guided_install.py \
+  tests/test_self_host_public_downloads.py \
   tests/test_self_host_rollback_script.py \
   tests/test_self_host_lifecycle_lock.py \
   tests/test_self_host_runtime_installer.py -q

@@ -10,11 +10,33 @@ from httpx import AsyncClient
 
 
 @pytest.mark.asyncio
+async def test_disabled_source_cannot_use_english_teaching(client: AsyncClient):
+    payload = {"content_language": "es-MX", "learning_language": "en"}
+    with patch(
+        "app.services.learning.sentence_study_service.sentence_study_service.llm.create_primary_chat_completion"
+    ) as provider:
+        response = await client.post(
+            "/api/sentence-study/simplify",
+            json={
+                **payload,
+                "sentence": "Compra pan.",
+                "simplify_type": "structure",
+                "workflow": "reading",
+                "stage": 2,
+                "explanation_locale": "zh-CN",
+            },
+        )
+    assert response.status_code == 422
+    provider.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_record_clear_response(client: AsyncClient):
     """Test recording a clear response without word clicks."""
     response = await client.post(
         "/api/sentence-study/record",
         json={
+            "learning_language": "en",
             "source_type": "epub",
             "source_id": "epub:test.epub:1",
             "sentence_index": 0,
@@ -34,6 +56,7 @@ async def test_record_clear_with_word_clicks(client: AsyncClient):
     response = await client.post(
         "/api/sentence-study/record",
         json={
+            "learning_language": "en",
             "source_type": "epub",
             "source_id": "epub:test.epub:1",
             "sentence_index": 1,
@@ -50,6 +73,7 @@ async def test_record_unclear_vocabulary(client: AsyncClient):
     response = await client.post(
         "/api/sentence-study/record",
         json={
+            "learning_language": "en",
             "source_type": "epub",
             "source_id": "epub:test.epub:1",
             "sentence_index": 2,
@@ -68,6 +92,7 @@ async def test_record_unclear_grammar(client: AsyncClient):
     response = await client.post(
         "/api/sentence-study/record",
         json={
+            "learning_language": "en",
             "source_type": "epub",
             "source_id": "epub:test.epub:1",
             "sentence_index": 3,
@@ -86,6 +111,7 @@ async def test_record_unclear_both(client: AsyncClient):
     response = await client.post(
         "/api/sentence-study/record",
         json={
+            "learning_language": "en",
             "source_type": "epub",
             "source_id": "epub:test.epub:1",
             "sentence_index": 4,
@@ -118,6 +144,7 @@ async def test_get_progress_with_records(client: AsyncClient):
     await client.post(
         "/api/sentence-study/record",
         json={
+            "learning_language": "en",
             "source_type": "epub",
             "source_id": source_id,
             "sentence_index": 0,
@@ -127,6 +154,7 @@ async def test_get_progress_with_records(client: AsyncClient):
     await client.post(
         "/api/sentence-study/record",
         json={
+            "learning_language": "en",
             "source_type": "epub",
             "source_id": source_id,
             "sentence_index": 1,
@@ -136,6 +164,7 @@ async def test_get_progress_with_records(client: AsyncClient):
     await client.post(
         "/api/sentence-study/record",
         json={
+            "learning_language": "en",
             "source_type": "epub",
             "source_id": source_id,
             "sentence_index": 2,
@@ -164,6 +193,7 @@ async def test_get_study_highlights(client: AsyncClient):
     await client.post(
         "/api/sentence-study/record",
         json={
+            "learning_language": "en",
             "source_type": "epub",
             "source_id": source_id,
             "sentence_index": 0,
@@ -176,6 +206,7 @@ async def test_get_study_highlights(client: AsyncClient):
     await client.post(
         "/api/sentence-study/record",
         json={
+            "learning_language": "en",
             "source_type": "epub",
             "source_id": source_id,
             "sentence_index": 1,
@@ -216,10 +247,18 @@ async def test_detect_collocations_with_keyword(client: AsyncClient):
     mock_llm_response_content = "sit down,sit,1\nlook forward to,look,2"
 
     # Patch the shared LLM service abstraction used by SentenceStudyService.
-    with patch(
-        "app.services.learning.sentence_study_service.sentence_study_service.llm.create_primary_chat_completion",
-        new_callable=AsyncMock,
-    ) as mock_completion:
+    from app.services.core.ai_consent import ConsentRequest
+
+    with (
+        patch(
+            "app.api.deps.ai_consent.capture_consent",
+            AsyncMock(return_value=ConsentRequest("phrase", "1", None, "fixture")),
+        ),
+        patch(
+            "app.services.learning.sentence_study_service.sentence_study_service.llm.create_primary_chat_completion",
+            new_callable=AsyncMock,
+        ) as mock_completion,
+    ):
         mock_completion.return_value = SimpleNamespace(
             choices=[
                 SimpleNamespace(
@@ -230,7 +269,10 @@ async def test_detect_collocations_with_keyword(client: AsyncClient):
 
         response = await client.post(
             "/api/sentence-study/detect-collocations",
-            json={"sentence": "Sit down and look forward to the show."},
+            json={
+                "learning_language": "en",
+                "sentence": "Sit down and look forward to the show.",
+            },
         )
 
         assert response.status_code == 200

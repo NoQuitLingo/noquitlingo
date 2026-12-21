@@ -18,6 +18,16 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.websockets import WebSocketDisconnect
 
 
+def _check_clip_wav(data: bytes) -> None:
+    with wave.open(io.BytesIO(data), "rb") as wav:
+        assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (
+            1,
+            2,
+            16000,
+        )
+        assert wav.readframes(wav.getnframes()) == b"\x01\x00\xfe\xff" * 120_000
+
+
 def make_upstream(port: int) -> FastAPI:
     app = FastAPI()
     counts = Counter()
@@ -47,6 +57,106 @@ def make_upstream(port: int) -> FastAPI:
             else:
                 text_release.set()
         return {"ok": True}
+
+    # The transport changes only the TCP destination; Host still identifies the
+    # logical HTTPS target. Count before validation so a rejected send is visible.
+    @app.post("/api/v1/services/aigc/multimodal-generation/generation")
+    async def aliyun_clip(request: Request):
+        counts["aliyun_clip"] += 1
+        assert request.headers["host"] == "usage-fixture.cn-beijing.maas.aliyuncs.com"
+        assert request.headers["authorization"] == "Bearer synthetic-main"
+        assert request.headers["x-dashscope-sse"] == "enable"
+        body = await request.json()
+        assert body["model"] == "fun-asr-flash-2026-06-15"
+        audio = body["input"]["messages"][0]["content"][0]["input_audio"]["data"]
+        prefix, encoded = audio.split(",", 1)
+        assert prefix == "data:audio/wav;base64"
+        _check_clip_wav(base64.b64decode(encoded, validate=True))
+        return Response(
+            'data: {"output":{"text":"Clip from Alibaba."}}\n\n',
+            media_type="text/event-stream",
+        )
+
+    @app.post("/v1/listen")
+    async def deepgram_clip(request: Request):
+        counts["deepgram_clip"] += 1
+        assert request.headers["host"] == "api.deepgram.com"
+        assert request.headers["authorization"] == "Token synthetic-short"
+        assert request.headers["content-type"] == "audio/wav"
+        assert dict(request.query_params) == {"model": "nova-3", "smart_format": "true"}
+        _check_clip_wav(await request.body())
+        if modes.get("deepgram_clip") == "malformed":
+            return {"results": {"channels": []}}
+        alternative = {
+            "transcript": "Clip from Deepgram.",
+            "words": [
+                {"word": "clip", "start": 0, "end": 0.375},
+                {"word": "from", "start": 0.5, "end": 0.75},
+                {"word": "deepgram", "start": 14.25, "end": 15},
+            ],
+        }
+        return {"results": {"channels": [{"alternatives": [alternative]}]}}
+
+    @app.post("/api/v1/services/audio/asr/transcription")
+    async def submit_file(request: Request):
+        regional = request.headers["host"] == "dashscope.aliyuncs.com"
+        if not regional:
+            assert (
+                request.headers["host"] == "usage-fixture.cn-beijing.maas.aliyuncs.com"
+            )
+        counts["aliyun_file" if regional else "workspace_file"] += 1
+        assert request.headers["authorization"] == "Bearer synthetic-main"
+        assert request.headers["x-dashscope-async"] == "enable"
+        assert await request.json() == {
+            "model": "fun-asr",
+            "input": {"file_urls": ["https://usage-media.invalid/audio.wav"]},
+            "parameters": {"channel_id": [0]} if regional else {},
+        }
+        if modes.get("workspace_file") == "disconnect" and not regional:
+            return JSONResponse(
+                {"output": {"task_id": "lost-file"}},
+                headers={"X-Fixture-Disconnect": "1"},
+            )
+        return {"output": {"task_id": "fixture-file" if regional else "workspace-file"}}
+
+    @app.get("/api/v1/tasks/{task_id}")
+    async def poll_file(request: Request, task_id: str):
+        host, counter = {
+            "fixture-file": ("dashscope.aliyuncs.com", "aliyun_poll"),
+            "workspace-file": (
+                "usage-fixture.cn-beijing.maas.aliyuncs.com",
+                "workspace_poll",
+            ),
+        }[task_id]
+        counts[counter] += 1
+        assert request.headers["host"] == host
+        assert request.headers["authorization"] == "Bearer synthetic-main"
+        return {
+            "output": {
+                "task_id": task_id,
+                "task_status": "SUCCEEDED",
+                "results": [
+                    {
+                        "subtask_status": "SUCCEEDED",
+                        "transcription_url": "https://usage-fixture.oss-cn-beijing.aliyuncs.com/result",
+                    }
+                ],
+            },
+            **({"usage": {"duration": 1}} if task_id == "fixture-file" else {}),
+        }
+
+    @app.get("/result")
+    async def file_result(request: Request):
+        counts["aliyun_result"] += 1
+        assert request.headers["host"] == "usage-fixture.oss-cn-beijing.aliyuncs.com"
+        assert "authorization" not in request.headers
+        sentence = {"begin_time": 0, "end_time": 1000, "text": "Hello from a file."}
+        if modes.get("workspace_file") == "malformed":
+            sentence = {"begin_time": 800, "end_time": 100, "text": "Bad replacement."}
+        return {
+            "properties": {"original_duration_in_milliseconds": 1000},
+            "transcripts": [{"sentences": [sentence]}],
+        }
 
     @app.api_route("/{path:path}", methods=["GET", "POST"])
     async def http(request: Request, path: str):
@@ -133,6 +243,7 @@ def make_upstream(port: int) -> FastAPI:
                 "usage": usage,
             }
         if path.endswith("audio.wav"):
+            counts["source_audio"] += 1
             return Response(wav_bytes, media_type="audio/wav")
         if path.endswith("readyz"):
             return {
@@ -156,11 +267,15 @@ def make_upstream(port: int) -> FastAPI:
             return Response(b"synthetic-mp3", media_type="audio/mpeg")
         if path.endswith("api/transcribe/jobs") and request.method == "POST":
             counts["audio_transcription"] += 1
+            assert request.headers["authorization"] == "Bearer synthetic-worker"
+            async with request.form() as form:
+                assert await form["file"].read() == wav_bytes
             key = f"asr-{counts['audio_transcription']}"
             jobs[key] = modes.get("audio_transcription", "completed")
             return {"job_id": key}
         if path.startswith("api/transcribe/jobs/"):
             counts["asr_polls"] += 1
+            assert request.headers["authorization"] == "Bearer synthetic-worker"
             key = path.rsplit("/", 1)[-1]
             mode = jobs.get(key, "completed")
             if mode == "lost" and not modes.get("recover"):
@@ -210,6 +325,7 @@ def make_upstream(port: int) -> FastAPI:
                 + "\n",
                 media_type="application/jsonl",
             )
+        counts["unexpected"] += 1
         return JSONResponse({"error": "unknown synthetic endpoint", "path": path}, 404)
 
     @app.websocket("/{path:path}")
@@ -219,19 +335,37 @@ def make_upstream(port: int) -> FastAPI:
             feature = "realtime_conversation"
         elif path.endswith("speak"):
             feature = "interactive_speech"
+        elif path == "caption":
+            feature = "realtime_captions"
         else:
-            feature = "realtime_captions" if path == "caption" else "alignment"
+            assert path == "api-ws/v1/inference"
+            feature, key = {
+                "usage-fixture.cn-beijing.maas.aliyuncs.com": (
+                    "main_stream",
+                    "synthetic-main",
+                ),
+                "second-fixture.ap-southeast-1.maas.aliyuncs.com": (
+                    "second_stream",
+                    "synthetic-second",
+                ),
+            }[socket.headers["x-fixture-workspace"]]
+            assert socket.headers["authorization"] == f"Bearer {key}"
         counts[feature] += 1
         if feature == "interactive_speech":
             await socket.send_json({"type": "Connected"})
         if modes.get(feature) == "fail":
             await socket.close(code=1011)
             return
+        pcm_size = 0
         try:
             async for raw in (
-                socket.iter_text() if feature != "alignment" else _messages(socket)
+                _messages(socket)
+                if path == "api-ws/v1/inference"
+                else socket.iter_text()
             ):
                 if isinstance(raw, bytes):
+                    counts[feature + "_bytes"] += len(raw)
+                    pcm_size += len(raw)
                     continue
                 payload = json.loads(raw)
                 if feature == "realtime_conversation":
@@ -291,10 +425,16 @@ def make_upstream(port: int) -> FastAPI:
                     header = payload.get("header", {})
                     task = header.get("task_id")
                     if header.get("action") == "run-task":
+                        assert payload["payload"]["model"] == "fun-asr-realtime"
                         await socket.send_json(
                             {"header": {"event": "task-started", "task_id": task}}
                         )
                     elif header.get("action") == "finish-task":
+                        assert pcm_size in {3200, 15 * 32000}
+                        text = (
+                            "Hello from the synthetic alignment test. "
+                            "This sentence has reliable timing anchors."
+                        )
                         await socket.send_json(
                             {
                                 "header": {
@@ -304,7 +444,7 @@ def make_upstream(port: int) -> FastAPI:
                                 "payload": {
                                     "output": {
                                         "sentence": {
-                                            "text": "Hello from the synthetic alignment test.",
+                                            "text": text,
                                             "sentence_end": True,
                                             "words": [
                                                 {
@@ -313,14 +453,7 @@ def make_upstream(port: int) -> FastAPI:
                                                     "end_time": (i + 1) * 250,
                                                 }
                                                 for i, word in enumerate(
-                                                    [
-                                                        "Hello",
-                                                        "from",
-                                                        "the",
-                                                        "synthetic",
-                                                        "alignment",
-                                                        "test",
-                                                    ]
+                                                    text.replace(".", "").split()
                                                 )
                                             ],
                                         }

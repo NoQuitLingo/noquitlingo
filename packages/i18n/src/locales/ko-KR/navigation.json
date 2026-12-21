@@ -31,7 +31,10 @@
       "listen": "듣기",
       "intensive": "집중 듣기",
       "studyTime": "학습 시간",
-      "ranking": "팟캐스트 청취 순위"
+      "ranking": "팟캐스트 청취 순위",
+      "localDictionaries": "내 로컬 사전 사용하기",
+      "dictionaryInApp": "앱에서 단어 찾기",
+      "dictionaryInSafari": "iPhone의 Safari에서 단어 찾기"
     },
     "setup": {
       "title": "설정 가이드",
@@ -272,6 +275,8 @@
       }
     },
     "continue": {
+      "hideBook": "이어서 학습하기에서 {{title}} 숨기기",
+      "hideFailed": "책을 숨기지 못했어요. 다시 시도해 주세요.",
       "types": {
         "reading": "읽기",
         "podcast": "팟캐스트",

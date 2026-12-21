@@ -120,10 +120,11 @@ const formatStudyPeriod = (
   );
 };
 
+const TOOLTIP_WIDTH = 192;
 const TOOLTIP_ROW_CLASS =
   "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3";
-const TOOLTIP_LABEL_CLASS = "min-w-0 whitespace-nowrap";
-const TOOLTIP_VALUE_CLASS = "text-right tabular-nums";
+const TOOLTIP_LABEL_CLASS = "min-w-0 break-words";
+const TOOLTIP_VALUE_CLASS = "whitespace-nowrap text-end tabular-nums";
 
 const STUDY_TIME_SERIES: Array<{
   key: StudyTimeSeriesKey;
@@ -183,7 +184,7 @@ const STUDY_TIME_SERIES: Array<{
   },
   {
     key: "podcastIntensive",
-    labelKey: "learning:performance.series.podcastIntensive",
+    labelKey: "learning:performance.series.podcastIntensiveShort",
     className: "bg-data-studyTime-podcastIntensive",
     textClassName: "text-data-studyTime-podcastIntensive",
     getSeconds: getPodcastIntensiveSeconds,
@@ -205,9 +206,9 @@ const StudyTimeTooltip = ({
     <div
       aria-hidden="true"
       className="hidden md:block fixed z-[9999] -translate-x-1/2 pointer-events-none"
-      style={{ left: position.left, top: position.top }}
+      style={{ left: position.left, top: position.top, width: TOOLTIP_WIDTH }}
     >
-      <div className="bg-surface-card backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[176px]">
+      <div className="bg-surface-card backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft">
         <div className="font-bold text-action-primary-bg mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
           {formatStudyPeriod(formatter, day)}
         </div>
@@ -338,6 +339,7 @@ const StudyTimeChart = ({
         },
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
+        tooltipWidth: TOOLTIP_WIDTH,
       }),
     });
   };
@@ -470,11 +472,7 @@ const StudyTimeChart = ({
                 className={`${TOOLTIP_ROW_CLASS} min-w-0 ${series.textClassName}`}
               >
                 <span className="min-w-0 break-words">
-                  {t(
-                    series.key === "podcastIntensive"
-                      ? "learning:performance.series.podcastIntensiveShort"
-                      : series.labelKey,
-                  )}
+                  {t(series.labelKey)}
                 </span>
                 <span className="whitespace-nowrap text-end tabular-nums">
                   {formatStudyDuration(formatter, series.getSeconds(activeDay))}

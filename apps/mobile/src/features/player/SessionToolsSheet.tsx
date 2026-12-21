@@ -24,8 +24,8 @@ interface SessionToolsSheetProps {
   offsetSeconds: number;
   onOffsetChange: (seconds: number) => void;
   onChooseTranscript?: () => void;
+  replay?: ComponentProps<typeof PodcastReplayControls>;
   podcast?: {
-    replay: ComponentProps<typeof PodcastReplayControls>;
     alignmentBusy: boolean;
     onAlign?: () => void;
   };
@@ -37,6 +37,7 @@ export function SessionToolsSheet({
   offsetSeconds,
   onOffsetChange,
   onChooseTranscript,
+  replay,
   podcast,
 }: SessionToolsSheetProps) {
   const { formatter, t } = useI18n();
@@ -78,9 +79,9 @@ export function SessionToolsSheet({
           </Pressable>
         </View>
 
-        {podcast ? (
+        {replay ? (
           <>
-            <PodcastReplayControls {...podcast.replay} />
+            <PodcastReplayControls {...replay} />
             <View style={styles.divider} />
           </>
         ) : null}
@@ -118,7 +119,7 @@ export function SessionToolsSheet({
               style={nativeWindFallbacks.borderDefault}
               onPress={() => onOffsetChange(offsetSeconds - 0.1)}
             >
-              <Text className="text-text-secondary text-sm font-bold">−</Text>
+              <Text className="text-text-secondary text-sm">−</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -127,7 +128,7 @@ export function SessionToolsSheet({
               style={nativeWindFallbacks.borderDefault}
               onPress={() => onOffsetChange(0)}
             >
-              <Text className="text-text-secondary text-xs font-bold">
+              <Text className="text-text-secondary text-xs">
                 {t("player:session.offsetValue", {
                   value: `${offsetSeconds >= 0 ? "+" : ""}${formatter.formatNumber(
                     offsetSeconds,
@@ -146,7 +147,7 @@ export function SessionToolsSheet({
               style={nativeWindFallbacks.borderDefault}
               onPress={() => onOffsetChange(offsetSeconds + 0.1)}
             >
-              <Text className="text-text-secondary text-sm font-bold">+</Text>
+              <Text className="text-text-secondary text-sm">+</Text>
             </Pressable>
             {podcast?.onAlign ? (
               <Pressable
@@ -199,7 +200,6 @@ const sheetStyles = createThemedStyles(({ colors }) => ({
     flex: 1,
     color: colors.text.primary,
     fontSize: 18,
-    fontWeight: "700",
   },
   close: {
     minWidth: 44,
@@ -235,6 +235,5 @@ const sheetStyles = createThemedStyles(({ colors }) => ({
   offsetLabel: {
     color: colors.text.primary,
     fontSize: 13,
-    fontWeight: "600",
   },
 }));

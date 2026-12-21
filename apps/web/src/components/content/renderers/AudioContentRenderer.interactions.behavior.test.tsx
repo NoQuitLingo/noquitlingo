@@ -2,6 +2,7 @@ import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudioPlayerActions, AudioPlayerState } from "@lumoralingo/shared";
+import { ToastProvider } from "../../ui/Toast";
 
 const scrollToIndex = vi.fn();
 
@@ -110,6 +111,85 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.useRealTimers());
 
 describe("Podcast intensive transcript interactions", () => {
+  it("shows a saved marker only when the bookmarked sentence is visible, even off the playing row", () => {
+    const player = (
+      transcriptVisibility: "mask" | "show",
+      bookmarked = true,
+    ) => (
+      <AudioPlayerUI
+        {...props}
+        transcriptVisibility={transcriptVisibility}
+        state={{ ...state, currentTime: 15, activeSegmentIndex: 1 }}
+        getSentenceKey={(segment) => String(segment.index)}
+        bookmarkedSentenceKeys={new Set(bookmarked ? ["0"] : [])}
+      />
+    );
+    const { rerender } = render(player("show"));
+    expect(row(0)).toContainElement(screen.getByRole("img", { name: "Saved" }));
+
+    rerender(player("mask"));
+    expect(screen.queryByRole("img", { name: "Saved" })).toBeNull();
+
+    fireEvent.click(row(0));
+    expect(row(0)).toContainElement(screen.getByRole("img", { name: "Saved" }));
+
+    rerender(player("show", false));
+    expect(
+      screen.queryByRole("img", { name: "Saved" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows A, B, and AB on one repeat button and starts the range from A", () => {
+    const player = (overrides: Partial<AudioPlayerState> = {}) => (
+      <ToastProvider>
+        <AudioPlayerUI
+          {...props}
+          state={{ ...state, isPlaying: false, ...overrides }}
+        />
+      </ToastProvider>
+    );
+    const { rerender } = render(player());
+    const button = (name: string) => screen.getByRole("button", { name });
+
+    expect(button("Loop current subtitle segment")).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Set B point" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Toggle A-B loop" }),
+    ).toBeNull();
+    expect(button("Set A point")).toHaveTextContent(/^A$/);
+    fireEvent.click(button("Set A point"));
+    expect(actions.setABStart).toHaveBeenCalledOnce();
+    expect(actions.seekTo).not.toHaveBeenCalled();
+    expect(actions.play).not.toHaveBeenCalled();
+
+    const pending = { loopMode: "ab", loopStart: 5 } as const;
+    rerender(player(pending));
+    expect(button("Set B point")).toHaveTextContent(/^B$/);
+    expect(button("Set B point")).toHaveAccessibleDescription("A 0:05");
+    fireEvent.click(button("Clear A-B points"));
+    expect(actions.clearABLoop).toHaveBeenCalledOnce();
+
+    fireEvent.click(button("Set B point"));
+    expect(screen.getByText(/Set B at least .* after A/)).toBeVisible();
+    expect(actions.setABEnd).not.toHaveBeenCalled();
+
+    rerender(player({ ...pending, currentTime: 8 }));
+    fireEvent.click(button("Set B point"));
+    expect(actions.setABEnd).toHaveBeenCalledOnce();
+    expect(actions.seekTo).toHaveBeenCalledWith(5);
+    expect(actions.play).toHaveBeenCalledOnce();
+
+    rerender(player({ ...pending, loopEnd: 8 }));
+    const close = button("Close A–B loop");
+    expect(close).toHaveTextContent(/^AB$/);
+    expect(close).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(close);
+    expect(actions.clearABLoop).toHaveBeenCalledTimes(2);
+
+    rerender(player());
+    expect(button("Set A point")).toHaveTextContent(/^A$/);
+  });
+
   it("keeps manually revealed rows readable after time passes and sentence navigation", () => {
     vi.useFakeTimers();
     const { rerender } = render(<AudioPlayerUI {...props} />);

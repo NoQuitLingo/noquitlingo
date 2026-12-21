@@ -13,6 +13,11 @@ import {
 } from "@lumoralingo/api";
 import { ContentActivityBuffer } from "../utils/contentActivityBuffer";
 import {
+  identifyLexicalItem,
+  canonicalizeText,
+} from "@lumoralingo/language-core";
+import { materialLanguage } from "../language/learningLanguage";
+import {
   isPreparedSentenceStudyComplete,
   type SentenceStudyReadyContent,
 } from "../utils/loadSentenceStudyContent";
@@ -85,6 +90,10 @@ export function useSentenceStudy(
   const seed = useRef(content).current;
   const sourceId = seed.core.id;
   const sourceType = seed.core.source_type;
+  const [{ learningLanguage, contentLanguage }] = useState(() =>
+    materialLanguage(seed.core.metadata),
+  );
+  const visibleLanguage = materialLanguage(content.core.metadata);
   const contentRevision = learningContentRevision(seed.core);
   const visibleContentRevision = learningContentRevision(content.core);
   const activityBuffer = useRef(new ContentActivityBuffer()).current;
@@ -114,7 +123,9 @@ export function useSentenceStudy(
       content.core.id === seed.core.id &&
       content.core.source_type === seed.core.source_type &&
       content.core.core_revision === seed.core.core_revision &&
-      visibleContentRevision === contentRevision,
+      visibleContentRevision === contentRevision &&
+      visibleLanguage.learningLanguage === learningLanguage &&
+      visibleLanguage.contentLanguage === contentLanguage,
     [
       activityCurrent,
       binding,
@@ -123,6 +134,10 @@ export function useSentenceStudy(
       content.core.core_revision,
       contentRevision,
       visibleContentRevision,
+      visibleLanguage.learningLanguage,
+      visibleLanguage.contentLanguage,
+      learningLanguage,
+      contentLanguage,
       seed,
     ],
   );
@@ -147,11 +162,21 @@ export function useSentenceStudy(
   const [startTime, setStartTime] = useState(Date.now());
   const [wordClicks, setWordClicks] = useState<string[]>([]);
   const [phraseClicks, setPhraseClicks] = useState<string[]>([]);
+  const loadHighlights = useCallback(
+    (id: string, total: number, options: { signal: AbortSignal }) => {
+      if (!learningLanguage) throw new CacheReadError("unavailable");
+      return sentenceStudyApi.getStudyHighlights(id, total, {
+        ...options,
+        learningLanguage,
+      });
+    },
+    [learningLanguage],
+  );
   const {
     state: completion,
     start: loadCompletion,
     retry: retryCompletion,
-  } = useSentenceStudyCompletion(sentenceStudyApi.getStudyHighlights);
+  } = useSentenceStudyCompletion(loadHighlights);
   const [collocationResult, setCollocationResult] = useState<{
     sentenceText: string;
     collocations: any[];
@@ -229,7 +254,7 @@ export function useSentenceStudy(
           total,
         );
         let resumeIndex = contentResumeIndex ?? 0;
-        if (!isSentenceStudyCapableBundle(seed.core)) {
+        if (!learningLanguage || !isSentenceStudyCapableBundle(seed.core)) {
           setArticle(art);
           setProgress({ ...prog, current_index: resumeIndex });
           setErrorDescriptor(
@@ -358,6 +383,7 @@ export function useSentenceStudy(
         if (isPreparedSentenceStudyComplete(prog, sourceId, total)) {
           updateView("COMPLETED");
           void loadCompletion({
+            learningLanguage,
             sourceId,
             totalSentences: total,
             isCurrent: current,
@@ -388,6 +414,7 @@ export function useSentenceStudy(
       onPermissionDenied,
       loadCompletion,
       resetStudyStartTime,
+      learningLanguage,
       seed,
       sourceId,
       sourceType,
@@ -511,15 +538,26 @@ export function useSentenceStudy(
   const recordLookup = useCallback(
     async (word: string) => {
       const current = captureItemGuard();
-      const term = word.toLowerCase().trim();
       const sentence = currentSentence?.text;
-      if (!current() || !term || !sentence) return false;
-      const setClicks = term.includes(" ") ? setPhraseClicks : setWordClicks;
+      if (
+        !current() ||
+        !learningLanguage ||
+        !canonicalizeText(word, learningLanguage) ||
+        !sentence
+      )
+        return false;
+      const { canonicalText: term, itemType } = identifyLexicalItem(
+        word,
+        learningLanguage,
+      );
+      const setClicks = itemType === "phrase" ? setPhraseClicks : setWordClicks;
       setClicks((clicks) =>
         clicks.includes(term) ? clicks : [...clicks, term],
       );
       await sentenceStudyApi.recordReviewEvidence({
         source_id: sourceId,
+        learning_language: learningLanguage,
+        content_language: contentLanguage,
         content_revision: contentRevision,
         sentence_index: currentIndex,
         sentence_text: sentence,
@@ -532,6 +570,8 @@ export function useSentenceStudy(
     [
       captureItemGuard,
       sourceId,
+      learningLanguage,
+      contentLanguage,
       contentRevision,
       currentIndex,
       currentSentence?.text,
@@ -595,6 +635,7 @@ export function useSentenceStudy(
         // The answer is already saved. A failed summary is a separate read.
         updateView("COMPLETED");
         void loadCompletion({
+          learningLanguage,
           sourceId,
           totalSentences: flatSentences.length,
           isCurrent: current,
@@ -621,6 +662,7 @@ export function useSentenceStudy(
       const current = captureSessionGuard();
       if (
         !current() ||
+        !learningLanguage ||
         answering.current ||
         currentIndex !== currentIndexRef.current ||
         viewRef.current !== "STUDYING"
@@ -635,6 +677,8 @@ export function useSentenceStudy(
           const saved = await sentenceStudyApi.recordLearning({
             source_type: sourceType,
             source_id: sourceId,
+            learning_language: learningLanguage,
+            content_language: contentLanguage,
             content_revision: contentRevision,
             sentence_index: currentIndex,
             sentence_text: currentSentence?.text,
@@ -664,6 +708,8 @@ export function useSentenceStudy(
     },
     [
       sourceId,
+      learningLanguage,
+      contentLanguage,
       contentRevision,
       currentIndex,
       currentSentence,
@@ -715,7 +761,7 @@ export function useSentenceStudy(
 
   // Fetch collocations when current sentence changes
   useEffect(() => {
-    if (!currentSentence?.text) {
+    if (learningLanguage !== "en" || !currentSentence?.text) {
       setCollocationResult({ sentenceText: "", collocations: [] });
       return;
     }
@@ -725,7 +771,6 @@ export function useSentenceStudy(
     let cancelled = false;
     const fetchCollocations = async () => {
       try {
-        // @ts-ignore - assume detectCollocations exists on API
         const data = await sentenceStudyApi.detectCollocations(sentenceText);
         if (!cancelled && current()) {
           setCollocationResult({
@@ -748,10 +793,12 @@ export function useSentenceStudy(
     return () => {
       cancelled = true;
     };
-  }, [currentSentence?.text, captureSessionGuard]);
+  }, [currentSentence?.text, captureSessionGuard, learningLanguage]);
 
   return {
     view,
+    learningLanguage,
+    contentLanguage,
     article,
     errorDescriptor,
     progress,

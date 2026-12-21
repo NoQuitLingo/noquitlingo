@@ -18,6 +18,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isolatedChildEnv } from "../src/main/isolatedChildEnv.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = join(scriptDir, "..");
@@ -31,6 +32,7 @@ function runCommand(command, args, options = {}) {
     maxBuffer: MAX_COMMAND_OUTPUT,
     shell: false,
     ...options,
+    env: isolatedChildEnv(options.env ?? process.env),
   });
   if (result.error) {
     throw result.error;
@@ -402,12 +404,12 @@ async function runSidecarProbe({
   const child = spawn(binaryPath, [], {
     cwd: workingDirectory,
     detached: true,
-    env: {
+    env: isolatedChildEnv({
       ...process.env,
       NO_PROXY: "127.0.0.1,localhost",
       no_proxy: "127.0.0.1,localhost",
       ...env,
-    },
+    }),
     shell: false,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -486,7 +488,6 @@ export async function verifyPackagedSidecars({
         SPEECH_SYNTHESIS_PROVIDER: "disabled",
         CONTENT_OCR_PROVIDER: "disabled",
         TRANSCRIPTION_LOCAL_ENGINE: "disabled",
-        REALTIME_CAPTION_PROVIDER: "disabled",
       },
       validateBody(body) {
         assert.equal(body?.status, "ready");

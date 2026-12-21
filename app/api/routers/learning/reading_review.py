@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
+from app.models.core.language_schemas import LearningLanguage
 from app.models.learning.reading_review_schemas import (
     CompleteReadingReviewSessionResponse,
     ReadingReviewItemResponse,
@@ -68,6 +69,7 @@ def _signal_response(signal) -> ReadingReviewSignalResponse:
 @router.get("/queue", response_model=ReadingReviewQueueResponse)
 async def get_reading_review_queue(
     limit: int = 20,
+    learning_language: LearningLanguage | None = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> ReadingReviewQueueResponse:
@@ -75,6 +77,7 @@ async def get_reading_review_queue(
         db=db,
         user_id=user_id,
         limit=limit,
+        learning_language=learning_language,
     )
     return ReadingReviewQueueResponse(
         items=[_queue_item_response(item) for item in items],

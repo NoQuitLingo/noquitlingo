@@ -64,6 +64,28 @@ typechecks. A mixed UI + catalog commit gets both sets of checks. The product
 copy guard reads changed UI source from the index; CI and guard-rule changes
 still scan the whole product. Other related tests read the working tree.
 
+## Language core and the Chrome extension
+
+Run `pnpm hooks:install` once per main checkout. Keep the extension at
+`../lumoralingo-chrome-extension` or set `LUMORALINGO_EXTENSION_DIR` to its root.
+Install both workspaces' dependencies first. The extension itself still builds
+standalone; it never reads a sibling checkout at runtime or in its own CI.
+
+1. After changing language rules, run `uv run python scripts/generate-language-core.py`.
+   Run `pnpm language:sync-extension` from this repository. It packs clean
+   working sources, refreshes the extension's checksum-named archive and lock
+   when needed, and runs focused extension tests. The package includes the
+   root `LICENSE` and any package README. A failed verification restores the
+   previous pin. The command never stages or commits.
+2. Review and **commit the extension first**: include the old archive removal,
+   new archive, `package.json`, and `pnpm-lock.yaml` together. If the published
+   contents are unchanged, no extension commit is necessary.
+3. Stage the main changes, including any generated outputs. The pre-commit
+   check (`pnpm language:check-extension`) builds from the **main Git index**
+   and reads the **extension HEAD**, not its working tree or staging area.
+   If it fails, check partial staging and the selected sibling branch. A local
+   commit is not evidence that either repository has been pushed or released.
+
 ## Recover Interrupted Verification
 
 An interrupted agent or launcher is not necessarily an interrupted command. Before

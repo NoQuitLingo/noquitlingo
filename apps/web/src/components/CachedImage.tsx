@@ -16,6 +16,7 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> & {
   version?: string | number;
   onSettled?: () => void;
   onUnavailable?: () => void;
+  cacheOnly?: boolean;
   /** Refresh owning metadata, never retry this obsolete image URL. */
   onRevisionChanged?: () => void;
   requestAdmission?: ImageRequestAdmission;
@@ -35,6 +36,7 @@ export default function CachedImage({
   onUnavailable,
   onRevisionChanged,
   requestAdmission,
+  cacheOnly = false,
   canvasReadable = false,
   style,
   ...props
@@ -59,7 +61,14 @@ export default function CachedImage({
     if (element.current) observer.observe(element.current);
     return () => observer.disconnect();
   }, [loading]);
-  const model = useWebCachedImage(src, visible, version, requestAdmission);
+  const model = useWebCachedImage(
+    src,
+    visible,
+    version,
+    requestAdmission,
+    false,
+    cacheOnly,
+  );
   const browserRequest = useImageRequestAdmission(
     model.data.uri,
     requestAdmission,

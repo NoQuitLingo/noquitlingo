@@ -4,6 +4,8 @@ import type { ActivitySceneKind } from "../currentActivity";
 export type ContextualLookupSceneKind = ActivitySceneKind;
 
 export interface ContextualLookupSourceInput {
+  contentLanguage?: string | null;
+  contentRevision?: string;
   sourceType?: string;
   /** Current locator/source id. */
   sourceId?: string | null;

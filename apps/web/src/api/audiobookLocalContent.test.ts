@@ -4,7 +4,8 @@ import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
 } from "../utils/desktopBridge";
-import { getAuthBaseUrl } from "./auth";
+import { apiGet, getAuthBaseUrl } from "./auth";
+import { listAudiobooks } from "./audiobook";
 import {
   desktopLocalAudiobookSharesActiveBackend,
   tryGetDesktopLocalAudiobookBundle,
@@ -17,6 +18,7 @@ vi.mock("../utils/desktopBridge", () => ({
   isDesktopRuntime: vi.fn(),
 }));
 vi.mock("./auth", () => ({
+  apiGet: vi.fn(),
   getAuthBaseUrl: vi.fn(),
 }));
 
@@ -43,6 +45,70 @@ describe("desktop local audiobook content", () => {
       appUrl: "http://127.0.0.1:5173",
       logPath: "D:\\Logs\\desktop.log",
     });
+  });
+
+  it.each([
+    ["cloud", "sidecar"],
+    ["self-hosted", "managed"],
+  ] as const)(
+    "uses the %s account catalog without probing the owned %s",
+    async (desktopRuntimeMode, backendMode) => {
+      const runtime = await getDesktopRuntimeInfo();
+      vi.mocked(getDesktopRuntimeInfo).mockResolvedValue({
+        ...runtime!,
+        desktopRuntimeMode,
+        backendMode,
+      });
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      vi.mocked(apiGet).mockResolvedValueOnce({
+        items: [{ id: "account-book", source_kind: "operator" }],
+      });
+
+      await expect(listAudiobooks()).resolves.toMatchObject([
+        { id: "account-book", origin: "remote" },
+      ]);
+      expect(apiGet).toHaveBeenCalledExactlyOnceWith(
+        "/api/content/audiobook/library?limit=200&offset=0",
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps a selected loopback account authoritative even when its library fails", async () => {
+    const runtime = await getDesktopRuntimeInfo();
+    vi.mocked(getDesktopRuntimeInfo).mockResolvedValue({
+      ...runtime!,
+      desktopRuntimeMode: "self-hosted",
+      backendMode: "managed",
+    });
+    vi.mocked(getAuthBaseUrl).mockReturnValue("http://127.0.0.1:8000");
+    const failure = new Error("HTTP 500");
+    vi.mocked(apiGet).mockRejectedValueOnce(failure);
+    const fetchMock = vi.fn(async () => new Response("[]"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(desktopLocalAudiobookSharesActiveBackend()).resolves.toBe(
+      true,
+    );
+    await expect(listAudiobooks()).rejects.toBe(failure);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not contact a loopback fallback when Desktop disables its backend", async () => {
+    const runtime = await getDesktopRuntimeInfo();
+    vi.mocked(getDesktopRuntimeInfo).mockResolvedValue({
+      ...runtime!,
+      backendMode: "off",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      localContentBaseUrl: undefined,
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      tryGetDesktopLocalAudiobookCatalog("/api/content/audiobook/"),
+    ).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("loads a bundle from the explicit local content plane and localizes audio", async () => {

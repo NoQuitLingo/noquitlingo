@@ -1,5 +1,6 @@
 import {
   ApiError,
+  authService,
   finishSocialLogin,
   isSocialCancellation,
   isSocialReceipt,
@@ -46,7 +47,9 @@ export function readMobileProviderReceipt(
   callback: string,
 ): string | null {
   const prefix = `${callback}?receipt=`;
-  const receipt = url.startsWith(prefix) ? url.slice(prefix.length) : null;
+  if (!url.startsWith(prefix)) return null;
+  // iOS can preserve an empty fragment from Google's redirect. Strip only a final '#'.
+  const receipt = url.slice(prefix.length, url.endsWith("#") ? -1 : undefined);
   return isSocialReceipt(receipt) ? receipt : null;
 }
 
@@ -64,6 +67,8 @@ export async function signInWithMobileProvider(
     invitationCode?: string;
   } = {},
 ) {
+  const current = authService.captureRuntimeGuard();
+  const cancelled = () => signal.aborted || !current();
   const channel = mobileSocialChannel();
   if (!channel || !(await supportsMobileProvider(provider)))
     throw new ApiError(503, "Provider sign-in unavailable.");
@@ -75,19 +80,19 @@ export async function signInWithMobileProvider(
     Crypto.CryptoDigestAlgorithm.SHA256,
     verifier,
   );
-  if (signal.aborted) return null;
+  if (cancelled()) return null;
   try {
     const started = await startSocialLogin(
       origin,
       { provider, channel, challenge, terms_version: termsVersion },
       signal,
     );
-    if (signal.aborted) return null;
+    if (cancelled()) return null;
     let native_code: string | undefined;
     let callback_receipt: string | undefined;
     if ("nonce" in started && started.nonce) {
       const apple = await import("expo-apple-authentication");
-      if (signal.aborted) return null;
+      if (cancelled()) return null;
       const result = await apple.signInAsync({
         nonce: started.nonce,
         requestedScopes: [apple.AppleAuthenticationScope.EMAIL],
@@ -97,16 +102,23 @@ export async function signInWithMobileProvider(
       const callback = callbackUrl();
       if (!callback) throw new ApiError(503, "Provider sign-in unavailable.");
       const browser = await import("expo-web-browser");
-      if (signal.aborted) return null;
+      if (cancelled()) return null;
       const result = await browser.openAuthSessionAsync(started.url, callback);
-      if (result.type !== "success") return null;
-      callback_receipt =
-        readMobileProviderReceipt(result.url, callback) ?? undefined;
+      // Android's Custom Tab reports dismiss on foreground without a redirect,
+      // including a blocked return. Let the existing sign-in notice offer retry.
+      if (
+        result.type === "cancel" ||
+        (result.type === "dismiss" && channel === "ios")
+      )
+        return null;
+      if (result.type === "success")
+        callback_receipt =
+          readMobileProviderReceipt(result.url, callback) ?? undefined;
     }
-    if (signal.aborted) return null;
+    if (cancelled()) return null;
     if (!native_code && !callback_receipt)
       throw new ApiError(400, "Invalid browser handoff.");
-    return await finishSocialLogin(
+    const session = await finishSocialLogin(
       origin,
       {
         attempt_id: started.attemptId,
@@ -119,9 +131,10 @@ export async function signInWithMobileProvider(
       },
       signal,
     );
+    return cancelled() ? null : session;
   } catch (error) {
     if (
-      signal.aborted ||
+      cancelled() ||
       isSocialCancellation(error) ||
       (error &&
         typeof error === "object" &&

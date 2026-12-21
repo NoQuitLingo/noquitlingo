@@ -54,6 +54,7 @@ async function reopenBusiness() {
 }
 
 import NavDashboard from "./NavDashboard";
+import { ToastProvider } from "../components/ui/Toast";
 vi.mock(
   "../components/CachedImage",
   () => import("../test/uncachedImageViewMock"),
@@ -69,7 +70,10 @@ import {
   navigationSummaryResource,
   type NavigationSummary,
 } from "@lumoralingo/shared/client-cache";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
+import {
+  createClientReadQueryClient,
+  hideContinueBook,
+} from "@lumoralingo/shared";
 import { authFetch } from "../api/auth";
 
 const cacheFixture = vi.hoisted(() => ({
@@ -258,6 +262,7 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
   return {
     ...actual,
     subscribeContentProgressChanged: navMocks.subscribeContentProgressChanged,
+    hideContinueBook: vi.fn(actual.hideContinueBook),
   };
 });
 
@@ -316,6 +321,7 @@ describe("NavDashboard behavior", () => {
       return businessJson(value);
     });
     navMocks.navigate.mockReset();
+    vi.mocked(hideContinueBook).mockClear();
     navMocks.subscribeToPodcast.mockReset();
     navMocks.subscribeContentProgressChanged.mockReset();
     navMocks.getContinueItems.mockReset();
@@ -542,6 +548,11 @@ describe("NavDashboard behavior", () => {
 
     await screen.findByRole("button", { name: /A Quiet Coast/ });
     expect(
+      within(screen.getByTestId("continue-items-rail")).queryByRole("button", {
+        name: /^Hide /,
+      }),
+    ).toBeNull();
+    expect(
       screen.getByRole("status", { name: "Loading source collections" }),
     ).toBeVisible();
 
@@ -595,7 +606,7 @@ describe("NavDashboard behavior", () => {
     ).not.toBeInTheDocument();
 
     const continueButton = screen.getByRole("button", {
-      name: /the time machine/i,
+      name: /Ch 1/i,
     });
     await user.click(continueButton);
 
@@ -604,6 +615,43 @@ describe("NavDashboard behavior", () => {
         "/reading?source_id=epub%3Atime-machine%3A0",
       );
     });
+  });
+
+  it("keeps an EPUB usable and reports a failed keyboard hide through the existing toast", async () => {
+    const user = userEvent.setup();
+    vi.mocked(hideContinueBook).mockRejectedValueOnce(
+      new Error("local write failed"),
+    );
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <NavDashboard />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    const rail = within(await screen.findByTestId("continue-items-rail"));
+    const open = rail.getByRole("button", { name: /Ch 1/i });
+    const hide = rail.getByRole("button", {
+      name: "Hide The Time Machine from Continue learning",
+    });
+    expect(hide).not.toBeVisible();
+    act(() => screen.getByRole("button", { name: "Home" }).focus());
+    await user.tab();
+    expect(open).toHaveFocus();
+    expect(hide).toBeVisible();
+    expect(open).toHaveAccessibleName(/Ch 1/i);
+    await user.tab();
+    expect(hide).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(open).toHaveFocus();
+    expect(hide).not.toBeVisible();
+    await user.tab();
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByText("Couldn’t hide the book. Try again."),
+    ).toBeVisible();
+    expect(open).toBeEnabled();
+    expect(navMocks.navigate).not.toHaveBeenCalled();
   });
 
   it("reloads continue items after EPUB progress changes", async () => {
@@ -630,14 +678,18 @@ describe("NavDashboard behavior", () => {
     });
   });
 
-  it("reserves scrollport and slot space for a fanned continue card", async () => {
+  it("hides a fanned EPUB from its own hover action without opening it or hiding the Library shelf", async () => {
+    const user = userEvent.setup();
+    navMocks.getSourceSummary.mockResolvedValue(
+      sourceSummaryWithReadingPreviews(),
+    );
     navMocks.getContinueItems.mockResolvedValue({
       items: [
         {
           id: "continue-reading-2",
           source_type: "epub",
           content_id: "time-machine",
-          source_id: "epub:time-machine:1",
+          source_id: "epub:time-machine@u8:1",
           source_collection_id: "reading",
           source_card_id: "epub:time-machine",
           mode: "reading",
@@ -671,8 +723,6 @@ describe("NavDashboard behavior", () => {
     );
 
     const rail = await screen.findByTestId("continue-items-rail");
-    expect(rail).toHaveClass("pt-5");
-
     const stackedSlot = rail.querySelector<HTMLElement>(
       '[data-continue-card-layout="stacked"]',
     );
@@ -691,6 +741,40 @@ describe("NavDashboard behavior", () => {
       "self-center",
       "sm:w-[170px]",
     );
+    const open = within(rail).getByRole("button", {
+      name: /unfinished chapters/i,
+    });
+    const hide = within(rail).getByRole("button", {
+      name: "Hide The Time Machine from Continue learning",
+    });
+    expect(open.contains(hide)).toBe(false);
+    expect(hide).not.toBeVisible();
+    await user.hover(open);
+    expect(hide).toBeVisible();
+    // Only the front cover gives up its badge corner to the hide button.
+    const frontBadges = within(rail).getByText("Ch 2").parentElement;
+    expect(frontBadges).toHaveClass("sr-only");
+    expect(within(rail).getByText("Ch 1").parentElement).not.toHaveClass(
+      "sr-only",
+    );
+    await user.unhover(open);
+    expect(hide).not.toBeVisible();
+    expect(frontBadges).not.toHaveClass("sr-only");
+    await screen.findByRole("button", { name: "Book One" });
+    act(() => business.runtime.setAvailable(false));
+    // user-event omits relatedTarget on pointerout between siblings.
+    fireEvent.pointerOver(open, { pointerType: "mouse" });
+    fireEvent.pointerOut(open, { pointerType: "mouse", relatedTarget: hide });
+    expect(hide).toBeVisible();
+    await user.click(hide);
+    expect(hideContinueBook).toHaveBeenCalledExactlyOnceWith(
+      "epub:time-machine@u8:1",
+    );
+    expect(navMocks.navigate).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryByTestId("continue-items-rail")).toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: "Book One" })).toBeVisible();
   });
 
   it("keeps next-chapter handoff spacing close to a single cover", async () => {
@@ -979,6 +1063,11 @@ describe("NavDashboard behavior", () => {
           name: "Track your reading and listening time",
         }),
       );
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      expect(screen.getByRole("heading", { name: "Dictionary" })).toBeVisible();
+      expect(screen.getByText("5 / 5")).toBeVisible();
+      expect(screen.getByText("In-app lookup")).toBeVisible();
+      expect(screen.getByText("Safari lookup on iPhone")).toBeVisible();
       await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: "Choose a file" }));
       expect(navMocks.openFilePicker).toHaveBeenCalledExactlyOnceWith(

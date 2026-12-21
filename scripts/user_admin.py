@@ -3,8 +3,8 @@
 User Management CLI - Admin tools for user and data management.
 
 Usage:
-    # Create a new user
-    uv run python scripts/user_admin.py create-user --email admin@example.com --password secret123
+    # Create the first administrator interactively
+    uv run python scripts/user_admin.py setup-admin
 
     # List all users
     uv run python scripts/user_admin.py list-users
@@ -17,7 +17,9 @@ Usage:
 """
 
 import asyncio
+import getpass
 import sys
+import warnings
 from datetime import timedelta
 from pathlib import Path
 
@@ -42,6 +44,99 @@ async def get_db_session():
 def cli():
     """User administration CLI for LumoraLingo."""
     pass
+
+
+def _admin_password(value: str) -> str:
+    from app.models.auth.auth_schemas import UserRegister
+
+    # bcrypt only uses the first 72 bytes, not 72 Unicode characters.
+    if len(value.encode("utf-8")) > 72 or "\0" in value:
+        raise click.BadParameter("Use at most 72 UTF-8 bytes and no null characters.")
+    if len(value) < 8:
+        raise click.BadParameter("Use at least 8 characters.")
+    try:
+        return UserRegister.password_strength(value)
+    except ValueError:
+        raise click.BadParameter("Include a letter and a number.") from None
+
+
+async def _setup_admin():
+    from pydantic import EmailStr, TypeAdapter, ValidationError
+    from sqlalchemy import select
+
+    from app.config import settings
+    from app.models.orm import User
+    from app.services.core.auth import create_user, get_user_by_email
+
+    # The Runtime holds its lifecycle lock. Do not hold a DB connection across
+    # terminal input, or reuse the lookup session for password hashing.
+    async with await get_db_session() as db:
+        admin = await db.scalar(select(User.id).where(User.role == "admin").limit(1))
+    if admin is not None:
+        click.echo("An administrator already exists. No accounts changed.")
+        return
+
+    click.echo("Create your first LumoraLingo administrator.")
+    if settings.AUTH_EMAIL_VERIFICATION_ENABLED:
+        click.echo(
+            "This server requires email verification. Use an inbox you can access."
+        )
+    email_type = TypeAdapter(EmailStr)
+    while True:
+        raw = click.prompt(
+            "Admin email (Enter to skip)", default="", show_default=False
+        )
+        if not raw.strip():
+            click.echo(
+                "Skipped admin setup. Run sudo lumora setup-admin to finish later."
+            )
+            return
+        try:
+            email = email_type.validate_python(raw.strip())
+        except ValidationError:
+            click.echo("Enter a valid email address.")
+            continue
+        async with await get_db_session() as db:
+            existing = await get_user_by_email(db, email)
+        if existing is None:
+            break
+        click.echo("That email is already in use. Choose another address.")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        password = click.prompt(
+            "Admin password (8+ characters, including a letter and a number)",
+            hide_input=True,
+            confirmation_prompt="Confirm password",
+            value_proc=_admin_password,
+        )
+    async with await get_db_session() as db:
+        try:
+            await create_user(db, email=email, password=password, role="admin")
+        except ValueError:
+            raise click.ClickException(
+                "Could not create the admin account. Check the email and password."
+            ) from None
+    click.echo("Admin account created. Sign in with your email and password.")
+
+
+@cli.command("setup-admin")
+def setup_admin():
+    """Create the first administrator without exposing a password in arguments."""
+    from sqlalchemy.exc import SQLAlchemyError
+
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise click.ClickException("Admin setup requires an interactive terminal.")
+    try:
+        asyncio.run(_setup_admin())
+    except getpass.GetPassWarning:
+        raise click.ClickException(
+            "A terminal with hidden password input is required."
+        ) from None
+    except SQLAlchemyError:
+        raise click.ClickException(
+            "Could not confirm admin setup. Check the database and retry."
+        ) from None
 
 
 @cli.command("create-user")

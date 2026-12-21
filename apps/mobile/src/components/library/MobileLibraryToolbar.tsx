@@ -1,10 +1,11 @@
 import {
   ActivityIndicator,
-  Text,
+  I18nManager,
   TextInput,
   View,
   type ViewStyle,
 } from "react-native";
+import { ChromeText as Text } from "../ui/ChromeText";
 import { Plus, RefreshCw, Search, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -49,6 +50,7 @@ export function MobileLibraryToolbar({
         <View style={styles.searchShell} testID="mobile-library-search">
           <Search color={colors.text.muted} size={14} />
           <TextInput
+            maxFontSizeMultiplier={1.7}
             accessibilityLabel={t("sources:library.search.label", {
               noun: search.noun,
             })}
@@ -95,7 +97,7 @@ export function MobileLibraryToolbar({
               ]}
             >
               <Plus color={colors.text.muted} size={14} />
-              <Text numberOfLines={1} style={styles.addButtonText}>
+              <Text numberOfLines={1} maxFontSizeMultiplier={1.6} style={styles.addButtonText}>
                 {t("common:actions.add")}
               </Text>
             </StyledPressable>
@@ -190,6 +192,7 @@ const toolbarStyles = createThemedStyles(({ colors }) => ({
   },
   searchInput: {
     color: colors.text.primary,
+    textAlign: I18nManager.isRTL ? "right" : "auto",
     flex: 1,
     fontSize: 14,
     height: 34,

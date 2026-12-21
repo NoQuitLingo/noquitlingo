@@ -1,5 +1,6 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useContext, useMemo } from "react";
+import { ChromeFontScale } from "../../../components/ui/ChromeText";
 import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -90,15 +91,17 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
     () => ({ width: railItemWidth }),
     [railItemWidth],
   );
+  const fontScale = useContext(ChromeFontScale);
   const railListStyle = useMemo(
     () => [
       homeCollectionRailStyles.list,
       {
         height:
-          Math.ceil(railItemWidth / (2 / 3)) + HOME_COLLECTION_RAIL_TEXT_HEIGHT,
+          Math.ceil(railItemWidth / (2 / 3)) +
+          Math.ceil(HOME_COLLECTION_RAIL_TEXT_HEIGHT * Math.max(1, fontScale)),
       },
     ],
-    [railItemWidth],
+    [fontScale, railItemWidth],
   );
 
   const resetPull = useCallback(() => {

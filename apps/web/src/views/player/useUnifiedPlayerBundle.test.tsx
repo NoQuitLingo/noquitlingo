@@ -1134,9 +1134,7 @@ describe("unified player cached core and live owners", () => {
       }),
     );
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.error).toBe(
-      "We couldn't open this content. Try again.",
-    );
+    expect(result.current.error).toBe("Content unavailable");
     act(() => result.current.retry());
     await waitFor(() =>
       expect(result.current.bundle?.title).toBe("Recovered book"),

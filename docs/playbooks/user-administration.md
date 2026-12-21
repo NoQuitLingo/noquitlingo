@@ -7,6 +7,19 @@ description: Guide for managing users via the admin CLI, including creation, mig
 
 This skill covers user management operations using the `scripts/user_admin.py` CLI.
 
+## First administrator
+
+An interactive `sudo lumora install` offers to create the first administrator.
+Press Enter at the email prompt to skip. To finish later, run
+`sudo lumora setup-admin` on the server. From source, use the same command
+against the intended backend database with `uv run python scripts/user_admin.py setup-admin`.
+
+This works with public registration closed. It never promotes an existing user,
+resets a password, or creates another administrator when one already exists.
+[Email verification](environment-configuration.md#account-email-verification-resend)
+is off by default: no mail service is needed to sign in. Setup does not mark
+an email as verified or bypass an explicitly enabled verification policy.
+
 ## Admin CLI Usage
 
 The script is located at `scripts/user_admin.py`.
@@ -20,8 +33,8 @@ that failed while printing its result; soft-disable preserves business records.
 # List all users
 uv run python scripts/user_admin.py list-users
 
-# Create a new user (when registration is closed)
-uv run python scripts/user_admin.py create-user --email admin@example.com --password 'CHOOSE-A-TEMPORARY-PASSWORD' --role admin
+# Create another user (when registration is closed)
+uv run python scripts/user_admin.py create-user --email member@example.com --password 'CHOOSE-A-TEMPORARY-PASSWORD' --role user
 
 # Migrate data from 'default_user' to a registered user
 uv run python scripts/user_admin.py migrate-data --to-user-id 1 --dry-run  # Preview

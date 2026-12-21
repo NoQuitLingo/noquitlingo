@@ -7,6 +7,7 @@ import {
   CACHED_SESSION_LEASE_MS,
   type VerifiedUserAdmission,
 } from "@lumoralingo/api";
+import { adoptProfileCapabilities } from "@lumoralingo/shared/client-policy";
 import { zustandStorage } from "../../lib/storage";
 import type { AuthState, User } from "./types";
 
@@ -91,6 +92,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     const previous = get();
     const epoch = generation;
     const scope = authService.getSessionScope();
+    const { user, isCurrent } = admission;
     let retired = false;
     const proof: () => boolean = () => {
       const state = get();
@@ -100,10 +102,10 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         scope !== null &&
         current(epoch, scope) &&
         state.remoteAdmission === proof &&
-        state.user?.id === admission.user?.id &&
+        state.user?.id === user?.id &&
         !state.retainedLocalAccess &&
         (state.displayUntil ?? 0) > Date.now() &&
-        admission.isCurrent()
+        isCurrent()
       );
       return !retired;
     };
@@ -120,6 +122,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       false,
       existing ?? proof,
     );
+    if (admission.capabilities) adoptProfileCapabilities(admission);
   }
 
   async function restoreRetained(epoch: number, scope: string | null) {

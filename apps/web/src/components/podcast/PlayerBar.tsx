@@ -160,6 +160,7 @@ export type PlayerBarLiveCaptions = {
   recentSegments: string[];
   error?: string;
   isAvailable: boolean;
+  requiresDownload?: boolean;
 };
 
 export interface PlayerBarSurfaceProps {
@@ -680,6 +681,10 @@ export function PlayerBarSurface({
   });
   const liveCaptionsActive =
     liveCaptions.status !== "idle" && liveCaptions.status !== "error";
+  const showLiveCaptions =
+    liveCaptionsActive ||
+    liveCaptions.isAvailable ||
+    liveCaptions.requiresDownload;
   const liveCaptionStatusLabel =
     liveCaptions.status === "connecting" ||
     liveCaptions.status === "listening" ||
@@ -923,6 +928,7 @@ export function PlayerBarSurface({
       }
       if (
         isLiveCaptionsHotkey &&
+        showLiveCaptions &&
         !blocksPlayerBarCharacterHotkey(event.target)
       ) {
         event.preventDefault();
@@ -954,6 +960,7 @@ export function PlayerBarSurface({
     setPlaybackRate,
     shouldShowPlayerBar,
     showDesktopSpeedHotkeyFeedback,
+    showLiveCaptions,
     toggleLiveCaptions,
     triggerPodcastSeek,
     togglePlayPause,
@@ -1079,21 +1086,23 @@ export function PlayerBarSurface({
                 onIncrease={() => stepPlaybackRate(1)}
               />
 
-              <button
-                type="button"
-                onClick={toggleLiveCaptions}
-                className={`shrink-0 rounded-full p-2 transition-colors ${
-                  liveCaptionsActive
-                    ? "bg-action-primary-bg/10 text-action-primary-bg"
-                    : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
-                }`}
-                title={liveCaptionButtonTitle}
-                aria-label={liveCaptionButtonLabel}
-                aria-pressed={liveCaptionsActive}
-              >
-                <Captions className="h-5 w-5" />
-              </button>
-              {recentTranscription ? (
+              {showLiveCaptions ? (
+                <button
+                  type="button"
+                  onClick={toggleLiveCaptions}
+                  className={`shrink-0 rounded-full p-2 transition-colors ${
+                    liveCaptionsActive
+                      ? "bg-action-primary-bg/10 text-action-primary-bg"
+                      : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
+                  }`}
+                  title={liveCaptionButtonTitle}
+                  aria-label={liveCaptionButtonLabel}
+                  aria-pressed={liveCaptionsActive}
+                >
+                  <Captions className="h-5 w-5" />
+                </button>
+              ) : null}
+              {recentTranscription?.available ? (
                 <button
                   type="button"
                   onClick={() => void recentTranscription.transcribe()}
@@ -1178,23 +1187,25 @@ export function PlayerBarSurface({
           }
           actions={
             <>
-              <button
-                type="button"
-                onClick={toggleLiveCaptions}
-                className={`rounded-md border px-1.5 py-1 font-mono text-[10px] transition-colors ${
-                  liveCaptionsActive
-                    ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
-                    : "border-border-default bg-surface-raised text-text-primary"
-                }`}
-                title={liveCaptionButtonTitle}
-                aria-label={liveCaptionButtonLabel}
-                aria-pressed={liveCaptionsActive}
-              >
-                {liveCaptionsActive
-                  ? t("podcast:player.liveCaptions.off")
-                  : t("podcast:player.liveCaptions.label")}
-              </button>
-              {recentTranscription ? (
+              {showLiveCaptions ? (
+                <button
+                  type="button"
+                  onClick={toggleLiveCaptions}
+                  className={`rounded-md border px-1.5 py-1 font-mono text-[10px] transition-colors ${
+                    liveCaptionsActive
+                      ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
+                      : "border-border-default bg-surface-raised text-text-primary"
+                  }`}
+                  title={liveCaptionButtonTitle}
+                  aria-label={liveCaptionButtonLabel}
+                  aria-pressed={liveCaptionsActive}
+                >
+                  {liveCaptionsActive
+                    ? t("podcast:player.liveCaptions.off")
+                    : t("podcast:player.liveCaptions.label")}
+                </button>
+              ) : null}
+              {recentTranscription?.available ? (
                 <button
                   type="button"
                   onClick={() => void recentTranscription.transcribe()}

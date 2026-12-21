@@ -30,6 +30,9 @@ class EdgeSpeechSynthesisAdapter:
             output_formats=frozenset({"mp3"}),
             streams_audio=True,
             accepted_languages=None,
+            voice_language=lambda voice: (
+                voice.voice_id or self._default_voice_id
+            ).partition("-")[0],
         )
 
     async def synthesize(

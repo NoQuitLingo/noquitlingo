@@ -1,6 +1,6 @@
 import { expect, type Page, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import type { ClientPolicy } from "@lumoralingo/api";
+import type { ClientCapabilities } from "@lumoralingo/api";
 import { getCalendarDateKey } from "@lumoralingo/i18n";
 import { retainedReadingHeaders } from "./retainedContent";
 
@@ -26,9 +26,13 @@ export async function fulfillJson(route: Route, json: unknown, status = 200) {
   await route.fulfill({ status, json });
 }
 
-export async function fulfillClientPolicyRoute(route: Route, url: URL) {
+export async function fulfillClientCapabilitiesRoute(
+  route: Route,
+  url: URL,
+  features: ClientCapabilities["features"] = {},
+) {
   if (
-    url.pathname !== "/api/client-policy" ||
+    url.pathname !== "/api/client-capabilities" ||
     url.search ||
     route.request().method() !== "GET"
   )
@@ -36,10 +40,21 @@ export async function fulfillClientPolicyRoute(route: Route, url: URL) {
   await route.fulfill({
     headers: { "cache-control": "private, no-store" },
     json: {
-      podcast_audio: { relay_allowed: true },
-      podcast_rss: { fetch_mode: "server" },
-      beta: { opt_in_available: true },
-    } satisfies ClientPolicy,
+      schema_version: 1,
+      backend_version: "fixture",
+      features: {
+        beta_opt_in: { state: "available" },
+        podcast_audio_relay: { state: "available" },
+        podcast_rss: { state: "available", fetch_mode: "server" },
+        ocr: { state: "available", comic_item_jobs: true },
+        speech_synthesis: {
+          state: "available",
+          default_provider: "edge",
+          providers: ["edge"],
+        },
+        ...features,
+      },
+    } satisfies ClientCapabilities,
   });
   return true;
 }
@@ -100,7 +115,11 @@ export async function fulfillReadingResponse(
               ),
             }
           : {}),
-        metadata: { ...coreMetadata, artifact_key: revision },
+        metadata: {
+          content_language: "en",
+          ...coreMetadata,
+          artifact_key: revision,
+        },
       },
     });
     return;
@@ -287,7 +306,7 @@ export async function installStrictApiMock(
     }
 
     const readPaths = new Set([
-      "/api/client-policy",
+      "/api/client-capabilities",
       "/api/content/local-manifest",
       "/api/content/bundle",
       "/api/content/reading/core",
@@ -360,7 +379,7 @@ export async function installStrictApiMock(
       );
 
     if (await handler(route, url)) return;
-    if (await fulfillClientPolicyRoute(route, url)) return;
+    if (await fulfillClientCapabilitiesRoute(route, url)) return;
     if (await fulfillPassivePreparationRoute(route, url)) return;
 
     throw new Error(
@@ -373,6 +392,12 @@ export async function installStrictApiMock(
  * handler has had first refusal. Never consume an unmocked shelf page or mutation. */
 async function fulfillPassivePreparationRoute(route: Route, url: URL) {
   const method = route.request().method();
+  if (
+    method === "GET" &&
+    url.pathname === "/api/content/source-summary" &&
+    url.search === "?preview_limit=12"
+  )
+    return fulfillNavBootstrapRoute(route, url);
   if (
     url.pathname === "/api/content/local-source-library" &&
     method === "GET" &&
@@ -434,6 +459,12 @@ async function fulfillPassivePreparationRoute(route: Route, url: URL) {
     return true;
   }
   if (
+    (url.pathname === "/api/content/continue" &&
+      method === "GET" &&
+      url.search === "?limit=20") ||
+    (url.pathname === "/api/podcast/recently-played" &&
+      method === "GET" &&
+      !url.search) ||
     (url.pathname === "/api/performance/snapshots" && method === "POST") ||
     (url.pathname === "/api/content/audiobook/library" && method === "GET") ||
     (url.pathname === "/api/content/catalog/comic" &&
@@ -449,7 +480,7 @@ async function fulfillPassivePreparationRoute(route: Route, url: URL) {
 export async function fulfillCommonAuthenticatedRoute(
   route: Route,
   url: URL,
-  preferences: Record<string, unknown> = {},
+  preferenceOverrides: Record<string, unknown> = {},
 ) {
   const method = route.request().method();
   const allowedMethods: Record<string, string[]> = {
@@ -537,6 +568,11 @@ export async function fulfillCommonAuthenticatedRoute(
   }
 
   if (url.pathname === "/api/settings/preferences") {
+    // Don't download real speech models on every mocked account cold start.
+    const preferences = {
+      lookupPronunciationSource: "server",
+      ...preferenceOverrides,
+    };
     if (route.request().method() === "PATCH") {
       const body = await readJsonBody<{
         changes?: Record<string, unknown>;
@@ -584,8 +620,9 @@ export async function fulfillCommonAuthenticatedRoute(
 
   if (url.pathname === "/api/learning/highlight-state") {
     await fulfillJson(route, {
-      schema_version: 2,
-      revision: "v2:e2e-empty-highlight-state",
+      schema_version: 3,
+      learning_language: "en",
+      revision: `v3:sha256:${"0".repeat(64)}`,
       generated_at: "2026-06-28T00:00:00.000Z",
       wordbook: { words: [], phrases: [] },
       unfamiliar: { words: [], phrases: [] },
@@ -735,7 +772,7 @@ export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
       return true;
     case "/api/practice/today":
       await fulfillJson(route, {
-        day: { session_count: 0 },
+        day: { learning_language: "en", session_count: 0 },
         active_session: null,
       });
       return true;
@@ -750,12 +787,7 @@ export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
 
 export async function fulfillDictionaryRoute(route: Route, url: URL) {
   const method = route.request().method();
-  if (
-    ["/api/voice/captions/capability", "/api/dictionary/sources"].includes(
-      url.pathname,
-    ) &&
-    method !== "GET"
-  )
+  if (url.pathname === "/api/dictionary/sources" && method !== "GET")
     return false;
   if (
     url.pathname.startsWith("/api/dictionary/sources/lookup/") &&
@@ -771,14 +803,6 @@ export async function fulfillDictionaryRoute(route: Route, url: URL) {
     method !== "POST"
   )
     return false;
-  if (url.pathname === "/api/voice/captions/capability") {
-    await fulfillJson(route, {
-      enabled: false,
-      mode: "streaming",
-      max_seconds: 120,
-    });
-    return true;
-  }
 
   if (url.pathname === "/api/sentence-study/explain-word") {
     await fulfillSse(route);

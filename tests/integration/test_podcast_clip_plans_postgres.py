@@ -24,6 +24,17 @@ async def drafts(sessions, *, changed_key=False):
             .where(PodcastReviewClip.user_id == USER_ID)
             .limit(1)
         )
+        episode = await db.get(PodcastEpisode, episode_id)
+        episode.transcript_status = "completed"
+        episode.transcript_revision = "9" * 64
+        episode.transcript_segments = [
+            {
+                "start_time": 100.0,
+                "end_time": 110.1,
+                "text": "A new manual Clip.",
+                "language": "en",
+            }
+        ]
         plans = []
         for index in range(2):
             shifted = changed_key and index == 1
@@ -40,6 +51,8 @@ async def drafts(sessions, *, changed_key=False):
             plan = PodcastClipPlan(
                 user_id=USER_ID,
                 episode_id=episode_id,
+                learning_language="en",
+                transcript_revision=episode.transcript_revision,
                 session_key=f"device:{index}",
                 coverage=0,
                 algorithm_version="test",

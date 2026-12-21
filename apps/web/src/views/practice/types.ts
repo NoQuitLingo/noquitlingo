@@ -1,3 +1,5 @@
+import type { LearningLanguage } from "@lumoralingo/language-core";
+
 export type PracticeFeedbackMode = "target" | "explanation" | "bilingual";
 export type PracticeDifficultyPreference = "auto" | "easy" | "core" | "stretch";
 
@@ -32,6 +34,7 @@ export interface PracticeStep {
 }
 
 export interface PracticeSession {
+  learning_language: LearningLanguage;
   id: number;
   day_id: number;
   origin: string;
@@ -50,6 +53,7 @@ export interface PracticeSession {
 }
 
 export interface PracticeDay {
+  learning_language: LearningLanguage;
   id: number;
   local_date: string;
   timezone: string;
@@ -68,6 +72,7 @@ export interface PracticeTodayResponse {
 }
 
 export interface PracticeRecommendRequest {
+  learning_language: LearningLanguage;
   quick_action?: string;
   check_in?: string;
   timezone?: string;

@@ -11,7 +11,7 @@ import {
   GestureHandlerRootView,
 } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { modalSupportedOrientations, useModalInsets } from "../../../components/ui/modalLayout";
 
 import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
 import { useModalSheetMotion } from "../../../components/ui/useModalSheetMotion";
@@ -34,13 +34,14 @@ export function LibraryCollectionOrganizerSheet({
   visible,
 }: NativeBottomSheetProps) {
   const styles = useThemedStyles(sheetStyles);
-  const insets = useSafeAreaInsets();
+  const insets = useModalInsets();
   const { height } = useWindowDimensions();
   const motion = useModalSheetMotion(visible, onDismiss, height);
   const canDismiss = dismissible && motion.backdropVisible;
 
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       animationType="none"
       onRequestClose={canDismiss ? motion.close : undefined}
       presentationStyle="overFullScreen"
@@ -72,6 +73,7 @@ export function LibraryCollectionOrganizerSheet({
             pointerEvents={motion.backdropVisible ? "auto" : "none"}
             style={[
               styles.sheet,
+              insets.sidePadding,
               { backgroundColor, maxHeight: height * maxDynamicHeightRatio },
               motion.sheetStyle,
             ]}

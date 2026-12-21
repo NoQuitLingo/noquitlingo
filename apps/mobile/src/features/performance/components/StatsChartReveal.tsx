@@ -11,7 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { I18nManager, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -289,13 +289,15 @@ const PlotMask = memo(function PlotMask({
   const { colors } = useMobileTheme();
   const gradientId = useId();
   const surface = rgbaToken(colors.surface.cardRgb, 1);
+  const rtl = I18nManager.isRTL;
   const maskStyle = useAnimatedStyle(() => ({
     transform: [
       {
-        translateX:
+        translateX: (rtl ? -1 : 1) * (
           (Math.max(0, width.value - left) + REVEAL_FEATHER_WIDTH) *
             progress.value -
-          REVEAL_FEATHER_WIDTH,
+          REVEAL_FEATHER_WIDTH
+        ),
       },
     ],
   }));
@@ -315,7 +317,7 @@ const PlotMask = memo(function PlotMask({
       >
         <Svg width={REVEAL_FEATHER_WIDTH} height="100%">
           <Defs>
-            <LinearGradient id={gradientId} x1="0" y1="0" x2="1" y2="0">
+            <LinearGradient id={gradientId} x1={rtl ? "1" : "0"} y1="0" x2={rtl ? "0" : "1"} y2="0">
               <Stop offset="0" stopColor={surface} stopOpacity={0} />
               <Stop offset="0.25" stopColor={surface} stopOpacity={0.15} />
               <Stop offset="0.75" stopColor={surface} stopOpacity={0.85} />

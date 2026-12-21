@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useClientPolicyReady } from "@lumoralingo/shared/client-policy";
 import {
   featureReleaseStatus,
@@ -14,14 +14,9 @@ export function FeatureRoute({
   feature: FeatureId;
   children: ReactNode;
 }) {
-  const enabled = useFeatureEnabled(feature);
+  const { pathname } = useLocation();
+  const enabled = useFeatureEnabled(feature, pathname);
   const policyReady = useClientPolicyReady();
-  if (featureReleaseStatus[feature] === "beta" && !policyReady) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-canvas">
-        <div className="w-12 h-12 border-4 border-action-primary-bg/30 border-t-action-primary-bg rounded-full animate-spin" />
-      </div>
-    );
-  }
+  if (featureReleaseStatus[feature] === "beta" && !policyReady) return null;
   return enabled ? children : <Navigate to="/library" replace />;
 }

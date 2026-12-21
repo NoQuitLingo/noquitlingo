@@ -1,11 +1,12 @@
 import type { MouseEvent, ReactNode, Ref } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { Clock, CheckCheck, Heart, ListPlus } from "lucide-react";
+import { Clock, Heart, ListPlus } from "lucide-react";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import {
   PODCAST_EPISODE_ACTION_BUTTON_CLASS,
   PODCAST_EPISODE_ACTION_ICON_CLASS,
+  PODCAST_EPISODE_NEUTRAL_ACTION_CLASS,
   PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
   PODCAST_EPISODE_COVER_ICON_CLASS,
   PODCAST_EPISODE_COVER_SIZE_CLASS,
@@ -46,7 +47,6 @@ interface PodcastEpisodeListItemProps {
   isLoading: boolean;
   isResolving?: boolean;
   isFinished: boolean;
-  isOffline: boolean;
   position: number;
   progressPercent: number;
   isDownloading: boolean;
@@ -75,7 +75,6 @@ export default function PodcastEpisodeListItem({
   isLoading,
   isResolving = false,
   isFinished,
-  isOffline,
   position,
   progressPercent,
   isDownloading,
@@ -138,12 +137,6 @@ export default function PodcastEpisodeListItem({
               title={episode.title}
             >
               {episode.title}
-              {isOffline && (
-                <CheckCheck
-                  aria-hidden="true"
-                  className="ms-1.5 inline-block h-3 w-3 text-status-success-fg"
-                />
-              )}
             </h3>
             <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
               {episode.published_at && (
@@ -233,7 +226,7 @@ export default function PodcastEpisodeListItem({
                 e.stopPropagation();
                 onOpenPlaylist();
               }}
-              className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
+              className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${PODCAST_EPISODE_NEUTRAL_ACTION_CLASS}`}
               title={t("podcast:actions.addEpisodeToPlaylist")}
             >
               <ListPlus className={PODCAST_EPISODE_ACTION_ICON_CLASS} />

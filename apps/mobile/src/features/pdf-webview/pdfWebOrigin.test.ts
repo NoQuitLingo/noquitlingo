@@ -1,58 +1,49 @@
 import { describe, expect, it } from "vitest";
+import type { PdfReaderSession } from "@lumoralingo/shared/pdf-reader";
+import { pdfReaderBaseUrl, pdfReaderDocumentGuard } from "./pdfWebOrigin";
 
-import { resolveMobilePdfWebOrigin } from "./pdfWebOrigin";
+const session: PdfReaderSession = {
+  version: 1,
+  id: "native-pdf-test-session-0001",
+  baseUrl: "https://native.test/self-hosted",
+  scope: '["https://native.test/self-hosted","profile-1"]',
+  sourceId: "pdf:book?part#1:0",
+  displayUntil: 2_000_000_000_000,
+};
 
-describe("resolveMobilePdfWebOrigin", () => {
-  it("uses the configured web base URL when provided", () => {
-    expect(
-      resolveMobilePdfWebOrigin({
-        apiBaseUrl: "https://api.example.com",
-        configuredWebBaseUrl: " https://web.example.com/ ",
-      }),
-    ).toBe("https://web.example.com");
+describe("packaged PDF document", () => {
+  it("keeps the session route on the API origin without exposing account or lifetime data", () => {
+    expect(pdfReaderBaseUrl(session, "book?part#1")).toBe(
+      "https://native.test/mobile-pdf/book%3Fpart%231",
+    );
+    expect(pdfReaderBaseUrl(session, "another")).toBe("");
+    expect(pdfReaderBaseUrl({ ...session, sourceId: "pdf:..:0" }, "..")).toBe(
+      "",
+    );
   });
 
-  it("keeps production PDF WebView on the deployed app origin", () => {
-    expect(
-      resolveMobilePdfWebOrigin({
-        apiBaseUrl: "https://learn.example.com",
-        isDev: false,
-      }),
-    ).toBe("https://learn.example.com");
-
-    expect(
-      resolveMobilePdfWebOrigin({
-        apiBaseUrl: "http://203.0.113.10:8000",
-        isDev: false,
-      }),
-    ).toBe("http://203.0.113.10:8000");
-  });
-
-  it("maps the explicit local backend port to the Vite dev server only in dev", () => {
-    expect(
-      resolveMobilePdfWebOrigin({
-        apiBaseUrl: "http://192.168.0.101:8000",
-        isDev: true,
-      }),
-    ).toBe("http://192.168.0.101:5173");
-  });
-
-  it("does not invent a Vite port for dev origins that are not the local backend port", () => {
-    expect(
-      resolveMobilePdfWebOrigin({
-        apiBaseUrl: "https://learn.example.com",
-        isDev: true,
-      }),
-    ).toBe("https://learn.example.com");
-  });
-
-  it("falls back to the Expo host when the dev API origin is not parseable", () => {
-    expect(
-      resolveMobilePdfWebOrigin({
-        apiBaseUrl: "not a url",
-        expoHostUri: "192.168.0.101:8081",
-        isDev: true,
-      }),
-    ).toBe("http://192.168.0.101:5173");
+  it("requires the local document's marker as well as its exact top-level URL", () => {
+    const guarded = new Function(
+      "window",
+      "document",
+      "location",
+      `return ${pdfReaderDocumentGuard(session)}`,
+    );
+    const url = pdfReaderBaseUrl(session, "book?part#1");
+    const win = {} as { top?: object };
+    win.top = win;
+    const allowed = (href: string, pdfHost?: string) =>
+      guarded(
+        win,
+        { getElementById: () => ({ dataset: { pdfHost } }) },
+        { href },
+      );
+    expect(allowed(url, session.id)).toBe(true);
+    expect(allowed(url)).toBe(false);
+    expect(allowed(url, "previous-lifetime")).toBe(false);
+    expect(allowed(`${url}?query=1`, session.id)).toBe(false);
+    expect(allowed("https://web.test/mobile-pdf/book", session.id)).toBe(false);
+    win.top = {};
+    expect(allowed(url, session.id)).toBe(false);
   });
 });

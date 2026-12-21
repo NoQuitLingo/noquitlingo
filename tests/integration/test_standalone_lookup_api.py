@@ -38,7 +38,11 @@ def test_standalone_explanation_requires_auth_and_is_bounded_nonpersisting(monke
     capture = AsyncMock(return_value=ConsentRequest("phrase", "42", None, "fixture"))
     monkeypatch.setattr(ai_consent, "capture_consent", capture)
     app.dependency_overrides[get_current_user_id] = anonymous
-    payload = {"text": "take it for granted", "explanation_locale": "zh-CN"}
+    payload = {
+        "learning_language": "en",
+        "text": "take it for granted",
+        "explanation_locale": "zh-CN",
+    }
     with TestClient(app) as client:
         assert (
             client.post("/api/dictionary/explain-selection", json=payload).status_code

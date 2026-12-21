@@ -296,6 +296,10 @@ export function audiobookTranscriptResource(
     if (row.status === "ready" && (!source || !revision)) invalid();
     return {
       track_id: track,
+      content_language:
+        typeof row.content_language === "string" ? row.content_language : "und",
+      audio_language:
+        typeof row.audio_language === "string" ? row.audio_language : "und",
       source_revision: source,
       transcript_revision: revision,
       status: row.status as AudiobookTrackTranscript["status"],

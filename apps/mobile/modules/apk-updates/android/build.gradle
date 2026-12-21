@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.apkupdates'
+version = '0.1.0'
+
+// Autolinking needs a module in every Android build. Only the direct release
+// includes the installer implementation, permission and private file provider.
+def directApk = providers.environmentVariable('EAS_BUILD_PROFILE').orNull == 'github-release' &&
+  providers.environmentVariable('EXPO_PUBLIC_OFFICIAL_APK_UPDATES').orNull == 'true'
+
+android {
+  namespace 'expo.modules.apkupdates'
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+  sourceSets.main.setRoot(directApk ? 'src/direct' : 'src/disabled')
+}
+
+dependencies {
+  if (directApk) implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+}

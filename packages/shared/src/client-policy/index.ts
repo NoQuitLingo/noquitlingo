@@ -1,21 +1,42 @@
-import type { ClientPolicy } from "@lumoralingo/api";
-import { ensureClientPolicy, useClientPolicyFlag } from "./runtime";
+import type { ClientCapabilities } from "@lumoralingo/api";
+import {
+  ensureClientCapabilities,
+  useClientPolicyFlag,
+  useContinuingClientOffer,
+} from "./runtime";
 
-export { bindClientPolicyAdmission, useClientPolicyReady } from "./runtime";
+export {
+  adoptProfileCapabilities,
+  bindClientPolicyAdmission,
+  ensureClientCapabilities,
+  getClientCapabilitiesSnapshot,
+  refreshClientCapabilities,
+  refreshCapabilitiesOnRejection,
+  setVerificationOnlyClientScope,
+  useClientCapabilities,
+  useContinuingClientOffer,
+  watchClientOffer,
+  useClientPolicyReady,
+} from "./runtime";
 
-const relayAllowed = (policy: ClientPolicy | null) =>
-  policy?.podcast_audio?.relay_allowed === true;
-const betaOptInAvailable = (policy: ClientPolicy | null) =>
-  policy?.beta?.opt_in_available === true;
+const relayAllowed = (capabilities: ClientCapabilities | null) =>
+  capabilities?.features.podcast_audio_relay?.state === "available";
+const betaOptInAvailable = (capabilities: ClientCapabilities | null) =>
+  capabilities?.features.beta_opt_in?.state === "available";
 
 export function usePodcastAudioRelayAllowed(): boolean {
   return useClientPolicyFlag(relayAllowed);
 }
 
 export async function ensurePodcastAudioRelayAllowed(): Promise<boolean> {
-  return relayAllowed(await ensureClientPolicy());
+  return relayAllowed(await ensureClientCapabilities());
 }
 
-export function useBetaOptInAvailable(): boolean {
-  return useClientPolicyFlag(betaOptInAvailable);
+export function useBetaOptInAvailable(
+  workflowKey: string | null = null,
+): boolean {
+  return useContinuingClientOffer(
+    useClientPolicyFlag(betaOptInAvailable),
+    workflowKey,
+  );
 }

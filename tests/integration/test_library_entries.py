@@ -631,7 +631,11 @@ async def test_continue_checks_membership_before_projection_and_cross_worker_cac
         await include_verified_item(db, user_id="bob", item_id=foreign)
         await db.commit()
 
-    async def domain_items(*, db, user_id, include_device_local):
+    async def domain_items(*, db, user_id, include_device_local, visibility=None):
+        if kind == "epub":
+            return await service._build_epub_continue_items(
+                db, user_id, visibility=visibility
+            )
         if kind == "audiobook":
             item = await service._build_audiobook_continue_item(db, user_id)
             return [item] if item else []
@@ -698,7 +702,11 @@ async def test_indexed_audiobook_requests_require_private_entry_and_ready_upload
         create_audiobook_playback_token,
     )
     from tests.helpers.audiobook_access import seed_private_audiobook
-    from app.models.content.content_publication_orm import ContentPublication
+    from app.models.content.content_publication_orm import (
+        ContentPublication,
+        ContentPublicationResource,
+    )
+    from app.models.core.managed_storage_orm import ManagedObject
 
     engine, sessions = library_database
     async with engine.begin() as conn:
@@ -708,7 +716,9 @@ async def test_indexed_audiobook_requests_require_private_entry_and_ready_upload
             SourceItemUnit,
             LibraryEntry,
             ContentUploadAsset,
+            ManagedObject,
             ContentPublication,
+            ContentPublicationResource,
         ):
             await conn.run_sync(model.__table__.create)
     asset_id = str(uuid4())

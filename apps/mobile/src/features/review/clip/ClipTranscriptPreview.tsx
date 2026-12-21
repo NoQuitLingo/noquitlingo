@@ -52,12 +52,12 @@ function PassageInk({
     let top = 6;
     const rows = pieces.flatMap(({ words, selected }, index) => {
       if (!words) return [];
-      const inset = selected ? 12 : 0;
-      const lineWidth = Math.max(1, width - 16 - inset);
+      const inset = selected ? 16 : 0;
+      const lineWidth = Math.max(1, width - 8 - inset);
       const paragraph = Skia.ParagraphBuilder.Make({
         textAlign: TextAlign.Start,
         textDirection: rtl ? TextDirection.RTL : TextDirection.LTR,
-        maxLines: selected ? (compact ? 2 : 5) : compact ? 1 : 3,
+        maxLines: selected ? (compact ? 2 : 5) : compact ? 1 : 2,
         textStyle: {
           color: Skia.Color(
             selected ? colors.text.primary : colors.text.secondary,
@@ -80,7 +80,7 @@ function PassageInk({
         index,
         selected,
         paragraph,
-        x: 8 + (rtl ? 0 : inset),
+        x: 4 + (rtl ? 0 : inset),
         y: top,
         width: lineWidth,
         height,
@@ -88,7 +88,7 @@ function PassageInk({
       top += height + 12;
       return [row];
     });
-    return { rows, height: top - 12 + 6, railX: rtl ? width - 5 : 3 };
+    return { rows, height: top - 12 + 6, railX: rtl ? width - 3 : 0 };
   }, [
     clip,
     compact,
@@ -130,9 +130,9 @@ function PassageInk({
         <Rect
           x={layout.railX}
           y={focus.y}
-          width={2}
+          width={3}
           height={focus.height}
-          color={colors.text.secondary}
+          color={colors.text.primary}
         />
       )}
     </Canvas>
@@ -154,7 +154,7 @@ export const ClipTranscriptPreview = memo(function ClipTranscriptPreview({
       style={st.previewTarget}
       accessible
       accessibilityRole="button"
-      accessibilityLabel={t("podcast:clip.revealTranscript")}
+      accessibilityLabel={t("podcast:clip.showTranscript")}
       onPress={onReveal}
       onLayout={({ nativeEvent: { layout } }) =>
         setWidth(Math.floor(layout.width))

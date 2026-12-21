@@ -20,7 +20,7 @@ export const jumpToReadingReviewSentence = ({
   animated = true,
   onSettled,
 }: {
-  renderer: NativeReadingRendererHandle | null;
+  renderer: Pick<NativeReadingRendererHandle, "jumpToSentence"> | null;
   sentenceIndex: number;
   animated?: boolean;
   onSettled?: () => void;

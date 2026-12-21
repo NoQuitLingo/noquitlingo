@@ -26,9 +26,10 @@ import {
 } from "./validation";
 
 import { localActivityRevision, localBatchChanges } from "./changes";
+import { LanguageUpgrade } from "./languageUpgrade";
 
 const APPLICATION_ID = 0x4c4c4441; // LLDA: never shares the disposable LLCH schema.
-const VERSION = 3;
+const VERSION = 4;
 // Eleven bindings per record; stay below older SQLite's 999-variable limit.
 const UPSERT_ROWS = 80;
 function idsByCollection(
@@ -140,6 +141,80 @@ async function scopeState(tx: CacheSqlConnection, scope: string) {
     )[0] ?? { generation: 0, sequence: 0, erased: 0 }
   );
 }
+async function upgradeLanguageStorage(tx: CacheSqlConnection) {
+  const upgrade = new LanguageUpgrade();
+  // The primary key is composite. Updating an ID does not change its rowid;
+  // use rowid keyset pages so each row is visited exactly once. UPDATE's
+  // default uniqueness checks abort on collisions, never replacing evidence.
+  type Position = {
+    position: number;
+    scope: string;
+    id: string;
+    payload: string;
+  };
+  let position = 0;
+  for (;;) {
+    const rows = await tx.all<Position & StoredRecord>(
+      "SELECT rowid AS position, * FROM local_records WHERE rowid > ? AND collection IN ('vocabulary','wordbooks','review-items','review-sessions') ORDER BY rowid LIMIT 50",
+      [position],
+    );
+    if (!rows.length) break;
+    for (const row of rows) {
+      position = row.position;
+      const next = upgrade.record(row.scope, decode(row));
+      if (next)
+        await tx.run(
+          "UPDATE local_records SET id=?, id_key=?, parent=?, ordering=?, order_key=?, revision=?, payload=? WHERE rowid=?",
+          [
+            next.id,
+            localOrderKey(next.id),
+            next.parent,
+            next.order,
+            localOrderKey(next.order),
+            next.revision,
+            JSON.stringify(next.value),
+            position,
+          ],
+        );
+    }
+  }
+  for (const table of ["local_checkpoints", "local_operations"] as const) {
+    position = 0;
+    for (;;) {
+      const rows = await tx.all<Position>(
+        `SELECT rowid AS position,scope,id,payload FROM ${table} WHERE rowid > ? ORDER BY rowid LIMIT 50`,
+        [position],
+      );
+      if (!rows.length) break;
+      for (const row of rows) {
+        position = row.position;
+        const original = JSON.parse(row.payload);
+        if (original.id !== row.id) throw new LocalDataError("invalid-data");
+        if (table === "local_operations") {
+          const operation = upgrade.operation(row.scope, original);
+          if (operation)
+            await tx.run(
+              "UPDATE local_operations SET entity_id=?, state=?, payload=? WHERE rowid=?",
+              [
+                operation.entityId,
+                operation.state,
+                JSON.stringify(operation),
+                position,
+              ],
+            );
+        } else {
+          const checkpoint = upgrade.checkpoint(row.scope, original);
+          if (checkpoint)
+            await tx.run(
+              "UPDATE local_checkpoints SET id=?, payload=? WHERE rowid=?",
+              [checkpoint.id, JSON.stringify(checkpoint), position],
+            );
+        }
+      }
+    }
+  }
+}
+
 async function ensureLocalSchema(database: CacheSqlDatabase) {
   // Additive repairs shipped without a version bump. The stamp alone does
   // not prove the store already has the indexes and erasure column we need.
@@ -180,7 +255,18 @@ async function ensureLocalSchema(database: CacheSqlDatabase) {
     const [version] = await tx.all<{ user_version: number }>(
       "PRAGMA user_version",
     );
-    if (version.user_version > VERSION)
+    if (
+      version.user_version > VERSION ||
+      version.user_version < 0 ||
+      (version.user_version === 0 && tables.length > 0) ||
+      (version.user_version > 0 &&
+        [
+          "local_scopes",
+          "local_records",
+          "local_operations",
+          "local_checkpoints",
+        ].some((name) => !tables.some((table) => table.name === name)))
+    )
       throw new LocalDataError("storage-unavailable");
     await tx.run(`PRAGMA application_id = ${APPLICATION_ID}`);
     await tx.run(
@@ -228,6 +314,20 @@ async function ensureLocalSchema(database: CacheSqlDatabase) {
       await tx.run(
         "UPDATE local_records SET ordering = '', order_key = '' WHERE collection = 'statistics-inclusions' AND ordering = id",
       );
+    }
+    if (version.user_version > 0 && version.user_version < 4) {
+      // Check all persisted columns, including tables with no legacy rows to
+      // visit. A version number alone must not admit an incomplete database.
+      await tx.all(
+        "SELECT scope,generation,sequence,erased FROM local_scopes LIMIT 0",
+      );
+      await tx.all(
+        "SELECT scope,collection,id,parent,ordering,order_key,id_key,search,revision,payload,pending FROM local_records LIMIT 0",
+      );
+      await tx.all(
+        "SELECT scope,id,collection,entity_id,sequence,state,payload FROM local_operations LIMIT 0",
+      );
+      await upgradeLanguageStorage(tx);
     }
     await tx.run(`PRAGMA user_version = ${VERSION}`);
   });

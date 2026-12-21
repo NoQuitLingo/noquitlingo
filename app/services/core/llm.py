@@ -3,12 +3,24 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import Optional, Dict, Any, List, AsyncGenerator, cast
+from typing import (
+    TYPE_CHECKING,
+    Optional,
+    Dict,
+    Any,
+    List,
+    AsyncGenerator,
+    Literal,
+    cast,
+)
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from google import genai
 from app.config import settings
 from app.services.core.ai_consent import has_bound_consent
 from app.services.core.llm_routing import ChatEndpoint, LLMRouter, UnusableLLMResponse
+
+if TYPE_CHECKING:
+    from app.services.assistant.configured import AssistantModels
 
 logger = logging.getLogger(__name__)
 
@@ -77,11 +89,10 @@ def _request_body_to_json_safe(request_body: Dict[str, Any]) -> str:
 
 class LLMService:
     def __init__(self):
-        # 1. Initialize OpenAI / DeepSeek Clients
-        self.provider = settings.llm_provider
-        self.api_key = settings.llm_api_key
-        self.base_url = settings.llm_base_url
-        self.model_name = settings.llm_model_name
+        self.provider = settings.LLM_PRIMARY_PROVIDER
+        self.api_key = settings.LLM_PRIMARY_API_KEY.get_secret_value()
+        self.base_url = settings.LLM_PRIMARY_BASE_URL
+        self.model_name = settings.LLM_PRIMARY_MODEL
         self.log_request_bodies = settings.LLM_REQUEST_BODY_LOGGING_ENABLED
         self.primary_extra_body = dict(settings.LLM_PRIMARY_EXTRA_BODY)
         self.fallback_provider = settings.LLM_FALLBACK_PROVIDER
@@ -109,7 +120,7 @@ class LLMService:
         else:
             self.async_client = None
 
-        fallback_key = settings.LLM_FALLBACK_API_KEY.get_secret_value().strip()
+        fallback_key = settings.LLM_FALLBACK_API_KEY.get_secret_value()
         self.fallback_client = (
             AsyncOpenAI(
                 api_key=fallback_key,
@@ -202,6 +213,35 @@ class LLMService:
     def get_voice_client(self) -> Optional[genai.Client]:
         return self.voice_client
 
+    async def open_assistant_socket(
+        self, provider: Literal["openai", "openai_live"], models: AssistantModels
+    ):
+        """Use the selected voice protocol only, never the chat fallback chain."""
+        from app.services.assistant.configured import configured_models
+        from app.services.voice.realtime_caption.providers._connection import (
+            FixedEndpointConnect,
+        )
+
+        if (
+            configured_models().get(models.voice) != models
+            or models.provider != provider
+        ):
+            raise ValueError("provider_unavailable")
+        endpoint = {
+            "openai": f"wss://api.openai.com/v1/realtime?model={models.voice}",
+            "openai_live": "wss://api.openai.com/v1/live/sessions",
+        }[provider]
+        key = settings.OPENAI_API_KEY.get_secret_value().strip()
+        # websockets debug logs include handshake headers and complete media frames.
+        return await FixedEndpointConnect(
+            endpoint,
+            additional_headers={"Authorization": f"Bearer {key}"},
+            open_timeout=10,
+            close_timeout=2,
+            max_size=4 * 1024 * 1024,
+            logger=logging.Logger("assistant.voice", level=logging.CRITICAL + 1),
+        )
+
     def get_dashscope_client(self) -> Optional[AsyncOpenAI]:
         return self.dashscope_client
 
@@ -245,7 +285,7 @@ class LLMService:
         return {
             "provider": {
                 "type": "open_ai",
-                "model": self.model_name or "deepseek-v4-flash",
+                "model": self.model_name,
                 "temperature": temperature,
             },
             "endpoint": {

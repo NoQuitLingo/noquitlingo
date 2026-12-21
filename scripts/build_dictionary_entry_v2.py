@@ -238,6 +238,11 @@ def build_source_artifacts(
             license=DictionaryLicense(
                 name=license_name, url=license_url, redistributable=True
             ),
+            headword_language="en",
+            entry_languages=["en", "zh"]
+            if args.source == "ecdict" and languages
+            else ["en"],
+            pronunciation_languages=[] if args.source == "opengloss" else ["en"],
             translation_languages=languages,
             is_synthetic=args.source == "opengloss",
             metadata={

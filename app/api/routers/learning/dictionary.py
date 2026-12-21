@@ -25,6 +25,7 @@ from lumoralingo_dictionary.schemas.artifact import (
 from typing import Any, Literal
 from app.api.deps.ai_consent import ai_consent_scope
 from app.api.deps.auth import get_current_user_id
+from app.language_core import DEFAULT_LEARNING_LANGUAGE, LearningLanguage
 from app.models.learning.standalone_lookup_schemas import (
     StandaloneLookupExplainRequest,
     StandaloneLookupExplainResponse,
@@ -231,9 +232,12 @@ async def removed_api_dictionary_lookup_adapter():
 
 
 @router.get("/api/dictionary/sources", response_model=DictionarySourceListResponse)
-async def list_dictionary_sources() -> DictionarySourceListResponse:
+async def list_dictionary_sources(
+    learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+) -> DictionarySourceListResponse:
     try:
-        return await dictionary_source_service.list_sources()
+        sources = await dictionary_source_service.list_sources()
+        return sources.for_language(learning_language)
     except Exception as exc:
         logger.warning("dictionary_service_unavailable error=%s", exc)
         return DictionarySourceListResponse(
@@ -252,11 +256,14 @@ async def list_dictionary_sources() -> DictionarySourceListResponse:
 async def lookup_dictionary_sources(
     word: str,
     source_id: list[str] | None = Query(default=None),
+    learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
     retained_result: bool = False,
     if_none_match: str | None = Header(default=None, alias="If-None-Match"),
 ):
     source_ids = _validate_optional_source_ids_or_422(source_id)
-    results = await dictionary_query_service.lookup_sources(word, source_ids)
+    results = await dictionary_query_service.lookup_sources(
+        word, source_ids, learning_language=learning_language
+    )
     payload = DictionaryMultiLookupResponse(
         word=word,
         found=any(result.found for result in results),
@@ -276,10 +283,12 @@ async def lookup_dictionary_sources(
             sources = await dictionary_source_service.list_sources()
         except Exception:
             sources = None
-        if sources is not None and may_retain_lookup(results, sources.items):
+        if sources is not None and may_retain_lookup(
+            results, sources.items, learning_language
+        ):
             return await retained_json_response(
                 payload.model_dump(mode="json"),
-                key=lookup_content_key(word, source_ids),
+                key=lookup_content_key(word, source_ids, learning_language),
                 revision=lookup_content_revision(results),
                 if_none_match=if_none_match,
             )
@@ -305,10 +314,17 @@ async def get_dictionary_source(source_id: str) -> DictionarySourceDetail:
 async def lookup_dictionary_source(
     source_id: str,
     word: str,
+    learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
 ) -> DictionaryLookupResponse:
     _validate_source_id_or_422(source_id)
     try:
-        return await dictionary_source_service.lookup(source_id, word)
+        if learning_language != "en":
+            source = await dictionary_source_service.get_source(source_id)
+            if source.headword_language != learning_language:
+                raise DictionarySourceNotFoundError(source_id)
+        return await dictionary_source_service.lookup(
+            source_id, word, learning_language=learning_language
+        )
     except DictionarySourceNotFoundError:
         raise HTTPException(status_code=404, detail="Dictionary source not found")
 
@@ -320,12 +336,17 @@ async def lookup_dictionary_source(
 async def lookup_dictionary_source_html(
     source_id: str,
     word: str,
+    learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
 ) -> DictionaryHtmlLookupResponse:
     _validate_source_id_or_422(source_id)
     try:
         source = await dictionary_source_service.get_source(source_id)
         _ensure_local_html_source(source)
-        return await dictionary_source_service.lookup_html(source_id, word)
+        if source.headword_language != learning_language:
+            raise DictionarySourceNotFoundError(source_id)
+        return await dictionary_source_service.lookup_html(
+            source_id, word, learning_language=learning_language
+        )
     except DictionarySourceNotFoundError:
         raise HTTPException(status_code=404, detail="Dictionary source not found")
     except DictionarySourceCapabilityError:

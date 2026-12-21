@@ -29,6 +29,7 @@ class AuthenticatedPrincipal:
     token_version: int = 0
     token_expires_at: int | None = None
     is_verified: bool = False
+    is_extension: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +144,7 @@ async def get_current_user(
         token_version=token_data.token_version,
         token_expires_at=token_data.expires_at,
         is_verified=bool(getattr(row, "is_verified", False)),
+        is_extension=bool(token_data.session_id),
     )
 
 

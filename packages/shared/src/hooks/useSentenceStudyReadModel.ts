@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import { useCacheAdmission } from "./useCacheAdmission";
+import { materialLanguage } from "../language/learningLanguage";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import {
   authService,
@@ -188,6 +189,7 @@ export function useSentenceStudyReadModel({
   });
   const owner = useId();
   const core = reading.data.core;
+  const { learningLanguage } = materialLanguage(core?.metadata);
   const counters = useQuery(
     {
       queryKey: [
@@ -195,6 +197,7 @@ export function useSentenceStudyReadModel({
         scope,
         core?.id,
         core?.core_revision,
+        learningLanguage,
         owner,
         epoch,
       ],
@@ -217,6 +220,8 @@ export function useSentenceStudyReadModel({
                 core.metadata?.document_revision ??
                 core.core_revision,
             ),
+            false,
+            learningLanguage,
           );
         } catch (error) {
           if (

@@ -26,11 +26,15 @@ jest.mock("react-native-reanimated", () => {
       from +
       (to - from) * Math.max(0, Math.min(1, (value - start) / (end - start))),
     useSharedValue: (value: unknown) => React.useRef({ value }).current,
-    useDerivedValue: (compute: () => unknown) => ({
-      get value() {
-        return compute();
-      },
-    }),
+    useDerivedValue: (compute: () => unknown) => {
+      const latest = React.useRef(compute);
+      latest.current = compute;
+      return React.useRef({
+        get value() {
+          return latest.current();
+        },
+      }).current;
+    },
     withSpring: jest.fn(
       (
         target: number,

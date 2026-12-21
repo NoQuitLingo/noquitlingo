@@ -132,7 +132,7 @@ vi.mock("./PdfJsPage", () => ({
     savedHighlights?: Array<{ id: number; pageIndex: number }>;
     activeSelection?: unknown | null;
     onSavedHighlightClick?: (event: unknown) => void;
-    onRenderSuccess?: () => void;
+    onRenderSuccess?: (hasSelectableText: boolean) => void;
   }) => (
     <div>
       <button
@@ -177,9 +177,12 @@ vi.mock("./PdfJsPage", () => ({
       <button
         type="button"
         aria-label="mock page rendered"
-        onClick={() => onRenderSuccess?.()}
+        onClick={() => onRenderSuccess?.(true)}
       >
         mock page rendered
+      </button>
+      <button type="button" onClick={() => onRenderSuccess?.(false)}>
+        mock text-free page rendered
       </button>
     </div>
   ),
@@ -264,9 +267,6 @@ describe("MobilePdfReaderView", () => {
           version: 1,
           mode: "verified_flat_direct",
           page_count: 1,
-        },
-        capabilities: {
-          ocr: { available: true, triggers: ["manual_current_target"] },
         },
       },
     });
@@ -483,27 +483,43 @@ describe("MobilePdfReaderView", () => {
     expect(loaderMocks.loadPdfDocument).toHaveBeenCalledOnce();
   });
 
-  it("allows text after explicit interaction when the resume read is still pending", async () => {
-    pdfApiMocks.getPdfProgress.mockReturnValue(new Promise(() => undefined));
-    render(
-      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
-        <Routes>
-          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
-        </Routes>
-      </MemoryRouter>,
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "mock canvas rendered" }),
-    );
-    const textCalls = () =>
-      pdfApiMocks.getPdfBundle.mock.calls.filter(
-        ([, options]) => options?.includeTextLayer,
+  it.each(["interaction", "lookup failure"])(
+    "releases a painted canvas after %s without guessing a pending resume or saving page zero",
+    async (outcome) => {
+      const progress = createDeferred();
+      pdfApiMocks.getPdfProgress.mockReturnValue(progress.promise);
+      render(
+        <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+          <Routes>
+            <Route
+              path="/mobile-pdf/:itemId"
+              element={<MobilePdfReaderView />}
+            />
+          </Routes>
+        </MemoryRouter>,
       );
-    expect(textCalls()).toHaveLength(0);
-    fireEvent.pointerDown(screen.getByTestId("mobile-pdf-scroll-root"));
-    await waitFor(() => expect(textCalls()).toHaveLength(1));
-    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
-  });
+      fireEvent.click(
+        await screen.findByRole("button", { name: "mock canvas rendered" }),
+      );
+      const textCalls = () =>
+        pdfApiMocks.getPdfBundle.mock.calls.filter(
+          ([, options]) => options?.includeTextLayer,
+        );
+      const painted = () =>
+        bridgeMocks.postPdfReaderMessage.mock.calls.some(
+          ([message]) =>
+            message.type === "PDF_PAGE_RENDERED" && message.pageIndex === 0,
+        );
+      expect(textCalls()).toHaveLength(0);
+      expect(painted()).toBe(false);
+      if (outcome === "lookup failure")
+        progress.reject(new TypeError("offline"));
+      else fireEvent.pointerDown(screen.getByTestId("mobile-pdf-scroll-root"));
+      await waitFor(() => expect(textCalls()).toHaveLength(1));
+      expect(painted()).toBe(true);
+      expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(["fresh", "refresh-pending", "refresh-failed"])(
     "keeps embedded cached content quiet unless recovery is needed (%s)",
@@ -643,7 +659,34 @@ describe("MobilePdfReaderView", () => {
     expect(screen.queryByText(/^Loading$/)).toBeNull();
   });
 
+  it("replaces a failed document load with one recovery action and can reopen the retained book", async () => {
+    nativeHost.active = false;
+    loaderMocks.loadPdfDocument.mockRejectedValueOnce({ status: 422 });
+
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("PDF could not be opened");
+    expect(screen.queryByText("Loading PDF…")).toBeNull();
+    const retry = within(notice).getByRole("button", {
+      name: "Reload PDF reader",
+    });
+    expect(retry).toHaveTextContent(/^$/);
+    fireEvent.click(retry);
+    expect(
+      await screen.findByRole("button", { name: "mock page" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("bridges authentication failures as structured fatal errors", async () => {
+    nativeHost.active = false;
     pdfApiMocks.getPdfBundle.mockRejectedValue({
       status: 401,
       message: "raw bearer response must not cross the bridge",
@@ -658,6 +701,10 @@ describe("MobilePdfReaderView", () => {
     );
 
     expect(await screen.findByText("Authentication required.")).toBeVisible();
+    expect(screen.queryByText("Loading PDF…")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Reload PDF reader" }),
+    ).toHaveTextContent(/^$/);
     expect(bridgeMocks.postPdfReaderMessage).toHaveBeenCalledWith({
       type: "PDF_ERROR",
       sourceId: "pdf:book-one:0",
@@ -684,6 +731,94 @@ describe("MobilePdfReaderView", () => {
       loaderMocks.installPdfJsCompatibilityPolyfills,
     ).toHaveBeenCalledBefore(runtimeMocks.detectPdfRuntimeCapabilities);
   });
+
+  it.each(["untouched", "touch", "native highlights"])(
+    "reconciles the cached page with a live backward resume (%s)",
+    async (scenario) => {
+      const bundle = await pdfApiMocks.getPdfBundle();
+      pdfApiMocks.getPdfBundle.mockResolvedValue({
+        ...bundle,
+        blocks: [
+          bundle.blocks[0],
+          { ...bundle.blocks[0], page_index: 1, image_path: "pages/1" },
+        ],
+        metadata: {
+          ...bundle.metadata,
+          page_count: 2,
+          pdf_load_policy: undefined,
+        },
+      });
+      loaderMocks.loadPdfDocument.mockResolvedValue({
+        numPages: 2,
+        getPage: loaderMocks.documentGetPage,
+      });
+      const saved: PageBookmark = {
+        schema: 1,
+        scope: getPdfReadModelTestCache().getScope()!,
+        sourceType: "pdf",
+        sourceId: "pdf:book-one:0",
+        revision: PDF_DOCUMENT_REVISION,
+        pageCount: 2,
+        pageIndex: 1,
+        completed: false,
+        pending: false,
+        writeId: "existing-page-two",
+        baseVersion: "a".repeat(64),
+      };
+      const store = getPdfProgressStoreForTest();
+      const key = pageProgressKey(saved);
+      await store.compareAndSet(key, null, JSON.stringify(saved));
+      const live = createDeferred<Record<string, unknown>>();
+      pdfApiMocks.getPdfProgress.mockReturnValueOnce(live.promise);
+      const aligned: string[] = [];
+      vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(
+        function (this: HTMLElement) {
+          const index = this.dataset.pageIndex;
+          if (index !== undefined) aligned.push(index);
+        },
+      );
+      render(
+        <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+          <Routes>
+            <Route
+              path="/mobile-pdf/:itemId"
+              element={<MobilePdfReaderView />}
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
+      await waitForReaderPage(1);
+      await waitFor(() => expect(aligned).toContain("1"));
+      if (scenario === "touch")
+        fireEvent.touchStart(screen.getByTestId("mobile-pdf-scroll-root"), {
+          touches: [{ clientX: 10, clientY: 20 }],
+        });
+      if (scenario === "native highlights") {
+        bridgeMocks.parseNativeToPdfReaderMessage.mockReturnValueOnce({
+          type: "PDF_HIGHLIGHTS",
+          action: "toggle",
+        });
+        await act(async () => {
+          window.dispatchEvent(nativeMessage("highlights"));
+        });
+      }
+      await act(async () => {
+        live.resolve({ anchor: { kind: "page", index: 0 } });
+      });
+      await waitFor(async () =>
+        expect(JSON.parse((await store.read(key))!).pageIndex).toBe(0),
+      );
+      const expected = scenario === "untouched" ? 0 : 1;
+      await waitForReaderPage(expected);
+      await waitFor(() => expect(aligned.at(-1)).toBe(String(expected)));
+      expect(screen.getByRole("button", { name: "mock page" })).toHaveAttribute(
+        "data-page-number",
+        String(expected + 1),
+      );
+      expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
+      expect(pdfApiMocks.getPdfProgress).toHaveBeenCalledOnce();
+    },
+  );
 
   it("scrolls restored reading progress into view after the document loads", async () => {
     const scrollIntoView = vi.fn();
@@ -999,34 +1134,6 @@ describe("MobilePdfReaderView", () => {
   });
 
   it("keeps experimental OCR and auto-fit scale out of reader chrome", async () => {
-    pdfApiMocks.getPdfBundle.mockResolvedValue({
-      id: "pdf:book-one:0",
-      source_type: "pdf",
-      title: "Book One",
-      blocks: [
-        {
-          type: "image",
-          page_index: 0,
-          image_path: "pages/0",
-          image_width: 531,
-          image_height: 666,
-        },
-      ],
-      metadata: {
-        page_count: 1,
-        document_revision: PDF_DOCUMENT_REVISION,
-        document_asset_path: "document",
-        capabilities: {
-          ocr: {
-            available: false,
-            provider: "disabled",
-            triggers: [],
-            reason: "OCR is disabled on this server.",
-          },
-        },
-      },
-    });
-
     render(
       <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
         <Routes>
@@ -1039,7 +1146,6 @@ describe("MobilePdfReaderView", () => {
     expect(
       screen.queryByRole("button", { name: "Scan current page with OCR" }),
     ).toBeNull();
-    expect(screen.queryByText("OCR is disabled on this server.")).toBeNull();
     expect(screen.queryByText(/^\d+%$/)).toBeNull();
     expect(pdfApiMocks.getPdfOcrStatus).not.toHaveBeenCalled();
     expect(pdfApiMocks.scanPdfOcrPage).not.toHaveBeenCalled();
@@ -1795,6 +1901,34 @@ describe("MobilePdfReaderView", () => {
     expect(loaderMocks.documentGetPage).not.toHaveBeenCalled();
   });
 
+  it("keeps PDF.js text usable when the optional text window is offline", async () => {
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const page = await screen.findByRole("button", {
+      name: "mock page rendered",
+    });
+    pdfApiMocks.getPdfBundle.mockRejectedValueOnce(new TypeError("offline"));
+    fireEvent.click(page);
+    await waitFor(() =>
+      expect(bridgeMocks.postPdfReaderMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "PDF_ERROR",
+          fatal: false,
+          code: "network_error",
+        }),
+      ),
+    );
+    expectReaderPage(0);
+    expect(
+      screen.queryByRole("button", { name: "Reload selectable text" }),
+    ).toBeNull();
+  });
+
   it("keeps an invalid text window retryable without publishing it or automatically looping", async () => {
     const original = pdfApiMocks.getPdfBundle.getMockImplementation()!;
     let windows = 0;
@@ -1825,14 +1959,22 @@ describe("MobilePdfReaderView", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "mock canvas rendered" }),
     );
-    const retry = await screen.findByRole("button", { name: "Try again" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "mock text-free page rendered" }),
+    );
+    const retry = await screen.findByRole("button", {
+      name: "Reload selectable text",
+    });
+    expect(retry).toHaveTextContent(/^$/);
     expectReaderPage(0);
     expect(windows).toBe(1);
     fireEvent.pointerDown(retry);
     fireEvent.touchStart(retry);
     fireEvent.click(retry);
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull(),
+      expect(
+        screen.queryByRole("button", { name: "Reload selectable text" }),
+      ).toBeNull(),
     );
     expect(windows).toBe(2);
     await new Promise((resolve) => window.setTimeout(resolve, 650));

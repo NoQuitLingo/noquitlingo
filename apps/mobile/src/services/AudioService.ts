@@ -26,7 +26,7 @@ import {
   type PositionSyncResponse,
 } from "@lumoralingo/api";
 import {
-  captureIosPodcastPositionWriter,
+  captureMobilePodcastPositionWriter,
   getLocalDataRuntime,
   readIosPodcastDownloadResumeEpisode,
   saveNativePodcastActivity,
@@ -222,7 +222,7 @@ class AudioService {
   private nativeActivityTracking = false;
   private lastApiSyncTimestamp = 0; // For throttling API calls
   private iosPositionWriter?: ReturnType<
-    typeof captureIosPodcastPositionWriter
+    typeof captureMobilePodcastPositionWriter
   >;
   private lastLocalSaveTimestamp = 0; // For throttling local storage writes
   private deviceId: string | null = null;
@@ -438,6 +438,28 @@ class AudioService {
       };
     }
     return context;
+  }
+
+  observePlayback(episodeId: number) {
+    const state = usePodcastStore.getState();
+    const player = this.player;
+    const media3 = this.media3PlaybackSession;
+    return {
+      ready:
+        state.currentEpisode?.id === episodeId &&
+        this.isLoaded &&
+        !state.playbackError,
+      playing: media3
+        ? state.isPlaying
+        : (player?.currentStatus?.playing ?? false),
+      position: this.getActivePlaybackPositionSeconds(),
+      duration: media3
+        ? this.media3PlaybackDurationSeconds
+        : player
+          ? this.getPlayerDurationSeconds(player)
+          : 0,
+      speed: player?.playbackRate ?? state.playbackRate,
+    };
   }
 
   async snapshotRecentAudio(
@@ -823,6 +845,14 @@ class AudioService {
     });
   }
 
+  private hasRetainedPlayer() {
+    return Boolean(
+      this.player ||
+      this.media3PlaybackSession ||
+      this.pendingCompletedDownloadResume,
+    );
+  }
+
   async playEpisode(
     requestedEpisode: PodcastEpisode,
     startPosition?: number,
@@ -853,9 +883,7 @@ class AudioService {
     // partially replayed episode based on the saved episode metadata.
     if (
       store.currentEpisode?.id === episode.id &&
-      (this.player ||
-        this.media3PlaybackSession ||
-        this.pendingCompletedDownloadResume) &&
+      this.hasRetainedPlayer() &&
       !hasExplicitStartPosition
     ) {
       if (playbackContext) {
@@ -1448,7 +1476,7 @@ class AudioService {
           this.player = createdPlayer;
           this.iosPositionWriter =
             Platform.OS === "ios"
-              ? captureIosPodcastPositionWriter(episode.id, () =>
+              ? captureMobilePodcastPositionWriter(episode.id, "ios", () =>
                   this.getDeviceId(),
                 )
               : undefined;
@@ -2716,7 +2744,7 @@ class AudioService {
     }
   }
 
-  private async getDeviceId(): Promise<string> {
+  async getDeviceId(): Promise<string> {
     if (this.deviceId) return this.deviceId;
     let id = await mobileStorageAsync.getItem("device_unique_id");
     if (!id) {
@@ -4058,7 +4086,7 @@ class AudioService {
     const store = usePodcastStore.getState();
     const currentEpisode = store.currentEpisode;
     if (currentEpisode?.id === episodeId) {
-      store.setEpisode({
+      const updatedEpisode = {
         ...currentEpisode,
         duration_seconds: durationSeconds || currentEpisode.duration_seconds,
         is_finished: state.is_finished,
@@ -4066,13 +4094,20 @@ class AudioService {
         ...(progressPercent !== undefined
           ? { progress_percent: progressPercent }
           : {}),
-      });
-      store.setProgress(
-        durationSeconds > 0
-          ? Math.min(positionSeconds, durationSeconds) * 1000
-          : 0,
-        durationSeconds > 0 ? durationSeconds * 1000 : 1,
-      );
+      };
+      // A checkpoint can lag playback and carry a longer catalog duration.
+      // Keep it as resume metadata, not a new clock for a retained player.
+      if (this.hasRetainedPlayer()) {
+        store.setEpisode(updatedEpisode);
+      } else {
+        store.setEpisodeProgress(
+          updatedEpisode,
+          durationSeconds > 0
+            ? Math.min(positionSeconds, durationSeconds) * 1000
+            : 0,
+          durationSeconds > 0 ? durationSeconds * 1000 : 1,
+        );
+      }
     }
 
     const episode = this.findPodcastEpisodeForMedia3EpisodeId(episodeId);
@@ -4088,6 +4123,7 @@ class AudioService {
           : {}),
       },
       this.currentPlaybackScopeId || undefined,
+      "server",
     );
   }
 

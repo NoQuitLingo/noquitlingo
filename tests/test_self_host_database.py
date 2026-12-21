@@ -104,122 +104,146 @@ def test_unrepresentable_configuration_is_rejected_before_publishing_files(
 
 
 def test_settings_validation_aliases_are_kept_in_service_environment(tmp_path):
-    from pydantic import AliasChoices, BaseModel, Field
-
-    class BackendSettings(BaseModel):
-        DEEPSEEK_MODEL_NAME: str = Field(
-            default="default-model",
-            validation_alias=AliasChoices("DEEPSEEK_MODEL_NAME", "MODEL_NAME"),
-        )
-        PREVIEW_DIAGNOSTICS_ENABLED: bool = Field(
-            default=False,
-            validation_alias=AliasChoices(
-                "PREVIEW_DIAGNOSTICS_ENABLED", "READING_PREVIEW_DIAGNOSTICS_ENABLED"
-            ),
-        )
+    from app.config import Settings
 
     database.render_environment(
-        configuration(
-            MODEL_NAME="configured-model", READING_PREVIEW_DIAGNOSTICS_ENABLED="true"
-        ),
+        configuration(READING_PREVIEW_DIAGNOSTICS_ENABLED="true"),
         tmp_path,
-        database.settings_environment_names(BackendSettings),
+        database.settings_environment_names(Settings),
     )
-    actual = BackendSettings.model_validate(read_env(tmp_path / "app.env"))
-    assert actual.DEEPSEEK_MODEL_NAME == "configured-model"
+    actual = Settings(_env_file=None, **read_env(tmp_path / "app.env"))
     assert actual.PREVIEW_DIAGNOSTICS_ENABLED is True
 
 
-def test_service_environment_forwards_only_supported_aliyun_routing_setting(tmp_path):
-    from app.config import Settings
-
-    base_url = "https://test-workspace.ap-southeast-1.maas.aliyuncs.com/api/v1"
-    database.render_environment(
-        configuration(
-            TRANSCRIPTION_ALIYUN_BASE_URL=base_url,
-            DASHSCOPE_HTTP_BASE_URL="https://unused.invalid/api/v1",
-        ),
-        tmp_path,
-        database.settings_environment_names(Settings),
-    )
-    app = read_env(tmp_path / "app.env")
-    assert app["TRANSCRIPTION_ALIYUN_BASE_URL"] == base_url
-    assert "DASHSCOPE_HTTP_BASE_URL" not in app
-
-
 def test_older_app_rejects_configured_asr_before_publishing_environment(tmp_path):
-    previous_fields = {"DATABASE_URL", "SECRET_KEY", "DASHSCOPE_API_KEY"}
-    asr_key = {"ASR_RENDER_API_KEY": "fixture-only"}
-    with pytest.raises(
-        ValueError, match="The selected App does not support REALTIME_ASR"
-    ):
+    with pytest.raises(ValueError, match="does not support ASR profiles"):
         database.render_environment(
-            configuration(REALTIME_ASR='{"use_profiles_for":["dictation"]}', **asr_key),
+            configuration(
+                ASR_MAIN_PROVIDER="deepgram",
+                ASR_MAIN_FEATURES="clip",
+                ASR_MAIN_API_KEY="fixture-only",
+            ),
             tmp_path,
-            previous_fields,
+            {"DATABASE_URL", "SECRET_KEY"},
         )
     assert list(tmp_path.iterdir()) == []
 
-    database.render_environment(
-        configuration(DASHSCOPE_API_KEY="legacy-fixture", **asr_key),
-        tmp_path,
-        previous_fields,
-    )
-    app = read_env(tmp_path / "app.env")
-    assert app["DASHSCOPE_API_KEY"] == "legacy-fixture"
-    assert "REALTIME_ASR" not in app and "ASR_RENDER_API_KEY" not in app
 
-
-def test_only_referenced_asr_keys_reach_app_settings(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"ASR_MAIN_TOKEN": "private-fixture"},
+        {"ASR_OTHER_PROVIDER": "deepgram", "ASR_OTHER_FEATURES": "clip"},
+    ],
+)
+def test_invalid_profiles_are_rejected_before_publishing_files(tmp_path, changes):
     from app.config import Settings
-    from app.services.voice.realtime_caption.configured import (
-        ConfiguredRealtimeCaptionProfileResolver,
-    )
 
-    endpoint = "wss://renderer-fixture.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference"
-    raw = json.dumps(
-        {
-            "default_profile": "selected",
-            "use_profiles_for": ["dictation"],
-            "profiles": {
-                "selected": {
-                    "provider": "fun_asr",
-                    "model": "fixture-model",
-                    "endpoint": endpoint,
-                    "api_key_env": "ASR_RENDER_API_KEY",
-                },
-                "invalid-db-ref": {"api_key_env": "DB_PASSWORD"},
-                "invalid-case-ref": {"api_key_env": "ASR_lower_API_KEY"},
-            },
+    with pytest.raises(ValueError) as error:
+        database.render_environment(
+            configuration(
+                ASR_MAIN_PROVIDER="deepgram",
+                ASR_MAIN_FEATURES="clip",
+                ASR_MAIN_API_KEY="private-fixture",
+                **changes,
+            ),
+            tmp_path,
+            database.settings_environment_names(Settings),
+        )
+    assert "private-fixture" not in str(error.value)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("split_clip", [False, True], ids=["one-profile", "split-clip"])
+def test_only_selected_asr_profiles_reach_the_app(tmp_path, monkeypatch, split_clip):
+    from app.config import Settings
+    from app.services.asr import resolve_asr_route
+
+    workspace = "fixture.cn-beijing.maas.aliyuncs.com"
+    features = "live_cc,podcast_alignment,dictation,podcast_transcription"
+    short = {}
+    if split_clip:
+        short = {
+            "ASR_SHORT_PROVIDER": "deepgram",
+            "ASR_SHORT_FEATURES": "clip",
+            "ASR_SHORT_API_KEY": "short-fixture",
         }
-    )
+    else:
+        features += ",clip"
     database.render_environment(
         configuration(
-            REALTIME_ASR=raw,
-            ASR_RENDER_API_KEY="fixture $$ # literal",
-            ASR_UNREFERENCED_API_KEY="unreferenced",
-            ASR_lower_API_KEY="invalid",
+            USAGE_ENFORCEMENT="self_hosted",
+            ASR_MAIN_PROVIDER="aliyun",
+            ASR_MAIN_WORKSPACE_HOST=workspace,
+            ASR_MAIN_FILE_HOST="dashscope.aliyuncs.com",
+            ASR_MAIN_API_KEY="fixture $$ # literal",
+            ASR_MAIN_FEATURES=features,
+            ASR_IDLE_PROVIDER="deepgram",
+            ASR_IDLE_API_KEY="unused-fixture",
+            **short,
         ),
         tmp_path,
         database.settings_environment_names(Settings),
     )
     app = read_env(tmp_path / "app.env")
-    assert {name for name in app if name.startswith("ASR_")} == {"ASR_RENDER_API_KEY"}
-    assert "DB_PASSWORD" not in app
+    assert not any(name.startswith("ASR_IDLE_") for name in app)
+    assert "unused-fixture" not in app.values()
+    assert "ASR_PROFILES" not in app
     for service in ("admin", "migrator", "backup", "recovery"):
         env = read_env(tmp_path / f"{service}.env")
-        assert not any(
-            name.startswith("ASR_") or name == "REALTIME_ASR" for name in env
-        )
+        assert not any(name.startswith("ASR_") for name in env)
 
-    # Compose uses format: raw for the rendered file. The App receives these
-    # bytes as its process environment without another dotenv parse.
+    # Compose loads app.env as raw process values, not as a second dotenv file.
     for name, value in app.items():
         monkeypatch.setenv(name, value)
-    resolver = ConfiguredRealtimeCaptionProfileResolver(Settings(_env_file=None))
-    route = resolver.resolve("fixture-user", "dictation")
-    assert route.settings.destination == (endpoint, "fixture-model")
-    assert route.settings.api_key == "fixture $ # literal"
+    settings = Settings(_env_file=None)
+    for feature in features.split(","):
+        route = resolve_asr_route(settings, feature)
+        assert route.provider == "aliyun"
+        assert route.api_key == "fixture $ # literal"
+        expected = (
+            "dashscope.aliyuncs.com"
+            if feature == "podcast_transcription"
+            else workspace
+        )
+        assert urlsplit(route.endpoint).hostname == expected
+    if split_clip:
+        clip = resolve_asr_route(settings, "clip")
+        assert clip.provider == "deepgram"
+        assert clip.api_key == "short-fixture"
+
+
+def test_app_does_not_reload_credentials_or_routes_from_dotenv(tmp_path, monkeypatch):
+    from app.config import Settings
+    from app.services.asr import resolve_asr_route
+
+    image_env = tmp_path / "image.env"
+    image_env.write_text(
+        "ASR_SHORT_API_KEY=dotenv-fixture\n"
+        "ASR_EXTRA_PROVIDER=local\nASR_EXTRA_FEATURES=podcast_transcription\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("ASR_SHORT_API_KEY", "ambient-fixture")
+    database.render_environment(
+        configuration(
+            ASR_SHORT_PROVIDER="deepgram",
+            ASR_SHORT_FEATURES="clip",
+            ASR_SHORT_API_KEY="",
+            DEEPGRAM_API_KEY="tts-only-fixture",
+            USAGE_ENFORCEMENT="self_hosted",
+        ),
+        tmp_path,
+        database.settings_environment_names(Settings),
+    )
+    app = read_env(tmp_path / "app.env")
+    assert app["ASR_SHORT_API_KEY"] == ""
+    assert app["DEEPGRAM_API_KEY"] == "tts-only-fixture"
+    assert app["LUMORALINGO_ASR_PROCESS_ONLY"] == "1"
+    for name, value in app.items():
+        monkeypatch.setenv(name, value)
+    settings = Settings(_env_file=image_env)
+    assert resolve_asr_route(settings, "clip") is None
+    assert resolve_asr_route(settings, "podcast_transcription") is None
 
 
 def test_recovery_environment_limits_source_credentials_and_keeps_local_mode(tmp_path):

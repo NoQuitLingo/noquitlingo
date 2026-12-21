@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { ChromeText as Text } from "./ChromeText";
 import type { ReactNode } from "react";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 

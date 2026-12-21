@@ -33,15 +33,22 @@ export function UsageAnalyticsPanel({
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, () => OFF);
   const disclosure = owner?.getDisclosure();
   const available = snapshot.available && Boolean(disclosure);
+  const showDetails =
+    available || snapshot.decision !== "unset" || snapshot.error !== null;
 
   return (
     <SettingsSection
+      compact
       title={t("settings:usageAnalytics.title")}
       icon={BarChart2}
     >
       <SettingsRow
         title={t("settings:usageAnalytics.label")}
-        description={t("settings:usageAnalytics.description")}
+        description={
+          showDetails
+            ? t("settings:usageAnalytics.description")
+            : t("settings:usageAnalytics.unavailable")
+        }
         layout="inline"
       >
         <Toggle
@@ -70,14 +77,16 @@ export function UsageAnalyticsPanel({
             {t("settings:usageAnalytics.privacyNotice")}
           </a>
         </div>
-      ) : (
+      ) : showDetails ? (
         <p className="text-sm text-text-muted">
           {t("settings:usageAnalytics.unavailable")}
         </p>
+      ) : null}
+      {showDetails && (
+        <p className="text-sm leading-relaxed text-text-muted">
+          {t("settings:usageAnalytics.retention")}
+        </p>
       )}
-      <p className="text-sm leading-relaxed text-text-muted">
-        {t("settings:usageAnalytics.retention")}
-      </p>
       {snapshot.error ? (
         <p role="alert" className="text-sm text-text-secondary">
           {t(

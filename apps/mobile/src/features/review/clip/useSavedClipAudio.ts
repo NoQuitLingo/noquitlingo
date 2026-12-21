@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useIsFocused } from "expo-router";
+import type { ClipReviewRate } from "@lumoralingo/shared";
 import { useSeekTapSequence } from "@lumoralingo/shared/seek-tap-sequence";
 import {
   createAudioPlayer,
@@ -24,13 +25,13 @@ export const minClipLoopSeconds = 0.25;
 // Allow for native millisecond truncation when comparing two marker positions.
 const markerSeekSlack = 0.002;
 export type ClipLoop =
-  | { stage: "off" | "setA" }
+  | { stage: "off" }
   | { stage: "setB"; a: number }
   | { stage: "active"; a: number; b: number };
 export type ClipMemory = {
   loop: ClipLoop;
   position: number;
-  rate: number;
+  rate: ClipReviewRate;
   reader: boolean;
 };
 export const newClipMemory = (): ClipMemory => ({
@@ -370,10 +371,7 @@ export function useSavedClipAudio(
   async function activateLoopOrSeek(waveTime?: number) {
     resetNudges();
     const range = memory.loop;
-    if (
-      waveTime !== undefined &&
-      (range.stage === "off" || range.stage === "active")
-    ) {
+    if (waveTime !== undefined && range.stage !== "setB") {
       clearIfOutside(waveTime);
       return move(waveTime, "play");
     }
@@ -384,29 +382,20 @@ export function useSavedClipAudio(
       waveTime === undefined
         ? playhead(p)
         : Math.max(0, Math.min(duration, waveTime));
-    switch (range.stage) {
-      case "off":
-        updateLoop({ stage: "setA" });
-        return;
-      case "setA": {
-        const latest = duration - minClipLoopSeconds;
-        if (at > latest + markerSeekSlack) return "tooLateForA" as const;
-        const a = Math.min(at, latest);
-        updateLoop({ stage: "setB", a });
-        if (waveTime !== undefined)
-          return move(a, wantsPlay.current ? "resume" : "paused", "loop");
-        return;
-      }
-      case "setB": {
-        const earliest = range.a + minClipLoopSeconds;
-        if (at < earliest - markerSeekSlack) return "tooEarlyForB" as const;
-        // Snap the rounding discrepancy, never store a too-short loop.
-        const b = Math.min(duration, Math.max(at, earliest));
-        updateLoop({ stage: "active", a: range.a, b });
-        // Setting B explicitly starts playback, even if A and B were marked while paused.
-        return move(range.a, "play", "loop");
-      }
+    if (range.stage === "off") {
+      const latest = duration - minClipLoopSeconds;
+      if (latest < 0 || at > latest + markerSeekSlack)
+        return "tooLateForA" as const;
+      updateLoop({ stage: "setB", a: Math.min(at, latest) });
+      return;
     }
+    const earliest = range.a + minClipLoopSeconds;
+    if (at < earliest - markerSeekSlack) return "tooEarlyForB" as const;
+    // Snap the rounding discrepancy, never store a too-short loop.
+    const b = Math.min(duration, Math.max(at, earliest));
+    updateLoop({ stage: "active", a: range.a, b });
+    // Setting B explicitly starts playback, even if A and B were marked while paused.
+    return move(range.a, "play", "loop");
   }
   function play(replay = false) {
     const p = player.current;
@@ -422,7 +411,7 @@ export function useSavedClipAudio(
     const again = replay || ended.current || p.currentTime >= duration - 0.035;
     return move(again ? 0 : null, "play", again ? "replay" : undefined);
   }
-  function setRate(rate: number) {
+  function setRate(rate: ClipReviewRate) {
     memory.rate = rate;
     player.current?.setPlaybackRate(rate);
   }

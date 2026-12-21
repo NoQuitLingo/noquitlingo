@@ -157,6 +157,8 @@ export class PreferenceJournal {
       preferences: {
         // Start these preferences at account defaults when no snapshot exists.
         betaFeaturesEnabled: false,
+        // Do not synthesize liveAssistantModel: only an account snapshot or
+        // explicit edit can say the learner has no saved recipient (null).
         podcastClipShakeEnabled: true,
         podcastClipShakeStrength: DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH,
         lookupPronunciationSource: "client",

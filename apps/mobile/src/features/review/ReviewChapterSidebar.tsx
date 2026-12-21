@@ -1,15 +1,12 @@
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { X } from "lucide-react-native";
 import type { ReviewWorkspaceEntry } from "@lumoralingo/api";
+import { reviewLexicalTerm } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import { StyledPressable as Pressable } from "../../components/ui/StyledPressable";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
-import { rgbaToken } from "../../styles/tokens";
 import { ReadingDrawer } from "../reading/native/ReadingDrawer";
 
 export function ReviewChapterSidebar({
@@ -17,6 +14,8 @@ export function ReviewChapterSidebar({
   title,
   items,
   selectedId,
+  busy,
+  onMarkKnown,
   isLoading,
   error,
   hasMore,
@@ -29,6 +28,8 @@ export function ReviewChapterSidebar({
   title: string;
   items: ReviewWorkspaceEntry[];
   selectedId: string;
+  busy: boolean;
+  onMarkKnown: (text: string) => void;
   isLoading: boolean;
   error: unknown;
   hasMore: boolean;
@@ -38,7 +39,8 @@ export function ReviewChapterSidebar({
   onClose: () => void;
 }) {
   const { colors } = useMobileTheme();
-  const { t } = useI18n();
+  const rowStyles = usePodcastStyles();
+  const { t, formatter } = useI18n();
   const insets = useSafeAreaInsets();
   return (
     <ReadingDrawer
@@ -52,6 +54,7 @@ export function ReviewChapterSidebar({
       <FlatList
         data={items}
         keyExtractor={(entry) => entry.id}
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         initialNumToRender={8}
         maxToRenderPerBatch={4}
         windowSize={3}
@@ -62,53 +65,83 @@ export function ReviewChapterSidebar({
           paddingBottom: Math.max(28, insets.bottom + 16),
         }}
         renderItem={({ item }) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: item.id === selectedId }}
-            onPress={() => {
-              onSelect(item);
-              onClose();
-            }}
-            style={{
-              paddingHorizontal: 14,
-              paddingVertical: 12,
-              marginBottom: 12,
-              borderRadius: 18,
-              borderWidth: 1,
-              borderColor:
-                item.id === selectedId
-                  ? colors.action.primaryBg
-                  : colors.border.default,
-              backgroundColor:
-                item.id === selectedId
-                  ? rgbaToken(colors.action.primaryBgRgb, 0.08)
-                  : colors.surface.card,
-            }}
+          <View
+            className="flex-row"
+            style={[
+              rowStyles.STYLE_PODCAST_EPISODE_LIST_ROW,
+              item.id === selectedId
+                ? rowStyles.STYLE_PODCAST_EPISODE_LIST_ROW_CURRENT
+                : null,
+            ]}
           >
-            <Text
-              style={{
-                color: colors.text.primary,
-                fontSize: 14,
-                fontWeight: "700",
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{
+                selected: item.id === selectedId,
+                disabled: busy,
               }}
+              disabled={busy}
+              onPress={() => {
+                onSelect(item);
+                onClose();
+              }}
+              style={({ pressed }) => ({
+                flex: 1,
+                minHeight: 48,
+                justifyContent: "center",
+                paddingHorizontal: 6,
+                paddingVertical: 8,
+                opacity: pressed ? 0.82 : 1,
+              })}
             >
-              {item.text}
-            </Text>
-            {item.context !== item.text ? (
               <Text
-                numberOfLines={2}
-                style={{
-                  color: colors.text.secondary,
-                  fontSize: 12,
-                  lineHeight: 18,
-                  marginTop: 4,
-                }}
+                className={
+                  item.kind === "sentence"
+                    ? "text-text-primary text-sm leading-5"
+                    : "text-text-primary text-sm font-medium"
+                }
               >
-                {item.context}
+                {item.text}
               </Text>
+              {item.context !== item.text ? (
+                <Text
+                  className="text-text-muted text-[10px] mt-1"
+                  numberOfLines={2}
+                >
+                  {item.context}
+                </Text>
+              ) : null}
+            </Pressable>
+            {reviewLexicalTerm(item) ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={formatter.formatList(
+                  [t("dictionary:actions.markKnown"), item.text],
+                  { type: "unit" },
+                )}
+                accessibilityState={{ disabled: busy }}
+                disabled={busy}
+                onPress={() => onMarkKnown(item.text)}
+                style={({ pressed }) => ({
+                  width: 48,
+                  minHeight: 48,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  opacity: busy || pressed ? 0.45 : 1,
+                })}
+              >
+                <X size={20} strokeWidth={1.6} color={colors.text.secondary} />
+              </Pressable>
             ) : null}
-          </Pressable>
+          </View>
         )}
+        ListEmptyComponent={
+          !isLoading && !hasMore && !error ? (
+            <Text style={{ color: colors.text.secondary, paddingVertical: 16 }}>
+              {t("learning:reviewWorkspace.empty")}
+            </Text>
+          ) : null
+        }
         ListFooterComponent={
           error ? (
             <Pressable

@@ -17,11 +17,21 @@ jest.mock("@lumoralingo/api", () => ({
   feedbackApi: { submit: (...args: unknown[]) => mockSubmit(...args) },
 }));
 jest.mock("@lumoralingo/store", () => ({
-  useAuthStore: () => ({ sessionScope: "a" }),
+  useAuthStore: () => ({
+    sessionScope: "a",
+    user: {
+      email: "reader@example.com",
+      is_verified: false,
+      email_verification_required: true,
+    },
+  }),
 }));
 jest.mock("@lumoralingo/shared", () => ({
   useCacheAdmission: () => ({ epoch: mockEpoch }),
-  useFeedbackCapability: () => ({ data: { enabled: true } }),
+  useFeedbackCapability: () => ({
+    data: { enabled: true },
+    canSubmit: () => true,
+  }),
 }));
 jest.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => null,
@@ -61,12 +71,23 @@ jest.mock("./ExpoSettingsControls", () => ({
     );
   },
 }));
+jest.mock("./EmailVerificationCard", () => ({
+  EmailVerificationCard: () => null,
+}));
 import FeedbackScreen from "./FeedbackScreen";
+import VerifyEmailScreen from "../../../app/auth/verify-email";
 
 beforeEach(() => {
   mockSubmit.mockReset();
   mockPick.mockReset();
   resetNativeNoticesForTests();
+});
+
+it("keeps feedback off email verification even when it is available", () => {
+  renderWithProviders(<VerifyEmailScreen />);
+  expect(screen.queryByRole("button", { name: "Send feedback" })).toBeNull();
+  expect(screen.queryByLabelText("Your feedback")).toBeNull();
+  expect(screen.getByRole("button", { name: "Log out" })).toBeTruthy();
 });
 
 it("keeps the composer accessible and shows only the feedback limits as guidance", () => {

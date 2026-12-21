@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
+import { uploadReadingBook } from "./helpers/managedReading";
 
 // Real local FastAPI, SQL and file storage; never point at a personal backend.
 const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
@@ -12,22 +14,12 @@ test.setTimeout(180_000);
 async function signIn(
   page: Page,
   account: { email: string; password: string },
+  destination: "/nav" | "/settings",
 ) {
   await page.locator('input[type="email"]').fill(account.email);
   await page.locator('input[type="password"]').fill(account.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL("**/nav");
-}
-async function upload(page: Page, filename: string) {
-  await page.goto("/library");
-  const picker = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Add files", exact: true }).click();
-  await (await picker).setFiles(path.join(root!, filename));
-  const progress = page.getByTestId("content-upload-progress");
-  await expect(progress).toContainText("1 of 1 finished", { timeout: 90_000 });
-  await progress
-    .getByRole("button", { name: "Dismiss upload status", exact: true })
-    .click();
+  await page.waitForURL(destination);
 }
 async function localCounts(page: Page, scope: string) {
   return page.evaluate(async (scope) => {
@@ -70,7 +62,9 @@ test("permanent deletion clears only the selected account and preserves another 
     };
     expect(
       (
-        await request.post("/api/auth/register", { data: credentials })
+        await request.post("/api/auth/register", {
+          data: { ...credentials, terms_version: SIGNUP_TERMS_VERSION },
+        })
       ).status(),
     ).toBe(201);
     const login = await request.post("/api/auth/login", { data: credentials });
@@ -87,8 +81,9 @@ test("permanent deletion clears only the selected account and preserves another 
   }
   const [bob, alice] = accounts;
   await page.goto("/login");
-  await signIn(page, bob);
-  await upload(page, fixture.filename);
+  await signIn(page, bob, "/nav");
+  await page.goto("/library");
+  await uploadReadingBook(page, path.join(root!, fixture.filename));
   await expect(
     page.getByRole("button", {
       name: `Open ${fixture.title} details`,
@@ -97,8 +92,9 @@ test("permanent deletion clears only the selected account and preserves another 
   ).toBeVisible();
   await page.goto("/settings");
   await page.getByRole("button", { name: "Add Account", exact: true }).click();
-  await signIn(page, alice);
-  await upload(page, fixture.filename);
+  await signIn(page, alice, "/settings");
+  await page.goto("/library");
+  await uploadReadingBook(page, path.join(root!, fixture.filename));
   await expect(
     page.getByRole("button", {
       name: `Open ${fixture.title} details`,
@@ -149,8 +145,8 @@ test("permanent deletion clears only the selected account and preserves another 
     exact: true,
   });
   await action.click();
-  let dialog = page.getByRole("dialog", {
-    name: "Permanently delete this account?",
+  const dialog = page.getByRole("dialog", {
+    name: "Delete this account?",
     exact: true,
   });
   await expect(dialog).toContainText(alice.email);
@@ -164,10 +160,6 @@ test("permanent deletion clears only the selected account and preserves another 
     (await request.get("/api/auth/me", { headers: alice.headers })).status(),
   ).toBe(200);
   await action.click();
-  dialog = page.getByRole("dialog", {
-    name: "Permanently delete this account?",
-    exact: true,
-  });
   await dialog
     .getByLabel("Current password", { exact: true })
     .fill("WrongPassword123!");
@@ -254,7 +246,11 @@ test("permanent deletion clears only the selected account and preserves another 
   expect(
     (
       await request.post("/api/auth/register", {
-        data: { email: alice.email, password: alice.password },
+        data: {
+          email: alice.email,
+          password: alice.password,
+          terms_version: SIGNUP_TERMS_VERSION,
+        },
       })
     ).status(),
   ).toBe(201);

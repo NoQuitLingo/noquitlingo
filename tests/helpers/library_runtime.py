@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.db.pragmas import install_sqlite_pragmas
 from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
 from app.models.content.library_entry_orm import LibraryEntry
+from app.models.core.preferences_orm import UserPreference
 
 
 @pytest_asyncio.fixture(
@@ -67,6 +68,7 @@ async def seed_runtime(engine, sessions):
             SourceItem.__table__,
             SourceItemUnit.__table__,
             LibraryEntry.__table__,
+            UserPreference.__table__,
         ):
             await conn.run_sync(table.create)
         await conn.execute(

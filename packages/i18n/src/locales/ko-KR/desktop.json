@@ -54,6 +54,7 @@
     "checkFailedMessage": "LumoraLingo에서 업데이트를 확인하지 못했습니다.",
     "checkFailedDetail": "연결을 확인한 뒤 다시 시도하세요.",
     "updateFoundTitle": "업데이트를 찾았습니다",
+    "releaseAvailableMessage": "LumoraLingo의 새 버전({{version}})이 출시되었습니다.",
     "updateFoundMessage": "LumoraLingo {{version}}을(를) 백그라운드에서 다운로드하고 있습니다.",
     "updateFoundDetail": "다운로드가 끝날 때까지 앱을 계속 사용할 수 있습니다.",
     "upToDateTitle": "LumoraLingo가 최신 상태입니다",
@@ -65,6 +66,7 @@
       "close": "닫기",
       "tryAgain": "다시 시도",
       "ok": "확인",
+      "viewRelease": "릴리스 보기",
       "restartNow": "설치 후 다시 시작",
       "later": "나중에"
     }

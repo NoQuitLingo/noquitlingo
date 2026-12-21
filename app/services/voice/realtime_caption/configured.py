@@ -1,16 +1,16 @@
-"""Resolve feature-selected ASR routes or the pre-existing caption defaults."""
+"""Bind validated ASR routes to the internal caption adapters."""
 
-from urllib.parse import urlparse
+from typing import Literal
 
 from app.config import Settings, settings
-from app.realtime_asr_config import RealtimeAsrFeature, canonical_fun_asr_endpoint
+from app.services.asr import resolve_asr_route
 from app.services.voice.shared.errors import VoiceError
 
 from .models import (
     CaptionMode,
-    FunAsrCaptionSettings,
+    CaptionProviderSettings,
+    RealtimeCaptionAdapter,
     ResolvedCaptionProfile,
-    ResolvedFunAsrRoute,
     VoxtralCaptionSettings,
     XfyunCaptionSettings,
 )
@@ -21,34 +21,8 @@ from .providers import (
     XfyunRealtimeCaptionAdapter,
 )
 
-DEFAULT_CAPTION_PROFILE_ID = "realtime-caption-default"
-VOXTRAL_PROVIDER = "voxtral"
-FUN_ASR_PROVIDER = "fun_asr"
-XFYUN_PROVIDER = "xfyun_rtasr"
-
-
-def normalize_provider_id(value: str | None) -> str:
-    normalized = (value or "").strip().lower().replace("-", "_")
-    aliases = {
-        "funasr": FUN_ASR_PROVIDER,
-        "dashscope": FUN_ASR_PROVIDER,
-        "aliyun": FUN_ASR_PROVIDER,
-        "xfyun": XFYUN_PROVIDER,
-        "iflytek": XFYUN_PROVIDER,
-        "xunfei": XFYUN_PROVIDER,
-        "rtasr": XFYUN_PROVIDER,
-        "iflytek_rtasr": XFYUN_PROVIDER,
-    }
-    return aliases.get(normalized, normalized)
-
-
-def _disabled(message: str) -> VoiceError:
-    return VoiceError(
-        "provider_disabled",
-        scope="session",
-        retryable=False,
-        internal_message=message,
-    )
+FUN_ASR_PROVIDER = FunAsrRealtimeCaptionAdapter.provider_id
+CaptionFeature = Literal["live_cc", "dictation", "podcast_alignment"]
 
 
 def _resolve_proxy(config: Settings) -> str | bool | None:
@@ -57,46 +31,58 @@ def _resolve_proxy(config: Settings) -> str | bool | None:
     return config.PROXY_URL.strip() or True
 
 
-def resolve_named_fun_asr(
-    config: Settings, feature: RealtimeAsrFeature
-) -> ResolvedFunAsrRoute | None:
-    asr = config.REALTIME_ASR
-    if feature not in asr.use_profiles_for:
+def resolve_caption_profile(
+    config: Settings, feature: CaptionFeature
+) -> ResolvedCaptionProfile | None:
+    route = resolve_asr_route(config, feature)
+    if route is None or route.protocol != "live_session":
         return None
-    name = asr.overrides.get(feature, asr.default_profile)
-    profile = asr.profiles.get(name) if name else None
-    if profile is None or profile.provider != FUN_ASR_PROVIDER or not profile.key_name:
-        raise _disabled("Realtime ASR profile is missing or unsupported")
-    endpoint = canonical_fun_asr_endpoint(profile.endpoint)
-    key = asr.api_key(profile).get_secret_value().strip()
-    model = profile.model.strip()
-    if not endpoint or not key or not model:
-        raise _disabled("Realtime ASR profile is incomplete or invalid")
-    return ResolvedFunAsrRoute(
-        id=name,
-        secret_ref=profile.key_name,
-        settings=FunAsrCaptionSettings(
-            api_key=key,
-            model=model,
-            audio_format="pcm",
-            sample_rate_hz=16_000,
+    if feature == "podcast_alignment":
+        # Played windows share the Live CC disclosure, not its transport or grant
+        # at discovery time. Only the alignment route will receive this audio.
+        if resolve_caption_profile(config, "live_cc") is None:
+            return None
+    elif (
+        config.REALTIME_CAPTION_MAX_SECONDS
+        if feature == "dictation"
+        else config.REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS
+    ) <= 0:
+        return None
+
+    provider_settings: CaptionProviderSettings
+    if route.provider == "aliyun":
+        provider_id = FUN_ASR_PROVIDER
+        provider_settings = FunAsrRealtimeCaptionAdapter.settings_for(
+            route, _resolve_proxy(config)
+        )
+    elif route.provider == "voxtral":
+        provider_id = VoxtralRealtimeCaptionAdapter.provider_id
+        # This recipient is disclosed only for a direct loopback connection.
+        provider_settings = VoxtralCaptionSettings(
+            upstream_url=route.endpoint, api_key=route.api_key, model=route.model
+        )
+    elif route.provider == "xfyun":
+        provider_id = XfyunRealtimeCaptionAdapter.provider_id
+        provider_settings = XfyunCaptionSettings(
+            upstream_url=route.endpoint,
+            app_id=route.app_id,
+            access_key_id=route.access_key_id,
+            access_key_secret=route.access_key_secret,
+            language=route.language,
             proxy=_resolve_proxy(config),
-            upstream_url=endpoint,
-        ),
+            model=route.model,
+        )
+    else:
+        return None
+    return ResolvedCaptionProfile(
+        id=route.profile_id,
+        provider_id=provider_id,
+        secret_ref=route.secret_ref,
+        settings=provider_settings,
+        dictation_max_seconds=config.REALTIME_CAPTION_MAX_SECONDS,
+        continuous_max_seconds=config.REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS,
+        route=route,
     )
-
-
-def legacy_fun_asr_settings(config: Settings) -> FunAsrCaptionSettings:
-    api_key = config.DASHSCOPE_API_KEY.strip()
-    model = config.FUN_ASR_REALTIME_MODEL.strip()
-    if (
-        not api_key
-        or not model
-        or config.FUN_ASR_REALTIME_FORMAT.strip() != "pcm"
-        or config.FUN_ASR_REALTIME_SAMPLE_RATE != 16_000
-    ):
-        raise _disabled("Fun-ASR realtime caption profile is incomplete")
-    return FunAsrCaptionSettings(api_key, model, "pcm", 16_000, _resolve_proxy(config))
 
 
 class ConfiguredRealtimeCaptionProfileResolver:
@@ -105,113 +91,29 @@ class ConfiguredRealtimeCaptionProfileResolver:
 
     def resolve(self, user_id: str, mode: CaptionMode) -> ResolvedCaptionProfile:
         del user_id
-        dictation_max_seconds = self._config.REALTIME_CAPTION_MAX_SECONDS
-        continuous_max_seconds = self._config.REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS
-        if dictation_max_seconds <= 0 or continuous_max_seconds <= 0:
-            raise _disabled("Realtime caption duration limits are invalid")
-        named = resolve_named_fun_asr(
+        profile = resolve_caption_profile(
             self._config, "dictation" if mode == "dictation" else "live_cc"
         )
-        if named is not None:
-            return ResolvedCaptionProfile(
-                id=named.id,
-                provider_id=FUN_ASR_PROVIDER,
-                secret_ref=named.secret_ref,
-                settings=named.settings,
-                dictation_max_seconds=dictation_max_seconds,
-                continuous_max_seconds=continuous_max_seconds,
-                uses_named_profile=True,
-            )
-        provider_id = normalize_provider_id(self._config.REALTIME_CAPTION_PROVIDER)
-        enabled = {
-            normalize_provider_id(provider)
-            for provider in self._config.REALTIME_CAPTION_ENABLED_PROVIDERS
-        }
-        if (
-            provider_id
-            not in {
-                VOXTRAL_PROVIDER,
-                FUN_ASR_PROVIDER,
-                XFYUN_PROVIDER,
-            }
-            or provider_id not in enabled
-        ):
-            raise _disabled("Default realtime caption provider is not enabled")
-
-        if provider_id == VOXTRAL_PROVIDER:
-            upstream_url = self._config.REALTIME_CAPTION_DEFAULT_WS_URL.strip()
-            model = self._config.REALTIME_CAPTION_VOXTRAL_MODEL.strip()
-            if not _is_websocket_url(upstream_url) or not model:
-                raise _disabled("Voxtral realtime caption profile is incomplete")
-            provider_settings = VoxtralCaptionSettings(
-                upstream_url=upstream_url,
-                api_key=self._config.REALTIME_CAPTION_API_KEY.strip(),
-                model=model,
-                proxy=_resolve_proxy(self._config),
-            )
-            secret_ref = "realtime-caption-api-key"
-        elif provider_id == FUN_ASR_PROVIDER:
-            provider_settings = legacy_fun_asr_settings(self._config)
-            secret_ref = "dashscope-api-key"
-        else:
-            upstream_url = self._config.XFYUN_RTASR_WS_URL.strip()
-            app_id = self._config.XFYUN_RTASR_APP_ID.strip()
-            access_key_id = self._config.XFYUN_RTASR_ACCESS_KEY_ID.strip()
-            access_key_secret = self._config.XFYUN_RTASR_ACCESS_KEY_SECRET.strip()
-            audio_encoding = self._config.XFYUN_RTASR_AUDIO_ENCODE.strip()
-            language = self._config.XFYUN_RTASR_LANG.strip()
-            sample_rate = int(self._config.XFYUN_RTASR_SAMPLE_RATE)
-            if (
-                not _is_websocket_url(upstream_url)
-                or not app_id
-                or not access_key_id
-                or not access_key_secret
-                or audio_encoding != "pcm_s16le"
-                or not language
-                or sample_rate != 16_000
-            ):
-                raise _disabled("Xfyun realtime caption profile is incomplete")
-            provider_settings = XfyunCaptionSettings(
-                upstream_url=upstream_url,
-                app_id=app_id,
-                access_key_id=access_key_id,
-                access_key_secret=access_key_secret,
-                audio_encoding=audio_encoding,
-                language=language,
-                sample_rate_hz=sample_rate,
-                proxy=_resolve_proxy(self._config),
-            )
-            secret_ref = "xfyun-rtasr-credentials"
-
-        return ResolvedCaptionProfile(
-            id=DEFAULT_CAPTION_PROFILE_ID,
-            provider_id=provider_id,
-            secret_ref=secret_ref,
-            settings=provider_settings,
-            dictation_max_seconds=dictation_max_seconds,
-            continuous_max_seconds=continuous_max_seconds,
-        )
+        if profile is None:
+            raise VoiceError("provider_disabled", scope="session")
+        return profile
 
 
-def _is_websocket_url(value: str) -> bool:
-    try:
-        parsed = urlparse(value)
-    except Exception:
-        return False
-    return parsed.scheme in {"ws", "wss"} and bool(parsed.netloc)
+def build_caption_adapters() -> dict[str, RealtimeCaptionAdapter]:
+    adapters = (
+        VoxtralRealtimeCaptionAdapter(),
+        FunAsrRealtimeCaptionAdapter(),
+        XfyunRealtimeCaptionAdapter(),
+    )
+    return {adapter.provider_id: adapter for adapter in adapters}
 
 
 def build_configured_realtime_caption_module(
     *,
     config: Settings = settings,
 ) -> RealtimeCaptionModule:
-    adapters = (
-        VoxtralRealtimeCaptionAdapter(),
-        FunAsrRealtimeCaptionAdapter(),
-        XfyunRealtimeCaptionAdapter(),
-    )
     return RealtimeCaptionModule(
-        adapters={adapter.provider_id: adapter for adapter in adapters},
+        adapters=build_caption_adapters(),
         profile_resolver=ConfiguredRealtimeCaptionProfileResolver(config),
     )
 

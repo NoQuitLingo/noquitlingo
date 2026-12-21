@@ -36,7 +36,11 @@ import {
   useSettingsStore,
   waitForSettingsStoreHydration,
 } from "@lumoralingo/store";
-import Constants from "expo-constants";
+import {
+  LEGACY_MOBILE_API_ORIGIN,
+  resolveSignInServer,
+} from "../features/auth/signInServer";
+export { detectExpoApiBaseUrl } from "../features/auth/signInServer";
 import {
   getActiveMobilePersistenceScope,
   invalidateMobilePersistenceScopeCache,
@@ -52,6 +56,7 @@ import { flushPendingPreviewDiagnostics } from "../features/diagnostics/previewD
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 import { getResolvedMobileUiLocale } from "../i18n/mobileI18n";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import { setVerificationOnlyClientScope } from "@lumoralingo/shared/client-policy";
 import { getMobileClientCache } from "./mobileClientCache";
 import { bindPodcastPlaybackCacheOwner } from "../features/podcast/podcastPlaybackCache";
 import {
@@ -82,6 +87,7 @@ function createPlatformRuntime() {
     storage: mobileStorageAdapter,
     tokenStorage: createAccountAwareTokenStorage(mobileStorageAdapter),
     initialized: false,
+    accountMigration: null as Promise<void> | null,
     disposed: false,
     subscriptions: [] as Array<() => void>,
     settingsStoreUnsubscribe: null as (() => void) | null,
@@ -221,9 +227,14 @@ function getMobileAccountScopeKey(active: MobileAccountScope) {
 }
 
 function retireMobilePreferences() {
-  runtime.activeMobilePreferences?.unsubscribe();
-  runtime.activeMobilePreferences?.owner.retire();
+  if (!runtime.activeMobilePreferences) return;
+  runtime.activeMobilePreferences.unsubscribe();
+  runtime.activeMobilePreferences.owner.retire();
   runtime.activeMobilePreferences = null;
+  if (useSettingsStore.getState().liveAssistantModel !== undefined) {
+    // Undefined withdraws the choice; null would enable sole-model inference.
+    useSettingsStore.setState({ liveAssistantModel: undefined });
+  }
 }
 
 function bindMobilePreferences(active: MobileAccountScope) {
@@ -358,22 +369,12 @@ function normalizeApiBaseUrl(input: string): string {
 
 function resolveApiBaseUrlFromSettings(
   settings: BackendOverrideSettingsLike,
-  fallbackApiBaseUrl: string,
 ): string {
-  if (!settings.backendOverrideEnabled) {
-    return fallbackApiBaseUrl;
-  }
-
-  const override = settings.backendBaseUrl?.trim();
-  if (!override) {
-    return fallbackApiBaseUrl;
-  }
-
-  try {
-    return normalizeBackendOrigin(override);
-  } catch {
-    return fallbackApiBaseUrl;
-  }
+  const server = resolveSignInServer(
+    Boolean(settings.backendOverrideEnabled),
+    settings.backendBaseUrl ?? "",
+  );
+  return server.ok ? server.origin : "";
 }
 
 function getBackendSettingsKey(settings: BackendOverrideSettingsLike): string {
@@ -398,41 +399,47 @@ export function shouldSyncApiBaseUrlForSettingsChange({
   return nextBackendSettingsKey;
 }
 
-async function resolveLegacyBackendOriginFromStorage(
-  fallbackApiBaseUrl: string,
-): Promise<string> {
-  try {
-    const raw = await mobileStorageAdapter.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) {
-      return fallbackApiBaseUrl;
-    }
+async function resolveLegacyBackendOriginFromStorage(): Promise<string> {
+  const raw = await mobileStorageAdapter.getItem(SETTINGS_STORAGE_KEY);
+  const settings = raw
+    ? (JSON.parse(raw) as { state?: BackendOverrideSettingsLike })?.state
+    : null;
+  // Unlike new input, an existing deployment may have a mount path. Never
+  // guess a different host for the legacy credentials if the override is invalid.
+  return settings?.backendOverrideEnabled
+    ? normalizeBackendOrigin(settings.backendBaseUrl ?? "")
+    : LEGACY_MOBILE_API_ORIGIN;
+}
 
-    const parsed = JSON.parse(raw) as {
-      state?: BackendOverrideSettingsLike;
-    };
-    const state = parsed?.state;
-    if (!state) {
-      return fallbackApiBaseUrl;
-    }
-
-    return resolveApiBaseUrlFromSettings(state, fallbackApiBaseUrl);
-  } catch {
-    return fallbackApiBaseUrl;
-  }
+function ensureAccountMigration(): Promise<void> {
+  // Adapter hydration and the root auth bootstrap can race. Neither may bind
+  // the new default while unscoped legacy credentials are still readable.
+  runtime.accountMigration ??= migrateLegacySingleAccount(
+    mobileStorageAdapter,
+    {
+      defaultBackendOrigin: LEGACY_MOBILE_API_ORIGIN,
+      resolveLegacyBackendOrigin: resolveLegacyBackendOriginFromStorage,
+    },
+  )
+    .then(() => undefined)
+    .catch((error) => {
+      runtime.accountMigration = null;
+      throw error;
+    });
+  return runtime.accountMigration;
 }
 
 async function syncApiBaseUrlFromRuntime(
   settings: BackendOverrideSettingsLike = useSettingsStore.getState(),
 ): Promise<string> {
   const generation = ++runtime.runtimeBindingGeneration;
-  const fallbackApiBaseUrl = detectExpoApiBaseUrl();
   const registry = await readMobileAccountRegistry();
   if (runtime.disposed || generation !== runtime.runtimeBindingGeneration)
     return runtime.currentApiBaseUrl;
   const active = getActiveMobileAccount(registry);
   const resolvedApiBaseUrl = active
     ? normalizeBackendOrigin(active.backendBaseUrl)
-    : resolveApiBaseUrlFromSettings(settings, fallbackApiBaseUrl);
+    : resolveApiBaseUrlFromSettings(settings);
   if (resolvedApiBaseUrl !== runtime.currentApiBaseUrl) {
     setApiBaseUrl(resolvedApiBaseUrl);
   }
@@ -479,13 +486,10 @@ async function suspendMobileAuthRuntime() {
 }
 
 export async function initializeAuthRuntimeFromStorage(): Promise<string> {
-  const fallbackApiBaseUrl = detectExpoApiBaseUrl();
-  await migrateLegacySingleAccount(mobileStorageAdapter, {
-    defaultBackendOrigin: fallbackApiBaseUrl,
-    resolveLegacyBackendOrigin: () =>
-      resolveLegacyBackendOriginFromStorage(fallbackApiBaseUrl),
-  });
-  await waitForSettingsStoreHydration();
+  await Promise.all([
+    ensureAccountMigration(),
+    waitForSettingsStoreHydration(),
+  ]);
   ensureMobileInitialExplanationLocale();
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
@@ -661,13 +665,20 @@ export function initializePlatformAdapters() {
       if (state.user && state.sessionScope) {
         bindPodcastPlaybackCacheOwner(state.sessionScope);
       }
-      const admittedScope =
+      const verificationOnly =
+        state.user?.email_verification_required &&
+        state.user.is_verified !== true;
+      const activeScope =
         state.user &&
         (state.retainedLocalAccess ||
           (state.displayUntil && state.displayUntil > Date.now()))
           ? state.sessionScope
           : null;
+      const admittedScope = verificationOnly ? null : activeScope;
       getMobileClientCache().setScope(admittedScope);
+      setVerificationOnlyClientScope(
+        verificationOnly && !state.retainedLocalAccess ? activeScope : null,
+      );
       if (
         admittedScope &&
         admittedScope === runtime.pendingVerifiedOwnerScope
@@ -731,7 +742,7 @@ export function initializePlatformAdapters() {
 
   // 3. Hydrate device settings before subscribing, so startup hydration is
   // never mistaken for a user-authored synced preference change.
-  void waitForSettingsStoreHydration()
+  void Promise.all([ensureAccountMigration(), waitForSettingsStoreHydration()])
     .then(() => {
       if (runtime.disposed) return;
       ensureMobileInitialExplanationLocale();
@@ -810,26 +821,4 @@ export function setApiBaseUrl(url: string) {
   runtime.currentApiBaseUrl = normalizedUrl;
   authService.setBaseUrl(normalizedUrl);
   if (changed) refreshNativeLookupProjection();
-}
-
-export function detectExpoApiBaseUrl() {
-  // 1. Use explicit env override when provided
-  const configuredUrl =
-    process.env.EXPO_PUBLIC_API_BASE_URL ||
-    (Constants.expoConfig?.extra?.apiBaseUrl as string | undefined);
-  if (configuredUrl) {
-    const normalized = normalizeApiBaseUrl(configuredUrl);
-    return normalized;
-  }
-
-  // 2. Use Expo's auto-detected host
-  if (Constants.expoConfig?.hostUri) {
-    const ip = Constants.expoConfig.hostUri.split(":")[0];
-    const url = normalizeApiBaseUrl(`http://${ip}:8000`);
-    return url;
-  }
-
-  // 3. Fallback for simulators and local web
-  const fallbackUrl = normalizeApiBaseUrl("http://localhost:8000");
-  return fallbackUrl;
 }

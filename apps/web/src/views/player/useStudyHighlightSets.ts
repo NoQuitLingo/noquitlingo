@@ -1,3 +1,7 @@
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import { useMemo, useState } from "react";
 
 import { useHighlightState } from "../../hooks/useHighlightState";
@@ -5,8 +9,9 @@ import { useHighlightState } from "../../hooks/useHighlightState";
 export function useStudyHighlightSets(
   _sourceType: string | undefined,
   _contentId: string | undefined,
+  learningLanguage: LearningLanguage | null = DEFAULT_LEARNING_LANGUAGE,
 ) {
-  const effective = useHighlightState();
+  const effective = useHighlightState(learningLanguage);
   const [sessionStudyWords, setSessionStudyWords] = useState<Set<string>>(
     new Set(),
   );
@@ -15,12 +20,18 @@ export function useStudyHighlightSets(
   );
 
   const globalStudyWordSet = useMemo(
-    () => new Set([...effective.studyWordSet, ...sessionStudyWords]),
-    [effective.studyWordSet, sessionStudyWords],
+    () =>
+      learningLanguage
+        ? new Set([...effective.studyWordSet, ...sessionStudyWords])
+        : new Set<string>(),
+    [learningLanguage, effective.studyWordSet, sessionStudyWords],
   );
   const globalStudyPhraseSet = useMemo(
-    () => new Set([...effective.studyPhraseSet, ...sessionStudyPhrases]),
-    [effective.studyPhraseSet, sessionStudyPhrases],
+    () =>
+      learningLanguage
+        ? new Set([...effective.studyPhraseSet, ...sessionStudyPhrases])
+        : new Set<string>(),
+    [learningLanguage, effective.studyPhraseSet, sessionStudyPhrases],
   );
 
   return {

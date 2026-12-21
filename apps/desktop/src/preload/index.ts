@@ -39,9 +39,32 @@ import type {
   DesktopSettingsSnapshot,
   LumoraDesktopApi,
 } from "../shared/ipc";
+import { UPDATE_IPC_CHANNELS } from "../shared/ipc";
 import { MAIN_IPC_CHANNELS as IPC_CHANNELS } from "../shared/mainIpcChannels";
 
+const updates: LumoraDesktopApi["updates"] =
+  process.isMainFrame &&
+  location.protocol === "http:" &&
+  process.argv.includes(`--lumoralingo-update-origin=${location.origin}`)
+    ? {
+        getState: () => ipcRenderer.invoke(UPDATE_IPC_CHANNELS.getState),
+        dispatch: (command) =>
+          ipcRenderer.invoke(UPDATE_IPC_CHANNELS.dispatch, command),
+        subscribe: (listener) => {
+          const handler = (
+            _event: Electron.IpcRendererEvent,
+            state: import("@lumoralingo/shared/updates").UpdateState,
+          ) => listener(state);
+          ipcRenderer.on(UPDATE_IPC_CHANNELS.changed, handler);
+          return () => {
+            ipcRenderer.removeListener(UPDATE_IPC_CHANNELS.changed, handler);
+          };
+        },
+      }
+    : undefined;
+
 contextBridge.exposeInMainWorld("lumoraDesktop", {
+  ...(updates ? { updates } : {}),
   localDictionaries: {
     runtime: {
       available:

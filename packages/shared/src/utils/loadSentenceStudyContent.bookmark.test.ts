@@ -57,7 +57,8 @@ const core = {
   metadata: { artifact_key: revision, document_revision: revision },
 };
 const snapshot: LearningSnapshot = {
-  protocol_version: 1,
+  protocol_version: 3,
+  learning_language: "en",
   domain: "study",
   target: id,
   content_revision: revision,

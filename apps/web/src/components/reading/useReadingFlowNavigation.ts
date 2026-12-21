@@ -32,7 +32,7 @@ export function useReadingFlowNavigation() {
         { pathname: location.pathname, search: query.toString() },
         {
           // Persist the boundary through chapter navigation and page reloads.
-          state: { ...location.state, readingEntryIndex: entryIndex },
+          state: { ...location.state, assistantPassage: undefined, readingEntryIndex: entryIndex },
         },
       );
     },

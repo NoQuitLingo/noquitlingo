@@ -163,7 +163,10 @@ describe("PdfReaderView chrome and saved highlights", () => {
     window.localStorage.clear();
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
       configurable: true,
-      value: vi.fn(() => ({ canvas: document.createElement("canvas") })),
+      value: vi.fn(() => ({
+        canvas: document.createElement("canvas"),
+        drawImage: vi.fn(),
+      })),
     });
     window.getSelection()?.removeAllRanges();
     pdfApiMocks.getPdfBundle.mockReset();

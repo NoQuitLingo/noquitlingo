@@ -28,7 +28,7 @@ def test_dictionary_microservice_source_lookup_route_returns_schema(
     from dictionary_service.api.routers import dictionary as router
 
     class _Service:
-        async def lookup_sources(self, word, source_ids=None):
+        async def lookup_sources(self, word, source_ids=None, *, learning_language):
             assert word == "mucus"
             assert source_ids == ["free_ecdict"]
             return [
@@ -137,7 +137,7 @@ def test_dictionary_microservice_route_allows_correct_api_key(
     from dictionary_service import security
 
     class _Service:
-        async def lookup_sources(self, word, source_ids=None):
+        async def lookup_sources(self, word, source_ids=None, *, learning_language):
             return [
                 DictionaryLookupResponse(
                     source_id="free_ecdict",
@@ -165,7 +165,7 @@ def test_dictionary_microservice_rate_limit_rejects_excess_requests(monkeypatch)
     from dictionary_service import app_factory
 
     class _Service:
-        async def lookup_sources(self, word, source_ids=None):
+        async def lookup_sources(self, word, source_ids=None, *, learning_language):
             return [
                 DictionaryLookupResponse(
                     source_id="free_ecdict",
@@ -238,7 +238,7 @@ def test_dictionary_microservice_rate_limit_can_use_forwarded_for(monkeypatch):
     from dictionary_service import app_factory
 
     class _Service:
-        async def lookup_sources(self, word, source_ids=None):
+        async def lookup_sources(self, word, source_ids=None, *, learning_language):
             return [
                 DictionaryLookupResponse(
                     source_id="free_ecdict",

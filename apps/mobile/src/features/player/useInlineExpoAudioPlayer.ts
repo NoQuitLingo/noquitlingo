@@ -47,6 +47,10 @@ type UseInlineExpoAudioPlayerOptions = {
   fallbackDurationSeconds?: number;
   initialPositionSeconds?: number;
   savedPodcastDurationSeconds?: number;
+  onPodcastPlayback?: (
+    observation: InlineAudioObservation,
+    ended: boolean,
+  ) => void;
   onResetReplay: () => void;
 };
 
@@ -54,6 +58,7 @@ export type InlineAudioObservation = {
   sessionKey: string;
   positionSeconds: number;
   durationSeconds: number;
+  playbackRate?: number;
 };
 
 function readAudioDurationMillis(seconds: number) {
@@ -81,9 +86,13 @@ export function useInlineExpoAudioPlayer({
   fallbackDurationSeconds,
   initialPositionSeconds = 0,
   savedPodcastDurationSeconds = 0,
+  onPodcastPlayback,
   onResetReplay,
 }: UseInlineExpoAudioPlayerOptions) {
   const [isAudioReady, setIsAudioReady] = useState(false);
+  const [audioPlaybackRate, setAppliedRate] = useState(1);
+  const audioPlaybackRateRef = useRef(1);
+  const podcastPlaybackRef = useRef<"paused" | "requested" | "ended">("paused");
   const [supportsRecentAudio, setSupportsRecentAudio] = useState(false);
   const [audioLoadFailed, setAudioLoadFailed] = useState(false);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
@@ -165,6 +174,16 @@ export function useInlineExpoAudioPlayer({
   }, [isAudioPlaying]);
 
   const hasAudioPlayer = useCallback(() => Boolean(soundRef.current), []);
+  const observeAudio = useCallback(() => {
+    const player = soundRef.current;
+    return {
+      ready: player?.isLoaded ?? false,
+      playing: player?.playing ?? false,
+      position: player?.currentTime ?? 0,
+      duration: player?.duration ?? 0,
+      speed: player?.playbackRate ?? 1,
+    };
+  }, []);
 
   const setAudioPlaybackRate = useCallback((rate: number) => {
     const player = soundRef.current;
@@ -174,6 +193,8 @@ export function useInlineExpoAudioPlayer({
     try {
       player.shouldCorrectPitch = true;
       player.setPlaybackRate(safeRate);
+      audioPlaybackRateRef.current = safeRate;
+      setAppliedRate(safeRate);
       return true;
     } catch (error) {
       reportMobileActionFailure(error, {
@@ -193,6 +214,8 @@ export function useInlineExpoAudioPlayer({
     const previousPlaying = isAudioPlayingRef.current;
     setIsAudioPlaying(false);
     isAudioPlayingRef.current = false;
+    if (podcastPlaybackRef.current === "requested")
+      podcastPlaybackRef.current = "paused";
     setIsAudioBuffering(false);
     committedAudioStatusRef.current = {
       ...committedAudioStatusRef.current,
@@ -213,6 +236,7 @@ export function useInlineExpoAudioPlayer({
       optimisticPlaybackRef.current = null;
       setIsAudioPlaying(previousPlaying);
       isAudioPlayingRef.current = previousPlaying;
+      if (previousPlaying) podcastPlaybackRef.current = "requested";
       committedAudioStatusRef.current = {
         ...committedAudioStatusRef.current,
         isPlaying: previousPlaying,
@@ -260,9 +284,11 @@ export function useInlineExpoAudioPlayer({
         until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
       };
       try {
+        if (sourceType === "podcast") podcastPlaybackRef.current = "requested";
         await Promise.resolve(player.play());
         return true;
       } catch (error) {
+        podcastPlaybackRef.current = "paused";
         reportMobileActionFailure(error, {
           operation: "player.audio.play",
         });
@@ -286,7 +312,10 @@ export function useInlineExpoAudioPlayer({
 
   const seekAudio = useCallback(
     async (seconds: number, reason: "manual" | "replay" = "manual") => {
-      if (!soundRef.current) return false;
+      const player = soundRef.current;
+      if (!player) return false;
+      const previousPlayback = podcastPlaybackRef.current;
+      if (!isAudioPlayingRef.current) podcastPlaybackRef.current = "paused";
       const previousPositionMillis = Math.max(
         0,
         audioPositionSecondsRef.current * 1000,
@@ -320,8 +349,11 @@ export function useInlineExpoAudioPlayer({
       };
 
       try {
-        await soundRef.current.seekTo(nextMillis / 1000);
+        await player.seekTo(nextMillis / 1000);
+        if (soundRef.current !== player) return false;
       } catch (error) {
+        if (soundRef.current !== player) return false;
+        podcastPlaybackRef.current = previousPlayback;
         reportMobileActionFailure(error, {
           operation:
             reason === "manual" ? "player.audio.seek" : "player.audio.replay",
@@ -412,6 +444,13 @@ export function useInlineExpoAudioPlayer({
       return;
     }
 
+    // Expo keeps both native players at EOF. A manual seek after the end
+    // already selected a new start and must take precedence over rewinding.
+    if (
+      podcastPlaybackRef.current === "ended" &&
+      !(await seekAudio(0, "replay"))
+    )
+      return;
     if (!(await resumeAudio("play"))) return;
     trackEvent({
       event_name: "unified_player_play",
@@ -419,7 +458,7 @@ export function useInlineExpoAudioPlayer({
       action: "play",
       source_type: sourceType,
       content_id: contentId,
-      position_seconds: currentAudioSeconds,
+      position_seconds: audioPositionSecondsRef.current,
     });
   }, [
     contentId,
@@ -427,6 +466,7 @@ export function useInlineExpoAudioPlayer({
     isAudioPlaying,
     pauseAudio,
     resumeAudio,
+    seekAudio,
     sourceType,
   ]);
 
@@ -497,6 +537,8 @@ export function useInlineExpoAudioPlayer({
       setAudioClock({ positionMillis: 0, durationMillis: 0 });
       audioPositionSecondsRef.current = 0;
       audioDurationMillisRef.current = 0;
+      audioPlaybackRateRef.current = 1;
+      podcastPlaybackRef.current = "paused";
       setIsAudioPlaying(false);
       isAudioPlayingRef.current = false;
       committedAudioStatusRef.current = {
@@ -567,8 +609,21 @@ export function useInlineExpoAudioPlayer({
             setAudioLoadFailed(false);
             audioFailureReportedRef.current = false;
             const now = Date.now();
+            const podcastRequested =
+              sourceType === "podcast" &&
+              podcastPlaybackRef.current === "requested" &&
+              lease?.isCurrent() === true;
+            const podcastEnded =
+              podcastRequested && Boolean(status.didJustFinish);
+            if (podcastEnded) {
+              optimisticPlaybackRef.current = null;
+              optimisticSeekRef.current = null;
+              podcastPlaybackRef.current = "ended";
+            }
             const playbackOverride = optimisticPlaybackRef.current;
-            let nextIsPlaying = Boolean(lease?.isCurrent() && status.playing);
+            let nextIsPlaying = Boolean(
+              !podcastEnded && lease?.isCurrent() && status.playing,
+            );
             if (playbackOverride) {
               if (
                 playbackOverride.isPlaying === status.playing ||
@@ -620,7 +675,19 @@ export function useInlineExpoAudioPlayer({
               sessionKey,
               positionSeconds: displayPositionMillis / 1000,
               durationSeconds: durationMillis / 1000,
+              playbackRate: audioPlaybackRateRef.current,
             };
+            // Only native playback can confirm progress. Optimistic play/seek
+            // state and the paused status after loading a file are UI signals.
+            if (
+              podcastRequested &&
+              (podcastEnded ||
+                (status.playing &&
+                  !status.isBuffering &&
+                  !optimisticSeekActive))
+            ) {
+              onPodcastPlayback?.(audioObservationRef.current, podcastEnded);
+            }
             const previousCommitted = committedAudioStatusRef.current;
             const commitDecision = getInlineExpoAudioStatusCommitDecision(
               previousCommitted,
@@ -699,6 +766,7 @@ export function useInlineExpoAudioPlayer({
           };
         }
         soundRef.current = sound;
+        setAppliedRate(1);
         soundStatusSubscriptionRef.current = subscription;
         setSupportsRecentAudio(
           sourceType === "podcast" &&
@@ -779,6 +847,7 @@ export function useInlineExpoAudioPlayer({
     };
   }, [
     contentId,
+    onPodcastPlayback,
     onResetReplay,
     playbackAvailable,
     podcastPlaybackUrl,
@@ -825,6 +894,7 @@ export function useInlineExpoAudioPlayer({
   return {
     audioObservationRef,
     audioPositionSecondsRef,
+    audioPlaybackRateRef,
     isAudioPlayingRef,
     isAudioReady,
     audioLoadFailed,
@@ -836,9 +906,11 @@ export function useInlineExpoAudioPlayer({
     totalAudioSeconds,
     playbackProgressPercent,
     hasAudioPlayer,
+    observeAudio,
     pauseAudio,
     resumeAudio,
     seekAudio,
+    audioPlaybackRate,
     setAudioPlaybackRate,
     retryAudioLoad,
     canCaptureRecentAudio: isAudioReady && supportsRecentAudio,

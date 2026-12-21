@@ -56,6 +56,7 @@ export interface PdfBundle {
   title: string;
   blocks?: PdfPageBlock[];
   metadata?: {
+    content_language?: string;
     page_count?: number;
     document_revision?: string;
     document_asset_path?: string;
@@ -71,13 +72,6 @@ export interface PdfBundle {
     text_layer?: { pages?: PdfTextPage[] };
     capabilities?: {
       pdf_text_layer?: { available?: boolean | null };
-      ocr?: {
-        available?: boolean | null;
-        triggers?: string[];
-        provider?: string;
-        execution?: "local" | "remote" | "test" | string;
-        reason?: string | null;
-      };
     };
   };
 }

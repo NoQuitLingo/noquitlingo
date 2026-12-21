@@ -78,6 +78,9 @@ const baseProps = {
 
 const usageItem = {
   word: "tenacious",
+  learning_language: "en" as const,
+  item_type: "word" as const,
+  canonical_text: "tenacious",
   source_type: "epub",
   source_id: "epub:book-a@u2:3",
   source_title: "Usage book",
@@ -154,6 +157,8 @@ it("opens contextual sentence help in the lookup dialog and replaces its answer 
     const user = userEvent.setup();
     const target = {
       key: "review:one",
+      learningLanguage: "en" as const,
+      contentLanguage: "en-GB",
       text: "Although Alice hesitated, Bob had already made up his mind.",
       sourceId: "epub:book:0",
     };
@@ -196,13 +201,21 @@ it("opens contextual sentence help in the lookup dialog and replaces its answer 
     ).toEqual([
       [
         "/api/sentence-study/simplify",
-        expect.objectContaining({ sentence: target.text, stage: 1 }),
+        expect.objectContaining({
+          sentence: target.text,
+          stage: 1,
+          learning_language: "en",
+          content_language: "en-GB",
+          explanation_locale: "zh-CN",
+        }),
       ],
       [
         "/api/sentence-study/simplify",
         expect.objectContaining({
           sentence: target.text,
           stage: 4,
+          learning_language: "en",
+          content_language: "en-GB",
           explanation_locale: "zh-CN",
         }),
       ],
@@ -244,6 +257,8 @@ it("dismisses empty Sentence Study help on a consent denial and directs the lear
         sceneKind="sentence_study"
         target={{
           key: "study:one",
+          learningLanguage: "en",
+          contentLanguage: "und",
           text: "The lamps flickered in the corridor.",
           sourceId: "epub:book:0",
         }}
@@ -388,7 +403,10 @@ describe("WordInspector behavior", () => {
 
     rerender(<WordInspector {...baseProps} />);
     await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
-    expect(getWordContexts).toHaveBeenCalledWith("tenacious", { limit: 30 });
+    expect(getWordContexts).toHaveBeenCalledWith("tenacious", {
+      learningLanguage: "en",
+      limit: 30,
+    });
   });
 
   it("does not restart pending history as partial dictionary data changes", async () => {
@@ -413,6 +431,9 @@ describe("WordInspector behavior", () => {
       resolveHistory([
         {
           word: "tenacious",
+          learning_language: "en" as const,
+          item_type: "word" as const,
+          canonical_text: "tenacious",
           source_type: "epub",
           source_id: "epub:book-a@u2:3",
           source_title: "Preserved history",
@@ -468,6 +489,9 @@ describe("WordInspector behavior", () => {
       resolveHistory([
         {
           word: "tenacious",
+          learning_language: "en" as const,
+          item_type: "word" as const,
+          canonical_text: "tenacious",
           source_type: "epub",
           source_id: "book-a",
           source_title: "Retired history",
@@ -643,6 +667,9 @@ describe("WordInspector behavior", () => {
     vi.mocked(getWordContexts).mockResolvedValueOnce([
       {
         word: "tenacious",
+        learning_language: "en" as const,
+        item_type: "word" as const,
+        canonical_text: "tenacious",
         source_type: "epub",
         source_id: "epub:book-a@u2:3",
         source_title: "A Test Book",
@@ -676,6 +703,9 @@ describe("WordInspector behavior", () => {
     vi.mocked(getWordContexts).mockResolvedValueOnce([
       {
         word: "perennial",
+        learning_language: "en" as const,
+        item_type: "word" as const,
+        canonical_text: "perennial",
         source_type: "epub",
         source_id: "epub:book-a@u2:3",
         source_title: "A Test Book",
@@ -706,6 +736,9 @@ describe("WordInspector behavior", () => {
     vi.mocked(getWordContexts).mockResolvedValueOnce([
       {
         word: "tenacious",
+        learning_language: "en" as const,
+        item_type: "word" as const,
+        canonical_text: "tenacious",
         source_type: "browser_extension",
         source_id: "https://example.com/article",
         source_title: "Example article",
@@ -912,6 +945,7 @@ describe("WordInspector behavior", () => {
       name: /usages \(1\)/i,
     });
     expect(getWordUsages).toHaveBeenCalledWith("tenacious", {
+      learningLanguage: "en",
       limit: 10,
       excludeSentence: "She remained tenacious during practice.",
       sourceType: "epub",
@@ -1002,6 +1036,9 @@ describe("WordInspector behavior", () => {
     vi.mocked(getWordContexts).mockResolvedValueOnce([
       {
         word: "dysmorphia",
+        learning_language: "en" as const,
+        item_type: "word" as const,
+        canonical_text: "dysmorphia",
         source_type: "epub",
         source_id: "epub:book-a@u2:3",
         source_title: "A Test Book",

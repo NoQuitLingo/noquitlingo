@@ -7,15 +7,18 @@ import {
   subscribeComicOcrItemJob,
   type ContentOcrJobResponse,
 } from "../../api/comic";
+import { refreshCapabilitiesOnRejection } from "@lumoralingo/shared/client-policy";
 import { ConfirmDialog } from "../../components/ui";
 import { useToast } from "../../components/ui/Toast";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 export function ComicBatchOcrDialog({
+  canSubmit,
   sourceId,
   title,
   onClose,
 }: {
+  canSubmit: boolean;
   sourceId: string;
   title: string;
   onClose: () => void;
@@ -70,11 +73,14 @@ export function ComicBatchOcrDialog({
 
   const active = job?.status === "queued" || job?.status === "processing";
   const submit = async () => {
-    if (latestStart.current || active || job === undefined) return;
+    if (!canSubmit || latestStart.current || active || job === undefined)
+      return;
     latestStart.current = true;
     setStarting(true);
     try {
-      const accepted = await startComicOcrItemJob(sourceId, title);
+      const accepted = await refreshCapabilitiesOnRejection(
+        startComicOcrItemJob(sourceId, title),
+      );
       if (alive.current) setJob(accepted);
     } catch (error) {
       if (alive.current) showFailure(error);
@@ -117,7 +123,7 @@ export function ComicBatchOcrDialog({
         job && !active ? "content:comic.ocrRetry" : "content:comic.ocrScan",
       )}
       cancelText={t("common:actions.close")}
-      confirmDisabled={starting || active || job === undefined}
+      confirmDisabled={!canSubmit || starting || active || job === undefined}
       cancelDisabled={false}
       message={
         <div className="space-y-2">

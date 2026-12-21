@@ -10,7 +10,10 @@ import {
 } from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
-import { reviewWorkspaceResource } from "../localData/features/reviewWorkspace";
+import {
+  loadedReviewRows,
+  reviewWorkspaceResource,
+} from "../localData/features/reviewWorkspace";
 import { useLocalResourceModel } from "./useLocalSnapshotModel";
 import { useCacheAdmission } from "./useCacheAdmission";
 import { getLocalDataRuntime, readLocalResource } from "../localData/runtime";
@@ -217,23 +220,21 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
     scope.category,
   ]);
   const page = model.data.value;
-  const pagePending = Boolean(page?.hasMore && page.items.length < windowSize);
+  const pagePending = Boolean(
+    page?.hasMore && loadedReviewRows(page) < windowSize,
+  );
+  const missingCountProof =
+    page?.eligibleCountReady === false ? page.countSignature : undefined;
   useEffect(() => {
-    if (enabled && active && page?.eligibleCountReady === false)
+    if (enabled && active && missingCountProof !== undefined)
       void model.actions.revalidate().catch(() => undefined);
-  }, [
-    enabled,
-    active,
-    page?.eligibleCountReady,
-    page?.countSignature,
-    model.actions.revalidate,
-  ]);
+  }, [enabled, active, missingCountProof, model.actions.revalidate]);
   const loadMore = useCallback(() => {
     if (
       !active ||
       !page?.hasMore ||
       model.data.isRefreshing ||
-      page.items.length < windowSize
+      loadedReviewRows(page) < windowSize
     )
       return;
     setWindow((previous) =>

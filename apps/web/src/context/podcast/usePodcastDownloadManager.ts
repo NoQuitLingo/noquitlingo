@@ -65,6 +65,7 @@ export interface StorageInfo {
 const PENDING_DESKTOP_DOWNLOADS_KEY =
   "lumoralingo.podcast.pendingDesktopDownloads.v2";
 const DOWNLOAD_ACTIVITY_SOURCE_ID = "web:podcast-download-manager";
+const DOWNLOAD_PROGRESS_INTERVAL_MS = 250;
 
 function pendingDesktopDownloadsKey(): string | null {
   const scope = authService.getSessionScope();
@@ -245,6 +246,33 @@ export const usePodcastDownloadManager = ({
 
   const downloadTaskTitlesRef = useRef<Record<number, string>>({});
   const downloadActivityProgressRef = useRef<Record<number, number>>({});
+  const progressTimer = useRef<number | null>(null);
+
+  // The whole feed consumes downloadState. A render for every IPC percentage
+  // can starve the next episode's metadata and file requests. Share one timer
+  // across transfers; starts and terminal states still publish immediately.
+  const scheduleProgressRender = useCallback((isCurrent: () => boolean) => {
+    if (progressTimer.current !== null) return;
+    progressTimer.current = window.setTimeout(() => {
+      progressTimer.current = null;
+      if (!isCurrent()) return;
+      const updates = Object.entries(downloadActivityProgressRef.current);
+      if (!updates.length) return;
+      setDownloadState((prev) => {
+        let next = prev;
+        for (const [id, progress] of updates) {
+          const episodeId = Number(id);
+          const state = prev[episodeId];
+          if (state?.status !== "downloading" || state.progress === progress)
+            continue;
+          if (next === prev) next = { ...prev };
+          next[episodeId] = { ...state, progress };
+        }
+        return next;
+      });
+    }, DOWNLOAD_PROGRESS_INTERVAL_MS);
+  }, []);
+
   const downloadActivityRefs = useRef<
     Record<
       number,
@@ -355,6 +383,10 @@ export const usePodcastDownloadManager = ({
 
     return () => {
       cancelled = true;
+      if (progressTimer.current !== null) {
+        window.clearTimeout(progressTimer.current);
+        progressTimer.current = null;
+      }
       Object.values(abortControllers).forEach((controller) =>
         controller.abort(),
       );
@@ -672,10 +704,7 @@ export const usePodcastDownloadManager = ({
               progress: progress / 100,
               stage: "downloading",
             });
-            setDownloadState((prev) => ({
-              ...prev,
-              [episodeId]: { status: "downloading", progress },
-            }));
+            scheduleProgressRender(isCurrent);
           },
           controller.signal,
           useBackendAudioProxy,
@@ -781,6 +810,7 @@ export const usePodcastDownloadManager = ({
       desktopRuntime,
       formatMessage,
       resolveDesktopDownloadDir,
+      scheduleProgressRender,
       t,
       useBackendAudioProxy,
     ],

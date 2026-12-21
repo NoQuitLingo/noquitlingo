@@ -15,8 +15,9 @@ describe("shared local highlight observation", () => {
   });
   it("reflects local mastery changes and never restores an unrelated settings fallback", () => {
     const data = {
-      schema_version: 2,
-      revision: "v2:sha256:local",
+      schema_version: 3,
+      learning_language: "en",
+      revision: "v3:sha256:local",
       generated_at: "2026-10-04T00:00:00Z",
       wordbook: { words: ["known", "overlap", "book"], phrases: [] },
       unfamiliar: { words: ["overlap"], phrases: [] },
@@ -31,6 +32,9 @@ describe("shared local highlight observation", () => {
     });
     rerender();
     expect([...result.current.studyWordSet]).toEqual([]);
+    mocks.read.mockReturnValue({ data: { ...data, learning_language: "es" } });
+    rerender();
+    expect([...result.current.wordbookWordSet]).toEqual([]);
     // Scope retirement clears the shared read; no screen cache revives it.
     mocks.read.mockReturnValue({ data: undefined });
     rerender();

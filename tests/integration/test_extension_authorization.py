@@ -158,9 +158,9 @@ async def test_code_session_rotation_and_independent_logout(runtime):
     assert response.headers["pragma"] == "no-cache"
     assert "set-cookie" not in response.headers
     tokens = response.json()
-    assert (
-        await client.get("/api/auth/me", headers=bearer(tokens["access_token"]))
-    ).json()["id"] == uid
+    profile = await client.get("/api/auth/me", headers=bearer(tokens["access_token"]))
+    assert profile.json()["id"] == uid
+    assert "client_capabilities" not in profile.json()
     assert (
         await client.get(
             "/api/learning/highlight-state", headers=bearer(tokens["access_token"])

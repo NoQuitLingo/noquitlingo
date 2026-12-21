@@ -1,5 +1,6 @@
 import { authService } from "@lumoralingo/api";
 import { useMemo } from "react";
+import type { LearningLanguage } from "@lumoralingo/language-core";
 import {
   savePodcastClipPractice,
   type PodcastClipPracticeEvidence,
@@ -22,6 +23,7 @@ const MAX_INLINE_OBSERVATIONS = 32;
 export function usePodcastClipPractice(
   episodeId: number | null,
   transcriptRevision: string | null | undefined,
+  learningLanguage: LearningLanguage | null,
 ) {
   return useMemo(() => {
     const sessionKey = getPodcastClipPlanScopeKey(episodeId);
@@ -46,7 +48,8 @@ export function usePodcastClipPractice(
       { startTime, endTime }: PracticeRange,
       sentenceIndex?: number,
     ) {
-      if (episodeId == null || !sessionKey || !admit()) return;
+      if (episodeId == null || !sessionKey || !learningLanguage || !admit())
+        return;
       if (
         !Number.isFinite(startTime) ||
         !Number.isFinite(endTime) ||
@@ -64,6 +67,8 @@ export function usePodcastClipPractice(
       if (recorded.has(key)) return;
       recorded.add(key);
       const evidence: PodcastClipPracticeEvidence = {
+        learning_language: learningLanguage,
+        transcript_revision: transcriptRevision ?? null,
         session_key: sessionKey,
         evidence_key: key,
         kind,
@@ -108,5 +113,5 @@ export function usePodcastClipPractice(
         return current?.() ? [...observations] : [];
       },
     };
-  }, [episodeId, transcriptRevision]);
+  }, [episodeId, learningLanguage, transcriptRevision]);
 }

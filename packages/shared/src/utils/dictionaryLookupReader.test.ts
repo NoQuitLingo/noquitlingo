@@ -128,6 +128,32 @@ async function setup(words = ["learn"]) {
   };
 }
 describe("visible dictionary lookup owner", () => {
+  it.each([null, "es"])(
+    "never consults English catalogs for unsupported material (%s)",
+    (learningLanguage) => {
+      const reader = { sources: vi.fn(), lookup: vi.fn() };
+      const onChange = vi.fn();
+      const owner = observeDictionaryLookup({
+        reader,
+        learningLanguage,
+        word: "pan",
+        onChange,
+        onScopeRetired: vi.fn(),
+      });
+      owner.retry();
+      expect(reader.sources).not.toHaveBeenCalled();
+      expect(reader.lookup).not.toHaveBeenCalled();
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pending: false,
+          data: expect.objectContaining({
+            dictionaryReason: "unsupported_language",
+          }),
+        }),
+      );
+      owner.dispose();
+    },
+  );
   it("keeps standalone queries exact and does not replay them on focus", async () => {
     const sources = vi.fn(async () => ({ data: catalogue() }));
     const read = vi.fn(async (word: string) => ({

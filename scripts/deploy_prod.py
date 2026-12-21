@@ -121,6 +121,7 @@ class DeploymentTarget:
     sudo_password: str | None = field(default=None, repr=False, compare=False)
     website_host: str | None = field(default=None, kw_only=True)
     website_domain: str | None = field(default=None, kw_only=True)
+    operator_profile: str | None = field(default=None, kw_only=True)
 
     def stage_path(self, version: str) -> str:
         if SEMVER_RE.fullmatch(version) is None:
@@ -195,11 +196,24 @@ def load_deployment_target(
             not name
             or not isinstance(definition, dict)
             or set(definition)
-            - {"host", "remote_dir", "use_sudo", "website_host", "website_domain"}
+            - {
+                "host",
+                "remote_dir",
+                "use_sudo",
+                "website_host",
+                "website_domain",
+                "operator_profile",
+            }
         ):
             raise DeployError(
-                "Target definitions accept only host, remote_dir, use_sudo, website_host and website_domain."
+                "Target definitions accept only host, remote_dir, use_sudo, website_host, website_domain and operator_profile."
             )
+        profile = definition.get("operator_profile")
+        if "operator_profile" in definition and (
+            not isinstance(profile, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", profile)
+        ):
+            raise DeployError("Expected a named operator profile, not a path.")
         host = _target_ssh_host(definition.get("host"), "host")
         website_host = (
             _target_ssh_host(definition["website_host"], "website_host")
@@ -230,6 +244,7 @@ def load_deployment_target(
             use_sudo,
             website_host=website_host,
             website_domain=website_domain,
+            operator_profile=profile,
         )
     for alias, destination in aliases.items():
         if (
@@ -270,22 +285,30 @@ class CommandRunner:
         self,
         command: list[str],
         *,
-        timeout: int,
+        timeout: int | None,
         capture_output: bool = False,
+        interactive: bool = False,
         cwd: Path | None = None,
         input_bytes: bytes | None = None,
         env: dict[str, str] | None = None,
+        log_command: bool = True,
     ) -> subprocess.CompletedProcess[str]:
-        print(f"  $ {shlex.join(command)}")
+        print(
+            f"  $ {shlex.join(command)}"
+            if log_command
+            else "  $ <private operator command>"
+        )
         # Binary stdin avoids Windows CRLF conversion of sudo passwords. Never
-        # log stdin, and do not let remote Docker commands consume local stdin.
+        # log stdin. Only an explicit interactive command may inherit the terminal.
         try:
             result = subprocess.run(
                 command,
                 check=True,
                 capture_output=capture_output,
                 input=input_bytes,
-                stdin=subprocess.DEVNULL if input_bytes is None else None,
+                stdin=None
+                if interactive or input_bytes is not None
+                else subprocess.DEVNULL,
                 timeout=timeout,
                 cwd=cwd,
                 env=env,
@@ -471,8 +494,11 @@ def _ssh(
     capture_output: bool = False,
     target: DeploymentTarget,
     privileged: bool = False,
+    log_command: bool = True,
 ) -> subprocess.CompletedProcess[str]:
     input_options: dict[str, Any] = {}
+    if not log_command:
+        input_options["log_command"] = False
     if privileged and target.use_sudo:
         command, password_input = _sudo_command(command, target.sudo_password)
         if password_input is not None:
@@ -483,6 +509,25 @@ def _ssh(
         capture_output=capture_output,
         **input_options,
     )
+
+
+def _setup_admin(runner: CommandRunner, target: DeploymentTarget) -> None:
+    # Use a fresh PTY for sudo and the App's hidden prompts. Never mix account
+    # input with the sudo password pipe used by unattended lifecycle commands.
+    command = [LUMORA_BIN, "setup-admin"]
+    if target.use_sudo:
+        command = ["sudo", "--", *command]
+    try:
+        runner.run(
+            ["ssh", *SSH_OPTIONS, "-t", target.host, _remote_command(command)],
+            timeout=None,
+            interactive=True,
+        )
+    except (OSError, subprocess.CalledProcessError, KeyboardInterrupt) as exc:
+        raise DeployError(
+            "Deployment succeeded, but admin setup did not finish. "
+            "Run 'sudo lumora setup-admin' on the server to retry."
+        ) from exc
 
 
 def _authorize_sudo(
@@ -753,12 +798,18 @@ def _powershell_executable() -> str:
     return executable
 
 
+def _git_env() -> dict[str, str]:
+    # Inherited hook/worktree variables can silently select another checkout or index.
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
 def _head_commit(runner: CommandRunner) -> str:
     result = runner.run(
         ["git", "rev-parse", "--verify", "HEAD^{commit}"],
         timeout=30,
         capture_output=True,
         cwd=REPO_ROOT,
+        env=_git_env(),
     )
     commit = result.stdout.strip()
     if re.fullmatch(r"[0-9a-f]{40}", commit) is None:
@@ -785,6 +836,7 @@ def _committed_source(runner: CommandRunner, commit: str) -> Iterator[Path]:
                 timeout=120,
                 capture_output=True,
                 cwd=REPO_ROOT,
+                env=_git_env(),
             )
         except subprocess.CalledProcessError as exc:
             raise DeployError(
@@ -1370,6 +1422,50 @@ def verify_public_ingress(origin: str) -> None:
     raise DeployError(f"Public ingress verification failed: {last_error}")
 
 
+@dataclass(frozen=True)
+class OperatorUpdate:
+    """Optional target-specific work supplied by a trusted local launcher, never by the release."""
+
+    requires_maintenance: bool
+    apply: Callable[[], None]
+    verify_offline: Callable[[], None]
+    verify: Callable[[], None]
+
+
+def _confirm_maintenance(prompt: str, non_interactive: bool) -> None:
+    if non_interactive:
+        raise DeployError(
+            "Maintenance requires interactive confirmation. Run without --non-interactive."
+        )
+    try:
+        reply = input(prompt + " [y/N] ")
+    except (EOFError, KeyboardInterrupt):
+        reply = ""
+    if reply.strip().lower() != "y":
+        raise DeployError("Maintenance update cancelled.")
+
+
+def _lifecycle(runner: CommandRunner, target: DeploymentTarget, *args: str) -> None:
+    _ssh(
+        runner,
+        _remote_command([LUMORA_BIN, *args]),
+        timeout=ONLINE_UPDATE_TIMEOUT,
+        target=target,
+        privileged=True,
+    )
+
+
+def _apply_operator_update(
+    runner: CommandRunner, target: DeploymentTarget, step: OperatorUpdate
+) -> None:
+    step.apply()
+    if step.requires_maintenance:
+        # Installation is not proof of database access. Keep writers stopped
+        # until the independent acceptance check passes on the selected Release.
+        step.verify_offline()
+        _lifecycle(runner, target, "resume")
+
+
 def deploy_release(
     runner: CommandRunner,
     descriptor: ReleaseDescriptor,
@@ -1383,7 +1479,10 @@ def deploy_release(
     min_available_mb: int | None = None,
     s3_archive: S3ArchiveDownload | None = None,
     non_interactive: bool = False,
+    operator: OperatorUpdate | None = None,
 ) -> None:
+    if operator and operator.requires_maintenance and blue_green:
+        raise DeployError("Operator changes require maintenance, not --blue-green.")
     print(
         f"Deploying {descriptor.version} from {descriptor.source_commit[:12]} "
         f"for {descriptor.platform}."
@@ -1463,16 +1562,7 @@ def deploy_release(
         )
 
     def confirm_maintenance(prompt: str) -> None:
-        if non_interactive:
-            raise DeployError(
-                "Maintenance requires interactive confirmation. Run without --non-interactive."
-            )
-        try:
-            reply = input(prompt + " [y/N] ")
-        except (EOFError, KeyboardInterrupt):
-            reply = ""
-        if reply.strip().lower() != "y":
-            raise DeployError("Maintenance update cancelled.")
+        _confirm_maintenance(prompt, non_interactive)
         verify_source()
 
     # The installer keeps a newer active Runtime when retrying an old manifest.
@@ -1488,7 +1578,23 @@ def deploy_release(
         for version in (active_version, source_version)
     )
     try:
-        if legacy_runtime and not blue_green:
+        if operator and operator.requires_maintenance:
+            confirm_maintenance(
+                f"Update {target.name} and its operator files with managed writers stopped?"
+            )
+            # A schema-changing update already backs up the source before migration.
+            # Otherwise hold a verified backup of the *old* release before switching.
+            candidate = json.loads(descriptor.manifest_path.read_text(encoding="utf-8"))
+            if (
+                candidate["database"]["alembic_revision"]
+                == initial_status["observed_alembic_revision"]
+            ):
+                _lifecycle(runner, target, "backup", "--defer-start", "--yes")
+            run_update(
+                [*archive_option, "--keep-maintenance", "--defer-start", "--yes"]
+            )
+            _apply_operator_update(runner, target, operator)
+        elif legacy_runtime and not blue_green:
             confirm_maintenance(
                 f"Update {target.name} to {descriptor.version}? This Runtime may enter maintenance and interrupt traffic."
             )
@@ -1512,7 +1618,11 @@ def deploy_release(
             ) from exc
         raise
     _remote_status(runner, expected_version=descriptor.version, target=target)
+    if operator and not operator.requires_maintenance:
+        _apply_operator_update(runner, target, operator)
     verify_public_ingress(origin)
+    if operator:
+        operator.verify()
     remote_stage = target.stage_path(descriptor.version)
     _ssh(
         runner,
@@ -1582,6 +1692,11 @@ def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentPar
         help="Disable prompts for sudo authentication and maintenance updates",
     )
     parser.add_argument(
+        "--setup-admin",
+        action="store_true",
+        help="Offer first-admin setup in an SSH terminal after deployment",
+    )
+    parser.add_argument(
         "version",
         nargs="?",
         help=(
@@ -1647,9 +1762,44 @@ def main(
     argv: list[str] | None = None,
     *,
     default_config: Path | None = None,
+    operator_update: Callable[
+        [CommandRunner, DeploymentTarget, str, str, Path | None], OperatorUpdate
+    ]
+    | None = None,
 ) -> int:
     parser = _build_parser(default_config=default_config)
+    if operator_update:
+        parser.add_argument(
+            "--policy-only",
+            action="store_true",
+            help="Update only the selected target's operator policy",
+        )
     args = parser.parse_args(argv)
+    policy_only = getattr(args, "policy_only", False)
+    if policy_only and any(
+        (
+            args.setup_admin,
+            args.health,
+            args.drain,
+            args.build_only,
+            args.blue_green,
+            args.s3,
+            args.manifest,
+            args.version is not None,
+            args.image_archive,
+            args.bump,
+            args.min_available_mb is not None,
+            args.drain_timeout != 300,
+        )
+    ):
+        parser.error(
+            "--policy-only cannot be combined with Release, health or drainage options"
+        )
+    if args.setup_admin:
+        if args.non_interactive or args.health or args.drain or args.build_only:
+            parser.error("--setup-admin requires an interactive deployment")
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            parser.error("--setup-admin requires an interactive terminal")
     if args.drain_timeout < 1:
         parser.error("--drain-timeout must be positive")
     if args.min_available_mb is not None and (
@@ -1686,6 +1836,14 @@ def main(
 
     try:
         configured_target = load_deployment_target(args.config, args.target)
+        if policy_only and not configured_target.operator_profile:
+            raise DeployError("The selected target has no operator profile.")
+        if (
+            configured_target.operator_profile
+            and not operator_update
+            and not (args.build_only or args.health or args.drain)
+        ):
+            raise DeployError("This target requires its operator launcher.")
         runner = CommandRunner()
         descriptor = (
             validate_release_descriptor(runner, args.manifest, args.image_archive)
@@ -1739,12 +1897,16 @@ def main(
                     runner, deployed_version=status["current_release"]
                 )
             print("Backend drainage completed.")
+            if target.operator_profile:
+                print(
+                    "Operator policy is not verified by drainage. Run the operator launcher with --policy-only for this target before considering rollout complete."
+                )
             return 0
 
         production_status = _remote_status(
             runner,
             expected_version=None,
-            require_healthy=False,
+            require_healthy=policy_only,
             target=target,
         )
         if production_status.get("deployment"):
@@ -1756,6 +1918,30 @@ def main(
                 "Normal deployment requires PostgreSQL 17 production; "
                 "major-version upgrades are not supported."
             )
+        current = production_status["current_release"]
+        if policy_only and operator_update:
+            step = operator_update(runner, target, current, current, None)
+            if step.requires_maintenance:
+                _confirm_maintenance(
+                    f"Update operator files on {target.name} with managed writers stopped?",
+                    args.non_interactive,
+                )
+                rechecked = _remote_status(
+                    runner, expected_version=current, target=target
+                )
+                if (
+                    rechecked.get("deployment")
+                    or rechecked["observed_alembic_revision"]
+                    != production_status["observed_alembic_revision"]
+                ):
+                    raise DeployError("Target changed while confirming maintenance.")
+                _lifecycle(runner, target, "backup", "--defer-start", "--yes")
+            _apply_operator_update(runner, target, step)
+            _remote_status(runner, expected_version=current, target=target)
+            verify_public_ingress(origin)
+            step.verify()
+            print("Operator update verified. Application Release unchanged.")
+            return 0
         commit = (
             descriptor.source_commit if descriptor is not None else _head_commit(runner)
         )
@@ -1819,6 +2005,15 @@ def main(
                     target,
                     target_descriptor_root=target_descriptor_root,
                 )
+            operator = None
+            if target.operator_profile and operator_update:
+                operator = operator_update(
+                    runner, target, current, descriptor.version, source_root
+                )
+                if operator.requires_maintenance and args.blue_green:
+                    raise DeployError(
+                        "Operator changes require maintenance, not --blue-green."
+                    )
             s3_transfer = nullcontext()
             if args.s3:
                 if descriptor.image_archive is None:
@@ -1843,6 +2038,7 @@ def main(
                     min_available_mb=args.min_available_mb,
                     s3_archive=s3_archive,
                     non_interactive=args.non_interactive,
+                    operator=operator,
                 )
         if built_full_release:
             _remember_verified_release(descriptor)
@@ -1851,6 +2047,8 @@ def main(
             deployed_version=descriptor.version,
         )
         print(f"Deployment complete: {descriptor.version}")
+        if args.setup_admin:
+            _setup_admin(runner, target)
         return 0
     except (DeployError, S3ArchiveError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

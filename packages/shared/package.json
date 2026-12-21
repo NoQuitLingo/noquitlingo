@@ -70,6 +70,10 @@
       "types": "./src/featureRelease.ts",
       "default": "./src/featureRelease.ts"
     },
+    "./updates": {
+      "types": "./src/updates/index.ts",
+      "default": "./src/updates/index.ts"
+    },
     "./release-notes": {
       "types": "./src/releaseNotes/index.ts",
       "default": "./src/releaseNotes/index.ts"
@@ -168,6 +172,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@lumoralingo/language-core": "workspace:*",
     "@lumoralingo/api": "workspace:*",
     "@lumoralingo/i18n": "workspace:*",
     "@noble/hashes": "^2.3.0",

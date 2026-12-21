@@ -82,6 +82,9 @@ interface CollocationScopeState {
  * Options for useCollocationLoader hook
  */
 export interface UseCollocationLoaderOptions {
+  /** Automatic extraction currently has resources only for English. */
+  learningLanguage?:
+    import("@lumoralingo/language-core").LearningLanguage | null;
   /** Number of sentences to prefetch ahead */
   prefetchAhead?: number;
   /** Enable/disable the loader */
@@ -307,17 +310,20 @@ export function useCollocationLoader(
 ): UseCollocationLoaderReturn {
   const {
     prefetchAhead = 5,
-    enabled = true,
+    enabled: requested = true,
+    learningLanguage = "en",
     generationPermission,
     publishLoading = true,
     publishBatchSize,
     publishCacheVersion = true,
     foregroundDemandPolicy = "replace",
     initialEntries,
-    cacheScopeKey = "",
+    cacheScopeKey: sourceScope = "",
     publishDiagnostics = false,
   } = options;
 
+  const enabled = requested && learningLanguage === "en";
+  const cacheScopeKey = JSON.stringify([sourceScope, learningLanguage]);
   const permissionAllowed = generationPermission?.allowed ?? true;
   const canUse = generationPermission?.canUse;
   const permissionEpochRef = useRef(0);

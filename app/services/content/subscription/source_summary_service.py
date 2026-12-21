@@ -98,7 +98,7 @@ _SHELF_DETAIL_KEYS = (
 
 def _shelf_source_item_columns() -> tuple[Any, ...]:
     return (
-        *source_item_summary_columns(),
+        *source_item_summary_columns(for_navigation=True),
         SourceItem.resources_json.label("source_item__resources"),
         *(
             SourceItem.detail_json[key].label(f"shelf__{key}")

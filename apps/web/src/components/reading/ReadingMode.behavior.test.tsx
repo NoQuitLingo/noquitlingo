@@ -179,6 +179,7 @@ const readingTrackerMocks = vi.hoisted(() => ({
 }));
 
 const sharedMocks = vi.hoisted(() => ({
+  reopenContinueBook: vi.fn().mockResolvedValue(undefined),
   useReadingBookItem: vi.fn(),
   useWordExplainer: vi.fn(),
   handleWordClick: vi.fn(),
@@ -523,6 +524,7 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
     ...actual,
     // Library persistence is exercised by the shared readingBook SQL tests.
     useReadingBookItem: sharedMocks.useReadingBookItem,
+    reopenContinueBook: sharedMocks.reopenContinueBook,
     // Workspace orchestration only. Real content/progress ownership is covered
     // by ReadingMode.persistence.behavior.test.tsx.
     loadReadingContent: async (
@@ -582,6 +584,7 @@ describe("ReadingMode behavior", () => {
   beforeEach(() => {
     apiAuthMocks.authFetch.mockReset();
     sharedMocks.useReadingBookItem.mockReset();
+    sharedMocks.reopenContinueBook.mockClear();
     cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage());
     const scope = createCacheScope("https://reader.test", "account-a");
     cacheFixture.cache.setScope(scope);
@@ -1171,6 +1174,8 @@ describe("ReadingMode behavior", () => {
 
     await waitFor(() => {
       expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledWith({
+        learning_language: "en",
+        item_type: "word",
         text: "opaque",
         mastered: true,
       });
@@ -1211,6 +1216,8 @@ describe("ReadingMode behavior", () => {
       );
       await waitFor(() => {
         expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledWith({
+          learning_language: "en",
+          item_type: term === "opaque" ? "word" : "phrase",
           text: term,
           mastered: false,
         });
@@ -1243,6 +1250,8 @@ describe("ReadingMode behavior", () => {
 
     await waitFor(() => {
       expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledWith({
+        learning_language: "en",
+        item_type: "word",
         text: "opaque",
         mastered: true,
       });
@@ -1263,9 +1272,17 @@ describe("ReadingMode behavior", () => {
       ...readingBundle(0, "Chapter One"),
       blocks: [{ type: "paragraph", sentences: ["The rule was opaque."] }],
     });
-    const logLookup = vi
-      .spyOn(vocabularyApi, "logLookup")
-      .mockResolvedValue({ status: "ok", id: 1 });
+    const logLookup = vi.spyOn(vocabularyApi, "logLookup").mockResolvedValue({
+      status: "logged",
+      id: 1,
+      operation_id: "lookup-1",
+      learning_language: "en",
+      canonical_text: "opaque",
+      item_type: "word",
+      lookup_count: 1,
+      first_looked_up_at: "2026-12-14T00:00:00Z",
+      last_looked_up_at: "2026-12-14T00:00:00Z",
+    });
     const user = userEvent.setup();
     render(
       <ToastProvider>
@@ -1300,6 +1317,8 @@ describe("ReadingMode behavior", () => {
       await user.click(mark);
       await user.click(mark);
       expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledExactlyOnceWith({
+        learning_language: "en",
+        item_type: "word",
         text: "opaque",
         mastered: false,
       });
@@ -1605,6 +1624,10 @@ describe("ReadingMode behavior", () => {
       "epub:book-one:2",
     );
     expect(chapterTwoTracker?.setAnchor).not.toHaveBeenCalled();
+    expect(sharedMocks.reopenContinueBook.mock.calls).toEqual([
+      ["epub:book-one:0"],
+      ["epub:book-one:2"],
+    ]);
     expect(readingTrackerMocks.construct).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: "epub:book-one:2" }),
       expect.anything(),
@@ -1707,6 +1730,9 @@ describe("ReadingMode behavior", () => {
     );
 
     expect(failedTracker?.setAnchor).not.toHaveBeenCalled();
+    expect(sharedMocks.reopenContinueBook).not.toHaveBeenCalledWith(
+      "epub:book-one:1",
+    );
     expect(screen.queryByRole("heading", { name: "Chapter Two" })).toBeNull();
   });
 
@@ -1984,6 +2010,9 @@ describe("ReadingMode behavior", () => {
         Array.from({ length: 200 }, (_, index) => ({
           id: index + 1,
           word: `word-${index}`,
+          learning_language: "en",
+          item_type: "word",
+          canonical_text: `word-${index}`,
           context_sentence: "The rule was opaque.",
           source_id: "epub:book-one:0",
           created_at: "2026-06-11T00:00:00Z",
@@ -2017,6 +2046,7 @@ describe("ReadingMode behavior", () => {
     expect(idleCallbacks).toHaveLength(0);
     expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledTimes(1);
     expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledWith(
+      "en",
       "epub:book-one:0",
       200,
       0,
@@ -2054,6 +2084,9 @@ describe("ReadingMode behavior", () => {
       {
         id: 601,
         word: "retained",
+        learning_language: "en",
+        item_type: "word",
+        canonical_text: "retained",
         context_sentence: "A retained sentence.",
         source_id: `epub:${artifactId}@u3:2`,
         created_at: "2026-06-11T00:00:00Z",
@@ -2061,6 +2094,9 @@ describe("ReadingMode behavior", () => {
       {
         id: 602,
         word: "leaked",
+        learning_language: "en",
+        item_type: "word",
+        canonical_text: "leaked",
         context_sentence: "A retained sentence.",
         source_id: `epub:${artifactId}@u4:8`,
         created_at: "2026-06-11T00:00:00Z",
@@ -2068,6 +2104,9 @@ describe("ReadingMode behavior", () => {
       {
         id: 603,
         word: "ambiguous",
+        learning_language: "en",
+        item_type: "word",
+        canonical_text: "ambiguous",
         context_sentence: "A repeated sentence.",
         source_id: `epub:${artifactId}@u3:2`,
         created_at: "2026-06-11T00:00:00Z",
@@ -2438,6 +2477,7 @@ describe("ReadingMode behavior", () => {
       settings: null,
     });
     expect(readingApiMocks.getReadingBundle).not.toHaveBeenCalled();
+    expect(sharedMocks.reopenContinueBook).not.toHaveBeenCalled();
     expect((await screen.findAllByText("Completed")).length).toBeGreaterThan(0);
   });
 

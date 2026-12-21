@@ -30,10 +30,20 @@ describe("learningStateAdapter", () => {
     });
 
     await getReviewQueue(20, settings);
-    await setLexicalMastery({ text: "focus", mastered: true }, settings);
+    await setLexicalMastery(
+      {
+        learning_language: "en",
+        item_type: "word",
+        text: "focus",
+        mastered: true,
+      },
+      settings,
+    );
 
     expect(getQueue).toHaveBeenCalledWith(20);
     expect(masteryMock).toHaveBeenCalledWith({
+      learning_language: "en",
+      item_type: "word",
       text: "focus",
       mastered: true,
     });

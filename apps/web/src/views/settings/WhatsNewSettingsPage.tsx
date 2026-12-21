@@ -3,6 +3,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { readReleaseNotes } from "@lumoralingo/shared/release-notes";
 
 import AppTopNav from "../../components/layout/AppTopNav";
+import { ReleaseHighlights } from "../../components/ReleaseHighlights";
 import { BackIconButton } from "../../components/ui/BackIconButton";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { navigateBackOr } from "../../utils/navigation";
@@ -32,16 +33,11 @@ export default function WhatsNewSettingsPage() {
           {releases.length ? (
             <div className="space-y-8">
               {releases.map(({ id, version, highlights }) => (
-                <article key={id} className="space-y-3">
-                  <h2 className="text-lg font-semibold">
-                    {t("settings:screen.version", { version })}
-                  </h2>
-                  <ul className="list-disc space-y-2 ps-5 leading-relaxed text-text-secondary">
-                    {highlights.map((highlight) => (
-                      <li key={highlight}>{highlight}</li>
-                    ))}
-                  </ul>
-                </article>
+                <ReleaseHighlights
+                  key={id}
+                  version={version}
+                  highlights={highlights}
+                />
               ))}
             </div>
           ) : (

@@ -2,7 +2,6 @@ from app.services.content.core.epub_article_projection import (
     EPUB_UNIT_METADATA_FIELDS as EPUB_UNIT_METADATA_FIELDS,
     EPUB_UNIT_INDEX_METADATA_FIELDS as EPUB_UNIT_INDEX_METADATA_FIELDS,
     _EPUB_INTERNAL_SPAN_FIELDS as _EPUB_INTERNAL_SPAN_FIELDS,
-    _WORD_RE as _WORD_RE,
     count_article_words as count_article_words,
     get_article_content_profile as get_article_content_profile,
     get_article_progress_unit as get_article_progress_unit,
@@ -22,14 +21,15 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database.learning_statistics import reading_target_is_mastered
 from app.models.content.content_schemas import SourceType
 from app.models.orm import (
     ContentProgress,
     ReadingReviewTarget,
     ReviewSchedule,
-    UserMasteredLexicalItem,
     SentenceLearningRecord,
 )
+from app.services.content.core.content_bundle_overlay_service import overlay_language
 from app.services.learning.progress_activity import progress_activity_at
 from app.services.learning.sentence_study_projection import (
     latest_study_observation_clause,
@@ -77,6 +77,43 @@ def _prepare_epub_articles(filename: str | None):
     )
 
 
+async def _chapter_study_stats(
+    db: AsyncSession, user_id: str, source_ids: list[str], learning_language: str | None
+):
+    """Study responses belong to the book's learning language; anchors do not."""
+    if learning_language is None:
+        return {}
+    study_stats_result = await db.execute(
+        select(
+            SentenceLearningRecord.source_id,
+            func.count(SentenceLearningRecord.id).label("studied_count"),
+            func.count(SentenceLearningRecord.id)
+            .filter(SentenceLearningRecord.initial_response == "clear")
+            .label("clear_count"),
+            func.count(SentenceLearningRecord.id)
+            .filter(SentenceLearningRecord.initial_response == "unclear")
+            .label("unclear_count"),
+            func.max(SentenceLearningRecord.sentence_index).label("max_index"),
+            func.max(SentenceLearningRecord.updated_at).label("last_studied_at"),
+        )
+        .where(SentenceLearningRecord.user_id == user_id)
+        .where(SentenceLearningRecord.learning_language == learning_language)
+        .where(SentenceLearningRecord.source_id.in_(source_ids))
+        .where(latest_study_observation_clause())
+        .group_by(SentenceLearningRecord.source_id)
+    )
+    return {
+        row.source_id: {
+            "studied_count": row.studied_count or 0,
+            "clear_count": row.clear_count or 0,
+            "unclear_count": row.unclear_count or 0,
+            "max_index": row.max_index,
+            "last_studied_at": row.last_studied_at,
+        }
+        for row in study_stats_result.fetchall()
+    }
+
+
 async def list_epub_articles_with_status(
     filename: Optional[str],
     user_id: str,
@@ -97,34 +134,12 @@ async def list_epub_articles_with_status(
 
         source_ids = [article["source_id"] for article in valid_articles]
 
-        study_stats_result = await db.execute(
-            select(
-                SentenceLearningRecord.source_id,
-                func.count(SentenceLearningRecord.id).label("studied_count"),
-                func.count(SentenceLearningRecord.id)
-                .filter(SentenceLearningRecord.initial_response == "clear")
-                .label("clear_count"),
-                func.count(SentenceLearningRecord.id)
-                .filter(SentenceLearningRecord.initial_response == "unclear")
-                .label("unclear_count"),
-                func.max(SentenceLearningRecord.sentence_index).label("max_index"),
-                func.max(SentenceLearningRecord.updated_at).label("last_studied_at"),
-            )
-            .where(SentenceLearningRecord.user_id == user_id)
-            .where(SentenceLearningRecord.source_id.in_(source_ids))
-            .where(latest_study_observation_clause())
-            .group_by(SentenceLearningRecord.source_id)
+        learning_language = await overlay_language(
+            db, user_id, valid_articles[0].get("content_language")
         )
-        study_stats = {
-            row.source_id: {
-                "studied_count": row.studied_count or 0,
-                "clear_count": row.clear_count or 0,
-                "unclear_count": row.unclear_count or 0,
-                "max_index": row.max_index,
-                "last_studied_at": row.last_studied_at,
-            }
-            for row in study_stats_result.fetchall()
-        }
+        study_stats = await _chapter_study_stats(
+            db, user_id, source_ids, learning_language
+        )
 
         progress_rows_result = await db.execute(
             select(
@@ -236,6 +251,7 @@ async def get_article_status(
                     "index": idx,
                     "title": article.get("title", f"Chapter {idx + 1}"),
                     "source_id": source_id,
+                    "content_language": article.get("content_language"),
                     "sentence_count": sentence_count,
                     "progress_total": progress_total,
                     "content_profile": content_profile,
@@ -249,34 +265,12 @@ async def get_article_status(
 
         source_ids = [article["source_id"] for article in valid_articles]
 
-        study_stats_result = await db.execute(
-            select(
-                SentenceLearningRecord.source_id,
-                func.count(SentenceLearningRecord.id).label("studied_count"),
-                func.count(SentenceLearningRecord.id)
-                .filter(SentenceLearningRecord.initial_response == "clear")
-                .label("clear_count"),
-                func.count(SentenceLearningRecord.id)
-                .filter(SentenceLearningRecord.initial_response == "unclear")
-                .label("unclear_count"),
-                func.max(SentenceLearningRecord.sentence_index).label("max_index"),
-                func.max(SentenceLearningRecord.updated_at).label("last_studied_at"),
-            )
-            .where(SentenceLearningRecord.user_id == user_id)
-            .where(SentenceLearningRecord.source_id.in_(source_ids))
-            .where(latest_study_observation_clause())
-            .group_by(SentenceLearningRecord.source_id)
+        learning_language = await overlay_language(
+            db, user_id, valid_articles[0].get("content_language")
         )
-        study_stats = {
-            row.source_id: {
-                "studied_count": row.studied_count or 0,
-                "clear_count": row.clear_count or 0,
-                "unclear_count": row.unclear_count or 0,
-                "max_index": row.max_index,
-                "last_studied_at": row.last_studied_at,
-            }
-            for row in study_stats_result.fetchall()
-        }
+        study_stats = await _chapter_study_stats(
+            db, user_id, source_ids, learning_language
+        )
 
         progress_rows_result = await db.execute(
             select(
@@ -293,26 +287,16 @@ async def get_article_status(
             row.source_id: row for row in progress_rows_result.fetchall()
         }
 
-        mastered_target = (
-            select(UserMasteredLexicalItem.id)
-            .where(
-                UserMasteredLexicalItem.user_id == user_id,
-                UserMasteredLexicalItem.item_type == ReadingReviewTarget.kind,
-                UserMasteredLexicalItem.canonical_text
-                == ReadingReviewTarget.lexical_key,
-            )
-            .correlate(ReadingReviewTarget)
-            .exists()
-        )
         review_counts = await db.execute(
             select(ReadingReviewTarget.source_id, func.count())
             .join(ReviewSchedule, ReviewSchedule.id == ReadingReviewTarget.schedule_id)
             .where(
                 ReadingReviewTarget.user_id == user_id,
+                ReadingReviewTarget.learning_language == learning_language,
                 ReadingReviewTarget.material_status == "canonical",
                 ReadingReviewTarget.source_id.in_(source_ids),
                 ReviewSchedule.status == "active",
-                ~mastered_target,
+                ~reading_target_is_mastered(),
             )
             .group_by(ReadingReviewTarget.source_id)
         )

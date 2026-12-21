@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from pydantic import EmailStr, TypeAdapter, ValidationError
-from sqlalchemy import and_, delete, func, select, update
+from sqlalchemy import and_, case, delete, func, select, update
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.exc import IntegrityError
 
@@ -20,6 +20,7 @@ from app.models.auth.auth_schemas import (
     SocialLoginFinish,
     SocialLoginStart,
     SocialLoginStarted,
+    SocialProvider,
 )
 from app.models.auth.social_login_orm import SocialIdentity, SocialLoginAttempt
 from app.models.auth.user_orm import User
@@ -32,9 +33,11 @@ from app.services.core.signup_invites import (
     require_invitation_code,
 )
 from app.services.core.signup_terms import require_signup_terms
+from app.services.policy import Admission
 
 EMAIL = TypeAdapter(EmailStr)
 ATTEMPT_TTL = timedelta(minutes=10)
+MOBILE_RECEIPT_TTL = timedelta(minutes=2)
 
 
 @dataclass(frozen=True)
@@ -48,10 +51,9 @@ def digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-async def start(sessions, request: SocialLoginStart) -> SocialLoginStarted:
-    config = upstream.provider_config(request.provider, request.channel)
-    if config is None:
-        raise upstream.unavailable()
+async def start(
+    sessions, request: SocialLoginStart, config: upstream.Provider
+) -> SocialLoginStarted:
     attempt_id, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     url = config.authorization_url(attempt_id, nonce)
     async with open_async_session(sessions) as db:
@@ -63,8 +65,12 @@ async def start(sessions, request: SocialLoginStart) -> SocialLoginStarted:
             SocialLoginAttempt(
                 id=attempt_id,
                 nonce=nonce,
-                provider=request.provider,
+                provider=config.name,
                 channel=request.channel,
+                surface=config.surface,
+                flow=config.flow,
+                client_id=config.client_id,
+                redirect_uri=config.redirect_uri,
                 challenge=request.challenge,
                 terms_version=request.terms_version,
                 expires_at=now + ATTEMPT_TTL,
@@ -77,20 +83,42 @@ async def start(sessions, request: SocialLoginStart) -> SocialLoginStarted:
 
 
 async def record_callback(
-    sessions, provider: str, state: str, code: str | None, *, cancelled: bool
+    sessions,
+    provider: SocialProvider,
+    state: str,
+    code: str | None,
+    *,
+    surface: upstream.Surface,
+    cancelled: bool,
 ):
+    config = upstream.browser_provider(provider, surface)
+    if config is None:
+        raise upstream.unavailable()
     receipt = secrets.token_urlsafe(32)
     async with open_async_session(sessions) as db:
+        now = utc_now()
+        deadline = now + MOBILE_RECEIPT_TTL
+        mobile = SocialLoginAttempt.channel.in_(("ios", "android"))
+        # The state is the random attempt ID. Check the complete browser binding
+        # in the one-shot update, including for cancellation and upstream errors.
         statement = update(SocialLoginAttempt).where(
             SocialLoginAttempt.id == state,
+            SocialLoginAttempt.surface == surface,
             SocialLoginAttempt.provider == provider,
-            SocialLoginAttempt.expires_at > utc_now(),
+            SocialLoginAttempt.flow == "browser",
+            SocialLoginAttempt.client_id == config.client_id,
+            SocialLoginAttempt.redirect_uri == config.redirect_uri,
+            SocialLoginAttempt.expires_at > now,
             SocialLoginAttempt.callback_digest.is_(None),
         )
-        if provider == "apple":
-            statement = statement.where(SocialLoginAttempt.channel != "ios")
+        if upstream.mobile_redirect() is None:
+            statement = statement.where(~mobile)
         channel = await db.scalar(
             statement.values(
+                expires_at=case(
+                    (and_(mobile, SocialLoginAttempt.expires_at > deadline), deadline),
+                    else_=SocialLoginAttempt.expires_at,
+                ),
                 callback_digest=digest(receipt),
                 callback_code=upstream.seal(code)
                 if code
@@ -105,23 +133,31 @@ async def record_callback(
     return channel, receipt
 
 
-def _attempt_proof(request: DesktopSocialLoginFinish):
+def _attempt_proof(request: DesktopSocialLoginFinish, surface: upstream.Surface):
+    if upstream.public_origin(surface) is None:
+        raise upstream.unavailable()
     return (
         SocialLoginAttempt.id == request.attempt_id,
+        SocialLoginAttempt.surface == surface,
+        SocialLoginAttempt.client_id.is_not(None),
         SocialLoginAttempt.challenge == digest(request.verifier),
         SocialLoginAttempt.expires_at > utc_now(),
     )
 
 
 async def finish_desktop(
-    sessions, request: DesktopSocialLoginFinish
+    sessions, request: DesktopSocialLoginFinish, *, surface: upstream.Surface
 ) -> SocialLoginResult | None:
-    desktop = SocialLoginAttempt.channel == "desktop"
+    desktop = and_(
+        SocialLoginAttempt.channel == "desktop",
+        SocialLoginAttempt.flow == "browser",
+        SocialLoginAttempt.redirect_uri.is_not(None),
+    )
     async with open_async_session(sessions) as db:
         attempt = (
             await db.execute(
                 select(SocialLoginAttempt.callback_digest).where(
-                    *_attempt_proof(request), desktop
+                    *_attempt_proof(request, surface), desktop
                 )
             )
         ).one_or_none()
@@ -133,10 +169,17 @@ async def finish_desktop(
         sessions,
         request,
         and_(desktop, SocialLoginAttempt.callback_digest.is_not(None)),
+        surface=surface,
     )
 
 
-async def finish(sessions, request: SocialLoginFinish) -> SocialLoginResult:
+async def finish(
+    sessions,
+    request: SocialLoginFinish,
+    *,
+    surface: upstream.Surface,
+    admission: Admission | None,
+) -> SocialLoginResult:
     if request.native_code and not request.callback_receipt:
         return await _finish(
             sessions,
@@ -144,9 +187,13 @@ async def finish(sessions, request: SocialLoginFinish) -> SocialLoginResult:
             and_(
                 SocialLoginAttempt.channel == "ios",
                 SocialLoginAttempt.provider == "apple",
+                SocialLoginAttempt.flow == "apple_native",
+                SocialLoginAttempt.redirect_uri.is_(None),
             ),
+            surface=surface,
             native_code=request.native_code,
             invitation_code=request.invitation_code,
+            admission=admission,
         )
     if request.callback_receipt and not request.native_code:
         return await _finish(
@@ -154,9 +201,13 @@ async def finish(sessions, request: SocialLoginFinish) -> SocialLoginResult:
             request,
             and_(
                 SocialLoginAttempt.channel != "desktop",
+                SocialLoginAttempt.flow == "browser",
+                SocialLoginAttempt.redirect_uri.is_not(None),
                 SocialLoginAttempt.callback_digest == digest(request.callback_receipt),
             ),
+            surface=surface,
             invitation_code=request.invitation_code,
+            admission=admission,
         )
     raise upstream.invalid()
 
@@ -166,25 +217,38 @@ async def _finish(
     request: DesktopSocialLoginFinish,
     handoff: ColumnElement[bool],
     *,
+    surface: upstream.Surface,
     native_code: str | None = None,
     invitation_code: str | None = None,
+    admission: Admission | None = None,
 ) -> SocialLoginResult:
     async with open_async_session(sessions) as db:
-        claim = delete(SocialLoginAttempt).where(*_attempt_proof(request), handoff)
+        claim = delete(SocialLoginAttempt).where(
+            *_attempt_proof(request, surface), handoff
+        )
         attempt = (
             await db.execute(
                 claim.returning(
                     SocialLoginAttempt.provider,
                     SocialLoginAttempt.channel,
+                    SocialLoginAttempt.client_id,
+                    SocialLoginAttempt.redirect_uri,
                     SocialLoginAttempt.nonce,
                     SocialLoginAttempt.callback_code,
                     SocialLoginAttempt.terms_version,
                 )
             )
         ).one_or_none()
+        if attempt is None:
+            raise upstream.invalid()
+        # Credentials may rotate, but a different client must not claim this
+        # handoff. Use the exact redirect persisted before opening the browser.
+        config = upstream.Provider(
+            attempt.provider, attempt.client_id, attempt.redirect_uri, surface
+        )
+        if upstream.configured_client_id(config.name, config.flow) != config.client_id:
+            raise upstream.unavailable()
         await db.commit()
-    if attempt is None:
-        raise upstream.invalid()
     code = native_code
     if code is None:
         if attempt.callback_code == "":
@@ -192,9 +256,6 @@ async def _finish(
         if attempt.callback_code is None:
             raise upstream.unavailable()
         code = upstream.unseal(attempt.callback_code)
-    config = upstream.provider_config(attempt.provider, attempt.channel)
-    if config is None:
-        raise upstream.unavailable()
     identity = await upstream.exchange(
         config,
         request.attempt_id,
@@ -209,6 +270,7 @@ async def _finish(
         attempt.terms_version,
         invitation_code,
         allow_registration=attempt.channel != "desktop",
+        admission=admission,
     )
 
 
@@ -244,6 +306,7 @@ async def _resolve_account(
     invitation_code,
     *,
     allow_registration: bool,
+    admission: Admission | None,
 ) -> SocialLoginResult:
     # A concurrent first sign-in can win either the email or issuer/subject
     # constraint. Roll back the entire losing write, then read the winner.
@@ -258,6 +321,7 @@ async def _resolve_account(
                     terms_version,
                     invitation_code,
                     allow_registration=allow_registration,
+                    admission=admission,
                 )
                 await db.commit()
                 return result
@@ -277,6 +341,7 @@ async def _admit_account(
     invitation_code,
     *,
     allow_registration: bool,
+    admission: Admission | None,
 ) -> SocialLoginResult:
     now = utc_now()
     identity_key = (config.name, claims.subject)
@@ -293,6 +358,7 @@ async def _admit_account(
             "Choose the provider account you originally signed in with.",
         )
     needs_verification = False
+    invite = None
     if owner is None:
         invite_signup = provider_invite_signup_available()
         if not allow_registration or not (
@@ -369,6 +435,14 @@ async def _admit_account(
         )
         saved[config.client_id] = claims.apple_refresh_token
         identity.revocation_tokens = upstream.seal(json.dumps(saved))
+    if owner is None and admission is not None:
+        await db.flush()
+        await admission(
+            db,
+            email=user.email,
+            invitation_applied=invite is not None,
+            provider=config.name,
+        )
     return SocialLoginResult(
         user=AuthenticatedUser(
             id=user.id,

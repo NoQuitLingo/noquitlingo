@@ -22,50 +22,21 @@ import {
 } from "./mobileUnifiedPlayerLayout";
 
 describe("mobile unified player layout", () => {
-  it("keeps global collocation preferences out of podcast session tools", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "podcast",
-    });
+  it.each(["podcast", "audiobook"] as const)(
+    "starts %s masked with segment Loop in the transcript, not the footer",
+    (sourceType) => {
+      const layout = getMobileUnifiedPlayerLayout({ sourceType });
 
-    expect(layout.primaryHeaderSections).toEqual(["playback"]);
-    expect(layout.inlineToolSections).toEqual([]);
-    expect(layout.footerControlRows).toEqual(["loopControls"]);
-    expect(layout.modalToolSections).toEqual([]);
-  });
-
-  it("keeps global collocation preferences out of audiobook session tools", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "audiobook",
-    });
-
-    expect(layout.primaryHeaderSections).toEqual(["playback"]);
-    expect(layout.inlineToolSections).toEqual([]);
-    expect(layout.modalToolSections).toEqual([]);
-  });
-
-  it("defaults Podcast to Mask and keeps Audiobook visible", () => {
-    expect(getMobileUnifiedInitialTranscriptVisibility("podcast")).toBe("mask");
-    expect(getMobileUnifiedInitialTranscriptVisibility("audiobook")).toBe(
-      "show",
-    );
-  });
-
-  it("merges Podcast visibility and Session Tools into the compact header", () => {
-    const layout = getMobileUnifiedPlayerLayout({ sourceType: "podcast" });
-
-    expect(layout.headerControlRows).toEqual([
-      "transcriptVisibility",
-      "sessionControls",
-    ]);
-    expect(layout.headerControlRows).not.toContain("modeSwitch");
-    expect(layout.footerControlRows).toEqual(["loopControls"]);
-  });
-
-  it("uses only Session Tools for audiobook compact headers", () => {
-    const layout = getMobileUnifiedPlayerLayout({ sourceType: "audiobook" });
-
-    expect(layout.headerControlRows).toEqual(["sessionControls"]);
-  });
+      expect(getMobileUnifiedInitialTranscriptVisibility(sourceType)).toBe(
+        "mask",
+      );
+      expect(layout.primaryHeaderSections).toEqual(["playback"]);
+      expect(layout.headerControlRows).toEqual(["sessionControls"]);
+      expect(layout.inlineToolSections).toEqual(["segmentLoop"]);
+      expect(layout.footerControlRows).toEqual([]);
+      expect(layout.modalToolSections).toEqual([]);
+    },
+  );
 
   it("keeps the Study Basket sheet header and body on the Web card surface", () => {
     const source = readFileSync(

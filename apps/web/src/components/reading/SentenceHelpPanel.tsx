@@ -42,7 +42,6 @@ export function useWebSentenceHelp({ onClose, ...selection }: PanelOptions) {
     generationPermission: permission,
     explanationClient,
     followUpClient: permission.allowed ? followUpClient : undefined,
-    learningLanguage: settings.learningLanguage,
     explanationLocale: settings.explanationLocale,
   });
   const { t } = useI18n();

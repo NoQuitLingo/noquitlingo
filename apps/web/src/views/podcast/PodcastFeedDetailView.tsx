@@ -48,10 +48,8 @@ import {
   Download,
   AlertCircle,
   Check,
-  CheckCheck,
   HardDrive,
   Plus,
-  BookOpen,
   Heart,
   ListPlus,
   RefreshCw,
@@ -76,23 +74,28 @@ import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
 import PodcastBackgroundAmbience from "../../components/podcast/PodcastBackgroundAmbience";
-import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
+import {
+  PodcastDownloadedButton,
+  PodcastDownloadedIcon,
+} from "../../components/podcast/PodcastDownloadedButton";
 import {
   PODCAST_EPISODE_ACTION_BUTTON_CLASS,
   PODCAST_EPISODE_ACTION_ICON_CLASS,
+  PODCAST_EPISODE_NEUTRAL_ACTION_CLASS,
+  PODCAST_EPISODE_SWIPE_ICON_CLASS,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
+import { PodcastEpisodeTranscriptIcon } from "../../components/podcast/PodcastEpisodeTranscriptIcon";
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import {
   getTranscriptDesktopButtonClass,
-  getTranscriptActionIconKind,
+  canShowPodcastTranscriptAction,
   getTranscriptActionMeta,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
-  shouldRenderTranscriptSpinner,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
@@ -102,7 +105,10 @@ import {
   getLocalPodcastEpisodesBatch,
 } from "../../utils/podcastLocalAdapter";
 import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
-import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
+import {
+  runDesktopPodcastTranscription,
+  useDesktopPodcastTranscriptionAvailable,
+} from "./runDesktopPodcastTranscription";
 import { resolveLocalOnlyTranscriptStatus } from "./podcastTranscriptionJobs";
 import { getTerminalDownloadMessage } from "./podcastDownloadPresentation";
 import {
@@ -206,6 +212,7 @@ export default function PodcastFeedDetailView() {
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
     desktopRuntime && desktopRuntimeState?.desktopRuntimeMode === "local-only";
+  const canTranscribe = useDesktopPodcastTranscriptionAvailable(localOnlyMode);
   const runtimeReady = !desktopRuntime || !desktopRuntimeState?.loading;
 
   const cache = getWebClientCache();
@@ -1126,16 +1133,7 @@ export default function PodcastFeedDetailView() {
                 ),
                 "info",
               );
-              return;
             }
-            addToast(
-              t(
-                forceRestart
-                  ? "podcast:feed.transcript.savingAgain"
-                  : "podcast:feed.transcript.saving",
-              ),
-              "info",
-            );
           },
           transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
           activity: {
@@ -1332,7 +1330,14 @@ export default function PodcastFeedDetailView() {
         },
         showProgress: () => {
           closeInteractions();
-          addToast(t("podcast:feed.transcript.progressHint"), "info");
+          addToast(
+            t(
+              canTranscribe
+                ? "podcast:feed.transcript.progressHint"
+                : "podcast:transcription.inProgressMessage",
+            ),
+            "info",
+          );
         },
         startTranscription: (forceRestart) => {
           closeInteractions();
@@ -1345,7 +1350,7 @@ export default function PodcastFeedDetailView() {
       });
       const pressController = createTranscriptLongPressController({
         onClick: controller.onPrimaryAction,
-        onLongPress: controller.onLongPressAction,
+        onLongPress: canTranscribe ? controller.onLongPressAction : undefined,
       });
 
       return {
@@ -1371,7 +1376,13 @@ export default function PodcastFeedDetailView() {
         },
       };
     },
-    [addToast, handleIntensiveListening, openTranscriptConfirmAction],
+    [
+      addToast,
+      canTranscribe,
+      handleIntensiveListening,
+      openTranscriptConfirmAction,
+      t,
+    ],
   );
 
   // Render intensive listening button
@@ -1385,12 +1396,13 @@ export default function PodcastFeedDetailView() {
     const preparing = preparingTranscripts.has(
       `${renderGeneration}:${episode.id}`,
     );
+    if (!canShowPodcastTranscriptAction(status, canTranscribe)) return null;
     const desktopButtonClass = getTranscriptDesktopButtonClass(status);
     const pressHandlers = createTranscriptPressHandlers(episode, status);
     const title =
       status === "none"
         ? t("podcast:feed.transcript.generateForIntensive")
-        : formatMessage(getTranscriptActionMeta(status).title);
+        : formatMessage(getTranscriptActionMeta(status, canTranscribe).title);
 
     return (
       <button
@@ -1405,14 +1417,7 @@ export default function PodcastFeedDetailView() {
         className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${desktopButtonClass} disabled:opacity-60`}
         title={title}
       >
-        {preparing || shouldRenderTranscriptSpinner(status) ? (
-          <Loader2
-            aria-hidden="true"
-            className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} motion-safe:animate-spin`}
-          />
-        ) : (
-          <BookOpen className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
-        )}
+        <PodcastEpisodeTranscriptIcon status={status} preparing={preparing} />
       </button>
     );
   };
@@ -1575,7 +1580,7 @@ export default function PodcastFeedDetailView() {
           e.stopPropagation();
           handleDownloadClick(episode);
         }}
-        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
+        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${PODCAST_EPISODE_NEUTRAL_ACTION_CLASS}`}
         title={t("podcast:feed.download.offline")}
       >
         <Download className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
@@ -1993,9 +1998,7 @@ export default function PodcastFeedDetailView() {
               );
               const transcriptActionMeta = getTranscriptActionMeta(
                 episodeTranscriptStatus,
-              );
-              const transcriptActionIconKind = getTranscriptActionIconKind(
-                episodeTranscriptStatus,
+                canTranscribe,
               );
               const mobileTranscriptPressHandlers =
                 createTranscriptPressHandlers(
@@ -2008,7 +2011,7 @@ export default function PodcastFeedDetailView() {
                 {
                   icon: (
                     <Heart
-                      className="w-4 h-4"
+                      className={PODCAST_EPISODE_SWIPE_ICON_CLASS}
                       fill={
                         favoriteEpisodeIds.has(episode.id)
                           ? "currentColor"
@@ -2030,23 +2033,26 @@ export default function PodcastFeedDetailView() {
                   ),
                 },
                 {
-                  icon: <ListPlus className="w-4 h-4" />,
+                  icon: (
+                    <ListPlus className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
+                  ),
                   onClick: () => setPlaylistDialogEpisode(episode),
                   className:
                     "text-text-secondary bg-surface-raised border-border border",
                   title: t("podcast:actions.addEpisodeToPlaylist"),
                 },
                 {
-                  icon:
-                    preparingTranscript ||
-                    transcriptActionIconKind === "loader" ? (
-                      <Loader2
-                        aria-hidden="true"
-                        className="w-4 h-4 motion-safe:animate-spin"
-                      />
-                    ) : (
-                      <BookOpen className="w-4 h-4" />
-                    ),
+                  icon: (
+                    <PodcastEpisodeTranscriptIcon
+                      compact
+                      status={episodeTranscriptStatus}
+                      preparing={preparingTranscript}
+                    />
+                  ),
+                  show: canShowPodcastTranscriptAction(
+                    episodeTranscriptStatus,
+                    canTranscribe,
+                  ),
                   onClick: mobileTranscriptPressHandlers.onClick,
                   onPointerDown: mobileTranscriptPressHandlers.onPointerDown,
                   onPointerUp: mobileTranscriptPressHandlers.onPointerUp,
@@ -2067,11 +2073,15 @@ export default function PodcastFeedDetailView() {
                 },
                 {
                   icon: isDownloading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2
+                      className={`${PODCAST_EPISODE_SWIPE_ICON_CLASS} animate-spin`}
+                    />
                   ) : isOffline ? (
-                    <CheckCheck className="h-[19px] w-[19px]" />
+                    <PodcastDownloadedIcon
+                      className={PODCAST_EPISODE_SWIPE_ICON_CLASS}
+                    />
                   ) : (
-                    <Download className="w-4 h-4" />
+                    <Download className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
                   ),
                   onClick: () => handleDownloadClick(episode),
                   show: terminalDownloadMessage === null,
@@ -2115,7 +2125,6 @@ export default function PodcastFeedDetailView() {
                   isLoading={isLoading}
                   isResolving={resolvingEpisodeId === episode.id}
                   isFinished={isFinished}
-                  isOffline={isOffline}
                   position={position}
                   progressPercent={progressPercent}
                   isDownloading={isDownloading}

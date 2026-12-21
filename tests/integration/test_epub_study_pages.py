@@ -102,12 +102,12 @@ async def test_one_large_click_array_uses_bounded_normalization_batches(
     batches = []
     original = overlays.study_click_lexical_items
 
-    def observed(values, other):
+    def observed(values, other, learning_language):
         batches.append(
             (len(values), sum(len(v.encode()) for v in values if isinstance(v, str)))
         )
         assert not other
-        return original(values, other)
+        return original(values, other, learning_language)
 
     monkeypatch.setattr(overlays, "study_click_lexical_items", observed)
     run = book.files.work.run

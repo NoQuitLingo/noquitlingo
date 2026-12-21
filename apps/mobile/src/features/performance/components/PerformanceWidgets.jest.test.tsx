@@ -403,7 +403,7 @@ describe("PerformanceWidgets", () => {
     }
   });
 
-  it("keeps the latest activity cell away from the right clipping edge", () => {
+  it("keeps the latest activity cell clear of the trailing edge", () => {
     const view = render(
       <LearningActivityHeatmap
         dailyData={[
@@ -420,7 +420,7 @@ describe("PerformanceWidgets", () => {
 
     const list = view.UNSAFE_getByType(VirtualizedList);
     expect(list.props.contentContainerStyle).toMatchObject({
-      paddingRight: 20,
+      paddingEnd: 20,
     });
     expect(
       list.props.data

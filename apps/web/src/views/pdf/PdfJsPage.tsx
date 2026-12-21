@@ -146,6 +146,8 @@ export type PdfNativeQuadPoint = {
 };
 
 export type PdfTextSelection = {
+  // A live DOM Range mutates in place as WebKit moves a selection handle.
+  matchesRange?: (range: Range) => boolean;
   text: string;
   context: string;
   pageIndex: number;
@@ -265,8 +267,8 @@ interface PdfJsPageProps {
   fallbackTextPage?: PdfTextPage | null;
   onSavedHighlightClick?: (event: PdfSavedHighlightClick) => void;
   onRenderError?: (error: unknown) => void;
-  onRenderSuccess?: () => void;
-  onCanvasRenderSuccess?: () => void;
+  onRenderSuccess?: (hasSelectableText: boolean) => void;
+  onCanvasRenderSuccess?: () => void | (() => void);
   onCanvasRenderError?: (error: unknown) => void;
 }
 
@@ -448,7 +450,7 @@ const renderStructuredTextLayer = (
     let edge = rtl ? first.x + first.width : first.x;
     for (const { text, box, before, after } of words) {
       const element = document.createElement("span");
-      element.textContent = after === null ? text + " " : text;
+      element.textContent = text;
       const height = box.height * scaleY;
       const gap = rtl ? edge - box.x - box.width : box.x - edge;
       Object.assign(element.style, {
@@ -467,7 +469,7 @@ const renderStructuredTextLayer = (
       // Keep separators in the zero-font line, outside the lexical word box.
       if (before) appendSeparator(before);
       line.append(element);
-      if (after) appendSeparator(after);
+      if (after !== "") appendSeparator(after ?? " ");
       edge = rtl ? box.x : box.x + box.width;
     }
     fragment.append(line);
@@ -526,6 +528,26 @@ const renderStructuredTextLayer = (
   }
   appendLine();
   textLayer.append(fragment);
+
+  // CSS width positions the next token but does not fit the transparent
+  // glyphs. WebKit's handles and the saved PDF quads follow the glyphs.
+  // Read all natural advances before writing transforms (one layout pass).
+  const range = document.createRange();
+  if (typeof range.getBoundingClientRect !== "function") return;
+  const runs = Array.from(textLayer.querySelectorAll("span"), (word) => {
+    range.selectNodeContents(word);
+    const width = range.getBoundingClientRect().width;
+    return {
+      word,
+      fit: width > 0 ? word.getBoundingClientRect().width / width : 1,
+    };
+  });
+  for (const { word, fit } of runs) {
+    if (fit <= 0 || !Number.isFinite(fit)) continue;
+    word.style.transformOrigin =
+      word.parentElement?.dir === "rtl" ? "100% 0" : "0 0";
+    word.style.transform = `scaleX(${fit})`;
+  }
 };
 
 const mergeSelectionRects = (rects: PdfSelectionRect[]) => {
@@ -730,8 +752,17 @@ export function PdfJsPage({
 }: PdfJsPageProps) {
   const { formatter, t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const paintedPage = useRef<{
+    document: PdfDocumentProxyLike;
+    pageNumber: number;
+  } | null>(null);
   const pageRef = useRef<HTMLDivElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
+  const structuredLayer = useRef<{
+    document: PdfDocumentProxyLike;
+    pageNumber: number;
+    source: PdfTextPage;
+  } | null>(null);
   const onRenderErrorRef = useRef(onRenderError);
   const onRenderSuccessRef = useRef(onRenderSuccess);
   const onCanvasRenderSuccessRef = useRef(onCanvasRenderSuccess);
@@ -744,10 +775,43 @@ export function PdfJsPage({
     selectionChanged: boolean;
   } | null>(null);
   const touchEndReportTimerRef = useRef<number | null>(null);
-  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
-  const [pageGeometry, setPageGeometry] = useState<PdfPageGeometry | null>(
-    null,
-  );
+  // Size mounted pages in the same commit as their unmounted placeholders.
+  // Waiting for getPage() leaves the old canvas holding the previous height.
+  const [paint, setPaint] = useState<
+    | (PdfPageGeometry & {
+        document: PdfDocumentProxyLike;
+        pageNumber: number;
+        scale: number;
+      })
+    | null
+  >(null);
+  // Project both directions of the same transform. A saved quad must
+  // follow its glyphs even before PDF.js repaints at the new resolution.
+  const pageGeometry = useMemo<PdfPageGeometry | null>(() => {
+    if (paint?.document !== pdfDocument || paint.pageNumber !== pageNumber)
+      return null;
+    if (paint.scale === scale) return paint;
+    const ratio = scale / paint.scale;
+    const { convertToPdfPoint, convertToViewportPoint } = paint;
+    return {
+      ...paint,
+      viewportWidth: paint.viewportWidth * ratio,
+      viewportHeight: paint.viewportHeight * ratio,
+      convertToPdfPoint: convertToPdfPoint
+        ? (x, y) => convertToPdfPoint(x / ratio, y / ratio)
+        : undefined,
+      convertToViewportPoint: convertToViewportPoint
+        ? (x, y) => {
+            const [left, top] = convertToViewportPoint(x, y);
+            return [left * ratio, top * ratio];
+          }
+        : undefined,
+    };
+  }, [pageNumber, paint, pdfDocument, scale]);
+  const viewportSize = {
+    width: pageGeometry?.viewportWidth ?? 0,
+    height: pageGeometry?.viewportHeight ?? 0,
+  };
   const [renderedPage, setRenderedPage] = useState<{
     document: PdfDocumentProxyLike;
     pageNumber: number;
@@ -780,11 +844,17 @@ export function PdfJsPage({
   useEffect(() => {
     let cancelled = false;
     let renderTask: PdfRenderTask | null = null;
+    let releasePaint: void | (() => void);
+    const canvas = canvasRef.current;
+    if (!canvas) return;
 
     const renderPage = async () => {
+      let buffer: HTMLCanvasElement | null = null;
       try {
         const page = await pdfDocument.getPage(pageNumber);
-        if (cancelled) return;
+        // Adjacent pages can leave the render window between ref detachment
+        // and passive cleanup. A retired page is not a failed document.
+        if (cancelled || canvasRef.current !== canvas) return;
         const viewport = page.getViewport({ scale });
         const pageRotation = normalizePageRotation(
           page.rotate ?? viewport.rotation,
@@ -815,19 +885,30 @@ export function PdfJsPage({
           : pageRotation === 90 || pageRotation === 270
             ? scaledWidth
             : scaledHeight;
-        const canvas = canvasRef.current;
-        const context = canvas?.getContext("2d");
-        if (!canvas || !context) throw new Error("PDF canvas unavailable.");
+        // Setting either backing dimension clears the bitmap immediately.
+        // On refit, let CSS scale the last complete bitmap with the overlays
+        // until PDF.js has finished the replacement. Never reuse another page.
+        if (
+          paintedPage.current?.document === pdfDocument &&
+          paintedPage.current.pageNumber === pageNumber
+        ) {
+          buffer = document.createElement("canvas");
+        } else {
+          paintedPage.current = null;
+        }
+        const target = buffer ?? canvas;
+        const context = target.getContext("2d");
+        if (!context) throw new Error("PDF canvas unavailable.");
         const outputScale = calculatePdfCanvasOutputScale(
           viewport,
           window.devicePixelRatio,
         );
-        canvas.width = Math.max(1, Math.floor(viewport.width * outputScale));
-        canvas.height = Math.max(1, Math.floor(viewport.height * outputScale));
-        canvas.style.width = `${viewport.width}px`;
-        canvas.style.height = `${viewport.height}px`;
-        setViewportSize({ width: viewport.width, height: viewport.height });
-        setPageGeometry({
+        target.width = Math.max(1, Math.floor(viewport.width * outputScale));
+        target.height = Math.max(1, Math.floor(viewport.height * outputScale));
+        setPaint({
+          document: pdfDocument,
+          pageNumber,
+          scale,
           viewportWidth: viewport.width,
           viewportHeight: viewport.height,
           pageX,
@@ -845,7 +926,7 @@ export function PdfJsPage({
         });
 
         renderTask = page.render({
-          canvas,
+          canvas: target,
           canvasContext: context,
           viewport,
           transform:
@@ -854,8 +935,16 @@ export function PdfJsPage({
               : undefined,
         });
         await renderTask.promise;
-        if (cancelled) return;
-        onCanvasRenderSuccessRef.current?.();
+        if (cancelled || canvasRef.current !== canvas) return;
+        if (buffer) {
+          const front = canvas.getContext("2d");
+          if (!front) throw new Error("PDF canvas unavailable.");
+          canvas.width = buffer.width;
+          canvas.height = buffer.height;
+          front.drawImage(buffer, 0, 0);
+        }
+        paintedPage.current = { document: pdfDocument, pageNumber };
+        releasePaint = onCanvasRenderSuccessRef.current?.();
         setRenderedPage({
           document: pdfDocument,
           pageNumber,
@@ -864,28 +953,61 @@ export function PdfJsPage({
           viewport,
         });
       } catch (error) {
-        if (!cancelled)
+        if (!cancelled && canvasRef.current === canvas)
           (onCanvasRenderErrorRef.current ?? onRenderErrorRef.current)?.(error);
+      } finally {
+        if (buffer) {
+          buffer.width = 0;
+          buffer.height = 0;
+        }
       }
     };
 
     setRenderedPage(null);
-    setPageGeometry(null);
     void renderPage();
 
     return () => {
       cancelled = true;
+      releasePaint?.();
       renderTask?.cancel?.();
+      // Release the backing store promptly on eviction, but leave the
+      // previous image on screen while the same canvas is being resized.
+      if (canvasRef.current !== canvas) {
+        paintedPage.current = null;
+        canvas.width = 0;
+        canvas.height = 0;
+      }
     };
   }, [pageNumber, pdfDocument, scale]);
+
+  // Keep the same selectable nodes on a scale-only change. Replacing them
+  // destroys WebKit's live range even when the app retains its selection.
+  const sourceWidth = fallbackTextPage?.coordinate_space?.width;
+  const sourceHeight = fallbackTextPage?.coordinate_space?.height;
+  const textSpace = useMemo(
+    () =>
+      sourceWidth && sourceHeight && sourceWidth > 0 && sourceHeight > 0
+        ? { width: sourceWidth, height: sourceHeight }
+        : null,
+    [sourceWidth, sourceHeight],
+  );
 
   useEffect(() => {
     let cancelled = false;
     let textLayerTask: PdfTextLayerRenderTask | null = null;
-    pageTextRef.current = "";
+    const layer = structuredLayer.current;
+    const reuseText =
+      textSpace &&
+      layer?.source === fallbackTextPage &&
+      layer?.document === pdfDocument &&
+      layer.pageNumber === pageNumber;
     setOverlayRects([]);
-    textLayerRef.current?.classList.remove("lumora-pdf-structured-text");
-    textLayerRef.current?.replaceChildren();
+    if (!reuseText) {
+      structuredLayer.current = null;
+      pageTextRef.current = "";
+      textLayerRef.current?.classList.remove("lumora-pdf-structured-text");
+      textLayerRef.current?.replaceChildren();
+    }
     // Never apply an old page's text while a new document/page/zoom is painting.
     if (
       !renderedPage ||
@@ -907,8 +1029,19 @@ export function PdfJsPage({
             .filter(Boolean)
             .join(" ");
           pageTextRef.current = nextPageText;
-          renderStructuredTextLayer(textLayer, fallbackTextPage, viewport);
-          enableTextNodePointerEvents(textLayer);
+          if (!reuseText) {
+            renderStructuredTextLayer(
+              textLayer,
+              fallbackTextPage,
+              textSpace ?? viewport,
+            );
+            structuredLayer.current = {
+              document: pdfDocument,
+              pageNumber,
+              source: fallbackTextPage,
+            };
+            enableTextNodePointerEvents(textLayer);
+          }
           requestAnimationFrame(() => {
             if (!cancelled && textLayerRef.current && pageRef.current) {
               setOverlayRects(
@@ -918,7 +1051,7 @@ export function PdfJsPage({
                   studyWords,
                 ),
               );
-              onRenderSuccessRef.current?.();
+              onRenderSuccessRef.current?.(nextPageText.length > 0);
             }
           });
           return;
@@ -952,7 +1085,7 @@ export function PdfJsPage({
                 studyWords,
               ),
             );
-            onRenderSuccessRef.current?.();
+            onRenderSuccessRef.current?.(nextPageText.length > 0);
           }
         });
       } catch (error) {
@@ -968,6 +1101,7 @@ export function PdfJsPage({
     };
   }, [
     fallbackTextPage,
+    textSpace,
     renderedPage,
     pageNumber,
     pdfDocument,
@@ -1084,6 +1218,9 @@ export function PdfJsPage({
     ],
   );
 
+  // While the handles are live, WebKit paints the selection. An SVG of
+  // the last reported range would trail a moving handle by one debounce.
+  const [liveRange, setLiveRange] = useState(false);
   const reportTextSelection = useCallback(
     (
       target: EventTarget | null,
@@ -1105,6 +1242,12 @@ export function PdfJsPage({
         clearDomSelection();
         return;
       }
+      const live =
+        options.clearAfterReport === false ? selection?.getRangeAt(0) : null;
+      if (live) {
+        setLiveRange(true);
+        if (activeSelection?.matchesRange?.(live)) return;
+      }
       const selectedText = getNormalizedTextLayerText(range.cloneContents());
       if (!selectedText) return;
       const rects = getSelectionRects(range, pageElement);
@@ -1120,7 +1263,16 @@ export function PdfJsPage({
           )
         : undefined;
       const pageContext = normalizeSelectionContext(pageTextRef.current);
+      const { startContainer, startOffset, endContainer, endOffset } =
+        live ?? range;
       onTextSelection({
+        matchesRange: live
+          ? (current) =>
+              current.startContainer === startContainer &&
+              current.startOffset === startOffset &&
+              current.endContainer === endContainer &&
+              current.endOffset === endOffset
+          : undefined,
         text: selectedText,
         context: pageContext || selectedText,
         pageIndex: pageNumber - 1,
@@ -1149,7 +1301,7 @@ export function PdfJsPage({
         window.setTimeout(clearDomSelection, 0);
       }
     },
-    [onTextSelection, pageGeometry, pageNumber],
+    [activeSelection, onTextSelection, pageGeometry, pageNumber],
   );
 
   const handleSelectionMouseUp = (event: MouseEvent<HTMLDivElement>) => {
@@ -1157,6 +1309,12 @@ export function PdfJsPage({
   };
 
   const handleSelectionTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    // iOS may hand the drag to a native handle after touchstart and never
+    // send its end to the page. Only an initial press must wait for release.
+    if (activeSelection && window.getSelection?.()?.isCollapsed === false) {
+      touchSelectionRef.current = null;
+      return;
+    }
     const touch = event.touches[0];
     touchSelectionRef.current = touch
       ? {
@@ -1212,12 +1370,25 @@ export function PdfJsPage({
     if (!hasTouchSelectionFallback()) return;
     let selectionTimer: number | null = null;
     const handleSelectionChange = () => {
+      if (activeSelection?.matchesRange) {
+        const selection = window.getSelection?.();
+        setLiveRange(
+          Boolean(
+            selection &&
+            !selection.isCollapsed &&
+            textLayerRef.current?.contains(selection.anchorNode),
+          ),
+        );
+      }
       if (selectionTimer !== null) window.clearTimeout(selectionTimer);
-      selectionTimer = window.setTimeout(() => {
-        selectionTimer = null;
-        if (touchSelectionRef.current) return;
-        reportTextSelection(null, { clearAfterReport: false });
-      }, TOUCH_SELECTION_STABLE_DELAY_MS);
+      selectionTimer = window.setTimeout(
+        () => {
+          selectionTimer = null;
+          if (touchSelectionRef.current) return;
+          reportTextSelection(null, { clearAfterReport: false });
+        },
+        activeSelection ? 60 : TOUCH_SELECTION_STABLE_DELAY_MS,
+      );
       if (touchSelectionRef.current) {
         touchSelectionRef.current.selectionChanged = true;
       }
@@ -1252,7 +1423,16 @@ export function PdfJsPage({
       });
       if (selectionTimer !== null) window.clearTimeout(selectionTimer);
     };
-  }, [finishTouchSelection, reportTextSelection]);
+  }, [activeSelection, finishTouchSelection, reportTextSelection]);
+
+  // The UI may keep a selection across a display switch. Its original
+  // CSS coordinates still belong to the viewport in which it was created.
+  const selectionX = activeSelection?.viewportWidth
+    ? viewportSize.width / activeSelection.viewportWidth
+    : 1;
+  const selectionY = activeSelection?.viewportHeight
+    ? viewportSize.height / activeSelection.viewportHeight
+    : 1;
 
   return (
     <div
@@ -1262,11 +1442,11 @@ export function PdfJsPage({
       onTouchMove={handleSelectionTouchMove}
       onTouchEnd={handleSelectionTouchEnd}
       onContextMenu={(event) => event.preventDefault()}
-      className="relative mx-auto select-none bg-surface-card shadow-card"
-      style={{
-        width: viewportSize.width || undefined,
-        height: viewportSize.height || undefined,
-      }}
+      className="relative mx-auto select-none overflow-hidden bg-surface-card shadow-card"
+      // Keep zero explicit until the first CSS viewport commits. The canvas
+      // backing store can already be device-sized while this page is mounted
+      // above the reader's current position.
+      style={viewportSize}
     >
       <canvas
         ref={canvasRef}
@@ -1274,14 +1454,20 @@ export function PdfJsPage({
           page: formatter.formatNumber(pageNumber),
         })}
         className="block h-full w-full select-none"
-        style={{ WebkitTouchCallout: "none" }}
+        style={{
+          WebkitTouchCallout: "none",
+          ...viewportSize,
+        }}
       />
       <div
         ref={textLayerRef}
         className="textLayer lumora-pdf-text-layer pointer-events-none absolute inset-0 overflow-hidden select-text"
         style={{
-          width: viewportSize.width || undefined,
-          height: viewportSize.height || undefined,
+          width: textSpace?.width ?? (viewportSize.width || undefined),
+          height: textSpace?.height ?? (viewportSize.height || undefined),
+          transform: textSpace
+            ? `scale(${viewportSize.width / textSpace.width}, ${viewportSize.height / textSpace.height})`
+            : undefined,
         }}
       />
       <svg
@@ -1293,16 +1479,17 @@ export function PdfJsPage({
         viewBox={`0 0 ${viewportSize.width || 0} ${viewportSize.height || 0}`}
       >
         {studyOverlayRects}
-        {activeSelection?.pageIndex === pageNumber - 1
+        {activeSelection?.pageIndex === pageNumber - 1 &&
+        !(activeSelection.matchesRange && liveRange)
           ? activeSelection.rects.map((rect, rectIndex) => (
               <rect
                 key={`active-selection-${rectIndex}`}
                 data-active-pdf-selection="true"
                 className="pointer-events-none text-action-primary-bg"
-                x={rect.left}
-                y={rect.top}
-                width={rect.width}
-                height={rect.height}
+                x={rect.left * selectionX}
+                y={rect.top * selectionY}
+                width={rect.width * selectionX}
+                height={rect.height * selectionY}
                 rx="2"
                 fill="currentColor"
                 opacity="0.28"

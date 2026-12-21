@@ -23,7 +23,7 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
 import { reviewWorkspaceResource } from "@lumoralingo/shared/local-data";
-import { authService } from "@lumoralingo/api";
+import { authService, type ReviewWorkspaceTask } from "@lumoralingo/api";
 import "fake-indexeddb/auto";
 import {
   createWebLocalFixture,
@@ -58,9 +58,10 @@ vi.mock("../utils/podcastClipUploadQueue", () => ({
 }));
 let local: WebLocalFixture;
 const targetId = "00000000-0000-4000-8000-000000000012";
-const task = {
+const task: ReviewWorkspaceTask = {
   key: `reading_target:${targetId}`,
   kind: "reading_target",
+  learning_language: "en",
   item_id: targetId,
   cycle: 0,
   source_id: "book:1",

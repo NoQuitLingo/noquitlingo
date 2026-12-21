@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from tests.helpers.postgres import postgres_test_url
-
 import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -12,7 +10,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.learning.review_schemas import CreateReviewRequest
-from app.models.orm import ReviewSchedule, ReviewTransition, SentenceReviewItem
+from app.models.learning.reading_target_review_orm import ReadingReviewTarget
+from app.models.orm import LibraryEntry, ReviewSchedule, ReviewTransition, SourceItem
 from app.services.learning.review_command_service import (
     complete_sentence_review_command,
     correct_sentence_review_command,
@@ -20,6 +19,8 @@ from app.services.learning.review_command_service import (
     enroll_sentence_review_item,
 )
 from app.services.learning.review_scheduling_service import ScheduleNotDueError
+from tests.helpers.postgres import postgres_test_url
+from tests.review_test_factory import readable_review_source, sentence_review_item
 
 
 pytestmark = [pytest.mark.integration, pytest.mark.postgres]
@@ -47,8 +48,9 @@ async def test_concurrent_answers_and_latest_correction_are_single_applied():
 
     try:
         async with sessions() as db:
-            item = await enroll_sentence_review_item(
-                db=db,
+            # Complete/correct operate on retained SentenceReviewItem schedules,
+            # not on new, separately scheduled reading targets.
+            item = sentence_review_item(
                 user_id=user_id,
                 source_id=f"rehearsal:{uuid4()}:0",
                 sentence_index=0,
@@ -58,6 +60,7 @@ async def test_concurrent_answers_and_latest_correction_are_single_applied():
                 enrollment_reasons=["explicit_sentence"],
                 enrolled_at=enrolled_at,
             )
+            db.add(item)
             await db.commit()
             item_id = item.id
             schedule_id = item.schedule_id
@@ -134,16 +137,20 @@ async def test_concurrent_answers_and_latest_correction_are_single_applied():
 
 
 @pytest.mark.asyncio
-async def test_concurrent_sentence_evidence_merges_without_losing_words():
+async def test_concurrent_sentence_evidence_preserves_distinct_lexical_schedules():
     engine = create_async_engine(_rehearsal_database_url())
     sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     user_id = f"sentence-evidence-pg-{uuid4()}"
     source_id = f"rehearsal:{uuid4()}:0"
-    schedule_id: int | None = None
-
+    target_scope = (
+        ReadingReviewTarget.user_id == user_id,
+        ReadingReviewTarget.source_id == source_id,
+    )
     try:
         async with sessions() as db:
-            item = await enroll_sentence_review_item(
+            await readable_review_source(db, user_id=user_id, source_id=source_id)
+            enrollment = await enroll_sentence_review_item(
+                learning_language="en",
                 db=db,
                 user_id=user_id,
                 source_id=source_id,
@@ -155,8 +162,7 @@ async def test_concurrent_sentence_evidence_merges_without_losing_words():
                 enrolled_at=datetime.now(UTC),
             )
             await db.commit()
-            item_id = item.id
-            schedule_id = item.schedule_id
+            original_schedule = enrollment.schedule.id
 
         async def add_evidence(word: str) -> None:
             async with sessions() as db:
@@ -164,6 +170,7 @@ async def test_concurrent_sentence_evidence_merges_without_losing_words():
                     db=db,
                     user_id=user_id,
                     req=CreateReviewRequest(
+                        learning_language="en",
                         source_id=source_id,
                         sentence_index=0,
                         sentence_text="Concurrent lookups must all be retained.",
@@ -174,17 +181,36 @@ async def test_concurrent_sentence_evidence_merges_without_losing_words():
                     enrolled_at=datetime.now(UTC),
                 )
 
-        await asyncio.gather(add_evidence("alpha"), add_evidence("beta"))
+        await asyncio.gather(
+            add_evidence("alpha"), add_evidence("beta"), add_evidence("alpha")
+        )
 
         async with sessions() as db:
-            item = await db.get(SentenceReviewItem, item_id)
-            assert item is not None
-            assert set(item.highlighted_items) == {"base", "alpha", "beta"}
+            targets = (
+                await db.scalars(select(ReadingReviewTarget).where(*target_scope))
+            ).all()
+            assert sorted((t.learning_language, t.lexical_key) for t in targets) == [
+                ("en", "alpha"),
+                ("en", "base"),
+                ("en", "beta"),
+            ]
+            assert len({t.schedule_id for t in targets}) == 3
+            assert (
+                next(t.schedule_id for t in targets if t.lexical_key == "base")
+                == original_schedule
+            )
     finally:
-        if schedule_id is not None:
-            async with sessions() as db:
-                await db.execute(
-                    delete(ReviewSchedule).where(ReviewSchedule.id == schedule_id)
+        async with sessions() as db:
+            await db.execute(
+                delete(ReviewSchedule).where(
+                    ReviewSchedule.id.in_(
+                        select(ReadingReviewTarget.schedule_id).where(*target_scope)
+                    )
                 )
-                await db.commit()
+            )
+            await db.execute(
+                delete(LibraryEntry).where(LibraryEntry.user_id == user_id)
+            )
+            await db.execute(delete(SourceItem).where(SourceItem.item_id == source_id))
+            await db.commit()
         await engine.dispose()

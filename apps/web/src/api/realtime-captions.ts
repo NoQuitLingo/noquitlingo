@@ -1,13 +1,10 @@
 import {
   ProviderNeutralRealtimeCaptionClient,
-  REALTIME_CAPTION_CAPABILITY_PATH,
-  type RealtimeCaptionCapability,
   type RealtimeCaptionClientCallbacks,
-  type RealtimeCaptionMode,
   type RealtimeCaptionSocket,
 } from "@lumoralingo/shared";
 
-import { apiGet, resolveAuthenticatedWebSocketUrl } from "./auth";
+import { resolveAuthenticatedWebSocketUrl } from "./auth";
 
 export type {
   CaptionCompletedEvent,
@@ -15,7 +12,6 @@ export type {
   CaptionFinalEvent,
   CaptionPartialEvent,
   CaptionSessionReadyEvent,
-  RealtimeCaptionCapability,
   RealtimeCaptionClientCallbacks,
   RealtimeCaptionConnectionState,
   RealtimeCaptionMode,
@@ -27,15 +23,6 @@ interface RealtimeCaptionClientDependencies {
   connectTimeoutMs?: number;
   createWebSocket?: (url: string) => WebSocket;
   resolveUrl?: (path: string) => Promise<string>;
-}
-
-export async function getRealtimeCaptionCapability(
-  mode?: RealtimeCaptionMode,
-): Promise<RealtimeCaptionCapability> {
-  const path = mode
-    ? `${REALTIME_CAPTION_CAPABILITY_PATH}?mode=${mode}`
-    : REALTIME_CAPTION_CAPABILITY_PATH;
-  return apiGet<RealtimeCaptionCapability>(path);
 }
 
 export class RealtimeCaptionClient extends ProviderNeutralRealtimeCaptionClient {

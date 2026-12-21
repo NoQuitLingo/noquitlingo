@@ -41,8 +41,8 @@ export const LabToolPicker = memo(function LabToolPicker(
               autoComplete="off"
               spellCheck={false}
               icon={Search}
-              aria-label="Search tools"
-              placeholder="Search tools"
+              aria-label={p.searchLabel}
+              placeholder={p.searchLabel}
               className="min-w-0 basis-48"
               value={p.query}
               onChange={(e) => p.setQuery(e.target.value)}
@@ -76,7 +76,7 @@ export const LabToolPicker = memo(function LabToolPicker(
                 variant="ghost"
                 onClick={() => p.setQuery("")}
               >
-                Clear search
+                {p.clearLabel}
               </Button>
             )}
           </div>

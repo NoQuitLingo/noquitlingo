@@ -1,6 +1,7 @@
 import { CacheReadError } from "../errors";
 import type {
   MediaFiles,
+  MediaEntry,
   MediaIndex,
   MediaStorage,
   MediaCacheLimits,
@@ -20,6 +21,7 @@ export function createFileMediaStorage(
   options: {
     exclusive?: <T>(work: () => Promise<T>) => Promise<T>;
     limits?: MediaCacheLimits;
+    openOnCommit?: boolean;
   } = {},
 ): MediaStorage {
   let tail: Promise<unknown> = Promise.resolve();
@@ -35,6 +37,42 @@ export function createFileMediaStorage(
     for (const fileId of await files.list()) {
       if (isOwnedMediaFileId(fileId) && !retained.has(fileId))
         await files.remove(fileId);
+    }
+  };
+  // Must run under serial(), including the generation check and both repairs.
+  const publish = async (
+    entry: Omit<MediaEntry, "fileId">,
+    bytes: Uint8Array,
+    generation: number,
+    now: number,
+  ): Promise<"rejected" | "obsolete" | { fileId: string }> => {
+    if (
+      bytes.byteLength !== entry.bytes ||
+      sniffCachedImage(bytes, options.limits) !== entry.mime
+    )
+      return "rejected";
+    // A failed orphan cleanup stops new writes rather than silently growing an
+    // unaccounted cache. The caller still owns a successful online image.
+    await repair(now);
+    const current = await index.read(entry.scope, entry.key, now);
+    if (current.generation !== generation) return "obsolete";
+    const existing = current.entry;
+    // A 200 may revalidate identical bytes without ETag support. Preserve
+    // this entity's opaque URI instead of making a visible cover load twice.
+    const unchanged =
+      existing &&
+      existing.mime === entry.mime &&
+      existing.bytes === bytes.byteLength &&
+      (await files.matches(existing.fileId, bytes));
+    const fileId = unchanged
+      ? existing.fileId
+      : await files.publish(bytes, entry.mime);
+    if (!isMediaFileId(fileId)) throw new Error("Invalid media cache file");
+    try {
+      const result = await index.commit({ ...entry, fileId }, generation, now);
+      return result === "stored" ? { fileId } : result;
+    } finally {
+      await repair(now);
     }
   };
   return {
@@ -61,36 +99,25 @@ export function createFileMediaStorage(
         }
         return { ...snapshot, entry: file ? snapshot.entry : null, file };
       }),
-    commit: (entry, bytes, generation, now) =>
+    commit: (...args) =>
       serial(async () => {
-        if (
-          bytes.byteLength !== entry.bytes ||
-          sniffCachedImage(bytes, options.limits) !== entry.mime
-        )
-          return "rejected";
-        // A failed orphan cleanup stops new writes rather than silently growing an
-        // unaccounted cache. The caller still owns a successful online image.
-        await repair(now);
-        const current = await index.read(entry.scope, entry.key, now);
-        if (current.generation !== generation) return "obsolete";
-        const existing = current.entry;
-        // A 200 may revalidate identical bytes without ETag support. Preserve
-        // this entity's opaque URI instead of making a visible cover load twice.
-        const unchanged =
-          existing &&
-          existing.mime === entry.mime &&
-          existing.bytes === bytes.byteLength &&
-          (await files.matches(existing.fileId, bytes));
-        const fileId = unchanged
-          ? existing.fileId
-          : await files.publish(bytes, entry.mime);
-        if (!isMediaFileId(fileId)) throw new Error("Invalid media cache file");
-        try {
-          return await index.commit({ ...entry, fileId }, generation, now);
-        } finally {
-          await repair(now);
-        }
+        const result = await publish(...args);
+        return typeof result === "string" ? result : "stored";
       }),
+    ...(options.openOnCommit
+      ? {
+          commitAndOpen: (...args: Parameters<MediaStorage["commit"]>) =>
+            serial(async () => {
+              const result = await publish(...args);
+              if (typeof result === "string") return result;
+              // The same exclusive turn still owns this verified, indexed entity.
+              const file = await files.open(result.fileId).catch(() => null);
+              if (file && file.bytes === args[0].bytes) return file;
+              file?.release();
+              return "stored" as const; // Lost file: keep normal read/repair behavior.
+            }),
+        }
+      : {}),
     revalidate: (entry, generation, now) =>
       serial(async () => {
         const current = await index.read(entry.scope, entry.key, now);

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from app.config import settings
+from app.models.content.transcript_timing import timed_spans_from_words
 from app.services.core.observability import log_event
 
 from .base import (
@@ -255,10 +256,23 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
     def name(self) -> str:
         return f"faster-whisper-{settings.FASTER_WHISPER_MODEL}"
 
+    word_alignment_languages = frozenset({"en"})
+
+    @property
+    def default_recognition_language(self) -> str:
+        return (
+            "en" if settings.FASTER_WHISPER_MODEL.casefold().endswith(".en") else "auto"
+        )
+
+    def get_supported_languages(self) -> list[str]:
+        # Only the English recognition + timing profile is qualified for now.
+        return ["en"]
+
     @property
     def reuse_fingerprint(self) -> str:
         return transcription_reuse_fingerprint(
-            "faster-whisper-timed-text-v1",
+            "faster-whisper-timed-text-v2",
+            self.default_recognition_language,
             settings.FASTER_WHISPER_MODEL,
             settings.FASTER_WHISPER_COMPUTE_TYPE,
             settings.FASTER_WHISPER_BEAM_SIZE,
@@ -302,12 +316,13 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
             return False
 
     def transcribe(self, audio: AudioInput) -> TranscriptionResult:
+        requested = self.recognition_language(audio)
         audio_path = audio.to_local_path()
         log_event(logger, "transcription.whisper.started")
 
         with _prepare_faster_whisper_input(audio_path) as prepared_audio_path:
             self._load_model()
-            segments, language = self._transcribe_single(prepared_audio_path)
+            segments, language = self._transcribe_single(prepared_audio_path, requested)
         total_duration = segments[-1].end_time if segments else 0.0
 
         full_text = " ".join(seg.text for seg in segments).strip()
@@ -319,18 +334,19 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
         )
 
     def _transcribe_single(
-        self, audio_path: Path
+        self, audio_path: Path, requested: str = "auto"
     ) -> tuple[list[TranscriptionSegment], str | None]:
         try:
             raw_segments, info = self._model.transcribe(
                 str(audio_path),
                 beam_size=settings.FASTER_WHISPER_BEAM_SIZE,
-                language=None,
+                language=None if requested == "auto" else requested,
                 vad_filter=settings.FASTER_WHISPER_VAD_FILTER,
                 word_timestamps=True,
             )
 
-            language = getattr(info, "language", None)
+            # Whisper echoes a forced language even if it did not detect one.
+            language = getattr(info, "language", None) if requested == "auto" else None
             return self._parse_raw_segments(raw_segments, language), language
         except Exception as exc:
             raise TranscriptionError(
@@ -374,6 +390,23 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
                     text=text,
                     language=language,
                     confidence=confidence,
+                    timed_spans=timed_spans_from_words(
+                        text,
+                        (
+                            (
+                                getattr(word, "word", "") or "",
+                                round(
+                                    max(0.0, float(getattr(word, "start", 0.0))) * 1000
+                                ),
+                                round(
+                                    max(0.0, float(getattr(word, "end", 0.0))) * 1000
+                                ),
+                            )
+                            for word in current_words
+                            if math.isfinite(float(getattr(word, "start", 0.0)))
+                            and math.isfinite(float(getattr(word, "end", 0.0)))
+                        ),
+                    ),
                 )
             )
             current_words.clear()

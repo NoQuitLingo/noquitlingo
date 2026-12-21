@@ -18,8 +18,6 @@ import { useNavigate } from "react-router-dom";
 import { Virtuoso } from "react-virtuoso";
 import {
   AlertCircle,
-  BookOpen,
-  CheckCheck,
   ChevronDown,
   Download,
   Heart,
@@ -29,7 +27,10 @@ import {
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import "../../components/ui/navigationEntrance.css";
-import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
+import {
+  PodcastDownloadedButton,
+  PodcastDownloadedIcon,
+} from "../../components/podcast/PodcastDownloadedButton";
 import { getTerminalDownloadMessage } from "./podcastDownloadPresentation";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
@@ -37,6 +38,8 @@ import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import {
   PODCAST_EPISODE_ACTION_BUTTON_CLASS,
   PODCAST_EPISODE_ACTION_ICON_CLASS,
+  PODCAST_EPISODE_NEUTRAL_ACTION_CLASS,
+  PODCAST_EPISODE_SWIPE_ICON_CLASS,
   PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
   PODCAST_EPISODE_COVER_ICON_CLASS,
   PODCAST_EPISODE_COVER_SIZE_CLASS,
@@ -48,6 +51,7 @@ import {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
+import { PodcastEpisodeTranscriptIcon } from "../../components/podcast/PodcastEpisodeTranscriptIcon";
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import * as podcastApi from "../../api/podcast";
 import { getWebClientCache } from "../../lib/webClientCache";
@@ -61,17 +65,19 @@ import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { Dialog, DialogButton, useToast } from "../../components/ui";
 import {
   getTranscriptDesktopButtonClass,
-  getTranscriptActionIconKind,
+  canShowPodcastTranscriptAction,
   getTranscriptActionMeta,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
-  shouldRenderTranscriptSpinner,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { cacheDesktopLocalPodcastEpisode } from "../../utils/podcastLocalAdapter";
 import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
-import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
+import {
+  runDesktopPodcastTranscription,
+  useDesktopPodcastTranscriptionAvailable,
+} from "./runDesktopPodcastTranscription";
 import {
   mapActiveTranscriptionJobsToTranscriptStatus,
   resolveLocalOnlyTranscriptStatus,
@@ -285,6 +291,7 @@ export default function PodcastFavoritesView() {
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
     desktopRuntime && desktopRuntimeState?.desktopRuntimeMode === "local-only";
+  const canTranscribe = useDesktopPodcastTranscriptionAvailable(localOnlyMode);
   const {
     playEpisode,
     currentEpisode,
@@ -772,16 +779,7 @@ export default function PodcastFavoritesView() {
                 ),
                 "info",
               );
-              return;
             }
-            addToast(
-              t(
-                forceRestart
-                  ? "podcast:feed.transcript.savingAgain"
-                  : "podcast:feed.transcript.saving",
-              ),
-              "info",
-            );
           },
           transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
           activity: {
@@ -877,7 +875,14 @@ export default function PodcastFavoritesView() {
         },
         showProgress: () => {
           closeInteractions();
-          addToast(t("podcast:feed.transcript.progressHint"), "info");
+          addToast(
+            t(
+              canTranscribe
+                ? "podcast:feed.transcript.progressHint"
+                : "podcast:transcription.inProgressMessage",
+            ),
+            "info",
+          );
         },
         startTranscription: (forceRestart) => {
           closeInteractions();
@@ -890,7 +895,7 @@ export default function PodcastFavoritesView() {
       });
       const pressController = createTranscriptLongPressController({
         onClick: controller.onPrimaryAction,
-        onLongPress: controller.onLongPressAction,
+        onLongPress: canTranscribe ? controller.onLongPressAction : undefined,
       });
 
       return {
@@ -916,7 +921,13 @@ export default function PodcastFavoritesView() {
         },
       };
     },
-    [addToast, handleIntensiveListening, openTranscriptConfirmAction, t],
+    [
+      addToast,
+      canTranscribe,
+      handleIntensiveListening,
+      openTranscriptConfirmAction,
+      t,
+    ],
   );
 
   const renderIntensiveListeningButton = useCallback(
@@ -925,12 +936,13 @@ export default function PodcastFavoritesView() {
         episode.id,
         episode.transcript_status,
       );
+      if (!canShowPodcastTranscriptAction(status, canTranscribe)) return null;
       const desktopButtonClass = getTranscriptDesktopButtonClass(status);
       const pressHandlers = createTranscriptPressHandlers(episode, status);
       const actionTitle =
         status === "none"
           ? t("podcast:feed.transcript.generate")
-          : formatMessage(getTranscriptActionMeta(status).title);
+          : formatMessage(getTranscriptActionMeta(status, canTranscribe).title);
 
       return (
         <button
@@ -943,17 +955,12 @@ export default function PodcastFavoritesView() {
           className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${desktopButtonClass}`}
           title={actionTitle}
         >
-          {shouldRenderTranscriptSpinner(status) ? (
-            <Loader2
-              className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} animate-spin`}
-            />
-          ) : (
-            <BookOpen className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
-          )}
+          <PodcastEpisodeTranscriptIcon status={status} />
         </button>
       );
     },
     [
+      canTranscribe,
       createTranscriptPressHandlers,
       resolveEpisodeTranscriptStatus,
       formatMessage,
@@ -1016,7 +1023,7 @@ export default function PodcastFavoritesView() {
             e.stopPropagation();
             void handleDownloadClick(item);
           }}
-          className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
+          className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${PODCAST_EPISODE_NEUTRAL_ACTION_CLASS}`}
           title={t("podcast:feed.download.offline")}
         >
           <Download className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
@@ -1079,9 +1086,7 @@ export default function PodcastFavoritesView() {
       );
       const transcriptActionMeta = getTranscriptActionMeta(
         episodeTranscriptStatus,
-      );
-      const transcriptActionIconKind = getTranscriptActionIconKind(
-        episodeTranscriptStatus,
+        canTranscribe,
       );
       const mobileTranscriptPressHandlers = createTranscriptPressHandlers(
         episode,
@@ -1091,7 +1096,12 @@ export default function PodcastFavoritesView() {
 
       const mobileActions: SwipeAction[] = [
         {
-          icon: <Heart className="w-4 h-4" fill="currentColor" />,
+          icon: (
+            <Heart
+              className={PODCAST_EPISODE_SWIPE_ICON_CLASS}
+              fill="currentColor"
+            />
+          ),
           onClick: () => void handleRemove(episode.id),
           disabled: removing[episode.id],
           className:
@@ -1099,7 +1109,7 @@ export default function PodcastFavoritesView() {
           title: t("podcast:actions.removeFromFavorites"),
         },
         {
-          icon: <ListPlus className="w-4 h-4" />,
+          icon: <ListPlus className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />,
           onClick: () => {
             setPlaylistDialogEpisode(episode);
             setSwipedEpisodeId(null);
@@ -1109,12 +1119,16 @@ export default function PodcastFavoritesView() {
           title: t("podcast:actions.addEpisodeToPlaylist"),
         },
         {
-          icon:
-            transcriptActionIconKind === "loader" ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <BookOpen className="w-4 h-4" />
-            ),
+          icon: (
+            <PodcastEpisodeTranscriptIcon
+              compact
+              status={episodeTranscriptStatus}
+            />
+          ),
+          show: canShowPodcastTranscriptAction(
+            episodeTranscriptStatus,
+            canTranscribe,
+          ),
           onClick: mobileTranscriptPressHandlers.onClick,
           onPointerDown: mobileTranscriptPressHandlers.onPointerDown,
           onPointerUp: mobileTranscriptPressHandlers.onPointerUp,
@@ -1133,13 +1147,17 @@ export default function PodcastFavoritesView() {
         },
         {
           icon: isDownloading ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <Loader2
+              className={`${PODCAST_EPISODE_SWIPE_ICON_CLASS} animate-spin`}
+            />
           ) : offlineEpisodes.has(episode.id) ? (
-            <CheckCheck className="h-[19px] w-[19px]" />
+            <PodcastDownloadedIcon
+              className={PODCAST_EPISODE_SWIPE_ICON_CLASS}
+            />
           ) : isError ? (
-            <AlertCircle className="w-4 h-4" />
+            <AlertCircle className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
           ) : (
-            <Download className="w-4 h-4" />
+            <Download className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
           ),
           onClick: () => void handleDownloadClick(item),
           show: terminalDownloadMessage === null,
@@ -1147,9 +1165,11 @@ export default function PodcastFavoritesView() {
           className: `${
             isError
               ? "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25"
-              : isDownloading || offlineEpisodes.has(episode.id)
+              : isDownloading
                 ? "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25"
-                : "text-text-muted bg-surface-raised border-border"
+                : offlineEpisodes.has(episode.id)
+                  ? "text-status-success-fg bg-status-success-fg/10 border-status-success-fg/25"
+                  : "text-text-muted bg-surface-raised border-border"
           } border`,
           title: t(
             offlineEpisodes.has(episode.id)
@@ -1273,7 +1293,7 @@ export default function PodcastFavoritesView() {
                     e.stopPropagation();
                     setPlaylistDialogEpisode(episode);
                   }}
-                  className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
+                  className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${PODCAST_EPISODE_NEUTRAL_ACTION_CLASS}`}
                   title={t("podcast:actions.addEpisodeToPlaylist")}
                 >
                   <ListPlus className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
@@ -1292,6 +1312,7 @@ export default function PodcastFavoritesView() {
       formatter,
       formatMessage,
       t,
+      canTranscribe,
       createTranscriptPressHandlers,
       currentEpisode?.id,
       downloadState,

@@ -54,6 +54,7 @@
     "checkFailedMessage": "LumoraLingo 无法检查更新。",
     "checkFailedDetail": "请检查网络连接后重试。",
     "updateFoundTitle": "发现新版本",
+    "releaseAvailableMessage": "LumoraLingo {{version}} 已发布。",
     "updateFoundMessage": "LumoraLingo {{version}} 正在后台下载。",
     "updateFoundDetail": "下载期间可以继续使用应用。",
     "upToDateTitle": "LumoraLingo 已是最新版本",
@@ -65,6 +66,7 @@
       "close": "关闭",
       "tryAgain": "重试",
       "ok": "确定",
+      "viewRelease": "查看发布页",
       "restartNow": "安装并重启",
       "later": "稍后"
     }

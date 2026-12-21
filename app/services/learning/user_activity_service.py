@@ -91,12 +91,13 @@ class UserActivityService:
             return False, "review_active_delta dedupe_key does not match sequence"
         if event.client_event_id != expected_dedupe_key:
             return False, "review_active_delta client_event_id does not match sequence"
-        if event.attributes.get("review_mode") not in {"due", "random"}:
+        review_kind = event.attributes.get("review_kind")
+        modes = ("due", "new") if review_kind == "podcast_clip" else ("due", "random")
+        if event.attributes.get("review_mode") not in modes:
             return False, "review_active_delta review_mode is invalid"
 
         if "review_kind" in event.attributes:
-            review_kind = event.attributes.get("review_kind")
-            if review_kind not in {"sentence", "article"}:
+            if review_kind not in ("sentence", "article", "podcast_clip"):
                 return False, "review_active_delta review_kind is invalid"
 
             review_item_id = event.attributes.get("review_item_id")
@@ -122,7 +123,7 @@ class UserActivityService:
             if event.source_id != original_source_id:
                 return False, "review_active_delta source_id context does not match"
 
-            if review_kind == "article":
+            if review_kind in ("article", "podcast_clip"):
                 review_session_id = event.attributes.get("review_session_id")
                 if (
                     not isinstance(review_session_id, str)

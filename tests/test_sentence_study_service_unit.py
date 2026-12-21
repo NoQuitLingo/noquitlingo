@@ -1008,7 +1008,7 @@ def test_explain_cache_key_includes_adjacent_prompt_context():
     assert first == same
     assert first != changed_prev
     assert first != changed_next
-    assert ss_mod.EXPLAIN_PROMPT_VERSION == 6
+    assert ss_mod.EXPLAIN_PROMPT_VERSION == 7
 
 
 @pytest.mark.asyncio
@@ -1512,7 +1512,8 @@ async def test_analyze_history_diagnosis_profile_and_intervals(monkeypatch):
     hist = await service.analyze_user_history(db, "u1")
     assert hist["common_gap"] == "vocabulary"
 
-    async def _history(_db, _user_id):
+    async def _history(_db, _user_id, learning_language):
+        assert learning_language == LEARNING_LANGUAGE
         return {"common_gap": "structure"}
 
     monkeypatch.setattr(service, "analyze_user_history", _history)

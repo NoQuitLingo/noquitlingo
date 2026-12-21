@@ -91,6 +91,7 @@ it("pages complete books and reconciles nested and off-page chapter counts", asy
     ...owner,
     key: `reading_target:${targetId(index + 12)}`,
     kind: "reading_target",
+    learning_language: "en" as const,
     item_id: targetId(index + 12),
     eligible: true,
     cycle: 0,
@@ -102,7 +103,12 @@ it("pages complete books and reconciles nested and off-page chapter counts", asy
         "review-items",
         `reading-target:${localInputDigest(task.item_id)}`,
         {
-          snapshot: { domain: "reading-target", target: task.item_id },
+          snapshot: {
+            protocol_version: 3,
+            learning_language: "en",
+            domain: "reading-target",
+            target: task.item_id,
+          },
           completed: true,
           head: "pending",
           data: { cycle: 0 },
@@ -282,6 +288,7 @@ it("overlays a no-store entry window and subtracts an answered owner only once",
   const task = {
     key: `reading_target:${targetId(12)}`,
     kind: "reading_target",
+    learning_language: "en" as const,
     item_id: targetId(12),
     source_id: "book:1",
     unit_id: "unit:1",
@@ -323,6 +330,12 @@ it("overlays a no-store entry window and subtracts an answered owner only once",
         "review-items",
         `reading-target:${localInputDigest(targetId(12))}`,
         {
+          snapshot: {
+            protocol_version: 3,
+            learning_language: "en",
+            domain: "reading-target",
+            target: targetId(12),
+          },
           completed: true,
           head: "unconfirmed",
           data: { cycle: 0 },
@@ -347,6 +360,7 @@ it.each([false, true])(
     const task = {
       key: `reading_target:${targetId(12)}`,
       kind: "reading_target",
+      learning_language: "en" as const,
       item_id: targetId(12),
       source_id: "book:2",
       unit_id: "unit:2",
@@ -362,7 +376,12 @@ it.each([false, true])(
           "review-items",
           `reading-target:${localInputDigest(targetId(12))}`,
           {
-            snapshot: { domain: "reading-target", target: targetId(12) },
+            snapshot: {
+              protocol_version: 3,
+              learning_language: "en",
+              domain: "reading-target",
+              target: targetId(12),
+            },
             completed: true,
             head: "pending",
             data: { cycle: 0 },
@@ -463,7 +482,12 @@ it("leaves an unproven offline count unresolved instead of calling it complete",
         "review-items",
         `reading-target:${localInputDigest(targetId(12))}`,
         {
-          snapshot: { domain: "reading-target", target: targetId(12) },
+          snapshot: {
+            protocol_version: 3,
+            learning_language: "en",
+            domain: "reading-target",
+            target: targetId(12),
+          },
           completed: true,
           head: "pending",
           data: { cycle: 0 },
@@ -511,6 +535,7 @@ it("preserves acknowledgement watermarks across preparation and ignores another 
   const sentence = {
     key: `reading_target:${targetId(12)}`,
     kind: "reading_target",
+    learning_language: "en" as const,
     item_id: targetId(12),
     cycle: 0,
   };
@@ -541,6 +566,12 @@ it("allows a later due cycle while retaining unconfirmed domain evidence", async
         "review-items",
         `reading-target:${localInputDigest(targetId(12))}`,
         {
+          snapshot: {
+            protocol_version: 3,
+            learning_language: "en",
+            domain: "reading-target",
+            target: targetId(12),
+          },
           completed: true,
           head: null,
           data: { cycle: 0 },
@@ -556,6 +587,7 @@ it("allows a later due cycle while retaining unconfirmed domain evidence", async
   const previous = {
     key: `reading_target:${targetId(12)}`,
     kind: "reading_target",
+    learning_language: "en" as const,
     item_id: targetId(12),
     cycle: 0,
     due_at: "2026-01-01T00:00:00Z",

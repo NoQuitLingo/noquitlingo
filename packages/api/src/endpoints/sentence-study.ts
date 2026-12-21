@@ -1,9 +1,22 @@
-import { apiGet, apiPost, ApiError } from "../auth";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  isLearningLanguage,
+  resolveLanguageContext,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+import { apiGet, apiPost, ApiError, authService } from "../auth";
+import { publishApiMutation } from "../apiMutations";
 import type { components } from "../schema";
 import {
   getLocalLearningAccess,
+  isReadingTargetId,
   type LocalLearningSaved,
 } from "./local-learning";
+
+export type SentenceSimplifyInput = Omit<
+  components["schemas"]["SimplifyRequest"],
+  "cache_only"
+> & { cache_only?: boolean };
 
 type RecordDefaults =
   | "word_clicks"
@@ -17,20 +30,26 @@ export type StudyLearningInput = Omit<
   RecordDefaults
 > &
   Partial<Pick<components["schemas"]["RecordRequest"], RecordDefaults>> & {
+    learning_language: LearningLanguage;
     content_revision?: string;
   };
 
 export interface StudyLearningRecorded {
   status: string;
+  learning_language: LearningLanguage;
   progress?: components["schemas"]["StudyProgressResponse"];
   /** First deterministic enrolled target when this record enrolls several. */
   review_item_id?: string | null;
 }
 
 export type SentenceReviewEvidenceResponse =
-  components["schemas"]["SentenceReviewEvidenceResponse"];
+  components["schemas"]["SentenceReviewEvidenceResponse"] & {
+    learning_language: LearningLanguage;
+  };
 
 export interface SentenceReviewEvidenceInput {
+  learning_language: LearningLanguage;
+  content_language?: string | null;
   source_id: string;
   content_revision?: string;
   sentence_index: number;
@@ -46,6 +65,45 @@ export type CollocationBatchFailure =
   components["schemas"]["CollocationBatchFailure"];
 export type CollocationBatchResponse =
   components["schemas"]["DetectCollocationsBatchResponse"];
+
+function assertStudyLanguage({
+  learning_language,
+  content_language,
+}: StudyLearningInput | SentenceReviewEvidenceInput) {
+  if (!isLearningLanguage(learning_language))
+    throw new ApiError(422, "learning_language_invalid");
+  if (content_language == null) return;
+  const context = resolveLanguageContext({
+    contentLanguage: content_language,
+    defaultLanguage: learning_language,
+  });
+  if (
+    context.learningLanguage !== learning_language ||
+    (context.contentLanguage === "und" &&
+      content_language.toLowerCase() !== "und")
+  )
+    throw new ApiError(422, "learning_language_invalid");
+}
+
+async function writeStudy<T extends { learning_language: LearningLanguage }>(
+  path: string,
+  value: { learning_language: LearningLanguage },
+  valid: (result: T) => boolean,
+): Promise<T> {
+  const current = authService.captureRuntimeGuard();
+  const scope = authService.getSessionScope();
+  const result = await apiPost<T>(path, value, {
+    mutationNotification: "none",
+  });
+  if (
+    !current() ||
+    result?.learning_language !== value.learning_language ||
+    !valid(result)
+  )
+    throw new ApiError(502, "learning_record_response_invalid");
+  publishApiMutation(scope, "POST", path);
+  return result;
+}
 
 export const sentenceStudyApi = {
   // Get books for sentence study
@@ -64,15 +122,21 @@ export const sentenceStudyApi = {
   },
 
   // Get study progress
-  async getProgress(sourceId: string) {
+  async getProgress(
+    sourceId: string,
+    learningLanguage: LearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+  ) {
+    if (!isLearningLanguage(learningLanguage))
+      throw new ApiError(422, "learning_language_invalid");
     const local = getLocalLearningAccess();
     if (local)
       return local.read<components["schemas"]["StudyProgressResponse"]>({
         type: "study.progress",
         sourceId,
+        learningLanguage,
       });
     return apiGet(
-      `/api/sentence-study/${encodeURIComponent(sourceId)}/progress`,
+      `/api/sentence-study/${encodeURIComponent(sourceId)}/progress?learning_language=${learningLanguage}`,
     );
   },
 
@@ -80,9 +144,19 @@ export const sentenceStudyApi = {
   async recordLearning(
     data: StudyLearningInput,
   ): Promise<StudyLearningRecorded | LocalLearningSaved> {
+    assertStudyLanguage(data);
     const { content_revision, ...value } = data;
     const local = getLocalLearningAccess();
-    if (!local) return apiPost("/api/sentence-study/record", value);
+    if (!local)
+      return writeStudy<StudyLearningRecorded>(
+        "/api/sentence-study/record",
+        value,
+        (result) =>
+          result.status === "ok" &&
+          result.progress?.source_id === value.source_id &&
+          (result.review_item_id == null ||
+            isReadingTargetId(result.review_item_id)),
+      );
     const { source_type, sentence_text, initial_response } = value;
     if (
       (source_type !== "epub" && source_type !== "plain_text") ||
@@ -108,13 +182,17 @@ export const sentenceStudyApi = {
           interaction_events: value.interaction_events ?? [],
         },
       },
-      { content_revision: content_revision ?? "" },
+      {
+        content_revision: content_revision ?? "",
+        learning_language: data.learning_language,
+      },
     );
   },
 
   async recordReviewEvidence(
     data: SentenceReviewEvidenceInput,
   ): Promise<SentenceReviewEvidenceResponse | LocalLearningSaved> {
+    assertStudyLanguage(data);
     const { content_revision, ...value } = data;
     return (
       getLocalLearningAccess()?.save(
@@ -127,11 +205,17 @@ export const sentenceStudyApi = {
             difficulty_type: value.difficulty_type ?? "vocabulary",
           },
         },
-        { content_revision: content_revision ?? "" },
+        {
+          content_revision: content_revision ?? "",
+          learning_language: data.learning_language,
+        },
       ) ??
-      apiPost<SentenceReviewEvidenceResponse>(
+      writeStudy<SentenceReviewEvidenceResponse>(
         "/api/sentence-study/review-evidence",
         value,
+        (result) =>
+          isReadingTargetId(result.id) &&
+          Number.isFinite(Date.parse(result.due_at)),
       )
     );
   },
@@ -140,17 +224,27 @@ export const sentenceStudyApi = {
   async getStudyHighlights(
     sourceId: string,
     totalSentences: number,
-    options?: Pick<RequestInit, "signal">,
+    options?: Pick<RequestInit, "signal"> & {
+      learningLanguage?: LearningLanguage;
+    },
   ): Promise<components["schemas"]["StudyHighlightsResponse"]> {
+    const { learningLanguage = DEFAULT_LEARNING_LANGUAGE } = options ?? {};
+    if (!isLearningLanguage(learningLanguage))
+      throw new ApiError(422, "learning_language_invalid");
     const local = getLocalLearningAccess();
     if (local)
       return local.read(
-        { type: "study.highlights", sourceId, total: totalSentences },
+        {
+          type: "study.highlights",
+          sourceId,
+          total: totalSentences,
+          learningLanguage,
+        },
         options?.signal ?? undefined,
       );
     return apiGet(
-      `/api/sentence-study/${encodeURIComponent(sourceId)}/study-highlights?total_sentences=${totalSentences}`,
-      { ...options, cache: "no-store" },
+      `/api/sentence-study/${encodeURIComponent(sourceId)}/study-highlights?total_sentences=${totalSentences}&learning_language=${learningLanguage}`,
+      { signal: options?.signal, cache: "no-store" },
     );
   },
 
@@ -158,6 +252,7 @@ export const sentenceStudyApi = {
   async detectCollocations(sentence: string) {
     try {
       return await apiPost("/api/sentence-study/detect-collocations", {
+        learning_language: "en",
         sentence,
       });
     } catch {
@@ -172,6 +267,7 @@ export const sentenceStudyApi = {
   ): Promise<CollocationBatchResponse> {
     const data = {
       sentences,
+      learning_language: "en",
       allow_partial_results: true,
       ...(options?.cacheOnly && { cache_only: true }),
     };
@@ -192,6 +288,7 @@ export const sentenceStudyApi = {
   ) {
     if (!sentences?.length) return Promise.resolve();
     const data = {
+      learning_language: "en",
       sentences: sentences.slice(0, 5),
     };
     if (options) {

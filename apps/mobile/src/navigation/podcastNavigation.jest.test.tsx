@@ -12,6 +12,9 @@ import type { PodcastEpisode } from "@lumoralingo/api";
 
 import PodcastLayout from "../../app/podcast/_layout";
 import PlayerBar from "../components/PlayerBar";
+// Load the real player graph outside the navigation deadline. PlayerBar.startup
+// separately checks that production defers this module until playback begins.
+import "../components/PlayerBarContent";
 import { getNormalPlayerPresentation } from "../features/player/normalPlayerPresentation";
 import { mobileRoutes } from "./routes";
 

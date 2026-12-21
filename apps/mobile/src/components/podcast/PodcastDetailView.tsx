@@ -22,9 +22,7 @@ import {
   Search,
   ListPlus,
   Download,
-  CheckCheck,
   RotateCcw,
-  BookOpen,
 } from "lucide-react-native";
 import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -38,6 +36,11 @@ import {
 import { withFeedImageFallback } from "../../features/podcast/episodeMetadata";
 import { PodcastArtworkImage } from "../../features/podcast/PodcastArtworkImage";
 import {
+  episodeActionIconSize,
+  PodcastDownloadedIcon,
+  PodcastEpisodeTranscriptIcon,
+} from "../../features/podcast/PodcastControlIcons";
+import {
   resolvePodcastArtworkImageUrl,
   resolvePodcastArtworkSourceUrl,
 } from "../../features/podcast/podcastHomeHelpers";
@@ -46,6 +49,7 @@ import { resolveAssetUrl } from "../../utils/navHelpers";
 import { usePodcastEpisodeTitleStyle, usePodcastStyles } from "./podcastStyles";
 import { usePodcastEpisodeFinished } from "../../features/podcast/usePodcastEpisodeFinished";
 import { rgbaToken } from "../../styles/tokens";
+import { canShowPodcastTranscriptAction } from "@lumoralingo/shared";
 import {
   getPodcastTranscriptAction,
   isPodcastTranscriptActionPressDisabled,
@@ -85,6 +89,7 @@ interface Props {
   loadingMore?: boolean;
   loadMoreFailed?: boolean;
   onLoadMore?: () => void;
+  canTranscribe?: boolean;
   transcriptStatus?: Record<number, string>;
   preparingTranscriptEpisodeIds?: ReadonlySet<number>;
   currentEpisodeId?: number | null;
@@ -483,7 +488,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
             <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
           ) : (
             <Heart
-              size={15}
+              size={episodeActionIconSize}
               color={isFavorite ? colors.status.error : colors.text.muted}
               fill={isFavorite ? colors.status.error : "none"}
             />
@@ -503,7 +508,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       accessibilityLabel: t("podcast:actions.addNamedToPlaylist", {
         title: item.title,
       }),
-      icon: <ListPlus size={16} color={colors.text.muted} />,
+      icon: <ListPlus size={episodeActionIconSize} color={colors.text.muted} />,
       onPress: () => {
         onAddToPlaylist(item.id);
       },
@@ -519,16 +524,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       icon: isTranscriptBusy ? (
         <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
       ) : (
-        <BookOpen
-          size={15}
-          color={
-            transcriptAction.kind === "open"
-              ? colors.status.success
-              : transcriptAction.kind === "retry"
-                ? colors.status.error
-                : colors.text.muted
-          }
-        />
+        <PodcastEpisodeTranscriptIcon kind={transcriptAction.kind} />
       ),
       onPress: () => {
         onIntensiveEpisode(item);
@@ -548,7 +544,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       accessibilityLabel: t("podcast:actions.deleteNamedDownload", {
         title: item.title,
       }),
-      icon: <CheckCheck size={19} color={colors.status.success} />,
+      icon: <PodcastDownloadedIcon />,
       onPress: () => {
         void downloadService.deleteDownload(item.id);
       },
@@ -573,7 +569,9 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       accessibilityLabel: t("podcast:actions.retryDownload", {
         title: item.title,
       }),
-      icon: <RotateCcw size={15} color={colors.status.error} />,
+      icon: (
+        <RotateCcw size={episodeActionIconSize} color={colors.status.error} />
+      ),
       onPress: () => {
         void downloadService.retryDownload(item.id, true);
       },
@@ -584,7 +582,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       accessibilityLabel: t("podcast:actions.downloadNamed", {
         title: item.title,
       }),
-      icon: <Download size={16} color={colors.text.muted} />,
+      icon: <Download size={episodeActionIconSize} color={colors.text.muted} />,
       onPress: () => {
         if (onDownloadEpisode) onDownloadEpisode(playableEpisode);
         else void downloadService.downloadEpisode(playableEpisode, true);
@@ -731,6 +729,7 @@ export const PodcastDetailView = ({
   loadingMore,
   loadMoreFailed,
   onLoadMore,
+  canTranscribe = false,
   transcriptStatus,
   preparingTranscriptEpisodeIds,
   currentEpisodeId,
@@ -1041,7 +1040,14 @@ export const PodcastDetailView = ({
             isFavoriteLoading={!!favoriteLoading?.[item.id]}
             onPlayEpisode={onPlayEpisode}
             onDownloadEpisode={onDownloadEpisode}
-            onIntensiveEpisode={onIntensiveEpisode}
+            onIntensiveEpisode={
+              canShowPodcastTranscriptAction(
+                transcriptStatus?.[item.id] || item.transcript_status,
+                canTranscribe,
+              )
+                ? onIntensiveEpisode
+                : undefined
+            }
             onToggleFavorite={onToggleFavorite}
             onAddToPlaylist={onAddToPlaylist}
           />
@@ -1068,6 +1074,7 @@ export const PodcastDetailView = ({
       onPlayEpisode,
       onToggleFavorite,
       preparingTranscriptEpisodeIds,
+      canTranscribe,
       transcriptStatus,
     ],
   );

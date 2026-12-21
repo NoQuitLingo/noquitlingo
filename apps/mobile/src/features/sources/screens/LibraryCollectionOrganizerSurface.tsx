@@ -1,9 +1,7 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
-  AccessibilityInfo,
   ActivityIndicator,
-  Animated,
   Pressable,
   ScrollView,
   Text,
@@ -30,12 +28,10 @@ import {
   X,
 } from "lucide-react-native";
 
+import { GlossyIcon } from "../../../components/ui/GlossyIcon";
 import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
-import {
-  AI_ICON_SHEEN_WIDTH,
-  organizerStyles,
-} from "./LibraryCollectionOrganizer.styles";
+import { organizerStyles } from "./LibraryCollectionOrganizer.styles";
 import { LibraryCollectionOrganizerSheet } from "./LibraryCollectionOrganizerSheet";
 import {
   useMobileTheme,
@@ -43,7 +39,6 @@ import {
 } from "../../../theme/mobileThemeContext";
 
 const INSTRUCTION_MAX_LENGTH = 1000;
-const AI_ICON_SHEEN_START_X = -AI_ICON_SHEEN_WIDTH;
 
 export type LibraryCollectionOrganizerError = {
   message: string;
@@ -136,72 +131,6 @@ const fallbackQuality = (): LibraryCollectionAIPreviewQuality => ({
   fallback_item_ids: [],
   warnings: [],
 });
-
-function GlossyWandIcon() {
-  const themedStyles = useThemedStyles(organizerStyles);
-  const { colors } = useMobileTheme();
-  const sheenX = useRef(new Animated.Value(AI_ICON_SHEEN_START_X)).current;
-  const counterSheenX = useMemo(
-    () =>
-      sheenX.interpolate({
-        inputRange: [AI_ICON_SHEEN_START_X, 20],
-        outputRange: [AI_ICON_SHEEN_WIDTH, -20],
-      }),
-    [sheenX],
-  );
-
-  useEffect(() => {
-    let active = true;
-    let animation: ReturnType<typeof Animated.loop> | null = null;
-
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((reduceMotionEnabled) => {
-        if (!active || reduceMotionEnabled) return;
-        animation = Animated.loop(
-          Animated.sequence([
-            Animated.delay(1900),
-            Animated.timing(sheenX, {
-              duration: 650,
-              isInteraction: false,
-              toValue: 20,
-              useNativeDriver: true,
-            }),
-            Animated.timing(sheenX, {
-              duration: 0,
-              isInteraction: false,
-              toValue: AI_ICON_SHEEN_START_X,
-              useNativeDriver: true,
-            }),
-          ]),
-        );
-        animation.start();
-      })
-      .catch(() => undefined);
-
-    return () => {
-      active = false;
-      animation?.stop();
-      sheenX.setValue(AI_ICON_SHEEN_START_X);
-    };
-  }, [sheenX]);
-
-  return (
-    <View style={themedStyles.iconFrame}>
-      <WandSparkles color={colors.text.secondary} size={20} />
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          themedStyles.iconSheenClip,
-          { transform: [{ translateX: sheenX }] },
-        ]}
-      >
-        <Animated.View style={{ transform: [{ translateX: counterSheenX }] }}>
-          <WandSparkles color={colors.overlay.white} size={20} />
-        </Animated.View>
-      </Animated.View>
-    </View>
-  );
-}
 
 function FooterButton({
   disabled = false,
@@ -652,7 +581,7 @@ export function LibraryCollectionOrganizerSurface({
           pressed ? themedStyles.triggerPressed : null,
         ]}
       >
-        <GlossyWandIcon />
+        <GlossyIcon icon={WandSparkles} />
       </StyledPressable>
     ),
     sheet: {

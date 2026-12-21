@@ -78,6 +78,68 @@ The optional backend relay is disabled by default and is only a bounded network
 fallback. Publisher length may be unknown; a client file hash is not a server
 checksum or proof of equality with independently fetched transcription input.
 
+## Backend capabilities
+
+Web, connected Desktop, Mobile and the Desktop Local-Only sidecar use
+authenticated `GET /api/client-capabilities`. A fresh `GET /api/auth/me` can
+also carry the same builder's result as optional `client_capabilities`.
+Release the profile's database connection first. Wait at most 200 ms for the
+local probe (two concurrent builders on this path); omit the field on
+failure, saturation or timeout. Never make sign-in depend on it. Extension
+profiles omit it; verification-only profiles can offer only feedback.
+`schema_version: 1` identifies the response; `backend_version` is the running
+`RELEASE_VERSION` or null for an unversioned build. Never infer access from a
+release number, plan name or a saved preference.
+
+```mermaid
+flowchart LR
+    Server["Server configuration"] --> Rules["Feature access rules"]
+    Account["Authenticated subject"] --> Rules
+    Rules --> Snapshot["Client capabilities"]
+    Snapshot -->|Optional profile field| Owner["Current admission in memory"]
+    Snapshot -->|Dedicated read| Owner
+    Owner --> UI["Web / Desktop / Mobile"]
+    UI -->|User action| Check["Check access, consent and limits"]
+    Rules --> Check
+    Check -->|Allowed| Run["Run action"]
+```
+
+Read `useClientCapabilities()` from `@lumoralingo/shared/client-policy`, or
+`ensureClientCapabilities()` outside React. Only `features.<name>.state ===
+"available"` offers an action. Missing, null and unknown features do not.
+`locked` is reserved for explicit restrictions, not failed reads. The UI
+still checks device support, user choices and applicable consent. Keep detailed
+catalogs, episode eligibility, jobs and current spending limits separate.
+
+Both responses are private and not cacheable. Strip the optional field
+before persisting the user. Only a validated, fresh profile for the current
+subject, server and admission may seed the shared owner. Never seed Local-Only
+from a remote profile. Order both paths by request start, not response arrival;
+retire timers, requests and hints on account or runtime replacement, even A → B → A.
+
+- Share one dedicated read with a four-second overall deadline, including token
+  renewal. Hints are fresh for 60 seconds. Mount, focus and reconnect can
+  revalidate stale hints. A healthy mounted client gets one refresh opportunity
+  four seconds before hard expiry at five minutes.
+- Retry transient errors silently after 2, 5 and 15 seconds (±10% jitter),
+  then wait for a natural trigger. Respect `Retry-After` on 429/503. Pause
+  retries offline except for an admitted local sidecar. Do not loop on
+  401/403/404 or malformed responses. A blocked path is not an account denial.
+- Never show discovery loading, errors or retry controls. Keep usable hints
+  through failures. After expiry, hide new actions but keep an already admitted
+  workflow on its original owner and key. Do not carry hints to another
+  workflow. An explicit restriction, actual account denial, opt-out or consent
+  withdrawal still takes effect immediately.
+- Recheck new work at dispatch, including after asynchronous credentials.
+  Use `refreshClientCapabilities()` after a rejected selection, never to
+  replay an operation. Local files, completed results and in-flight authorized
+  work do not depend on successful discovery.
+
+Feature modules describe locally configured options without contacting
+providers. Account restrictions can only narrow those options. Reuse those
+checks at HTTP and WebSocket admission; discovery is not authorization.
+Billing and quotas stay with the usage service.
+
 ## Runtime And Account Scope
 
 The active API runtime includes the selected account and normalized backend

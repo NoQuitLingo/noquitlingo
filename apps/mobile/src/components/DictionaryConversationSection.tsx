@@ -43,6 +43,8 @@ import { createThemedStyles } from "../theme/mobileTheme";
 const MAX_QUESTION_CHARS = 1000;
 const COUNT_HINT_CHARS = 800;
 
+export const CompactLookupKeyboardContext = React.createContext(false);
+
 const styles = createThemedStyles(({ colors }) => ({
   section: {
     marginHorizontal: 16,
@@ -472,6 +474,7 @@ export function DictionaryConversationComposerView({
   const { t, formatter } = useI18n();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const compactKeyboard = React.useContext(CompactLookupKeyboardContext);
   const showComposerMeta = answering || question.length >= COUNT_HINT_CHARS;
   const controls = (
     <>
@@ -484,7 +487,11 @@ export function DictionaryConversationComposerView({
         value={question}
         onChangeText={onChange}
         editable={!dictation?.isActive}
-        style={[themedStyles.input, inputStyle]}
+        style={[
+          themedStyles.input,
+          compactKeyboard && { maxHeight: 48 },
+          inputStyle,
+        ]}
       />
       {dictation ? (
         <StyledPressable
@@ -554,7 +561,12 @@ export function DictionaryConversationComposerView({
     </>
   );
   return (
-    <View style={themedStyles.composerShell}>
+    <View
+      style={[
+        themedStyles.composerShell,
+        compactKeyboard && { paddingTop: 4, paddingBottom: 4 },
+      ]}
+    >
       {controlsStyle ? (
         <Animated.View
           testID="dictionary-conversation-composer"

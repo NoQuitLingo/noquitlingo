@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ExplanationLocale } from "../language/explanationLanguage";
+import { resolveTeachingLanguage } from "../language/learningLanguage";
 import type {
   ContextualLookupErrorCode,
   ContextualLookupHistoryMessage,
@@ -60,7 +61,8 @@ export interface UseContextualLookupConversationOptions {
   initialExplanationSettled: boolean;
   dictionarySourceIds?: string[];
   maxTurns?: number;
-  learningLanguage: string;
+  learningLanguage: string | null;
+  contentLanguage?: string | null;
   explanationLocale: ExplanationLocale;
   onTelemetry?: (event: ContextualLookupTelemetryEvent) => void;
 }
@@ -150,26 +152,38 @@ function normalizeDictionarySourceIds(sourceIds: string[]): string[] {
 export function useContextualLookupConversation(
   options: UseContextualLookupConversationOptions,
 ): ContextualLookupConversationViewModel {
+  const { learningLanguage, contentLanguage } = resolveTeachingLanguage(
+    options.contentLanguage,
+    options.learningLanguage,
+  );
+  const supported =
+    learningLanguage && learningLanguage === options.learningLanguage;
   return useFollowUpConversation({
-    session: options.session
-      ? {
-          key: options.session.key,
-          sceneKind: options.session.context.scene.kind,
-        }
-      : null,
+    session:
+      supported && options.session
+        ? {
+            key: JSON.stringify([
+              options.session.key,
+              learningLanguage,
+              contentLanguage,
+              options.explanationLocale,
+            ]),
+            sceneKind: options.session.context.scene.kind,
+          }
+        : null,
     ready: options.initialExplanationSettled,
     maxTurns: options.maxTurns,
     onTelemetry: options.onTelemetry,
     streamClient:
-      options.streamClient && options.session
+      supported && options.streamClient && options.session
         ? {
             streamTurn(turn, handlers) {
               return options.streamClient!.streamTurn(
                 {
                   context: options.session!
                     .context as unknown as ContextualLookupTurnRequest["context"],
-                  learning_language:
-                    options.learningLanguage as ContextualLookupTurnRequest["learning_language"],
+                  learning_language: learningLanguage,
+                  content_language: contentLanguage,
                   explanation_locale: options.explanationLocale,
                   dictionary_source_ids: normalizeDictionarySourceIds(
                     options.dictionarySourceIds ?? [],

@@ -97,7 +97,7 @@ def seed_prior(connection):
     metadata.create_all(connection)
     with Operations.context(MigrationContext.configure(connection)):
         managed_migration().upgrade()
-        review_migration().upgrade()
+        review_migration("a9c4e7f2b6d1_add_podcast_clip_review_v1.py").upgrade()
     metadata = sa.MetaData()
     metadata.reflect(connection)
 

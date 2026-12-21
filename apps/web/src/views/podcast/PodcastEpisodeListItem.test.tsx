@@ -5,6 +5,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
 import PodcastEpisodeListItem from "./PodcastEpisodeListItem";
 
 vi.mock("../../components/podcast/EpisodeSwipeCard", () => ({
@@ -43,7 +44,6 @@ const baseProps = {
   isPlaying: false,
   isLoading: false,
   isFinished: false,
-  isOffline: false,
   position: 0,
   progressPercent: 0,
   isDownloading: false,
@@ -126,6 +126,22 @@ describe("PodcastEpisodeListItem", () => {
     expect(screen.getByTestId("episode-surface")).not.toHaveClass(
       "bg-surface-raised/50",
     );
+  });
+
+  it("keeps the download indicator on the action and out of the episode title", () => {
+    render(
+      <PodcastEpisodeListItem
+        {...baseProps}
+        episode={{ id: 3, title: "Saved episode" }}
+        downloadButton={<PodcastDownloadedButton onClick={vi.fn()} />}
+      />,
+    );
+
+    const title = screen.getByRole("heading", { name: "Saved episode" });
+    expect(title.querySelector("svg")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /Downloaded.*remove/i }),
+    ).toBeInTheDocument();
   });
 
   it("keeps finished styling and actions without completion or transcript labels", () => {

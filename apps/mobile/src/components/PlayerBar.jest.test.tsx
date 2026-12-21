@@ -28,6 +28,7 @@ function flushNextAnimationFrame() {
 }
 
 jest.mock("react-native-safe-area-context", () => ({
+  ...jest.requireActual("react-native-safe-area-context"),
   useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 24, left: 0 }),
 }));
 

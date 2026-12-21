@@ -1,8 +1,5 @@
-import { apiGet } from "@lumoralingo/api";
 import {
   ProviderNeutralRealtimeCaptionClient,
-  REALTIME_CAPTION_CAPABILITY_PATH,
-  type RealtimeCaptionCapability,
   type RealtimeCaptionClientCallbacks,
   type RealtimeCaptionSocket,
 } from "@lumoralingo/shared";
@@ -15,7 +12,6 @@ export type {
   CaptionFinalEvent,
   CaptionPartialEvent,
   CaptionSessionReadyEvent,
-  RealtimeCaptionCapability,
   RealtimeCaptionClientCallbacks,
   RealtimeCaptionConnectionState,
   RealtimeCaptionMode,
@@ -29,20 +25,6 @@ interface RealtimeCaptionClientDependencies {
   resolveUrl?: (path: string) => Promise<string>;
 }
 
-export async function getRealtimeCaptionCapability(): Promise<RealtimeCaptionCapability> {
-  return apiGet(
-    REALTIME_CAPTION_CAPABILITY_PATH,
-  ) as Promise<RealtimeCaptionCapability>;
-}
-
-const lookupDictationPath = "/api/voice/captions/dictation";
-
-export async function getLookupDictationCapability(): Promise<RealtimeCaptionCapability> {
-  return apiGet(
-    `${lookupDictationPath}/capability`,
-  ) as Promise<RealtimeCaptionCapability>;
-}
-
 export function createLookupDictationClient(
   callbacks: RealtimeCaptionClientCallbacks,
   canUse?: () => boolean,
@@ -50,7 +32,7 @@ export function createLookupDictationClient(
   return new RealtimeCaptionClient(callbacks, {
     canUse,
     resolveUrl: () =>
-      resolveAuthenticatedVoiceWebSocketUrl(`${lookupDictationPath}/ws`),
+      resolveAuthenticatedVoiceWebSocketUrl("/api/voice/captions/dictation/ws"),
   });
 }
 

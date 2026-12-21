@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.models.learning.teaching_schemas import TeachingRequest
+
 
 class WordWiseTarget(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -21,9 +23,7 @@ class WordWiseTarget(BaseModel):
         return normalized
 
 
-class WordWiseRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class WordWiseRequest(TeachingRequest):
     items: list[WordWiseTarget] = Field(min_length=1, max_length=8)
 
     @model_validator(mode="after")

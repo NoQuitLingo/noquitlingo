@@ -14,6 +14,7 @@ const noop = () => {};
 const ready: SentenceStudyCompletionState = {
   status: "ready",
   data: {
+    learning_language: "en",
     source_id: "storybook:sentence-study",
     word_clicks: ["context", "retrieve", "retained"],
     phrase_clicks: ["fall back on"],

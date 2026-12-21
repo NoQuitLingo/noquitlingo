@@ -529,7 +529,20 @@ class AudiobookProvider(BaseContentProvider):
 
         # Combine full text
         full_text = " ".join(b.text for b in blocks if b.text)
+        from app.services.content.media_language import (
+            subtitle_language,
+            subtitle_sample_indices,
+        )
+        from app.language_core.material import restrict_learning
 
+        decision = subtitle_language(
+            revision,
+            language=track.get("subtitle_language"),
+            audio_language=metadata.get("language"),
+            samples=[
+                blocks[i].text or "" for i in subtitle_sample_indices(len(blocks))
+            ],
+        )
         return ContentBundle(
             id=f"audiobook:{book_id}:{track_index}",
             source_type=SourceType.AUDIOBOOK,
@@ -537,31 +550,36 @@ class AudiobookProvider(BaseContentProvider):
             audio_url=audio_url,
             blocks=blocks,
             full_text=full_text,
-            metadata={
-                "book_id": book_id,
-                "track_index": track_index,
-                "track_id": build_local_audiobook_track_id(book_id, track_index),
-                "track_count": len(tracks),
-                "audio_file": audio_file.name,
-                "subtitle_file": subtitle_file.name if subtitle_file else None,
-                "tracks": [
-                    {
-                        "index": t["index"],
-                        "track_id": build_local_audiobook_track_id(book_id, t["index"]),
-                        "display_order": t["index"],
-                        "title": t["title"],
-                        "start_time": t.get("start_time", 0),
-                        "end_time": t.get("end_time"),
-                    }
-                    for t in tracks
-                ],
-                "start_time": start_time,
-                "end_time": end_time,
-                "capabilities": self.get_capabilities(),
-                **metadata,
-                "managed": managed,
-                "subtitle_revision": revision,
-            },
+            metadata=restrict_learning(
+                {
+                    "book_id": book_id,
+                    "track_index": track_index,
+                    "track_id": build_local_audiobook_track_id(book_id, track_index),
+                    "track_count": len(tracks),
+                    "audio_file": audio_file.name,
+                    "subtitle_file": subtitle_file.name if subtitle_file else None,
+                    "tracks": [
+                        {
+                            "index": t["index"],
+                            "track_id": build_local_audiobook_track_id(
+                                book_id, t["index"]
+                            ),
+                            "display_order": t["index"],
+                            "title": t["title"],
+                            "start_time": t.get("start_time", 0),
+                            "end_time": t.get("end_time"),
+                        }
+                        for t in tracks
+                    ],
+                    "start_time": start_time,
+                    "end_time": end_time,
+                    "capabilities": self.get_capabilities(),
+                    **metadata,
+                    "managed": managed,
+                    "subtitle_revision": revision,
+                    **decision,
+                }
+            ),
         )
 
     def get_transcription_target(

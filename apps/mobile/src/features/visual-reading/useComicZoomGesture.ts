@@ -4,6 +4,7 @@ import {
   cancelAnimation,
   useAnimatedReaction,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -42,8 +43,18 @@ export const useComicZoomGesture = ({
   onGestureSettled?: () => void;
 }) => {
   const scale = useSharedValue(1);
-  const translateX = useSharedValue(0);
-  const translateY = useSharedValue(0);
+  // Keep the point under the viewport center in artwork coordinates. A
+  // translation valid on the larger display can move the entire image off
+  // the cover. Clamp the displayed offset, not the saved point, so a round
+  // trip restores it even if an intermediate viewport fits the whole page.
+  const offsetX = useSharedValue(0);
+  const offsetY = useSharedValue(0);
+  const translateX = useDerivedValue(() =>
+    clampZoomTranslation(offsetX.value * contentWidth, scale.value, contentWidth, containerWidth),
+  );
+  const translateY = useDerivedValue(() =>
+    clampZoomTranslation(offsetY.value * contentHeight, scale.value, contentHeight, containerHeight),
+  );
   const pinchStart = useSharedValue({
     scale: 1,
     eventScale: 1,
@@ -78,8 +89,8 @@ export const useComicZoomGesture = ({
         .simultaneousWithExternalGesture(scrollNativeGesture)
         .onStart((event) => {
           cancelAnimation(scale);
-          cancelAnimation(translateX);
-          cancelAnimation(translateY);
+          cancelAnimation(offsetX);
+          cancelAnimation(offsetY);
           pinchStart.value = {
             scale: scale.value,
             eventScale: event.scale,
@@ -106,25 +117,25 @@ export const useComicZoomGesture = ({
             ),
           );
           const scaleRatio = nextScale / start.scale;
-          translateX.value = clampZoomTranslation(
+          offsetX.value = clampZoomTranslation(
             start.focalX - (start.focalX - start.translateX) * scaleRatio,
             nextScale,
             contentWidth,
             containerWidth,
-          );
-          translateY.value = clampZoomTranslation(
+          ) / Math.max(1, contentWidth);
+          offsetY.value = clampZoomTranslation(
             start.focalY - (start.focalY - start.translateY) * scaleRatio,
             nextScale,
             contentHeight,
             containerHeight,
-          );
+          ) / Math.max(1, contentHeight);
           scale.value = nextScale;
         })
         .onFinalize(() => {
           if (scale.value <= ZOOMED_IN_THRESHOLD) {
             scale.value = withTiming(1);
-            translateX.value = withTiming(0);
-            translateY.value = withTiming(0);
+            offsetX.value = withTiming(0);
+            offsetY.value = withTiming(0);
           }
           scheduleOnRN(notifyGestureSettled);
         }),
@@ -134,6 +145,8 @@ export const useComicZoomGesture = ({
       contentHeight,
       contentWidth,
       notifyGestureSettled,
+      offsetX,
+      offsetY,
       pinchStart,
       scale,
       scrollNativeGesture,
@@ -147,27 +160,27 @@ export const useComicZoomGesture = ({
       .enabled(isZoomed)
       .maxPointers(1)
       .onStart(() => {
-        cancelAnimation(translateX);
-        cancelAnimation(translateY);
+        cancelAnimation(offsetX);
+        cancelAnimation(offsetY);
         panStart.value = {
           translateX: translateX.value,
           translateY: translateY.value,
         };
       })
       .onUpdate((event) => {
-        translateX.value = clampZoomTranslation(
+        offsetX.value = clampZoomTranslation(
           panStart.value.translateX + event.translationX,
           scale.value,
           contentWidth,
           containerWidth,
-        );
+        ) / Math.max(1, contentWidth);
         if (panAxis === "both") {
-          translateY.value = clampZoomTranslation(
+          offsetY.value = clampZoomTranslation(
             panStart.value.translateY + event.translationY,
             scale.value,
             contentHeight,
             containerHeight,
-          );
+          ) / Math.max(1, contentHeight);
         }
       })
       .onEnd(() => {
@@ -185,6 +198,8 @@ export const useComicZoomGesture = ({
     contentWidth,
     isZoomed,
     notifyGestureSettled,
+    offsetX,
+    offsetY,
     panAxis,
     panStart,
     scale,
@@ -207,12 +222,12 @@ export const useComicZoomGesture = ({
 
   const resetZoom = useCallback(() => {
     cancelAnimation(scale);
-    cancelAnimation(translateX);
-    cancelAnimation(translateY);
+    cancelAnimation(offsetX);
+    cancelAnimation(offsetY);
     scale.value = 1;
-    translateX.value = 0;
-    translateY.value = 0;
-  }, [scale, translateX, translateY]);
+    offsetX.value = 0;
+    offsetY.value = 0;
+  }, [scale, offsetX, offsetY]);
 
   return {
     isZoomed,

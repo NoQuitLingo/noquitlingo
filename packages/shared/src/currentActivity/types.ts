@@ -16,6 +16,8 @@ export type ActivityRole = "primary" | "companion" | "ambient";
 export type ActivityAttention = "focused" | "visible" | "background" | "stale";
 
 export interface ActivityResourceRef {
+  learningLanguage?:
+    import("@lumoralingo/language-core").LearningLanguage | null;
   type:
     | "article"
     | "source"
@@ -30,6 +32,7 @@ export interface ActivityResourceRef {
   title?: string;
   sourceId?: string;
   sourceTitle?: string;
+  revision?: string;
   collectionId?: string;
   collectionTitle?: string;
 }

@@ -31,7 +31,7 @@ describe("mobile voice WebSocket helpers", () => {
     harness.refreshAccessToken.mockReset();
   });
 
-  it("resolves an authenticated backend WebSocket URL", async () => {
+  it("preserves the configured mount path in the WebSocket URL", async () => {
     harness.getAccessToken.mockResolvedValue("token with spaces");
 
     const value = await resolveAuthenticatedVoiceWebSocketUrl(
@@ -41,7 +41,7 @@ describe("mobile voice WebSocket helpers", () => {
 
     expect(url.protocol).toBe("wss:");
     expect(url.host).toBe("api.example.test");
-    expect(url.pathname).toBe("/api/voice/conversation/ws");
+    expect(url.pathname).toBe("/base/api/voice/conversation/ws");
     expect(url.searchParams.get("token")).toBe("token with spaces");
   });
 

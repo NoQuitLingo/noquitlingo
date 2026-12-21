@@ -15,6 +15,12 @@ import {
 } from "@lumoralingo/shared/local-data";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { setLexicalMastery } from "../../api/client";
+import {
+  isLearningLanguage,
+  lexicalFields,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+import type { ExplainWordPayload } from "@lumoralingo/shared";
 import { dictionaryApi } from "../../api/dictionary";
 import { contentProgressAdapter } from "../../utils/contentProgressAdapter";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
@@ -31,8 +37,6 @@ import {
 } from "../../utils/desktopBridge";
 
 const BASE_URL = "";
-
-type JsonRecord = Record<string, unknown>;
 
 export function getSentenceStudySourceType(sourceId?: string | null): string {
   const normalized = (sourceId || "").trim();
@@ -157,9 +161,12 @@ export const sentenceStudyApi = {
     return apiGet(`${BASE_URL}/api/content/bundle?${params}`);
   },
 
-  async getLastSession() {
+  async getLastSession(learningLanguage: string) {
+    if (!isLearningLanguage(learningLanguage)) return null;
     try {
-      return await apiGet(`${BASE_URL}/api/sentence-study/last-session`);
+      return await apiGet(
+        `${BASE_URL}/api/sentence-study/last-session?learning_language=${learningLanguage}`,
+      );
     } catch {
       return null;
     }
@@ -171,6 +178,7 @@ export const sentenceStudyApi = {
     apiPost(
       `${BASE_URL}/api/sentence-study/prefetch-collocations`,
       {
+        learning_language: "en",
         sentences: sentences.slice(0, 5),
       },
       { signal },
@@ -194,7 +202,11 @@ export const sentenceStudyApi = {
     try {
       return await apiPost(
         `${BASE_URL}/api/sentence-study/detect-collocations`,
-        { sentence, ...(options?.cacheOnly && { cache_only: true }) },
+        {
+          sentence,
+          learning_language: "en",
+          ...(options?.cacheOnly && { cache_only: true }),
+        },
         ...(options ? [{ signal: options.signal }] : []),
       );
     } catch (error) {
@@ -204,7 +216,7 @@ export const sentenceStudyApi = {
   },
 
   // Stream word explanation
-  async streamExplainWord(data: JsonRecord) {
+  async streamExplainWord(data: ExplainWordPayload) {
     return authFetch(`${BASE_URL}/api/sentence-study/explain-word`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -223,8 +235,12 @@ export const sentenceStudyApi = {
     }
   },
 
-  async markWordAsMastered(word: string) {
-    return setLexicalMastery({ text: word, mastered: true });
+  async markWordAsMastered(word: string, language: LearningLanguage | null) {
+    return setLexicalMastery({
+      ...lexicalFields(word, language),
+      text: word,
+      mastered: true,
+    });
   },
 };
 

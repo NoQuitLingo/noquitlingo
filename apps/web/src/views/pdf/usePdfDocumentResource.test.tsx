@@ -11,6 +11,7 @@ const loaderMocks = vi.hoisted(() => ({
 vi.mock("./pdfDocumentLoader", () => loaderMocks);
 
 import { usePdfDocumentResource } from "./usePdfDocumentResource";
+import { usePdfConnection } from "./usePdfPages";
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -248,6 +249,91 @@ describe("usePdfDocumentResource", () => {
       else expect(onAccessDenied).not.toHaveBeenCalled();
     },
   );
+
+  it("gives a failed reconnect one delayed open, cancelled by disconnect or denial", async () => {
+    vi.useFakeTimers();
+    try {
+      const load = loaderMocks.loadPdfDocument.mockRejectedValue({
+        status: 503,
+      });
+      const { result, rerender } = renderHook(
+        (path: string) => {
+          const connection = usePdfConnection("alice/book");
+          return usePdfDocumentResource({
+            sourceId: "pdf:book:0",
+            documentAssetPath: path,
+            offline: connection.offline,
+            retryGeneration: connection.generation,
+            takeReconnectRetry: connection.takeReconnectRetry,
+          });
+        },
+        { initialProps: "document" },
+      );
+      const network = (type: "offline" | "online") =>
+        act(async () => {
+          window.dispatchEvent(new Event(type));
+        });
+      const advance = () =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(5000);
+        });
+
+      await advance();
+      expect(load).toHaveBeenCalledTimes(1);
+      await network("online");
+      expect(result.current.documentUnreachable).toBe(true);
+      expect(load).toHaveBeenCalledTimes(2);
+      await advance();
+      await advance();
+      expect(load).toHaveBeenCalledTimes(3);
+
+      await network("online");
+      await network("offline");
+      await advance();
+      expect(load).toHaveBeenCalledTimes(4);
+
+      load.mockRejectedValueOnce({ status: 403 });
+      await network("online");
+      await advance();
+      expect(result.current.documentDenied).toBe(true);
+      expect(load).toHaveBeenCalledTimes(5);
+
+      load.mockResolvedValueOnce(createDocument(2));
+      await network("online");
+      expect(result.current.pdfDocument).not.toBeNull();
+      rerender("replacement");
+      await advance();
+      expect(result.current.documentUnreachable).toBe(true);
+      expect(load).toHaveBeenCalledTimes(7);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not reopen a local-only document on disconnect after recovery", async () => {
+    const document = createDocument(1);
+    loaderMocks.loadPdfDocument.mockResolvedValue(document);
+    const { result } = renderHook(() => {
+      const connection = usePdfConnection("local/book");
+      return usePdfDocumentResource({
+        sourceId: "pdf:book:0",
+        documentAssetPath: "document",
+        offline: false,
+        retryGeneration: connection.generation,
+        takeReconnectRetry: connection.takeReconnectRetry,
+      });
+    });
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(result.current.pdfDocument).toBe(document);
+    loaderMocks.loadPdfDocument.mockClear();
+    await act(async () => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    expect(loaderMocks.loadPdfDocument).not.toHaveBeenCalled();
+    expect(result.current.pdfDocument).toBe(document);
+  });
 
   it("ignores an old account's late asset denial after scope changes", async () => {
     const firstLoad = deferred<ReturnType<typeof createDocument>>();

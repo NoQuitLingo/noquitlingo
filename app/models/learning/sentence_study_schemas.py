@@ -7,10 +7,11 @@ Extracted from sentence_study.py router for better separation of concerns.
 from datetime import datetime
 from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from app.models.core.language_schemas import ExplanationLocale, LearningLanguage
 from app.models.learning.reading_target_review_schemas import TargetUUID
+from app.models.learning.teaching_schemas import AutomaticHintRequest, TeachingRequest
 
 
 # ============================================================
@@ -19,6 +20,7 @@ from app.models.learning.reading_target_review_schemas import TargetUUID
 
 
 class StudyProgressResponse(BaseModel):
+    learning_language: LearningLanguage
     source_id: str
     studied_count: int
     clear_count: int
@@ -27,6 +29,7 @@ class StudyProgressResponse(BaseModel):
 
 
 class LastSessionResponse(BaseModel):
+    learning_language: LearningLanguage
     source_id: str
     source_type: str
     last_studied_at: str  # ISO format string
@@ -45,6 +48,7 @@ class UnclearSentenceInfo(BaseModel):
 class StudyHighlightsResponse(BaseModel):
     """All words/phrases looked up during study of an article."""
 
+    learning_language: LearningLanguage
     source_id: str
     word_clicks: List[str]  # All unique words clicked across all sentences
     phrase_clicks: List[str]  # All unique phrases clicked across all sentences
@@ -59,7 +63,7 @@ class StudyHighlightsResponse(BaseModel):
 # ============================================================
 
 
-class RecordRequest(BaseModel):
+class RecordRequest(TeachingRequest):
     source_type: str
     source_id: str
     sentence_index: int
@@ -81,10 +85,8 @@ class RecordRequest(BaseModel):
     interaction_events: List[Dict] = []
 
 
-class SentenceReviewEvidenceRequest(BaseModel):
+class SentenceReviewEvidenceRequest(TeachingRequest):
     """A qualifying Sentence Study event that enrolls Review immediately."""
-
-    model_config = ConfigDict(extra="forbid")
 
     source_id: str = Field(min_length=1)
     sentence_index: int = Field(ge=0)
@@ -95,6 +97,7 @@ class SentenceReviewEvidenceRequest(BaseModel):
 
 
 class SentenceReviewEvidenceResponse(BaseModel):
+    learning_language: LearningLanguage
     id: TargetUUID
     due_at: datetime
 
@@ -104,15 +107,12 @@ class SentenceReviewEvidenceResponse(BaseModel):
 # ============================================================
 
 
-class SimplifyRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class SimplifyRequest(TeachingRequest):
     sentence: str
     simplify_type: str  # vocabulary (words), grammar (structure), meaning (context), both (everything)
     cache_only: bool = False
     workflow: Literal["sentence_study", "reading", "review"]
     stage: int = Field(default=1, ge=1, le=4)
-    learning_language: LearningLanguage
     explanation_locale: ExplanationLocale
     # Optional context for deeper explanation stages.
     prev_sentence: Optional[str] = None
@@ -146,7 +146,7 @@ class SimplifyResponse(BaseModel):
 # ============================================================
 
 
-class ExplainWordRequest(BaseModel):
+class ExplainWordRequest(TeachingRequest):
     """Request to explain a word or phrase in its sentence context via streaming LLM."""
 
     word: Optional[str] = None  # Deprecated, use 'text' instead
@@ -156,7 +156,6 @@ class ExplainWordRequest(BaseModel):
     next_sentence: Optional[str] = None
     lookup_origin: Optional[Dict[str, str]] = None
     style: Literal["default", "simple", "deep"] = "default"
-    learning_language: LearningLanguage
     explanation_locale: ExplanationLocale
 
 
@@ -165,7 +164,7 @@ class ExplainWordRequest(BaseModel):
 # ============================================================
 
 
-class DetectCollocationsRequest(BaseModel):
+class DetectCollocationsRequest(AutomaticHintRequest):
     """Request to detect collocations/phrases in a sentence."""
 
     sentence: str
@@ -192,13 +191,13 @@ class DetectCollocationsResponse(BaseModel):
     collocations: List[CollocationItem]
 
 
-class PrefetchCollocationsRequest(BaseModel):
+class PrefetchCollocationsRequest(AutomaticHintRequest):
     """Request to prefetch collocations for upcoming sentences."""
 
     sentences: List[str]  # Up to 5 sentences to prefetch
 
 
-class DetectCollocationsBatchRequest(BaseModel):
+class DetectCollocationsBatchRequest(AutomaticHintRequest):
     """Request to detect collocations for multiple sentences at once."""
 
     sentences: List[str]  # Up to 10 sentences
@@ -229,6 +228,8 @@ class DetectCollocationsBatchResponse(BaseModel):
 
 class ProfileResponse(BaseModel):
     """User comprehension profile stats."""
+
+    learning_language: LearningLanguage
 
     user_id: str
     # Study Stats

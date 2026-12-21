@@ -2,9 +2,12 @@ import asyncio
 from datetime import timedelta
 from types import SimpleNamespace
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 
+from app.asr_config import parse_asr_profiles
+from app.services.asr import resolve_asr_route
 from app.services.content.podcast import (
     podcast_transcription_service as transcription_service,
 )
@@ -18,8 +21,26 @@ from app.models.content.podcast_orm import (
 )
 
 
+def _route(provider="local"):
+    values = {
+        "ASR_JOBS_PROVIDER": provider,
+        "ASR_JOBS_FEATURES": "podcast_transcription",
+    }
+    if provider != "local":
+        values["ASR_JOBS_API_KEY"] = "synthetic"
+    if provider == "aliyun":
+        values["ASR_JOBS_WORKSPACE_HOST"] = "fixture.cn-beijing.maas.aliyuncs.com"
+    if provider == "worker":
+        values["ASR_JOBS_ENDPOINT"] = "https://worker.invalid/api/transcribe"
+    config = SimpleNamespace(
+        ASR_PROFILES=parse_asr_profiles(values), TRANSCRIPTION_LOCAL_ENGINE="sensevoice"
+    )
+    return resolve_asr_route(config, "podcast_transcription")
+
+
 @pytest.fixture(autouse=True)
 def _fresh_transcription_limiter(monkeypatch):
+    monkeypatch.setattr("app.services.asr.find_spec", lambda _: object())
     monkeypatch.setattr(
         transcription_service,
         "transcription_job_limiter",
@@ -67,6 +88,7 @@ async def test_queue_transcription_sets_pending_and_starts_background_task():
 
     status = await transcription_service.queue_episode_transcription(
         db=db,
+        route=_route(),
         episode_id=11,
         create_task_fn=fake_create_task,
     )
@@ -94,6 +116,7 @@ async def test_queue_transcription_skips_for_update_for_sqlite_sessions():
 
     status = await transcription_service.queue_episode_transcription(
         db=db,
+        route=_route(),
         episode_id=11,
         create_task_fn=fake_create_task,
     )
@@ -318,6 +341,7 @@ async def test_queue_replaces_stale_job_instead_of_returning_it(db_session):
 
     status = await transcription_service.queue_episode_transcription(
         db=db_session,
+        route=_route(),
         user_id="u1",
         episode_id=episode.id,
         trigger="web",
@@ -349,6 +373,7 @@ async def test_operator_publisher_job_uses_only_validated_enclosure(
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from app.config import settings
+    from app.models.content.transcript_timing import TranscriptTimedSpan
     from app.services.transcription.schemas import (
         TranscriptionResult,
         TranscriptionSegment,
@@ -364,14 +389,24 @@ async def test_operator_publisher_job_uses_only_validated_enclosure(
     def transcribe(_engine, audio):
         submitted.append(audio.source_url)
         return TranscriptionResult(
-            [TranscriptionSegment(start_time=0, end_time=1, text="Hello.")],
+            [
+                TranscriptionSegment(
+                    start_time=0,
+                    end_time=1,
+                    text="Hello.",
+                    timed_spans=[
+                        TranscriptTimedSpan(
+                            text_start=0, text_end=5, start_ms=250, end_ms=800
+                        )
+                    ],
+                )
+            ],
             "Hello.",
             60,
         )
 
     monkeypatch.setattr(settings, "USAGE_ENFORCEMENT", "self_hosted")
     monkeypatch.setattr(settings, "USAGE_PAID_PROVIDER_CALLS_ENABLED", False)
-    monkeypatch.setattr(settings, "TRANSCRIPTION_REMOTE_API_KEY", "synthetic")
     monkeypatch.setattr(settings, "TRANSCRIPTION_STAGING_DIR", str(tmp_path))
     monkeypatch.setattr(
         publisher_transcription.AliyunBailianTranscriptionEngine,
@@ -400,11 +435,11 @@ async def test_operator_publisher_job_uses_only_validated_enclosure(
         episode.audio_url = source_url
         await transcription_service.queue_episode_transcription(
             db=db,
+            route=_route("aliyun"),
             episode_id=episode_id,
             user_id=owner,
             trigger="publisher_url",
             publisher_audio=True,
-            remote_provider="aliyun_official",
             run_job_fn=run_job,
             create_task_fn=coroutines.append,
         )
@@ -421,7 +456,14 @@ async def test_operator_publisher_job_uses_only_validated_enclosure(
             assert job.status == "completed"
             assert episode.transcript_text == "Hello."
             assert episode.transcript_segments == [
-                {"start_time": 0, "end_time": 1, "text": "Hello."}
+                {
+                    "start_time": 0,
+                    "end_time": 1,
+                    "text": "Hello.",
+                    "timed_spans": [
+                        {"text_start": 0, "text_end": 5, "start_ms": 250, "end_ms": 800}
+                    ],
+                }
             ]
         else:
             assert submitted == []
@@ -481,10 +523,10 @@ async def test_hosted_publisher_denial_keeps_previous_publication(
         assert (
             await transcription_service.queue_episode_transcription(
                 db=db,
+                route=_route("aliyun"),
                 episode_id=episode_id,
                 force=True,
                 user_id=owner,
-                remote_provider="aliyun_official",
                 publisher_audio=True,
                 run_job_fn=run_job,
                 create_task_fn=coroutines.append,
@@ -510,34 +552,42 @@ async def test_hosted_publisher_denial_keeps_previous_publication(
 
 
 @pytest.mark.asyncio
-async def test_complete_transcription_job_updates_job_and_episode_summary(db_session):
-    episode = await _create_subscribed_episode(db_session)
+async def test_complete_transcription_job_updates_job_and_episode_summary(
+    client, db_session
+):
+    episode = await _create_subscribed_episode(db_session, user_id="default_user")
     job = await transcription_service.create_or_reuse_transcription_job(
         db=db_session,
-        user_id="u1",
+        user_id="default_user",
         episode_id=episode.id,
         trigger="desktop_local",
         force=False,
     )
+    segments = [
+        {
+            "start_time": 0.0,
+            "end_time": 1.0,
+            "text": "hello world",
+            "timed_spans": [
+                {"text_start": 0, "text_end": 5, "start_ms": 100, "end_ms": 430}
+            ],
+        }
+    ]
 
-    completed = await transcription_service.save_transcription_job_result(
-        db=db_session,
-        user_id="u1",
-        job_id=job.id,
-        full_text="hello world",
-        segments=[{"start_time": 0.0, "end_time": 1.0, "text": "hello world"}],
+    completed = await client.post(
+        f"/api/podcast/transcription-jobs/{job.id}/result",
+        json={"full_text": "hello world", "segments": segments},
     )
 
     refreshed_episode = await get_episode_content(db_session, episode.id)
     refreshed_job = await db_session.get(PodcastTranscriptionJob, job.id)
-    assert completed.status == "completed"
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "completed"
     assert refreshed_job.status == "completed"
     assert refreshed_job.completed_at is not None
     assert refreshed_episode.transcript_status == "completed"
     assert refreshed_episode.transcript_text == "hello world"
-    assert refreshed_episode.transcript_segments == [
-        {"start_time": 0.0, "end_time": 1.0, "text": "hello world"}
-    ]
+    assert refreshed_episode.transcript_segments == segments
 
 
 @pytest.mark.asyncio
@@ -627,6 +677,7 @@ async def test_queue_transcription_requeues_completed_episode_when_forced():
 
     status = await transcription_service.queue_episode_transcription(
         db=db,
+        route=_route(),
         episode_id=12,
         force=True,
         create_task_fn=fake_create_task,
@@ -655,6 +706,7 @@ async def test_queue_transcription_does_not_force_duplicate_running_episode():
     with pytest.raises(transcription_service.TranscriptionAlreadyRunningError) as exc:
         await transcription_service.queue_episode_transcription(
             db=db,
+            route=_route(),
             episode_id=13,
             force=True,
             create_task_fn=fake_create_task,
@@ -687,6 +739,7 @@ async def test_queue_transcription_overload_does_not_mark_episode_pending():
         with pytest.raises(transcription_service.TranscriptionCapacityExceededError):
             await transcription_service.queue_episode_transcription(
                 db=db,
+                route=_route(),
                 episode_id=15,
                 create_task_fn=fake_create_task,
                 job_limiter=limiter,
@@ -714,6 +767,7 @@ async def test_queue_transcription_schedule_failure_reverts_pending_and_releases
     with pytest.raises(RuntimeError, match="scheduler unavailable"):
         await transcription_service.queue_episode_transcription(
             db=db,
+            route=_route(),
             episode_id=16,
             create_task_fn=failing_create_task,
             job_limiter=limiter,
@@ -741,6 +795,7 @@ async def test_queue_transcription_pending_commit_cancellation_reverts_and_relea
     with pytest.raises(asyncio.CancelledError):
         await transcription_service.queue_episode_transcription(
             db=db,
+            route=_route(),
             episode_id=17,
             create_task_fn=fake_create_task,
             job_limiter=limiter,
@@ -775,11 +830,16 @@ async def test_queue_transcription_uses_uploaded_audio_url_and_cleanup_path():
     )
     db = _FakeDB(episode)
 
+    staged = transcription_service.StagedTranscriptionAudio(
+        "upload-token",
+        Path("/tmp/upload-token.mp3"),
+        "https://app.example.com/staged/upload-token",
+    )
     status = await transcription_service.queue_episode_transcription(
         db=db,
+        route=_route("worker"),
         episode_id=14,
-        audio_url_override="https://app.example.com/staged/upload-token",
-        cleanup_file_path="/tmp/upload-token.mp3",
+        staged_audio=staged,
         create_task_fn=fake_create_task,
         run_job_fn=fake_run_transcription_job,
     )
@@ -790,13 +850,9 @@ async def test_queue_transcription_uses_uploaded_audio_url_and_cleanup_path():
     assert run_kwargs.pop("job_reservation") is not None
     assert run_kwargs == {
         "episode_id": 14,
-        "audio_url": "https://app.example.com/staged/upload-token",
-        "remote_url": None,
-        "api_key": None,
-        "local_file_path": None,
-        "remote_provider": None,
-        "remote_model": None,
-        "cleanup_file_path": "/tmp/upload-token.mp3",
+        "audio_url": None,
+        "route": _route("worker"),
+        "staged_audio": staged,
         "job_id": None,
     }
 
@@ -1074,6 +1130,7 @@ async def test_run_transcription_job_streams_download_and_writes_chunks_via_thre
 
     await transcription_service.run_transcription_job(
         episode_id=42,
+        route=_route("worker"),
         audio_url="https://example.com/audio.mp3",
         session_factory=_FakeSessionFactory(),
         run_in_threadpool_fn=fake_run_in_threadpool,
@@ -1130,8 +1187,8 @@ async def test_run_transcription_job_cancels_asr_before_releasing_reservation(
 
     class _FakeAudioInput:
         @classmethod
-        def from_file(cls, path):
-            _ = path
+        def from_url(cls, url):
+            assert url == "https://app.invalid/audio"
             return cls()
 
         def cleanup(self):
@@ -1156,15 +1213,18 @@ async def test_run_transcription_job_cancels_asr_before_releasing_reservation(
     task = asyncio.create_task(
         transcription_service.run_transcription_job(
             episode_id=43,
-            audio_url="https://example.com/audio.mp3",
-            local_file_path=str(audio_path),
+            audio_url=None,
+            route=_route("worker"),
+            staged_audio=transcription_service.StagedTranscriptionAudio(
+                "staged-token", audio_path, "https://app.invalid/audio"
+            ),
             session_factory=_FakeSessionFactory(),
             run_in_threadpool_fn=fake_run_in_threadpool,
             audio_input_cls=_FakeAudioInput,
             job_reservation=reservation,
         )
     )
-    await asr_started.wait()
+    await asyncio.wait_for(asr_started.wait(), timeout=5)
     task.cancel()
 
     with pytest.raises(asyncio.CancelledError):

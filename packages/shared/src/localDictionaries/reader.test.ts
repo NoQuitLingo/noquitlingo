@@ -155,6 +155,23 @@ function setup() {
 }
 
 describe("linked dictionary composition", () => {
+  it("re-evaluates headword language on catalog change before reading a device index", async () => {
+    const f = setup();
+    f.replace({
+      ...f.catalog(),
+      sources: [{ ...source(), headwordLanguage: "es" }],
+    });
+    f.start("pan");
+    await flush();
+    expect(f.request.mock.calls.some(([r]) => r.operation === "lookup")).toBe(
+      false,
+    );
+    expect(f.state().data?.dictionaryReason).toBe("missing_resource");
+    f.replace({ ...f.catalog(), sources: [source()] });
+    await flush();
+    expect(f.state().data?.lookupOwnership).toBe("device");
+    expect(f.remote.lookup).not.toHaveBeenCalled();
+  });
   it("does not replace standalone expressions in local or online sources", async () => {
     const f = setup();
     f.nativeResult(async () => ({

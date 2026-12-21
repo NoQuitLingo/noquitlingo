@@ -283,6 +283,8 @@ def _is_sorted_segments(segments: list[dict]) -> bool:
 
 def _build_podcast_player_bundle(episode, feed) -> dict[str, Any]:
     from app.models.content.content_schemas import SourceType
+    from app.services.content.media_language import podcast_language
+    from app.language_core.material import restrict_learning
 
     raw_segments = list(episode.transcript_segments or [])
     normalized_segments = (
@@ -319,21 +321,26 @@ def _build_podcast_player_bundle(episode, feed) -> dict[str, Any]:
         "title": episode.title,
         "audio_url": episode.audio_url,
         "blocks": blocks,
-        "metadata": {
-            "episode_id": episode.id,
-            "transcript_revision": getattr(episode, "transcript_revision", "legacy"),
-            "feed_id": feed.id,
-            "feed_title": feed.title,
-            "description": episode.description,
-            "duration_seconds": episode.duration_seconds,
-            "published_at": episode.published_at.isoformat()
-            if episode.published_at
-            else None,
-            "image_url": episode.image_url or feed.image_url,
-            "capabilities": content_service.get_provider(
-                SourceType.PODCAST
-            ).get_capabilities(),
-        },
+        "metadata": restrict_learning(
+            {
+                **podcast_language(episode, feed),
+                "episode_id": episode.id,
+                "transcript_revision": getattr(
+                    episode, "transcript_revision", "legacy"
+                ),
+                "feed_id": feed.id,
+                "feed_title": feed.title,
+                "description": episode.description,
+                "duration_seconds": episode.duration_seconds,
+                "published_at": episode.published_at.isoformat()
+                if episode.published_at
+                else None,
+                "image_url": episode.image_url or feed.image_url,
+                "capabilities": content_service.get_provider(
+                    SourceType.PODCAST
+                ).get_capabilities(),
+            }
+        ),
     }
 
 

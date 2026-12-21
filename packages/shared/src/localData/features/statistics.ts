@@ -8,6 +8,11 @@ import {
 } from "@lumoralingo/api";
 import { getCalendarDateKey, resolveTimeZone } from "@lumoralingo/i18n";
 import {
+  enabledLanguages,
+  isLearningLanguage,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
+import {
   projectPerformanceTotals,
   type PerformanceData,
   type StatisticsDetail,
@@ -65,7 +70,7 @@ export const statisticsData = defineFeatureData({
       id: "profile",
       policy: "synced-records",
       owner: "statistics-profile",
-      representation: 1,
+      representation: 2,
       platforms: ["mobile", "desktop", "browser"],
     },
   ],
@@ -91,7 +96,9 @@ const fields = [
   "podcast",
   "sentence_review_ms",
   "article_review_ms",
+  "podcast_review_ms",
 ] as const;
+const reviewKinds = ["sentence", "article", "podcast"] as const;
 export type DailyActivity = { date: string } & Record<
   (typeof fields)[number],
   number
@@ -113,10 +120,24 @@ interface WindowContract {
   boundary_days: DailyActivity[];
   sentence_review_ms: number;
   article_review_ms: number;
+  podcast_review_ms?: number;
   totals: PerformanceData;
 }
+export interface StatisticsLearningSummary {
+  learning_language: LearningLanguage;
+  mastered_words: number;
+  mastered_phrases: number;
+  looked_up_words: number;
+  looked_up_phrases: number;
+  proficiency_score: number | null;
+  reading_speed_wpm: number | null;
+  average_stability_days: number | null;
+  due_reviews: number;
+}
+
 export interface StatisticsSnapshot {
   snapshot_id: string;
+  learning_summaries: StatisticsLearningSummary[];
   as_of: string;
   timezone: string;
   coverage_start: string;
@@ -175,6 +196,38 @@ export const projectDailyActivity = (input: unknown): DailyActivity => {
     ),
   } as DailyActivity;
 };
+function optionalMeasurement(value: unknown): number | null {
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+    throw new LocalDataError("invalid-data");
+  return value;
+}
+
+// One account-wide acquisition freezes all languages. Never add together
+// different vocabularies, or reconcile a live review count as activity time.
+function learningSummaries(input: unknown): StatisticsLearningSummary[] {
+  const seen = new Set<LearningLanguage>();
+  return array(input, enabledLanguages.length).map((value) => {
+    const row = object(value);
+    const language = row.learning_language;
+    if (!isLearningLanguage(language) || seen.has(language))
+      throw new LocalDataError("invalid-data");
+    seen.add(language);
+    return {
+      learning_language: language,
+      mastered_words: number(row.mastered_words),
+      mastered_phrases: number(row.mastered_phrases),
+      looked_up_words: number(row.looked_up_words),
+      looked_up_phrases: number(row.looked_up_phrases),
+      proficiency_score: optionalMeasurement(row.proficiency_score),
+      reading_speed_wpm:
+        row.reading_speed_wpm === null ? null : number(row.reading_speed_wpm),
+      average_stability_days: optionalMeasurement(row.average_stability_days),
+      due_reviews: number(row.due_reviews),
+    };
+  });
+}
+
 export function projectStatisticsSnapshot(input: unknown): StatisticsSnapshot {
   const row = object(input);
   if (
@@ -197,6 +250,7 @@ export function projectStatisticsSnapshot(input: unknown): StatisticsSnapshot {
       boundary_days: array(row.boundary_days, 2).map(projectDailyActivity),
       sentence_review_ms: number(row.sentence_review_ms),
       article_review_ms: number(row.article_review_ms),
+      podcast_review_ms: number(row.podcast_review_ms ?? 0),
       totals: projectPerformanceTotals(row.totals),
     };
   });
@@ -210,6 +264,9 @@ export function projectStatisticsSnapshot(input: unknown): StatisticsSnapshot {
     throw new LocalDataError("invalid-data");
   return {
     snapshot_id: id,
+    learning_summaries: learningSummaries(
+      row.learning_summaries === undefined ? [] : row.learning_summaries,
+    ),
     as_of: string(row.as_of),
     timezone: string(row.timezone),
     coverage_start: date(row.coverage_start),
@@ -803,16 +860,22 @@ export function aggregateStatisticsDays(
               label: granularity === "month" ? key.slice(0, 7) : key,
             }),
       };
-    for (const field of fields) value[field] += row[field];
+    for (const field of fields) value[field] += row[field] ?? 0;
     groups.set(key, value);
   }
   return [...groups.values()]
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     .map((value) => {
-      const { sentence_review_ms, article_review_ms, ...rest } = value;
+      const {
+        sentence_review_ms,
+        article_review_ms,
+        podcast_review_ms,
+        ...rest
+      } = value;
       const sentence_review = Math.floor(sentence_review_ms / 1000),
         article_review = Math.floor(article_review_ms / 1000);
-      const review = sentence_review + article_review;
+      const review =
+        sentence_review + article_review + Math.floor(podcast_review_ms / 1000);
       return {
         ...rest,
         ...(value.period_end ? { period_start: value.date } : {}),
@@ -833,11 +896,11 @@ export function aggregateStatisticsDays(
 async function readStableStatistics<T>(
   context: LocalReadContext,
   checkpointId: string,
-  read: () => Promise<T>,
+  read: (active: LocalCheckpoint | null) => Promise<T>,
 ): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const before = await context.checkpoint(checkpointId);
-    const result = await read();
+    const result = await read(before);
     const after = await context.checkpoint(checkpointId);
     // A superseded snapshot may be collected between any two awaited reads.
     // Never publish a mixture of its totals and a partially removed inclusion
@@ -851,9 +914,13 @@ export function statisticsLocalResource(options: {
   days: number;
   granularity: PerformanceGranularity;
   dateKey: string;
+  /** An optional warmup can yield between durable pages. A screen joining
+   * its flight checks publication and resumes from the same checkpoint. */
+  continuePreparation?: () => boolean;
 }): LocalResource<{
   detail: StatisticsDetail;
   totals: PerformanceData;
+  learningSummaries: StatisticsLearningSummary[];
   activeDays: number;
   asOf: string;
 }> {
@@ -910,8 +977,7 @@ export function statisticsLocalResource(options: {
       );
     },
     async read(context) {
-      return readStableStatistics(context, id, async () => {
-        const active = await context.checkpoint(id);
+      return readStableStatistics(context, id, async (active) => {
         const cursor = active?.cursor as { id: string } | undefined;
         const snapshot = cursor
           ? ((
@@ -931,17 +997,10 @@ export function statisticsLocalResource(options: {
           ? new Date(cutoff).toISOString().slice(0, 10)
           : window.feed_start_inclusive;
         const instantStart = getCalendarDateKey(cutoff, options.timezone);
-        const savedDays = (
-          await readLocalWindow(
-            context,
-            { collection: "statistics-days", parent: cursor.id },
-            snapshot.daily.length,
-          )
-        ).records.map((row) => row.value as unknown as DailyActivity);
-        if (savedDays.length !== snapshot.daily.length)
-          return { complete: false };
+        // The validated immutable metadata already contains these exact daily
+        // rows. Only the active pointer admits them, after every page commits.
         const days = new Map<string, DailyActivity>();
-        for (const saved of savedDays) {
+        for (const saved of snapshot.daily) {
           if (saved.date > options.dateKey) continue;
           if (!shifted) {
             if (
@@ -968,8 +1027,10 @@ export function statisticsLocalResource(options: {
           // Daily totals cannot recover a new rolling timestamp boundary. Keep
           // only known interior Voice/Review data and mark this window partial.
           // Missing boundary/new-day history is never asserted to be zero.
-          if (row.date <= instantStart)
-            row.voice = row.sentence_review_ms = row.article_review_ms = 0;
+          if (row.date <= instantStart) {
+            row.voice = 0;
+            for (const kind of reviewKinds) row[`${kind}_review_ms`] = 0;
+          }
           days.set(row.date, row);
         }
         if (!shifted)
@@ -981,13 +1042,14 @@ export function statisticsLocalResource(options: {
         const serverReview = {
           sentence: window.sentence_review_ms,
           article: window.article_review_ms,
+          podcast: window.podcast_review_ms ?? 0,
         };
         if (shifted) {
           const raw = blank(options.dateKey);
           for (const row of days.values())
-            for (const field of fields) raw[field] += row[field];
-          serverReview.sentence = raw.sentence_review_ms;
-          serverReview.article = raw.article_review_ms;
+            for (const field of fields) raw[field] += row[field] ?? 0;
+          for (const kind of reviewKinds)
+            serverReview[kind] = raw[`${kind}_review_ms`];
           const sentence_review = Math.floor(serverReview.sentence / 1000),
             article_review = Math.floor(serverReview.article / 1000);
           const breakdown = {
@@ -999,7 +1061,10 @@ export function statisticsLocalResource(options: {
             podcast: raw.podcast,
             sentence_review,
             article_review,
-            review: sentence_review + article_review,
+            review:
+              sentence_review +
+              article_review +
+              Math.floor(serverReview.podcast / 1000),
           };
           const total =
             raw.reading +
@@ -1029,7 +1094,7 @@ export function statisticsLocalResource(options: {
           ).map((row) => (row.value as { eventId: string }).eventId),
         );
         const pendingPodcast = new Map<string, number>();
-        const reviewMilliseconds = { sentence: 0, article: 0 };
+        const reviewMilliseconds = { sentence: 0, article: 0, podcast: 0 };
         for (const event of events) {
           if ("kind" in event) {
             if (included.has(event.event.dedupe_key)) continue;
@@ -1037,11 +1102,16 @@ export function statisticsLocalResource(options: {
             if (instant < cutoff) continue;
             const date = getCalendarDateKey(instant, options.timezone);
             if (date > options.dateKey) continue;
-            const row = days.get(date) ?? blank(date),
-              kind = event.event.attributes.review_kind;
-            row[
-              kind === "article" ? "article_review_ms" : "sentence_review_ms"
-            ] += event.event.duration_ms;
+            const row = days.get(date) ?? blank(date);
+            const reviewKind = event.event.attributes.review_kind;
+            const kind =
+              reviewKind === "podcast_clip"
+                ? "podcast"
+                : reviewKind === "article"
+                  ? "article"
+                  : "sentence";
+            const field = `${kind}_review_ms` as const;
+            row[field] = (row[field] ?? 0) + event.event.duration_ms;
             reviewMilliseconds[kind] += event.event.duration_ms;
             days.set(date, row);
             continue;
@@ -1080,7 +1150,7 @@ export function statisticsLocalResource(options: {
               contribution.seconds;
           }
         }
-        for (const kind of ["sentence", "article"] as const) {
+        for (const kind of reviewKinds) {
           const serverMilliseconds = serverReview[kind];
           const seconds =
             Math.floor((serverMilliseconds + reviewMilliseconds[kind]) / 1000) -
@@ -1088,8 +1158,11 @@ export function statisticsLocalResource(options: {
           totals.study_time.total_seconds =
             (totals.study_time.total_seconds ?? 0) + seconds;
           totals.study_time.breakdown ??= {};
-          totals.study_time.breakdown[`${kind}_review`] =
-            (totals.study_time.breakdown[`${kind}_review`] ?? 0) + seconds;
+          if (kind !== "podcast") {
+            const field = `${kind}_review`;
+            totals.study_time.breakdown[field] =
+              (totals.study_time.breakdown[field] ?? 0) + seconds;
+          }
           totals.study_time.breakdown.review =
             (totals.study_time.breakdown.review ?? 0) + seconds;
         }
@@ -1099,7 +1172,13 @@ export function statisticsLocalResource(options: {
         const feeds = (
           await readLocalWindow(
             context,
-            { collection: "statistics-feeds", parent: cursor.id },
+            {
+              collection: "statistics-feeds",
+              parent: cursor.id,
+              // Feed order is `YYYY-MM-DD:feedId`: the bare start date is
+              // strictly before every row on that date, including the first.
+              after: { order: feedStart, id: cursor.id },
+            },
             snapshot.feed_rows,
           )
         ).records.map((row) => row.value as unknown as DailyFeed);
@@ -1158,6 +1237,7 @@ export function statisticsLocalResource(options: {
         return {
           data: {
             totals,
+            learningSummaries: snapshot.learning_summaries ?? [],
             activeDays,
             asOf: snapshot.as_of,
             detail: {
@@ -1218,7 +1298,7 @@ export function statisticsLocalResource(options: {
         return;
       let conflicts = 0;
       let restartedExpired = statisticsAcquisitionExpired(initial);
-      for (;;) {
+      while (options.continuePreparation?.() !== false) {
         // Bound acquisition between completed pages, not the lifetime of actual
         // native commits. Partial pages retain their original resumable cursor.
         const remaining = 30_000 - (performance.now() - startedAt);

@@ -271,13 +271,14 @@ function SourceGridCardSkeleton({
 
 export function NavHomeLoadingSkeleton({
   contentWidth,
+  continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46)),
 }: {
   contentWidth: number;
+  continueCardWidth?: number;
 }) {
   const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const { pulse, shimmer } = useSkeletonMotion();
-  const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
 
   return (
     <View
@@ -296,7 +297,7 @@ export function NavHomeLoadingSkeleton({
       </View>
 
       <View className="flex-row overflow-hidden">
-        {[0, 1, 2].map((item) => (
+        {Array.from({ length: Math.ceil(contentWidth / (continueCardWidth + 12)) }, (_, item) => (
           <ContinueCardSkeleton
             key={item}
             width={continueCardWidth}

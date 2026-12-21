@@ -16,6 +16,10 @@ module.exports = {
   setupFilesAfterEnv: ["<rootDir>/src/test/jestSetup.ts"],
   testMatch: ["<rootDir>/src/**/*.jest.test.ts?(x)"],
   moduleNameMapper: {
+    "^@lumoralingo/language-core$":
+      "<rootDir>/../../packages/language-core/src/index.ts",
+    "^@lumoralingo/language-core/contracts$":
+      "<rootDir>/../../packages/language-core/src/contracts.js",
     "^@lumoralingo/shared/speech/nano/use-preparation$":
       "<rootDir>/../../packages/shared/src/speech/nano/usePreparation.ts",
     "^@lumoralingo/shared/local-dictionaries/presentation-view-model$":
@@ -60,7 +64,7 @@ module.exports = {
       "<rootDir>/../../packages/shared/src/localData/index.ts",
     "^@lumoralingo/shared/pdf-annotations$":
       "<rootDir>/../../packages/shared/src/pdfAnnotations/index.ts",
-    "^@lumoralingo/api/(.*)$": "<rootDir>/../../packages/api/src/$1",
+    "^@lumoralingo/api/(?:src/)?(.*)$": "<rootDir>/../../packages/api/src/$1",
     "^@lumoralingo/shared/(.*)$": "<rootDir>/../../packages/shared/src/$1",
     "^@lumoralingo/store/(.*)$": "<rootDir>/../../packages/store/src/$1",
     "^@lumoralingo/ui-tokens/generated/nativewind/preset$":

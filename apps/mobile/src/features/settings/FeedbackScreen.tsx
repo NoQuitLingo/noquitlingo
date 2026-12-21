@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react-native";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -23,13 +22,13 @@ import {
   FEEDBACK_LIMITS,
   isFeedbackImageError,
 } from "@lumoralingo/api";
+import { refreshCapabilitiesOnRejection } from "@lumoralingo/shared/client-policy";
 import { useCacheAdmission, useFeedbackCapability } from "@lumoralingo/shared";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { MobileTabScreen } from "../../navigation/MobileTabScreen";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { IconButton } from "../../components/ui/IconButton";
-import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { SettingsActionButton } from "./ExpoSettingsControls";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
@@ -44,7 +43,12 @@ import { mobileRoutes } from "../../navigation/routes";
 export default function FeedbackScreen() {
   const admission = useCacheAdmission(getMobileClientCache());
   const { sessionScope } = useAuthStore();
-  return <FeedbackForm key={admission.epoch} scope={sessionScope} />;
+  return (
+    <FeedbackForm
+      key={`${sessionScope}:${admission.epoch}`}
+      scope={sessionScope}
+    />
+  );
 }
 
 function FeedbackForm({ scope }: { scope: string | null }) {
@@ -52,7 +56,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
-  const capability = useFeedbackCapability(scope);
+  const capability = useFeedbackCapability(scope, true);
   const messageLabel = t("settings:feedback.message");
   const [message, setMessage] = useState("");
   const [images, setImages] = useState<{ uri: string; mimeType: string }[]>([]);
@@ -124,7 +128,13 @@ function FeedbackForm({ scope }: { scope: string | null }) {
     }
   };
   const send = async () => {
-    if (request.current || picking || !message.trim()) return;
+    if (
+      !capability.data?.enabled ||
+      request.current ||
+      picking ||
+      !message.trim()
+    )
+      return;
     const current = authService.captureRuntimeGuard();
     const controller = new AbortController();
     request.current = controller;
@@ -155,17 +165,25 @@ function FeedbackForm({ scope }: { scope: string | null }) {
           type: image.mimeType,
         } as unknown as Blob);
       }
-      await feedbackApi.submit(form, id, {
-        signal: controller.signal,
-        fetchImplementation: nativeMultipartFetch,
-      });
+      await refreshCapabilitiesOnRejection(
+        feedbackApi.submit(form, id, {
+          signal: controller.signal,
+          isCurrent: capability.canSubmit,
+          fetchImplementation: nativeMultipartFetch,
+        }),
+      );
       if (!mounted.current || !current()) return;
       setMessage("");
       setImages([]);
       submission.current = null;
       setSent(true);
     } catch (cause) {
-      if (mounted.current && current() && !controller.signal.aborted) {
+      if (
+        mounted.current &&
+        current() &&
+        !controller.signal.aborted &&
+        capability.canSubmit()
+      ) {
         if (isFeedbackImageError(cause)) setInvalidAttachments(true);
         else {
           showNativeNotice({
@@ -201,17 +219,8 @@ function FeedbackForm({ scope }: { scope: string | null }) {
           <Text className="mt-4 mb-6 text-2xl font-serif font-bold text-text-primary">
             {t("settings:feedback.title")}
           </Text>
-          {capability.error || capability.retrying ? (
-            <ReadFailureRow
-              message={t("settings:feedback.mobile.loadFailed")}
-              onRetry={capability.reload}
-              retryAccessibilityLabel={t("settings:feedback.mobile.reload")}
-              retrying={capability.retrying}
-              variant="footer"
-            />
-          ) : !capability.data ? (
-            <ActivityIndicator color={colors.text.primary} />
-          ) : !capability.data.enabled ? (
+          {!capability.data && !capability.keepOpen ? null : capability.data &&
+            !capability.data.enabled ? (
             <Text className="text-text-secondary">
               {t("settings:feedback.unavailable")}
             </Text>
@@ -310,7 +319,12 @@ function FeedbackForm({ scope }: { scope: string | null }) {
                 <SettingsActionButton
                   label={t("settings:feedback.send")}
                   loading={pending}
-                  disabled={pending || picking || !message.trim()}
+                  disabled={
+                    !capability.data?.enabled ||
+                    pending ||
+                    picking ||
+                    !message.trim()
+                  }
                   onPress={() => void send()}
                   variant="primary"
                 />

@@ -2,97 +2,105 @@ name: Desktop Release
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Build a rehearsal artifact without publishing
+        type: choice
+        options: [windows, linux]
+        default: windows
   push:
     tags:
       - "desktop-v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  signed-windows-release:
+  windows-update:
+    if: >-
+      (github.event_name == 'push' && github.event.created) ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'windows')
     runs-on: windows-latest
     steps:
-      - name: Check signing secrets
-        id: signing-secrets
-        shell: pwsh
+      - name: Require release tags to belong to the default branch
+        if: github.event_name == 'push'
+        shell: bash
         env:
-          LUMORALINGO_WIN_CERT_BASE64: ${{ secrets.LUMORALINGO_WIN_CERT_BASE64 }}
-          LUMORALINGO_WIN_CERT_PASSWORD: ${{ secrets.LUMORALINGO_WIN_CERT_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          $available = -not [string]::IsNullOrWhiteSpace($env:LUMORALINGO_WIN_CERT_BASE64) -and -not [string]::IsNullOrWhiteSpace($env:LUMORALINGO_WIN_CERT_PASSWORD)
-          "available=$($available.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-          if (-not $available) {
-            "Signing secrets are not configured; skipping signed desktop release."
-          }
+          base=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$DEFAULT_BRANCH" --jq .merge_base_commit.sha)
+          [[ "$base" == "$GITHUB_SHA" ]] || { echo '::error::Unmerged desktop release tag'; exit 1; }
 
       - name: Checkout
-        if: steps.signing-secrets.outputs.available == 'true'
-        uses: actions/checkout@v7
-
-      - name: Setup pnpm
-        if: steps.signing-secrets.outputs.available == 'true'
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        if: steps.signing-secrets.outputs.available == 'true'
-        uses: actions/setup-node@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          node-version: 22
-          cache: pnpm
+          persist-credentials: false
 
       - name: Setup Python
-        if: steps.signing-secrets.outputs.available == 'true'
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.13"
 
       - name: Setup uv
-        if: steps.signing-secrets.outputs.available == 'true'
-        uses: astral-sh/setup-uv@v8.2.0
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+
+      - name: Check desktop tag, source version and release notes
+        id: source
+        run: uv run scripts/build_update_manifest.py desktop --check
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: pnpm
 
       - name: Install dependencies
-        if: steps.signing-secrets.outputs.available == 'true'
         run: pnpm install --frozen-lockfile
 
-      - name: Materialize signing certificate
-        if: steps.signing-secrets.outputs.available == 'true'
+      - name: Install pinned native dictionary toolchain
+        run: rustup toolchain install 1.98.1 --profile minimal --no-self-update
+
+      - name: Build unsigned Windows x64 NSIS installer
+        env:
+          LUMORALINGO_OFFICIAL_UPDATES: "true"
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: pnpm --filter @lumoralingo/desktop run dist:win nsis --x64 --publish never --config.detectUpdateChannel=false
+
+      - name: Verify unsigned installer and stage update bundle
         shell: pwsh
         env:
-          LUMORALINGO_WIN_CERT_BASE64: ${{ secrets.LUMORALINGO_WIN_CERT_BASE64 }}
+          EXPECTED_VERSION: ${{ steps.source.outputs.version }}
         run: |
-          $certPath = Join-Path $env:RUNNER_TEMP "lumoralingo-desktop-signing.pfx"
-          [System.IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:LUMORALINGO_WIN_CERT_BASE64))
-          "CSC_LINK=file://$certPath" >> $env:GITHUB_ENV
+          $installers = @(Get-ChildItem -LiteralPath apps/desktop/release -Filter '*.exe' -File)
+          if ($installers.Count -ne 1) {
+            throw "Expected one NSIS installer, found $($installers.Count)."
+          }
+          $installer = $installers[0]
+          if ($installer.VersionInfo.ProductName -cne 'LumoraLingo' -or $installer.VersionInfo.ProductVersion -cne $env:EXPECTED_VERSION) {
+            throw 'NSIS product metadata does not match the desktop release.'
+          }
+          $signature = Get-AuthenticodeSignature -LiteralPath $installer.FullName
+          if ($signature.Status -ne 'NotSigned') {
+            throw "Expected an unsigned Windows installer, got $($signature.Status)."
+          }
+          uv run scripts/build_update_manifest.py desktop --installer $installer.FullName --output "$env:RUNNER_TEMP/update"
 
-      - name: Build signed Windows installer
-        if: steps.signing-secrets.outputs.available == 'true'
-        env:
-          CSC_KEY_PASSWORD: ${{ secrets.LUMORALINGO_WIN_CERT_PASSWORD }}
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: pnpm --filter @lumoralingo/desktop dist:win:signed
-
-      - name: Upload signed installer artifacts
-        if: steps.signing-secrets.outputs.available == 'true' && !startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@v4
+      - name: Upload verified Windows update bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lumoralingo-desktop-win-signed
-          path: |
-            apps/desktop/release/*.exe
-            apps/desktop/release/*.blockmap
-            apps/desktop/release/latest*.yml
-          retention-days: 1
-
-      - name: Publish GitHub release assets
-        if: steps.signing-secrets.outputs.available == 'true' && startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            apps/desktop/release/*.exe
-            apps/desktop/release/*.blockmap
-            apps/desktop/release/latest*.yml
+          name: ${{ github.event_name == 'push' && 'update' || 'rehearsal' }}-${{ steps.source.outputs.tag }}
+          path: ${{ runner.temp }}/update/
+          if-no-files-found: error
+          archive: true
+          compression-level: 0
+          retention-days: 7
 
   verified-linux-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'linux'
     runs-on: ubuntu-22.04
     env:
       LUMORALINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
@@ -104,7 +112,9 @@ jobs:
           echo "ELECTRON_BUILDER_CACHE=${RUNNER_TEMP}/electron-builder-cache" >> "$GITHUB_ENV"
 
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Check Linux package metadata
         shell: bash
@@ -115,54 +125,52 @@ jobs:
           fi
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           cache: pnpm
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.13"
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v8.2.0
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Install pinned native dictionary toolchain
+        run: rustup toolchain install 1.98.1 --profile minimal --no-self-update
 
       - name: Lint desktop
         run: pnpm --filter @lumoralingo/desktop lint
 
       - name: Build and verify Linux .deb
-        run: pnpm --filter @lumoralingo/desktop dist:linux
+        # dist:linux wraps electron-builder without forwarding --publish never.
+        # Suppress v26's implicit CI/tag publishing for this command only.
+        run: env -u GITHUB_REF_TYPE CI=false pnpm --filter @lumoralingo/desktop dist:linux
 
-      - name: Verify published checksum
+      - name: Verify Linux checksum and update metadata
         working-directory: apps/desktop/release
-        run: sha256sum --check *.deb.sha256
+        run: |
+          sha256sum --strict --check *.deb.sha256
+          test -s latest-linux.yml
 
       - name: Verify packaged Chromium sandbox runtime
         run: xvfb-run -a pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required
 
       - name: Upload verified Linux artifacts
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lumoralingo-desktop-linux-deb
           path: |
             apps/desktop/release/*.deb
             apps/desktop/release/*.deb.sha256
             apps/desktop/release/latest-linux.yml
+          if-no-files-found: error
           retention-days: 1
-
-      - name: Publish verified Linux release assets
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            apps/desktop/release/*.deb
-            apps/desktop/release/*.deb.sha256
-            apps/desktop/release/latest-linux.yml

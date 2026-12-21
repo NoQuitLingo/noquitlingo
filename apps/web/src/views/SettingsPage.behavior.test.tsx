@@ -9,8 +9,12 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, type ReactElement } from "react";
-import { authService, feedbackApi, userSettingsApi } from "@lumoralingo/api";
-import { usePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
+import { authService, userSettingsApi } from "@lumoralingo/api";
+import {
+  bindClientPolicyAdmission,
+  refreshClientCapabilities,
+  usePodcastAudioRelayAllowed,
+} from "@lumoralingo/shared/client-policy";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -29,6 +33,7 @@ import {
 } from "../test/localDataFixture";
 let business: WebLocalFixture;
 let cache: ClientReadCache;
+let unbindCapabilities: () => void;
 let removeVocabulary: () => void;
 let entryRecipe: PreparationRecipe | undefined;
 const summaries = new Map<number, Record<string, unknown>>();
@@ -79,7 +84,8 @@ import { ToastProvider } from "../components/ui/Toast";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@lumoralingo/shared/client-policy", async (load) => ({
+  ...(await load<typeof import("@lumoralingo/shared/client-policy")>()),
   useBetaOptInAvailable: () => false,
   usePodcastAudioRelayAllowed: vi.fn(),
 }));
@@ -136,7 +142,7 @@ const settingsMocks = vi.hoisted(() => ({
   dictionaryCancelLocalImportJob: vi.fn(),
   dictionaryRetryLocalImportJob: vi.fn(),
   revalidateUserProfile: vi.fn(),
-  listSpeechProviders: vi.fn(),
+  capabilities: vi.fn(),
 }));
 
 // Cache lifecycle/clearing has real-owner coverage in the dedicated panel tests.
@@ -268,12 +274,16 @@ function renderSettingsPage() {
 }
 
 function mockFeedbackCapability(enabled: boolean) {
-  return vi.spyOn(feedbackApi, "capability").mockResolvedValue({
-    enabled,
-    max_message_chars: 5_000,
-    max_screenshots: 3,
-    max_screenshot_bytes: 5 * 1024 * 1024,
-    retention_days: 30,
+  return settingsMocks.capabilities.mockResolvedValue({
+    feedback: enabled
+      ? {
+          state: "available",
+          max_message_chars: 5_000,
+          max_screenshots: 3,
+          max_screenshot_bytes: 5 * 1024 * 1024,
+          retention_days: 30,
+        }
+      : null,
   });
 }
 
@@ -406,6 +416,7 @@ function createLocalBackupPayload(overrides: Record<string, unknown> = {}) {
 describe("SettingsPage Storybook opener", () => {
   afterEach(() => {
     cleanup();
+    unbindCapabilities();
     removeVocabulary();
     business.dispose();
     cache.dispose();
@@ -469,10 +480,7 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.dictionaryCancelLocalImportJob.mockReset();
     settingsMocks.dictionaryRetryLocalImportJob.mockReset();
     settingsMocks.revalidateUserProfile.mockReset();
-    settingsMocks.listSpeechProviders.mockReset().mockResolvedValue({
-      default_provider: "edge",
-      providers: ["edge", "deepgram"],
-    });
+    settingsMocks.capabilities.mockReset().mockResolvedValue({});
 
     settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
     settingsMocks.getActiveWordbookEntries.mockResolvedValue({
@@ -503,21 +511,26 @@ describe("SettingsPage Storybook opener", () => {
     const scope = createCacheScope("http://127.0.0.1:8000", "account-1");
     cache.setScope(scope);
     authService.setSessionScope(scope);
+    unbindCapabilities = bindClientPolicyAdmission(cache);
     business = await createWebLocalFixture(cache);
     summaries.clear();
     entryRecipe = undefined;
     const register = business.runtime.registerRecipe.bind(business.runtime);
     vi.spyOn(business.runtime, "registerRecipe").mockImplementation(
       (recipe) => {
-        if (recipe.id === "wordbooks:entries") entryRecipe = recipe;
+        if (recipe.id === "wordbooks:entries:en") entryRecipe = recipe;
         return register(recipe);
       },
     );
     vi.spyOn(authService, "authFetch").mockImplementation(
       async (path, options) => {
         const url = new URL(path, "http://127.0.0.1:8000");
-        if (url.pathname === "/api/speech-synthesis/providers")
-          return businessJson(await settingsMocks.listSpeechProviders());
+        if (url.pathname === "/api/client-capabilities")
+          return businessJson({
+            schema_version: 1,
+            backend_version: null,
+            features: await settingsMocks.capabilities(),
+          });
         if (url.pathname === "/api/dictionary/sources") {
           const response = await settingsMocks.dictionaryListSources();
           if (response instanceof Response) return response;
@@ -533,9 +546,11 @@ describe("SettingsPage Storybook opener", () => {
             },
           });
         }
+        const learning_language = url.searchParams.get("learning_language");
         if (url.pathname === "/api/settings/wordbooks") {
           const response = await settingsMocks.getWordbooks();
           const items = response.items.map((item: Record<string, unknown>) => ({
+            learning_language,
             lifetime_id: `11111111-1111-4111-8111-${String(item.id).padStart(12, "0")}`,
             phrase_count: 0,
             entry_count: item.word_count ?? 0,
@@ -544,13 +559,14 @@ describe("SettingsPage Storybook opener", () => {
             ...item,
           }));
           for (const item of items) summaries.set(item.id, item);
-          return businessJson({ items });
+          return businessJson({ learning_language, items });
         }
         const book = url.pathname.match(
           /^\/api\/settings\/wordbooks\/(\d+)\/entries$/,
         );
         if (book)
           return businessJson({
+            learning_language,
             book_id: Number(book[1]),
             book_lifetime_id: url.searchParams.get("book_lifetime_id"),
             revision: "fixture-entries-v1",
@@ -561,6 +577,7 @@ describe("SettingsPage Storybook opener", () => {
         if (url.pathname === "/api/settings/wordbooks/local-command") {
           const input = JSON.parse(String(options?.body));
           return businessJson({
+            learning_language: input.learning_language,
             operation_id: input.operation_id,
             book_id: input.book_id,
             book_lifetime_id: input.book_lifetime_id,
@@ -574,10 +591,11 @@ describe("SettingsPage Storybook opener", () => {
                   },
           });
         }
-        if (url.pathname === "/api/vocabulary/highlight-state")
+        if (url.pathname === "/api/learning/highlight-state")
           return businessJson({
-            schema_version: 2,
-            revision: `v2:sha256:${"0".repeat(64)}`,
+            schema_version: 3,
+            learning_language,
+            revision: `v3:sha256:${"0".repeat(64)}`,
             generated_at: "2026-01-01T00:00:00Z",
             wordbook: { words: [], phrases: [] },
             unfamiliar: { words: [], phrases: [] },
@@ -665,37 +683,45 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       appAndUi.getByRole("button", { name: "System" }),
     ).toBeInTheDocument();
-    expect(appAndUi.getByText("Auto-Pronunciation")).toBeInTheDocument();
+    expect(
+      appAndUi.getByText("Play pronunciation on lookup"),
+    ).toBeInTheDocument();
     const learning = sectionNamed("Learning");
     expect(
-      learning.getByText("Prepare explanations when marking"),
+      learning.getByText("Prepare AI explanations when marking"),
     ).toBeInTheDocument();
-    expect(learning.getByText("Collocation Display Level")).toBeInTheDocument();
-    expect(learning.getByRole("button", { name: "Core" })).toBeInTheDocument();
+    expect(learning.getByText("Phrases to highlight")).toBeInTheDocument();
     expect(
-      learning.getByText("Show medium and difficult collocations."),
+      learning.getByRole("button", { name: "Medium + hard" }),
     ).toBeInTheDocument();
-    expect(learning.getByText("Lookup Follow-up Limit")).toBeInTheDocument();
+    expect(
+      learning.getByText("Max follow-up questions per lookup"),
+    ).toBeInTheDocument();
     expect(learning.getByText("10 questions")).toBeInTheDocument();
     expect(learning.getByText("Shared Wordbooks")).toBeInTheDocument();
     expect(
       learning.getByRole("heading", { name: "Dictionaries" }),
     ).toBeInTheDocument();
     expect(learning.queryByText("Active Dictionaries")).not.toBeInTheDocument();
-    expect(learning.getByText("Replay After Mark")).toBeInTheDocument();
     expect(
-      learning.getByText("Reveal Context On Final Replay"),
+      learning.getByText("Auto-replay segments marked as unclear"),
     ).toBeInTheDocument();
+    expect(
+      learning.getByRole("button", { name: "Mark only, no replay" }),
+    ).toBeInTheDocument();
+    expect(learning.queryByText(/on the last play/)).not.toBeInTheDocument();
     expect(
       learning.queryByText("Focus Listening Quick Mark"),
     ).not.toBeInTheDocument();
 
     const contentPlayback = sectionNamed("Content & Playback");
     expect(
-      contentPlayback.getByText("Default Playback Speed"),
+      contentPlayback.getByText("Default podcast speed"),
     ).toBeInTheDocument();
     expect(
-      contentPlayback.getByText("Use Server for Podcast Audio"),
+      contentPlayback.getByText(
+        "Play and download podcast audio through the server",
+      ),
     ).toBeInTheDocument();
     expect(
       contentPlayback.queryByText("Focus Listening Quick Mark"),
@@ -1002,10 +1028,12 @@ describe("SettingsPage Storybook opener", () => {
   it("keeps long desktop language lists collapsed into dropdowns", async () => {
     renderSettingsPage();
 
-    const appLanguageRow = screen.getByText("App language").closest(".pt-4");
+    const appLanguageRow = screen
+      .getByText("App language")
+      .closest("[data-settings-row]");
     const explanationLanguageRow = screen
-      .getByText("Explanation language")
-      .closest(".pt-4");
+      .getByText("AI explanation language")
+      .closest("[data-settings-row]");
 
     expect(appLanguageRow).not.toBeNull();
     expect(explanationLanguageRow).not.toBeNull();
@@ -1031,7 +1059,9 @@ describe("SettingsPage Storybook opener", () => {
     const user = userEvent.setup();
     renderSettingsPage();
 
-    const appLanguageRow = screen.getByText("App language").closest(".pt-4");
+    const appLanguageRow = screen
+      .getByText("App language")
+      .closest("[data-settings-row]");
     expect(appLanguageRow).not.toBeNull();
     await user.click(
       within(appLanguageRow as HTMLElement).getByRole("button", {
@@ -1045,8 +1075,8 @@ describe("SettingsPage Storybook opener", () => {
     );
 
     const explanationLanguageRow = screen
-      .getByText("Explanation language")
-      .closest(".pt-4");
+      .getByText("AI explanation language")
+      .closest("[data-settings-row]");
     expect(explanationLanguageRow).not.toBeNull();
     await user.click(
       within(explanationLanguageRow as HTMLElement).getByRole("button", {
@@ -1073,9 +1103,12 @@ describe("SettingsPage Storybook opener", () => {
 
   it("selects the actual server default and offers Kitten when available", async () => {
     settingsMocks.globalSettings.lookupPronunciationSource = "server";
-    settingsMocks.listSpeechProviders.mockResolvedValueOnce({
-      default_provider: "edge",
-      providers: ["edge", "deepgram", "kitten"],
+    settingsMocks.capabilities.mockResolvedValueOnce({
+      speech_synthesis: {
+        state: "available",
+        default_provider: "edge",
+        providers: ["edge", "deepgram", "kitten"],
+      },
     });
     const user = userEvent.setup();
     renderSettingsPage();
@@ -1097,9 +1130,12 @@ describe("SettingsPage Storybook opener", () => {
   it("requires a new explicit choice when a synced provider is unavailable", async () => {
     settingsMocks.globalSettings.lookupPronunciationSource = "server";
     settingsMocks.globalSettings.lookupPronunciationServerProvider = "worker";
-    settingsMocks.listSpeechProviders.mockResolvedValue({
-      default_provider: "edge",
-      providers: ["edge"],
+    settingsMocks.capabilities.mockResolvedValue({
+      speech_synthesis: {
+        state: "available",
+        default_provider: "edge",
+        providers: ["edge"],
+      },
     });
     const user = userEvent.setup();
     renderSettingsPage();
@@ -1120,24 +1156,18 @@ describe("SettingsPage Storybook opener", () => {
     );
   });
 
-  it("shows safe provider-load feedback with retry and an empty-server state", async () => {
+  it("silently recovers provider discovery without inventing a provider choice", async () => {
     settingsMocks.globalSettings.lookupPronunciationSource = "server";
-    settingsMocks.listSpeechProviders.mockRejectedValueOnce(
+    settingsMocks.capabilities.mockRejectedValueOnce(
       new Error("private provider detail"),
     );
-    settingsMocks.listSpeechProviders.mockResolvedValue({
-      default_provider: null,
-      providers: [],
-    });
-    const user = userEvent.setup();
     renderSettingsPage();
-    expect(
-      await screen.findByText(
-        "Couldn\'t load this server\'s speech providers. Try again.",
-      ),
-    ).toBeTruthy();
+    await waitFor(() => expect(settingsMocks.capabilities).toHaveBeenCalled());
     expect(screen.queryByText("private provider detail")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.queryByText("Try again")).toBeNull();
+    await act(async () => {
+      await refreshClientCapabilities();
+    });
     expect(
       await screen.findByText(
         "No speech providers are available on this server.",
@@ -1153,7 +1183,7 @@ describe("SettingsPage Storybook opener", () => {
     const user = userEvent.setup();
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("button", { name: "Basic" }));
+    await user.click(await screen.findByRole("button", { name: "Hard only" }));
 
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
       "collocationDisplayLevel",
@@ -1178,7 +1208,7 @@ describe("SettingsPage Storybook opener", () => {
     );
   });
 
-  it("shows the shared unavailable message when no dictionary can be used", async () => {
+  it("suggests setting up a server dictionary when no dictionary can be used", async () => {
     settingsMocks.dictionaryListSources.mockResolvedValue({
       items: [],
       runtime: { state: "unconfigured" },
@@ -1190,9 +1220,7 @@ describe("SettingsPage Storybook opener", () => {
       await screen.findByText("No dictionary is available"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "Configure a dictionary to look up definitions, examples, and pronunciation.",
-      ),
+      screen.getByText("Set up a dictionary on the connected server."),
     ).toBeInTheDocument();
   });
 
@@ -1354,7 +1382,7 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("button", { name: "Open Logs" }));
+    await user.click(await screen.findByRole("button", { name: "Open" }));
     expect(await sectionNamed("System").findByRole("status")).toHaveTextContent(
       "Local logs opened. Nothing was uploaded.",
     );
@@ -1379,7 +1407,7 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("button", { name: "Open Logs" }));
+    await user.click(await screen.findByRole("button", { name: "Open" }));
     expect(await sectionNamed("System").findByRole("status")).toHaveTextContent(
       "The log folder couldn't be opened. Export diagnostics instead.",
     );
@@ -1411,7 +1439,7 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     expect(
-      await screen.findByText("Learning Content Folder"),
+      await screen.findByText("Learning content download location"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/C:\\tmp\\lumora-local/)).not.toBeInTheDocument();
     expect(screen.queryByText(/C:\\from-electron/)).not.toBeInTheDocument();
@@ -1658,7 +1686,7 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     const title = await screen.findByText("Dictionary Files Folder");
-    const row = title.closest(".pt-4");
+    const row = title.closest("[data-settings-row]");
     expect(row).not.toBeNull();
     const artifactPath = within(row as HTMLElement).getByText(
       "C:\\Old\\Artifacts",
@@ -1699,7 +1727,7 @@ describe("SettingsPage Storybook opener", () => {
       screen.getByRole("button", { name: /Preferences/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Learning & Intensive Player/i }),
+      screen.getByRole("button", { name: /Learning & intensive listening/i }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Shared Wordbooks/i }),
@@ -1713,7 +1741,9 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       screen.getByRole("button", { name: /Server Connection/i }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Auto-Pronunciation")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Play pronunciation on lookup"),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Shared Wordbooks/i }));
 
@@ -2035,9 +2065,7 @@ describe("SettingsPage Storybook opener", () => {
     );
     await user.click(screen.getByRole("button", { name: "Delete wordbook" }));
 
-    expect(
-      await screen.findByText("No wordbooks yet. Import a file to create one."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("No wordbooks yet")).toBeInTheDocument();
     expect(
       screen.queryByText('Deleted "common words sample 1".'),
     ).not.toBeInTheDocument();
@@ -2068,7 +2096,7 @@ describe("SettingsPage Storybook opener", () => {
     await waitFor(async () => {
       const rows = await business.storage.query(cache.getScope()!, {
         collection: "wordbooks",
-        parent: "books",
+        parent: "books:en",
         limit: 10,
       });
       expect(rows.records[0].value).toMatchObject({
@@ -2078,8 +2106,12 @@ describe("SettingsPage Storybook opener", () => {
     });
     await business.runtime.flush();
     expect(
-      (await business.storage.checkpoint(cache.getScope()!, "vocabulary:edits"))
-        ?.snapshot,
+      (
+        await business.storage.checkpoint(
+          cache.getScope()!,
+          "vocabulary:edits:en",
+        )
+      )?.snapshot,
     ).toMatch(/:ack$/);
     expect(
       await business.storage.operations(cache.getScope()!, 10),
@@ -2399,7 +2431,9 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("button", { name: "Off" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Mark only, no replay" }),
+    );
 
     const option = await screen.findByRole("button", {
       name: /1 total play/i,
@@ -2497,7 +2531,14 @@ describe("SettingsPage Storybook opener", () => {
 
   it("saves the accessible WordWise Learning toggle through the shared preference", async () => {
     renderSettingsPage();
-    const toggle = screen.getByRole("button", { name: "Show WordWise hints" });
+    expect(
+      screen.queryByRole("button", {
+        name: /for phrases that aren’t highlighted/,
+      }),
+    ).not.toBeInTheDocument();
+    const toggle = screen.getByRole("button", {
+      name: "WordWise reading hints",
+    });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     await userEvent.setup().click(toggle);
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
@@ -2509,11 +2550,12 @@ describe("SettingsPage Storybook opener", () => {
   it.each([false, true])(
     "saves the WordWise collocation scope independently (current: %s)",
     async (value) => {
+      settingsMocks.globalSettings.readingWordWiseEnabled = true;
       settingsMocks.globalSettings.readingWordWiseIncludeUnhighlightedCollocations =
         value;
       renderSettingsPage();
       const toggle = screen.getByRole("button", {
-        name: "WordWise for all collocations",
+        name: "Also show definitions for phrases that aren’t highlighted",
       });
       expect(toggle).toHaveAttribute("aria-pressed", String(value));
       await userEvent.setup().click(toggle);
@@ -2522,10 +2564,31 @@ describe("SettingsPage Storybook opener", () => {
         !value,
       );
       expect(
-        screen.getByRole("button", { name: "Show WordWise hints" }),
-      ).toHaveAttribute("aria-pressed", "false");
+        screen.getByRole("button", { name: "WordWise reading hints" }),
+      ).toHaveAttribute("aria-pressed", "true");
     },
   );
+  it("counts total plays and turns off replay without changing the subtitle preference", async () => {
+    settingsMocks.globalSettings.unclearMarkAutoReplayCount = 1;
+    settingsMocks.globalSettings.unclearMarkRevealContextOnFinalReplay = true;
+    const user = userEvent.setup();
+    renderSettingsPage();
+    expect(
+      screen.getByRole("button", { name: /on the last play/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "1 total play" }));
+    await user.click(
+      screen.getByRole("button", { name: "Mark only, no replay" }),
+    );
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "unclearMarkAutoReplayCount",
+      0,
+    );
+    expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
+      "unclearMarkRevealContextOnFinalReplay",
+      expect.anything(),
+    );
+  });
 
   it("preserves account dictionary selections when device dictionaries are available", async () => {
     settingsMocks.globalSettings.enabledDictionarySourceIds = ["first"];
@@ -2891,7 +2954,7 @@ describe("SettingsPage Storybook opener", () => {
 
     expect(
       await screen.findByText(
-        /dictionary import isn't available in this setup/i,
+        /enable dictionary import on your self-hosted server/i,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^scan$/i })).toBeNull();

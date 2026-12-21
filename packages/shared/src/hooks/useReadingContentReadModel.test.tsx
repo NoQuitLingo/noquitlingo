@@ -1,7 +1,10 @@
 import * as React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as api from "@lumoralingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
+import { createHookLocalDataFixture } from "./testing/localDataFixture";
+import { learningSubjectResource } from "../localData/features/learning";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import { readingCoreResource } from "../clientCache/resources/readingCore";
 import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
@@ -210,6 +213,65 @@ afterEach(async () => {
 });
 
 describe("Reading content read model", () => {
+  it("prepares ordinary lookups in a mixed chapter even when Sentence Study is unavailable", async () => {
+    cache.setScope(createCacheScope("https://reading.test", "a"));
+    const local = await createHookLocalDataFixture(cache);
+    try {
+      const core = body();
+      Object.assign(core.metadata, {
+        content_language: "en",
+        content_profile: "mixed",
+        progress_unit: "sentence",
+        capabilities: { supports_sentence_study: false },
+      });
+      coreRequest.mockImplementation(async () => Response.json(core));
+      const prepare = vi.spyOn(api, "apiGet").mockResolvedValue({
+        protocol_version: 3,
+        domain: "study",
+        learning_language: "en",
+        target: sourceId,
+        content_revision: revision,
+        basis: `sha256:${"c".repeat(64)}`,
+        data: { source_type: "epub", sentence_total: 2, progress: {} },
+      });
+      await mount();
+      expect(prepare).toHaveBeenCalledWith(
+        `/api/learning/local/prepare/study/${encodeURIComponent(sourceId)}`,
+        expect.anything(),
+      );
+      const saved = await learningSubjectResource("study", sourceId, "en").read(
+        await local.runtime.context(),
+      );
+      expect(saved.data?.snapshot.content_revision).toBe(revision);
+    } finally {
+      local.dispose();
+    }
+  });
+
+  it.each([
+    { content_language: "en", progress_unit: "page" },
+    { content_language: "de", progress_unit: "sentence" },
+  ])(
+    "keeps $content_language/$progress_unit content readable without preparing sentence lookups",
+    async (metadata) => {
+      cache.setScope(createCacheScope("https://reading.test", "a"));
+      const local = await createHookLocalDataFixture(cache);
+      try {
+        const core = body();
+        Object.assign(core.metadata, metadata);
+        coreRequest.mockImplementation(async () => Response.json(core));
+        const prepare = vi
+          .spyOn(api, "apiGet")
+          .mockRejectedValue(new Error("unexpected request"));
+        await mount();
+        expect(model.data.article?.id).toBe(sourceId);
+        expect(prepare).not.toHaveBeenCalled();
+      } finally {
+        local.dispose();
+      }
+    },
+  );
+
   it("hints once on a cold foreground demand, not retries or refreshes", async () => {
     navigationIntent = navigation();
     // No validators: an exact retry must be due to retired intent, not ETag handling.

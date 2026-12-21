@@ -52,8 +52,9 @@ it("paints shared highlights without preventing a Clip word lookup", () => {
   };
   vi.mocked(useHighlightState).mockReturnValue(
     buildEffectiveHighlightSets({
-      schema_version: 2,
-      revision: "v2:test",
+      schema_version: 3,
+      learning_language: "en",
+      revision: "v3:test",
       generated_at: "2026-01-01T00:00:00.000Z",
       unfamiliar: { words: ["resilient"], phrases: [] },
       wordbook: { words: ["learners"], phrases: [] },

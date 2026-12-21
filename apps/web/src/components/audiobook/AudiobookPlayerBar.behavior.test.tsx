@@ -249,7 +249,6 @@ it.each([
       "book",
       0,
       false,
-      undefined,
       "remote",
     );
     expect(pauseForIntensive).not.toHaveBeenCalled();

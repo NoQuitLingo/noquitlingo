@@ -18,6 +18,55 @@ import {
 } from "./validation";
 
 import { localActivityRevision, localBatchChanges } from "./changes";
+import { LanguageUpgrade } from "./languageUpgrade";
+
+function upgradeLanguageStorage(tx: IDBTransaction) {
+  const upgrade = new LanguageUpgrade();
+  function migrate<T extends { id: string }>(
+    name: string,
+    transform: (scope: string, row: T) => T | undefined,
+    next?: () => void,
+  ) {
+    const store = tx.objectStore(name);
+    const cursor = store.openCursor();
+    cursor.onsuccess = () => {
+      const current = cursor.result;
+      if (!current) {
+        next?.();
+        return;
+      }
+      const original = current.value as Scoped<T>;
+      try {
+        const value = transform(original.scope, original);
+        if (value) {
+          const row = { ...value, scope: original.scope };
+          if (original.id === value.id) current.update(row);
+          else {
+            // add (never put) makes a destination collision abort the entire
+            // version change, including any already-upgraded account scopes.
+            store.add(row);
+            current.delete();
+          }
+        }
+        current.continue();
+      } catch {
+        tx.abort();
+      }
+    };
+  }
+  migrate<LocalRecord>(
+    "records",
+    (scope, row) => upgrade.record(scope, row),
+    () => {
+      migrate<LocalCheckpoint>("checkpoints", (scope, row) =>
+        upgrade.checkpoint(scope, row),
+      );
+      migrate<LocalOperation>("operations", (scope, row) =>
+        upgrade.operation(scope, row),
+      );
+    },
+  );
+}
 
 type Scoped<T> = T & { scope: string };
 type ScopeRow = {
@@ -36,8 +85,22 @@ function request<T>(value: IDBRequest<T>): Promise<T> {
 export async function createIndexedDbLocalDataStorage(
   factory: IDBFactory = indexedDB,
 ): Promise<LocalDataStorage> {
-  const opening = factory.open("lumoralingo-client-data", 3);
+  const opening = factory.open("lumoralingo-client-data", 4);
+  let blocked = false;
+  const opened = new Promise<IDBDatabase>((resolve, reject) => {
+    opening.onblocked = () => {
+      blocked = true;
+      reject(new LocalDataError("storage-unavailable"));
+    };
+    opening.onerror = () => reject(new LocalDataError("storage-unavailable"));
+    opening.onsuccess = () =>
+      blocked ? opening.result.close() : resolve(opening.result);
+  });
   opening.onupgradeneeded = (event) => {
+    if (blocked) {
+      opening.transaction!.abort();
+      return;
+    }
     const db = opening.result;
     if (event.oldVersion < 1) {
       db.createObjectStore("scopes", { keyPath: "scope" });
@@ -88,8 +151,10 @@ export async function createIndexedDbLocalDataStorage(
         row.continue();
       };
     }
+    if (event.oldVersion > 0 && event.oldVersion < 4)
+      upgradeLanguageStorage(opening.transaction!);
   };
-  const db = await request(opening);
+  const db = await opened;
   db.onversionchange = () => db.close();
   const listeners = new Set<(change: LocalChange) => void>();
   const channel =

@@ -1,10 +1,15 @@
-import { getEpubClientReaderMode, type EpubClientReaderMode } from "@lumoralingo/shared";
+import { materialLanguage } from "@lumoralingo/language-core";
+import {
+  getEpubClientReaderMode,
+  type EpubClientReaderMode,
+} from "@lumoralingo/shared";
 import type { ContentBlock } from "../content/types";
 
 type WebReaderModeInput = {
   sentence_count?: number | null;
   blocks?: ContentBlock[] | null;
   metadata?: {
+    content_language?: unknown;
     content_profile?: string | null;
     progress_unit?: string | null;
   } | null;
@@ -49,7 +54,8 @@ export function getWebReaderChromeState(
 
   return {
     readerMode,
-    showTextLearningControls: showProseControls,
+    showTextLearningControls:
+      showProseControls && !!materialLanguage(input.metadata).learningLanguage,
     canUseSentenceTracker: showProseControls,
   };
 }

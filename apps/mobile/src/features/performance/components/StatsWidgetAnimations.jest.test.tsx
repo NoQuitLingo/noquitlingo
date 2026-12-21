@@ -17,7 +17,9 @@ import {
 import { ReduceMotion, type AnimatedRef } from "react-native-reanimated";
 import { Stop } from "react-native-svg";
 import type { StatsScrollContinuity } from "../useStatsScrollContinuity";
+import * as widgetVisibility from "../useStatsWidgetVisibility";
 import type { StatsWidgetAppearance } from "../useStatsWidgetVisibility";
+import { useStatsWidgetVisibility as useAndroidWidgetVisibility } from "../useStatsWidgetVisibility.android";
 
 type Reaction = {
   prepare: () => unknown;
@@ -574,6 +576,10 @@ it("waits for loaded, laid-out results to enter the viewport and respects system
 });
 
 it("does not consume the reveal while the chart is behind the floating bottom tabs", () => {
+  // Only Android's glass tabs overlay the measured scroll viewport.
+  jest
+    .spyOn(widgetVisibility, "useStatsWidgetVisibility")
+    .mockImplementation(useAndroidWidgetVisibility);
   mockChartBounds.pageY = 680;
   render(<Chart />);
   layout();

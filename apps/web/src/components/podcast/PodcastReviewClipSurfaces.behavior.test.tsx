@@ -2,6 +2,7 @@ import { StrictMode, useState, type ComponentProps } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePodcastClipPlan } from "@lumoralingo/shared";
+import { ClipReviewSeekControls } from "./ClipReviewSeekControls";
 
 const planApiMocks = vi.hoisted(() => ({
   createPlan: vi.fn(),
@@ -37,6 +38,7 @@ const planFixture = {
   id: 17,
   episode_id: 42,
   session_key: "podcast-episode:42",
+  learning_language: "en" as const,
   batch_number: 1,
   revision: 1,
   status: "draft" as const,
@@ -135,6 +137,7 @@ describe("Podcast Review V1 surfaces", () => {
     expect(planApiMocks.createPlan).toHaveBeenCalledOnce();
     expect(planApiMocks.createPlan).toHaveBeenCalledWith(42, {
       session_key: "podcast-episode:42",
+      learning_language: "en" as const,
       coverage: 1,
       observations: [],
     });
@@ -207,12 +210,12 @@ describe("Podcast Review V1 surfaces", () => {
     const onSave = vi.fn();
     render(<ControlledPlan onSave={onSave} />);
 
-    expect(screen.getByText("18 Clips")).toBeInTheDocument();
+    expect(screen.getByText("18 of 34 selected")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("slider", { name: "Coverage" }), {
       target: { value: "3" },
     });
 
-    expect(screen.getByText("34 Clips")).toBeInTheDocument();
+    expect(screen.getByText("34 of 34 selected")).toBeInTheDocument();
     expect(screen.getAllByText("All")).toHaveLength(1);
     expect(screen.getByRole("slider", { name: "Coverage" })).toHaveAttribute(
       "aria-valuetext",
@@ -334,35 +337,77 @@ describe("Podcast Review V1 surfaces", () => {
     expect(onRetrySync).toHaveBeenCalledOnce();
   });
 
-  it("reveals transcript and keeps outcomes explicit", () => {
-    const onToggleTranscript = vi.fn();
+  it("cycles the saved Clip repeat button through A, B, AB, and back to A", () => {
+    const element = document.createElement("audio");
+    Object.defineProperty(element, "duration", { value: 8 });
+    const onStart = vi.fn();
+    render(
+      <ClipReviewSeekControls
+        audio={{ current: element }}
+        uri=""
+        onStart={onStart}
+        playing={false}
+        durationLabel="8 sec"
+        passageActions={null}
+        transport={{ replay: null, play: null, rate: null }}
+      />,
+    );
+    const button = (name: string) => screen.getByRole("button", { name });
+
+    expect(button("Set A point")).toHaveTextContent(/^A$/);
+    fireEvent.click(button("Set A point"));
+    expect(button("Set B point")).toHaveTextContent(/^B$/);
+
+    element.currentTime = 0.5;
+    fireEvent.click(button("Set B point"));
+    const close = button("Close A–B loop");
+    expect(close).toHaveTextContent(/^AB$/);
+    expect(close).toHaveAttribute("aria-pressed", "true");
+    expect(element.currentTime).toBe(0);
+    expect(onStart).toHaveBeenCalledOnce();
+
+    fireEvent.click(close);
+    expect(button("Set A point")).toHaveTextContent(/^A$/);
+  });
+
+  it("reveals the Desktop transcript without a hide action and keeps outcomes explicit", () => {
+    const onRevealTranscript = vi.fn();
     const onUnderstood = vi.fn();
     const onStillUnclear = vi.fn();
-    render(
-      <PodcastClipReviewCard
-        title="Reduced sounds"
-        sourceTitle="Clear Speech Lab"
-        durationLabel="12 sec"
-        playing={false}
-        playbackRate={1}
-        transcriptVisible={false}
-        contextVisible={false}
-        transcript="Listeners predict the reduced sounds."
-        onTogglePlay={vi.fn()}
-        onReplay={vi.fn()}
-        onToggleSpeed={vi.fn()}
-        onToggleTranscript={onToggleTranscript}
-        onToggleContext={vi.fn()}
-        onUnderstood={onUnderstood}
-        onStillUnclear={onStillUnclear}
-      />,
+    const props = {
+      title: "Reduced sounds",
+      sourceTitle: "Clear Speech Lab",
+      durationLabel: "12 sec",
+      playing: false,
+      playbackRate: 1 as const,
+      transcript: "Listeners predict the reduced sounds.",
+      previousContext: "Listen to this example.",
+      audio: { current: null },
+      seek: { uri: "", onStart: vi.fn() },
+      onTogglePlay: vi.fn(),
+      onReplay: vi.fn(),
+      onToggleSpeed: vi.fn(),
+      onRevealTranscript,
+      onUnderstood,
+      onStillUnclear,
+    };
+    const { rerender } = render(
+      <PodcastClipReviewCard {...props} transcriptVisible={false} />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Reveal transcript" }));
+    expect(onRevealTranscript).toHaveBeenCalledOnce();
+
+    rerender(<PodcastClipReviewCard {...props} transcriptVisible />);
+    expect(screen.getByText(props.transcript)).toBeVisible();
+    expect(screen.getByText(props.previousContext)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Hide transcript" }),
+    ).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "Still unclear" }));
     fireEvent.click(screen.getByRole("button", { name: "Understood" }));
 
-    expect(onToggleTranscript).toHaveBeenCalledOnce();
     expect(onStillUnclear).toHaveBeenCalledOnce();
     expect(onUnderstood).toHaveBeenCalledOnce();
   });

@@ -2,7 +2,11 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
+import {
+  colorTokensByTheme,
+  rgbaToken,
+  themeVariablesByTheme,
+} from "../../styles/tokens";
 import {
   PodcastHomeDownloadedEpisodeRow,
   PodcastHomeFavoriteEpisodeRow,
@@ -17,9 +21,11 @@ jest.mock("lucide-react-native", () => {
 
   return {
     BookOpen: iconWithTestId("intensive-icon"),
+    BookOpenText: iconWithTestId("intensive-ready-icon"),
     Check: iconWithTestId("finished-check"),
     CheckCircle: Icon,
-    CheckCheck: iconWithTestId("downloaded-double-check"),
+    Icon: ({ icon }: { icon: { name: string } }) =>
+      ReactRuntime.createElement(View, { testID: icon.name }),
     CloudOff: Icon,
     Download: Icon,
     Heart: Icon,
@@ -243,10 +249,13 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
       );
       expect(onOpenIntensive).toHaveBeenCalledTimes(1);
       rerender(row("completed"));
-      expect(screen.getByTestId("intensive-icon").props.color).toBe(
-        colorTokensByTheme.light.action.primaryBg,
+      expect(screen.getByTestId("intensive-ready-icon").props.color).toBe(
+        themeVariablesByTheme.light[
+          "--component-podcast-transcriptIcon-readyFg"
+        ],
       );
       rerender(row("processing"));
+      expect(screen.queryByTestId("intensive-ready-icon")).toBeNull();
       if (surface === "downloads") {
         expect(screen.queryByTestId("intensive-icon")).toBeNull();
         expect(
@@ -295,7 +304,7 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
     expect(onRemoveFavorite).not.toHaveBeenCalled();
 
     expect(screen.queryByLabelText(`Download ${title}`)).toBeNull();
-    expect(screen.getByTestId("downloaded-double-check")).toBeOnTheScreen();
+    expect(screen.getByTestId("download-check")).toBeOnTheScreen();
     fireEvent.press(screen.getByLabelText(`Delete download for ${title}`));
     expect(onToggleDownload).toHaveBeenCalledTimes(1);
   });

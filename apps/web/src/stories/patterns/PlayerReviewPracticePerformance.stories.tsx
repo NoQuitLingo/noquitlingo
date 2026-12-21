@@ -88,6 +88,8 @@ const studyBasketItems: Pick<
     {
       key: "look-1",
       kind: "word",
+      learningLanguage: "en" as const,
+      canonicalText: "stumble",
       text: "stumble",
       sentence:
         "I still stumble when the speaker links words across the sentence boundary.",
@@ -98,6 +100,8 @@ const studyBasketItems: Pick<
     {
       key: "look-2",
       kind: "phrase",
+      learningLanguage: "en" as const,
+      canonicalText: "pick up on",
       text: "pick up on",
       sentence:
         "Native listeners pick up on the stress pattern before every word is clear.",
@@ -522,6 +526,7 @@ const recommendation: PracticeRecommendation = {
 
 const activeSession: PracticeSession = {
   id: 7001,
+  learning_language: "en",
   day_id: 501,
   origin: "storybook",
   status: "active",
@@ -561,6 +566,7 @@ const activeSession: PracticeSession = {
 
 const practiceDay: PracticeDay = {
   id: 501,
+  learning_language: "en",
   local_date: "2026-05-31",
   timezone: "Asia/Shanghai",
   status: "active",

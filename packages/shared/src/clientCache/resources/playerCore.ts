@@ -72,7 +72,19 @@ export function projectPlayerCore(
     if (!/^[a-f0-9]{64}$/.test(revision)) invalid();
     metadata.local_content_revision = revision;
   }
-  for (const key of ["feed_title", "book_title", "author", "published_at"])
+  for (const key of ["language_rule_version", "processor_version"])
+    if (rawMetadata[key] != null) metadata[key] = number(rawMetadata[key]);
+  for (const key of [
+    "audio_language",
+    "content_language",
+    "raw_language_tag",
+    "language_source",
+    "language_revision",
+    "feed_title",
+    "book_title",
+    "author",
+    "published_at",
+  ])
     if (rawMetadata[key] != null) metadata[key] = string(rawMetadata[key]);
   for (const key of ["duration_seconds", "start_time", "end_time"])
     if (rawMetadata[key] != null) metadata[key] = number(rawMetadata[key]);

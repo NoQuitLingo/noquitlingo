@@ -21,6 +21,7 @@ import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
 import {
   aiConsentApi,
   podcastApi,
+  podcastReviewApi,
   type AiConsentRead,
   type PodcastAlignmentResponse,
 } from "@lumoralingo/api";
@@ -33,6 +34,8 @@ import { I18nProvider } from "@lumoralingo/i18n/react";
 import { LegendList } from "@legendapp/list/react-native";
 
 import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
+import { mobileMMKV } from "../../lib/mmkvStorage";
+import * as podcastAudio from "../podcast/media3Audio";
 import type { InlineAudioObservation } from "./useInlineExpoAudioPlayer";
 import type { LookupItem, SegmentItem } from "./unifiedPlayerTypes";
 
@@ -57,6 +60,7 @@ const segments = [
   endTime: (segmentIndex + 1) * 10,
 }));
 const mockOpenLookup = jest.fn();
+const mockCloseInspector = jest.fn();
 const mockScrollToTranscriptIndex = jest.fn(async () => undefined);
 const mockTranscriptLayout = {
   scrollLength: 400,
@@ -76,6 +80,7 @@ const mockAudiobookProgress = {
 const mockParams = { sourceType: "podcast", contentId: "810" };
 const mockRouter = { back: jest.fn(), replace: jest.fn(), push: jest.fn() };
 let mockSubtitleCache: ClientReadCache;
+let mockAlignmentOffered = true;
 let subtitleChoices: AiConsentRead;
 
 function subtitleConsent(enabled: boolean, available: boolean): AiConsentRead {
@@ -120,10 +125,18 @@ const mockAudio = {
   currentAudioSeconds: 3,
   totalAudioSeconds: 120,
   hasAudioPlayer: () => true,
+  observeAudio: () => ({
+    ready: mockAudio.isAudioReady,
+    playing: mockAudio.isAudioPlaying,
+    position: mockAudio.audioPositionSecondsRef.current,
+    duration: mockAudio.totalAudioSeconds,
+    speed: 1,
+  }),
   pauseAudio: jest.fn(async () => true),
   resumeAudio: mockResume,
   seekAudio: mockSeek,
-  setAudioPlaybackRate: jest.fn(),
+  audioPlaybackRate: 1,
+  setAudioPlaybackRate: jest.fn(() => true),
   retryAudioLoad: jest.fn(),
   toggleAudioPlay: jest.fn(),
   canCaptureRecentAudio: true,
@@ -151,6 +164,7 @@ const mockContent = {
   loading: false,
   error: null,
   title: "Mobile intensive interactions",
+  trackMetadata: { audio_language: "fr", content_language: "en-US" },
   segments,
   adjustedSegments: segments,
   podcastTranscriptRevision: "r1",
@@ -228,8 +242,23 @@ jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
   useIsFocused: () => true,
 }));
+jest.mock("@lumoralingo/shared/client-policy", () => ({
+  ...jest.requireActual("@lumoralingo/shared/client-policy"),
+  useClientCapabilities: () => ({
+    features: mockAlignmentOffered
+      ? {
+          podcast_alignment: {
+            state: "available",
+            window_seconds: 15,
+            max_window_seconds: 30,
+          },
+        }
+      : {},
+  }),
+}));
 jest.mock("@lumoralingo/shared", () => ({
   ...jest.requireActual("@lumoralingo/shared"),
+  useLocalHighlights: () => ({ data: undefined }),
   useCollocationLoader: () => ({
     collocationStore: mockCollocationStore,
     loadCollocations: mockLoadCollocations,
@@ -338,6 +367,7 @@ jest.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
     selectedWord: null,
     openLookup: mockOpenLookup,
+    closeInspector: mockCloseInspector,
     setExtraContext: jest.fn(),
   }),
 }));
@@ -412,19 +442,24 @@ jest.mock("lucide-react-native", () =>
       "ChevronDown",
       "ChevronLeft",
       "ChevronRight",
+      "ChevronUp",
       "CircleAlert",
       "Eye",
       "EyeOff",
       "FileWarning",
       "Flag",
+      "Gauge",
+      "Headphones",
       "ListChecks",
       "LocateFixed",
+      "Minus",
       "MoreHorizontal",
       "Pause",
       "Play",
       "Plus",
       "RefreshCw",
       "Repeat",
+      "Repeat1",
       "Scissors",
       "SkipBack",
       "SkipForward",
@@ -470,6 +505,28 @@ const renderPlayer = async (runtime?: I18nRuntime) => {
   };
 };
 
+function observePodcastPlayback(positionSeconds: number, ended = false) {
+  const { onPodcastPlayback } = mockUseInlineAudio.mock.calls.at(-1)![0] as {
+    onPodcastPlayback: (value: InlineAudioObservation, ended: boolean) => void;
+  };
+  const observation = {
+    sessionKey: mockContent.playbackSessionKey,
+    positionSeconds,
+    durationSeconds: 120,
+  };
+  mockAudio.audioObservationRef.current = observation;
+  act(() => onPodcastPlayback(observation, ended));
+}
+
+const listeningControls = (name = "Listening controls") =>
+  screen.getByRole("button", { name });
+
+const toggleListeningControls = (name?: string) =>
+  fireEvent.press(listeningControls(name));
+
+const showTranscript = () =>
+  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+
 const layoutTranscript = () => {
   mockTranscriptLayout.scrollLength = 400;
   fireEvent(screen.getByTestId("intensive-transcript"), "layout", {
@@ -495,8 +552,10 @@ const browseTranscript = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
+  mobileMMKV.clearAll();
   mockSubtitleCache = new ClientReadCache(createMemoryCacheStorage());
   mockSubtitleCache.setScope("player-subtitle-fixture");
+  mockAlignmentOffered = true;
   subtitleChoices = subtitleConsent(false, true);
   jest
     .spyOn(aiConsentApi, "read")
@@ -507,6 +566,7 @@ beforeEach(() => {
   mockAudiobookProgress.record = null;
   Object.assign(mockContent, {
     normalizedSourceType: "podcast",
+    trackMetadata: { audio_language: "fr", content_language: "en-US" },
     segments,
     adjustedSegments: segments,
     podcastTranscriptRevision: "r1",
@@ -535,6 +595,57 @@ afterEach(() => {
   mockSubtitleCache.dispose();
   jest.useRealTimers();
   jest.restoreAllMocks();
+});
+
+it("keeps the episode title without a redundant Podcast label", async () => {
+  await renderPlayer();
+  expect(screen.getByText("Mobile intensive interactions")).toBeVisible();
+  expect(screen.queryByText(/^Podcast$/i)).toBeNull();
+});
+
+it.each([
+  ["podcast", true],
+  ["audiobook", false],
+] as const)(
+  "uses the %s listening-controls default and keeps A–B hidden",
+  async (sourceType, startsExpanded) => {
+    mockParams.sourceType = sourceType;
+    mockContent.normalizedSourceType = sourceType;
+    await renderPlayer();
+    if (startsExpanded) {
+      expect(listeningControls()).toBeExpanded();
+    } else {
+      expect(listeningControls()).not.toBeExpanded();
+      expect(screen.queryByTestId("intensive-transcript-actions")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Set A point" })).toBeNull();
+      toggleListeningControls();
+    }
+    const actions = within(screen.getByTestId("intensive-transcript-actions"));
+    expect(actions.getAllByRole("button")).toEqual([
+      screen.getByRole("button", { name: "Loop current subtitle segment" }),
+      screen.getByRole("button", { name: "Show transcript" }),
+      screen.getByRole("button", { name: "Back to playing sentence" }),
+    ]);
+    expect(screen.queryByRole("button", { name: "Set A point" })).toBeNull();
+  },
+);
+
+it("remembers the last podcast listening-controls choice across episodes", async () => {
+  const first = await renderPlayer();
+  toggleListeningControls();
+  first.unmount();
+
+  mockParams.contentId = "811";
+  const second = await renderPlayer();
+  expect(listeningControls()).not.toBeExpanded();
+  expect(screen.queryByRole("button", { name: "Show transcript" })).toBeNull();
+  toggleListeningControls();
+  second.unmount();
+
+  mockParams.contentId = "812";
+  await renderPlayer();
+  expect(listeningControls()).toBeExpanded();
+  expect(screen.getByRole("button", { name: "Show transcript" })).toBeVisible();
 });
 
 it("dismisses Session Tools on an outside tap without clearing a replay choice", async () => {
@@ -578,7 +689,7 @@ it("keeps multiple manually revealed rows visible through time/navigation and re
   expect(screen.getByText("Another")).toBeVisible();
   expect(screen.getByText("listening")).toBeVisible();
 
-  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+  showTranscript();
   expect(screen.getByText("third")).toBeVisible();
   fireEvent.press(screen.getByRole("button", { name: "Mask transcript" }));
   expect(screen.queryByText("third")).toBeNull();
@@ -589,6 +700,163 @@ it("keeps multiple manually revealed rows visible through time/navigation and re
   mockParams.contentId = "811";
   await player.tick(3);
   expect(screen.queryByText("listening")).toBeNull();
+});
+
+it("shows disabled podcast actions until resume finds a sentence", async () => {
+  mockPersistenceScope = "account-a";
+  jest
+    .spyOn(podcastAudio, "isPodcastClipExportAvailable")
+    .mockReturnValue(true);
+  jest.spyOn(podcastReviewApi, "getEvidence").mockResolvedValue([]);
+  const transcript = [{ ...segments[0], startTime: 1 }, ...segments.slice(1)];
+  Object.assign(mockContent, {
+    segments: transcript,
+    adjustedSegments: transcript,
+    playbackUrl: fixtureDownloadPath,
+    downloadedPodcastAudioPath: fixtureDownloadPath,
+  });
+  mockAudio.isAudioReady = false;
+  mockAudio.currentAudioSeconds = 0;
+  mockAudio.audioPositionSecondsRef.current = 0;
+
+  const player = await renderPlayer();
+  const rail = within(screen.getByTestId("intensive-player-action-rail"));
+  const names = [
+    "Mark unclear",
+    "Save current sentence",
+    "Clip current moment",
+  ];
+  for (const name of names) {
+    const button = rail.getByRole("button", { name });
+    expect(button).toBeVisible();
+    expect(button).toBeDisabled();
+  }
+  expect(rail.getByRole("button", { name: "Playback speed 1×" })).toBeVisible();
+
+  mockAudio.isAudioReady = true;
+  await player.tick(15);
+  for (const name of names) {
+    expect(rail.getByRole("button", { name })).toBeEnabled();
+  }
+});
+
+it("marks a podcast Clip on iOS only with a download and a native exporter", async () => {
+  mockPersistenceScope = "account-a";
+  const exporter = jest
+    .spyOn(podcastAudio, "isPodcastClipExportAvailable")
+    .mockReturnValue(true);
+  jest.spyOn(podcastReviewApi, "getEvidence").mockResolvedValue([]);
+  const mark = jest
+    .spyOn(podcastReviewApi, "putEvidence")
+    .mockImplementation(async (_, input) => ({
+      ...input,
+      id: 1,
+      episode_id: 810,
+    }));
+  const player = await renderPlayer();
+  const clip = { name: "Clip current moment" };
+  expect(screen.queryByRole("button", clip)).toBeNull();
+
+  mockContent.downloadedPodcastAudioPath = fixtureDownloadPath;
+  exporter.mockReturnValue(false);
+  await player.tick(4);
+  expect(screen.queryByRole("button", clip)).toBeNull();
+
+  exporter.mockReturnValue(true);
+  await player.tick(12);
+  await act(async () => fireEvent.press(screen.getByRole("button", clip)));
+  expect(mark).toHaveBeenCalledWith(
+    810,
+    expect.objectContaining({
+      kind: "manual_clip",
+      sentence_index: 1,
+      metadata: { input_mode: "intensive_listening", client: "ios" },
+    }),
+  );
+  expect(
+    screen.getByRole("button", { name: "Remove current Clip" }),
+  ).toBeVisible();
+});
+
+it("ignores a late marker rollback after leaving and returning to a subtitle track", async () => {
+  mockPersistenceScope = "account-a";
+  mockContent.downloadedPodcastAudioPath = fixtureDownloadPath;
+  jest
+    .spyOn(podcastAudio, "isPodcastClipExportAvailable")
+    .mockReturnValue(true);
+  jest.spyOn(podcastReviewApi, "getEvidence").mockResolvedValue([]);
+  let rejectFirst!: (reason: Error) => void;
+  const put = jest
+    .spyOn(podcastReviewApi, "putEvidence")
+    .mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectFirst = reject;
+        }),
+    )
+    .mockImplementation(async (_, input) => ({
+      ...input,
+      id: 2,
+      episode_id: 810,
+    }));
+  const player = await renderPlayer();
+  const add = () =>
+    fireEvent.press(
+      screen.getByRole("button", { name: "Clip current moment" }),
+    );
+  await act(async () => add());
+  mockContent.podcastTranscriptRevision = "r2";
+  await player.tick(4);
+  mockContent.podcastTranscriptRevision = "r1";
+  await player.tick(5);
+  await act(async () => add());
+  expect(put).toHaveBeenCalledTimes(2);
+  await act(async () => rejectFirst(new Error("stale write")));
+  expect(
+    screen.getByRole("button", { name: "Remove current Clip" }),
+  ).toBeVisible();
+});
+
+it("retains completion and the full download duration on immediate exit, then saves a partial replay", async () => {
+  const store = useDownloadStore.getState();
+  const downloads = store.downloads;
+  mockPersistenceScope = "account-a";
+  store.addDownload(
+    fixtureDownloadEpisode,
+    fixtureDownloadPath,
+    1024,
+    mockPersistenceScope,
+  );
+  mockContent.downloadedPodcastAudioPath = fixtureDownloadPath;
+  mockContent.playbackUrl = fixtureDownloadPath;
+  const download = () =>
+    useDownloadStore.getState().downloads["account-a:810"].episode;
+  try {
+    const player = await renderPlayer();
+    mockAudio.isAudioPlaying = true;
+    await player.tick(116);
+    observePodcastPlayback(116);
+    expect(download().is_finished).toBe(true);
+    observePodcastPlayback(0, true);
+    player.unmount();
+    expect(download()).toMatchObject({
+      is_finished: true,
+      position_seconds: 120,
+      progress_percent: 100,
+    });
+
+    const replay = await renderPlayer();
+    await replay.tick(12);
+    observePodcastPlayback(12);
+    replay.unmount();
+    expect(download()).toMatchObject({
+      is_finished: true,
+      position_seconds: 12,
+      progress_percent: 10,
+    });
+  } finally {
+    useDownloadStore.setState({ downloads });
+  }
 });
 
 it.each([
@@ -620,19 +888,20 @@ it.each([
       expect(mockUseInlineAudio).toHaveBeenLastCalledWith(
         expect.objectContaining({ initialPositionSeconds: savedPosition }),
       );
-      fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+      showTranscript();
       fireEvent.press(screen.getAllByTestId("transcript-start-time")[4]);
       await act(async () => jest.advanceTimersByTime(20));
       expect(mockSeek).toHaveBeenCalledWith(40);
       fireEvent.press(screen.getByRole("button", { name: "Play audio" }));
       mockAudio.isAudioPlaying = true;
       mockAudio.isAudioPlayingRef.current = true;
-      mockAudio.audioObservationRef.current = {
-        sessionKey: mockContent.playbackSessionKey,
-        positionSeconds: 43.25,
-        durationSeconds: 120,
-      };
       await player.tick(43.25);
+      observePodcastPlayback(43.25);
+      // The seek thumb alone is not an acknowledged playback observation.
+      mockAudio.audioObservationRef.current = {
+        ...mockAudio.audioObservationRef.current!,
+        positionSeconds: 119,
+      };
       if (exitAction === "pause first") {
         fireEvent.press(screen.getByRole("button", { name: "Pause audio" }));
         mockAudio.isAudioPlaying = false;
@@ -690,56 +959,22 @@ it("shows a busy Play control, not an unavailable message, while the media URL r
   expect(mockAudio.toggleAudioPlay).toHaveBeenCalledTimes(1);
 });
 
-it("shows the localized Loop button and exposes its selection without a status pill", async () => {
+it("keeps icon-only Loop selected when the listening controls fold", async () => {
   const runtime = await createI18nRuntime({ locale: "zh-CN" });
   await renderPlayer(runtime);
-
   const loop = () => screen.getByRole("button", { name: "循环当前字幕片段" });
-  expect(within(loop()).getByText("循环")).toBeVisible();
+  expect(within(loop()).queryByText("循环")).toBeNull();
   expect(loop()).not.toBeSelected();
 
   await act(async () => fireEvent.press(loop()));
   expect(loop()).toBeSelected();
+  toggleListeningControls("听力控制");
+  expect(screen.queryByRole("button", { name: "循环当前字幕片段" })).toBeNull();
+  toggleListeningControls("听力控制");
+  expect(loop()).toBeSelected();
   expect(screen.queryByText(/^循环：/)).toBeNull();
-
   await act(async () => fireEvent.press(loop()));
   expect(loop()).not.toBeSelected();
-});
-
-it("keeps A–B times and clearing available in the loop controls", async () => {
-  const player = await renderPlayer();
-  const pointA = () => screen.getByRole("button", { name: "Set A point" });
-  const pointB = () => screen.getByRole("button", { name: "Set B point" });
-  const toggle = () => screen.getByRole("button", { name: "Toggle A-B loop" });
-  const clear = () =>
-    screen.queryByRole("button", { name: "Clear A-B points" });
-
-  expect(toggle()).toBeDisabled();
-  expect(clear()).toBeNull();
-
-  await act(async () => fireEvent.press(pointA()));
-  expect(within(pointA()).getByText("A 0:03")).toBeVisible();
-  expect(pointA()).toHaveAccessibilityValue({ text: "0:03" });
-  expect(toggle()).toBeDisabled();
-  expect(toggle()).not.toBeSelected();
-  expect(clear()).toBeVisible();
-
-  await player.tick(83);
-  await act(async () => fireEvent.press(pointB()));
-  expect(toggle()).toBeSelected();
-
-  await act(async () => fireEvent.press(toggle()));
-  expect(toggle()).not.toBeSelected();
-  expect(within(pointB()).getByText("B 1:23")).toBeVisible();
-  expect(pointB()).toHaveAccessibilityValue({ text: "1:23" });
-
-  await act(async () =>
-    fireEvent.press(screen.getByRole("button", { name: "Clear A-B points" })),
-  );
-  expect(within(pointA()).getByText("A")).toBeVisible();
-  expect(within(pointB()).getByText("B")).toBeVisible();
-  expect(toggle()).toBeDisabled();
-  expect(clear()).toBeNull();
 });
 
 it.each(["podcast", "audiobook"])(
@@ -779,17 +1014,42 @@ it("keeps audiobook playback and transcription available without a line-selectio
   await renderPlayer();
 
   expect(screen.getByRole("button", { name: "Transcribe" })).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Listening controls" }),
+  ).toBeNull();
   expect(screen.getByRole("button", { name: "Play audio" })).toBeVisible();
   expect(screen.queryByText("Select a transcript line to focus.")).toBeNull();
 });
 
-it("leaves the active audiobook line in the transcript instead of repeating it near playback", async () => {
+it("offers audiobook Save only after revealing the active sentence", async () => {
   mockParams.sourceType = "audiobook";
   Object.assign(mockContent, { normalizedSourceType: "audiobook" });
   const player = await renderPlayer();
   await player.tick(3);
   expect(screen.getByTestId("intensive-transcript")).toBeVisible();
   expect(screen.queryByText(/^now playing$/i)).toBeNull();
+  const save = { name: "Save current sentence" };
+  expect(screen.queryByRole("button", save)).toBeNull();
+  fireEvent.press(
+    screen.getAllByRole("button", { name: "Masked transcript sentence" })[0],
+  );
+  expect(screen.getByRole("button", save)).toBeVisible();
+  await player.tick(15);
+  expect(screen.queryByRole("button", save)).toBeNull();
+});
+
+it("adjusts audiobook Intensive speed independently of the podcast preference", async () => {
+  mockParams.sourceType = "audiobook";
+  mockContent.normalizedSourceType = "audiobook";
+  const podcastSpeed = useSettingsStore.getState().podcastSpeed;
+  await renderPlayer();
+  const rail = within(screen.getByTestId("intensive-player-action-rail"));
+  fireEvent.press(rail.getByRole("button", { name: "Playback speed 1×" }));
+  fireEvent.press(
+    screen.getByRole("button", { name: "Increase playback speed" }),
+  );
+  expect(mockAudio.setAudioPlaybackRate).toHaveBeenCalledWith(1.1);
+  expect(useSettingsStore.getState().podcastSpeed).toBe(podcastSpeed);
 });
 
 it("keeps audiobook playback available without presenting or resolving a progress conflict", async () => {
@@ -870,11 +1130,24 @@ it("toggles replay and final context without removing the count choices", async 
 
 it.each([
   { reason: "permission is off", optedIn: false, route: true, capture: true },
-  { reason: "no ASR route", optedIn: true, route: false, capture: true },
+  {
+    reason: "no alignment recipient",
+    optedIn: true,
+    route: false,
+    capture: true,
+  },
+  {
+    reason: "no service",
+    optedIn: true,
+    route: true,
+    capture: true,
+    offered: false,
+  },
   { reason: "no playback capture", optedIn: true, route: true, capture: false },
 ])(
   "keeps only manual offset controls when $reason",
-  async ({ optedIn, route, capture }) => {
+  async ({ optedIn, route, capture, offered = true }) => {
+    mockAlignmentOffered = offered;
     subtitleChoices = subtitleConsent(optedIn, route);
     mockAudio.canCaptureRecentAudio = capture;
     await renderPlayer();
@@ -1068,7 +1341,7 @@ it("underlines collocations in the visible downloaded transcript without startin
 
   try {
     await renderPlayer();
-    fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+    showTranscript();
     expect(screen.getByText("Take")).toBeVisible();
     expect(isUnderlined("Take")).toBe(true);
 
@@ -1102,9 +1375,24 @@ it("underlines collocations in the visible downloaded transcript without startin
   }
 });
 
+it("retires old subtitle lookups on an unsupported track without seeking or pausing playback", async () => {
+  const player = await renderPlayer();
+  showTranscript();
+  expect(screen.getByText("Take")).toBeVisible();
+  mockContent.trackMetadata = { audio_language: "fr", content_language: "fr" };
+  mockContent.podcastTranscriptRevision = "r2";
+  await player.tick(4);
+  expect(mockCloseInspector).toHaveBeenCalled();
+  expect(screen.queryByText("Take")).toBeNull();
+  expect(screen.getByText(segments[0].text)).toBeVisible();
+  expect(getUnderlinedTokens()).toHaveLength(0);
+  expect(mockAudio.toggleAudioPlay).not.toHaveBeenCalled();
+  expect(mockSeek).not.toHaveBeenCalled();
+});
+
 it("joins collocation underline edges across words and spaces in the real transcript renderer", async () => {
   await renderPlayer();
-  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+  showTranscript();
 
   const underlinedTokens = getUnderlinedTokens();
   const firstWord = underlinedTokens.find((token) =>
@@ -1148,6 +1436,11 @@ it("allows word/collocation lookup in inactive revealed rows, including outside 
     1,
     expect.objectContaining({
       text: "listening",
+      source: expect.objectContaining({
+        content_language: "en-US",
+        learning_language: "en",
+        contentRevision: "r1",
+      }),
       location: expect.objectContaining({ segmentIndex: 0 }),
     }),
   );
@@ -1199,7 +1492,7 @@ it.each([0, 1])(
     mockAudio.isAudioPlaying = true;
     mockAudio.isAudioPlayingRef.current = true;
     const player = await renderPlayer();
-    fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+    showTranscript();
     browseTranscript();
     const scroll = mockScrollToTranscriptIndex;
     scroll.mockClear();
@@ -1396,7 +1689,9 @@ it("dispatches only the latest distant basket jump when the transcript lays out"
   mockAudio.totalAudioSeconds = 1800;
   mockSeededLookups = [156, 172].map((sentenceIndex) => ({
     key: `lookup-${sentenceIndex}`,
-    kind: "word",
+    kind: "phrase",
+    learningLanguage: "en",
+    canonicalText: `lookup ${sentenceIndex}`,
     text: `lookup ${sentenceIndex}`,
     sentence: longTranscript[sentenceIndex].text,
     sentenceIndex,

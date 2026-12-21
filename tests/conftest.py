@@ -14,6 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 TEST_DATABASE_PATH = Path(gettempdir()) / f"lumoralingo-pytest-{os.getpid()}.db"
 TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DATABASE_PATH.as_posix()}"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+# Tests opt into synthetic plugins; never import an operator's Python file.
+os.environ["POLICY_PLUGIN_PATH"] = ""
+os.environ["POLICY_REQUIRED_OPERATIONS"] = ""
 # Signup tests explicitly opt into mocked Turnstile; never inherit live credentials.
 os.environ["AUTH_TURNSTILE_REQUIRED"] = "false"
 os.environ["TURNSTILE_SECRET_KEY"] = ""
@@ -31,11 +34,9 @@ os.environ["OPERATIONS_READ_KEY"] = ""
 os.environ["OPERATIONS_EXPECTED_PRODUCERS"] = "0"
 
 _PROVIDER_CREDENTIAL_ENV_NAMES = (
-    "DEEPSEEK_API_KEY",
-    "MINIMAX_API_KEY",
     "GEMINI_API_KEY",
+    "OPENAI_API_KEY",
     "DASHSCOPE_API_KEY",
-    "PODCAST_CLIP_ASR_API_KEY",
 )
 
 
@@ -60,10 +61,14 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     for name in _PROVIDER_CREDENTIAL_ENV_NAMES:
         os.environ[name] = ""
-    # Named ASR profiles can use operator-chosen key names outside the scrub list.
-    os.environ["REALTIME_ASR"] = "{}"
+    # Drop named profiles from both sources before any app settings are built.
+    for name in tuple(os.environ):
+        if name.upper().startswith("ASR_"):
+            del os.environ[name]
+    os.environ["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+    os.environ["TRANSCRIPTION_SERVICE_API_KEYS"] = "[]"
     # Clear complete endpoint groups: clearing only keys would leave partial
-    # settings when the developer's .env configures generic upstreams.
+    # settings when the developer's .env configures text AI.
     for role in ("PRIMARY", "FALLBACK"):
         for field in ("API_KEY", "BASE_URL", "MODEL"):
             os.environ[f"LLM_{role}_{field}"] = ""

@@ -1780,6 +1780,34 @@ export const tokens = [
     extensions: {}
   },
   {
+    name: "component-podcast-transcriptIcon-readyFg",
+    path: [
+      "component",
+      "podcast",
+      "transcriptIcon",
+      "readyFg"
+    ],
+    type: "color",
+    value: "{color.action.ghost.fgSubtle}",
+    resolvedValue: "#525252",
+    resolvedValues: {
+      light: "#525252",
+      dark: "#d4d4d4"
+    },
+    resolvedValuesByTarget: {
+      web: {
+        light: "#525252",
+        dark: "#d4d4d4"
+      },
+      rn: {
+        light: "#525252",
+        dark: "#d4d4d4"
+      }
+    },
+    description: "",
+    extensions: {}
+  },
+  {
     name: "component-podcast-episode-bg",
     path: [
       "component",
@@ -13710,6 +13738,40 @@ export const tokens = [
       "com.lumoralingo": {
         themes: {
           dark: "{color.hue.blue.500}"
+        }
+      }
+    }
+  },
+  {
+    name: "color-action-ghost-fgSubtle",
+    path: [
+      "color",
+      "action",
+      "ghost",
+      "fgSubtle"
+    ],
+    type: "color",
+    value: "{color.neutral.725}",
+    resolvedValue: "#525252",
+    resolvedValues: {
+      light: "#525252",
+      dark: "#d4d4d4"
+    },
+    resolvedValuesByTarget: {
+      web: {
+        light: "#525252",
+        dark: "#d4d4d4"
+      },
+      rn: {
+        light: "#525252",
+        dark: "#d4d4d4"
+      }
+    },
+    description: "",
+    extensions: {
+      "com.lumoralingo": {
+        themes: {
+          dark: "{color.neutral.275}"
         }
       }
     }

@@ -131,6 +131,39 @@ new file mode 100644
 +  }
 +  return resource.length && factory ? factory(resource) : nil;
 +}
+diff --git a/ios/tabs/host/RNSTabsHostComponentView.mm b/ios/tabs/host/RNSTabsHostComponentView.mm
+--- a/ios/tabs/host/RNSTabsHostComponentView.mm
++++ b/ios/tabs/host/RNSTabsHostComponentView.mm
+@@ -38,2 +38,3 @@
+ @implementation RNSTabsHostComponentView {
++  BOOL _filledWindowOnDetach;
+   RNSTabBarController *_Nonnull _controller;
+@@ -126,6 +127,25 @@
++- (void)willMoveToWindow:(UIWindow *)newWindow
++{
++  [super willMoveToWindow:newWindow];
++  // On iOS 27 a pushed screen can hide a display change. UIKit chooses the
++  // rail before Fabric resizes the returning host, even with a parent already
++  // attached. Only pre-size tabs that filled the previous window.
++  if (@available(iOS 27.0, *)) {
++    if (newWindow == nil) {
++      _filledWindowOnDetach = self.window != nil && CGSizeEqualToSize(self.bounds.size, self.window.bounds.size);
++    } else if (_filledWindowOnDetach && _controller.parentViewController != nil &&
++               !CGSizeEqualToSize(_controller.view.bounds.size, newWindow.bounds.size)) {
++      _controller.view.frame = newWindow.bounds;
++    }
++  }
++}
++
+ - (void)didMoveToWindow
+ {
+   if (self.window != nil && _controller.parentViewController == nil) {
++    // Backport react-native-screens#4990. A detached view can still have the cover
++    // display's size; UIKit needs the host size at attachment to build the side rail.
++    _controller.view.frame = self.bounds;
+     BOOL mountResult = [RNSContainerHelpers addChildViewController:_controller
+                                           toViewControllerManaging:self.reactSuperview
+                                                  withContainerView:self];
 diff --git a/ios/tabs/screen/RNSTabsScreenComponentView.h b/ios/tabs/screen/RNSTabsScreenComponentView.h
 --- a/ios/tabs/screen/RNSTabsScreenComponentView.h
 +++ b/ios/tabs/screen/RNSTabsScreenComponentView.h

@@ -1,18 +1,23 @@
 import "react-native-gesture-handler";
 import {
+  DarkTheme,
+  DefaultTheme,
   Stack,
+  ThemeProvider,
   useGlobalSearchParams,
   usePathname,
   useSegments,
 } from "expo-router";
 import "../global.css";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import {
-  SafeAreaProvider,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
-import { getPlayerBarBottomOffset } from "../src/navigation/tabBarStyle";
-import { MobileWindowInsetProvider } from "../src/lib/mobileWindowInsets";
+  MobileWindowInsetProvider,
+  useBoundedViewport,
+  useMiniPlayerHeight,
+  useMobileOverlayLayout,
+  useUploadClearance,
+} from "../src/lib/mobileWindowInsets";
 // Package-root imports make Metro bundle every weight and style.
 import { Merriweather_400Regular } from "@expo-google-fonts/merriweather/400Regular";
 import { Merriweather_700Bold } from "@expo-google-fonts/merriweather/700Bold";
@@ -43,8 +48,10 @@ import {
 import PlayerBar from "../src/components/PlayerBar";
 import { CurrentPodcastArtworkProvider } from "../src/features/podcast/CurrentPodcastArtwork";
 import { getNormalPlayerPresentation } from "../src/features/player/normalPlayerPresentation";
+import { MobileLiveAssistantEntry } from "../src/features/voice/mobileLiveAssistantEntry";
 import {
   PlayerCoverTransitionProvider,
+  PlayerFeedbackFrame,
   PlayerSurfaceHost,
 } from "../src/features/player/PlayerCoverTransition";
 import { BookFinaleProvider } from "../src/features/reading/native/BookFinaleProvider";
@@ -63,8 +70,6 @@ import {
 import { audioService } from "../src/services/AudioService";
 import { NanoPreparationHost } from "../src/services/NanoPreparationHost";
 import { audiobookPlaybackService } from "../src/services/AudiobookPlaybackService";
-import { useAudiobookPlaybackValue } from "../src/features/audiobook/useAudiobookPlayback";
-import { useNormalPlaybackKind } from "../src/features/player/normalPlayback";
 import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
 import { audiobookDownloadService } from "../src/services/AudiobookDownloadService";
@@ -80,6 +85,10 @@ import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
 import { bindAiConsentSync } from "../src/features/ai-consent/offlineAiConsent";
 import { startMobileUsageAnalytics } from "../src/telemetry/admission";
 import { AnalyticsInvitationHost } from "../src/telemetry/AnalyticsInvitationHost";
+import {
+  ApkUpdateHost,
+  ApkUpdateProvider,
+} from "../src/features/updates/ApkUpdates";
 import { setMobileActiveUseVisible } from "../src/telemetry/invitationActivity";
 import { getMobileClientCache } from "../src/lib/mobileClientCache";
 import { bindClientReadQueryCache } from "@lumoralingo/shared";
@@ -96,10 +105,7 @@ import { MobileAppThemeScope, useMobileTheme } from "../src/theme";
 import { reportMobileActionFailure } from "../src/utils/mobileActionFailure";
 import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcastActivityBridge";
 import { MobileAudiobookActivityBridge } from "../src/currentActivity/MobileAudiobookActivityBridge";
-import {
-  MobileContentUploadProvider,
-  useMobileContentUploadSnapshot,
-} from "../src/features/content-upload/MobileContentUploadProvider";
+import { MobileContentUploadProvider } from "../src/features/content-upload/MobileContentUploadProvider";
 import { MobileContentUploadProgressBubble } from "../src/features/content-upload/MobileContentUploadProgressBubble";
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
 import { resetMobilePodcastActivityMetadata } from "../src/currentActivity/mobilePodcastActivityMetadata";
@@ -156,42 +162,43 @@ function MobileGlobalFeedbackHosts() {
     review_workspace?: string | string[];
   }>();
   const segments = useSegments();
-  const kind = useNormalPlaybackKind();
-  const hasPlayerEpisode = usePodcastStore(
-    (state) => kind === "podcast" && Boolean(state.currentEpisode),
-  );
-  const hasPlayerChapter = useAudiobookPlaybackValue(
-    (state) =>
-      kind === "audiobook" &&
-      Boolean(
-        state.activeBookId && state.currentTrackId && state.currentTrackTitle,
-      ),
-  );
-  const hasGlobalPlayer = hasPlayerEpisode || hasPlayerChapter;
-  const insets = useSafeAreaInsets();
+  const playerHeight = useMiniPlayerHeight();
   const setupVisible = useIsHomeSetupVisible();
   const isTabScreen = !setupVisible && isTabNavigatorPath(pathname, segments);
+  const { insets, bottomOffset: playerOffset } =
+    useMobileOverlayLayout(isTabScreen);
   const bottomOffset =
-    getPlayerBarBottomOffset(insets.bottom, isTabScreen) +
+    playerOffset +
     (isTabScreen ? 12 : 0) +
-    (hasGlobalPlayer && !shouldHideGlobalPlayerBar(pathname, review_workspace)
-      ? 76
+    (playerHeight > 0 && !shouldHideGlobalPlayerBar(pathname, review_workspace)
+      ? playerHeight + 18
       : 0);
-  const uploadSnapshot = useMobileContentUploadSnapshot();
+  const uploadClearance = useUploadClearance();
   const hasAccount = useAuthStore((state) => Boolean(state.user));
   const showUploadFeedback =
     hasAccount && !setupVisible && !pathname.startsWith("/auth/");
+  const upload = showUploadFeedback ? (
+    <MobileContentUploadProgressBubble bottomOffset={bottomOffset} />
+  ) : null;
   const noticeBottomOffset =
-    bottomOffset +
-    (showUploadFeedback && uploadSnapshot.totalCount > 0 ? 88 : 0);
+    bottomOffset + (showUploadFeedback ? uploadClearance : 0);
 
   return (
-    <>
+    <SafeAreaInsetsContext.Provider value={insets}>
       <ReauthenticationNoticeHost bottomOffset={noticeBottomOffset} />
-      {showUploadFeedback ? (
-        <MobileContentUploadProgressBubble bottomOffset={bottomOffset} />
-      ) : null}
-    </>
+      {upload && Platform.OS === "ios" ? (
+        <PlayerFeedbackFrame
+          overPlayer={
+            pathname === "/podcast/player" ||
+            pathname.startsWith("/audiobook/listen/")
+          }
+        >
+          {upload}
+        </PlayerFeedbackFrame>
+      ) : (
+        upload
+      )}
+    </SafeAreaInsetsContext.Provider>
   );
 }
 
@@ -215,7 +222,7 @@ function offlineAudiobookRoute(pathname: string): {
 }
 
 function RootContent() {
-  const comicsEnabled = useFeatureEnabled("comics");
+  const comicsEnabled = useFeatureEnabled("comics", "comic-ocr-runtime");
   useEffect(() => {
     if (!comicsEnabled) resetMobileComicOcrRuntime();
   }, [comicsEnabled]);
@@ -250,7 +257,16 @@ function RootContent() {
     if (noticePathname === "/library")
       markStartupPhase("books-route-selected", false);
   }, [noticePathname]);
-  const { colors, surfaces } = useMobileTheme();
+  const { colors, colorScheme, surfaces } = useMobileTheme();
+  // iOS reveals the native stack between rounded cards during push/pop.
+  // Screen contentStyle alone doesn't paint that backing surface.
+  const navigationTheme = useMemo(() => {
+    const base = colorScheme === "dark" ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: { ...base.colors, background: colors.surface.canvas },
+    };
+  }, [colorScheme, colors.surface.canvas]);
   const isInitialized = useAuthStore((state) => state.isInitialized);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
   const authSessionScope = useAuthStore((state) => state.sessionScope);
@@ -557,7 +573,17 @@ function RootContent() {
     );
   }
 
-  return <ReadyAppShell onLayout={onReadyShellLayout} />;
+  // The root index is a redirect with no native content. On iOS its empty
+  // layout precedes the first real route by an entire navigation commit.
+  const redirecting = Platform.OS === "ios" && !segments[0];
+  const shell = (
+    <ReadyAppShell onLayout={redirecting ? undefined : onReadyShellLayout} />
+  );
+  return Platform.OS === "ios" ? (
+    <ThemeProvider value={navigationTheme}>{shell}</ThemeProvider>
+  ) : (
+    <ApkUpdateProvider>{shell}</ApkUpdateProvider>
+  );
 }
 
 // Auth/route guards update on every navigation. Keep those updates from
@@ -565,7 +591,7 @@ function RootContent() {
 const ReadyAppShell = memo(function ReadyAppShell({
   onLayout,
 }: {
-  onLayout: () => void;
+  onLayout?: () => void;
 }) {
   const { surfaces } = useMobileTheme();
   // Optional composition starts after the ready shell, never gates its paint.
@@ -576,75 +602,109 @@ const ReadyAppShell = memo(function ReadyAppShell({
       state.user.is_verified !== true,
     ),
   );
-  const playerStackOptions = {
-    animation: "none" as const,
-    presentation: getNormalPlayerPresentation(Platform.OS).presentation,
-    contentStyle: { backgroundColor: "transparent" },
+  const bounded = useBoundedViewport();
+  const playerStackOptions = ({ route }: { route: { params?: object } }) => {
+    // The native card has no body: the full player lives above the stack.
+    // Keep its source painted while either a direct open or a mini-player
+    // flight mounts and measures the destination.
+    const target = route.params as { screen?: string } | undefined;
+    const player =
+      Platform.OS === "ios" &&
+      (target?.screen === "player" || target?.screen === "listen/[bookId]");
+    return {
+      animation: bounded && player ? ("fade" as const) : ("none" as const),
+      ...(bounded && player && { animationDuration: 160 }),
+      presentation: getNormalPlayerPresentation(Platform.OS).presentation,
+      contentStyle:
+        Platform.OS === "ios" && !player
+          ? surfaces.page
+          : { backgroundColor: "transparent" },
+    };
   };
   return (
     <MobileContentUploadProvider>
       <BookFinaleProvider>
         <CurrentPodcastArtworkProvider>
           <PlayerCoverTransitionProvider>
-            <View style={surfaces.appRoot} onLayout={onLayout}>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: surfaces.page,
-                }}
-              >
-                <Stack.Screen name="auth" />
-                <Stack.Screen name="dictionary" />
-                <Stack.Protected guard={!requiresVerification}>
-                  {/* Expo auto-adds undeclared routes outside protected groups.
+            <View style={surfaces.appRoot}>
+              <MobileLiveAssistantEntry enabled={!requiresVerification}>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: surfaces.page,
+                  }}
+                >
+                  <Stack.Screen name="auth" />
+                  <Stack.Screen name="dictionary" />
+                  <Stack.Protected guard={!requiresVerification}>
+                    {/* Expo auto-adds undeclared routes outside protected groups.
                       Keep every root learning route inside this boundary. */}
-                  <Stack.Screen name="index" />
-                  <Stack.Screen name="comic/index" />
-                  <Stack.Screen name="comic/[itemId]" />
-                  <Stack.Screen name="pdf/[itemId]" />
-                  <Stack.Screen name="pdf-visual/[itemId]" />
-                  <Stack.Screen name="pdf-webview/[itemId]" />
-                  <Stack.Screen name="review/podcast-clips" />
-                  <Stack.Screen name="review/podcast/[itemId]" />
-                  <Stack.Screen name="nav" />
-                  <Stack.Screen
-                    name="welcome"
-                    options={{ animation: "none" }}
-                  />
-                  <Stack.Screen name="(tabs)" dangerouslySingular />
-                  <Stack.Screen name="reading" />
-                  {/* Keep the cover destination still while the full player lands. */}
-                  <Stack.Screen name="podcast" options={playerStackOptions} />
-                  <Stack.Screen name="audiobook" options={playerStackOptions} />
-                  <Stack.Screen name="performance" />
-                  <Stack.Screen name="voice" />
-                  <Stack.Screen name="voice-lab" />
-                  <Stack.Protected guard={__DEV__}>
-                    <Stack.Screen name="assistant-lab" />
+                    <Stack.Screen name="index" />
+                    <Stack.Screen name="comic/index" />
+                    <Stack.Screen name="comic/[itemId]" />
+                    <Stack.Screen name="pdf/[itemId]" />
+                    <Stack.Screen name="pdf-visual/[itemId]" />
+                    <Stack.Screen name="pdf-webview/[itemId]" />
+                    <Stack.Screen name="review/podcast-clips" />
+                    <Stack.Screen name="review/podcast/[itemId]" />
+                    <Stack.Screen name="nav" />
+                    <Stack.Screen
+                      name="welcome"
+                      options={{ animation: "none" }}
+                    />
+                    <Stack.Screen
+                      name="(tabs)"
+                      dangerouslySingular
+                      options={bounded ? { animation: "none" } : undefined}
+                    />
+                    <Stack.Screen name="reading" />
+                    {/* Keep the cover destination still while the full player lands. */}
+                    <Stack.Screen name="podcast" options={playerStackOptions} />
+                    <Stack.Screen
+                      name="audiobook"
+                      options={playerStackOptions}
+                    />
+                    <Stack.Screen name="performance" />
+                    <Stack.Screen name="voice" />
+                    <Stack.Screen name="voice-lab" />
+                    <Stack.Protected guard={__DEV__}>
+                      <Stack.Screen name="assistant-lab" />
+                    </Stack.Protected>
+                    <Stack.Screen
+                      name="settings"
+                      options={settingsTransition}
+                    />
+                    <Stack.Screen name="sentence-study" />
+                    <Stack.Screen name="debug/design-system" />
+                    <Stack.Screen name="study/[id]" />
+                    <Stack.Screen name="books" />
+                    <Stack.Screen name="books/[filename]" />
+                    <Stack.Screen name="player/[sourceType]/[contentId]" />
                   </Stack.Protected>
-                  <Stack.Screen name="settings" options={settingsTransition} />
-                  <Stack.Screen name="sentence-study" />
-                  <Stack.Screen name="debug/design-system" />
-                  <Stack.Screen name="study/[id]" />
-                  <Stack.Screen name="books" />
-                  <Stack.Screen name="books/[filename]" />
-                  <Stack.Screen name="player/[sourceType]/[contentId]" />
-                </Stack.Protected>
-              </Stack>
-              {!requiresVerification ? (
-                <>
-                  <NanoPreparationHost />
-                  <PlayerSurfaceHost />
-                  <MobileRouteActivityBridge />
-                  <MobilePodcastActivityBridge />
-                  <MobileAudiobookActivityBridge />
-                  <PodcastPlaybackErrorAlert />
-                  <NativeDialogHost />
-                  <AnalyticsInvitationHost />
-                  <MobileGlobalFeedbackHosts />
-                  <PlayerBar />
-                </>
-              ) : null}
+                </Stack>
+                {onLayout ? (
+                  <View
+                    pointerEvents="none"
+                    style={{ position: "absolute", width: 1, height: 1 }}
+                    onLayout={onLayout}
+                  />
+                ) : null}
+                {!requiresVerification ? (
+                  <>
+                    <NanoPreparationHost />
+                    <PlayerSurfaceHost />
+                    <MobileRouteActivityBridge />
+                    <MobilePodcastActivityBridge />
+                    <MobileAudiobookActivityBridge />
+                    <PodcastPlaybackErrorAlert />
+                    <NativeDialogHost />
+                    <ApkUpdateHost />
+                    <AnalyticsInvitationHost />
+                    <MobileGlobalFeedbackHosts />
+                    <PlayerBar />
+                  </>
+                ) : null}
+              </MobileLiveAssistantEntry>
             </View>
           </PlayerCoverTransitionProvider>
         </CurrentPodcastArtworkProvider>
@@ -759,20 +819,21 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <I18nProvider runtime={i18nRuntime}>
         <QueryClientProvider client={queryClient}>
-          <SafeAreaProvider>
-            {directionRestartFailed ? (
-              <MobileAppThemeScope
-                preference={useSettingsStore.getState().theme}
-                style={{ flex: 1 }}
-              >
-                <MobileLayoutDirectionRecovery onLayout={onRecoveryLayout} />
-              </MobileAppThemeScope>
-            ) : (
-              <MobileWindowInsetProvider>
-                <LocaleSynchronizedApp />
-              </MobileWindowInsetProvider>
-            )}
-          </SafeAreaProvider>
+          {/* Expo Router already provides the window safe area. A second JSX
+              provider broadcasts every inset change as NativeWind variables
+              to every retained screen. Insets here are consumed natively. */}
+          {directionRestartFailed ? (
+            <MobileAppThemeScope
+              preference={useSettingsStore.getState().theme}
+              style={{ flex: 1 }}
+            >
+              <MobileLayoutDirectionRecovery onLayout={onRecoveryLayout} />
+            </MobileAppThemeScope>
+          ) : (
+            <MobileWindowInsetProvider>
+              <LocaleSynchronizedApp />
+            </MobileWindowInsetProvider>
+          )}
         </QueryClientProvider>
       </I18nProvider>
     </GestureHandlerRootView>

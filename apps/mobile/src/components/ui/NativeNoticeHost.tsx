@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import {
   AccessibilityInfo,
   AppState,
+  I18nManager,
   Platform,
   Pressable,
-  Text,
+  useWindowDimensions,
   View,
   type AppStateStatus,
 } from "react-native";
@@ -33,6 +34,7 @@ import {
 import { useThemedStyles } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { StyledPressable } from "./StyledPressable";
+import { ChromeFontScale, ChromeText as Text } from "./ChromeText";
 
 export function NativeNoticeCard({
   notice,
@@ -46,9 +48,14 @@ export function NativeNoticeCard({
   const { formatMessage, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const isCompact = Boolean(onPress) && !notice.title && !notice.action;
+  // A short hint can include the only available alternative (e.g. “Tap
+  // Clip”). Give enlarged iOS text the safe width before wrapping it.
+  const fontScale = useContext(ChromeFontScale);
+  const enlargedHint = isCompact && notice.singleLine && fontScale > 1.15;
   const content = (
     <Text
-      numberOfLines={notice.singleLine ? 1 : undefined}
+      numberOfLines={notice.singleLine && !enlargedHint ? 1 : undefined}
+      maxFontSizeMultiplier={enlargedHint ? 1.8 : undefined}
       style={[
         themedStyles.message,
         isCompact || notice.action ? themedStyles.inverseMessage : null,
@@ -135,6 +142,7 @@ export function NativeNoticeCard({
       style={[
         themedStyles.notice,
         isCompact ? themedStyles.compactNotice : null,
+        enlargedHint && { maxWidth: "100%" },
         isCompact && notice.layout === "wide"
           ? themedStyles.wideCompactNotice
           : null,
@@ -148,15 +156,19 @@ export function NativeNoticeCard({
 
 export function NativeNoticeHost({
   bottomOffset = 16,
+  headerHintStart,
   fallbackNotice = null,
   onDismissFallback,
 }: {
   bottomOffset?: number;
+  /** Leading controls to clear when a header has space for a short status. */
+  headerHintStart?: number;
   fallbackNotice?: NativeNoticeRequest | null;
   onDismissFallback?: () => void;
 }) {
   const themedStyles = useThemedStyles(styles);
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const queuedNotice = useSyncExternalStore(
     subscribeToNativeNotices,
     getActiveNativeNotice,
@@ -262,10 +274,14 @@ export function NativeNoticeHost({
   }));
 
   if (!presentedNotice || appState !== "active") return null;
-  const horizontalInset =
-    presentedNotice.layout === "wide"
-      ? Math.max(8, insets.left, insets.right)
-      : 16;
+  const gutter = presentedNotice.layout === "wide" ? 8 : 16;
+  // Use the empty player status slot instead of covering the artwork.
+  // Only the split header reserves the same inset on both sides.
+  const headerHint = headerHintStart && presentedNotice.singleLine &&
+    !presentedNotice.title && !presentedNotice.action && !presentedNotice.placement;
+  const side = width > height ? Math.max(insets.left, insets.right) : 0;
+  const leading = I18nManager.isRTL ? insets.right : insets.left;
+  const trailing = I18nManager.isRTL ? insets.left : insets.right;
   const dismiss = () => dismissNotice(presentedNotice.id);
 
   return (
@@ -276,12 +292,16 @@ export function NativeNoticeHost({
       pointerEvents={active ? "box-none" : "none"}
       style={[
         themedStyles.root,
-        { left: horizontalInset, right: horizontalInset },
+        {
+          start: headerHint
+            ? Math.max(leading, side) + headerHintStart
+            : Math.max(gutter, leading),
+          end: Math.max(gutter, trailing, headerHint ? side : 0),
+        },
         animatedStyle,
         presentedNotice.placement === "bottom"
           ? { bottom: Math.max(insets.bottom + 16, bottomOffset) }
-          : // Clear the shared 56pt header and leave an 8pt gap.
-            { top: insets.top + 64 },
+          : { top: insets.top + (headerHint ? 4 : 64) },
       ]}
       testID="native-notice-root"
     >

@@ -16,6 +16,12 @@ from app.services.voice.speech_synthesis.errors import (
     ProviderNotConfiguredError,
     UnsupportedCapabilityError,
 )
+from app.services.voice.speech_synthesis.providers.deepgram import (
+    DeepgramSpeechSynthesisAdapter,
+)
+from app.services.voice.speech_synthesis.providers.edge import (
+    EdgeSpeechSynthesisAdapter,
+)
 from app.services.voice.speech_synthesis.registry import SpeechSynthesisRegistry
 from app.services.voice.speech_synthesis.service import SpeechSynthesisService
 
@@ -375,6 +381,34 @@ async def test_service_rejects_non_positive_control_values(controls):
 
     with pytest.raises(InvalidSynthesisRequestError):
         await service.synthesize(synthesis_request)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("adapter", "voice"),
+    [
+        (
+            EdgeSpeechSynthesisAdapter(default_voice_id="fr-FR-DeniseNeural"),
+            VoiceSelection(),
+        ),
+        (
+            DeepgramSpeechSynthesisAdapter(
+                api_key="", default_voice_id="aura-asteria-en", timeout_seconds=1
+            ),
+            VoiceSelection(mode="preset", voice_id="aura-2-celia-es"),
+        ),
+    ],
+)
+async def test_service_checks_selected_voice_before_provider_dispatch(adapter, voice):
+    service = SpeechSynthesisService(
+        provider_id=adapter.provider_id,
+        registry=SpeechSynthesisRegistry({adapter.provider_id: adapter}),
+        max_text_chars=2000,
+    )
+    with pytest.raises(UnsupportedCapabilityError, match="selected voice"):
+        await service.synthesize(
+            SynthesisRequest("hello", "en-US", voice, SynthesisControls())
+        )
 
 
 @pytest.mark.asyncio

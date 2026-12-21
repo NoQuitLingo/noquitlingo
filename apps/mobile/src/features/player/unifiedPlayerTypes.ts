@@ -1,3 +1,5 @@
+import type { LearningLanguage } from "@lumoralingo/language-core";
+
 export type UnifiedSourceType = "podcast" | "audiobook";
 
 export type SegmentItem = {
@@ -9,6 +11,12 @@ export type SegmentItem = {
 };
 
 export type LookupItem = {
+  learningLanguage: LearningLanguage;
+  canonicalText: string;
+  mediaRevision?: string | null;
+  transcriptRevision?: string | null;
+  startTime?: number;
+  endTime?: number;
   key: string;
   kind: "word" | "phrase";
   text: string;
@@ -18,12 +26,18 @@ export type LookupItem = {
   count: number;
 };
 
-export type UnclearMark = {
+type StudyBasketLocator = {
+  basketKey?: string;
+  sourceId?: string;
+  mediaRevision?: string | null;
+  transcriptRevision?: string | null;
+};
+
+export type UnclearMark = StudyBasketLocator & {
   id: string;
   text: string;
   markTime: number;
   sentenceIndex?: number;
-  sourceId?: string;
   startTime?: number;
   endTime?: number;
   markCount?: number;
@@ -45,7 +59,7 @@ export type PodcastReviewUnclearMark = {
   auto_replay_count_used: number;
 };
 
-export type StudyBasketItem = {
+export type StudyBasketItem = StudyBasketLocator & {
   id: string;
   text: string;
   startTime: number;
@@ -53,10 +67,4 @@ export type StudyBasketItem = {
   segmentIndex: number;
 };
 
-export type BookmarkedSentence = {
-  id: string;
-  text: string;
-  startTime: number;
-  endTime: number;
-  segmentIndex: number;
-};
+export type BookmarkedSentence = StudyBasketItem;

@@ -123,11 +123,11 @@ clearing are separate operations.
   manually dispatched macOS and Linux jobs). Linux uses the fixed
   `ubuntu-22.04` build baseline; do not replace it with `ubuntu-latest` while
   sidecars remain native, glibc-sensitive PyInstaller executables.
-- Release workflow: `.github/workflows/desktop-release.yml` signs Windows
-  installers on `desktop-v*` tags using `LUMORALINGO_WIN_CERT_BASE64` +
-  `LUMORALINGO_WIN_CERT_PASSWORD`. The Linux job publishes only after `.deb`
-  static checks, sidecar readiness, checksum verification, and required
-  renderer sandbox runtime evidence pass.
+- `.github/workflows/desktop-release.yml` builds one unsigned Windows x64 NSIS
+  bundle for an exact `desktop-vX.Y.Z` or `desktop-vX.Y.Z-beta.N` tag. The
+  version and notes must match the tagged source. Manual Windows and Linux
+  runs produce rehearsal artifacts only. A successful build is not publication
+  or activation. Linux retains its package, checksum and renderer sandbox gates.
 - Linux CI requires repository variable
   `LUMORALINGO_DESKTOP_LINUX_MAINTAINER=Name <email@example.com>` and fails
   clearly when it is absent. Never commit a private developer email as a
@@ -140,11 +140,26 @@ clearing are separate operations.
   - `pnpm --filter @lumoralingo/desktop verify:linux-package`
   - `pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required` (release CI only)
 
+### Windows release detection
+
+Official Windows x64 builds opt in at build time with `LUMORALINGO_OFFICIAL_UPDATES=true`.
+The trusted bundled renderer exposes **Settings → About**. Stable is the default;
+Preview also sees compatible Stable upgrades. Changing channels never downgrades
+an installation. Automatic checks use a six-hour cooldown; manual checks bypass it.
+
+The Electron main process checks the official catalog independently of the
+learning server. The latter supplies compatibility information only. Never pass
+its URL, credentials or account data to the catalog. A transient download failure
+may retry the same verified release on GitHub, never a different latest release.
+A digest or policy failure stops installation. **Update** approves the download,
+verified shutdown and restart; Windows may still show a security prompt. Content
+digests do not establish an Authenticode publisher identity.
+
 ### Unsigned Windows beta
 
 Run **Actions → Desktop Build → Run workflow** from `main` with **Publish an unsigned Windows-only prerelease on GitHub Releases** enabled. The input is off by default; leave it off for normal build artifacts without publishing. Use this option only when ready to publish a beta.
 
-The Windows build runs its normal checks, confirms the installer is unsigned, and writes its SHA-256 checksum. The publish job uploads only the `*-unsigned-beta.exe` and its checksum as a prerelease on `desktop-beta-v<version>-<run-number>`, pinned to the built commit. It does not mark the release as latest. The beta does not require Windows signing secrets or Linux maintainer metadata, and does not publish updater metadata. The signed `desktop-v*` release workflow is unchanged.
+The Windows build runs its normal checks, confirms the installer is unsigned, and writes its SHA-256 checksum. The publish job uploads only the `*-unsigned-beta.exe` and its checksum as a prerelease on `desktop-beta-v<version>-<run-number>`, pinned to the built commit. It does not mark the release as latest. The beta does not require Windows signing secrets or Linux maintainer metadata, and does not publish updater metadata. This internal beta path is separate from the Update Center Preview channel.
 
 ## Diagnostics, Logs, and Recovery
 
@@ -175,7 +190,7 @@ The Windows build runs its normal checks, confirms the installer is unsigned, an
 - Diagnostics export: `exportDiagnosticsBundle` writes ZIP with `runtime.json`, `desktop-main.log`, `desktop-settings.json`. Export is user-initiated and never implies or performs an automatic upload.
 - Log rotation: `desktop-main.log` rotates to `desktop-main.log.1` around ~5MB.
 - Runtime options:
-  - auto-update: `LUMORALINGO_DESKTOP_AUTO_UPDATE` (optional `LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL`)
+  - updates: `LUMORALINGO_DESKTOP_AUTO_UPDATE=false` disables the updater for isolated runs. A runtime flag cannot opt a community build in or select an alternate feed.
   - deep links: `lumoralingo://`
   - auto launch: `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`
   - tray mode: `LUMORALINGO_DESKTOP_TRAY=false` disables close-to-tray

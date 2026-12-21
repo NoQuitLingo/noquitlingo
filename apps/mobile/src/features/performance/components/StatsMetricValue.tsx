@@ -7,13 +7,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { Text } from "react-native";
+import { ChromeText as Text } from "../../../components/ui/ChromeText";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   cancelAnimation,
   Easing,
   ReduceMotion,
   useAnimatedReaction,
+  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -37,9 +38,12 @@ export const StatsMetricValue = memo(function StatsMetricValue({
 }) {
   const { formatter } = useI18n();
   const { visible } = entrance;
-  const number = useSharedValue(value ?? 0);
+  // Visibility is measured after the tab paints. Start at the entrance
+  // value, not the final total followed by a backwards jump to zero.
+  const reduceMotion = useReducedMotion();
+  const number = useSharedValue(0);
   const hasEntered = useSharedValue(false);
-  const [reading, setReading] = useState({ target: value, value });
+  const [reading, setReading] = useState({ target: value, value: 0 });
   const mounted = useRef(true);
   const latestValue = useRef(value);
   useLayoutEffect(() => {
@@ -68,7 +72,7 @@ export const StatsMetricValue = memo(function StatsMetricValue({
       if (!input.active) {
         hasEntered.value = false;
         cancelAnimation(number);
-        number.value = target ?? 0;
+        number.value = 0;
         return;
       }
       if (target === null) {
@@ -79,7 +83,7 @@ export const StatsMetricValue = memo(function StatsMetricValue({
       if (!input.visible) {
         // Finish an entrance offscreen. A genuinely changed hidden value can
         // settle immediately, but scrolling/foregrounding never re-arms it.
-        if (target !== previous?.target) {
+        if (hasEntered.value && target !== previous?.target) {
           cancelAnimation(number);
           number.value = target;
         }
@@ -90,11 +94,14 @@ export const StatsMetricValue = memo(function StatsMetricValue({
       hasEntered.value = true;
       cancelAnimation(number);
       if (entering) number.value = 0;
+      // A frame timestamp can precede the start of a newly mounted clock.
+      // Bound progress, not the metric: totals can also animate downward.
+      const ease = Easing.out(Easing.cubic);
       number.value = withTiming(
         target,
         {
           duration: motionTokens.duration.splash * 2,
-          easing: Easing.out(Easing.cubic),
+          easing: (progress) => ease(Math.max(0, Math.min(1, progress))),
           reduceMotion: ReduceMotion.System,
         },
         (finished) => {
@@ -138,10 +145,17 @@ export const StatsMetricValue = memo(function StatsMetricValue({
   );
   const label = useMemo(() => format(value), [format, value]);
   // Late frames for an obsolete target never display in place of newer data.
-  const displayed = reading.target === value ? reading.value : value;
+  const displayed =
+    reduceMotion || value === null
+      ? value
+      : reading.target === value
+        ? reading.value
+        : reading.target === null ? 0 : value;
   return (
     <Text
       numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.75}
       accessibilityLabel={label}
       style={{ fontVariant: ["tabular-nums"] }}
       className="text-center text-base font-mono font-bold leading-tight text-text-primary"

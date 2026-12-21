@@ -20,10 +20,17 @@ async def test_lexical_mastery_http_api_is_canonical_and_idempotent(
 ):
     first_response = await client.put(
         "/api/vocabulary/mastery",
-        json={"text": "  ＤＯＮ’T\u00a0STOP  ", "mastered": True},
+        json={
+            "learning_language": "en",
+            "item_type": "phrase",
+            "text": "  ＤＯＮ’T\u00a0STOP  ",
+            "mastered": True,
+        },
     )
     assert first_response.status_code == 200
     assert first_response.json() == {
+        "operation_id": None,
+        "learning_language": "en",
         "canonical_text": "don't stop",
         "item_type": "phrase",
         "mastered": True,
@@ -31,7 +38,12 @@ async def test_lexical_mastery_http_api_is_canonical_and_idempotent(
 
     repeated_response = await client.put(
         "/api/vocabulary/mastery",
-        json={"text": "DON'T\tSTOP", "mastered": True},
+        json={
+            "learning_language": "en",
+            "item_type": "phrase",
+            "text": "DON'T\tSTOP",
+            "mastered": True,
+        },
     )
     assert repeated_response.status_code == 200
     assert repeated_response.json() == first_response.json()
@@ -49,14 +61,24 @@ async def test_lexical_mastery_http_api_is_canonical_and_idempotent(
 
     removed_response = await client.put(
         "/api/vocabulary/mastery",
-        json={"text": "don't stop", "mastered": False},
+        json={
+            "learning_language": "en",
+            "item_type": "phrase",
+            "text": "don't stop",
+            "mastered": False,
+        },
     )
     assert removed_response.status_code == 200
     assert removed_response.json()["mastered"] is False
 
     repeated_remove_response = await client.put(
         "/api/vocabulary/mastery",
-        json={"text": "don't stop", "mastered": False},
+        json={
+            "learning_language": "en",
+            "item_type": "phrase",
+            "text": "don't stop",
+            "mastered": False,
+        },
     )
     assert repeated_remove_response.status_code == 200
     assert repeated_remove_response.json() == removed_response.json()
@@ -78,6 +100,7 @@ async def test_add_to_review_restores_only_the_exact_reading_target(
     sentence = "The lantern stands on the terrace."
     first, second = [
         await targets.enroll_target(
+            learning_language="en",
             db=db_session,
             user_id="default_user",
             source_id=source_id,
@@ -98,7 +121,15 @@ async def test_add_to_review_restores_only_the_exact_reading_target(
     await db_session.commit()
     path = "/api/vocabulary/mastery"
     assert (
-        await client.put(path, json={"text": "terrace", "mastered": True})
+        await client.put(
+            path,
+            json={
+                "learning_language": "en",
+                "item_type": "word",
+                "text": "terrace",
+                "mastered": True,
+            },
+        )
     ).status_code == 200
     reading_target = {
         "source_id": source_id,
@@ -106,7 +137,13 @@ async def test_add_to_review_restores_only_the_exact_reading_target(
         "sentence_index": 4,
         "sentence_text": sentence,
     }
-    payload = {"text": "Terrace", "mastered": False, "reading_target": reading_target}
+    payload = {
+        "learning_language": "en",
+        "item_type": "word",
+        "text": "Terrace",
+        "mastered": False,
+        "reading_target": reading_target,
+    }
     for stale in (
         {"content_revision": "z" * 64},
         {"sentence_text": "A different terrace."},
@@ -140,7 +177,11 @@ async def test_add_to_review_restores_only_the_exact_reading_target(
 
     monkeypatch.setattr(targets, "utc_now", lambda: now + timedelta(hours=1))
     assert (await client.put(path, json=operation)).json() == response.json()
-    assert (await client.put(path, json=payload)).json() == response.json()
+    assert response.json()["operation_id"] == operation["operation_id"]
+    assert (await client.put(path, json=payload)).json() == {
+        **response.json(),
+        "operation_id": None,
+    }
     await db_session.refresh(selected)
     assert selected.due_at == now + timedelta(days=1)
 
@@ -149,7 +190,12 @@ async def test_add_to_review_restores_only_the_exact_reading_target(
 async def test_lexical_mastery_http_api_rejects_empty_canonical_text(client):
     response = await client.put(
         "/api/vocabulary/mastery",
-        json={"text": "\u2003\u00a0", "mastered": True},
+        json={
+            "learning_language": "en",
+            "item_type": "word",
+            "text": "\u2003\u00a0",
+            "mastered": True,
+        },
     )
 
     assert response.status_code == 422

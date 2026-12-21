@@ -4,6 +4,18 @@ import type {
   ReviewWorkspaceTask,
   ReviewWorkspaceEntry,
 } from "@lumoralingo/api";
+import { canonicalizeLexicalText } from "./lexicalIdentity";
+
+/** Mastery is lexical and account-wide, unlike an individual review cycle. */
+export function reviewLexicalTerm(entry: ReviewWorkspaceEntry): string {
+  if (
+    entry.task.kind !== "reading_target" ||
+    entry.material_status === "unresolved" ||
+    (entry.kind !== "word" && entry.kind !== "phrase")
+  )
+    return "";
+  return canonicalizeLexicalText(entry.text);
+}
 
 export function filterReviewChapterEntries(
   entries: readonly ReviewWorkspaceEntry[],

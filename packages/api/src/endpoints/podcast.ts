@@ -7,7 +7,7 @@ import {
   authService,
   AuthRuntimeChangedError,
   throwIfRequestAborted,
-  ApiError,
+  apiErrorFromResponse,
   type ApiRequestInit,
   type FetchImplementation,
 } from "../auth";
@@ -590,13 +590,10 @@ function parseApiErrorMessage(text: string, fallback: string) {
   try {
     const payload = JSON.parse(text) as { detail?: unknown; message?: unknown };
     const detail = payload.detail ?? payload.message;
-    if (typeof detail === "string" && detail.trim()) {
-      return detail.trim();
-    }
+    return (typeof detail === "string" && detail.trim()) || fallback;
   } catch {
-    // Plain-text error bodies are already user-readable enough to surface.
+    return text;
   }
-  return text;
 }
 
 function syncObservedPosition(
@@ -630,11 +627,6 @@ export const podcastApi = {
       signal,
     });
   },
-  recentTranscriptionCapability(options?: { signal?: AbortSignal }) {
-    return apiGet<
-      components["schemas"]["PodcastRecentTranscriptionCapability"]
-    >("/api/podcast/recent-transcription/capability", options);
-  },
   transcribeRecent(
     episodeId: number,
     request: PodcastRecentTranscriptionRequest,
@@ -646,16 +638,10 @@ export const podcastApi = {
       { ...options, mutationNotification: "none" },
     );
   },
-  alignmentCapability(options?: { signal?: AbortSignal }) {
-    return apiGet<components["schemas"]["PodcastAlignmentCapability"]>(
-      "/api/podcast/alignment/capability",
-      options,
-    );
-  },
   alignTranscript(
     episodeId: number,
     request: PodcastAlignmentRequest,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; isCurrent?: () => boolean },
   ) {
     return apiPost<PodcastAlignmentResponse>(
       `/api/podcast/episode/${episodeId}/align-transcript`,
@@ -1013,24 +999,6 @@ export const podcastApi = {
     ) as Promise<PodcastPlaylist>;
   },
 
-  async getTranscriptionCapability() {
-    const capability = await apiGet<
-      components["schemas"]["PodcastTranscriptionCapability"]
-    >("/api/podcast/transcription/capability");
-    if (
-      !capability ||
-      !["publisher_url", "mobile_upload", "unavailable"].includes(
-        capability.mobile_input,
-      ) ||
-      !["desktop_local", "server", "unavailable"].includes(
-        capability.desktop_executor,
-      )
-    ) {
-      throw new Error("Invalid podcast transcription capability");
-    }
-    return capability;
-  },
-
   async startTranscriptionJob(
     episodeId: number,
     options: Partial<components["schemas"]["StartTranscriptionRequest"]> = {},
@@ -1089,12 +1057,12 @@ export const podcastApi = {
     );
 
     if (!response.ok) {
-      const text = await response.text();
-      throw new ApiError(
-        response.status,
-        parseApiErrorMessage(text, "Failed to start mobile transcription"),
-        response,
+      // Legacy upload errors can contain only `detail` or plain text.
+      const fallback = parseApiErrorMessage(
+        await response.clone().text(),
+        "Failed to start mobile transcription",
       );
+      throw await apiErrorFromResponse(response, fallback);
     }
 
     return response.json() as Promise<PodcastTranscriptionJobResponse>;
@@ -1139,6 +1107,7 @@ export const podcastApi = {
   async syncCompletionPosition(
     episodeId: number,
     payload: PodcastCompletionSyncPayload,
+    options?: Pick<RequestInit, "signal">,
   ) {
     return apiPost(
       `/api/podcast/episode/${episodeId}/position/completion-sync`,
@@ -1152,6 +1121,7 @@ export const podcastApi = {
         device_type: payload.device_type ?? "mobile",
         playback_rate: payload.playback_rate ?? 1,
       },
+      options,
     ) as Promise<PositionSyncResponse>;
   },
 

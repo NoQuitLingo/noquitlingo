@@ -36,6 +36,10 @@ from app.services.transcription import (
     TranscriptionError,
     get_default_engine,
 )
+from app.services.transcription.remote import (
+    RemoteTranscriptionEngine,
+    delegated_worker,
+)
 from app.services.transcription.job_limiter import (
     JobReservation,
     transcription_job_limiter,
@@ -187,7 +191,7 @@ def _runtime_unavailable_error(
 async def _run_job(
     job_id: str,
     audio_input: AudioInput,
-    remote_url: str | None = None,
+    delegate: RemoteTranscriptionEngine | None = None,
     reservation: JobReservation | None = None,
     persist_playback_repair: bool = False,
 ) -> None:
@@ -198,7 +202,7 @@ async def _run_job(
         await _set_job_state(job_id, status=_JobStatus.PROCESSING)
 
         def do_transcription():
-            engine = get_default_engine(remote_url=remote_url)
+            engine = delegate if delegate is not None else get_default_engine()
 
             if not engine.is_available():
                 raise _runtime_unavailable_error(engine)
@@ -211,7 +215,10 @@ async def _run_job(
                 prepared_input = (
                     audio_input
                     if prepared.audio_path == source_path
-                    else AudioInput.from_file(prepared.audio_path)
+                    else AudioInput.from_file(
+                        prepared.audio_path,
+                        requested_language=audio_input.requested_language,
+                    )
                 )
                 payload = engine.transcribe(prepared_input).to_dict()
                 repair = prepared.commit()
@@ -248,15 +255,17 @@ async def verify_api_key(
     """
     Verify the API key provided in the header.
     """
-    allowed_keys = settings.TRANSCRIPTION_SERVICE_API_KEYS
-
-    # If no keys configured, service is disabled (or open if we wanted, but safer to default closed)
-    if not allowed_keys or (
-        len(allowed_keys) == 1 and allowed_keys[0] == "change-me-to-a-secure-random-key"
-    ):
-        # Allow the default key only for dev convenience, but warn.
-        # Better security: require user to change it.
-        pass
+    allowed_keys = {
+        key
+        for key in settings.TRANSCRIPTION_SERVICE_API_KEYS
+        if key
+        and key
+        not in {
+            "change-me-to-a-secure-random-key",
+            "change-me-to-a-long-random-transcription-secret",
+            LOCAL_RUNTIME_API_KEY_SENTINEL,
+        }
+    }
 
     bearer_api_key = None
     if authorization:
@@ -270,15 +279,14 @@ async def verify_api_key(
     if bearer_api_key and bearer_api_key in allowed_keys:
         return bearer_api_key
 
-    if _is_local_runtime_request(request):
-        return LOCAL_RUNTIME_API_KEY_SENTINEL
-
-    if not x_api_key and not bearer_api_key:
+    # The Desktop exception is only for credential-free loopback calls. A
+    # misconfigured same-host worker must not acquire local file/delegation access.
+    if x_api_key is None and authorization is None:
+        if _is_local_runtime_request(request):
+            return LOCAL_RUNTIME_API_KEY_SENTINEL
         raise HTTPException(status_code=401, detail="Missing API Key")
 
     raise HTTPException(status_code=403, detail="Invalid API Key")
-
-    return x_api_key
 
 
 @router.post("", response_model=None)
@@ -306,7 +314,6 @@ async def transcribe_audio(
             detail="Missing input. Provide file (multipart) or audio_url",
         )
 
-    source_label = "audio_url"
     if file:
         temp_dir = Path(tempfile.mkdtemp(prefix="remote_transcribe_"))
         safe_name = Path(file.filename or "audio.bin").name
@@ -315,7 +322,6 @@ async def transcribe_audio(
         try:
             await _save_upload_file(file.file, audio_path)
             audio_input = AudioInput(_local_path=audio_path, _is_temp=True)
-            source_label = safe_name
         except CancelledError:
             _cleanup_temp_dir(temp_dir)
             raise
@@ -328,7 +334,6 @@ async def transcribe_audio(
             if source_audio_url is None:
                 raise ValueError("Missing audio_url")
             audio_input = AudioInput.from_url(source_audio_url)
-            source_label = source_audio_url
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
@@ -342,17 +347,11 @@ async def transcribe_audio(
 
     try:
         await reservation.wait_for_start()
-        logger.info(
-            "Received remote transcription request: %s (Key: %s...)",
-            source_label,
-            api_key[:4],
-        )
+        logger.info("Received remote transcription request")
 
         # Run transcription in thread pool (CPU/GPU bound)
         def do_transcription():
-            # Force use of local engine (no remote_url)
-            # This instance acts as the server
-            engine = get_default_engine(remote_url=None)
+            engine = get_default_engine()
 
             # Check availability
             if not engine.is_available():
@@ -394,7 +393,18 @@ async def submit_transcription_job(
 
     requested_audio_url = audio_url
     requested_local_file_path = (local_file_path or "").strip() or None
-    requested_remote_url = (remote_url or "").strip() or None
+    delegate = None
+    if remote_url and remote_url.strip():
+        if api_key != LOCAL_RUNTIME_API_KEY_SENTINEL:
+            raise HTTPException(
+                status_code=400, detail="Worker delegation is not available"
+            )
+        try:
+            delegate = delegated_worker(remote_url, local_runtime=True)
+        except ValueError:
+            raise HTTPException(
+                status_code=400, detail="Invalid local worker endpoint"
+            ) from None
     input_count = (
         int(file is not None)
         + int(bool(requested_audio_url))
@@ -430,7 +440,6 @@ async def submit_transcription_job(
             detail="Transcription capacity is full. Try again later.",
         )
 
-    source_label = "audio_url"
     audio_input: AudioInput | None = None
     try:
         if file:
@@ -440,7 +449,6 @@ async def submit_transcription_job(
             try:
                 await _save_upload_file(file.file, audio_path)
                 audio_input = AudioInput(_local_path=audio_path, _is_temp=True)
-                source_label = safe_name
             except CancelledError:
                 _cleanup_temp_dir(temp_dir)
                 raise
@@ -452,7 +460,6 @@ async def submit_transcription_job(
         elif requested_local_file_path:
             try:
                 audio_input = AudioInput.from_file(requested_local_file_path)
-                source_label = requested_local_file_path
             except FileNotFoundError as e:
                 raise HTTPException(status_code=400, detail=str(e))
         else:
@@ -461,7 +468,6 @@ async def submit_transcription_job(
                 if source_audio_url is None:
                     raise ValueError("Missing audio_url")
                 audio_input = AudioInput.from_url(source_audio_url)
-                source_label = source_audio_url
             except ValueError as e:
                 raise HTTPException(status_code=400, detail=str(e))
     except BaseException:
@@ -484,17 +490,12 @@ async def submit_transcription_job(
             }
             job_registered = True
 
-        logger.info(
-            "Accepted async transcription job %s: %s (Key: %s...)",
-            job_id,
-            source_label,
-            api_key[:4],
-        )
+        logger.info("Accepted async transcription job %s", job_id)
         asyncio.create_task(
             _run_job(
                 job_id,
                 audio_input,
-                remote_url=requested_remote_url,
+                delegate=delegate,
                 reservation=reservation,
                 persist_playback_repair=repair_playback_audio,
             )

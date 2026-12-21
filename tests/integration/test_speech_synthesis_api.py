@@ -8,7 +8,9 @@ from fastapi import FastAPI
 from starlette.requests import ClientDisconnect
 
 from app.api.deps.auth import get_current_user_id
+from app.api.routers.core.client_capabilities import router as capabilities_router
 from app.api.routers.voice_interfaces import speech_synthesis
+from app.api.security.auth_deps import AuthenticatedPrincipal, get_current_user
 from app.app_factory import register_exception_handlers
 from app.config import Settings
 from app.services.voice.speech_synthesis.configured import (
@@ -492,6 +494,20 @@ async def test_post_speech_synthesis_forwards_retry_after_for_capacity():
     assert payload["retryable"] is True
 
 
+def _discovery_app(service: SpeechSynthesisService) -> FastAPI:
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.include_router(capabilities_router)
+    app.include_router(speech_synthesis.router)
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedPrincipal(
+        user_id=42, is_verified=True
+    )
+    app.dependency_overrides[speech_synthesis.get_speech_synthesis_service] = lambda: (
+        service
+    )
+    return app
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("default", "enabled", "key", "worker_url", "worker_key", "providers"),
@@ -540,22 +556,23 @@ async def test_provider_discovery_exposes_only_enabled_configured_ids(
             SPEECH_SYNTHESIS_WORKER_API_KEY=worker_key,
         )
     )
-    app = FastAPI()
-    app.include_router(speech_synthesis.router)
-    app.dependency_overrides[get_current_user_id] = lambda: "user-1"
-    app.dependency_overrides[speech_synthesis.get_speech_synthesis_service] = lambda: (
-        service
-    )
+    app = _discovery_app(service)
     try:
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
-            response = await client.get("/api/speech-synthesis/providers")
+            response = await client.get("/api/client-capabilities")
         assert response.status_code == 200
-        assert response.json() == {
-            "default_provider": None if default == "disabled" else default,
-            "providers": providers,
-        }
+        offer = response.json()["features"].get("speech_synthesis")
+        if providers:
+            assert offer == {
+                "state": "available",
+                "default_provider": default,
+                "providers": providers,
+            }
+        else:
+            assert offer is None
+        assert worker_url not in response.text
     finally:
         await service.aclose()
 
@@ -599,23 +616,18 @@ async def test_kitten_server_choice_requires_allowlist_and_key(
             DEEPGRAM_API_KEY="synthetic-deepgram",
         )
     )
-    app = FastAPI()
-    register_exception_handlers(app)
-    app.include_router(speech_synthesis.router)
-    app.dependency_overrides[get_current_user_id] = lambda: "user-1"
-    app.dependency_overrides[speech_synthesis.get_speech_synthesis_service] = lambda: (
-        service
-    )
+    app = _discovery_app(service)
     try:
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
-            providers = await client.get("/api/speech-synthesis/providers")
+            providers = await client.get("/api/client-capabilities")
             response = await client.post(
                 "/api/speech-synthesis", json={"text": "water", "provider": "kitten"}
             )
         assert providers.status_code == 200
-        assert providers.json() == {
+        assert providers.json()["features"]["speech_synthesis"] == {
+            "state": "available",
             "default_provider": "edge",
             "providers": (
                 ["edge", "deepgram", "kitten"]
@@ -654,11 +666,11 @@ async def test_kitten_server_choice_requires_allowlist_and_key(
 @pytest.mark.asyncio
 async def test_provider_discovery_requires_authentication():
     app = FastAPI()
-    app.include_router(speech_synthesis.router)
+    app.include_router(capabilities_router)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
-        response = await client.get("/api/speech-synthesis/providers")
+        response = await client.get("/api/client-capabilities")
     assert response.status_code == 401
 
 

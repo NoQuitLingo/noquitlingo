@@ -13,6 +13,7 @@ import {
   type SpeechSynthesisPlaybackFormat,
   type SpeechSynthesisRequest,
 } from "@lumoralingo/api";
+import { refreshCapabilitiesOnRejection } from "@lumoralingo/shared/client-policy";
 
 const MAX_TTS_AUDIO_BYTES = 32 * 1024 * 1024;
 const mobileStreamingFetch = expoFetch as FetchImplementation;
@@ -143,9 +144,11 @@ export async function playAuthenticatedTts(
 
   await stopTtsPlayback(previousSound);
 
-  const response = await speechSynthesisApi.synthesize(
-    { ...request, text: trimmed },
-    { fetchImplementation: mobileStreamingFetch, signal },
+  const response = await refreshCapabilitiesOnRejection(
+    speechSynthesisApi.synthesize(
+      { ...request, text: trimmed },
+      { fetchImplementation: mobileStreamingFetch, signal },
+    ),
   );
 
   let format: SpeechSynthesisPlaybackFormat;

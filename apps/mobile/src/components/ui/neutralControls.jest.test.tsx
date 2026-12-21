@@ -259,6 +259,20 @@ for (const theme of ["light", "dark"] as const) {
       );
     });
 
+    it("keeps a 44-point touch target on the compact Back button", () => {
+      render(
+        <HeaderBackButton
+          compact
+          accessibilityLabel="Go back"
+          onPress={jest.fn()}
+        />,
+        { wrapper: wrap },
+      );
+      const button = screen.getByRole("button", { name: "Go back" });
+      expect(button).toHaveStyle({ width: 32, height: 32 });
+      expect(button.props.hitSlop).toBe(6);
+    });
+
     it("preserves reading-review arrow geometry and disabled behavior through interop", async () => {
       const onJumpToSentence = jest.fn();
       render(

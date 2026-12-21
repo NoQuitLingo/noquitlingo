@@ -4,6 +4,7 @@ from lumoralingo_dictionary.artifacts import (
     DictionarySourceCapabilityError,
     DictionarySourceNotFoundError,
 )
+from lumoralingo_dictionary.schemas.entry import DictionaryLanguage
 from lumoralingo_dictionary.schemas.artifact import (
     DictionaryHtmlLookupResponse,
     DictionaryLookupResponse,
@@ -42,17 +43,22 @@ router = APIRouter(
 
 
 @router.get("/sources", response_model=DictionarySourceListResponse)
-async def list_dictionary_sources() -> DictionarySourceListResponse:
+async def list_dictionary_sources(
+    learning_language: DictionaryLanguage | None = None,
+) -> DictionarySourceListResponse:
     try:
-        return await dictionary_source_registry.list_sources()
+        sources = await dictionary_source_registry.list_sources()
+        return (
+            sources
+            if learning_language is None
+            else sources.for_language(learning_language)
+        )
     except Exception:
         return DictionarySourceListResponse(
             items=[],
             runtime=DictionaryRuntimeStatus(
                 state="invalid",
-                issues=[
-                    DictionaryRuntimeIssue(code="dictionary_artifacts_invalid")
-                ],
+                issues=[DictionaryRuntimeIssue(code="dictionary_artifacts_invalid")],
             ),
         )
 
@@ -61,9 +67,12 @@ async def list_dictionary_sources() -> DictionarySourceListResponse:
 async def lookup_dictionary_sources(
     word: str,
     source_id: list[str] | None = Query(default=None),
+    learning_language: DictionaryLanguage = "en",
 ) -> DictionaryMultiLookupResponse:
     source_ids = _validate_optional_source_ids_or_422(source_id)
-    results = await dictionary_query_service.lookup_sources(word, source_ids)
+    results = await dictionary_query_service.lookup_sources(
+        word, source_ids, learning_language=learning_language
+    )
     return DictionaryMultiLookupResponse(
         word=word,
         found=any(result.found for result in results),
@@ -87,15 +96,18 @@ async def get_dictionary_source(source_id: str) -> DictionarySourceDetail:
 async def lookup_dictionary_source(
     source_id: str,
     word: str,
+    learning_language: DictionaryLanguage = "en",
 ) -> Response:
     _validate_source_id_or_422(source_id)
     try:
         if hasattr(dictionary_source_registry, "lookup_response_json_bytes"):
             payload = await dictionary_source_registry.lookup_response_json_bytes(
-                source_id, word
+                source_id, word, learning_language=learning_language
             )
             return Response(content=payload, media_type="application/json")
-        result = await dictionary_source_registry.lookup(source_id, word)
+        result = await dictionary_source_registry.lookup(
+            source_id, word, learning_language=learning_language
+        )
         return Response(
             content=result.model_dump_json(),
             media_type="application/json",
@@ -111,12 +123,15 @@ async def lookup_dictionary_source(
 async def lookup_dictionary_source_html(
     source_id: str,
     word: str,
+    learning_language: DictionaryLanguage = "en",
 ) -> DictionaryHtmlLookupResponse:
     _validate_source_id_or_422(source_id)
     try:
         source = await dictionary_source_registry.get_source(source_id)
         _ensure_local_html_source(source)
-        return await dictionary_source_registry.lookup_html(source_id, word)
+        return await dictionary_source_registry.lookup_html(
+            source_id, word, learning_language=learning_language
+        )
     except DictionarySourceNotFoundError:
         raise HTTPException(status_code=404, detail="Dictionary source not found")
     except DictionarySourceCapabilityError:

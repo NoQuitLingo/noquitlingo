@@ -1,3 +1,4 @@
+import { isLearningLanguage } from "@lumoralingo/language-core";
 import { apiGet, apiPost, apiPut } from "./auth";
 import type {
   PracticeAIFeedback,
@@ -16,8 +17,20 @@ import type {
   PracticeUserFeedbackPayload,
 } from "../views/practice/types";
 
-export const getPracticeToday = async (timezone = "UTC") => {
-  const params = new URLSearchParams({ timezone });
+function assertPracticeLanguage(language: string) {
+  if (!isLearningLanguage(language))
+    throw new RangeError("unsupported_language");
+}
+
+export const getPracticeToday = async (
+  timezone: string,
+  learningLanguage: string,
+) => {
+  assertPracticeLanguage(learningLanguage);
+  const params = new URLSearchParams({
+    timezone,
+    learning_language: learningLanguage,
+  });
   return apiGet(
     `/api/practice/today?${params.toString()}`,
   ) as Promise<PracticeTodayResponse>;
@@ -26,16 +39,23 @@ export const getPracticeToday = async (timezone = "UTC") => {
 export const recommendPracticeSession = async (
   payload: PracticeRecommendRequest,
 ) => {
+  assertPracticeLanguage(payload.learning_language);
   return apiPost(
     "/api/practice/sessions/recommend",
     payload,
   ) as Promise<PracticeRecommendResponse>;
 };
 
-export const getPracticeDays = async (
-  params: { limit?: number; offset?: number; q?: string; filter?: string } = {},
-) => {
+export const getPracticeDays = async (params: {
+  learningLanguage: string;
+  limit?: number;
+  offset?: number;
+  q?: string;
+  filter?: string;
+}) => {
+  assertPracticeLanguage(params.learningLanguage);
   const query = new URLSearchParams({
+    learning_language: params.learningLanguage,
     limit: String(params.limit ?? 20),
     offset: String(params.offset ?? 0),
   });
@@ -110,8 +130,9 @@ export const savePracticeUserFeedback = async (
 
 export const continuePracticeSession = async (
   sessionId: number,
-  payload: PracticeRecommendRequest = {},
+  payload: PracticeRecommendRequest,
 ) => {
+  assertPracticeLanguage(payload.learning_language);
   return apiPost(
     `/api/practice/sessions/${sessionId}/continue`,
     payload,

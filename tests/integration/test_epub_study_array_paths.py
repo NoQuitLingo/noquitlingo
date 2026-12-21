@@ -132,12 +132,12 @@ async def test_nul_candidates_preserve_highlights_and_exact_dialect_mastery(
     statement = epub_state_read.mastered_lexical_keys_statement
     batches = []
 
-    def bounded_statement(user_id, *, keys):
+    def bounded_statement(user_id, learning_language, *, keys):
         assert isinstance(keys, tuple) and len(keys) <= 1
         batches.append(len(keys))
         if not sqlite:
             assert all("\0" not in key[1] for key in keys)
-        return statement(user_id, keys=keys)
+        return statement(user_id, learning_language, keys=keys)
 
     monkeypatch.setattr(
         epub_state_read, "mastered_lexical_keys_statement", bounded_statement

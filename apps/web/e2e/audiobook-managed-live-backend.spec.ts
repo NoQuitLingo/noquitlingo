@@ -29,8 +29,8 @@ type MediaProbe = {
   };
 };
 type ProbeWindow = Window & {
-  managedAudioProbe: MediaProbe;
-  managedIntensiveProbe: MediaProbe;
+  managedAudioProbe?: MediaProbe;
+  managedIntensiveProbe?: MediaProbe;
 };
 
 async function observeIntensiveMedia(page: Page) {
@@ -62,19 +62,23 @@ async function captureIntensiveBaseline(page: Page) {
   if (await play.isVisible()) await play.click();
   await expect
     .poll(() =>
-      page.evaluate(() =>
-        (window as ProbeWindow).managedIntensiveProbe.elements.some(
+      page.evaluate(() => {
+        const probe = (window as ProbeWindow).managedIntensiveProbe;
+        if (!probe) throw new Error("Missing intensive audio probe");
+        return probe.elements.some(
           ({ audio }) =>
             !audio.paused && audio.readyState >= 2 && audio.currentTime > 1,
-        ),
-      ),
+        );
+      }),
     )
     .toBe(true);
   await page.evaluate(() => {
     const probe = (window as ProbeWindow).managedIntensiveProbe;
+    if (!probe) throw new Error("Missing intensive audio probe");
     const entry = probe.elements
       .filter(({ audio }) => !audio.paused && audio.readyState >= 2)
-      .at(-1)!;
+      .at(-1);
+    if (!entry) throw new Error("No playing intensive audio for baseline");
     probe.baseline = {
       entry,
       time: entry.audio.currentTime,
@@ -89,7 +93,8 @@ async function assertIntensiveUninterrupted(page: Page) {
   expect(
     await page.evaluate(() => {
       const probe = (window as ProbeWindow).managedIntensiveProbe;
-      const baseline = probe.baseline!;
+      if (!probe?.baseline) throw new Error("Missing intensive audio baseline");
+      const { baseline } = probe;
       return {
         sameElement: probe.elements.at(-1) === baseline.entry,
         sameSource: baseline.entry.audio.currentSrc === baseline.source,
@@ -165,11 +170,38 @@ async function signInAndUpload(
 async function uploadFromLibrary(page: Page) {
   await page
     .getByRole("button", { name: "Add audiobook", exact: true })
-    .first()
     .click();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Add files", exact: true }).click();
-  await (await chooser).setFiles(path.join(root!, "managed-browser.zip"));
+  const dialog = page.getByRole("dialog", {
+    name: "Add audiobook",
+    exact: true,
+  });
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    dialog.getByRole("button", { name: "Add files", exact: true }).click(),
+  ]);
+  const [receipt] = await Promise.all([
+    page.waitForResponse(
+      async (response) => {
+        const path = new URL(response.url()).pathname;
+        if (
+          !/^\/api\/content\/uploads\/sessions\/[^/]+(?:\/complete)?$/.test(
+            path,
+          )
+        )
+          return false;
+        const session = await response.json();
+        return (
+          session.status === "failed" ||
+          ["ready", "failed"].includes(session.upload?.status)
+        );
+      },
+      { timeout: 90_000 },
+    ),
+    chooser.setFiles(path.join(root!, "managed-browser.zip")),
+  ]);
+  const session = await receipt.json();
+  expect(session.status, session.error?.code).toBe("linked");
+  expect(session.upload.status, session.upload.error?.code).toBe("ready");
   const progress = page.getByTestId("content-upload-progress");
   await expect(progress).toContainText("Files added", { timeout: 90_000 });
   await expect(progress).toContainText("1 of 1 finished");
@@ -334,7 +366,8 @@ test("real upload, chapter-two playback, private ASR refresh and live withdrawal
     ).toBeVisible({ timeout: 30_000 });
     expect(
       await page.evaluate(() => {
-        const baseline = (window as ProbeWindow).managedAudioProbe.baseline!;
+        const baseline = (window as ProbeWindow).managedAudioProbe?.baseline;
+        if (!baseline) throw new Error("Missing audiobook playback baseline");
         const { entry } = baseline;
         return {
           sameElement:
@@ -365,7 +398,21 @@ test("real upload, chapter-two playback, private ASR refresh and live withdrawal
     ).toEqual(["missing", "missing"]);
     const generated = await getJson(request, corePath, alice.headers);
     expect(generated.full_text).toBe(fixture.text);
-    expect((await getJson(request, corePath, bob.headers)).full_text).toBe("");
+    // No recording language was supplied. Only the selected English cues
+    // provide language evidence, and they belong to Alice's selection.
+    expect(generated.metadata).toMatchObject({
+      audio_language: "und",
+      content_language: "en",
+      language_source: "sample",
+      language_revision: generated.metadata.subtitle_revision,
+    });
+    const missing = await getJson(request, corePath, bob.headers);
+    expect(missing.full_text).toBe("");
+    expect(missing.metadata).toMatchObject({
+      content_language: "und",
+      language_source: "unknown",
+      language_revision: "missing",
+    });
 
     const loadedCore = page.waitForResponse((response) => {
       const url = new URL(response.url());
@@ -383,7 +430,12 @@ test("real upload, chapter-two playback, private ASR refresh and live withdrawal
     );
     const coreResponse = await loadedCore;
     expect(coreResponse.status()).toBe(200);
-    expect((await coreResponse.json()).blocks).toContainEqual(
+    const playerCore = await coreResponse.json();
+    expect(playerCore.metadata).toMatchObject({
+      content_language: "en",
+      language_revision: generated.metadata.subtitle_revision,
+    });
+    expect(playerCore.blocks).toContainEqual(
       expect.objectContaining({ type: "audio_segment", text: fixture.text }),
     );
     await expect(

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.models.orm import ContentSource, LibraryEntry, SourceItem, SourceItemUnit
 from app.services.content.core import content_progress_service as service
 from app.services.content.core.content_payloads import get_source_item_content
+from app.services.core.source_id import build_epub_source_id
 
 pytestmark = [pytest.mark.integration, pytest.mark.external, pytest.mark.postgres]
 
@@ -47,11 +48,8 @@ async def test_postgres_oversized_epub_preparation_and_publication_guard(
     prepare_task = None
     writer_task = None
     created = False
-    source_id = (
-        "epub:byte-book@u8:0"
-        if lookup_kind == "indexed-byte-alias"
-        else "epub:book@u8:0"
-    )
+    item_id = "byte-book" if lookup_kind == "indexed-byte-alias" else "book"
+    source_id = build_epub_source_id(item_id, 0)
     loop_thread = threading.get_ident()
 
     class Provider:
@@ -107,16 +105,14 @@ async def test_postgres_oversized_epub_preparation_and_publication_guard(
                     "source_format": "epub",
                     "index_status": "too_many_units",
                     "epub_filename": "local-cache/book.epub",
-                    "indexed_epub_book_id": "byte-book"
-                    if lookup_kind == "indexed-byte-alias"
-                    else "book",
+                    "indexed_epub_book_id": item_id,
                 },
             )
             seed.add(item)
             await seed.flush()
             seed.add(LibraryEntry(user_id="owner", source_item_id=item.id))
             await seed.commit()
-            item_id = item.id
+            item_db_id = item.id
         prepare_task = asyncio.create_task(
             service.prepare_epub_progress_metadata(sessions, **identity)
         )
@@ -127,7 +123,7 @@ async def test_postgres_oversized_epub_preparation_and_publication_guard(
             if replace_during_parse:
                 await concurrent.execute(
                     update(SourceItem)
-                    .where(SourceItem.id == item_id)
+                    .where(SourceItem.id == item_db_id)
                     .values(checksum="replacement")
                 )
                 await concurrent.commit()
@@ -154,7 +150,7 @@ async def test_postgres_oversized_epub_preparation_and_publication_guard(
                         )
                         await writer.execute(
                             update(SourceItem)
-                            .where(SourceItem.id == item_id)
+                            .where(SourceItem.id == item_db_id)
                             .values(checksum="replacement")
                         )
                         await writer.commit()

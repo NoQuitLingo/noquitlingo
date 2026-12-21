@@ -14,6 +14,9 @@ const practiceMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/practice", () => practiceMocks);
+vi.mock("../../context/GlobalContext", () => ({
+  useGlobalState: () => ({ state: { settings: { learningLanguage: "en" } } }),
+}));
 
 vi.mock("../../components/layout/AppTopNav", () => ({
   default: () => <nav aria-label="Primary navigation" />,
@@ -33,6 +36,7 @@ describe("PracticeView", () => {
     practiceMocks.getPracticeToday.mockResolvedValue({
       day: {
         id: 1,
+        learning_language: "en",
         local_date: "2026-05-11",
         timezone: "UTC",
         status: "active",
@@ -52,6 +56,7 @@ describe("PracticeView", () => {
     practiceMocks.recommendPracticeSession.mockResolvedValue({
       day: {
         id: 1,
+        learning_language: "en",
         local_date: "2026-05-11",
         timezone: "UTC",
         status: "active",
@@ -61,6 +66,7 @@ describe("PracticeView", () => {
       },
       session: {
         id: 2,
+        learning_language: "en",
         day_id: 1,
         origin: "practice_page",
         status: "active",
@@ -86,6 +92,7 @@ describe("PracticeView", () => {
     });
     practiceMocks.getPracticeSession.mockResolvedValue({
       id: 3,
+      learning_language: "en",
       day_id: 1,
       origin: "practice_page",
       status: "completed",
@@ -146,6 +153,7 @@ describe("PracticeView", () => {
       items: [
         {
           id: 1,
+          learning_language: "en",
           local_date: "2026-05-11",
           timezone: "UTC",
           status: "active",
@@ -156,6 +164,7 @@ describe("PracticeView", () => {
           sessions: [
             {
               id: 3,
+              learning_language: "en",
               day_id: 1,
               origin: "practice_page",
               status: "completed",
@@ -189,6 +198,7 @@ describe("PracticeView", () => {
     practiceMocks.continuePracticeSession.mockResolvedValue({
       day: {
         id: 1,
+        learning_language: "en",
         local_date: "2026-05-11",
         timezone: "UTC",
         status: "active",
@@ -198,6 +208,7 @@ describe("PracticeView", () => {
       },
       session: {
         id: 4,
+        learning_language: "en",
         day_id: 1,
         origin: "continuation",
         status: "active",
@@ -319,7 +330,10 @@ describe("PracticeView", () => {
 
     await waitFor(() => {
       expect(practiceMocks.recommendPracticeSession).toHaveBeenCalledWith(
-        expect.objectContaining({ quick_action: "one_minute" }),
+        expect.objectContaining({
+          learning_language: "en",
+          quick_action: "one_minute",
+        }),
       );
     });
     expect(
@@ -337,6 +351,23 @@ describe("PracticeView", () => {
       screen.getByRole("log", { name: /practice conversation/i }),
     ).toBeVisible();
     expect(screen.getByRole("textbox", { name: /message/i })).toBeVisible();
+  });
+
+  it("does not start English practice when a requested session language is unsupported", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    practiceMocks.getPracticeSession.mockRejectedValueOnce(
+      new Error("learning_language_unsupported"),
+    );
+    render(
+      <MemoryRouter initialEntries={["/practice?session_id=3"]}>
+        <PracticeView />
+      </MemoryRouter>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    expect((await screen.findAllByText("I tired today."))[0]).toBeVisible();
+    expect(practiceMocks.recommendPracticeSession).not.toHaveBeenCalled();
   });
 
   it("restores a history session with saved progress", async () => {
@@ -396,7 +427,10 @@ describe("PracticeView", () => {
     await waitFor(() => {
       expect(practiceMocks.continuePracticeSession).toHaveBeenCalledWith(
         3,
-        expect.objectContaining({ timezone: expect.any(String) }),
+        expect.objectContaining({
+          learning_language: "en",
+          timezone: expect.any(String),
+        }),
       );
     });
     expect(
@@ -445,6 +479,7 @@ describe("PracticeView", () => {
     ).toBeVisible();
     practiceMocks.getPracticeSession.mockResolvedValueOnce({
       id: 2,
+      learning_language: "en",
       day_id: 1,
       origin: "practice_page",
       status: "completed",

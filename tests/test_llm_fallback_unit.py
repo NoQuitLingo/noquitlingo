@@ -56,6 +56,7 @@ def configuration(**overrides):
 def service(monkeypatch):
     monkeypatch.setattr(llm, "settings", configuration())
     monkeypatch.setattr(llm, "AsyncOpenAI", MagicMock())
+    monkeypatch.setattr(llm, "DefaultAsyncHttpxClient", NS)
     monkeypatch.setattr(llm.genai, "Client", MagicMock())
     monkeypatch.setattr(
         "app.services.usage.runtime.get_usage_runtime", lambda: NS(hosted=False)
@@ -78,21 +79,47 @@ def fallback(service):
     return service.fallback_client.chat.completions.create
 
 
-def test_generic_endpoint_configuration_wins_without_a_provider_specific_key():
-    settings = configuration(DEEPSEEK_API_KEY="legacy")
-    assert settings.llm_provider == "deepseek"
-    assert settings.llm_api_key == "PRIVATE-FIRST-KEY"
-    assert settings.llm_base_url == "https://first.invalid/v1"
-    assert settings.llm_model_name == "model-a"
-    assert "PRIVATE-FIRST-KEY" not in repr(settings)
+def test_endpoint_keys_are_masked_in_settings():
+    rendered = repr(configuration())
+    assert "PRIVATE-FIRST-KEY" not in rendered
+    assert "PRIVATE-SECOND-KEY" not in rendered
+
+
+def test_endpoint_options_replace_dotenv_instead_of_merging(tmp_path, monkeypatch):
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(
+        "LLM_PRIMARY_EXTRA_BODY='{\"inherited\":true}'\n"
+        "LLM_FALLBACK_EXTRA_BODY='{\"inherited\":true}'\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("LLM_PRIMARY_EXTRA_BODY", '{"selected":true}')
+    monkeypatch.setenv("LLM_FALLBACK_EXTRA_BODY", "{}")
+    settings = Settings(
+        _env_file=dotenv,
+        LLM_PRIMARY_BASE_URL="https://first.invalid/v1",
+        LLM_PRIMARY_API_KEY="test-key",
+        LLM_PRIMARY_MODEL="model-a",
+    )
+    assert settings.LLM_PRIMARY_EXTRA_BODY == {"selected": True}
+    assert settings.LLM_FALLBACK_EXTRA_BODY == {}
+
+
+def test_fallback_requires_a_configured_primary():
+    with pytest.raises(ValidationError, match="LLM_FALLBACK requires LLM_PRIMARY"):
+        configuration(
+            LLM_PRIMARY_BASE_URL=" ", LLM_PRIMARY_API_KEY="", LLM_PRIMARY_MODEL=""
+        )
 
 
 @pytest.mark.parametrize(
     "values",
     [
-        {"LLM_PRIMARY_API_KEY": ""},
+        {"LLM_PRIMARY_API_KEY": " \t"},
         {"LLM_FALLBACK_MODEL": ""},
+        {"LLM_FALLBACK_BASE_URL": " "},
         {"LLM_PRIMARY_BASE_URL": "https://user:PRIVATE-CREDENTIAL@host.invalid/v1"},
+        {"LLM_PRIMARY_BASE_URL": "https://[PRIVATE-CREDENTIAL]/v1"},
+        {"LLM_FALLBACK_BASE_URL": "https://host.invalid:PRIVATE-CREDENTIAL/v1"},
         {"LLM_PRIMARY_BASE_URL": "https://host.invalid/v1/chat/completions"},
         {"LLM_FALLBACK_BASE_URL": "https://host.invalid/v1?key=PRIVATE-CREDENTIAL"},
         {"LLM_TOTAL_TIMEOUT_SECONDS": 1},
@@ -104,6 +131,7 @@ def test_partial_or_unsafe_endpoints_fail_without_exposing_secrets(values):
         configuration(**values)
     rendered = str(error.value)
     assert "PRIVATE-FIRST-KEY" not in rendered
+    assert "PRIVATE-SECOND-KEY" not in rendered
     assert "PRIVATE-CREDENTIAL" not in rendered
 
 

@@ -145,7 +145,8 @@ describe("PodcastIntensiveHeader", () => {
     ).toHaveAttribute("title", "Align subtitles");
   });
 
-  it("dismisses Session Tools when the user clicks outside it", () => {
+  it("dismisses Session Tools on outside press or keyboard focus", async () => {
+    const user = userEvent.setup();
     function Fixture() {
       const [menuOpen, setMenuOpen] = useState(true);
       return (
@@ -180,13 +181,15 @@ describe("PodcastIntensiveHeader", () => {
     render(<Fixture />);
     expect(screen.getByRole("menu", { name: "Session tools" })).toBeVisible();
 
-    fireEvent.pointerDown(
-      screen.getByRole("button", { name: "Outside control" }),
-    );
+    const outside = screen.getByRole("button", { name: "Outside control" });
+    fireEvent.pointerDown(outside);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
-    expect(
-      screen.queryByRole("menu", { name: "Session tools" }),
-    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Session tools" }));
+    screen.getByRole("button", { name: "Vim" }).focus();
+    await user.tab();
+    expect(outside).toHaveFocus();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
   it("opens the shortcut map from Session Tools and labels shortcut controls", () => {

@@ -55,19 +55,13 @@ def _review_time_authority_filter():
     return or_(_canonical_review_submit_filter(), _review_active_delta_filter())
 
 
+_EXPLICIT_REVIEW_KINDS = ("article", "podcast_clip")
+
+
 def _review_kind_expression():
-    """Classify explicit Article deltas; all legacy/non-Article rows are Sentence."""
-    return case(
-        (
-            UserActionEvent.attributes["review_kind"].as_string() == "article",
-            "article",
-        ),
-        else_="sentence",
-    )
-
-
-def _normalize_review_kind(value: Any) -> str:
-    return "article" if str(value or "").lower() == "article" else "sentence"
+    """Preserve the Sentence classification for legacy rows without a kind."""
+    kind = UserActionEvent.attributes["review_kind"].as_string()
+    return case((kind.in_(_EXPLICIT_REVIEW_KINDS), kind), else_="sentence")
 
 
 async def fetch_overall_totals(
@@ -168,30 +162,17 @@ async def fetch_overall_totals(
         .scalar_subquery()
     )
 
-    sentence_review_time_scalar = (
-        select(func.coalesce(func.sum(UserActionEvent.duration_ms), 0))
-        .where(
-            and_(
+    def review_time_scalar(kind: str):
+        return (
+            select(func.coalesce(func.sum(UserActionEvent.duration_ms), 0))
+            .where(
                 UserActionEvent.occurred_at >= cutoff,
                 UserActionEvent.user_id == user_id,
                 _review_time_authority_filter(),
-                _review_kind_expression() == "sentence",
+                _review_kind_expression() == kind,
             )
+            .scalar_subquery()
         )
-        .scalar_subquery()
-    )
-    article_review_time_scalar = (
-        select(func.coalesce(func.sum(UserActionEvent.duration_ms), 0))
-        .where(
-            and_(
-                UserActionEvent.occurred_at >= cutoff,
-                UserActionEvent.user_id == user_id,
-                _review_time_authority_filter(),
-                _review_kind_expression() == "article",
-            )
-        )
-        .scalar_subquery()
-    )
 
     podcast_time_scalar = (
         select(func.coalesce(func.sum(ContentActivityDaily.active_seconds), 0))
@@ -264,19 +245,20 @@ async def fetch_overall_totals(
         reading_active_days_scalar.label("r_active_days"),
         reading_articles_scalar.label("r_articles"),
         voice_time_scalar.label("v_time"),
-        sentence_review_time_scalar.label("srv_time"),
-        article_review_time_scalar.label("arv_time"),
+        review_time_scalar("sentence").label("srv_time"),
+        review_time_scalar("article").label("arv_time"),
         podcast_time_scalar.label("p_time"),
         visual_reading_seconds_scalar.label("vr_time"),
         visual_reading_pages_scalar.label("vr_pages"),
         visual_reading_sources_scalar.label("vr_sources"),
         youtube_time_scalar.label("yt_time"),
+        review_time_scalar("podcast_clip").label("prv_time"),
     )
 
     res = await session.execute(stmt)
     row = res.first()
     if row is None:
-        row = (0,) * 15
+        row = (0,) * 16
 
     def _row_value(index: int) -> int:
         try:
@@ -286,6 +268,7 @@ async def fetch_overall_totals(
 
     sentence_review_seconds = _row_value(8) // 1000
     article_review_seconds = _row_value(9) // 1000
+    podcast_review_seconds = _row_value(15) // 1000
 
     return {
         "sentence_seconds": _row_value(0),
@@ -298,9 +281,13 @@ async def fetch_overall_totals(
         "voice_seconds": _row_value(7),
         "sentence_review_seconds": sentence_review_seconds,
         "article_review_seconds": article_review_seconds,
+        "podcast_review_seconds": podcast_review_seconds,
         "sentence_review_ms": _row_value(8),
         "article_review_ms": _row_value(9),
-        "review_seconds": sentence_review_seconds + article_review_seconds,
+        "podcast_review_ms": _row_value(15),
+        "review_seconds": (
+            sentence_review_seconds + article_review_seconds + podcast_review_seconds
+        ),
         "podcast_seconds": _row_value(10),
         "visual_reading_seconds": _row_value(11),
         "visual_reading_pages": _row_value(12),
@@ -330,30 +317,37 @@ _STUDY_TIME_COMPONENT_FIELDS = (
 )
 
 
-def _review_milliseconds(row: Dict[str, Any]) -> tuple[int, int]:
-    if "_sentence_review_ms" in row or "_article_review_ms" in row:
+def _review_milliseconds(row: Dict[str, Any]) -> tuple[int, int, int]:
+    if any(
+        field in row
+        for field in ("_sentence_review_ms", "_article_review_ms", "_podcast_review_ms")
+    ):
         return (
             int(row.get("_sentence_review_ms") or 0),
             int(row.get("_article_review_ms") or 0),
+            int(row.get("_podcast_review_ms") or 0),
         )
 
     article_review = int(row.get("article_review") or 0)
-    if "sentence_review" in row:
-        sentence_review = int(row.get("sentence_review") or 0)
-    else:
-        # Preserve compatibility with callers that still supply only the merged
-        # Review seconds field. Legacy Review data is Sentence Review.
-        sentence_review = int(row.get("review") or 0) - article_review
-    return max(sentence_review, 0) * 1000, max(article_review, 0) * 1000
+    review = int(row.get("review") or 0)
+    # Legacy rows may only supply the merged Review seconds field.
+    sentence_review = int(row.get("sentence_review", review - article_review) or 0)
+    podcast_review = review - article_review - sentence_review
+    return (
+        max(sentence_review, 0) * 1000,
+        max(article_review, 0) * 1000,
+        max(podcast_review, 0) * 1000,
+    )
 
 
 def _finalize_review_bucket(row: Dict[str, Any]) -> Dict[str, Any]:
-    sentence_review_ms, article_review_ms = _review_milliseconds(row)
+    sentence_review_ms, article_review_ms, podcast_review_ms = _review_milliseconds(row)
     row.pop("_sentence_review_ms", None)
     row.pop("_article_review_ms", None)
+    row.pop("_podcast_review_ms", None)
     sentence_review = sentence_review_ms // 1000
     article_review = article_review_ms // 1000
-    review = sentence_review + article_review
+    review = sentence_review + article_review + podcast_review_ms // 1000
     row["sentence_review"] = sentence_review
     row["article_review"] = article_review
     row["review"] = review
@@ -409,14 +403,18 @@ def _aggregate_daily_rows(
                 **{field: 0 for field in _STUDY_TIME_COMPONENT_FIELDS},
                 "_sentence_review_ms": 0,
                 "_article_review_ms": 0,
+                "_podcast_review_ms": 0,
             }
             buckets[bucket_key] = bucket
 
         for field in _STUDY_TIME_COMPONENT_FIELDS:
             bucket[field] += int(row.get(field) or 0)
-        sentence_review_ms, article_review_ms = _review_milliseconds(row)
+        sentence_review_ms, article_review_ms, podcast_review_ms = _review_milliseconds(
+            row
+        )
         bucket["_sentence_review_ms"] += sentence_review_ms
         bucket["_article_review_ms"] += article_review_ms
+        bucket["_podcast_review_ms"] += podcast_review_ms
 
     return [_finalize_review_bucket(buckets[key]) for key in sorted(buckets.keys())]
 
@@ -691,8 +689,7 @@ async def fetch_daily_study_data(
             .order_by(review_day_expr)
         )
     review_res = await session.execute(review_stmt)
-    sentence_review_ms_days: dict[str, int] = {}
-    article_review_ms_days: dict[str, int] = {}
+    review_days: dict[str, dict[str, int]] = {}
     for row in review_res:
         day_key = (
             _event_local_day_key(row[0], user_tz=user_tz)
@@ -701,12 +698,11 @@ async def fetch_daily_study_data(
         )
         if day_key is None:
             continue
-        destination = (
-            article_review_ms_days
-            if _normalize_review_kind(row[1]) == "article"
-            else sentence_review_ms_days
-        )
-        destination[day_key] = destination.get(day_key, 0) + int(row[2] or 0)
+        kind = str(row[1] or "").lower()
+        if kind not in _EXPLICIT_REVIEW_KINDS:
+            kind = "sentence"
+        day_totals = review_days.setdefault(day_key, {})
+        day_totals[kind] = day_totals.get(kind, 0) + int(row[2] or 0)
 
     podcast_stmt = (
         select(
@@ -783,8 +779,7 @@ async def fetch_daily_study_data(
                 + list(visual_reading_days.keys())
                 + list(youtube_days.keys())
                 + list(voice_days.keys())
-                + list(sentence_review_ms_days.keys())
-                + list(article_review_ms_days.keys())
+                + list(review_days.keys())
                 + list(podcast_normal_days.keys())
                 + list(podcast_intensive_days.keys())
             )
@@ -798,8 +793,7 @@ async def fetch_daily_study_data(
         vr_sec = visual_reading_days.get(date_str, 0)
         yt_sec = youtube_days.get(date_str, 0)
         v_sec = voice_days.get(date_str, 0)
-        sentence_review_ms = sentence_review_ms_days.get(date_str, 0)
-        article_review_ms = article_review_ms_days.get(date_str, 0)
+        review_ms = review_days.get(date_str, {})
         p_normal_sec = podcast_normal_days.get(date_str, 0)
         p_intensive_sec = podcast_intensive_days.get(date_str, 0)
         p_sec = p_normal_sec + p_intensive_sec
@@ -811,8 +805,9 @@ async def fetch_daily_study_data(
                 "visual_reading": vr_sec,
                 "youtube": yt_sec,
                 "voice": v_sec,
-                "_sentence_review_ms": sentence_review_ms,
-                "_article_review_ms": article_review_ms,
+                "_sentence_review_ms": review_ms.get("sentence", 0),
+                "_article_review_ms": review_ms.get("article", 0),
+                "_podcast_review_ms": review_ms.get("podcast_clip", 0),
                 "podcast_normal": p_normal_sec,
                 "podcast_intensive": p_intensive_sec,
                 "podcast": p_sec,

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   authFetch: vi.fn(),
   getAccessToken: vi.fn(),
   getDocument: vi.fn(),
+  createWorker: vi.fn(),
   buildContentAssetUrl: vi.fn(() => "https://backend.test/ordinary-asset"),
   resolveBackendResourceUrl: vi.fn(
     (relative: string) => `https://backend.test${relative}`,
@@ -26,6 +27,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("pdfjs-dist", () => ({
   getDocument: mocks.getDocument,
   GlobalWorkerOptions: { workerSrc: "" },
+  PDFWorker: { create: mocks.createWorker },
 }));
 vi.mock("../../api/auth", () => ({
   getAccessToken: mocks.getAccessToken,
@@ -135,6 +137,72 @@ beforeEach(() => {
 afterEach(async () => {
   for (const doc of documents.splice(0)) await doc.destroy();
   vi.unstubAllGlobals();
+});
+
+describe("packaged Android PDF worker", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv("MODE", "native-pdf");
+    vi.doMock("./pdfWorkerCompat.mjs?worker&url", () => ({ default: "" }));
+    mocks.native = { sourceId: "pdf:book:0", baseUrl: "https://backend.test" };
+    mocks.nativeActive = true;
+  });
+
+  afterEach(() => {
+    vi.doUnmock("./pdfWorkerCompat.mjs?worker&url");
+    vi.unstubAllEnvs();
+  });
+
+  it("shares the admitted port across document retries and closes it on retirement", async () => {
+    const port = { terminate: vi.fn() };
+    const worker = { destroy: vi.fn() };
+    mocks.createWorker.mockReturnValue(worker);
+    vi.stubGlobal("window", { lumoraPdfWorker: Promise.resolve(port) });
+    const { loadPdfDocument: load } = await import("./pdfDocumentLoader");
+    for (let i = 0; i < 2; i++) {
+      await load("pdf:book:0", "document", {
+        documentRevision: revision,
+        deliveryUrl: hint,
+      });
+      expect(options()).toMatchObject({
+        worker,
+        url: "https://backend.test/ordinary-asset",
+        lumoraUseHeadProbe: true,
+        useWorkerFetch: true,
+      });
+    }
+    expect(mocks.createWorker).toHaveBeenCalledExactlyOnceWith({ port });
+    mocks.nativeActive = false;
+    mocks.listeners.forEach((notify) => notify());
+    expect(worker.destroy).toHaveBeenCalledOnce();
+    expect(port.terminate).toHaveBeenCalledOnce();
+    expect(mocks.listeners.size).toBe(0);
+  });
+
+  it("rejects a late ready message from a retired session before requesting bytes", async () => {
+    const port = { terminate: vi.fn() };
+    let ready!: (value: typeof port) => void;
+    vi.stubGlobal("window", {
+      lumoraPdfWorker: new Promise<typeof port>((resolve) => (ready = resolve)),
+    });
+    const { loadPdfDocument: load } = await import("./pdfDocumentLoader");
+    const loading = load("pdf:book:0", "document");
+    await Promise.resolve();
+    mocks.nativeActive = false;
+    ready(port);
+    await expect(loading).rejects.toMatchObject({ name: "AbortError" });
+    expect(port.terminate).toHaveBeenCalledOnce();
+    expect(mocks.getDocument).not.toHaveBeenCalled();
+  });
+
+  it("fails closed instead of creating a replacement worker on startup failure", async () => {
+    vi.stubGlobal("window", { lumoraPdfWorker: Promise.resolve(null) });
+    const { loadPdfDocument: load } = await import("./pdfDocumentLoader");
+    await expect(load("pdf:book:0", "document")).rejects.toThrow(
+      "Packaged PDF worker unavailable",
+    );
+    expect(mocks.getDocument).not.toHaveBeenCalled();
+  });
 });
 
 describe("PDF.js optional delivery", () => {

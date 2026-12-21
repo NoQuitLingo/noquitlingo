@@ -144,10 +144,9 @@ container after the acceptance session only if the session created it.
 
 The test covers verified-account eligibility; absence of the snapshot endpoint;
 text HTTP/SSE and cache replay; HTTP speech and idempotency; OCR and cache
-reuse; transcription from actual decoded WAV frames;
-the Clip HTTPS route's fail-closed behavior; caption, conversation and
-interactive-speech sockets;
-concurrent operation admission; pending remote liability; recovery in a fresh
+reuse; transcription from actual decoded WAV frames; caption, conversation
+and interactive-speech sockets; concurrent operation admission; pending
+remote liability; recovery in a fresh
 interpreter; feature disablement; account-binding mismatch; a race for the final
 USD allowance; and the self-hosted path. Independent assertions verify receipt
 quantities and exact costs, zero duplicate submissions, settled attempts and
@@ -157,6 +156,16 @@ and interactive speech wait for `session.closed`; each finished session must the
 release all account capacity before the next one starts. A final
 `acceptance-evidence.json` is written only after all assertions pass. Per-phase
 backend and upstream logs remain available on failure.
+
+The speech checks boot fresh backends with flat `ASR_<NAME>_<FIELD>` settings
+against the same account and database. The synthetic upstream checks the logical
+host, credentials, request body and actual submission count. Cases include
+an authenticated worker, a separate file host, two workspaces, changing only
+Clip to Deepgram, revocation during dictation, and unassigned credentials.
+A lost POST response must not trigger a resubmission. After a malformed
+replacement and a restart, the player must still return the saved text and
+times. These checks do not confirm live model access, recognition quality or
+vendor billing.
 
 ## Web and Electron acceptance
 

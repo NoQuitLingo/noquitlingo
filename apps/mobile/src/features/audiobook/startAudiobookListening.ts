@@ -59,6 +59,11 @@ export async function startAudiobookListening({
     book,
     currentTrackId: chapter.track_id,
     playbackRate,
+    // A bookmark is chapter-relative, not the duration of the source file.
+    resumeDurationSeconds:
+      progress && savedChapter === chapter && !progress.conflict
+        ? progress.durationSeconds
+        : undefined,
     startPositionSeconds:
       startAt !== undefined
         ? Math.max(0, startAt)

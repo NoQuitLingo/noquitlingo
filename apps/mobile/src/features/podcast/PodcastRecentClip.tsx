@@ -23,10 +23,12 @@ import {
   type PodcastRecentQuestionRequest,
 } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
+import { lexicalFields } from "@lumoralingo/language-core";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
 import {
   buildRecentPodcastLookup,
+  recentPodcastLanguage,
   getActionFailureFeedback,
   recentPodcastWords,
   usePodcastRecentTranscription,
@@ -49,7 +51,7 @@ import { mobileStorage } from "../../lib/mmkvStorage";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import { useEffectiveHighlightSets } from "../../lib/activeWordbookSnapshot";
 import { playMobileHaptic } from "../../lib/mobileHaptics";
-import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import { PodcastActionButton } from "./PodcastListenLayout";
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
@@ -114,8 +116,6 @@ function PermittedPodcastRecentClip({
 }: ClipProps & { canUse: () => boolean; confirm: () => Promise<boolean> }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
-  const styles = useThemedStyles(panelStyles);
-  const { STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
   const scope = useActiveMobilePersistenceScopeKey();
   const currentEpisodeId = usePodcastStore((state) => state.currentEpisode?.id);
   const isPlaying = usePodcastStore(
@@ -170,6 +170,7 @@ function PermittedPodcastRecentClip({
     (settings) => settings.podcastClipShakeStrength,
   );
   const canListen =
+    controller.available &&
     shakeEnabled &&
     clipShakeEnabled &&
     Boolean(identity) &&
@@ -284,32 +285,26 @@ function PermittedPodcastRecentClip({
   };
   return (
     <>
-      <Pressable
-        testID="podcast-recent-clip-action"
-        accessibilityRole="button"
-        accessibilityLabel={t("player:recentTranscription.action")}
-        onPress={() => {
-          if (!canUse()) return;
-          if (sourceIdentity && currentEpisodeId !== episodeId)
-            showPlaybackHint();
-          else
-            void controller.transcribe({
-              onAccepted: () => {
-                pendingDelay.current = null;
-              },
-            });
-        }}
-        style={[STYLE_PLAYER_SPEED_OPTION, styles.trigger]}
-      >
-        <AudioLines size={18} color={colors.text.muted} />
-        <Text
-          className="font-mono text-[11px] font-bold"
-          style={styles.triggerLabel}
-          numberOfLines={1}
+      {controller.available ? (
+        <PodcastActionButton
+          testID="podcast-recent-clip-action"
+          label={t("player:actions.clip")}
+          accessibilityLabel={t("player:recentTranscription.action")}
+          onPress={() => {
+            if (!canUse()) return;
+            if (sourceIdentity && currentEpisodeId !== episodeId)
+              showPlaybackHint();
+            else
+              void controller.transcribe({
+                onAccepted: () => {
+                  pendingDelay.current = null;
+                },
+              });
+          }}
         >
-          {t("player:actions.clip")}
-        </Text>
-      </Pressable>
+          <AudioLines size={18} color={colors.text.muted} />
+        </PodcastActionButton>
+      ) : null}
       {state.status !== "idle" && state.status !== "notReady" ? (
         <RecentClipSheet
           controller={controller}
@@ -339,7 +334,8 @@ function RecentClipSheet({
   const { height } = useWindowDimensions();
   const { state } = controller;
   const segment = state.segment ?? null;
-  const highlights = useEffectiveHighlightSets();
+  const { contentLanguage, learningLanguage } = recentPodcastLanguage(segment);
+  const highlights = useEffectiveHighlightSets(learningLanguage);
   const transcript = segment?.transcript ?? "";
   const words = useMemo(
     () => recentPodcastWords(transcript, highlights),
@@ -355,7 +351,7 @@ function RecentClipSheet({
       ? "player:recentTranscription.saved"
       : "player:recentTranscription.saveClip",
   );
-  const replay = useRecentClipReplay(save.prepared, segment?.replayAudio);
+  const replay = useRecentClipReplay(save.replay, segment?.replayAudio);
   const [closing, setClosing] = useState(false);
   const [resumeNotice, setResumeNotice] = useState<NativeNoticeRequest | null>(
     null,
@@ -389,12 +385,12 @@ function RecentClipSheet({
   useEffect(() => {
     if (closing && !motion.presented) onDismiss();
   }, [closing, motion.presented, onDismiss]);
-  const learningLanguage = useSettingsStore((s) => s.learningLanguage);
   const explanationLocale = useSettingsStore((s) => s.explanationLocale);
-  const { allowed: phraseAllowed, canUse: canExplain } = useAiFeaturePermission(
+  const { allowed, canUse: canExplain } = useAiFeaturePermission(
     "phrase",
-    Boolean(segment),
+    Boolean(segment && learningLanguage),
   );
+  const phraseAllowed = allowed && Boolean(learningLanguage);
   const client = useMemo(
     () =>
       createMobileFollowUpStreamClient<PodcastRecentQuestionRequest>(
@@ -409,13 +405,17 @@ function RecentClipSheet({
     learningLanguage,
     explanationLocale,
   });
-  const dictionary = useWordExplainer();
+  const dictionary = useWordExplainer({
+    contentLanguage,
+    learningLanguage: learningLanguage ?? undefined,
+    contentRevision: segment?.captureId,
+  });
   const wordPressOrigin = useRef<{ pageX: number; pageY: number } | null>(null);
   const lookup = (
     word: string,
     offset = segment?.transcript.indexOf(word) ?? 0,
   ) => {
-    if (!segment) return;
+    if (!segment || !learningLanguage) return;
     replay.pause();
     dictionary.openLookup(
       buildRecentPodcastLookup(segment, word, Math.max(0, offset), title),
@@ -424,7 +424,12 @@ function RecentClipSheet({
   const markKnown = async (word: string) => {
     const current = authService.captureLocalAdmissionGuard();
     try {
-      await lexicalMasteryApi.set({ text: word, mastered: true });
+      if (!learningLanguage) return false;
+      await lexicalMasteryApi.set({
+        ...lexicalFields(word, learningLanguage),
+        text: word,
+        mastered: true,
+      });
       if (!current()) return false;
       dictionary.recordLookupInteraction({
         type: "vocabulary_mastery_changed",
@@ -586,7 +591,7 @@ function RecentClipSheet({
                 style={styles.transcript}
               >
                 {words.map((token) =>
-                  token.isWord ? (
+                  token.isWord && learningLanguage ? (
                     <Text
                       key={token.offset}
                       accessibilityRole="button"
@@ -671,19 +676,6 @@ function RecentClipSheet({
 const panelStyles = createThemedStyles(({ colors }) => ({
   sheetContent: { flexShrink: 1 },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  trigger: {
-    flexDirection: "row",
-    flexShrink: 0,
-    gap: 4,
-    minWidth: 92,
-    paddingHorizontal: 8,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-  },
-  triggerLabel: { color: colors.text.primary },
   header: {
     flexDirection: "row",
     alignItems: "center",

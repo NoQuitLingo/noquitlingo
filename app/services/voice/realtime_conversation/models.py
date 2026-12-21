@@ -60,6 +60,7 @@ class ConversationAudioChunk:
 class ConversationTranscriptDelta:
     role: ConversationRole
     text: str
+    utterance_id: str | None = None
 
 
 @dataclass(frozen=True)

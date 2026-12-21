@@ -111,6 +111,17 @@ const finishedFeedDetailResponse = {
   })),
 };
 
+vi.mock("@lumoralingo/shared/client-policy", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@lumoralingo/shared/client-policy")
+  >()),
+  useClientCapabilities: () => ({
+    features: {
+      podcast_transcription: { state: "available", desktop_executor: "server" },
+    },
+  }),
+}));
+
 const mocks = vi.hoisted(() => ({
   getFeedDetail: vi.fn(),
   getFavoriteEpisodeIds: vi.fn(),

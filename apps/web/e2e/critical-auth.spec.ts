@@ -313,6 +313,7 @@ test("registration creates an account and enters the authenticated nav shell", a
       password: "Secure123!",
       username: "new-reader",
       turnstile_token: null,
+      terms_version: "1.0",
     },
   ]);
   expect(loginRequests).toEqual([

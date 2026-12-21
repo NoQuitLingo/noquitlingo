@@ -9,6 +9,7 @@ const {
 
 // Regenerate for every Metro start/export, including EAS and native release bundles.
 require("./scripts/build-nano-english-worklet.cjs")();
+require("./scripts/prepare-native-pdf-reader.cjs");
 const config = getDefaultConfig(__dirname);
 // The portable English frontend is a bundled compressed data asset, not JS.
 config.resolver.assetExts = [...new Set([...config.resolver.assetExts, "bin"])];

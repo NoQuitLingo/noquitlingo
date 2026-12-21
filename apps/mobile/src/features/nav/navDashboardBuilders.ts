@@ -283,6 +283,7 @@ export function buildContinueItems({
         : displayText.subtitle;
 
     const nextItem: ContinueItem = {
+      sourceType: record.source_type,
       id: record.id,
       title: displayText.title,
       type: typeLabel,

@@ -1,5 +1,10 @@
 from collections.abc import Mapping
 from typing import Any, Dict
+from app.language_core import (
+    DEFAULT_LEARNING_LANGUAGE,
+    LANGUAGE_NAMES,
+    resolve_language_context,
+)
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -169,19 +174,41 @@ async def _lookup_source_ids_for_unit(
     return _equivalent_epub_unit_source_ids(payload, source_id)
 
 
-def study_overlay_statements(user_id, source_id, lookup_source_ids, max_scan_rows=3000):
+async def overlay_language(
+    db, user_id: str, content_language: str | None
+) -> str | None:
+    context = resolve_language_context(content_language)
+    if context.content_language == "und" and len(LANGUAGE_NAMES) > 1:
+        from app.services.learning.source_admission import prepare_study_language
+
+        return await prepare_study_language(db, user_id, content_language)
+    return context.learning_language
+
+
+def study_overlay_statements(
+    user_id,
+    source_id,
+    lookup_source_ids,
+    max_scan_rows=3000,
+    *,
+    learning_language=DEFAULT_LEARNING_LANGUAGE,
+):
     """The row-selection policy shared by ordinary and byte-admitted readers."""
     return (
         select(
             SentenceLearningRecord.word_clicks,
             SentenceLearningRecord.phrase_clicks,
         )
-        .where(SentenceLearningRecord.user_id == user_id)
+        .where(
+            SentenceLearningRecord.user_id == user_id,
+            SentenceLearningRecord.learning_language == learning_language,
+        )
         .order_by(SentenceLearningRecord.updated_at.desc())
         .limit(max_scan_rows),
         select(VocabLearningLog.word, VocabLearningLog.source_id)
         .where(
             VocabLearningLog.user_id == user_id,
+            VocabLearningLog.learning_language == learning_language,
             lookup_source_ids.contains(VocabLearningLog.source_id)
             if isinstance(lookup_source_ids, PackedLookupSources)
             else VocabLearningLog.source_id.in_(lookup_source_ids),
@@ -196,21 +223,24 @@ def study_overlay_statements(user_id, source_id, lookup_source_ids, max_scan_row
         ).where(
             SentenceLearningRecord.user_id == user_id,
             SentenceLearningRecord.source_id == source_id,
+            SentenceLearningRecord.learning_language == learning_language,
             SentenceLearningRecord.initial_response == "unclear",
             latest_study_observation_clause(),
         ),
     )
 
 
-def study_click_lexical_items(word_clicks, phrase_clicks):
+def study_click_lexical_items(
+    word_clicks, phrase_clicks, learning_language=DEFAULT_LEARNING_LANGUAGE
+):
     """Normalize one selected record; both memory and scratch reducers reuse it."""
     return canonicalize_unique_lexical_items(
-        [*(word_clicks or []), *(phrase_clicks or [])]
+        [*(word_clicks or []), *(phrase_clicks or [])], learning_language
     )
 
 
-def project_lookup_word(word):
-    identity = try_canonicalize_lexical_item(word)
+def project_lookup_word(word, learning_language=DEFAULT_LEARNING_LANGUAGE):
+    identity = try_canonicalize_lexical_item(word, learning_language)
     return identity.canonical_text if identity is not None else None
 
 
@@ -231,17 +261,26 @@ def project_unclear_record(row):
 
 
 def project_study_overlay(
-    global_records, lookup_rows, unclear_records, max_scan_rows=3000
+    global_records,
+    lookup_rows,
+    unclear_records,
+    max_scan_rows=3000,
+    *,
+    learning_language=DEFAULT_LEARNING_LANGUAGE,
 ):
     """Blocking normalization; callers own the snapshot's memory and SQL lifetime."""
     all_words: set[str] = set()
     all_phrases: set[str] = set()
     for word_clicks, phrase_clicks in global_records:
-        for identity in study_click_lexical_items(word_clicks, phrase_clicks):
+        for identity in study_click_lexical_items(
+            word_clicks, phrase_clicks, learning_language
+        ):
             target = all_phrases if identity.item_type == "phrase" else all_words
             target.add(identity.canonical_text)
     all_lookup_words = {
-        word for row in lookup_rows if (word := project_lookup_word(row[0])) is not None
+        word
+        for row in lookup_rows
+        if (word := project_lookup_word(row[0], learning_language)) is not None
     }
     unclear_sentences = [project_unclear_record(row) for row in unclear_records]
 
@@ -254,19 +293,30 @@ def project_study_overlay(
     }
 
 
-def study_highlight_lexical_keys(overlay):
+def study_highlight_lexical_keys(overlay, learning_language=DEFAULT_LEARNING_LANGUAGE):
     """The exact second-pass normalization used by mastery exclusion."""
     return tuple(
         identity.key
-        for identity in canonicalize_unique_lexical_items(overlay["study_highlights"])
+        for identity in canonicalize_unique_lexical_items(
+            overlay["study_highlights"], learning_language
+        )
     )
 
 
-def exclude_mastered_study_highlights(overlay, mastered_keys, *, candidate_keys=None):
+def exclude_mastered_study_highlights(
+    overlay,
+    mastered_keys,
+    *,
+    candidate_keys=None,
+    learning_language=DEFAULT_LEARNING_LANGUAGE,
+):
     """Project active highlights and lookup provenance, retaining historical counts."""
     if candidate_keys is None:
-        candidate_keys = study_highlight_lexical_keys(overlay)
-    lookup_terms = {project_lookup_word(text) for text in overlay.pop("lookup_terms")}
+        candidate_keys = study_highlight_lexical_keys(overlay, learning_language)
+    lookup_terms = {
+        project_lookup_word(text, learning_language)
+        for text in overlay.pop("lookup_terms")
+    }
     highlights = sorted(
         {
             text
@@ -287,22 +337,35 @@ async def build_study_overlay_for_source(
     source_id: str,
     *,
     max_scan_rows: int = 3000,
+    learning_language: str | None = DEFAULT_LEARNING_LANGUAGE,
 ) -> Dict[str, Any]:
+    if learning_language is None:
+        return exclude_mastered_study_highlights(
+            project_study_overlay([], [], []), set()
+        )
     lookup_source_ids = await _lookup_source_ids_for_unit(
         db, source_id, user_id=user_id
     )
     rows = []
     for statement in study_overlay_statements(
-        user_id, source_id, lookup_source_ids, max_scan_rows
+        user_id,
+        source_id,
+        lookup_source_ids,
+        max_scan_rows,
+        learning_language=learning_language,
     ):
         rows.append((await db.execute(statement)).all())
-    overlay = project_study_overlay(*rows, max_scan_rows=max_scan_rows)
+    overlay = project_study_overlay(
+        *rows, max_scan_rows=max_scan_rows, learning_language=learning_language
+    )
     mastered_keys = (
-        await get_mastered_lexical_item_keys(db, user_id)
+        await get_mastered_lexical_item_keys(db, user_id, learning_language)
         if overlay["study_highlights"]
         else set()
     )
-    return exclude_mastered_study_highlights(overlay, mastered_keys)
+    return exclude_mastered_study_highlights(
+        overlay, mastered_keys, learning_language=learning_language
+    )
 
 
 def resume_overlay_statement(user_id, source_id, source_type=SourceType.EPUB.value):

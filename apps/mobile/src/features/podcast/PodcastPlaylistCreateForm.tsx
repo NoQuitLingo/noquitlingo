@@ -1,5 +1,8 @@
-import { Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useContext } from "react";
+import { I18nManager, Platform, TextInput, TouchableOpacity, View } from "react-native";
+import { ChromeFontScale, LayoutText as Text } from "../../components/ui/ChromeText";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useBoundedViewport } from "../../lib/mobileWindowInsets";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 
@@ -29,6 +32,10 @@ export function PodcastPlaylistCreateForm({
 }: PodcastPlaylistCreateFormProps) {
   const { STYLE_BORDER_DEFAULT, STYLE_TINT_PRIMARY } = usePodcastStyles();
   const { colors } = useMobileTheme();
+  const fontScale = useContext(ChromeFontScale);
+  const bounded = useBoundedViewport();
+  const constrained = bounded || fontScale > 1.3;
+  const inputSize = 14 * Math.min(fontScale, 2);
   const { t } = useI18n();
   const resolvedSubmitLabel =
     submitLabel ?? t("podcast:playlists.createAction");
@@ -50,7 +57,18 @@ export function PodcastPlaylistCreateForm({
         onChangeText={onNameChange}
         editable={!isSaving}
         className="rounded-2xl border bg-surface-canvas px-4 py-3 text-text-primary"
-        style={STYLE_BORDER_DEFAULT}
+        allowFontScaling={!constrained || Platform.OS !== "ios"}
+        maxFontSizeMultiplier={2}
+        style={[STYLE_BORDER_DEFAULT, {
+          // A focused iOS field can report its old intrinsic height until
+          // the next width change, leaving the submit button below its
+          // scroll pane. Commit the line box and padding with the glyphs.
+          ...(constrained && Platform.OS === "ios" && {
+            fontSize: inputSize,
+            height: Math.max(44, Math.ceil(inputSize * 1.25) + 24),
+          }),
+          textAlign: I18nManager.isRTL ? "right" : "auto",
+        }]}
         placeholder={t("podcast:playlists.playlistName")}
         placeholderTextColor={colors.text.muted}
         returnKeyType="done"
@@ -75,11 +93,19 @@ export function PodcastPlaylistCreateForm({
         disabled={!trimmedName || isSaving}
         onPress={handleSubmit}
         className="items-center rounded-2xl border px-4 py-3"
-        style={
-          trimmedName && !isSaving ? STYLE_TINT_PRIMARY : STYLE_BORDER_DEFAULT
-        }
+        style={[
+          trimmedName && !isSaving ? STYLE_TINT_PRIMARY : STYLE_BORDER_DEFAULT,
+          constrained && { minHeight: 44, justifyContent: "center" },
+        ]}
       >
-        <Text className="text-action-primary-bg text-xs font-bold uppercase tracking-widest">
+        <Text
+          className="text-action-primary-bg text-xs font-bold uppercase tracking-widest"
+          style={constrained && { fontSize: 11, lineHeight: 14 }}
+          maxFontSizeMultiplier={1.8}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+        >
           {isSaving ? resolvedSavingLabel : resolvedSubmitLabel}
         </Text>
       </TouchableOpacity>

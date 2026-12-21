@@ -4,6 +4,7 @@ import { readSentenceStudyHighlights } from "./readSentenceStudyHighlights";
 const sourceId = "epub:book@u8:0";
 const summary = () => ({
   source_id: sourceId,
+  learning_language: "en",
   word_clicks: ["word"],
   phrase_clicks: [],
   unclear_sentences: [
@@ -28,6 +29,7 @@ describe("live Sentence Study summary", () => {
     expect(result.unclear_sentences).toHaveLength(2);
     expect(load).toHaveBeenCalledWith(sourceId, 2, {
       signal: expect.any(AbortSignal),
+      learningLanguage: "en",
     });
   });
   it.each([

@@ -25,7 +25,12 @@ from app.services.content.subscription.source_subscription_service import (
     BUILTIN_LOCAL_PROVIDER,
     BUILTIN_READING_SOURCE_ID,
 )
-from app.services.content_providers.plain_text_provider import PlainTextProvider
+from app.language_core import resolve_language_context, segment_sentences
+from app.language_core.material import (
+    material_language,
+    language_fields,
+    restrict_learning,
+)
 from app.services.core.cache_service import cache_service
 from app.services.core.source_id import parse_source_id
 
@@ -59,7 +64,7 @@ def _item_id_for(user_id: str, title: str, text: str) -> str:
     return f"plain-text-{digest}"
 
 
-def _build_blocks(text: str, provider: PlainTextProvider) -> list[dict[str, Any]]:
+def _build_blocks(text: str) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = []
     paragraphs = [
         paragraph.strip()
@@ -70,14 +75,17 @@ def _build_blocks(text: str, provider: PlainTextProvider) -> list[dict[str, Any]
         paragraphs = [text.strip()]
 
     for index, paragraph in enumerate(paragraphs):
-        sentences = provider._extract_sentences(paragraph)
+        spans = list(segment_sentences(paragraph))
         blocks.append(
             {
                 "type": "paragraph",
                 "block_id": f"p{index + 1}",
                 "anchor_id": f"p{index + 1}",
                 "text": paragraph,
-                "sentences": sentences,
+                "sentences": [span.text for span in spans],
+                "sentence_spans": [
+                    {"start": span.start, "end": span.end} for span in spans
+                ],
             }
         )
     return blocks
@@ -168,6 +176,11 @@ def _bundle_payload(
             sentences.append(sentence_payload)
 
     metadata = {
+        **(
+            language_fields(item_detail)
+            if "content_language" in item_detail
+            else material_language(item.checksum, text=full_text)
+        ),
         "source_item_id": item.item_id,
         "filename": item_detail.get("filename") or item.item_id,
         "source_format": PLAIN_TEXT_SOURCE_FORMAT,
@@ -181,7 +194,7 @@ def _bundle_payload(
         "source_type": PLAIN_TEXT_SOURCE_FORMAT,
         "title": unit.title,
         "full_text": full_text,
-        "metadata": metadata,
+        "metadata": restrict_learning(metadata),
         "highlights": [],
         "study_highlights": [],
         "blocks": blocks,
@@ -203,11 +216,10 @@ async def import_plain_text_content(
     if not normalized_text:
         raise HTTPException(status_code=400, detail="Text content is empty")
 
-    provider = PlainTextProvider()
     normalized_title = _normal_title(title, file_name)
     item_id = _item_id_for(user_id, normalized_title, normalized_text)
     source_id = f"{PLAIN_TEXT_SOURCE_FORMAT}:{item_id}:0"
-    blocks = _build_blocks(normalized_text, provider)
+    blocks = _build_blocks(normalized_text)
     sentence_count = sum(
         len(block.get("sentences") or [])
         for block in blocks
@@ -224,7 +236,13 @@ async def import_plain_text_content(
         .where(SourceItem.source_db_id == source.id)
         .where(SourceItem.item_id == item_id)
     )
+    language = material_language(text_hash, text=normalized_text)
+    supports_study = (
+        resolve_language_context(language["content_language"]).learning_language
+        is not None
+    )
     item_detail = {
+        **language,
         "source_format": PLAIN_TEXT_SOURCE_FORMAT,
         "filename": file_name or f"{item_id}.txt",
         "mime_type": mime_type or "text/plain",
@@ -237,7 +255,11 @@ async def import_plain_text_content(
     }
     item_capabilities = {
         LearningMode.READING.value: ModeCapabilityState.NATIVE.value,
-        LearningMode.SENTENCE_STUDY.value: ModeCapabilityState.NATIVE.value,
+        LearningMode.SENTENCE_STUDY.value: (
+            ModeCapabilityState.NATIVE
+            if supports_study
+            else ModeCapabilityState.UNSUPPORTED
+        ).value,
     }
     if item is None:
         item = SourceItem(
@@ -297,7 +319,7 @@ async def import_plain_text_content(
             progress_total=sentence_count,
             word_count=word_count,
             content_profile="prose",
-            capabilities_json={"supports_sentence_study": True},
+            capabilities_json={"supports_sentence_study": supports_study},
             detail_json=unit_detail,
             status="active",
             indexed_generation=1,
@@ -316,7 +338,7 @@ async def import_plain_text_content(
         unit.progress_total = sentence_count
         unit.word_count = word_count
         unit.content_profile = "prose"
-        unit.capabilities_json = {"supports_sentence_study": True}
+        unit.capabilities_json = {"supports_sentence_study": supports_study}
         unit.detail_json = unit_detail
         unit.status = "active"
         unit.indexed_generation = int(unit.indexed_generation or 0) + 1

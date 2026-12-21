@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { createSqliteLocalDataStorage } from "./sqliteStorage";
+import { localInputDigest } from "./identity";
+import { projectedRecord } from "./records";
+import { LocalDataRuntime } from "./runtime";
+import { highlightsLocalResource } from "./features/vocabulary";
 import { createCacheScope } from "../clientCache/identity";
 import type {
   CacheSqlConnection,
@@ -380,6 +384,159 @@ describe("durable local record contract", () => {
       (await storage.checkpointIdPage!(scope, query)).records,
     ).toHaveLength(1);
   });
+  it("upgrades v3 English projections without rewriting or replaying their frozen requests", async () => {
+    const { db, driver, storage: opening } = open();
+    const storage = await opening;
+    const generation = await storage.admit(scope);
+    const entityId = `mastery:${localInputDigest("look up")}`;
+    const operation = {
+      id: "lost-response",
+      entityId,
+      collection: "vocabulary" as const,
+      command: "vocabulary.mastery",
+      payload: { text: "look up", mastered: true },
+      basis: null,
+    };
+    await storage.apply(scope, generation, {
+      origin: "local",
+      upserts: [
+        projectedRecord(
+          "vocabulary",
+          entityId,
+          { canonical_text: "look up", item_type: "phrase", mastered: true },
+          { parent: "mastery" },
+        ),
+        projectedRecord(
+          "vocabulary",
+          "highlights:old:unfamiliar:words:0",
+          { group: "unfamiliar", entries: { words: ["harbor"], phrases: [] } },
+          { parent: "highlights:old" },
+        ),
+      ],
+      checkpoint: {
+        id: "vocabulary:highlights",
+        recipe: 2,
+        cursor: { revision: "v2:sha256:" + "a".repeat(64) },
+        coverage: "complete",
+        snapshot: "highlights:old",
+        synchronizedAt: 11,
+      },
+      operation,
+    });
+    db.exec("PRAGMA user_version = 3");
+    const upgraded = await createSqliteLocalDataStorage(driver);
+    const migratedId = `mastery:en:${localInputDigest(["en", "phrase", "look up"])}`;
+    expect(await upgraded.operations(scope, 1)).toEqual([]);
+    const frozen = db
+      .prepare("SELECT entity_id,payload FROM local_operations WHERE scope=?")
+      .get(scope)!;
+    expect(frozen.entity_id).toBe(migratedId);
+    expect(JSON.parse(String(frozen.payload))).toEqual({
+      ...operation,
+      sequence: 1,
+      state: "conflict",
+      entityId: migratedId,
+    });
+    expect(
+      (
+        await upgraded.query(scope, {
+          collection: "vocabulary",
+          parent: "mastery:en",
+          limit: 5,
+        })
+      ).records,
+    ).toMatchObject([
+      {
+        id: migratedId,
+        order: migratedId,
+        pendingOperation: operation.id,
+        value: { learning_language: "en", mastered: true },
+      },
+    ]);
+    const runtime = new LocalDataRuntime(async () => upgraded);
+    runtime.setAvailable(false);
+    runtime.setScope(scope);
+    try {
+      expect(
+        await highlightsLocalResource("en").read(await runtime.context()),
+      ).toMatchObject({
+        complete: true,
+        data: {
+          schema_version: 3,
+          learning_language: "en",
+          unfamiliar: { words: ["harbor"] },
+          mastered: { phrases: ["look up"] },
+        },
+      });
+    } finally {
+      runtime.dispose();
+    }
+  });
+
+  it("distinguishes an acknowledged empty English snapshot from missing v2 pages", async () => {
+    const { db, driver, storage: opening } = open();
+    const storage = await opening;
+    const emptyScope = createCacheScope("https://example.test", "empty");
+    for (const owner of [scope, emptyScope]) {
+      const generation = await storage.admit(owner);
+      const digest =
+        owner === emptyScope
+          ? "590d73099b8e9dfde97ba191ac064b72b6b1b95980ede395a45c37a7d2bdf1a6"
+          : "a".repeat(64);
+      await storage.apply(owner, generation, {
+        origin: "remote",
+        checkpoint: {
+          id: "vocabulary:highlights",
+          recipe: 2,
+          cursor: { revision: "v2:sha256:" + digest },
+          coverage: "complete",
+          snapshot: "highlights:old",
+          synchronizedAt: 11,
+        },
+      });
+    }
+    db.exec("PRAGMA user_version=3");
+    const upgraded = await createSqliteLocalDataStorage(driver);
+    expect(
+      await upgraded.checkpoint(scope, "vocabulary:highlights:v3:en"),
+    ).toBeNull();
+    expect(
+      await upgraded.checkpoint(emptyScope, "vocabulary:highlights:v3:en"),
+    ).toMatchObject({ coverage: "complete", cursor: { pages: 0 } });
+  });
+
+  it("rolls back v3 key collisions instead of deleting, replacing, or stamping the store", async () => {
+    const { db, driver, storage: opening } = open();
+    const storage = await opening,
+      generation = await storage.admit(scope);
+    const id = `mastery:${localInputDigest("pan")}`;
+    const next = `mastery:en:${localInputDigest(["en", "word", "pan"])}`;
+    await storage.apply(scope, generation, {
+      origin: "local",
+      upserts: [
+        projectedRecord(
+          "vocabulary",
+          id,
+          { canonical_text: "pan", item_type: "word", mastered: true },
+          { parent: "mastery" },
+        ),
+        projectedRecord(
+          "vocabulary",
+          next,
+          { other: true },
+          { parent: "mastery:en" },
+        ),
+      ],
+    });
+    db.exec("PRAGMA user_version=3");
+    await expect(createSqliteLocalDataStorage(driver)).rejects.toThrow();
+    expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(3);
+    expect(
+      (await storage.query(scope, { collection: "vocabulary", limit: 5 }))
+        .records,
+    ).toHaveLength(2);
+  });
+
   it("normalizes v2 inclusion ordering without changing saved work or the active checkpoint", async () => {
     const { db, driver, storage: opening } = open();
     const storage = await opening;
@@ -424,7 +581,7 @@ describe("durable local record contract", () => {
     db.exec("PRAGMA user_version = 2");
 
     const upgraded = await createSqliteLocalDataStorage(driver);
-    expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(3);
+    expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(4);
     expect(await upgraded.generation(scope)).toBe(generation);
     expect(
       await upgraded.query(scope, {

@@ -19,30 +19,30 @@ export function useRecentPodcastQuestions({
 }: {
   segment: RecentPodcastSegment | null;
   client: RecentPodcastQuestionClient;
-  learningLanguage: string;
+  learningLanguage: PodcastRecentQuestionRequest["learning_language"] | null;
   explanationLocale: ExplanationLocale;
 }) {
   return useFollowUpConversation({
     session: segment ? { key: segment.captureId, sceneKind: "podcast" } : null,
     ready: Boolean(segment?.transcript),
-    streamClient: segment
-      ? {
-          streamTurn(turn, handlers) {
-            return client.streamTurn(
-              {
-                capture_id: segment.captureId,
-                start_seconds: segment.startSeconds,
-                end_seconds: segment.endSeconds,
-                transcript: segment.transcript,
-                learning_language:
-                  learningLanguage as PodcastRecentQuestionRequest["learning_language"],
-                explanation_locale: explanationLocale,
-                ...turn,
-              },
-              handlers,
-            );
-          },
-        }
-      : undefined,
+    streamClient:
+      segment && learningLanguage
+        ? {
+            streamTurn(turn, handlers) {
+              return client.streamTurn(
+                {
+                  capture_id: segment.captureId,
+                  start_seconds: segment.startSeconds,
+                  end_seconds: segment.endSeconds,
+                  transcript: segment.transcript,
+                  learning_language: learningLanguage,
+                  explanation_locale: explanationLocale,
+                  ...turn,
+                },
+                handlers,
+              );
+            },
+          }
+        : undefined,
   });
 }

@@ -13,7 +13,7 @@ import {
   GestureHandlerRootView,
 } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { modalSupportedOrientations, useModalInsets } from "./modalLayout";
 import { X } from "lucide-react-native";
 
 import { radiusTokens, rgbaToken, spacingTokens } from "../../styles/tokens";
@@ -46,7 +46,7 @@ export function NativeAlertDetailsSheet({
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(sheetStyles);
   const { height, fontScale } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const insets = useModalInsets();
   const maxHeight = Math.min(
     getScrollableAlertMaxHeight(height, fontScale),
     height - insets.top - spacingTokens.sm,
@@ -57,6 +57,7 @@ export function NativeAlertDetailsSheet({
 
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       transparent
       presentationStyle="overFullScreen"
       animationType="none"
@@ -85,6 +86,7 @@ export function NativeAlertDetailsSheet({
             accessibilityElementsHidden={!motion.backdropVisible}
             style={[
               styles.sheet,
+              insets.sidePadding,
               { maxHeight, paddingBottom: insets.bottom },
               motion.sheetStyle,
             ]}

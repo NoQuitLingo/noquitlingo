@@ -54,6 +54,7 @@
     "checkFailedMessage": "LumoraLingo konnte nicht nach Updates suchen.",
     "checkFailedDetail": "Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
     "updateFoundTitle": "Update gefunden",
+    "releaseAvailableMessage": "LumoraLingo {{version}} ist verfügbar.",
     "updateFoundMessage": "LumoraLingo {{version}} wird im Hintergrund heruntergeladen.",
     "updateFoundDetail": "Sie können die App während des Downloads weiterverwenden.",
     "upToDateTitle": "LumoraLingo ist auf dem neuesten Stand",
@@ -65,6 +66,7 @@
       "close": "Schließen",
       "tryAgain": "Erneut versuchen",
       "ok": "OK",
+      "viewRelease": "Version ansehen",
       "restartNow": "Installieren und neu starten",
       "later": "Später"
     }

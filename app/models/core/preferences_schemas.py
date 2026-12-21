@@ -1,17 +1,19 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, Field
 
+from app.assistant_config import AssistantModelId
 from app.models.core.language_schemas import (
     DEFAULT_LEARNING_LANGUAGE,
+    LearningLanguage,
     SUPPORTED_LOCALE_SET,
 )
 
 
-SUPPORTED_LEARNING_LANGUAGES = frozenset({DEFAULT_LEARNING_LANGUAGE})
+SUPPORTED_LEARNING_LANGUAGES = frozenset(get_args(LearningLanguage))
 DEFAULT_UI_LOCALE_PREFERENCE = "system"
 SUPPORTED_UI_LOCALE_PREFERENCES = frozenset(
     {DEFAULT_UI_LOCALE_PREFERENCE, *SUPPORTED_LOCALE_SET}
@@ -70,6 +72,7 @@ def normalize_explanation_locale(value: Any) -> str | None:
 
 PreferenceKey = Literal[
     "betaFeaturesEnabled",
+    "liveAssistantModel",
     "theme",
     "uiLocalePreference",
     "ttsRate",
@@ -100,6 +103,7 @@ PreferenceKey = Literal[
 
 SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "betaFeaturesEnabled": False,
+    "liveAssistantModel": None,
     "theme": "system",
     "uiLocalePreference": DEFAULT_UI_LOCALE_PREFERENCE,
     "ttsRate": 1.0,
@@ -143,6 +147,7 @@ LOCAL_ONLY_PREFERENCE_KEYS = {
     "desktopContentDownloadDir",
     "dictionaryArtifactDir",
     "providerSettings",
+    "showLiveAssistantShortcut",
     "transcriptionRemoteUrl",
     "notificationsEnabled",
     "reminderTime",
@@ -215,6 +220,10 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
                 else {"default", "edge", "deepgram", "kitten", "worker"}
             )
             if not isinstance(value, str) or value not in allowed:
+                raise ValueError(f"Invalid value for {key}")
+            normalized[key] = value
+        elif key == "liveAssistantModel":
+            if value is not None and value not in get_args(AssistantModelId):
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value
         elif key == "lookupPronunciationClientVoice":

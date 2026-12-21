@@ -1,6 +1,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as clientPolicy from "@lumoralingo/shared/client-policy";
 
 const pdfApiMocks = vi.hoisted(() => ({
   getPdfBundle: vi.fn(),
@@ -99,6 +100,7 @@ vi.mock("../../api/contentAnnotations", async () => ({
 
 vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
+    learningLanguage: "en",
     selectedWord: "opaque",
     isPhrase: false,
     inspectorData: { found: true },
@@ -152,6 +154,14 @@ import {
   mockRangeClientRects,
   openReaderTools,
 } from "./pdfReaderTestHarness";
+
+function mockOcrCapability(state: "available" | "locked") {
+  vi.spyOn(clientPolicy, "useClientCapabilities").mockReturnValue({
+    schema_version: 1,
+    backend_version: null,
+    features: { ocr: { state, comic_item_jobs: false } },
+  });
+}
 
 describe("PdfReaderView learning highlights and OCR", () => {
   afterEach(() => {
@@ -483,6 +493,8 @@ describe("PdfReaderView learning highlights and OCR", () => {
 
     await waitFor(() =>
       expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledWith({
+        learning_language: "en",
+        item_type: "word",
         text: "opaque",
         mastered: true,
       }),
@@ -491,7 +503,8 @@ describe("PdfReaderView learning highlights and OCR", () => {
     expect(sharedMocks.closeInspector).not.toHaveBeenCalled();
   });
 
-  it("displays cached OCR before status HTTP settles, then replaces it with no_text", async () => {
+  it("hides locked scans but shows cached OCR and applies the later no_text status", async () => {
+    mockOcrCapability("locked");
     const cached = {
       status: "ready",
       source_id: "pdf:sample-pdf:0",
@@ -530,6 +543,8 @@ describe("PdfReaderView learning highlights and OCR", () => {
     expect(
       await screen.findByRole("button", { name: "Cached OCR text" }),
     ).toBeVisible();
+    await openReaderTools(userEvent.setup());
+    expect(screen.queryByRole("button", { name: "Scan page text" })).toBeNull();
     await act(async () => {
       finish({
         ...cached,
@@ -545,6 +560,7 @@ describe("PdfReaderView learning highlights and OCR", () => {
   });
 
   it("runs manual OCR for the current PDF page and renders ready regions", async () => {
+    mockOcrCapability("available");
     const user = userEvent.setup();
     pdfApiMocks.scanPdfOcrPage.mockResolvedValue({
       status: "ready",

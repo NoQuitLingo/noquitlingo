@@ -37,7 +37,8 @@ apps/mobile/
 |-- modules/                    Maintained Expo native module sources
 |   |-- local-dictionaries/     Android/Apple linked dictionary and presentation bridge
 |   |-- lumora-media3-audio/    Android playback service, queues and decoded PCM tap
-|   `-- mini-player-edge/       Android mini-player edge view
+|   |-- mini-player-edge/       Android edge gestures and iOS tab/dock geometry
+|   `-- reading-end-anchor/     iOS scroll anchors and reflow views
 |-- plugins/                    Native configuration and build adaptations
 |-- scripts/                    Style/route audits, captures and diagnostics
 |-- maestro/                    Native journey definitions and runner documentation
@@ -59,7 +60,7 @@ Paths below are relative to `apps/mobile/`.
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `index.js`                                                        | Loads encoding/startup instrumentation before Expo Router.                                                                                                 |
 | `app/_layout.tsx`                                                 | Assembles locale/theme/query providers, auth guards, startup handoff, navigation and global service/activity hosts.                                        |
-| `app/(tabs)/_layout.tsx`, `app/(tabs)/library.tsx`                | Own bottom navigation and the retained Books/Audiobooks/Comics pager.                                                                                      |
+| `app/(tabs)/_layout.tsx`, `app/(tabs)/library.tsx`                | Own native navigation and the retained Books/Audiobooks/Comics pager.                                                                                      |
 | `app/reading/[id].tsx`, `src/features/reading/native/`            | Own Reading entry, restore/progress/highlight orchestration and native paragraph/page rendering.                                                           |
 | `app/player/[sourceType]/[contentId].tsx`, `src/features/player/` | Own transcript-backed Intensive Listening, replay and learning controls.                                                                                   |
 | `src/lib/platform-init.ts`                                        | Installs platform/storage adapters and owns account/backend transitions and preference synchronization.                                                    |
@@ -113,6 +114,7 @@ Load the documents for the affected boundary rather than the entire index.
 | Task                                                            | Read                                                                                                                                                                                                                   |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Startup, navigation, Library, Reading or player behavior        | [Mobile Architecture](../../docs/playbooks/mobile-architecture.md)                                                                                                                                                     |
+| Duo, rotation, safe areas, reflow or tab/list patch upgrades    | [Mobile Adaptive Layout](../../docs/playbooks/mobile-adaptive-layout.md)                                                                                                                                               |
 | Shared hooks, Zustand selectors or Current Activity             | [Shared Hooks / View Model](../../docs/playbooks/shared-hooks-view-model.md)                                                                                                                                           |
 | API, authentication or account/backend transitions              | [API Client](../../docs/playbooks/api-client.md)                                                                                                                                                                       |
 | Durable local records, commands, preparation or synchronization | [Local data](../../docs/playbooks/local-data.md)                                                                                                                                                                       |

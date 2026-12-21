@@ -26,6 +26,8 @@ type SentenceAssistanceTrigger =
   "inspector_opened" | "stage_selected" | "go_deeper";
 
 interface SentenceInspectorModalProps {
+  learningLanguage?: string;
+  contentLanguage?: string;
   visible: boolean;
   onClose: () => void;
   sentence: string | null;
@@ -224,6 +226,8 @@ export const SentenceInspectorModal = ({
   visible,
   onClose,
   sentence,
+  learningLanguage: capturedLanguage,
+  contentLanguage,
   unclearType,
   onAssistanceRequested,
 }: SentenceInspectorModalProps) => {
@@ -244,7 +248,8 @@ export const SentenceInspectorModal = ({
     type: getSentenceInspectorType(unclearType),
     workflow: "reading",
     generationPermission: permission,
-    learningLanguage,
+    learningLanguage: capturedLanguage ?? learningLanguage,
+    contentLanguage,
     explanationLocale: explanationLocale ?? "en-US",
   });
 

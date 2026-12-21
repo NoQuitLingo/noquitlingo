@@ -41,6 +41,7 @@ logger = logging.getLogger(__name__)
 FUN_ASR_NANO_MODELS = {"FunAudioLLM/Fun-ASR-Nano-2512", "Fun-ASR-Nano-2512"}
 
 # Pre-compiled regex patterns (avoid re-compiling in hot paths)
+SENSEVOICE_LANGUAGE_PATTERN = re.compile(r"<\|(zh|en|ja|ko|yue)\|>")
 SENSEVOICE_TOKEN_PATTERN = re.compile(r"<\|[^|]+\|>")  # <|en|>, <|EMO_UNKNOWN|>, etc.
 
 
@@ -54,6 +55,8 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
     - Audio event detection ([Music], [Laughter], etc.)
     - Supports long audio via chunking with overlap
     """
+
+    default_recognition_language = "auto"
 
     # Chunking configuration
     # Fun-ASR-Nano can handle longer chunks with batch_size_s parameter
@@ -99,7 +102,8 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
     @property
     def reuse_fingerprint(self) -> str:
         return transcription_reuse_fingerprint(
-            "sensevoice-timed-text-v1",
+            "sensevoice-timed-text-v2",
+            self.default_recognition_language,
             settings.SENSEVOICE_MODEL,
             self.model_size,
             self.CHUNK_DURATION,
@@ -185,6 +189,8 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
 
     def get_supported_languages(self) -> list[str]:
         """SenseVoice supports multiple languages."""
+        if any(name in settings.SENSEVOICE_MODEL for name in FUN_ASR_NANO_MODELS):
+            return []  # This adapter only dispatches automatic Fun-ASR requests.
         return ["zh", "en", "ja", "ko", "yue"]  # Cantonese
 
     def transcribe(self, audio: AudioInput) -> TranscriptionResult:
@@ -200,6 +206,7 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
         Returns:
             TranscriptionResult with time-aligned segments
         """
+        requested = self.recognition_language(audio)
         self._load_model()
 
         audio_path = audio.to_local_path()
@@ -221,15 +228,18 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
                 )
         elif total_duration <= self.CHUNK_DURATION + 5:
             # Short audio: process directly
-            segments = self._transcribe_single(audio_path)
+            segments = self._transcribe_single(audio_path, requested)
         else:
             # Long audio: chunk and merge
-            segments = self._transcribe_chunked(audio_path, total_duration)
+            segments = self._transcribe_chunked(audio_path, total_duration, requested)
 
         # Build full text
         full_text = " ".join(seg.text for seg in segments)
 
-        # Detect primary language
+        # Targeted recognition may echo its requested language in rich tokens.
+        if requested != "auto":
+            for segment in segments:
+                segment.language = None
         language = self._detect_primary_language(segments)
 
         return TranscriptionResult(
@@ -505,13 +515,15 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
 
         return merged
 
-    def _transcribe_single(self, audio_path: Path) -> list[TranscriptionSegment]:
+    def _transcribe_single(
+        self, audio_path: Path, requested: str = "auto"
+    ) -> list[TranscriptionSegment]:
         """Transcribe a single audio file without chunking."""
         try:
             result = self._model.generate(
                 input=str(audio_path),
                 cache={},
-                language="auto",
+                language=requested,
                 use_itn=True,
                 batch_size_s=self.BATCH_SIZE_S,
             )
@@ -526,7 +538,7 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
             )
 
     def _transcribe_chunked(
-        self, audio_path: Path, total_duration: float
+        self, audio_path: Path, total_duration: float, requested: str = "auto"
     ) -> list[TranscriptionSegment]:
         """Transcribe long audio by chunking with overlap."""
         chunks = None
@@ -552,7 +564,7 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
                     result = self._model.generate(
                         input=str(chunk_path),
                         cache={},
-                        language="auto",
+                        language=requested,
                         use_itn=True,
                         batch_size_s=self.BATCH_SIZE_S,
                     )
@@ -598,6 +610,7 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
             if isinstance(item, dict):
                 text = item.get("text", "")
                 timestamps = item.get("timestamp", [])
+                detected = SENSEVOICE_LANGUAGE_PATTERN.search(text)
 
                 # Parse timestamps if available
                 if timestamps:
@@ -606,6 +619,7 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
                             start_ms, end_ms, word = ts[0], ts[1], ts[2]
                             segment = self._create_segment(
                                 text=word,
+                                language=detected[1] if detected else None,
                                 start_time=start_ms / 1000.0,
                                 end_time=end_ms / 1000.0,
                             )
@@ -635,8 +649,11 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
         text: str,
         start_time: float,
         end_time: float,
+        language: str | None = None,
     ) -> TranscriptionSegment:
         """Create a segment with extracted metadata."""
+        if language is None and (tag := SENSEVOICE_LANGUAGE_PATTERN.search(text)):
+            language = tag[1]
         # Extract events and emotions from text
         events = []
         emotion = None
@@ -659,6 +676,7 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
             start_time=start_time,
             end_time=end_time,
             text=clean_text,
+            language=language,
             emotion=emotion,
             events=events if events else None,
         )
@@ -677,10 +695,11 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
                 lang_counts[seg.language] = lang_counts.get(seg.language, 0) + 1
 
         if not lang_counts:
-            return "en"  # Default to English for podcast content
+            return None
 
-        # Return most common language
-        return max(lang_counts, key=lambda k: lang_counts[k])
+        most = max(lang_counts.values())
+        leaders = [language for language, count in lang_counts.items() if count == most]
+        return leaders[0] if len(leaders) == 1 else None
 
     def _clean_text(self, text: str) -> str:
         """Clean text by removing special tokens and tags."""

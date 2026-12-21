@@ -78,12 +78,29 @@ already written configuration, inspect `lumora status` and the service logs
 rather than starting over. For stable releases, continue to use
 `sudo lumora update` without arguments.
 
+### First administrator
+
+After the checks pass, enter your admin email, then enter and confirm a new
+password. The password stays hidden. Sign in with those credentials right away:
+email verification is off by default. If you enabled it in your configuration,
+use an inbox you can access. Public registration can stay closed.
+
+Press Enter at the email prompt to skip. If you skipped setup or installed
+without a terminal, run this on the server:
+
+```bash
+sudo lumora setup-admin
+```
+
+Setup never changes an existing account or adds a second administrator.
+Regular updates do not prompt for credentials.
+
 ### Manual, offline, and unattended installs
 
-Explicit `--env-file` and local Release installs do not start the wizard. A
-non-interactive bare install of a signed Release retains the loopback-only HTTP
-configuration for automation. Prepare the operator-owned environment for a
-manual install:
+Explicit `--env-file` and local Release installs skip the HTTPS wizard but still
+offer first-admin setup in a terminal. A non-interactive bare install of a
+signed Release retains the loopback-only HTTP configuration for automation.
+Prepare the operator-owned environment for a manual install:
 
 ```bash
 cp .env.example lumora.env
@@ -107,6 +124,53 @@ sudo lumora install ./release-manifest.json \
 If all manifest image refs are available from a registry, omit
 `--image-archive`. `lumora` pulls only missing images and verifies their exact
 image IDs and platform.
+
+## AI setup
+
+Reading, podcasts, audiobooks and vocabulary review work without AI API keys.
+Runtime `1.0.19` and newer show optional setup examples after the first
+interactive install, even if you skip admin creation. To see them again:
+
+```bash
+sudo lumora guide
+```
+
+The guide works offline, without Docker or a running App. It does not read
+or change your `.env`. Cloud providers may charge for usage.
+
+To configure a service, run `sudoedit /opt/lumoralingo/shared/.env` or use the
+custom path printed by the guide. Edit existing entries rather than adding
+duplicates. On older installations, copy only the missing settings from the
+[template](.env.example); do not replace the whole file.
+
+- **Text AI** explains words and sentences and answers follow-up questions.
+  Set `LLM_PRIMARY_BASE_URL` (without `/chat/completions`), `LLM_PRIMARY_API_KEY`
+  and `LLM_PRIMARY_MODEL` together. Use OpenAI, DeepSeek, Qwen or another
+  [Chat Completions endpoint](../../docs/playbooks/environment-configuration.md#unified-llm-endpoints-and-fallback).
+  A partial configuration prevents startup. Leave all three blank to skip it.
+- **Live Assistant** supports real-time voice conversations. Set the keys for
+  the providers you choose and list their models in `LIVE_ASSISTANT_ENABLED_MODELS`:
+  `gpt-realtime-2.1-mini` with `OPENAI_API_KEY`, `gemini-4-live` with
+  `GEMINI_API_KEY`, or `gpt-realtime-2.1-mini,gemini-4-live` with both keys.
+  An empty list disables calls. Text AI credentials do not enable voice calls.
+  See [Live Assistant](../../docs/playbooks/environment-configuration.md#live-assistant-beta-v2)
+  for GPT-Live's additional model requirements.
+- **[Speech Recognition](#speech-recognition)** covers Podcast Clip (the last
+  15 seconds of playback), full-episode transcription, live captions, subtitle
+  alignment and dictation. You can assign different features to different
+  providers. Asking questions about a Clip also requires Text AI.
+
+After editing, recreate just the App. A restart does not reload the file.
+
+```bash
+sudo lumora compose up -d --no-build --no-deps --force-recreate app
+sudo lumora status
+```
+
+Review **Settings → AI permissions** in the client. For live conversations,
+also enable **Settings → Beta features → Live Assistant**. If a feature is
+missing, check its required settings and model access. A healthy App does
+not confirm your provider's permissions or quota.
 
 ## Runtime Layout
 
@@ -163,6 +227,10 @@ used. See [adding deployment targets](../../docs/playbooks/self-host-release.md#
 for fields, SSH/sudo setup and validation. This helper updates an existing
 PostgreSQL 17 installation and currently supports `linux/amd64`; initialize a
 fresh host with [First Install](#first-install) before using it.
+
+If the server has no administrator, add `--setup-admin` to a full or backend-only
+deployment to open [first-admin setup](#first-administrator) over SSH after the
+deployment succeeds. This requires an interactive terminal.
 
 ```bash
 # In the source checkout; builds backend and reuses the current Gateway/Web:
@@ -242,6 +310,15 @@ work. Older Release descriptors and App/Gateway tags remain available, even outs
 `current`/`previous`; resume also leaves them intact. A later ordinary update or
 `lumora cleanup` can still prune them, so avoid those commands while the artifacts
 are required. Omit both flags to retain ordinary update behavior.
+
+For offline work that does **not** need a Release change, public Runtime 1.0.14+
+offers `sudo lumora backup --defer-start --yes`. It performs the normal verified
+manual backup, keeps ingress in maintenance and leaves managed writers stopped.
+It cannot be combined with `--scheduled`. Check the reported backup and the
+stopped state, finish and verify the offline work, then use `sudo lumora resume`.
+Do not resume after a failed migration until the database and selected Release
+are known to be compatible. The handoff is not a lock across commands: prevent
+other lifecycle operations and stop external writers throughout the window.
 
 `lumora resume` accepts no arguments and holds the normal lifecycle lock. It enables
 maintenance before service checks, validates `current`, starts the application
@@ -604,15 +681,45 @@ does not grant discovery or artwork fetches private-network access. See
 [`docs/playbooks/environment-configuration.md`](../../docs/playbooks/environment-configuration.md)
 and [`docs/playbooks/podcast-system-runtime.md`](../../docs/playbooks/podcast-system-runtime.md).
 
+## Speech Recognition
+
+Reading, playback and existing transcripts work without speech credentials.
+To enable server recognition, use Runtime `1.0.18` or newer with a compatible
+App. For Alibaba Cloud Model Studio, uncomment these lines in `shared/.env`.
+Replace the entire example hostname with your workspace hostname (no scheme
+or path), use its matching key and keep only the features you need:
+
+```env
+ASR_MAIN_PROVIDER=aliyun
+ASR_MAIN_WORKSPACE_HOST=example-workspace.region.maas.aliyuncs.com
+ASR_MAIN_API_KEY='<your-api-key>'
+ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,clip,podcast_transcription
+```
+
+Check model and recording-host access separately. Each feature belongs to at
+most one profile. A missing or empty feature list enables nothing; a key alone
+does not select a route. The Runtime passes only selected profile fields to
+the private App environment. It does not rewrite your settings. Replace old
+routing settings manually and [recreate the App](../../docs/playbooks/environment-configuration.md#self-host-quoting-and-reload-semantics).
+Remove profile settings before rolling back to an incompatible App.
+
+Review the recipients in **Settings → AI permissions**. Changing providers
+will not prompt users again. Live CC and alignment share **Podcast subtitles**.
+Alignment needs a configured Live CC provider, not an active caption session.
+Clip and dictation have separate choices. See
+[profile examples](../../docs/playbooks/environment-configuration.md#speech-recognition-profiles)
+for Deepgram Clip, iFLYTEK, local Voxtral and worker setup.
+
 ## Remote Transcription
 
 Mobile defaults to `PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url`. With
-Aliyun `fun-asr` configured, the provider fetches the stored public HTTPS
-enclosure without a staging URL. Set `disabled` to turn off new Mobile jobs,
-or `mobile_upload` to upload the exact downloaded audio. For `mobile_upload`
-with a remote worker or provider, set `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`
-to a base URL that executor can reach.
-See
+`podcast_transcription` assigned to Aliyun `fun-asr`, the provider fetches the
+stored public HTTPS enclosure without a staging URL. Set `disabled` to turn
+off new Mobile jobs, or `mobile_upload` to upload the exact downloaded audio.
+For `mobile_upload` with a remote worker or provider, set
+`TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` to a base URL that executor can reach.
+Keep `TRANSCRIPTION_SERVICE_API_KEYS` blank unless serving incoming worker
+requests. Replace any placeholder with a private random key on the worker. See
 [`docs/playbooks/podcast-transcription-deployment-modes.md`](../../docs/playbooks/podcast-transcription-deployment-modes.md).
 
 ## Filesystem Backups

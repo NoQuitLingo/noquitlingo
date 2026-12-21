@@ -14,10 +14,6 @@ beforeEach(() => {
   mocks.fetch.mockReset();
 });
 describe("feedback transport", () => {
-  it("hides feedback on old servers", async () => {
-    mocks.fetch.mockResolvedValue(new Response(null, { status: 404 }));
-    expect((await feedbackApi.capability()).enabled).toBe(false);
-  });
   it("uses the native transport and preserves the explicit retry identity without a multipart Content-Type", async () => {
     const receipt = {
       received: true,

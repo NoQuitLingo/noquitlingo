@@ -2,10 +2,15 @@ import {
   isPdfReaderSessionAdmitted,
   type PdfReaderSession,
 } from "../utils/pdfReaderSession";
+import { PAGE_IMAGE_CACHE_LIMITS } from "./media/types";
 import { createCacheKey, utf8ByteLength } from "./identity";
 import { hasRevisionRetention, validContentRetention } from "./localRetention";
 import { CLIENT_CACHE_LIMITS, CLIENT_CACHE_SCHEMA } from "./policies";
-import { pdfManifestResource, type PdfManifest } from "./resources/pdfManifest";
+import {
+  isExactDocumentRevision,
+  pdfManifestResource,
+  type PdfManifest,
+} from "./resources/pdfManifest";
 import type {
   CacheDenialReason,
   CacheEntry,
@@ -13,6 +18,10 @@ import type {
   CacheStorageSnapshot,
   ClientCacheStorage,
 } from "./types";
+
+// Keep each base64 packet small even for a multi-megabyte scanned page.
+export const PDF_PAGE_PART_BYTES = 192 * 1024;
+export type PdfPagePart = { size: number; data: string };
 
 export const PDF_CACHE_BRIDGE_DEADLINE_MS = 1_500;
 export const PDF_CACHE_BRIDGE_MAX_PENDING = 4;
@@ -41,7 +50,7 @@ const validator = (value: unknown, max: number): string | undefined => {
   return value || undefined;
 };
 
-/** Only the current document's fixed manifest projection crosses this seam.
+/** Only this session’s projected manifest and retained page images cross this seam.
  * The host still checks the actual WebView URL and unwraps the session envelope.
  * No SQL, filesystem paths, arbitrary resource keys, or caller budgets. */
 export function createPdfReaderCacheHost(options: {
@@ -49,6 +58,11 @@ export function createPdfReaderCacheHost(options: {
   isCurrent: () => boolean;
   canRestore: () => boolean;
   getStorage: () => Promise<ClientCacheStorage>;
+  readPagePart?: (
+    revision: string,
+    pageIndex: number,
+    offset: number,
+  ) => Promise<PdfPagePart | null>;
   invalidate: (
     reason?: CacheDenialReason,
     mode?: CacheInvalidation["mode"],
@@ -61,6 +75,7 @@ export function createPdfReaderCacheHost(options: {
   let alive = true;
   let pending = 0;
   let lastRequestId = 0;
+  let pageEpoch = 0;
   const current = () =>
     alive &&
     options.isCurrent() &&
@@ -109,11 +124,56 @@ export function createPdfReaderCacheHost(options: {
         throw new Error();
     }
   };
-  const run = async (request: Record<string, unknown>, deadline: number) => {
+  const run = async (
+    request: Record<string, unknown>,
+    deadline: number,
+  ): Promise<unknown> => {
     const ensureCurrent = () => {
       if (!current() || now() >= deadline) throw new Error();
     };
     ensureCurrent();
+    if (request.operation === "page") {
+      const epoch = pageEpoch;
+      const { revision, pageIndex, part } = request;
+      if (
+        !options.readPagePart ||
+        !options.canRestore() ||
+        !isExactDocumentRevision(revision) ||
+        typeof pageIndex !== "number" ||
+        !Number.isSafeInteger(pageIndex) ||
+        pageIndex < 0 ||
+        typeof part !== "number" ||
+        !Number.isSafeInteger(part) ||
+        part < 0 ||
+        part * PDF_PAGE_PART_BYTES >= PAGE_IMAGE_CACHE_LIMITS.maxEntryBytes
+      )
+        throw new Error();
+      // The WebView cannot select a historical revision or supply a file path.
+      // Recheck the durable directory, including expiry and any no-store removal.
+      const manifest = await readManifest("en-US", deadline);
+      ensureCurrent();
+      if (
+        epoch !== pageEpoch ||
+        !options.canRestore() ||
+        manifest?.metadata.document_revision !== revision ||
+        pageIndex >= manifest.metadata.page_count
+      )
+        return null;
+      const offset = part * PDF_PAGE_PART_BYTES;
+      const result = await options.readPagePart(revision, pageIndex, offset);
+      ensureCurrent();
+      if (!result || epoch !== pageEpoch || !options.canRestore()) return null;
+      const { size, data } = result;
+      if (
+        !Number.isSafeInteger(size) ||
+        size <= offset ||
+        size > PAGE_IMAGE_CACHE_LIMITS.maxEntryBytes ||
+        data.length !==
+          4 * Math.ceil(Math.min(size - offset, PDF_PAGE_PART_BYTES) / 3)
+      )
+        throw new Error();
+      return { size, data };
+    }
     if (request.operation === "invalidate") {
       const reason = request.reason;
       if (
@@ -124,6 +184,7 @@ export function createPdfReaderCacheHost(options: {
         reason !== "revision-changed"
       )
         throw new Error();
+      pageEpoch++;
       const mode =
         request.mode === "refresh"
           ? "refresh"
@@ -202,33 +263,38 @@ export function createPdfReaderCacheHost(options: {
     };
     return storage.commit(projected, expected, CLIENT_CACHE_LIMITS, timestamp);
   };
+  const readManifest = async (
+    locale: string,
+    deadline: number,
+  ): Promise<PdfManifest | null> => {
+    const snapshot = (await run(
+      { operation: "read", key: createCacheKey(resourceForLocale(locale)) },
+      deadline,
+    )) as CacheStorageSnapshot;
+    const entry = snapshot.entry;
+    const timestamp = now();
+    if (
+      !current() ||
+      !options.canRestore() ||
+      !entry ||
+      !Number.isSafeInteger(entry.validatedAt) ||
+      entry.validatedAt < 0 ||
+      entry.validatedAt > timestamp ||
+      (!hasRevisionRetention(entry) &&
+        timestamp - entry.validatedAt >= policy.displayMs) ||
+      !Number.isSafeInteger(entry.retainUntil) ||
+      (!hasRevisionRetention(entry) && entry.retainUntil <= timestamp)
+    )
+      return null;
+    return JSON.parse(entry.payload) as PdfManifest;
+  };
   return {
-    /** Native-only cache restoration for a loading preview. Reuses this host's
-     * admission, projection and database; never starts bundle HTTP or renews age. */
+    /** Both the preview and the offline reader require a restorable directory. */
     async restoreManifest(locale: string): Promise<PdfManifest | null> {
       if (!current() || pending >= PDF_CACHE_BRIDGE_MAX_PENDING) return null;
       pending++;
       try {
-        const snapshot = (await run(
-          { operation: "read", key: createCacheKey(resourceForLocale(locale)) },
-          now() + PDF_CACHE_BRIDGE_DEADLINE_MS,
-        )) as CacheStorageSnapshot;
-        const entry = snapshot.entry;
-        const timestamp = now();
-        if (
-          !current() ||
-          !options.canRestore() ||
-          !entry ||
-          !Number.isSafeInteger(entry.validatedAt) ||
-          entry.validatedAt < 0 ||
-          entry.validatedAt > timestamp ||
-          (!hasRevisionRetention(entry) &&
-            timestamp - entry.validatedAt >= policy.displayMs) ||
-          !Number.isSafeInteger(entry.retainUntil) ||
-          (!hasRevisionRetention(entry) && entry.retainUntil <= timestamp)
-        )
-          return null;
-        return JSON.parse(entry.payload) as PdfManifest;
+        return await readManifest(locale, now() + PDF_CACHE_BRIDGE_DEADLINE_MS);
       } catch {
         return null;
       } finally {

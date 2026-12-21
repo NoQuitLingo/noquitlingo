@@ -1,9 +1,9 @@
 import React from "react";
 import {
+  Platform,
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
   type LayoutChangeEvent,
 } from "react-native";
 import {
@@ -24,6 +24,7 @@ import type {
   NativeSentenceTokenVariant,
   ReadingTouchState,
 } from "./types";
+import { ReserveStackedHints, useProseFontScale } from "./proseLayout";
 import { NativeMathImageCompanion } from "./NativeMathImageCompanion";
 import {
   createNativeWordWiseFlow,
@@ -172,8 +173,9 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   reviewGeometry,
 }: NativeParagraphBlockProps) {
   const themedStyles = useThemedStyles(styles);
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useProseFontScale();
   const hasWordWise = React.useContext(ReadingWordWiseContext) !== null;
+  const reserveStacked = React.useContext(ReserveStackedHints);
   const listLevelStyles = [
     themedStyles.listLevel0,
     themedStyles.listLevel1,
@@ -319,9 +321,14 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   );
   // Reserve a single-line caption gutter before any hint is requested, so
   // a tap or asynchronous gloss cannot move text or invalidate its anchor.
-  const flowHintGap = wordWiseFlow
+  // A long, stacked iOS paragraph also needs its lane before the first
+  // annotation arrives. Keep the stacked row's own metrics and expansion.
+  const reservedHintGap = wordWiseFlow
     ? Math.ceil(NATIVE_FLOW_HINT_LINE_HEIGHT * fontScale) + 2
-    : undefined;
+    : reserveStacked && hasWordWise && !lightweight &&
+        !onReviewSelect && !node.listKind && interactiveLookupScope === "all"
+      ? Math.ceil(16 * fontScale) + 3
+      : undefined;
   const flowRowRef = React.useRef<View>(null);
   const setFlowRow = React.useCallback(
     (row: View | null) => {
@@ -342,6 +349,10 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
 
   const sentenceContent = node.sentences.map((sentence, offset) => {
     const sentenceIndex = node.sentenceStartIndex + offset;
+    // Only the exact target sentence receives the active emphasis. Other
+    // sentences retain their normal study marks and memoized token trees.
+    const emphasize =
+      !onReviewSelect || reviewGeometry?.sentenceIndex === sentenceIndex;
 
     const unclearInfo = unclearSentenceMap?.[sentenceIndex];
     const sentenceCollocations =
@@ -367,7 +378,8 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         flowSeparator={flowSeparators?.[offset]}
         flowRowRef={flowSeparators ? flowRowRef : undefined}
         wordWiseFlow={wordWiseFlow}
-        flowHintGap={flowHintGap}
+        reservedHintGap={reservedHintGap}
+        tokenScale={Platform.OS === "ios" && reservedHintGap != null ? fontScale : undefined}
         paragraphContinues={
           !onReviewSelect &&
           !node.listKind &&
@@ -377,8 +389,10 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         textAlign={node.textAlign}
         showHighlights={decorationsFrozen ? false : showHighlights}
         interactiveLookupScope={interactiveLookupScope}
-        emphasizedStudyWordSet={emphasizedStudyWordSet}
-        emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
+        emphasizedStudyWordSet={emphasize ? emphasizedStudyWordSet : undefined}
+        emphasizedStudyPhraseSet={
+          emphasize ? emphasizedStudyPhraseSet : undefined
+        }
         lightweight={
           reviewGeometry?.sentenceIndex === sentenceIndex ? false : lightweight
         }

@@ -3,6 +3,33 @@ import { focusManager, onlineManager } from "@tanstack/react-query";
 import { useAuthStore } from "@lumoralingo/store";
 
 let refreshConnectivity: (() => void) | undefined;
+let wifi: AbortController | undefined;
+const wifiRecoveryListeners = new Set<() => void>();
+
+// The iOS Expo Network patch includes path cost in both snapshots and events.
+// Other platforms and older native shells only expose the standard fields.
+type MobileNetworkState = import("expo-network").NetworkState & {
+  isExpensive?: boolean;
+  isConstrained?: boolean;
+};
+
+/** A local server may become reachable on Wi-Fi without an offline → online edge. */
+export function subscribeMobileWifiRecovery(listener: () => void) {
+  wifiRecoveryListeners.add(listener);
+  return () => {
+    wifiRecoveryListeners.delete(listener);
+  };
+}
+
+/** Only explicit, current Wi-Fi evidence permits speculative transfers. */
+export function mobileWifiSignal() {
+  return wifi?.signal;
+}
+
+function clearWifi() {
+  wifi?.abort();
+  wifi = undefined;
+}
 
 /** Retry must also repair a stale offline snapshot, not just queue another read. */
 export function refreshMobileQueryConnectivity() {
@@ -35,19 +62,34 @@ export function startMobileQueryLifecycle() {
       verify();
       // Native reconnect events may be missed while Android suspends JS.
       refresh();
-    }
+    } else clearWifi();
     focusManager.setFocused(state === "active");
   });
   // Lazy native loading keeps an old development shell functional until rebuilt.
   void import("expo-network")
     .then((network) => {
       if (disposed) return;
-      const update = (state: { isConnected?: boolean }) => {
+      const update = (state: MobileNetworkState) => {
         if (disposed) return;
+        const wasOnline = onlineManager.isOnline();
+        if (
+          state.isConnected === true &&
+          state.type === network.NetworkStateType.WIFI &&
+          state.isInternetReachable !== false &&
+          !state.isExpensive &&
+          !state.isConstrained &&
+          AppState.currentState === "active"
+        ) {
+          if (!wifi) {
+            wifi = new AbortController();
+            // A real offline → online edge already reaches onlineManager subscribers.
+            if (wasOnline) wifiRecoveryListeners.forEach((notify) => notify());
+          }
+        } else clearWifi();
         // A local/self-host server may work without Android's public Internet
         // validation. Only an explicitly disconnected interface pauses requests.
         const online = state.isConnected !== false;
-        if (online && !onlineManager.isOnline()) verify();
+        if (online && !wasOnline) verify();
         onlineManager.setOnline(online);
       };
       readNetwork = () => {
@@ -71,6 +113,7 @@ export function startMobileQueryLifecycle() {
     .catch(() => undefined);
   return () => {
     disposed = true;
+    clearWifi();
     appState.remove();
     removeNetwork?.();
     if (refreshConnectivity === refresh) refreshConnectivity = undefined;

@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { Platform, useWindowDimensions } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { authService } from "@lumoralingo/api";
 import { message } from "@lumoralingo/i18n";
@@ -17,6 +18,7 @@ export function ReauthenticationNoticeHost({
   const hasUser = useAuthStore((state) => Boolean(state.user));
   const [dismissedEpisode, setDismissedEpisode] = useState<number | null>(null);
   const pathname = usePathname();
+  const { width, height } = useWindowDimensions();
   const router = useRouter();
   const dismissEpisode = useCallback(
     () => setDismissedEpisode(episode),
@@ -51,6 +53,11 @@ export function ReauthenticationNoticeHost({
   return (
     <NativeNoticeHost
       bottomOffset={bottomOffset}
+      headerHintStart={
+        Platform.OS === "ios" && pathname === "/podcast/player" && (width > height || width >= 440)
+          ? 62
+          : undefined
+      }
       fallbackNotice={notice}
       onDismissFallback={dismissEpisode}
     />

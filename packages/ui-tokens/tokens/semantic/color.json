@@ -463,6 +463,17 @@
         }
       },
       "ghost": {
+        "fgSubtle": {
+          "$value": "{color.neutral.725}",
+          "$type": "color",
+          "$extensions": {
+            "com.lumoralingo": {
+              "themes": {
+                "dark": "{color.neutral.275}"
+              }
+            }
+          }
+        },
         "bg": {
           "$value": "{color.core.transparent}",
           "$type": "color",

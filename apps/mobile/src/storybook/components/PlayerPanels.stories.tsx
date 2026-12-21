@@ -25,6 +25,8 @@ const lookups: LookupItem[] = [
   {
     key: "attention",
     kind: "phrase",
+    learningLanguage: "en" as const,
+    canonicalText: "pay close attention",
     text: "pay close attention",
     sentence: "Careful listeners pay close attention to weak forms.",
     sentenceIndex: 0,

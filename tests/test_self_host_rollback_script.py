@@ -407,6 +407,28 @@ def test_backup_stops_writers_and_restores_prior_state(tmp_path, scheduled, held
     )
 
 
+def test_deferred_backup_requires_confirmation_and_keeps_writers_stopped(tmp_path):
+    root, _, env = _write_runtime(tmp_path)
+    env["FAKE_RUNNING_SERVICES"] = "app dictionary-service"
+    maintenance = root / "shared/maintenance/enabled"
+    command = ["bash", str(CLI), "backup", "--defer-start"]
+    denied = subprocess.run(command, env=env, capture_output=True)
+    assert denied.returncode != 0 and not maintenance.exists()
+    held = subprocess.run([*command, "--yes"], env=env, capture_output=True, text=True)
+    assert held.returncode == 0, held.stderr
+    assert "Verified backup:" in held.stdout and maintenance.exists()
+    log = Path(env["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert log.index("stop app dictionary-service") < log.index(
+        "backup-cron /usr/local/bin/lumoralingo-backup"
+    )
+    assert " up -d " not in log
+    resumed = subprocess.run(
+        ["bash", str(CLI), "resume"], env=env, capture_output=True, text=True
+    )
+    assert resumed.returncode == 0, resumed.stderr
+    assert not maintenance.exists()
+
+
 def test_database_backup_skips_content_and_keeps_existing_storage(tmp_path):
     root, _state, environment = _write_runtime(tmp_path)
     with (root / "shared/.env").open("a", encoding="utf-8") as stream:

@@ -3,11 +3,30 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
 from app.api.routers.learning import vocabulary as router
 from app.models.learning.vocabulary_schemas import VocabularyContext
 from app.models.orm import VocabLearningLog
+
+
+def test_lookup_validation_distinguishes_unknown_from_invalid_or_disabled():
+    payload = dict(
+        operation_id="lookup", learning_language="en", item_type="word", word="pan"
+    )
+    for content_language in (None, "und", "en-US"):
+        router.VocabularyLogRequest(**payload, content_language=content_language)
+    for invalid in (
+        {"learning_language": "und"},
+        {"learning_language": "es"},
+        {"content_language": "bad tag"},
+        {"content_language": "und-US"},
+        {"content_language": "es-MX"},
+        {"canonical_text": "inject"},
+    ):
+        with pytest.raises(ValidationError):
+            router.VocabularyLogRequest.model_validate({**payload, **invalid})
 
 
 class _ExecResult:
@@ -35,6 +54,9 @@ class _FakeDB:
         self.commits = 0
         self.rollbacks = 0
 
+    async def scalar(self, _stmt):
+        return 42
+
     async def execute(self, _stmt):
         self.statements.append(_stmt)
         return self._results.pop(0)
@@ -53,14 +75,18 @@ class _FakeDB:
 
 
 @pytest.mark.asyncio
-async def test_log_vocabulary_lookup_skips_unchanged_duplicate(monkeypatch):
+async def test_log_vocabulary_lookup_skips_unchanged_duplicate(monkeypatch, db_session):
+    from tests.review_test_factory import readable_review_source
+
+    await readable_review_source(db_session, source_id="epub:a:0", user_id="u1")
     recorded_at = datetime(2026, 7, 29, 10, 0)
     invalidations = []
-    db = _FakeDB()
+    db = db_session
 
     async def _record_lookup(**kwargs):
         assert kwargs["word"] == " Hello "
         return SimpleNamespace(
+            identity=router.LexicalItemIdentity("en", "word", "hello"),
             status="duplicate_skipped",
             record_id=11,
             lookup_count=1,
@@ -83,7 +109,11 @@ async def test_log_vocabulary_lookup_skips_unchanged_duplicate(monkeypatch):
 
     response = await router.log_vocabulary_lookup(
         router.VocabularyLogRequest(
+            learning_language="en",
+            item_type="word",
+            operation_id="lookup",
             word=" Hello ",
+            content_revision="a" * 64,
             source_type="epub",
             source_id="epub:a:0",
             context_sentence=" A sentence ",
@@ -96,19 +126,18 @@ async def test_log_vocabulary_lookup_skips_unchanged_duplicate(monkeypatch):
     assert response.id == 11
     assert response.lookup_count == 1
     assert invalidations == []
-    assert db.commits == 1
-    assert db.rollbacks == 0
 
 
 @pytest.mark.asyncio
-async def test_log_vocabulary_lookup_records_changed_result(monkeypatch):
+async def test_log_vocabulary_lookup_records_changed_result(monkeypatch, db_session):
     recorded_at = datetime(2026, 7, 29, 10, 1)
     invalidations = []
     mutations = []
-    db = _FakeDB()
+    db = db_session
 
     async def _record_lookup(**_kwargs):
         return SimpleNamespace(
+            identity=router.LexicalItemIdentity("en", "word", "hello"),
             status="repeat_recorded",
             record_id=12,
             lookup_count=2,
@@ -139,7 +168,12 @@ async def test_log_vocabulary_lookup_records_changed_result(monkeypatch):
     )
 
     response = await router.log_vocabulary_lookup(
-        router.VocabularyLogRequest(word="hello"),
+        router.VocabularyLogRequest(
+            learning_language="en",
+            item_type="word",
+            operation_id="lookup",
+            word="hello",
+        ),
         db=db,
         user_id="u1",
     )
@@ -150,8 +184,6 @@ async def test_log_vocabulary_lookup_records_changed_result(monkeypatch):
     assert mutations[0]["operation"] == "upsert"
     assert mutations[0]["payload"]["lookup_count"] == 2
     assert mutations[0]["payload"]["source_title"] == "Example Book"
-    assert db.commits == 1
-    assert db.rollbacks == 0
 
 
 @pytest.mark.asyncio
@@ -169,6 +201,9 @@ async def test_word_contexts_and_usages_delegate(monkeypatch):
         assert kwargs["scope"] == "current_book"
         return [
             VocabularyContext(
+                learning_language="en",
+                item_type="word",
+                canonical_text="run",
                 source_type="epub",
                 source_id="epub:book:1",
                 source_title="Book",
@@ -198,10 +233,17 @@ async def test_word_contexts_and_usages_delegate(monkeypatch):
     monkeypatch.setattr(router, "cache_service", _FakeCache())
 
     c = await router.get_word_contexts(
-        "run", limit=5, db=object(), user_id=user.user_id_str
+        "run",
+        learning_language="en",
+        item_type="word",
+        limit=5,
+        db=object(),
+        user_id=user.user_id_str,
     )
     u = await router.get_word_usages(
         "run",
+        learning_language="en",
+        item_type="word",
         limit=3,
         exclude_sentence="skip",
         source_type="epub",
@@ -221,7 +263,9 @@ async def test_delete_lookup_log_not_found():
     db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
 
     with pytest.raises(HTTPException) as exc:
-        await router.delete_lookup_log(log_id=999, db=db, user_id=user.user_id_str)
+        await router.delete_lookup_log(
+            learning_language="en", log_id=999, db=db, user_id=user.user_id_str
+        )
 
     assert exc.value.status_code == 404
 
@@ -234,6 +278,9 @@ async def test_delete_lookup_log_removes_scoped_review_highlight():
         source_id="epub:book:0",
         context_sentence="A sample sentence.",
         word=" Apple ",
+        learning_language="en",
+        item_type="word",
+        canonical_text="apple",
     )
     review = SimpleNamespace(
         highlighted_items=["apple", "kick off"],
@@ -245,7 +292,9 @@ async def test_delete_lookup_log_removes_scoped_review_highlight():
         ]
     )
 
-    out = await router.delete_lookup_log(log_id=10, db=db, user_id=user.user_id_str)
+    out = await router.delete_lookup_log(
+        learning_language="en", log_id=10, db=db, user_id=user.user_id_str
+    )
 
     assert out.status == "deleted"
     assert out.review_item_updated is True
@@ -263,6 +312,9 @@ async def test_delete_lookup_log_keeps_review_item_when_targets_become_empty():
         source_id="epub:book:0",
         context_sentence="A sample sentence.",
         word="apple",
+        learning_language="en",
+        item_type="word",
+        canonical_text="apple",
     )
     review = SimpleNamespace(highlighted_items=["apple"])
     db = _FakeDB(
@@ -272,7 +324,9 @@ async def test_delete_lookup_log_keeps_review_item_when_targets_become_empty():
         ]
     )
 
-    out = await router.delete_lookup_log(log_id=11, db=db, user_id=user.user_id_str)
+    out = await router.delete_lookup_log(
+        learning_language="en", log_id=11, db=db, user_id=user.user_id_str
+    )
 
     assert out.review_item_updated is True
     assert out.review_item_deleted is False
@@ -290,6 +344,9 @@ async def test_delete_historical_lookup_updates_migrated_review_highlight():
         source_id=f"epub:{artifact_id}@u3:2",
         context_sentence="A retained sentence.",
         word="retained",
+        learning_language="en",
+        item_type="word",
+        canonical_text="retained",
     )
     review = SimpleNamespace(highlighted_items=["retained", "other"])
     db = _FakeDB(
@@ -300,6 +357,7 @@ async def test_delete_historical_lookup_updates_migrated_review_highlight():
     )
 
     out = await router.delete_lookup_log(
+        learning_language="en",
         log_id=12,
         current_source_id=f"epub:{artifact_id}@u4:7",
         current_sentence_index=4,
@@ -322,6 +380,9 @@ async def test_delete_lookup_log_leaves_ambiguous_review_items_unchanged():
         source_id="epub:book:0",
         context_sentence="Repeated sentence.",
         word="repeated",
+        learning_language="en",
+        item_type="word",
+        canonical_text="repeated",
     )
     reviews = [
         SimpleNamespace(highlighted_items=["repeated"]),
@@ -334,7 +395,9 @@ async def test_delete_lookup_log_leaves_ambiguous_review_items_unchanged():
         ]
     )
 
-    out = await router.delete_lookup_log(log_id=13, db=db, user_id="u1")
+    out = await router.delete_lookup_log(
+        learning_language="en", log_id=13, db=db, user_id="u1"
+    )
 
     assert out.review_item_updated is False
     assert out.review_item_deleted is False
@@ -352,10 +415,14 @@ async def test_delete_lookup_log_skips_review_sync_for_unresolved_reading_item()
         source_id="epub:book:0",
         context_sentence="Unresolved sentence.",
         word="unresolved",
+        learning_language="en",
+        item_type="word",
+        canonical_text="unresolved",
     )
     db = _FakeDB([_ExecResult(scalar_one_or_none=log)])
 
     out = await router.delete_lookup_log(
+        learning_language="en",
         log_id=14,
         current_source_id="epub:book:0",
         db=db,
@@ -375,6 +442,9 @@ async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
         SimpleNamespace(
             id=1,
             word="apple",
+            learning_language="en",
+            item_type="word",
+            canonical_text="apple",
             source_type="epub",
             source_id="epub:book:0",
             source_title_snapshot="Example Book",
@@ -394,6 +464,7 @@ async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
     )
 
     out = await router.get_lookup_logs(
+        learning_language="en",
         source_id="epub:book:0",
         limit=20,
         db=db,
@@ -416,6 +487,9 @@ async def test_get_lookup_logs_resolves_missing_podcast_title_snapshot():
     row = SimpleNamespace(
         id=2,
         word="hindsight",
+        learning_language="en",
+        item_type="word",
+        canonical_text="hindsight",
         source_type="podcast",
         source_id="podcast:22318:312",
         source_title_snapshot=None,
@@ -435,6 +509,7 @@ async def test_get_lookup_logs_resolves_missing_podcast_title_snapshot():
     )
 
     out = await router.get_lookup_logs(
+        learning_language="en",
         source_id="",
         limit=20,
         db=db,
@@ -453,6 +528,7 @@ async def test_get_lookup_logs_supports_offset_param():
     db = _FakeDB([_ExecResult(scalars_all=[]), _ExecResult(rows=[])])
 
     out = await router.get_lookup_logs(
+        learning_language="en",
         source_id="epub:book:0",
         limit=20,
         offset=40,
@@ -469,6 +545,7 @@ async def test_get_lookup_logs_supports_stable_keyset_cursor_without_offset():
     db = _FakeDB([_ExecResult(scalars_all=[]), _ExecResult(rows=[])])
 
     out = await router.get_lookup_logs(
+        learning_language="en",
         source_id="",
         limit=20,
         offset=0,
@@ -494,6 +571,7 @@ async def test_get_lookup_logs_supports_stable_keyset_cursor_without_offset():
 async def test_get_lookup_logs_requires_complete_keyset_cursor_pair():
     with pytest.raises(HTTPException) as exc_info:
         await router.get_lookup_logs(
+            learning_language="en",
             source_id="",
             limit=20,
             offset=0,
@@ -511,6 +589,7 @@ async def test_get_lookup_logs_requires_complete_keyset_cursor_pair():
 async def test_get_lookup_logs_rejects_cursor_with_legacy_offset():
     with pytest.raises(HTTPException) as exc_info:
         await router.get_lookup_logs(
+            learning_language="en",
             source_id="",
             limit=20,
             offset=20,
@@ -550,6 +629,7 @@ async def test_get_lookup_logs_keyset_pages_tied_timestamps_without_gaps(db_sess
     await db_session.flush()
 
     first_page = await router.get_lookup_logs(
+        learning_language="en",
         source_id="",
         limit=2,
         offset=0,
@@ -559,6 +639,7 @@ async def test_get_lookup_logs_keyset_pages_tied_timestamps_without_gaps(db_sess
         user_id="u-keyset-history",
     )
     second_page = await router.get_lookup_logs(
+        learning_language="en",
         source_id="",
         limit=2,
         offset=0,
@@ -568,6 +649,16 @@ async def test_get_lookup_logs_keyset_pages_tied_timestamps_without_gaps(db_sess
         user_id="u-keyset-history",
     )
 
+    with pytest.raises(HTTPException) as error:
+        await router.get_lookup_logs(
+            learning_language="es",
+            source_id="",
+            before_created_at=first_page[-1].created_at,
+            before_id=first_page[-1].id,
+            db=db_session,
+            user_id="u-keyset-history",
+        )
+    assert error.value.status_code == 409
     combined = first_page + second_page
     assert [item.word for item in combined] == [
         "tie-three",
@@ -623,6 +714,7 @@ async def test_get_lookup_logs_current_book_includes_prior_epub_unit_models(
     await db_session.flush()
 
     exact_unit = await router.get_lookup_logs(
+        learning_language="en",
         source_id=f"epub:{artifact_id}@u4:7",
         scope="unit",
         limit=100,
@@ -631,6 +723,7 @@ async def test_get_lookup_logs_current_book_includes_prior_epub_unit_models(
         user_id="u-epub-history",
     )
     out = await router.get_lookup_logs(
+        learning_language="en",
         source_id=f"epub:{artifact_id}@u4:7",
         scope="current_book",
         limit=100,
@@ -666,6 +759,9 @@ async def test_get_lookup_logs_current_book_scans_past_invalid_candidate_batch()
     ]
     valid_row = SimpleNamespace(
         id=501,
+        learning_language="en",
+        item_type="word",
+        canonical_text="legacy",
         word="legacy",
         source_type="epub",
         source_id=f"epub:{artifact_id}@u3:2",
@@ -686,6 +782,7 @@ async def test_get_lookup_logs_current_book_scans_past_invalid_candidate_batch()
     )
 
     out = await router.get_lookup_logs(
+        learning_language="en",
         source_id=f"epub:{artifact_id}@u4:7",
         scope="current_book",
         limit=1,

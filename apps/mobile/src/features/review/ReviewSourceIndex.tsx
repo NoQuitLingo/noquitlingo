@@ -17,10 +17,10 @@ import {
   FlatList,
   PanResponder,
   Pressable,
-  Text,
   View,
   useWindowDimensions,
 } from "react-native";
+import { ChromeText as Text } from "../../components/ui/ChromeText";
 import { useFocusEffect } from "expo-router";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -43,7 +43,8 @@ import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { getFloatingTabBarInset } from "../../navigation/tabBarStyle";
+import { useTabScrollPadding } from "../../navigation/MobileTabScreen";
+import { useTabContentBottomInset } from "../../lib/mobileWindowInsets";
 import { resolveSourceCoverUrl } from "../sources/sourceCoverUrl";
 import { rgbaToken } from "../../styles/tokens";
 import { ReviewRailInput, wakeReviewRail } from "./ReviewRailInput";
@@ -301,6 +302,8 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   const inlineAtlas = useRailGlyphAtlas(glyphs, 10, dimensions, true);
   const pickerAtlas = useRailGlyphAtlas(glyphs, 11, dimensions, chooser);
   const insets = useSafeAreaInsets();
+  const tabInset = useTabContentBottomInset(insets.bottom);
+  const railBottom = useTabScrollPadding(tabInset + 12);
   // A search narrows the inline rail, not the separate source chooser.
   const railInitials = matchingInitials ?? initials;
   const inlinePending = !chooser && searchPending;
@@ -816,7 +819,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
           position: "absolute",
           left: 0,
           top: 0,
-          bottom: getFloatingTabBarInset(insets.bottom) + 12,
+          bottom: railBottom,
           width: 36,
           zIndex: 20,
           gap: 6,

@@ -12,6 +12,7 @@ Place the following on the **backend** (`.env` or your service’s secret store)
 
 ```dotenv
 AUTH_SOCIAL_PUBLIC_ORIGIN=https://app.example.com
+AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN=
 AUTH_SOCIAL_MOBILE_SCHEME=lumoralingo
 AUTH_SOCIAL_ALLOW_REGISTRATION=false
 AUTH_SOCIAL_GOOGLE_CLIENT_ID=
@@ -55,6 +56,36 @@ Reference: [Google OpenID Connect](https://developers.google.com/identity/openid
 
 References: [Configure Sign in with Apple for the Web](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web/), [Create a Sign in with Apple private key](https://developer.apple.com/help/account/capabilities/create-a-sign-in-with-apple-private-key/), [Configure private email relay](https://developer.apple.com/help/account/capabilities/configure-private-email-relay-service/).
 
+## Optional: Separate native API origin
+
+Leave `AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN` empty to keep the existing surface. For
+an opt-in build, set it to a separate HTTPS origin such as `https://api.example.com`.
+Keep `AUTH_SOCIAL_PUBLIC_ORIGIN` on the website. Add the same two provider callback
+paths on the new origin alongside the web callbacks. For Apple that includes the
+new domain in the Services ID; the native iOS entitlement and audience do not
+change. Use the same provider client for a given flow and environment.
+
+- Expose the app only through trusted ingress. Preserve the selected HTTP `Host`
+  and verify TLS/SNI to the origin. Do not use a forwarded host to select a surface.
+  Admit and authenticate the intended CDN and direct proxy peers separately. Shared
+  CDN source ranges alone do not authenticate your deployment; do not trust a
+  client-supplied address or retry a write onto another endpoint.
+- Bypass CDN caching and browser challenges on the native API. Keep app admission,
+  signup challenges, rate limits, and protected byte ranges in place. The native
+  host does not serve the SPA or `/mobile-pdf`; new mobile builds bundle that shell.
+  Keep the hosted reader and challenge page available on the website.
+- Deploy the additive migration before opt-in traffic. Retire old API workers
+  before enabling either surface with the new binding; in-flight pre-upgrade
+  attempts must be restarted. Stored accounts, provider subjects and grants are
+  unchanged. The desktop deep link only focuses the app; approval must still be
+  claimed with the verifier. If a mobile browser blocks the return, retry from
+  the app rather than treating a closed browser as approval.
+- Build a fresh isolated profile with `EXPO_PUBLIC_API_BASE_URL` (Mobile) or
+  `VITE_LUMORALINGO_CLOUD_API_ORIGIN` (Desktop) set to the origin, without `/api`.
+  Keep the existing build defaults and website/extension profiles unchanged. To
+  stop enrollment, remove the pilot build setting for **new** profiles. Keep both
+  live origins until pilot accounts drain; do not relabel or copy their local state.
+
 ## 4. Deploy and verify in staging
 
 1. Deploy matching backend/Web versions, run `uv run alembic upgrade head` for PostgreSQL as part of the normal migration step, then restart the API with the configuration. SQLite applies its local schema upgrade at startup. No provider console action is needed for the schema change.
@@ -68,6 +99,12 @@ References: [Configure Sign in with Apple for the Web](https://developer.apple.c
    ```
 
    A provider missing from only one channel usually means its Apple Services ID or App ID is missing. If both providers are absent, check the public origin and the backend environment (never dump secrets). If mobile buttons alone are missing, check that the installed build has the native modules, that the configured scheme matches, and that the phone can reach the API.
+
+   On Mobile, verify a signed-out cold launch as well as logout. Discovery is
+   scoped to the focused screen and selected origin. The public provider and
+   legacy status reads share at most two transient retries; reconnect or
+   foreground can wake a pending retry. Do not replay sign-in, assume permission
+   to register, or treat provider visibility as proof of authorization.
 
 3. On Mobile and Web, test a first login and a returning login after logout for each available provider. Cancel once and verify password login still works. Test an existing password account with the same email: provider sign-in must not take it over. For Apple, also test **Hide My Email** and signing into the same account on iOS and on Web or Android. On Android, tap **Return to LumoraLingo** when the browser shows the return page. For a redirect mismatch, compare the registered and deployed origins and exact callback paths; for Apple’s native sheet, check the app ID, key association, entitlement and installed provisioning profile.
 4. On Connected Desktop, sign in to the same account used on Mobile. Verify that a cancelled or expired attempt leaves the existing account selection intact. Expire the Desktop session and confirm that signing in again restores the same account and returns to the original screen.

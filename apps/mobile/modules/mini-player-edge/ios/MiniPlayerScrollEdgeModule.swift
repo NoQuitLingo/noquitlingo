@@ -4,10 +4,105 @@ import UIKit
 public final class MiniPlayerScrollEdgeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("MiniPlayerScrollEdge")
+    // Dimensions can lead the safe-area provider on the first turn. Read
+    // only the presenting window, never a detached tab's previous bounds.
+    AsyncFunction("measureTabFrame") { () -> [String: Double]? in
+      guard let window = self.appContext?.utilities?.currentViewController()?.viewIfLoaded?.window else {
+        return nil
+      }
+      let edges = window.safeAreaInsets
+      // sizeThatFits includes the home indicator on modern iOS. It is
+      // a provisional *total*, not extra padding to add to the window.
+      let bar = edges.top > 0 ? UITabBar().sizeThatFits(window.bounds.size).height : 0
+      return [
+        "width": window.bounds.width, "height": window.bounds.height,
+        "top": edges.top, "left": edges.left, "bottom": edges.bottom, "right": edges.right,
+        "bar": bar
+      ]
+    }.runOnQueue(.main)
+    Constant("supportsTabTransitions") { true }
     View(MiniPlayerScrollEdgeView.self) {
       Prop("activeRoute") { (view, route: String?) in view.activeRoute = route }
       Prop("cornerRadius") { (view, radius: CGFloat) in view.radius = radius }
     }
+    View(TabContentView.self) {}
+    Constant("supportsDockViewport") { true }
+    View(PlayerDockViewport.self) {
+      Prop("tabBottom") { (view, value: CGFloat?) in view.tabBottom = value }
+      Prop("measuredWidth") { (view, value: CGFloat) in view.measuredWidth = value }
+    }
+  }
+}
+
+// The global player lives outside the tabs. Its absolute JS offset can still
+// describe the opposite panel when UIKit has already moved the tab bar. Bridge
+// only that mismatch, using the same provisional total as measureTabFrame.
+private final class PlayerDockViewport: ExpoView {
+  var tabBottom: CGFloat? { didSet { setNeedsLayout() } }
+  var measuredWidth: CGFloat = 0 { didSet { setNeedsLayout() } }
+  private lazy var sizingBar = UITabBar()
+
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    setNeedsLayout()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    var correction: CGFloat = 0
+    if let window, let tabBottom, measuredWidth > 0,
+       abs(window.bounds.width - bounds.width) < 1 {
+      let edges = window.safeAreaInsets
+      let changingWidth = abs(measuredWidth - bounds.width) > 1
+      // The first turn after leaving a full-screen player can reuse cached
+      // window edges before the newly attached tab reports its extra height.
+      if edges.top > 0 && (changingWidth || tabBottom <= edges.bottom) {
+        correction = sizingBar.sizeThatFits(window.bounds.size).height - tabBottom
+      } else if changingWidth && edges.top == 0 && (edges.left > 0 || edges.right > 0) {
+        correction = edges.bottom - tabBottom
+      }
+    }
+    // Adjust the child coordinate space, including hit testing. Reset in
+    // the same layout that commits the authoritative offset from React.
+    if bounds.origin.y != correction {
+      UIView.performWithoutAnimation { self.bounds.origin.y = correction }
+    }
+  }
+}
+
+// UIKit can remove the top status inset before the window starts turning.
+// Animate only that lost distance, not the new columns or scroll position.
+// Move the contents within the viewport. Moving the viewport itself would
+// carry its bottom edge over the mini-player during the same transition.
+private final class TabContentView: ExpoView {
+  private var previousTop: CGFloat?
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    previousTop = nil
+    layer.removeAnimation(forKey: "tabTopInset")
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    guard let window, !bounds.isEmpty else { return }
+    let top = frame.minY
+    defer { previousTop = top }
+    guard let previousTop, previousTop > 0, top == 0,
+          !UIAccessibility.isReduceMotionEnabled,
+          window.safeAreaInsets.top == 0,
+          UIView.inheritedAnimationDuration == 0,
+          let resize = layer.animation(forKey: "bounds.size") else { return }
+    // The safe-area commit can land outside the UIKit animation block.
+    // Reuse the *running* resize clock rather than starting a second turn.
+    let shift = CABasicAnimation(keyPath: "bounds.origin.y")
+    shift.isAdditive = true
+    shift.fromValue = -previousTop
+    shift.toValue = 0
+    shift.beginTime = resize.beginTime
+    shift.duration = resize.duration
+    shift.timingFunction = resize.timingFunction
+    layer.add(shift, forKey: "tabTopInset")
   }
 }
 

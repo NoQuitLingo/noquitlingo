@@ -22,14 +22,16 @@ from starlette.requests import ClientDisconnect
 
 from app.api.router import api_router
 from app.config import settings
+from app.core.native_api import NativeApiMiddleware
 from app.core.outbound_tls import verified_env_tls_context, verified_public_tls_context
 from app.models.core.schemas import ErrorResponse, RemoteLog
 from app.services.core.access_log_filter import (
     redact_sensitive_access_path,
     redact_sensitive_validation_errors,
 )
-from app.services.content.podcast.qwen_flash_clip import resolve_qwen_flash_clip
+from app.services.content.podcast.clip_asr import resolve_clip_asr
 from app.services.core.auth import authenticate_token
+from app.services.policy.loader import policy_lifespan
 from app.services.core.deployment_runtime import (
     DeploymentMiddleware,
     current as current_deployment,
@@ -77,6 +79,7 @@ DIAGNOSTIC_EXPOSE_HEADERS = [
     "Content-Length",
     "Content-Range",
     "Accept-Ranges",
+    "Retry-After",
     "ETag",
     "Last-Modified",
     "X-Lumora-Synthesis-Provider",
@@ -312,6 +315,7 @@ async def lifespan(app: FastAPI):
     async with (
         deployment_lifespan(settings) as deployment,
         backend_sentry_lifespan(settings),
+        policy_lifespan(app),
     ):
         try:
             async with _owned_application_lifespan(app), operations_lifespan(settings):
@@ -381,7 +385,7 @@ async def _application_lifespan(app: FastAPI):
     if (
         managed_dictionary_controller is not None
         and managed_dictionary_controller.should_manage_locally()
-    ) or resolve_qwen_flash_clip(settings) is not None:
+    ) or resolve_clip_asr(settings) is not None:
         try:
             await asyncio.to_thread(verified_env_tls_context)
         except OSError:
@@ -1462,4 +1466,10 @@ def create_app() -> FastAPI:
     include_routers(app)
     register_remote_log_route(app)
     mount_frontend(app)
+    if settings.AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN:
+        app.add_middleware(
+            NativeApiMiddleware,
+            native_origin=settings.AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN,
+            web_origin=settings.AUTH_SOCIAL_PUBLIC_ORIGIN,
+        )
     return app

@@ -5,6 +5,9 @@ import {
   authService,
   bindLocalLearningAccess,
   isReadingTargetId,
+  isValidVocabularyLookup,
+  publishApiMutation,
+  type LearningEvidencePayload,
   runWithRequestDeadline,
   type LearningCommand,
   type LearningDomain,
@@ -29,8 +32,20 @@ import {
   acceptedReviewRecord,
   readReviewAcknowledgements,
 } from "./reviewEligibility";
-import { readingCoreResource } from "../../clientCache/resources/readingCore";
-import { isSentenceStudyCapableBundle } from "../../utils/sentenceStudyCapabilities";
+import {
+  readingCoreResource,
+  type ReadingCore,
+} from "../../clientCache/resources/readingCore";
+import { getEpubClientReaderMode } from "../../utils/contentReaderMode";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  enabledLanguages,
+  identifyLexicalItem,
+  isLearningLanguage,
+  materialLanguage,
+  resolveLanguageContext,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 import { localInputDigest, newLocalEvidenceId } from "../identity";
 import {
   LocalDataError,
@@ -39,6 +54,7 @@ import {
   type LocalRecord,
 } from "../contracts";
 import { projectedRecord, readRecord, readRecords } from "../records";
+import { localValue } from "../validation";
 import {
   getLocalDataRuntime,
   readLocalResource,
@@ -73,7 +89,7 @@ export const learningData = defineFeatureData({
       id: "workspace-directory",
       policy: "synced-records",
       owner: "reviewWorkspace",
-      representation: 1,
+      representation: 2,
       platforms: ["mobile", "desktop", "browser"],
       reason: "Bounded browse membership and counts; never answer authority.",
     },
@@ -81,7 +97,7 @@ export const learningData = defineFeatureData({
       id: "prepared-evidence",
       policy: "synced-records",
       owner: "learning",
-      representation: 1,
+      representation: 3,
       platforms: ["mobile", "desktop", "browser"],
     },
   ],
@@ -98,6 +114,7 @@ export const learningData = defineFeatureData({
 });
 
 type Progress = {
+  learning_language: LearningLanguage;
   source_id: string;
   studied_count: number;
   clear_count: number;
@@ -105,6 +122,7 @@ type Progress = {
   current_index: number;
 };
 type PreparedData = {
+  source_type?: string;
   target?: ReadingTarget;
   cycle?: number;
   attempt?: ReadingTargetAttempt | null;
@@ -121,7 +139,7 @@ type PreparedData = {
   progress_state?: Record<string, unknown> | null;
   highlights?: Record<string, unknown>;
 };
-// Retained numeric owners remain historical data, never a protocol-2 alias.
+// Retained numeric owners remain historical read models, never evidence targets.
 type StoredLearningDomain = LearningDomain | "sentence" | "reading";
 type StoredLearningSnapshot = Omit<LearningSnapshot, "domain"> & {
   domain: StoredLearningDomain;
@@ -143,6 +161,8 @@ interface Subject {
   >;
   acknowledgedEvidenceCount?: number;
   preparedAt: number;
+  /** Historical projections can be displayed, never used as protocol 3 evidence. */
+  requiresPreparation?: boolean;
   failure?: "conflict" | "restricted";
 }
 const requestDeadlineMs = 10_000;
@@ -153,8 +173,16 @@ function getPrepared<T>(path: string, signal: AbortSignal): Promise<T> {
     signal,
   );
 }
-const subjectId = (domain: StoredLearningDomain, target: string) =>
-  `${domain}:${localInputDigest(target)}`;
+// A review UUID (or whole-episode review ID) already names an immutable
+// language binding. Study material can be reclassified without a new source ID.
+const subjectId = (
+  domain: StoredLearningDomain,
+  target: string,
+  language?: LearningLanguage,
+) =>
+  domain === "study"
+    ? `study:v3:${language ?? DEFAULT_LEARNING_LANGUAGE}:${localInputDigest(target)}`
+    : `${domain}:${localInputDigest(target)}`;
 const fenceId = (id: string) => `learning:edit:${id}`;
 const marker = (id: string, operation: string) => ({
   id: fenceId(id),
@@ -167,10 +195,17 @@ const marker = (id: string, operation: string) => ({
 const subjectRecord = (subject: Subject) =>
   projectedRecord(
     "review-items",
-    subjectId(subject.snapshot.domain, subject.snapshot.target),
+    subjectId(
+      subject.snapshot.domain,
+      subject.snapshot.target,
+      subject.snapshot.learning_language,
+    ),
     subject,
     {
-      parent: subject.snapshot.domain,
+      parent:
+        subject.snapshot.domain === "study"
+          ? `study:${subject.snapshot.learning_language}`
+          : subject.snapshot.domain,
       revision: subject.snapshot.content_revision,
     },
   );
@@ -178,9 +213,25 @@ async function subject(
   context: LocalReadContext,
   domain: StoredLearningDomain,
   target: string,
+  language?: LearningLanguage,
 ) {
-  return (await readRecord(context, "review-items", subjectId(domain, target)))
-    ?.value as unknown as Subject | undefined;
+  const saved = (
+    await readRecord(
+      context,
+      "review-items",
+      subjectId(domain, target, language),
+    )
+  )?.value as unknown as Subject | undefined;
+  if (
+    saved &&
+    ((!saved.requiresPreparation && saved.snapshot.protocol_version !== 3) ||
+      !isLearningLanguage(saved.snapshot.learning_language) ||
+      saved.snapshot.domain !== domain ||
+      saved.snapshot.target !== target ||
+      (language !== undefined && saved.snapshot.learning_language !== language))
+  )
+    throw new LocalDataError("conflict");
+  return saved;
 }
 const helpKinds: readonly ReadingTargetHelpKind[] = [
   "hint",
@@ -203,6 +254,7 @@ function readingTargetData(data: PreparedData): ReadingTargetPrepared {
   if (
     !target ||
     !isReadingTargetId(target.id) ||
+    !isLearningLanguage(target.learning_language) ||
     typeof target.source_id !== "string" ||
     !target.source_id ||
     typeof target.source_type !== "string" ||
@@ -226,6 +278,7 @@ function readingTargetData(data: PreparedData): ReadingTargetPrepared {
   return {
     target: {
       id: target.id,
+      learning_language: target.learning_language,
       source_id: target.source_id,
       source_type: target.source_type,
       sentence_index: target.sentence_index,
@@ -245,8 +298,16 @@ function readingTargetData(data: PreparedData): ReadingTargetPrepared {
   };
 }
 function targetState(value: Subject): ReadingTargetReviewState {
+  const data = readingTargetData(value.data);
+  if (value.requiresPreparation && !value.failure)
+    throw new LocalDataError("conflict");
+  if (
+    data.target.learning_language !== value.snapshot.learning_language ||
+    data.target.id !== value.snapshot.target
+  )
+    throw new LocalDataError("conflict");
   return {
-    ...readingTargetData(value.data),
+    ...data,
     learning_version: versionOf(value),
     completed: value.completed === true,
     ...(value.failure ? { failure: value.failure } : {}),
@@ -256,21 +317,30 @@ function validateSnapshot(
   value: LearningSnapshot,
   domain: LearningDomain,
   target: string,
+  language?: LearningLanguage,
 ) {
   if (
     !value ||
-    value.protocol_version !== (domain === "reading-target" ? 2 : 1) ||
+    value.protocol_version !== 3 ||
+    !isLearningLanguage(value.learning_language) ||
+    (language !== undefined && value.learning_language !== language) ||
     value.domain !== domain ||
     value.target !== target ||
     !/^sha256:[a-f0-9]{64}$/.test(value.basis) ||
+    typeof value.content_revision !== "string" ||
     !value.content_revision ||
     !value.data ||
+    Array.isArray(value.data) ||
     typeof value.data !== "object"
   )
     throw new LocalDataError("invalid-data");
   if (domain === "reading-target") {
     const data = readingTargetData(value.data as PreparedData);
-    if (data.target.id !== target) throw new LocalDataError("invalid-data");
+    if (
+      data.target.id !== target ||
+      data.target.learning_language !== value.learning_language
+    )
+      throw new LocalDataError("invalid-data");
     return { ...value, data: data as unknown as LearningSnapshot["data"] };
   }
   return value;
@@ -278,17 +348,26 @@ function validateSnapshot(
 export function learningSubjectResource(
   domain: StoredLearningDomain,
   target: string,
+  language?: LearningLanguage,
 ): LocalResource<Subject> {
-  const id = subjectId(domain, target);
+  const expected =
+    domain === "study" && language === undefined
+      ? DEFAULT_LEARNING_LANGUAGE
+      : language;
+  if (expected !== undefined && !isLearningLanguage(expected))
+    throw new LocalDataError("invalid-data");
+  const id = subjectId(domain, target, expected);
   return {
-    id: `learning:${id}`,
+    // Item reads may discover a language that session start already knows.
+    // Share their flight and cooldown; subject() still checks every binding.
+    id: `learning:v3:${id}`,
     feature: "learning",
     collections: ["review-items"],
     checkpoints: [],
     recordIds: { "review-items": [id] },
     async read(context) {
-      const data = await subject(context, domain, target);
-      return { data, complete: !!data };
+      const data = await subject(context, domain, target, expected);
+      return { data, complete: !!data && !data.requiresPreparation };
     },
     async synchronize(context) {
       if (domain === "sentence" || domain === "reading") return;
@@ -296,7 +375,7 @@ export function learningSubjectResource(
         id: fenceId(id),
         snapshot: (await context.checkpoint(fenceId(id)))?.snapshot ?? null,
       };
-      const old = await subject(context, domain, target);
+      const old = await subject(context, domain, target, expected);
       // Pending and conflicted evidence owns its frozen basis and material.
       if (old?.head || old?.failure) return;
       let snapshot: LearningSnapshot;
@@ -308,6 +387,7 @@ export function learningSubjectResource(
           ),
           domain,
           target,
+          expected ?? old?.snapshot.learning_language,
         );
       } catch (error) {
         if (
@@ -326,6 +406,7 @@ export function learningSubjectResource(
       // Keep the opened answer/session's identity after our own acknowledgments.
       // A new due cycle or another device's mutation must acquire a fresh basis.
       const same =
+        !old?.requiresPreparation &&
         (old?.acceptedBasis ?? old?.snapshot.basis) === snapshot.basis &&
         snapshot.content_revision === old?.snapshot.content_revision;
       const keepSession =
@@ -374,14 +455,52 @@ export function learningContentRevision(content: {
   );
 }
 
+// Ordinary taps use the study evidence owner even when a mixed chapter has
+// no Sentence Study entry. Page/region coordinates cannot authorize a tap.
+function readingLookupLanguage(core: ReadingCore) {
+  if (!core.sentence_count || getEpubClientReaderMode(core) === "page") return;
+  const context = materialLanguage(core.metadata);
+  return context.learningLanguage ? context : undefined;
+}
+
+export async function prepareReadingLookups(
+  core: ReadingCore,
+  cache: ReadingMaterialOwner["cache"],
+) {
+  const language = readingLookupLanguage(core);
+  const runtime = getLocalDataRuntime(cache);
+  if (language && runtime)
+    await prepareLearningContent(
+      core.id,
+      learningContentRevision(core),
+      runtime,
+      language,
+    );
+}
+
 export async function prepareLearningContent(
   sourceId: string,
   revision: string,
   runtime = getLocalDataRuntime(),
-  options: { force?: boolean; signal?: AbortSignal } = {},
+  options: {
+    force?: boolean;
+    signal?: AbortSignal;
+    learningLanguage?: LearningLanguage | null;
+    contentLanguage?: string | null;
+  } = {},
 ) {
   if (!runtime) return undefined;
-  const resource = learningSubjectResource("study", sourceId);
+  const language = resolveLanguageContext({
+    contentLanguage: options.contentLanguage,
+    defaultLanguage: options.learningLanguage ?? undefined,
+  }).learningLanguage;
+  if (
+    !language ||
+    (options.learningLanguage !== undefined &&
+      language !== options.learningLanguage)
+  )
+    throw new LocalDataError("restricted");
+  const resource = learningSubjectResource("study", sourceId, language);
   // Only a direct user retry bypasses this resource's failed-read cooldown.
   // Ordinary entry and preparation recipes retain their existing scheduling.
   const saved = await readLocalResource(runtime, resource, {
@@ -389,13 +508,19 @@ export async function prepareLearningContent(
     signal: options.signal,
   });
   if (saved.failure) throw new LocalDataError(saved.failure);
-  if (saved.snapshot.content_revision !== revision) {
+  if (
+    saved.requiresPreparation ||
+    saved.snapshot.content_revision !== revision
+  ) {
     if (saved.head) throw new LocalDataError("conflict");
     const updated = await readLocalResource(runtime, resource, {
       refresh: true,
       signal: options.signal,
     });
-    if (updated.snapshot.content_revision !== revision)
+    if (
+      updated.requiresPreparation ||
+      updated.snapshot.content_revision !== revision
+    )
       throw new LocalDataError("conflict");
     return updated.data.progress as Progress;
   }
@@ -442,6 +567,7 @@ export async function readLearningTaskStates(
   tasks: readonly {
     key: string;
     kind: string;
+    learning_language?: LearningLanguage | null;
     item_id: number | string;
     due_at?: string | null;
     eligible?: boolean;
@@ -476,7 +602,27 @@ export async function readLearningTaskStates(
         const value = byId.get(taskSubjectId(task));
         const acknowledgement = accepted.get(task.key);
         if (task.kind === "reading_target") {
-          if (task.cycle === undefined) return false;
+          // A browse-only row cannot clear a restriction or repair a foreign
+          // subject. Only a newly eligible cycle can establish new evidence.
+          if (
+            task.eligible === false &&
+            value &&
+            (value.failure ||
+              value.snapshot?.protocol_version !== 3 ||
+              value.snapshot.learning_language !== task.learning_language)
+          )
+            return true;
+          if (
+            task.cycle === undefined ||
+            !isLearningLanguage(task.learning_language)
+          )
+            return false;
+          if (
+            value &&
+            (value.snapshot?.protocol_version !== 3 ||
+              value.snapshot.learning_language !== task.learning_language)
+          )
+            return false;
           if (acknowledgement && task.cycle < acknowledgement.transition)
             return true;
           // A pending/conflicted completion retires only its prepared cycle.
@@ -516,12 +662,14 @@ export async function readLearningTaskStates(
 function versionOf(value: Subject): LearningVersion {
   return {
     basis: value.snapshot.basis,
+    learning_language: value.snapshot.learning_language,
     content_revision: value.snapshot.content_revision,
   };
 }
 function assertVersion(value: Subject, version?: LearningVersion) {
   if (
     !version ||
+    version.learning_language !== value.snapshot.learning_language ||
     version.content_revision !== value.snapshot.content_revision ||
     (version.basis != null && version.basis !== value.snapshot.basis)
   )
@@ -569,7 +717,13 @@ export function learningQueueResource(
           missing++;
           continue;
         }
-        if (local.failure) {
+        if (
+          local.failure ||
+          (local.requiresPreparation
+            ? domain === "podcast"
+            : local.snapshot.protocol_version !== 3) ||
+          !isLearningLanguage(local.snapshot.learning_language)
+        ) {
           conflicts++;
           continue;
         }
@@ -644,6 +798,60 @@ function savedRead<T>(id: string, path: string): LocalResource<T> {
   };
 }
 
+const commandTypes: Record<LearningDomain, readonly string[]> = {
+  study: ["study.record", "study.enroll", "reading.lookup"],
+  podcast: [
+    "podcast.start",
+    "podcast.progress",
+    "podcast.complete",
+    "podcast.abandon",
+  ],
+  "reading-target": ["target.start", "target.help", "target.complete"],
+};
+
+function validEvidence(
+  domain: LearningDomain,
+  target: string,
+  language: LearningLanguage,
+  command: LearningCommand,
+) {
+  if (
+    !isLearningLanguage(language) ||
+    !Object.hasOwn(commandTypes, domain) ||
+    !commandTypes[domain].includes(command?.type)
+  )
+    return false;
+  if (
+    command.type === "reading.lookup" ||
+    command.type === "study.record" ||
+    command.type === "study.enroll"
+  ) {
+    const { value } = command;
+    return (
+      !!value &&
+      typeof value === "object" &&
+      "learning_language" in value &&
+      value.learning_language === language &&
+      value.source_id === target &&
+      nonnegativeInteger(value.sentence_index) &&
+      !("operation_id" in value) &&
+      (command.type !== "reading.lookup" ||
+        (isValidVocabularyLookup(command.value) &&
+          ["epub", "plain_text"].includes(command.value.source_type) &&
+          typeof command.value.context_sentence === "string" &&
+          !!command.value.context_sentence))
+    );
+  }
+  return domain === "reading-target"
+    ? isReadingTargetId(target)
+    : /^[1-9]\d*$/.test(target);
+}
+
+function freezeCommand(command: LearningCommand): LearningCommand {
+  // Copy nested arrays and event data before a serialized write can yield.
+  return JSON.parse(JSON.stringify(command));
+}
+
 export function registerLearning(
   runtime: LocalDataRuntime,
   content?: ReadingMaterialOwner,
@@ -651,7 +859,7 @@ export function registerLearning(
   const flights = new Map<string, Promise<unknown>>();
   function serial<T>(
     key: string,
-    action: (context: LocalReadContext) => Promise<T>,
+    action: (context: LocalReadContext, current: () => boolean) => Promise<T>,
   ): Promise<T> {
     const current = authService.captureLocalAdmissionGuard(),
       epoch = runtime.getAdmission()?.epoch;
@@ -661,7 +869,7 @@ export function registerLearning(
         const context = await runtime.context();
         if (!current() || runtime.getAdmission()?.epoch !== epoch)
           throw new LocalDataError("retired");
-        return action(context);
+        return action(context, current);
       })
       .finally(() => {
         if (flights.get(key) === work) flights.delete(key);
@@ -673,10 +881,11 @@ export function registerLearning(
     domain: StoredLearningDomain,
     target: string,
     signal?: AbortSignal,
+    language?: LearningLanguage,
   ) {
     const value = await readLocalResource(
       runtime,
-      learningSubjectResource(domain, target),
+      learningSubjectResource(domain, target, language),
       { signal },
     );
     if (value.failure) throw new LocalDataError(value.failure);
@@ -754,13 +963,13 @@ export function registerLearning(
         attempted?.has(target) ||
         saved?.head ||
         saved?.failure ||
-        (!retry && saved && missingOnly)
+        (!retry && saved && !saved.requiresPreparation && missingOnly)
       )
         continue;
       if (
         await attemptPreparation(
           context,
-          `learning:prepare:${subjectId(domain, target)}`,
+          `learning:prepare:v3:${subjectId(domain, target)}`,
           async () => {
             await runtime.synchronize(
               learningSubjectResource(domain, target),
@@ -797,28 +1006,51 @@ export function registerLearning(
     target: string,
     command: LearningCommand,
     version?: LearningVersion,
+    allowReread = true,
+    preparing?: ReturnType<LocalDataRuntime["pendingSynchronization"]>,
   ): Promise<LocalLearningSaved> {
-    const id = subjectId(domain, target);
+    const id = subjectId(domain, target, version?.learning_language);
     const fence = {
       id: fenceId(id),
       snapshot: (await context.checkpoint(fenceId(id)))?.snapshot ?? null,
     };
-    const old = await subject(context, domain, target);
+    const old = await subject(
+      context,
+      domain,
+      target,
+      version?.learning_language,
+    );
+    if (preparing && !preparing.isCurrent())
+      throw new LocalDataError("retired");
+    if (
+      allowReread &&
+      preparing &&
+      !old?.head &&
+      !old?.failure &&
+      (!old ||
+        old.requiresPreparation ||
+        old.snapshot.content_revision !== version?.content_revision)
+    ) {
+      // The reader can display text before the first study snapshot commits.
+      // Reopen under the original admission and recheck the exact version and
+      // edit fence. Already usable offline snapshots never wait on the network.
+      await preparing.work;
+      return saveIn(
+        context,
+        domain,
+        target,
+        command,
+        version,
+        false,
+        preparing,
+      );
+    }
     if (!old) throw new LocalDataError("missing");
     if (old.failure) throw new LocalDataError(old.failure);
+    if (old.requiresPreparation) throw new LocalDataError("conflict");
     if (domain === "study" || domain === "reading-target" || version)
       assertVersion(old, version);
-    const commandTypes: Record<LearningDomain, readonly string[]> = {
-      study: ["study.record", "study.enroll", "reading.lookup"],
-      podcast: [
-        "podcast.start",
-        "podcast.progress",
-        "podcast.complete",
-        "podcast.abandon",
-      ],
-      "reading-target": ["target.start", "target.help", "target.complete"],
-    };
-    if (!commandTypes[domain]?.includes(command.type))
+    if (!validEvidence(domain, target, old.snapshot.learning_language, command))
       throw new LocalDataError("invalid-data");
     if (
       "session" in command &&
@@ -841,10 +1073,9 @@ export function registerLearning(
       type === "reading.lookup"
     ) {
       if (
-        command.value.source_id !== target ||
-        !Number.isSafeInteger(command.value.sentence_index) ||
-        command.value.sentence_index == null ||
-        command.value.sentence_index < 0 ||
+        (type === "reading.lookup" &&
+          old.data.source_type &&
+          command.value.source_type !== old.data.source_type) ||
         command.value.sentence_index >= (old.data.sentence_total ?? 0)
       )
         throw new LocalDataError("invalid-data");
@@ -855,7 +1086,11 @@ export function registerLearning(
       type === "target.complete"
     ) {
       const data = readingTargetData(old.data);
-      if (!isReadingTargetId(command.attempt_id) || data.target.id !== target)
+      if (
+        !isReadingTargetId(command.attempt_id) ||
+        data.target.id !== target ||
+        data.target.learning_language !== old.snapshot.learning_language
+      )
         throw new LocalDataError("invalid-data");
       const attempt = data.attempt;
       if (type === "target.start") {
@@ -868,6 +1103,7 @@ export function registerLearning(
             return {
               status: "saved-local",
               operation_id: old.targetStartOperationId,
+              target_attempt: attempt,
             };
           throw new LocalDataError("conflict");
         }
@@ -942,6 +1178,7 @@ export function registerLearning(
         projectedRecord("review-sessions", value.sessionRef, {
           domain,
           target,
+          version: versionOf(old),
         }),
       );
     } else if (type === "podcast.progress") {
@@ -1020,27 +1257,48 @@ export function registerLearning(
       }
     }
     value.head = operationId;
-    await context.commit({
-      origin: "local",
-      ifCheckpoint: fence,
-      checkpoint: marker(id, operationId),
-      upserts: [subjectRecord(value), ...upserts],
-      operation: {
-        id: operationId,
-        command: "learning.evidence",
-        collection: "review-items",
-        entityId: id,
-        basis,
-        payload: {
-          protocol_version: domain === "reading-target" ? 2 : 1,
-          domain,
-          target,
-          content_revision: old.snapshot.content_revision,
+    const committed = await context
+      .commit({
+        origin: "local",
+        ifCheckpoint: fence,
+        checkpoint: marker(id, operationId),
+        upserts: [subjectRecord(value), ...upserts],
+        operation: {
+          id: operationId,
+          command: "learning.evidence",
+          collection: "review-items",
+          entityId: id,
           basis,
-          command,
-        } as never,
-      },
-    });
+          payload: localValue({
+            protocol_version: 3,
+            learning_language: old.snapshot.learning_language,
+            domain,
+            target,
+            content_revision: old.snapshot.content_revision,
+            basis,
+            command,
+          } satisfies LearningEvidencePayload),
+        },
+      })
+      .catch(async (error: unknown) => {
+        if (
+          allowReread &&
+          type === "target.complete" &&
+          !context.signal.aborted &&
+          error instanceof LocalDataError &&
+          error.code === "conflict"
+        ) {
+          const latest = (await context.checkpoint(fence.id))?.snapshot;
+          if (latest?.endsWith(":ack") && latest !== fence.snapshot)
+            return null;
+        }
+        throw error;
+      });
+    // An acknowledgement can win the local checkpoint race after the tap.
+    // No operation was saved; read the same subject once more and recheck the
+    // original material, attempt and evidence watermark before committing it.
+    if (committed === null)
+      return saveIn(context, domain, target, command, version, false);
     void runtime.flush().catch(() => undefined);
     return {
       status: "saved-local",
@@ -1061,8 +1319,37 @@ export function registerLearning(
     version?: LearningVersion,
   ) {
     // Saving never fetches a replacement basis for material already on screen.
-    return serial(subjectId(domain, target), (context) =>
-      saveIn(context, domain, target, command, version),
+    const intent = freezeCommand(command);
+    const frozenVersion = version && { ...version };
+    // Capture at the tap, before the serialized storage read can yield. Never
+    // initiate a refresh or follow one started later for different material.
+    const preparing =
+      domain === "study" &&
+      intent.type === "reading.lookup" &&
+      frozenVersion?.content_revision
+        ? runtime.pendingSynchronization(
+            learningSubjectResource(
+              domain,
+              target,
+              frozenVersion.learning_language,
+            ),
+          )
+        : undefined;
+    return serial(
+      subjectId(domain, target, frozenVersion?.learning_language),
+      (context, current) =>
+        saveIn(
+          context,
+          domain,
+          target,
+          intent,
+          frozenVersion,
+          true,
+          preparing && {
+            work: preparing.work,
+            isCurrent: () => current() && preparing.isCurrent(),
+          },
+        ),
     );
   }
   async function sentenceContext(target: string, signal?: AbortSignal) {
@@ -1203,6 +1490,7 @@ export function registerLearning(
             context,
             "reading-target",
             request.targetId,
+            request.learningLanguage,
           );
           check();
           // Restore the exact pending/conflicted owner before considering HTTP.
@@ -1210,17 +1498,32 @@ export function registerLearning(
           let value = old;
           if (!old?.head && !old?.failure && !request.localOnly) {
             try {
-              value = await readLocalResource(
-                runtime,
-                learningSubjectResource("reading-target", request.targetId),
-                {
-                  signal: context.signal,
-                  refresh:
-                    request.refresh ||
-                    old?.completed ||
-                    old?.data.eligible === false,
-                },
+              const resource = learningSubjectResource(
+                "reading-target",
+                request.targetId,
+                request.learningLanguage,
               );
+              const refresh = Boolean(
+                request.refresh ||
+                old?.requiresPreparation ||
+                old?.completed ||
+                old?.data.eligible === false,
+              );
+              // We already opened the durable owner above. Match the normal
+              // local-first read rule without queuing the same read twice.
+              const sync = runtime.synchronize(resource, refresh);
+              if (!old || refresh) {
+                await sync;
+                check();
+                value = await subject(
+                  context,
+                  "reading-target",
+                  request.targetId,
+                  request.learningLanguage,
+                );
+              } else {
+                void sync.catch(() => undefined);
+              }
             } catch (error) {
               if (!old?.completed) throw error;
               // A failed acquisition cannot undo an already durable completion.
@@ -1340,7 +1643,12 @@ export function registerLearning(
         }
         case "study.progress":
         case "study.highlights": {
-          const value = await prepared("study", request.sourceId, signal);
+          const value = await prepared(
+            "study",
+            request.sourceId,
+            signal,
+            request.learningLanguage,
+          );
           result =
             request.type === "study.progress"
               ? value.data.progress
@@ -1362,16 +1670,22 @@ export function registerLearning(
       version?: LearningVersion,
     ): Promise<T> {
       const target = String(itemId),
+        frozenVersion = version && { ...version },
         guard = authService.captureLocalAdmissionGuard(),
         epoch = runtime.getAdmission()?.epoch;
-      await prepared(domain, target);
+      await prepared(
+        domain,
+        target,
+        undefined,
+        frozenVersion?.learning_language,
+      );
       if (!guard() || runtime.getAdmission()?.epoch !== epoch)
         throw new LocalDataError("retired");
       return serial(subjectId(domain, target), async (context) => {
         let value = (await subject(context, domain, target))!;
-        if (value.completed || value.failure)
+        if (value.completed || value.failure || value.requiresPreparation)
           throw new LocalDataError(value.failure ?? "conflict");
-        if (version) assertVersion(value, version);
+        if (frozenVersion) assertVersion(value, frozenVersion);
         const resumed = !!value.sessionRef || !!value.data.session_id;
         if (!value.sessionRef) {
           await saveIn(context, domain, target, { type: `${domain}.start` });
@@ -1387,43 +1701,75 @@ export function registerLearning(
       });
     },
     async session(domain, reference, command) {
+      const intent = freezeCommand(command);
       const guard = authService.captureLocalAdmissionGuard(),
         epoch = runtime.getAdmission()?.epoch;
       const context = await runtime.context();
       const pointer = (
         await readRecord(context, "review-sessions", String(reference))
       )?.value as unknown as
-        { domain: LearningDomain; target: string } | undefined;
+        | { domain: LearningDomain; target: string; version: LearningVersion }
+        | undefined;
       if (!guard() || runtime.getAdmission()?.epoch !== epoch)
         throw new LocalDataError("retired");
-      if (!pointer || pointer.domain !== domain)
+      if (
+        !pointer ||
+        pointer.domain !== domain ||
+        !isLearningLanguage(pointer.version?.learning_language)
+      )
         throw new LocalDataError("missing");
       return serial(subjectId(domain, pointer.target), (captured) =>
-        saveIn(captured, domain, pointer.target, command),
+        saveIn(captured, domain, pointer.target, intent, pointer.version),
       );
     },
   });
   runtime.registerCommand({
     id: "learning.evidence",
     async execute(operation, context) {
-      const payload = operation.payload as unknown as {
-        protocol_version: 1 | 2;
-        domain: StoredLearningDomain;
-        target: string;
-        content_revision: string;
-        basis: string;
-        command: LearningCommand;
-      };
+      const payload = operation.payload as unknown as LearningEvidencePayload;
+      // Incompatible or corrupted journal rows retain their original payload
+      // and block dependent work. Never recreate them from current material.
       if (
-        payload.protocol_version !==
-        (payload.domain === "reading-target" ? 2 : 1)
+        payload?.protocol_version !== 3 ||
+        "operation_id" in payload ||
+        !validEvidence(
+          payload.domain,
+          payload.target,
+          payload.learning_language,
+          payload.command,
+        ) ||
+        operation.collection !== "review-items" ||
+        operation.entityId !==
+          subjectId(
+            payload.domain,
+            payload.target,
+            payload.learning_language,
+          ) ||
+        operation.basis !== payload.basis ||
+        !isReadingTargetId(operation.id) ||
+        !(
+          /^sha256:[a-f0-9]{64}$/.test(payload.basis) ||
+          (payload.basis?.startsWith("after:") &&
+            isReadingTargetId(payload.basis.slice(6)) &&
+            payload.basis.slice(6) !== operation.id)
+        )
       )
-        throw new LocalDataError("invalid-data");
+        return { status: "conflict" };
+      const owner = await subject(
+        context,
+        payload.domain,
+        payload.target,
+        payload.learning_language,
+      );
+      if (
+        !owner?.head ||
+        owner.failure ||
+        owner.requiresPreparation ||
+        owner.snapshot.content_revision !== payload.content_revision
+      )
+        return { status: "conflict" };
       try {
-        // Preserve retired pending evidence as conflict; never reinterpret or
-        // submit another legacy grade after the coordinated protocol change.
-        if (payload.domain === "sentence" || payload.domain === "reading")
-          throw new ApiError(409, "learning_evidence_retired");
+        const current = authService.captureRuntimeGuard();
         const receipt = await runWithRequestDeadline(
           (signal) =>
             apiPost<LearningReceipt>(
@@ -1431,18 +1777,21 @@ export function registerLearning(
               { ...payload, operation_id: operation.id },
               {
                 signal,
-                mutationNotification:
-                  payload.command.type === "target.start" ||
-                  payload.command.type === "target.help"
-                    ? "none"
-                    : "auto",
+                mutationNotification: "none",
               },
             ),
           requestDeadlineMs,
           context.signal,
         );
         if (
+          !receipt ||
           receipt.protocol_version !== payload.protocol_version ||
+          receipt.learning_language !== payload.learning_language ||
+          (payload.domain === "study" &&
+            receipt.result?.learning_language !== payload.learning_language) ||
+          !receipt.result ||
+          typeof receipt.result !== "object" ||
+          Array.isArray(receipt.result) ||
           receipt.operation_id !== operation.id ||
           receipt.domain !== payload.domain ||
           receipt.target !== payload.target ||
@@ -1451,9 +1800,39 @@ export function registerLearning(
           !/^sha256:[a-f0-9]{64}$/.test(receipt.basis)
         )
           throw new LocalDataError("invalid-data");
-        const old = await subject(context, payload.domain, payload.target);
+        const receiptFence = {
+          id: fenceId(operation.entityId),
+          snapshot:
+            (await context.checkpoint(fenceId(operation.entityId)))?.snapshot ??
+            null,
+        };
+        const old = await subject(
+          context,
+          payload.domain,
+          payload.target,
+          payload.learning_language,
+        );
+        if (payload.command.type === "reading.lookup") {
+          const expected = identifyLexicalItem(
+            payload.command.value.word,
+            payload.learning_language,
+          );
+          const result = receipt.result;
+          if (
+            "operation_id" in result ||
+            result.learning_language !== expected.learningLanguage ||
+            result.item_type !== expected.itemType ||
+            result.canonical_text !== expected.canonicalText ||
+            !nonnegativeInteger(result.id) ||
+            result.id < 1 ||
+            !["logged", "repeat_recorded", "duplicate_skipped"].includes(
+              String(result.status),
+            )
+          )
+            throw new LocalDataError("invalid-data");
+        }
         const records: LocalRecord[] = [];
-        // Enrollment is still protocol 1, but its new owner is a UUID target.
+        // Enrollment is owned by a UUID target.
         // Never coerce these IDs to numbers or invent one for local acceptance.
         if (
           payload.domain === "study" &&
@@ -1551,10 +1930,24 @@ export function registerLearning(
             };
           records.push(subjectRecord(value));
         }
+        if (!current() || context.signal.aborted)
+          throw new LocalDataError("retired");
+        if (
+          payload.command.type !== "target.start" &&
+          payload.command.type !== "target.help"
+        )
+          publishApiMutation(
+            context.scope,
+            "POST",
+            "/api/learning/local/evidence",
+          );
         return {
           status: "acknowledged",
           records,
           checkpoint: marker(operation.entityId, `${operation.id}:ack`),
+          // Replaying the exact receipt may retry; an obsolete projection
+          // must not replace a newer local help or completion.
+          ifCheckpoint: receiptFence,
         };
       } catch (error) {
         if (
@@ -1569,7 +1962,12 @@ export function registerLearning(
             (await context.checkpoint(fenceId(operation.entityId)))?.snapshot ??
             null,
         };
-        const old = await subject(context, payload.domain, payload.target);
+        const old = await subject(
+          context,
+          payload.domain,
+          payload.target,
+          payload.learning_language,
+        );
         const failure = [403, 404, 410].includes(error.status)
           ? "restricted"
           : "conflict";
@@ -1639,36 +2037,44 @@ export function registerLearning(
         let after = page.next,
           attempted = false;
         for (const record of page.records) {
-          if (!record.parent.startsWith("learning:workspace:v3:")) continue;
+          if (!record.parent.startsWith("learning:workspace:v4:")) continue;
           const row = record.value as Record<string, unknown>;
           const task = (row.task ?? row) as {
             kind?: string;
+            learning_language?: LearningLanguage;
             item_id?: unknown;
             eligible?: boolean;
             cycle?: number;
           };
           if (
             task.kind !== "reading_target" ||
+            !isLearningLanguage(task.learning_language) ||
             !task.eligible ||
             !isReadingTargetId(task.item_id)
           )
             continue;
-          const target = task.item_id;
-          const saved = await subject(context, "reading-target", target);
+          const target = task.item_id,
+            language = task.learning_language;
+          const saved = await subject(
+            context,
+            "reading-target",
+            target,
+            language,
+          );
           if (saved?.head || saved?.failure) continue;
           attempted = await attemptPreparation(
             context,
-            `learning:prepare:${subjectId("reading-target", target)}`,
+            `learning:prepare:v3:${language}:${subjectId("reading-target", target)}`,
             async () => {
               await runtime.synchronize(
-                learningSubjectResource("reading-target", target),
+                learningSubjectResource("reading-target", target, language),
                 true,
               );
-              if (!(await subject(context, "reading-target", target)))
+              if (!(await subject(context, "reading-target", target, language)))
                 throw new LocalDataError("missing");
             },
             false,
-            localInputDigest([target, task.cycle, row.revision]),
+            localInputDigest([language, target, task.cycle, row.revision]),
           );
           if (attempted) {
             after = { id: record.id, order: record.order };
@@ -1714,6 +2120,8 @@ export function registerLearning(
             const saved = record.value as unknown as Subject;
             const sourceId = saved.data.target?.source_id;
             if (
+              saved.snapshot.protocol_version !== 3 ||
+              !isLearningLanguage(saved.snapshot.learning_language) ||
               saved.failure ||
               saved.completed ||
               !sourceId ||
@@ -1784,13 +2192,29 @@ export function registerLearning(
         for (let offset = 0; offset < candidates.length; offset++) {
           const { sourceId, revision } =
             candidates[(start + offset) % candidates.length];
-          const saved = await subject(context, "study", sourceId);
-          if (saved?.head || saved?.failure) continue;
+          // This job discovers a chapter's language. Its cursor belongs to
+          // the source, not the account default. Once resolved, only the
+          // captured language can supply the evidence owner and edit fence.
+          const bindings = await Promise.all(
+            enabledLanguages.map(async (language) => {
+              const saved = await subject(context, "study", sourceId, language);
+              const fence = await context.checkpoint(
+                fenceId(subjectId("study", sourceId, language)),
+              );
+              return {
+                language,
+                blocked: Boolean(saved?.head || saved?.failure),
+                edit: fence?.snapshot ?? null,
+              };
+            }),
+          );
+          if (bindings.every((binding) => binding.blocked)) continue;
           if (
             await attemptPreparation(
               context,
-              `learning:prepare:${subjectId("study", sourceId)}`,
+              `learning:prepare:v3:material:${localInputDigest(sourceId)}`,
               async () => {
+                let language = DEFAULT_LEARNING_LANGUAGE;
                 if (content) {
                   if (content.cache.getScope() !== context.scope)
                     throw new LocalDataError("retired");
@@ -1813,32 +2237,29 @@ export function registerLearning(
                     learningContentRevision(core.data) !== revision
                   )
                     throw new LocalDataError("conflict");
-                  // A retained Reading neighbor is not necessarily a Study
-                  // subject. PAGEs can carry live text without sentence learning.
-                  if (!isSentenceStudyCapableBundle(core.data)) return;
+                  const resolved = readingLookupLanguage(core.data);
+                  if (!resolved) return;
+                  language = resolved.learningLanguage;
                 }
+                if (
+                  !bindings.some(
+                    (binding) =>
+                      binding.language === language && !binding.blocked,
+                  )
+                )
+                  return;
                 await runtime.synchronize(
-                  learningSubjectResource("study", sourceId),
+                  learningSubjectResource("study", sourceId, language),
                   true,
                 );
-                if (!(await subject(context, "study", sourceId)))
+                if (!(await subject(context, "study", sourceId, language)))
                   throw new LocalDataError("missing");
               },
               false,
               await preparationRevision(
                 context,
                 "learning",
-                localInputDigest(
-                  JSON.stringify([
-                    sourceId,
-                    revision,
-                    (
-                      await context.checkpoint(
-                        fenceId(subjectId("study", sourceId)),
-                      )
-                    )?.snapshot ?? null,
-                  ]),
-                ),
+                localInputDigest([sourceId, revision, bindings]),
                 sourceId,
               ),
             )

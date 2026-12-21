@@ -9,6 +9,7 @@ import type { StudyHighlightsLoader } from "../utils/readSentenceStudyHighlights
 ).IS_REACT_ACT_ENVIRONMENT = true;
 const sourceId = "epub:book@u8:0";
 const summary = {
+  learning_language: "en",
   source_id: sourceId,
   word_clicks: [],
   phrase_clicks: [],
@@ -51,6 +52,7 @@ describe("Sentence Study completion read owner", () => {
       await result.start({
         sourceId,
         totalSentences: 3,
+        learningLanguage: "en",
         isCurrent: () => true,
       });
     });
@@ -72,6 +74,7 @@ describe("Sentence Study completion read owner", () => {
         await result.start({
           sourceId,
           totalSentences: 3,
+          learningLanguage: "en",
           isCurrent: () => true,
           onDenied: denied,
         });
@@ -92,6 +95,7 @@ describe("Sentence Study completion read owner", () => {
       first = result.start({
         sourceId,
         totalSentences: 3,
+        learningLanguage: "en",
         isCurrent: () => true,
       });
     });
@@ -100,6 +104,7 @@ describe("Sentence Study completion read owner", () => {
       await result.start({
         sourceId,
         totalSentences: 3,
+        learningLanguage: "en",
         isCurrent: () => true,
       });
     });
@@ -123,6 +128,7 @@ describe("Sentence Study completion read owner", () => {
         pending = result.start({
           sourceId,
           totalSentences: 3,
+          learningLanguage: "en",
           isCurrent: () => current,
           onDenied: denied,
         });

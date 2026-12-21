@@ -143,7 +143,7 @@ Local-Only progress continues through the Python sidecar.
 - Mobile saved-download and favorite episode rows share the presentation in `PodcastHomeSurfaces.tsx`: 80-point artwork with a corner playback badge, a two-line title, secondary metadata, and unboxed actions below the copy. Downloads retain file size, duration, and confirmed removal. Finished downloads use only a slightly muted title, without a completion check, `Completed` text, or strikethrough; artwork and playback controls stay unchanged. Listening progress remains saved, and the title action exposes completion to accessibility services. The screen and Storybook use the same downloaded-row component.
 - Mobile feed rows omit the repeated `Completed` metadata only in a settled Finished filter. Mixed lists and retained rows during filter updates keep that status; download progress, errors, paused/offline states, and transcript status remain independent.
 - Mobile Downloads/Favorites can hand the full player an opaque, episode-bound artwork preview token. The hint contains no image bytes or local file URI and never travels as an artwork URL in route parameters. The player acquires its own currently admitted warm cover lease; missing, expired or transient/no-store previews use the ordinary artwork path. Keep the preview image mounted beneath a transparent large-image layer, with no source swap or fade. Only a known thumbnail variant of the same episode artwork upgrades automatically; feed/publisher covers remain the selected presentation for that visit. Cache clearing, denial and account/epoch changes still withdraw the preview and fence late completions. This path does not prefetch a cover collection or gate audio startup.
-- Downloaded audio uses the semantic-success double-check icon in feed/favorite rows and actions. Do not replace the cloud icon used for offline navigation or connectivity states; downloaded removal still goes through its existing scope-specific confirmation.
+- Web/Desktop and Mobile episode rows use an empty open book before transcription and an open book with text when the transcript is ready. Download status is independent: use a down arrow over the tray before download and a semantic-success check over the same tray for saved audio. Keep the cloud for offline navigation and connectivity, and preserve the existing scope-specific removal behavior.
 - Pending/active/failed tasks use a compact two-line row with 32px artwork, a 56px minimum row, and 44px action targets. Retry is an unboxed 16px glyph. Keep tasks in the same scrolling list as saved episodes, not a separate task-center panel.
 - Failed rows show safe localized status without stale progress or provider errors. Retry restarts the transfer; cancel dismisses the failed task even after its controller has been released and must not delete saved audio. Web presentation accepts a 0–1 progress fraction; its download manager stores 0–100 percentages. Do not invent paused/pending runtime support on clients that do not provide it.
 
@@ -369,7 +369,7 @@ flowchart LR
 - Automatic recovery preserves the current queue, progress, and `PodcastSessionTracker`; duplicate errors from the failed source do not consume the retry budget before the replacement source is assigned. A replacement-source failure becomes explicit `failed` state, and a manual Retry resets the budget.
 - Normal Podcast playback and Podcast Intensive Listening are mutually exclusive. Entering or starting the unified Podcast player must pause `PodcastContext`, and a pending normal source must not auto-play after that handoff.
 - Normal-mode playback should integrate `navigator.mediaSession` handlers and interruption recovery flags (`intendedPlaying`, `resumePending`), with auto-resume only on foreground return (`visibilitychange`/`pageshow`) and never for explicit pause or near-end completion.
-- Relay playback and new relay downloads require the saved opt-in (`podcastProxyPlaybackEnabled`, default off) and `podcast_audio.relay_allowed: true` from authenticated, non-cacheable `GET /api/client-policy`. Without permission, a new source uses publisher audio; existing local copies still take precedence. The policy never rewrites the opt-in. See [Client Policy configuration](environment-configuration.md#client-policy-podcast-audio-and-beta-features).
+- Relay playback and new relay downloads require the saved opt-in (`podcastProxyPlaybackEnabled`, default off) and `features.podcast_audio_relay.state === "available"` from the [shared capability response](api-client.md#backend-capabilities). Without permission, a new source uses publisher audio; existing local copies still take precedence. The policy never rewrites the opt-in. See [Client Policy configuration](environment-configuration.md#client-policy-podcast-audio-and-beta-features).
 - Playback reuses `/api/podcast/episode/{id}/download` with scoped `media_token` values from single/batch playback-token endpoints; browser and native media elements can issue delayed Range requests after network or background interruptions. Turning off the relay rejects token issuance and subsequent relay requests, including GET/HEAD with old tokens and Nginx cache hits. It does not delete downloaded files or bytes already delivered to a player. RSS fetches are independent and remain on the server.
 
 ## Intensive Player Bundle Memory Boundary
@@ -469,10 +469,11 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 
 ## Podcast Live CC
 
-- Podcast Intensive Listening uses one transcript-backed flow on Web and Mobile. Do not expose separate Focus/Intensive modes: enter in `Mask` and keep one action-labelled visibility toggle in the same header row as episode identity and Session Tools. While masked it displays `Show`; while visible it displays `Mask`.
+- Podcast Intensive Listening uses one transcript-backed flow on Web and Mobile. Do not expose separate Focus/Intensive modes: enter in `Mask` and keep one toggle labelled for the next action (`Show` while masked, `Mask` while visible). Web keeps it in the header with episode identity and Session Tools. Mobile places it above Back to playing sentence in the transcript viewport.
 - In `Mask`, blur hidden sentence text and row timestamps, hide the decorative playback pulse while retaining its space, and keep obscured content out of accessibility. Manual and final-replay context reveals expose sentence text and timestamps; revealed words/collocations support direct lookup even outside the playing row. Manual reveals persist through time and sentence navigation until the visibility toggle or content identity changes.
 - Visibility changes preserve the visible transcript neighborhood without moving the audio clock. On Web, keep the same sentence renderer and mounted tokens across Show, Mask, and reveals; verify switching with browser-frame geometry assertions, not only mounted-slot tests. On native Mobile, use one wrapping text node under the veil until the row is revealed. Keep list identity and size anchoring so differences in wrapping after interactive words mount do not send the reader away from the visible cue.
 - Manual browsing pauses auto-follow on Web/Desktop and in native Mobile Podcast Intensive Listening. Back to playing sentence returns to the live row and resumes following without seeking. Explicit transcript sentence play/replay resumes following and returns to its target; Web/Desktop previous/next controls and Mobile Study Basket jumps and Mark replay do the same. Revealing masked text or looking up words does not resume following. Intensive progress supports tap seeking and drag preview with one seek on release. Quick Jump still rejects the global Mask mode, including manually revealed rows; direct pointer lookup is a separate interaction. `Mark` may replay the current sentence using the persisted total-play count, and optional final-play context remains bounded to the overlapping replay window.
+- Intensive Listening and saved Clip Review use the same repeat icon for an A–B range: **A** before placing the start, **B** while awaiting the end, and **AB** when the loop is active. Keep the rounded arrows static and preserve the existing button border: outlined in Intensive Listening, borderless in saved Clip Review. Use secondary text color for **A** and primary text color for **B** and **AB**. Keep this distinct from the sentence Loop and Mark controls.
 - Live CC belongs to normal podcast playback, not to Intensive Listening.
 - Web Live CC is owned by `apps/web/src/context/PodcastContext.tsx` and rendered from `apps/web/src/components/podcast/PlayerBar.tsx`.
 - Live CC enabled lifecycle is distinct from its playback-coupled runtime status. Publish activation once when the current enabled session first reaches `listening` or `synced`, and publish deactivation once after an explicit shutdown. Playback pause/resume or seek may move status between `paused` and `listening`/`synced` in Ongoing Activity, but must not create default Recent Actions that repeatedly announce Live CC pause or activation.
@@ -483,11 +484,10 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 - Current non-Android mobile Live CC transport uses `expo-audio` `AudioPlayer` sample events through `AudioService.startLiveCaptionSampleStream`, then `apps/mobile/src/features/podcast/mobileLiveCaptionController.ts` streams resampled binary PCM to `/api/voice/captions/ws` in `continuous` mode.
 - Mobile should only enable the `Live CC` control when the episode has a playable audio URI and the native transport supports sampling. Android capability comes from the Media3 module, not whether an episode has finished loading; an early activation waits for actual playback through the controller's deferred-start lifecycle. Sample attachment still requires a loaded player. Subscribe to availability changes without subscribing the full player screen to progress ticks, and recheck eligibility at activation rather than capturing a render-time result. Loading must never be reported as an unsupported device.
 - Android Expo audio sampling is Visualizer-backed waveform data, not decoded PCM; do not request `RECORD_AUDIO` or enable Android Live CC through that path. Android Live CC uses the `apps/mobile/modules/lumora-media3-audio` Media3 PCM tap so captions consume decoded audio from the same playback pipeline.
-- Live CC provider routing is backend-owned by one explicitly configured default profile. Product clients do not select a provider or upstream URL; they use the same authenticated `/api/voice/captions/ws` contract as dictation.
+- Discovery expiry alone does not end an authorized caption stream. Check the current offer and consent again after credentials, before opening a new stream. A withdrawn offer is not a connection error. Likewise, check Clip and alignment uploads at dispatch; never repeat a submitted request to recover discovery.
+- The backend selects the [profile assigned to `live_cc`](environment-configuration.md#speech-recognition-profiles) independently of `dictation`. Both use the authenticated `/api/voice/captions/ws` contract. Product clients do not select providers or upstream URLs.
 - Live partials are revisioned replacement snapshots per segment, not append-only deltas. Web and Mobile keep final segments and replace only the current partial. Mobile seek/re-anchor starts a fresh caption session because the public protocol intentionally has no vendor-shaped commit/reset control.
-- Live CC upstream WebSocket proxying is controlled by `REALTIME_CAPTION_USE_PROXY`; default `true` preserves use of global `PROXY_URL`, while `false` bypasses it for Live CC only.
-- Fun-ASR Live CC uses DashScope's realtime WebSocket protocol behind the backend adapter and reuses `DASHSCOPE_API_KEY`; select it with `REALTIME_CAPTION_PROVIDER=fun_asr` and include `fun_asr` in `REALTIME_CAPTION_ENABLED_PROVIDERS`.
-- Xfyun RTASR Live CC uses Xfyun's realtime WebSocket protocol behind the backend adapter and requires `XFYUN_RTASR_APP_ID`, `XFYUN_RTASR_ACCESS_KEY_ID`, and `XFYUN_RTASR_ACCESS_KEY_SECRET`; select it with `REALTIME_CAPTION_PROVIDER=xfyun_rtasr` and include `xfyun_rtasr` in `REALTIME_CAPTION_ENABLED_PROVIDERS`.
+- Alibaba Fun-ASR and iFLYTEK WebSockets honor `REALTIME_CAPTION_USE_PROXY` (default `true`) and the configured `PROXY_URL`. Voxtral is loopback-only and never proxied. See [Realtime Captions](voice-integrations.md#realtime-captions) for permissions and session limits.
 - Live CC output is ephemeral and must not be persisted as canonical `PodcastEpisode.transcript_segments` unless a later explicit draft-review/promotion workflow is designed.
 - Intensive Listening should not show Live CC controls; it uses completed transcript segments.
 
@@ -495,12 +495,13 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 
 - Current job-architecture design: [Podcast transcription job architecture](../plans/2026-07-06-podcast-transcription-job-architecture-design.md).
 - Mobile Live CC / Intensive alignment design: `docs/plans/2026-05-03-mobile-podcast-live-cc-intensive-alignment-design.md`.
-- Deployment modes: `docs/playbooks/podcast-transcription-deployment-modes.md`.
-- Architecture: client-server, optional remote transcription.
+- [Deployment modes](podcast-transcription-deployment-modes.md): assign `podcast_transcription` to one Alibaba file, authenticated worker or installed local route. An installed engine alone does not enable server Podcast jobs. Admission binds the route to the job; a timeout, restart or configuration change must never trigger another submission.
+- Only the qualified Alibaba `fun-asr` route accepts a stored publisher URL. A remote upload needs a staging base the selected executor can reach. Connected Desktop's local default, worker requests and Audiobooks do not inherit the Podcast profile's credentials.
 - Engines in `app/services/transcription/`:
+  - `aliyun_bailian.py` (Alibaba file ASR)
   - `remote.py` (remote GPU worker HTTP client)
   - `sensevoice.py` (local SenseVoice GPU)
-  - `faster_whisper_engine.py` (local faster-whisper; `TRANSCRIPTION_LOCAL_ENGINE=faster_whisper` or per-request `remote_provider=faster_whisper`)
+  - `faster_whisper_engine.py` (local faster-whisper; `TRANSCRIPTION_LOCAL_ENGINE=faster_whisper`)
   - `aligned_asr_engine.py` (CUDA-only: `qwen3_asr` and `cohere_transcribe` use the pinned Qwen3 Forced Aligner; `cohere_transcribe_2_nano` uses Nano's native English word timestamps without Qwen)
 - Aligned ASR owns native-BF16-or-FP16 selection (never emulated BF16), non-overlapping 240-second canonical chunks, and fail-closed result validation. Default low-memory mode releases GPU models after use and unloads the recognizer before loading a separate aligner. Opt-in `TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED=true` retains the configured engine's models across jobs, with `TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS=600` by default; idle cleanup waits for active/queued jobs, and failures reset retained models. See the deployment playbook for memory qualification. Routers and Podcast persistence continue to consume only `TranscriptionResult`.
 - For `cohere_transcribe`, `TRANSCRIPTION_COHERE_BATCH_SIZE=1..8` controls only processor-row micro-batching, not files, chunks, or concurrent jobs. Keep the default `1` for maximum compatibility; the tested RTX 2080 Ti can use `8`. Qwen remains batch 1. Both Cohere engines generate the first real FP16 row alone before batching others, preserving the processor's row order without duplicate inference.
@@ -510,7 +511,7 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 
 ### Transcription APIs
 
-- Capability: `GET /api/podcast/transcription/capability` advertises Mobile input
+- `features.podcast_transcription` advertises Mobile input
   and Connected Desktop execution separately from usage policy. For a new
   publisher job, `POST /api/podcast/episode/{id}/transcription-job` accepts the
   episode ID in the route and `executor=publisher_url` in JSON, with no audio.
@@ -520,7 +521,7 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 - Remote worker job pattern: `POST /api/transcribe/jobs` + `GET /api/transcribe/jobs/{job_id}`.
 - App task batch reads return each accessible episode's owning user's active task, or latest terminal attempt when no task is active. `/transcription-jobs/current` and queue admission remain active-only. A stale task is returned as `interrupted`, not silently dropped from the batch; clients map interrupted/cancelled tasks to a retryable failure. Other users' jobs and unsubscribed episodes are not substitutes for the requesting user's task.
 - The same batch response includes `transcripts` with lightweight published `revision`/`available` pairs. This content read follows `/content/player/podcast`'s authenticated shared-episode access, independently of per-user task/subscription access; an unsubscribed saved episode can still validate its public content without exposing another user's job.
-- Remote mode supports `audio_url` so worker can fetch media directly.
+- For `mobile_upload` the worker can fetch an `audio_url` for a temporary staged artifact. That is not a publisher URL. Retain the artifact when submission is uncertain; do not retry against another route.
 - Desktop local executor failures report through `POST /api/podcast/transcription-jobs/{job_id}/failure`. The backend accepts this transition only for the owning user's `desktop_local` job and updates the episode summary to `failed`, so list surfaces do not rehydrate a permanent active spinner.
 
 ### Data and Frontend Contracts
@@ -545,25 +546,24 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 
 - **Settings → AI permissions → Podcast subtitles** is one default-off choice
   (stored as `live_cc`) for Live CC and tap-to-align. Disclose the audio and
-  actual recipient for each configured use. A saved Live CC grant also allows
-  Alignment; there is no second prompt or stored choice. Alignment runs only
-  on tap and does not turn on Live CC. Clips, Dictation, and full-episode
-  transcription remain separate.
+  actual recipient for each configured use. Enabling alignment does not
+  reset the saved Live CC choice.
+  Alignment runs only on tap and does not turn on Live CC. Clips, Dictation,
+  and full-episode transcription remain separate.
 - Settings includes `alignment_recipients` on the `live_cc` choice when the
-  route is configured. The private capability endpoint and player require an
-  enabled grant. `POST /api/podcast/episode/{id}/align-transcript` checks the
+  route is configured. `features.podcast_alignment` advertises general support;
+  the player additionally requires an enabled Live CC grant. `POST /api/podcast/episode/{id}/align-transcript` checks the
   initiating grant before reading PCM, before the provider opens, and at each
   provider audio send.
 - Input is a bounded 15/30-media-second window of actual playback PCM16 mono
   16 kHz, its media start/end, and the displayed transcript revision. No publisher
   URL or local file path is accepted. Post-speed PCM timestamps are mapped through
   the supplied media interval; native pre-speed PCM retains a 1:1 mapping.
-- Alignment uses a named Fun-ASR profile selected for `podcast_alignment` in
-  [`REALTIME_ASR.use_profiles_for`](environment-configuration.md#realtime-asr-profiles)
-  and requires `PODCAST_ALIGNMENT_ENABLED` (default true). It does not use a
-  legacy key or fall back to the Live CC route. Disclose Alibaba Cloud as the
-  recipient of up to 30 seconds of played audio per window; playback does not
-  send alignment PCM until the opted-in learner taps the action.
+- [Assign `podcast_alignment`](environment-configuration.md#speech-recognition-profiles)
+  to a route that returns ordered word times (currently Alibaba Fun-ASR
+  realtime). A disclosed Live CC route is required, not an active caption
+  session. There is no fallback to that route or to Clip. Only the alignment
+  destination receives the requested window, up to 30 seconds of played audio.
 - Preserve native word timing through text normalization and confidence checks.
   Ambiguous/repeated text, unrelated speech and contradictory timing anchors
   return no offset. Only `matched` contains a correction; positive offsets delay
@@ -617,20 +617,22 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   on narrow screens). Normal playback maintains bounded PCM history without
   polling recognition. No episode download or existing subtitles are required;
   the action does not change episode transcripts or subtitle offsets.
-- Authenticated `GET /api/podcast/recent-transcription/capability` and
+- `features.podcast_recent_transcription` and the authenticated
   `POST /api/podcast/episode/{id}/transcribe-recent` use
-  [dedicated Clip settings](environment-configuration.md#podcast-clip-transcription).
+  [the profile assigned to `clip`](environment-configuration.md#podcast-clip-transcription).
   The backend checks Clip consent before reading PCM and rechecks it immediately
-  before sending a single WAV to `qwen3-asr-flash` over HTTPS. There is no fallback
-  or episode transcript write. The existing admission limits, upload bounds,
-  deadlines and disconnect cancellation still apply. Clip is unavailable under
-  hosted usage enforcement.
+  before sending a single WAV to the configured Clip ASR model over HTTPS. There
+  is no fallback or episode transcript write. The existing admission limits,
+  upload bounds, deadlines and disconnect cancellation still apply. Clip is
+  unavailable under hosted usage enforcement.
 - `prepare_audio=true` adds capture stage/rate validation and returns the same
   normal-tempo PCM supplied to ASR. Native pre-speed PCM passes through unchanged;
   post-speed Web/Desktop PCM uses bounded inverse-tempo FFmpeg processing.
   Capability fields `prepared_audio` and `tempo_restoration` distinguish the
-  response contract and conversion support. Empty text means no speech; there is
-  no word-timing requirement or automatic 30-second fallback.
+  response contract and conversion support. Alibaba Fun-ASR Flash and
+  Deepgram may return timed spans on this exact WAV clock. Alibaba Qwen
+  ASR Flash is text-only. Empty text means no speech;
+  there is no automatic 30-second fallback.
 - Capture belongs to the normal playback owner, so opening the full player does
   not start the history from zero. Expo Audio normal playback requests
   `enableRecentAudioWithSampling`; the native `supportsRecentAudioSampling`

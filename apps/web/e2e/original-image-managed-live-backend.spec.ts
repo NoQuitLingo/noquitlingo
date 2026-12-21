@@ -7,10 +7,16 @@ import {
   type APIRequestContext,
   type APIResponse,
   type Locator,
-  type Page,
   type Request,
   type Response,
 } from "@playwright/test";
+import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
+import {
+  fetchSafe,
+  matchesImageRetention,
+  useServerPronunciation,
+} from "./helpers/managedImageDelivery";
+import { uploadReadingBook } from "./helpers/managedReading";
 
 // The existing Python harness owns App/SQLite/local bytes/Vite/Chromium and drain.
 // No API, image decode, React hook, Blob, fetch or publication is substituted.
@@ -77,20 +83,13 @@ type BrowserRead = {
   credentialFree: boolean;
   status?: number;
   mime?: string;
-  privateNoStore?: boolean;
+  retentionValid?: boolean;
   image?: ImageId;
   byteCount?: number;
   sha256?: string;
 };
 const digest = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
-const privateNoStore = (value = "") => {
-  const directives = value
-    .toLowerCase()
-    .split(",")
-    .map((part) => part.trim());
-  return directives.includes("private") && directives.includes("no-store");
-};
 const mime = (value = "") => {
   const type = value.split(";")[0].trim().toLowerCase();
   return [
@@ -113,21 +112,6 @@ const credentialFree = (url: URL) =>
 
 // Raw Playwright HTTP errors can include auth headers or the legacy asset's
 // query token. Keep those capabilities in memory, never in failure/evidence text.
-async function fetchSafe(
-  request: APIRequestContext,
-  url: string,
-  options: Parameters<APIRequestContext["fetch"]>[1] = {},
-) {
-  try {
-    return await request.fetch(url, {
-      timeout: 15_000,
-      maxRedirects: 0,
-      ...options,
-    });
-  } catch {
-    throw new Error("Owned backend request did not complete");
-  }
-}
 async function jsonSafe(response: APIResponse | Response) {
   try {
     return await response.json();
@@ -162,7 +146,7 @@ async function account(request: APIRequestContext, name: "alice" | "bob") {
     (
       await fetchSafe(request, "/api/auth/register", {
         method: "POST",
-        data: credentials,
+        data: { ...credentials, terms_version: SIGNUP_TERMS_VERSION },
       })
     ).status(),
   ).toBe(201);
@@ -173,20 +157,6 @@ async function account(request: APIRequestContext, name: "alice" | "bob") {
   expect(login.status()).toBe(200);
   const { access_token } = await jsonSafe(login);
   return { credentials, headers: { Authorization: `Bearer ${access_token}` } };
-}
-async function uploadReading(page: Page, filename: string) {
-  const picker = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Add files", exact: true }).click();
-  await (await picker).setFiles(path.join(root!, filename));
-  await expect(
-    page.getByRole("dialog", { name: "Choose a category", exact: true }),
-  ).toHaveCount(0);
-  const progress = page.getByTestId("content-upload-progress");
-  await expect(progress).toContainText("Files added", { timeout: 90_000 });
-  await expect(progress).toContainText("1 of 1 finished");
-  await progress
-    .getByRole("button", { name: "Dismiss upload status", exact: true })
-    .click();
 }
 function selectedUrl(
   value: unknown,
@@ -317,7 +287,7 @@ test("prose originals use sparse negotiated Blob delivery while a large original
     conditional: boolean;
     status: number;
     mime: string;
-    privateNoStore: boolean;
+    retentionValid: boolean;
     byteCount: number;
     sha256?: string;
     storeOpens: number;
@@ -365,7 +335,7 @@ test("prose originals use sparse negotiated Blob delivery while a large original
         : "other",
       sameOrigin: url.origin === origin,
       bearerPresent: /^Bearer \S+$/.test(req.headers().authorization ?? ""),
-      negotiated: req.headers()[accept.toLowerCase()] === "v2",
+      negotiated: req.headers()[accept.toLowerCase()] === "v3",
       credentialFree: credentialFree(url),
     };
     transfers.push({ request: req, read });
@@ -381,8 +351,10 @@ test("prose originals use sparse negotiated Blob delivery while a large original
     transfer.response = response;
     transfer.read.status = response.status();
     transfer.read.mime = mime(response.headers()["content-type"]);
-    transfer.read.privateNoStore = privateNoStore(
-      response.headers()["cache-control"],
+    transfer.read.retentionValid = matchesImageRetention(
+      new URL(response.url()),
+      response.headers(),
+      response.status(),
     );
   });
 
@@ -405,6 +377,7 @@ test("prose originals use sparse negotiated Blob delivery while a large original
     const alice = await account(request, "alice");
     const bob = await account(request, "bob");
     expect((await probes.storageState()).cookies.length).toBe(0);
+    await useServerPronunciation(request, alice.headers);
     await page.goto("/login");
     await page
       .getByRole("textbox", { name: "Email address", exact: true })
@@ -424,7 +397,7 @@ test("prose originals use sparse negotiated Blob delivery while a large original
           new URL(response.url()).pathname === "/api/content/uploads" &&
           response.request().method() === "POST",
       ),
-      uploadReading(page, fixture.filename),
+      uploadReadingBook(page, path.join(root!, fixture.filename)),
     ]);
     expect([200, 202]).toContain(created.status());
     const { upload_id } = await jsonSafe(created);
@@ -566,12 +539,16 @@ test("prose originals use sparse negotiated Blob delivery while a large original
             url.searchParams.get("path") === expected.path)
         );
       });
+    const reader = page.getByRole("main");
     for (const expected of fixture.images) {
       phase = `${expected.id}: real decoded original and HTTP digest`;
-      const image = page
-        .getByRole("main")
-        .getByRole("img", { name: expected.alt, exact: true });
-      await image.scrollIntoViewIfNeeded();
+      const byAlt = page.getByRole("img", { name: expected.alt, exact: true });
+      // The lazy placeholder is replaced when the Blob arrives; the figure stays.
+      await reader
+        .getByRole("figure")
+        .filter({ has: byAlt })
+        .scrollIntoViewIfNeeded();
+      const image = reader.locator(byAlt);
       decoded.push(
         await decodedImage(image, expected, expected.id !== "large-png"),
       );
@@ -599,7 +576,7 @@ test("prose originals use sparse negotiated Blob delivery while a large original
           bearerPresent: true,
           negotiated: true,
           credentialFree: true,
-          privateNoStore: true,
+          retentionValid: true,
         });
         const observed = new URL(transfer.request.url());
         expect(
@@ -705,12 +682,17 @@ test("prose originals use sparse negotiated Blob delivery while a large original
         method,
         headers: {
           ...headers,
-          ...(negotiated ? { [accept]: "v2" } : {}),
+          ...(negotiated ? { [accept]: "v3" } : {}),
           ...(etag ? { "If-None-Match": etag } : {}),
         },
       });
       const body = await bytesSafe(response);
       const metadata = response.headers();
+      const retentionValid = matchesImageRetention(
+        new URL(response.url()),
+        metadata,
+        response.status(),
+      );
       const storeOpens = (await storeReads()) - before;
       const fullImage = expectedStatus === 200 && method === "GET";
       http.push({
@@ -721,13 +703,13 @@ test("prose originals use sparse negotiated Blob delivery while a large original
         conditional: Boolean(etag),
         status: response.status(),
         mime: mime(metadata["content-type"]),
-        privateNoStore: privateNoStore(metadata["cache-control"]),
+        retentionValid,
         byteCount: body.length,
         sha256: fullImage ? digest(body) : undefined,
         storeOpens,
       });
       expect(response.status(), `${phase}: ${method}`).toBe(expectedStatus);
-      expect(privateNoStore(metadata["cache-control"])).toBe(true);
+      expect(retentionValid).toBe(true);
       expect(Boolean(metadata.location)).toBe(false);
       expect(
         metadata.vary

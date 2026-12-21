@@ -58,7 +58,7 @@ describe("provider capability helpers", () => {
     ).toBe(true);
   });
 
-  it("supports legacy transcription endpoint settings while the desktop snapshot migrates", () => {
+  it("does not enable transcription from a Desktop job endpoint", () => {
     const settings = {
       transcriptionRemoteUrl: "http://127.0.0.1:9000/api/transcribe",
       providerSettings: {
@@ -70,10 +70,15 @@ describe("provider capability helpers", () => {
       },
     };
 
-    expect(getConfiguredDesktopProviderDomains(settings)).toEqual([
-      "voice",
-      "transcription",
-    ]);
+    expect(getConfiguredDesktopProviderDomains(settings)).toEqual(["voice"]);
+    expect(
+      getDesktopProviderRuntimeCapability(settings, "transcription"),
+    ).toMatchObject({
+      mode: "disabled",
+      configured: false,
+      endpointUrl: "",
+      sendsContentOffDevice: false,
+    });
   });
 
   it("describes provider runtime network and off-device behavior", () => {
@@ -115,21 +120,6 @@ describe("provider capability helpers", () => {
       ),
     ).toMatchObject({
       domain: "ocr",
-      mode: "remote",
-      configured: true,
-      requiresNetwork: true,
-      sendsContentOffDevice: true,
-    });
-  });
-
-  it("maps legacy transcription settings into runtime capability status", () => {
-    expect(
-      getDesktopProviderRuntimeCapability(
-        { transcriptionRemoteUrl: "http://127.0.0.1:9000/api/transcribe" },
-        "transcription",
-      ),
-    ).toMatchObject({
-      domain: "transcription",
       mode: "remote",
       configured: true,
       requiresNetwork: true,

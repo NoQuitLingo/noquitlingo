@@ -2,6 +2,13 @@
 
 import json
 
+from app.assistant_config import MODEL_PROFILES
+
 from . import MESSAGE
 
-print(json.dumps(MESSAGE.json_schema(), ensure_ascii=True))
+schema = MESSAGE.json_schema()
+# Validate the recipient on clients without copying the deployment allowlist.
+schema["x-model-providers"] = {
+    model_id: profile.provider for model_id, profile in MODEL_PROFILES.items()
+}
+print(json.dumps(schema, ensure_ascii=True))

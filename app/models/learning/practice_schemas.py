@@ -3,9 +3,9 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.core.language_schemas import FeedbackMode
+from app.models.core.language_schemas import FeedbackMode, LearningLanguage
 
 DifficultyPreference = Literal["auto", "easy", "core", "stretch"]
 PracticeSessionStatus = Literal["active", "completed", "abandoned"]
@@ -42,6 +42,9 @@ class PracticeSettingsUpdate(BaseModel):
 
 
 class PracticeRecommendRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    learning_language: LearningLanguage | None = None
     quick_action: Optional[str] = None
     check_in: Optional[str] = None
     timezone: str = "UTC"
@@ -59,6 +62,8 @@ class PracticeRecommendation(BaseModel):
 
 
 class PracticeStepCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     step_type: str
     prompt: Optional[str] = None
     user_input: Optional[str] = None
@@ -80,11 +85,15 @@ class PracticeStepRead(BaseModel):
 
 
 class PracticeFeedbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     labels: List[str] = Field(default_factory=list)
     note: Optional[str] = None
 
 
 class PracticeAIOutputRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     user_input: str
     prompt: Optional[str] = None
 
@@ -110,6 +119,8 @@ class PracticeContextRead(BaseModel):
 
 
 class PracticeTurnRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     message: str
     client_intent: Optional[str] = None
 
@@ -124,12 +135,15 @@ class PracticeTurnDecision(BaseModel):
 
 
 class PracticeCompleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     user_feedback: PracticeFeedbackRequest = Field(
         default_factory=PracticeFeedbackRequest
     )
 
 
 class PracticeSessionRead(BaseModel):
+    learning_language: LearningLanguage
     id: int
     day_id: int
     origin: str
@@ -148,6 +162,7 @@ class PracticeSessionRead(BaseModel):
 
 
 class PracticeDayRead(BaseModel):
+    learning_language: LearningLanguage
     id: int
     local_date: date
     timezone: str
@@ -186,6 +201,7 @@ class PracticeDaysResponse(BaseModel):
 
 
 class PracticeMemoryRead(BaseModel):
+    learning_language: LearningLanguage
     id: int
     kind: str
     content: str

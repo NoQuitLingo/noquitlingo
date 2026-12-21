@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type MutableRefObject,
@@ -23,7 +24,14 @@ import {
 import {
   usePodcastSubtitleUpdates,
   getActionFailureFeedback,
+  isRealtimeCaptionAvailable,
 } from "@lumoralingo/shared";
+import {
+  getClientCapabilitiesSnapshot,
+  useClientCapabilities,
+  useContinuingClientOffer,
+  watchClientOffer,
+} from "@lumoralingo/shared/client-policy";
 import {
   canUseRealtimeCaptionsForPodcastAudio,
   type PodcastAudioUrlSource,
@@ -69,9 +77,34 @@ export function usePodcastLiveCaptions({
   const { formatMessage, t, locale } = useI18n();
 
   const cache = getWebClientCache();
-  const { allowed, canUse, confirm } = useAiFeaturePermission("live_cc");
   const [liveCaptions, setLiveCaptions] = useState(
     createInitialLiveCaptionState,
+  );
+  const [canReadPrepared, setCanReadPrepared] = useState(false);
+  const offered = isRealtimeCaptionAvailable(
+    useClientCapabilities()?.features.captions,
+  );
+  const realtimeActive =
+    liveCaptions.source === "realtime" &&
+    liveCaptions.status !== "idle" &&
+    liveCaptions.status !== "error";
+  const streaming = useContinuingClientOffer(
+    offered,
+    realtimeActive ? "live-cc" : null,
+  );
+  const offeredRef = useRef(offered);
+  const streamingRef = useRef(streaming);
+  const { allowed, canUse, confirm } = useAiFeaturePermission(
+    "live_cc",
+    streaming && liveCaptions.isAvailable,
+  );
+  const presentation = useMemo(
+    () => ({
+      ...liveCaptions,
+      isAvailable: liveCaptions.isAvailable && (streaming || canReadPrepared),
+      requiresDownload: offered && !liveCaptions.isAvailable,
+    }),
+    [canReadPrepared, liveCaptions, offered, streaming],
   );
   const [preparedExpiresAt, setPreparedExpiresAt] = useState(0);
   // Reactive subscription inputs; refs below retain synchronous request guards.
@@ -146,6 +179,7 @@ export function usePodcastLiveCaptions({
 
   const prepareForEpisode = useCallback(async (episodeId: number) => {
     setPreparedExpiresAt(0);
+    setCanReadPrepared(false);
     setSubtitleUpdates({ episodeId, isCoreRefreshing: false });
     activeEpisodeIdRef.current = episodeId;
     liveCaptionStartRequestIdRef.current += 1;
@@ -164,6 +198,7 @@ export function usePodcastLiveCaptions({
 
   const reset = useCallback(async () => {
     setPreparedExpiresAt(0);
+    setCanReadPrepared(false);
     setSubtitleUpdates({ episodeId: null, isCoreRefreshing: false });
     activeEpisodeIdRef.current = null;
     liveCaptionStartRequestIdRef.current += 1;
@@ -213,6 +248,7 @@ export function usePodcastLiveCaptions({
 
   const setAudioSource = useCallback(
     (source: PodcastAudioUrlSource, audioUrl: string) => {
+      setCanReadPrepared(source === "desktop-file");
       currentAudioSourceRef.current = source;
       currentAudioUrlRef.current = audioUrl;
       setLiveCaptions((state) =>
@@ -226,11 +262,13 @@ export function usePodcastLiveCaptions({
   );
 
   const clearAudioSource = useCallback(() => {
+    setCanReadPrepared(false);
     currentAudioSourceRef.current = null;
     currentAudioUrlRef.current = "";
   }, []);
 
   const markAudioSourceUnavailable = useCallback(() => {
+    setCanReadPrepared(false);
     currentAudioSourceRef.current = null;
     currentAudioUrlRef.current = "";
     setLiveCaptions((state) =>
@@ -335,18 +373,30 @@ export function usePodcastLiveCaptions({
   }, [preparedExpiresAt, stop]);
 
   useLayoutEffect(() => {
-    if (allowed) return;
-    const controller = realtimeCaptionControllerRef.current;
-    if (!controller) return; // Prepared subtitles don't send audio.
-    realtimeCaptionControllerRef.current = null;
-    liveCaptionStartRequestIdRef.current += 1;
-    liveCaptionStartingRef.current = false;
-    void controller.dispose();
-    setLiveCaptions((state) => ({
-      ...createInitialLiveCaptionState(),
-      isAvailable: state.isAvailable,
-    }));
-  }, [allowed]);
+    offeredRef.current = offered;
+    streamingRef.current = streaming;
+    const retire = () => {
+      const controller = realtimeCaptionControllerRef.current;
+      if (!controller) return; // Prepared subtitles don't send audio.
+      realtimeCaptionControllerRef.current = null;
+      liveCaptionStartRequestIdRef.current += 1;
+      liveCaptionStartingRef.current = false;
+      void controller.dispose();
+      setLiveCaptions((state) => ({
+        ...createInitialLiveCaptionState(),
+        isAvailable: state.isAvailable,
+      }));
+    };
+    if (!streaming || !allowed) return retire();
+    // Observe withdrawal even if React batches Off → On into a single render.
+    if (realtimeActive) {
+      const check = () => {
+        if (!canUse()) retire();
+      };
+      check();
+      return getWebClientReadQueryClient().getQueryCache().subscribe(check);
+    }
+  }, [allowed, canUse, offered, realtimeActive, streaming]);
 
   const start = useCallback(async () => {
     const audio = audioRef.current;
@@ -355,6 +405,8 @@ export function usePodcastLiveCaptions({
     const scope = admission.scope;
     if (!audio || episodeId === null || !scope) return;
 
+    if (!offeredRef.current && currentAudioSourceRef.current !== "desktop-file")
+      return;
     const isAvailable = canUseRealtimeCaptionsForPodcastAudio(
       currentAudioSourceRef.current,
       currentAudioUrlRef.current,
@@ -494,10 +546,34 @@ export function usePodcastLiveCaptions({
       }
 
       if (!isCurrentRequest()) return;
-      const permitted = canUse() && (await confirm());
+      // The controller does not yet exist while consent is being rechecked.
+      // A temporary withdrawal cancels this gesture even if restored before
+      // the promise settles. Do not disturb the prepared subtitle path.
+      let withdrawn = false;
+      let permitted = false;
+      if (offeredRef.current && canUse()) {
+        const offOffer = watchClientOffer(
+          (caps) => isRealtimeCaptionAvailable(caps.features.captions),
+          () => {
+            withdrawn = true;
+          },
+        );
+        const offConsent = getWebClientReadQueryClient()
+          .getQueryCache()
+          .subscribe(() => {
+            if (!canUse()) withdrawn = true;
+          });
+        try {
+          permitted = await confirm();
+        } finally {
+          offOffer();
+          offConsent();
+        }
+      }
       if (!isCurrentRequest()) return;
-      if (!permitted || !canUse()) {
-        addToast(t("settings:aiConsent.permissionRequired"), "info");
+      if (withdrawn || !offeredRef.current || !permitted || !canUse()) {
+        if (!withdrawn && offeredRef.current)
+          addToast(t("settings:aiConsent.permissionRequired"), "info");
         setLiveCaptions((state) => ({
           ...createInitialLiveCaptionState(),
           isAvailable: state.isAvailable,
@@ -514,7 +590,12 @@ export function usePodcastLiveCaptions({
 
       const controller = new PodcastRealtimeCaptionController({
         audio,
-        canUse,
+        canOpen: () =>
+          isCurrentRequest() &&
+          isRealtimeCaptionAvailable(
+            getClientCapabilitiesSnapshot()?.features.captions,
+          ),
+        canUse: () => streamingRef.current && canUse(),
         onStatus: (status) => {
           if (realtimeCaptionControllerRef.current !== controller) return;
           setLiveCaptions((state) =>
@@ -598,7 +679,7 @@ export function usePodcastLiveCaptions({
   ]);
 
   return {
-    data: { liveCaptions },
+    data: { liveCaptions: presentation },
     actions: {
       clear,
       clearAudioSource,

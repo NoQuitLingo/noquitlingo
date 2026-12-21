@@ -1,7 +1,14 @@
 import { expect, it } from "vitest";
 import { allTools, type Snapshot, type Target } from "./domain";
 import type { LessonView } from "./lesson";
-import { describeLabCheck } from "./manualChecks";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { describeLabCheck as buildCheck } from "./manualChecks";
+
+const runtime = await createI18nRuntime({ locale: "en-US" });
+const describeLabCheck = buildCheck.bind(null, {
+  t: runtime.t.bind(runtime),
+  formatter: runtime.formatter,
+});
 
 const source_id = "podcast:42",
   segment = {
@@ -14,6 +21,7 @@ const source_id = "podcast:42",
   };
 const view: LessonView = {
   lesson: {
+    learningLanguage: "en",
     id: 42,
     source: source_id,
     title: "Lights",
@@ -37,6 +45,7 @@ const view: LessonView = {
   destinations: [],
 };
 const snapshot: Snapshot = {
+  learning_language: "en",
   revision: 0,
   observed_ms: 0,
   timezone: "UTC",

@@ -1,7 +1,11 @@
 import React from "react";
 import { AppState } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import { renderWithProviders as render } from "../../test/renderWithProviders";
+import {
+  renderWithProviders as render,
+  setupUser,
+} from "../../test/renderWithProviders";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { withTiming } from "react-native-reanimated";
 
@@ -12,6 +16,8 @@ let mockAdmission = { scope: "account-a", epoch: 1 };
 const mockAdmissionListeners = new Set<() => void>();
 let mockFinishTiming = false;
 const mockPush = jest.fn();
+const mockHideBook = jest.fn();
+let mockIncludeBooks = false;
 const mockRefetch = jest.fn();
 const mockCardMount = jest.fn();
 const mockCardUnmount = jest.fn();
@@ -95,10 +101,14 @@ jest.mock("@lumoralingo/api", () => ({
   },
 }));
 jest.mock("@lumoralingo/shared", () => ({
+  hideContinueBook: (sourceId: string) => mockHideBook(sourceId),
   applyEpubNextChapterHandoff: (_record: unknown, item: unknown) => item,
   groupEpubContinueItems: (_records: unknown[], items: unknown[]) => items,
-  getContinueDisplayText: (record: { title: string }) => ({
-    title: record.title,
+  getContinueDisplayText: (record: {
+    title: string;
+    chapter_title?: string;
+  }) => ({
+    title: record.chapter_title ?? record.title,
     subtitle: "Continue listening",
   }),
   useStablePreviewSources: ({
@@ -130,10 +140,24 @@ jest.mock("../../utils/analyticsTracker", () => ({
   trackScreenView: jest.fn(),
 }));
 jest.mock("../../utils/mobileActionFailure", () => ({
+  reportMobileActionFailure: jest.fn(),
   getMobileActionFailureFeedback: jest.fn(),
 }));
 function mockNavigationReadModel() {
   const continueData = [
+    ...(mockIncludeBooks
+      ? ["Alice", "Emma"].map((title, index) => ({
+          id: `book-${index}`,
+          source_type: "epub",
+          source_card_id: `epub:${title}`,
+          source_id: `epub:${title}@u8:0`,
+          content_id: title,
+          title: index === 0 ? "Alice in Wonderland" : title,
+          chapter_title: title,
+          mode: index === 0 ? "reading" : "sentence_study",
+          path: `/${index === 0 ? "reading" : "sentence-study"}?source_id=epub:${title}@u8:0`,
+        }))
+      : []),
     {
       id: "podcast:42",
       source_type: "podcast",
@@ -186,6 +210,7 @@ jest.mock("lucide-react-native", () => ({
   Settings: () => null,
   Subtitles: () => null,
   Target: () => null,
+  X: () => null,
 }));
 jest.mock("../../components/nav/MobileNavBackdrop", () => ({
   MobileNavBackdrop: () => null,
@@ -208,7 +233,7 @@ jest.mock("./components/HomeCollectionRail", () => ({
   HomeCollectionRail: () => null,
 }));
 jest.mock("./stackedContinueCard", () => ({
-  getContinueCardSlotWidth: (_item: unknown, width: number) => width,
+  ...jest.requireActual("./stackedContinueCard"),
   ContinueCardCopyMobile: ({ item }: { item: { title: string } }) => {
     const { Text } = require("react-native");
     return <Text>{item.title}</Text>;
@@ -229,6 +254,7 @@ let client: QueryClient;
 beforeEach(() => {
   jest.clearAllMocks();
   mockFocused = true;
+  mockIncludeBooks = false;
   mockAdmission = { scope: "account-a", epoch: 1 };
   mockAdmissionListeners.clear();
   mockFinishTiming = false;
@@ -299,6 +325,109 @@ it("has no visible lookup button and retains a screen-reader lookup action", asy
     nativeEvent: { actionName: "lookup" },
   });
   expect(mockPush).toHaveBeenCalledWith("/dictionary");
+});
+
+describe("Continue book actions", () => {
+  const book = (name: string) => screen.getByRole("button", { name });
+  const hideAlice = "Hide Alice in Wonderland from Continue learning";
+  const touch = (pageX = 10) => ({
+    persist: () => undefined,
+    stopPropagation: () => undefined,
+    currentTarget: { measure: () => undefined },
+    nativeEvent: { pageX, pageY: 10, touches: [] },
+  });
+  const start = (title: string) => {
+    const card = book(title);
+    fireEvent(card, "responderGrant", touch());
+    fireEvent(card, "touchStart", touch());
+    return card;
+  };
+
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    mockIncludeBooks = true;
+    render(home());
+    await act(async () => {});
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it("opens on a tap, but a 500 ms hold leaves a separate hide action on release", async () => {
+    const user = setupUser();
+    await user.press(book("Alice"));
+    expect(mockPush).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^\/reading\/epub%3AAlice%40u8%3A0\?resume=1&resume_nonce=/,
+      ),
+    );
+    mockPush.mockClear();
+    const card = start("Alice");
+    act(() => jest.advanceTimersByTime(499));
+    expect(screen.queryByLabelText(hideAlice)).toBeNull();
+    act(() => jest.advanceTimersByTime(1));
+    expect(book(hideAlice)).toBeVisible();
+    fireEvent(card, "responderRelease", touch());
+    expect(mockHideBook).not.toHaveBeenCalled();
+    await user.press(book(hideAlice));
+    expect(mockHideBook).toHaveBeenCalledTimes(1);
+    expect(mockHideBook).toHaveBeenCalledWith("epub:Alice@u8:0");
+    expect(screen.queryByLabelText(hideAlice)).toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("cancels pending holds and taps on travel or scrolling either rail or page", () => {
+    for (const target of [
+      "move",
+      "mobile-home-continue-rail",
+      "mobile-home-scroll",
+    ]) {
+      const card = start("Alice");
+      if (target === "move") fireEvent(card, "responderMove", touch(28));
+      else fireEvent(screen.getByTestId(target), "scrollBeginDrag");
+      act(() => jest.advanceTimersByTime(550));
+      fireEvent(card, "responderRelease", touch(28));
+      expect(screen.queryByLabelText(hideAlice)).toBeNull();
+    }
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockHideBook).not.toHaveBeenCalled();
+  });
+
+  it("moves the action between books and dismisses it on outside touch", async () => {
+    const user = setupUser();
+    await user.longPress(book("Alice"));
+    expect(book(hideAlice)).toBeVisible();
+    await user.longPress(book("Emma"));
+    expect(screen.queryByLabelText(hideAlice)).toBeNull();
+    expect(book("Hide Emma from Continue learning")).toBeVisible();
+    fireEvent(screen.getByTestId("mobile-home-scroll"), "touchStart", touch());
+    expect(screen.queryByLabelText(/^Hide /)).toBeNull();
+    fireEvent(book("Current episode"), "longPress");
+    expect(screen.queryByLabelText(/^Hide /)).toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("exposes a separate keyboard target on focus and dismisses it on escape", () => {
+    fireEvent(book("Alice"), "focus");
+    fireEvent(book(hideAlice), "accessibilityEscape");
+    expect(screen.queryByLabelText(hideAlice)).toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockHideBook).not.toHaveBeenCalled();
+  });
+
+  it("supports the accessible hide action and reports failure without opening", async () => {
+    mockHideBook.mockRejectedValueOnce(new Error("private storage failure"));
+    await act(async () => {
+      fireEvent(book("Emma"), "accessibilityAction", {
+        nativeEvent: { actionName: "hide" },
+      });
+    });
+    expect(mockHideBook).toHaveBeenCalledWith("epub:Emma@u8:0");
+    expect(showNativeNotice).toHaveBeenCalledWith({
+      message: "Couldn’t hide the book. Try again.",
+      tone: "warning",
+    });
+    expect(book("Emma")).toBeVisible();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
 });
 
 it("shows Home at its resting position and opacity on first entry", async () => {

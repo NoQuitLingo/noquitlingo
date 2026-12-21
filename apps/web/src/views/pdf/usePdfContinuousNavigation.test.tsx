@@ -14,6 +14,7 @@ const defaultOptions = {
   sourceId: "pdf:book:0",
   scopeKey: "account-a:1",
   thumbnailsReady: true,
+  progressReady: true,
   documentRevision: DOCUMENT_REVISION,
   saveProgress,
   pageCount: 100,
@@ -78,13 +79,16 @@ describe("usePdfContinuousNavigation", () => {
 
   it("clamps page changes and persists each accepted navigation once", async () => {
     const onPageIndexChange = vi.fn();
-    const { result } = renderHook(() =>
-      usePdfContinuousNavigation({
-        ...defaultOptions,
-        pageCount: 10,
-        pageIndex: 2,
-        onPageIndexChange,
-      }),
+    const { result, rerender } = renderHook(
+      ({ pageIndex, progressReady }) =>
+        usePdfContinuousNavigation({
+          ...defaultOptions,
+          pageCount: 10,
+          pageIndex,
+          progressReady,
+          onPageIndexChange,
+        }),
+      { initialProps: { pageIndex: 2, progressReady: true } },
     );
 
     await act(async () => {
@@ -96,9 +100,12 @@ describe("usePdfContinuousNavigation", () => {
 
     expect(onPageIndexChange).toHaveBeenCalledTimes(1);
     expect(onPageIndexChange).toHaveBeenCalledWith(9);
+    rerender({ pageIndex: 9, progressReady: false });
+    expect(saveProgress).not.toHaveBeenCalled();
+    rerender({ pageIndex: 9, progressReady: true });
     expect(saveProgress).toHaveBeenCalledTimes(1);
     expect(saveProgress).toHaveBeenCalledWith(9);
-    expect(result.current.data.savingProgress).toBe(false);
+    await waitFor(() => expect(result.current.data.savingProgress).toBe(false));
   });
 
   it("admits two eligible thumbnails only when ready and releases one slot per settlement", () => {
@@ -260,13 +267,15 @@ describe("usePdfContinuousNavigation", () => {
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
 
     const onPageIndexChange = vi.fn();
-    const { result } = renderHook(() =>
-      usePdfContinuousNavigation({
-        ...defaultOptions,
-        pageCount: 3,
-        pageIndex: 0,
-        onPageIndexChange,
-      }),
+    const { result, rerender } = renderHook(
+      (pageIndex: number) =>
+        usePdfContinuousNavigation({
+          ...defaultOptions,
+          pageCount: 3,
+          pageIndex,
+          onPageIndexChange,
+        }),
+      { initialProps: 0 },
     );
     const viewport = document.createElement("main");
     viewport.getBoundingClientRect = () => rect(0, 500);
@@ -285,10 +294,14 @@ describe("usePdfContinuousNavigation", () => {
       result.current.actions.selectReaderMode("scroll");
     });
     act(() => viewport.dispatchEvent(new Event("scroll")));
+    expect(frameCallback).toBeNull();
+    act(() => viewport.dispatchEvent(new Event("wheel")));
+    act(() => viewport.dispatchEvent(new Event("scroll")));
     expect(frameCallback).not.toBeNull();
     act(() => frameCallback?.(0));
 
     await waitFor(() => expect(onPageIndexChange).toHaveBeenCalledWith(1));
+    rerender(1);
     expect(saveProgress).toHaveBeenCalledWith(1);
   });
 });

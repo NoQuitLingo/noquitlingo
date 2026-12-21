@@ -67,6 +67,10 @@ Review's `?` and Sentence Study's **Don’t get it** use Word Inspector (Web) or
 
 `useSentenceHelp` uses the existing whole-sentence transport and cache (`/api/sentence-study/simplify`, `workflow=review`). The three prompt IDs are not learner stages: contextual regular (1) and Simplify (3) use the learning language; Deep dive (4) uses the configured Explanation Language. The follow-up scene remains `sentence_study` in Study and `review` in Review. The separate Reading Sentence Inspector retains its own workflow.
 
+When switching explanation modes, keep the last complete answer visible until the first admitted text arrives, then show the new text progressively. A failed or cancelled replacement falls back to the last complete answer and its mode; Retry still requests the failed mode. Only completed answers enter the cache.
+
+Mobile sentence help and word lookup share `DictionaryExplanationSection` for loading, style actions and paced Markdown. Distinguish live text from a saved result even when the first chunk and completion arrive in the same render.
+
 In Sentence Study, **Don’t get it** enrolls the canonical sentence with `sentence_unclear`. Enrollment admits the help request; reopening the popup or switching modes cannot duplicate a successful write for the current item. Closing, changing modes, and failed requests do not move the cursor. Only **Got it** records the answer and advances the bookmark. It retains the initial confusion and requested modes without emitting a legacy stage response or a Review attempt disclosure.
 
 ### Review disclosure
@@ -99,7 +103,7 @@ The compact composer starts at one text line while retaining multiline input and
 
 ### Voice dictation
 
-The product composer exposes a microphone immediately before the rightmost Send action. **iOS uses Apple speech recognition; Android and Web use the caption backend.** This is an explicit platform choice, not a fallback between engines. On Android/Web, local capture and the authenticated `GET /api/voice/captions/capability` response must permit dictation; a disabled or incomplete backend profile renders no dead microphone control.
+The product composer exposes a microphone immediately before the rightmost Send action. **iOS uses Apple speech recognition; Android and Web use the caption backend.** This is an explicit platform choice, not a fallback between engines. On Android/Web, local capture and the [shared capability response](api-client.md#backend-capabilities) (`lookup_dictation` on Android, `dictation` on Web) must permit dictation; a disabled or incomplete backend profile renders no dead microphone control.
 
 - Mobile's `useLookupDictation` platform entry selects `useNativeDictation` on iOS and `useRealtimeDictation` elsewhere. The backend Mobile adapter uses `expo-audio` capture and the shared dictation view model. Web capture uses `AudioWorklet`.
 - Android/Web send PCM16 little-endian, 16 kHz, mono frames over the authenticated, provider-neutral `/api/voice/captions/ws` WebSocket in `dictation` mode. The session-start message uses `language: "auto"`; actual language support depends on the configured backend provider/model. Provider/model/key/URL never enter product requests or client settings. Do not add `expo-av`, MediaRecorder/Base64 uploads, or vendor protocols to this composer.

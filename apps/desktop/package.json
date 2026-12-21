@@ -1,6 +1,9 @@
 {
   "name": "@lumoralingo/desktop",
   "version": "1.0.0",
+  "lumoralingo": {
+    "minimumServerVersion": null
+  },
   "description": "LumoraLingo desktop shell",
   "author": "LumoraLingo Team",
   "license": "AGPL-3.0-only",
@@ -33,7 +36,7 @@
     "dist:linux": "pnpm build && pnpm build:mdict && pnpm build:sidecar:backend && node scripts/build-linux-package.mjs",
     "publish:win": "pnpm build && pnpm build:mdict && pnpm build:sidecar:backend && electron-builder --win --publish always --config.win.signAndEditExecutable=true",
     "preview": "pnpm run desktop:dev:preflight && electron-vite preview",
-    "test:runtime": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/audio-network.e2e.mjs && node scripts/smoke-test.mjs",
+    "test:runtime": "node --test scripts/windows-release-check.test.mjs scripts/desktop-settings.test.mjs && pnpm run desktop:runtime:ensure && pnpm build && node scripts/audio-network.e2e.mjs && node scripts/smoke-test.mjs",
     "test:smoke": "pnpm run test:runtime",
     "test:e2e:local-recovery": "node scripts/local-recovery.e2e.mjs",
     "test:e2e:cache": "pnpm run desktop:runtime:ensure && pnpm --filter @lumoralingo/web build && pnpm build && node scripts/client-cache-first-paint.e2e.mjs",
@@ -61,6 +64,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@lumoralingo/language-core": "workspace:*",
     "@lumoralingo/i18n": "workspace:*",
     "@lumoralingo/shared": "workspace:*",
     "@lumoralingo/ui-tokens": "workspace:*",

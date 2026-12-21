@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Literal, Protocol, TypeAlias
 
-from app.realtime_asr_config import FUN_ASR_REALTIME_WS_URL
+from app.services.asr import AsrRoute
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 
 CaptionMode = Literal["dictation", "continuous"]
@@ -13,19 +13,9 @@ CaptionMode = Literal["dictation", "continuous"]
 @dataclass(frozen=True)
 class VoxtralCaptionSettings:
     upstream_url: str
-    api_key: str
-    model: str
-    proxy: str | bool | None
-
-
-@dataclass(frozen=True)
-class FunAsrCaptionSettings:
     api_key: str = field(repr=False)
     model: str
-    audio_format: str
-    sample_rate_hz: int
-    proxy: str | bool | None = field(repr=False)
-    upstream_url: str = FUN_ASR_REALTIME_WS_URL
+    proxy: None = None
 
     @property
     def destination(self) -> tuple[str, str]:
@@ -33,22 +23,32 @@ class FunAsrCaptionSettings:
 
 
 @dataclass(frozen=True)
-class ResolvedFunAsrRoute:
-    id: str
-    secret_ref: str
-    settings: FunAsrCaptionSettings
+class FunAsrCaptionSettings:
+    api_key: str = field(repr=False)
+    model: str
+    audio_format: Literal["pcm"]
+    sample_rate_hz: Literal[16000]
+    proxy: str | bool | None = field(repr=False)
+    upstream_url: str = ""
+
+    @property
+    def destination(self) -> tuple[str, str]:
+        return self.upstream_url, self.model
 
 
 @dataclass(frozen=True)
 class XfyunCaptionSettings:
     upstream_url: str
-    app_id: str
-    access_key_id: str
-    access_key_secret: str
-    audio_encoding: str
+    app_id: str = field(repr=False)
+    access_key_id: str = field(repr=False)
+    access_key_secret: str = field(repr=False)
     language: str
-    sample_rate_hz: int
-    proxy: str | bool | None
+    proxy: str | bool | None = field(repr=False)
+    model: str
+
+    @property
+    def destination(self) -> tuple[str, str]:
+        return self.upstream_url, self.model
 
 
 CaptionProviderSettings: TypeAlias = (
@@ -64,7 +64,7 @@ class ResolvedCaptionProfile:
     settings: CaptionProviderSettings
     dictation_max_seconds: int
     continuous_max_seconds: int
-    uses_named_profile: bool = False
+    route: AsrRoute | None = None
 
     def max_seconds_for(self, mode: CaptionMode) -> int:
         return (

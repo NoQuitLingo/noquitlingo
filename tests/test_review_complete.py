@@ -24,6 +24,7 @@ async def test_target_workspace_reads_due_time_only_from_shared_schedule(
             db_session, source_id=f"plain_text:{name}:0", source_type="plain_text"
         )
     due_enrollment = await enroll_sentence_review_item(
+        learning_language="en",
         db=db_session,
         user_id="default_user",
         source_id="plain_text:due:0",
@@ -35,6 +36,7 @@ async def test_target_workspace_reads_due_time_only_from_shared_schedule(
         enrolled_at=now - timedelta(days=2),
     )
     future_enrollment = await enroll_sentence_review_item(
+        learning_language="en",
         db=db_session,
         user_id="default_user",
         source_id="plain_text:future:0",

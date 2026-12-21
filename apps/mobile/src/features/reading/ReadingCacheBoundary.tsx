@@ -4,8 +4,11 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
+import type { ReviewWorkspaceEntry } from "@lumoralingo/api";
+import { materialLanguage } from "@lumoralingo/language-core";
+import { getReadingArticleSentences } from "./collocationBootstrap";
 import {
   useCachedArticleReader,
   type ArticleReaderTrackingOwner,
@@ -15,6 +18,7 @@ import {
   mobileChapterDelivery,
   mobileReadingRequest,
 } from "../../lib/mobileChapterDelivery";
+import { getResumeAnchor } from "./resume";
 import { ReadingEntryState } from "./ReadingEntryState";
 import { useReadingNavigationIntent } from "./ReadingNavigationFlow";
 
@@ -24,12 +28,16 @@ type Props = {
   trackingOwner: ArticleReaderTrackingOwner;
   reviewItemId?: string | number;
   preserveReviewReader?: boolean;
+  browseEntry?: ReviewWorkspaceEntry;
+  reviewSelectionPending?: boolean;
+  preloadOnly?: boolean;
   includeCollocationBootstrap: boolean;
   isResumeEntry?: boolean;
   onBack: () => void;
   children: (
     reader: CachedMobileReader,
-    onResumeReadyChange?: (ready: boolean) => void,
+    onEntryReadyChange: ((ready: boolean) => void) | undefined,
+    visible: boolean,
   ) => React.ReactNode;
 };
 
@@ -55,6 +63,9 @@ function ScopedReadingCacheBoundary({
   trackingOwner,
   reviewItemId,
   preserveReviewReader = false,
+  browseEntry,
+  reviewSelectionPending = false,
+  preloadOnly = false,
   includeCollocationBootstrap,
   isResumeEntry = false,
   onBack,
@@ -65,6 +76,8 @@ function ScopedReadingCacheBoundary({
     sourceId,
     trackingOwner === "reading" && !isResumeEntry,
   );
+  const [entryReady, setEntryReady] = useState(false);
+  const retainReview = preserveReviewReader && trackingOwner === "review";
   const reader = useCachedArticleReader(sourceId, {
     cache: getMobileClientCache(),
     request: mobileReadingRequest,
@@ -75,8 +88,10 @@ function ScopedReadingCacheBoundary({
     includeCollocationBootstrap,
     includeSentences: false,
     navigationIntent,
+    // Don't compete with target.start for storage while promoting a chapter.
+    prepareOnOpen:
+      !preloadOnly && !reviewSelectionPending && (!retainReview || entryReady),
   });
-  const [resumeReady, setResumeReady] = useState(false);
   const readyRevision = useRef<string | null>(null);
   const revision = reader.article
     ? JSON.stringify([
@@ -85,40 +100,76 @@ function ScopedReadingCacheBoundary({
           reader.article.metadata.document_revision,
       ])
     : null;
+  // Browse-only Review needs the exact retained passage, not a live Reading
+  // cursor. Never promote this to stateReady or to an active target attempt.
+  const article = reader.article;
+  const browseReady = Boolean(
+    retainReview &&
+    reader.canBrowseRetainedReview &&
+    browseEntry?.material_status === "canonical" &&
+    browseEntry.task.kind === "reading_target" &&
+    !browseEntry.task.eligible &&
+    browseEntry.task.unit_id === sourceId &&
+    article?.source_id === sourceId &&
+    browseEntry.revision &&
+    browseEntry.revision ===
+      (article.metadata.artifact_key ?? article.metadata.document_revision) &&
+    browseEntry.task.learning_language ===
+      materialLanguage(article.metadata).learningLanguage &&
+    browseEntry.sentence_index != null &&
+    getReadingArticleSentences(article)[browseEntry.sentence_index] ===
+      browseEntry.context,
+  );
+  const displayReady = reader.stateReady || browseReady;
   if (reader.stateReady) readyRevision.current = revision;
   const entryState = (
     <ReadingEntryState
-      error={reader.stateReady ? null : reader.errorDescriptor}
+      error={
+        displayReady || reviewSelectionPending ? null : reader.errorDescriptor
+      }
       isMigrationBlocked={reader.errorCode === "epub.migration.blocked"}
       onBack={onBack}
       onRetry={reader.refetch}
     />
   );
-  const resume = isResumeEntry && trackingOwner === "reading";
-  const retainReview = preserveReviewReader && trackingOwner === "review";
+  // TOC navigation can also open a saved sentence. Keep the same skeleton
+  // until that cell has been laid out, not just until its data has arrived.
+  const resume =
+    trackingOwner === "reading" &&
+    (isResumeEntry ||
+      (Platform.OS === "ios" &&
+        getResumeAnchor(reader.article)?.kind === "sentence"));
   if (!resume && !retainReview) {
-    return reader.stateReady ? children(reader) : entryState;
+    return reader.stateReady
+      ? children(reader, undefined, !preloadOnly && !reviewSelectionPending)
+      : entryState;
   }
 
-  // Review retains its canonical reader while preparing new evidence. Resume
-  // mounts the reader for native layout behind the *same* entry indicator.
+  // Keep the entry indicator mounted through native layout. After entry,
+  // Review retains its canonical reader while preparing new evidence.
   const mountReader = retainReview
-    ? revision != null && readyRevision.current === revision
+    ? browseReady || (revision != null && readyRevision.current === revision)
     : reader.stateReady;
-  const visible = reader.stateReady && (!resume || resumeReady);
+  // Let the next chapter measure its real cells at full size without
+  // occupying space, intercepting input or painting another entry cover.
+  const visible =
+    !preloadOnly && displayReady && !reviewSelectionPending && entryReady;
   return (
-    <View style={{ flex: 1 }}>
+    <View
+      style={preloadOnly ? StyleSheet.absoluteFill : { flex: 1 }}
+      pointerEvents={preloadOnly ? "none" : "auto"}
+    >
       <View
         style={{ flex: 1, opacity: visible ? 1 : 0 }}
         pointerEvents={visible ? "auto" : "none"}
         accessibilityElementsHidden={!visible}
         importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
       >
-        {mountReader
-          ? children(reader, resume ? setResumeReady : undefined)
+        {mountReader && !reviewSelectionPending
+          ? children(reader, setEntryReady, visible)
           : null}
       </View>
-      {!visible ? (
+      {!visible && !preloadOnly ? (
         <View style={StyleSheet.absoluteFill}>{entryState}</View>
       ) : null}
     </View>

@@ -16,6 +16,8 @@ from app.db.upsert import (
     on_conflict_do_update_for_session,
     with_for_update_if_supported,
 )
+from app.language_core import LearningLanguage, resolve_language_context
+from app.services.content.media_language import podcast_language
 from app.models.auth.user_orm import User
 from app.models.content.podcast_orm import PodcastEpisode, PodcastListeningSession
 from app.models.learning.learning_orm import StudyBasketState, UserActionEvent
@@ -121,11 +123,33 @@ def _overlaps_existing_clip(
     return shorter_duration > 0 and overlap / shorter_duration >= 0.8
 
 
-def _study_basket_evidence(state: StudyBasketState | None) -> list[dict[str, Any]]:
+def _track_language(
+    episode: PodcastEpisode, language: str | None, revision: str | None
+) -> LearningLanguage:
+    resolved = resolve_language_context(
+        podcast_language(episode)["content_language"]
+    ).learning_language
+    if not resolved or (language is not None and language != resolved):
+        raise PodcastReviewConflictError("Podcast Clip transcript language changed")
+    if revision is not None and revision != episode.transcript_revision:
+        raise PodcastReviewConflictError("Podcast Clip transcript changed")
+    return resolved
+
+
+def _study_basket_evidence(
+    state: StudyBasketState | None, language: str, revision: str
+) -> list[dict[str, Any]]:
     if state is None:
         return []
     values: list[dict[str, Any]] = []
-    for item in state.lookup_items or []:
+
+    def matches(item):
+        return item.get("learning_language", "en") == language and (
+            not item.get("transcript_revision")
+            or item["transcript_revision"] == revision
+        )
+
+    for item in filter(matches, state.lookup_items or []):
         values.append(
             {
                 "evidence_key": f"basket:lookup:{item.get('key')}",
@@ -135,7 +159,7 @@ def _study_basket_evidence(state: StudyBasketState | None) -> list[dict[str, Any
                 "occurrence_count": item.get("count") or 1,
             }
         )
-    for item in state.bookmarked_sentences or []:
+    for item in filter(matches, state.bookmarked_sentences or []):
         values.append(
             {
                 "evidence_key": f"basket:bookmark:{item.get('key')}",
@@ -144,7 +168,7 @@ def _study_basket_evidence(state: StudyBasketState | None) -> list[dict[str, Any
                 "sentence_text": item.get("sentence"),
             }
         )
-    for item in state.unclear_marks or []:
+    for item in filter(matches, state.unclear_marks or []):
         values.append(
             {
                 "evidence_key": f"basket:unclear:{item.get('key')}",
@@ -161,7 +185,9 @@ def _study_basket_evidence(state: StudyBasketState | None) -> list[dict[str, Any
     return values
 
 
-def _action_event_evidence(events: Iterable[UserActionEvent]) -> list[dict[str, Any]]:
+def _action_event_evidence(
+    events: Iterable[UserActionEvent], language: str, revision: str
+) -> list[dict[str, Any]]:
     kind_by_action = {
         "seek_backward": "replay",
         "sentence_prev": "replay",
@@ -186,6 +212,11 @@ def _action_event_evidence(events: Iterable[UserActionEvent]) -> list[dict[str, 
             event.event_name
         )
         attributes = dict(event.attributes or {})
+        if attributes.get("learning_language", "en") != language or (
+            attributes.get("transcript_revision")
+            and attributes["transcript_revision"] != revision
+        ):
+            continue
         if event.event_name == "unified_player_replay_start" and attributes.get(
             "trigger"
         ) in {"unclear_auto_replay", "unclear_mark_replay"}:
@@ -245,7 +276,17 @@ async def create_recent_clip(
     query = (
         select(PodcastReviewClip)
         .options(selectinload(PodcastReviewClip.asset))
-        .where(PodcastReviewClip.user_id == user_id, PodcastReviewClip.clip_key == key)
+        .where(
+            PodcastReviewClip.user_id == user_id,
+            PodcastReviewClip.learning_language == request.learning_language,
+            PodcastReviewClip.clip_key == key,
+        )
+    )
+
+    timed_spans = (
+        [span.model_dump() for span in request.timed_spans]
+        if request.timed_spans
+        else None
     )
 
     def validate_existing(clip: PodcastReviewClip) -> PodcastReviewClip:
@@ -255,6 +296,7 @@ async def create_recent_clip(
             or clip.start_seconds != request.start_seconds
             or clip.end_seconds != request.end_seconds
             or clip.transcript != request.transcript
+            or clip.timed_spans != timed_spans
             or clip.source_sha256 != request.source_sha256
         ):
             raise PodcastReviewConflictError(
@@ -267,6 +309,8 @@ async def create_recent_clip(
         return validate_existing(existing)
     clip = PodcastReviewClip(
         origin="recent_capture",
+        learning_language=request.learning_language,
+        transcript_revision=request.capture_id,
         plan_id=None,
         user_id=user_id,
         episode_id=episode_id,
@@ -275,6 +319,7 @@ async def create_recent_clip(
         start_seconds=request.start_seconds,
         end_seconds=request.end_seconds,
         transcript=request.transcript,
+        timed_spans=timed_spans,
         source_sha256=request.source_sha256,
         previous_context=None,
         next_context=None,
@@ -317,12 +362,18 @@ async def upsert_evidence(
     episode_id: int,
     evidence: Any,
 ) -> PodcastReviewEvidence:
-    await get_episode_for_review(db, episode_id=episode_id)
+    episode = await get_episode_for_review(db, episode_id=episode_id)
     value = _evidence_values(evidence)
+    revision = value.get("transcript_revision") or (value.get("metadata") or {}).get(
+        "transcript_revision"
+    )
+    language = _track_language(episode, value.get("learning_language"), revision)
     session_key = str(value["session_key"]).strip()
     evidence_key = str(value["evidence_key"]).strip()
     table = PodcastReviewEvidence.__table__
     statement = insert_for_session(db, table).values(
+        learning_language=language,
+        transcript_revision=episode.transcript_revision,
         user_id=user_id,
         episode_id=episode_id,
         session_key=session_key,
@@ -342,6 +393,7 @@ async def upsert_evidence(
         column: incoming[column]
         for column in (
             "kind",
+            "transcript_revision",
             "position_seconds",
             "start_seconds",
             "end_seconds",
@@ -359,7 +411,13 @@ async def upsert_evidence(
         statement,
         db,
         constraint="uq_podcast_review_evidence_key",
-        index_elements=["user_id", "episode_id", "session_key", "evidence_key"],
+        index_elements=[
+            "user_id",
+            "learning_language",
+            "episode_id",
+            "session_key",
+            "evidence_key",
+        ],
         set_={**updates, "updated_at": utc_now()},
     ).returning(*table.c)
     query = select(PodcastReviewEvidence).from_statement(statement)
@@ -373,12 +431,14 @@ async def remove_evidence(
     episode_id: int,
     session_key: str,
     evidence_key: str,
+    learning_language: LearningLanguage,
 ) -> bool:
     row = await db.scalar(
         select(PodcastReviewEvidence).where(
             PodcastReviewEvidence.user_id == user_id,
             PodcastReviewEvidence.episode_id == episode_id,
             PodcastReviewEvidence.session_key == session_key.strip(),
+            PodcastReviewEvidence.learning_language == learning_language,
             PodcastReviewEvidence.evidence_key == evidence_key,
         )
     )
@@ -395,8 +455,10 @@ async def list_evidence(
     user_id: str,
     episode_id: int,
     session_key: str,
+    learning_language: LearningLanguage | None = None,
 ) -> list[PodcastReviewEvidence]:
-    await get_episode_for_review(db, episode_id=episode_id)
+    episode = await get_episode_for_review(db, episode_id=episode_id)
+    language = _track_language(episode, learning_language, None)
     return list(
         (
             await db.scalars(
@@ -405,6 +467,9 @@ async def list_evidence(
                     PodcastReviewEvidence.user_id == user_id,
                     PodcastReviewEvidence.episode_id == episode_id,
                     PodcastReviewEvidence.session_key == session_key.strip(),
+                    PodcastReviewEvidence.learning_language == language,
+                    PodcastReviewEvidence.transcript_revision
+                    == episode.transcript_revision,
                 )
                 .order_by(
                     PodcastReviewEvidence.observed_at,
@@ -424,8 +489,11 @@ async def build_plan(
     coverage: int,
     audio_duration_seconds: float | None = None,
     observations: Iterable[Any] = (),
+    learning_language: LearningLanguage | None = None,
+    transcript_revision: str | None = None,
 ) -> PodcastClipPlan:
     episode = await get_episode_for_review(db, episode_id=episode_id)
+    language = _track_language(episode, learning_language, transcript_revision)
     session_key = session_key.strip()
     if not session_key:
         raise PodcastReviewConflictError("Podcast Clip session key is required")
@@ -458,6 +526,7 @@ async def build_plan(
                     PodcastReviewEvidence.user_id == user_id,
                     PodcastReviewEvidence.episode_id == episode_id,
                     PodcastReviewEvidence.session_key == session_key,
+                    PodcastReviewEvidence.learning_language == language,
                 )
             )
         ).all()
@@ -510,7 +579,11 @@ async def build_plan(
             "metadata": item.metadata_json,
         }
         for item in persisted
-        if not (
+        if (
+            not item.transcript_revision
+            or item.transcript_revision == episode.transcript_revision
+        )
+        and not (
             item.kind in {"subtitle_reveal", "repeated_replay", "practice_loop"}
             and item.sentence_index is not None
             and (revision := (item.metadata_json or {}).get("transcript_revision"))
@@ -529,7 +602,9 @@ async def build_plan(
                 StudyBasketState.content_id == str(episode_id),
             )
         )
-        evidence_values.extend(_study_basket_evidence(basket))
+        evidence_values.extend(
+            _study_basket_evidence(basket, language, episode.transcript_revision)
+        )
     action_event_query = select(UserActionEvent).where(
         UserActionEvent.user_id == user_id,
         UserActionEvent.source_type == "podcast",
@@ -558,7 +633,9 @@ async def build_plan(
             await db.scalars(action_event_query.order_by(UserActionEvent.occurred_at))
         ).all()
     )
-    evidence_values.extend(_action_event_evidence(action_events))
+    evidence_values.extend(
+        _action_event_evidence(action_events, language, episode.transcript_revision)
+    )
     transcript_end_seconds = max(
         (
             float(segment.get("end_time", segment.get("end", 0)) or 0)
@@ -604,6 +681,7 @@ async def build_plan(
                 ).where(
                     PodcastReviewClip.user_id == user_id,
                     PodcastReviewClip.episode_id == episode_id,
+                    PodcastReviewClip.learning_language == language,
                 )
             )
         ).all()
@@ -625,6 +703,7 @@ async def build_plan(
             PodcastClipPlan.user_id == user_id,
             PodcastClipPlan.episode_id == episode_id,
             PodcastClipPlan.session_key == session_key,
+            PodcastClipPlan.learning_language == language,
             PodcastClipPlan.status == "draft",
         )
     )
@@ -632,10 +711,12 @@ async def build_plan(
     selected_count = len(select_clip_candidates(candidates, coverage=coverage))
     if draft is not None:
         changed = (
-            draft.coverage != coverage
+            draft.transcript_revision != episode.transcript_revision
+            or draft.coverage != coverage
             or draft.algorithm_version != ALGORITHM_VERSION
             or draft.candidate_snapshot != snapshot
         )
+        draft.transcript_revision = episode.transcript_revision
         draft.coverage = coverage
         draft.algorithm_version = ALGORITHM_VERSION
         draft.candidate_snapshot = snapshot
@@ -650,11 +731,14 @@ async def build_plan(
                 PodcastClipPlan.user_id == user_id,
                 PodcastClipPlan.episode_id == episode_id,
                 PodcastClipPlan.session_key == session_key,
+                PodcastClipPlan.learning_language == language,
             )
         )
         or 0
     )
     plan = PodcastClipPlan(
+        learning_language=language,
+        transcript_revision=episode.transcript_revision,
         user_id=user_id,
         episode_id=episode_id,
         session_key=session_key,
@@ -732,12 +816,15 @@ async def confirm_plan(
                     .where(
                         PodcastReviewClip.user_id == user_id,
                         PodcastReviewClip.clip_key.in_(clip_keys),
+                        PodcastReviewClip.learning_language == plan.learning_language,
                     )
                     .order_by(PodcastReviewClip.id)
                 )
             ).all()
         )
         return plan, existing
+    episode = await get_episode_for_review(db, episode_id=episode_id)
+    _track_language(episode, plan.learning_language, plan.transcript_revision)
     if plan.revision != plan_revision:
         raise PodcastReviewConflictError(
             "Podcast Clip Plan changed; reopen it before confirming"
@@ -777,6 +864,7 @@ async def confirm_plan(
                 .where(
                     PodcastReviewClip.user_id == user_id,
                     PodcastReviewClip.episode_id == plan.episode_id,
+                    PodcastReviewClip.learning_language == plan.learning_language,
                 )
                 .execution_options(populate_existing=True)
             )
@@ -809,6 +897,8 @@ async def confirm_plan(
             created.append(existing)
             continue
         clip = PodcastReviewClip(
+            learning_language=plan.learning_language,
+            transcript_revision=plan.transcript_revision,
             plan_id=plan.id,
             user_id=user_id,
             episode_id=plan.episode_id,
@@ -817,6 +907,11 @@ async def confirm_plan(
             start_seconds=candidate.start_seconds,
             end_seconds=candidate.end_seconds,
             transcript=candidate.transcript,
+            timed_spans=(
+                [span.model_dump() for span in candidate.timed_spans]
+                if candidate.timed_spans
+                else None
+            ),
             previous_context=candidate.previous_context,
             next_context=candidate.next_context,
             reasons=list(candidate.reasons),

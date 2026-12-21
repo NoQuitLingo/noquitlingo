@@ -6,6 +6,7 @@ Useful for offloading heavy GPU processing to a dedicated worker.
 """
 
 import logging
+import re
 import time
 import httpx
 from typing import Optional
@@ -28,6 +29,35 @@ def build_remote_transcription_headers(api_key: Optional[str]) -> dict[str, str]
         # Keep legacy workers compatible while newer workers can use Authorization.
         "x-api-key": token,
     }
+
+
+def delegated_worker(
+    endpoint: str, *, api_key: str | None = None, local_runtime: bool = False
+) -> "RemoteTranscriptionEngine":
+    """A caller's own HTTPS worker, or an explicit Desktop loopback hop.
+
+    Never borrow an ASR profile key or the key that authenticated an inbound
+    worker request. Neither grants permission to forward a credential.
+    """
+    endpoint = endpoint.strip().rstrip("/")
+    if any(c.isspace() or c in "?#\\" or ord(c) < 32 for c in endpoint):
+        raise ValueError("Invalid worker URL")
+    url = urlparse(endpoint)
+    if not url.hostname or url.username is not None or url.port == 0:
+        raise ValueError("Invalid worker URL")
+    if local_runtime:
+        if (
+            url.scheme not in {"http", "https"}
+            or url.hostname not in {"localhost", "127.0.0.1", "::1"}
+            or url.path != "/api/transcribe"
+            or url.params
+        ):
+            raise ValueError("Only a loopback worker can be delegated without a key")
+        return RemoteTranscriptionEngine(endpoint)
+    key = (api_key or "").strip()
+    if not key or url.scheme != "https":
+        raise ValueError("An explicit worker key and HTTPS endpoint are required")
+    return RemoteTranscriptionEngine(endpoint, api_key=key)
 
 
 class RemoteTranscriptionEngine(BaseTranscriptionEngine):
@@ -58,7 +88,7 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
 
     @property
     def name(self) -> str:
-        return f"remote-http[{self.remote_url}]"
+        return "remote-http"
 
     def transcribe(
         self, audio: AudioInput, *, on_submitted=None
@@ -72,13 +102,13 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
         Returns:
             TranscriptionResult from remote server
         """
+        self.recognition_language(audio)
         source_url = audio.source_url
         if source_url:
             log_event(
                 logger, "transcription.remote.started", fields={"input_kind": "url"}
             )
         else:
-            audio_path = audio.to_local_path()
             log_event(
                 logger, "transcription.remote.started", fields={"input_kind": "file"}
             )
@@ -86,14 +116,9 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
         try:
             headers = build_remote_transcription_headers(self.api_key)
 
-            parsed = urlparse(self.remote_url)
-            is_local_remote = (parsed.hostname or "").lower() in {
-                "localhost",
-                "127.0.0.1",
-                "::1",
-            }
-
-            with httpx.Client(timeout=60.0, trust_env=not is_local_remote) as client:
+            # In particular, never send a private HTTP worker's key and audio
+            # to an ambient HTTP proxy. Poll the same worker directly.
+            with httpx.Client(timeout=60.0, trust_env=False) as client:
                 if source_url:
                     return self._transcribe_via_async_job(
                         client,
@@ -112,18 +137,16 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
                         on_submitted=on_submitted,
                     )
 
-        except httpx.RequestError as e:
+        except httpx.RequestError:
             raise TranscriptionError(
-                f"Network error connecting to remote server: {e}",
-                engine=self.name,
-                cause=e,
-            )
+                "Network error connecting to remote server", engine=self.name
+            ) from None
         except TranscriptionError:
             raise
-        except Exception as e:
+        except Exception:
             raise TranscriptionError(
-                f"Remote transcription failed: {e}", engine=self.name, cause=e
-            )
+                "Remote transcription failed", engine=self.name
+            ) from None
 
     def _transcribe_via_async_job(
         self,
@@ -133,11 +156,7 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
         payload: Optional[dict[str, str]] = None,
         on_submitted=None,
     ) -> TranscriptionResult:
-        """
-        Prefer async job endpoints to avoid long-lived HTTP connections.
-
-        Falls back to legacy sync endpoint for backward compatibility.
-        """
+        """One submission; never replay a recording against a different endpoint."""
         base_url = self.remote_url.rstrip("/")
         submit_url = f"{base_url}/jobs"
 
@@ -146,42 +165,17 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
         else:
             submit_response = client.post(submit_url, files=files, headers=headers)
 
-        # Backward compatibility: old workers only expose POST /api/transcribe.
-        if submit_response.status_code in (404, 405) and on_submitted is None:
-            if payload:
-                legacy_response = client.post(
-                    self.remote_url,
-                    data=payload,
-                    headers=headers,
-                )
-            else:
-                file_tuple = files.get("file") if files else None
-                if isinstance(file_tuple, tuple) and len(file_tuple) > 1:
-                    try:
-                        file_tuple[1].seek(0)
-                    except Exception:
-                        pass
-                legacy_response = client.post(
-                    self.remote_url,
-                    files=files,
-                    headers=headers,
-                )
-            if legacy_response.status_code != 200:
-                raise TranscriptionError(
-                    f"Remote server returned {legacy_response.status_code}: {legacy_response.text}",
-                    engine=self.name,
-                )
-            return TranscriptionResult.from_dict(legacy_response.json())
-
         if submit_response.status_code != 200:
             raise TranscriptionError(
-                f"Remote server returned {submit_response.status_code}: {submit_response.text}",
+                f"Remote server returned {submit_response.status_code}",
                 engine=self.name,
             )
 
         submit_data = submit_response.json()
         job_id = submit_data.get("job_id")
-        if not job_id:
+        if not isinstance(job_id, str) or not re.fullmatch(
+            r"[A-Za-z0-9_-]{1,128}", job_id
+        ):
             raise TranscriptionError(
                 "Remote async job response missing job_id",
                 engine=self.name,
@@ -196,11 +190,15 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
             poll_response = client.get(status_url, headers=headers)
             if poll_response.status_code != 200:
                 raise TranscriptionError(
-                    f"Remote job poll failed ({poll_response.status_code}): {poll_response.text}",
+                    f"Remote job poll failed ({poll_response.status_code})",
                     engine=self.name,
                 )
 
             poll_data = poll_response.json()
+            if poll_data.get("job_id", job_id) != job_id:
+                raise TranscriptionError(
+                    "Remote job identifier mismatch", engine=self.name
+                )
             status = poll_data.get("status")
 
             if status == "completed":
@@ -209,7 +207,7 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
 
             if status == "failed":
                 raise TranscriptionError(
-                    f"Remote job failed: {poll_data.get('error', 'unknown error')}",
+                    "Remote job failed",
                     engine=self.name,
                     code=poll_data.get("error_code"),
                 )

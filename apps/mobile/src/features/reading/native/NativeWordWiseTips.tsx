@@ -9,7 +9,9 @@ import {
   useSyncExternalStore,
   type ReactElement,
 } from "react";
-import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { ReadingAnchor, ReadingDecoration } from "../../../../modules/reading-end-anchor";
+import { useProseMetrics } from "./proseLayout";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   canonicalizeLexicalText,
@@ -154,6 +156,7 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
   knownWords,
   geometry,
   onGapChange,
+  hasReservedGap,
   flow,
   renderFlowTokens,
 }: {
@@ -163,6 +166,7 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
   knownWords?: ReadonlySet<string>;
   geometry: NativeWordWiseGeometry;
   onGapChange: (gap: number) => void;
+  hasReservedGap?: boolean;
   flow?: NativeWordWiseFlow;
   renderFlowTokens?: (hintedTerms: ReadonlySet<string>) => ReactElement;
 }) {
@@ -240,6 +244,7 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
       rows={rows}
       geometry={geometry}
       onGapChange={onGapChange}
+      hasReservedGap={hasReservedGap}
     />
   );
 });
@@ -253,22 +258,26 @@ function NativeWordWiseLayer({
   rows,
   geometry,
   isFlow = false,
+  hasReservedGap = false,
   onGapChange,
 }: {
   id: string | number;
   rows: readonly HintRow[];
   geometry: NativeWordWiseGeometry;
   isFlow?: boolean;
+  hasReservedGap?: boolean;
   onGapChange?: (gap: number) => void;
 }) {
   const { t } = useI18n();
   const themed = useThemedStyles(styles);
   const controller = useContext(ReadingWordWiseContext);
-  const { fontScale, width: windowWidth } = useWindowDimensions();
-  const [{ anchors, width }, setGeometry] = useState<{
+  const { fontScale, metrics } = useProseMetrics();
+  const measuredWidth = useRef(0);
+  const [{ anchors, width, measuredFor }, setGeometry] = useState<{
+    measuredFor: string | null;
     anchors: MeasuredAnchor[];
     width: number;
-  }>({ anchors: [], width: 0 });
+  }>({ anchors: [], width: 0, measuredFor: null });
   const [measurements, setMeasurements] = useState<
     Record<string, { key: string; width: number }>
   >({});
@@ -318,11 +327,11 @@ function NativeWordWiseLayer({
     );
   useLayoutEffect(() => {
     onGapChange?.(
-      hasHints
+      hasHints && (!hasReservedGap || expanded)
         ? Math.max(12, lineHeight + 3, expanded ? expandedHeight + 3 : 0)
         : 0,
     );
-  }, [onGapChange, hasHints, lineHeight, expanded, expandedHeight]);
+  }, [onGapChange, hasHints, hasReservedGap, lineHeight, expanded, expandedHeight]);
   useEffect(() => () => onGapChange?.(0), [onGapChange]);
 
   useLayoutEffect(() => {
@@ -336,11 +345,20 @@ function NativeWordWiseLayer({
     let frame: number | undefined;
     let epoch = 0;
     let disposed = false;
+    let retried = false;
     const measure = () => {
-      if (frame !== undefined) cancelAnimationFrame(frame);
-      const version = ++epoch;
+      if (!ReadingAnchor && measuredWidth.current !== geometry.rowWidth) {
+        measuredWidth.current = geometry.rowWidth;
+        // Retain expansion spacing, but don't paint labels over unrelated words.
+        setGeometry((p) => p.measuredFor ? { ...p, measuredFor: null } : p);
+      }
+      // Row and token layout events arrive as one batch. Read the latest
+      // geometry once, without starving the measurement during a long batch.
+      epoch++;
+      if (frame !== undefined) return;
       frame = requestAnimationFrame(() => {
         frame = undefined;
+        const version = epoch;
         const { row, rowWidth, horizontalInset } = geometry;
         const hasUsableWidth = rowWidth > 2 * horizontalInset;
         if (WORDWISE_TRACE_ENABLED && (!row || !hasUsableWidth)) {
@@ -354,11 +372,9 @@ function NativeWordWiseLayer({
         if (!row) return;
         // A lightweight paragraph can become interactive without resizing.
         // Its new hint layer won't necessarily receive another row onLayout.
-        const measuredRowWidth = hasUsableWidth
-          ? rowWidth
-          : new Promise<number>((resolve) =>
-              row.measure((_x, _y, width) => resolve(width)),
-            );
+        const measuredRowWidth = new Promise<number>((resolve) =>
+          row.measure((_x, _y, width) => resolve(width)),
+        );
         const measuredAnchors = Promise.all(
           groups.map(async ({ id, hintId, term, keys }) => {
             if (WORDWISE_TRACE_ENABLED) {
@@ -382,12 +398,11 @@ function NativeWordWiseLayer({
                     token.measureLayout(
                       row,
                       (x, y, width, height) =>
-                        resolve({
-                          x: x - geometry.horizontalInset,
-                          y,
-                          width,
-                          height,
-                        }),
+                        resolve(
+                          geometry.tokens.get(key) === token && width > 0 && height > 0
+                            ? { x: x - horizontalInset, y, width, height }
+                            : null,
+                        ),
                       () => resolve(null),
                     );
                   }),
@@ -406,6 +421,14 @@ function NativeWordWiseLayer({
         void Promise.all([measuredRowWidth, measuredAnchors]).then(
           ([width, next]) => {
             if (disposed || version !== epoch || geometry.row !== row) return;
+            if (!retried && (
+              !(width > 2 * horizontalInset) ||
+              next.some(({ rects }, i) => rects.length !== groups[i].keys.length)
+            )) {
+              retried = true;
+              measure();
+              return;
+            }
             geometry.rowWidth = Number.isFinite(width) ? width : 0;
             if (WORDWISE_TRACE_ENABLED) {
               for (const { hintId, rects } of next) {
@@ -422,7 +445,9 @@ function NativeWordWiseLayer({
                 );
               }
             }
+            measuredWidth.current = geometry.rowWidth;
             const nextGeometry = {
+              measuredFor: metrics,
               anchors: next,
               width: Math.max(0, geometry.rowWidth - 2 * horizontalInset),
             };
@@ -443,7 +468,7 @@ function NativeWordWiseLayer({
       if (frame !== undefined) cancelAnimationFrame(frame);
       geometry.listeners.delete(measure);
     };
-  }, [controller, geometry, groups, targets, fontScale, windowWidth]);
+  }, [controller, geometry, groups, targets, metrics]);
 
   // Keep probe identity and width validity local to its own text and metrics.
   const probes = useMemo(() => {
@@ -463,8 +488,6 @@ function NativeWordWiseLayer({
             text,
             key: JSON.stringify([
               fontScale,
-              windowWidth,
-              width,
               hintId,
               hint.key,
               text,
@@ -473,7 +496,7 @@ function NativeWordWiseLayer({
         ] as const;
       }),
     );
-  }, [fontScale, windowWidth, width, targets]);
+  }, [fontScale, targets]);
   const currentProbes = useRef(probes);
   useLayoutEffect(() => {
     currentProbes.current = probes;
@@ -483,7 +506,7 @@ function NativeWordWiseLayer({
   }, [probes]);
 
   if (!hasHints) return null;
-  const usableAnchors = anchors.filter(({ hintId }) => {
+  const usableAnchors = measuredFor !== metrics ? [] : anchors.filter(({ hintId }) => {
     const probe = probes.get(hintId);
     return probe && measurements[hintId]?.key === probe.key;
   });
@@ -500,8 +523,10 @@ function NativeWordWiseLayer({
   );
   const textStyle = [themed.text, isFlow ? themed.flowText : undefined];
   return (
-    <View
+    <ReadingDecoration
       {...nativeOnly}
+      measuredWidth={width}
+      measuredFontScale={fontScale}
       testID={`wordwise-hints-${id}`}
       pointerEvents="box-none"
       style={[
@@ -530,6 +555,14 @@ function NativeWordWiseLayer({
             numberOfLines={1}
             onLayout={(event) => {
               if (currentProbes.current.get(hintId)?.key !== probe.key) return;
+              // Retain the text probe across reflow, but don't let a queued
+              // measurement from the previous row overwrite the new layout.
+              // The first probe can arrive before the row has a width.
+              if (
+                width > 0 &&
+                width !== geometry.rowWidth - 2 * geometry.horizontalInset
+              )
+                return;
               const measuredWidth = Math.ceil(event.nativeEvent.layout.width);
               const valid = Number.isFinite(measuredWidth) && measuredWidth > 0;
               if (WORDWISE_TRACE_ENABLED) {
@@ -623,6 +656,6 @@ function NativeWordWiseLayer({
           </Pressable>
         );
       })}
-    </View>
+    </ReadingDecoration>
   );
 }

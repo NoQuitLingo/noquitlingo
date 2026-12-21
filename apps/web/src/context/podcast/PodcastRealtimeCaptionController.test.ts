@@ -144,7 +144,7 @@ describe("PodcastRealtimeCaptionController", () => {
 
     await controller.start();
 
-    expect(transport.client.connect).toHaveBeenCalledWith("continuous");
+    expect(transport.client.connect.mock.calls[0][0]).toBe("continuous");
     expect(statuses).toEqual(["connecting", "listening"]);
   });
 

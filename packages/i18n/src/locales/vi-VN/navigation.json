@@ -31,7 +31,10 @@
       "listen": "Nghe",
       "intensive": "Nghe chuyên sâu",
       "studyTime": "Thời gian học",
-      "ranking": "Xếp hạng podcast"
+      "ranking": "Xếp hạng podcast",
+      "localDictionaries": "Dùng từ điển riêng trên thiết bị",
+      "dictionaryInApp": "Tra từ trong ứng dụng",
+      "dictionaryInSafari": "Tra từ trong Safari trên iPhone"
     },
     "setup": {
       "title": "Hướng dẫn thiết lập",
@@ -266,6 +269,8 @@
       }
     },
     "continue": {
+      "hideBook": "Ẩn {{title}} khỏi mục Học tiếp",
+      "hideFailed": "Không thể ẩn sách. Hãy thử lại.",
       "types": {
         "reading": "Đọc",
         "podcast": "Podcast",

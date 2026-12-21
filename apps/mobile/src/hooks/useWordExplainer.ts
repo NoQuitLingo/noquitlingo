@@ -9,6 +9,7 @@ import {
   safeUsageParams,
   usageFailureFromPayload,
 } from "@lumoralingo/api";
+import { lexicalFields } from "@lumoralingo/language-core";
 import { playMobileHaptic } from "../lib/mobileHaptics";
 import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
 import {
@@ -414,6 +415,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       if (!term) return;
       const current = authService.captureRuntimeGuard();
       await lexicalMasteryApi.set({
+        ...lexicalFields(term, explainer.learningLanguage),
         text: term,
         mastered: false,
         ...(readingTarget ? { reading_target: readingTarget } : {}),
@@ -423,7 +425,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         type: "vocabulary_review_enrolled",
       });
     },
-    [explainer.recordLookupInteraction],
+    [explainer.recordLookupInteraction, explainer.learningLanguage],
   );
 
   const lookupContribution = useMemo<ActivityContributionV1 | null>(() => {

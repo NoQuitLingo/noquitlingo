@@ -33,6 +33,8 @@ import {
   type StudyBasketSection,
 } from "./studyBasketPresentation";
 import { useModalFocus } from "../../hooks/useModalFocus";
+import { getPodcastEpisodeRowClass } from "../../components/podcast/podcastEpisodeListStyles";
+import { MEDIA_LIST_ROW_SPACING_CLASS } from "../../components/ui/mediaListRowStyles";
 import {
   BackArrowIcon,
   ForwardArrowIcon,
@@ -423,11 +425,7 @@ export function getStudyBasketSectionStyle() {
 
 const STUDY_BASKET_SECTION_HEADING_CLASS =
   "flex w-full items-center justify-between gap-2 rounded text-start text-[11px] uppercase tracking-wider text-text-muted transition-colors hover:text-text-secondary lg:sticky lg:top-0 lg:z-10 lg:min-h-8 lg:rounded-none lg:border-b lg:border-border lg:bg-surface-card lg:px-3";
-const STUDY_BASKET_SECTION_BODY_CLASS = "space-y-2 lg:px-3 lg:pb-3";
-
-function getStudyBasketSectionHeadingClass(isExpanded: boolean): string {
-  return `${STUDY_BASKET_SECTION_HEADING_CLASS}${isExpanded ? " mb-2" : ""}`;
-}
+const STUDY_BASKET_EMPTY_CLASS = "py-3 text-xs text-text-muted lg:px-3";
 
 export function getStudyBasketItemStyle(estimatedBlockSize = 88) {
   const safeBlockSize = Math.max(1, Math.floor(estimatedBlockSize));
@@ -442,11 +440,7 @@ export function getStudyBasketItemCardClass(
   isSelected: boolean,
   _isScrolling = false,
 ) {
-  return `rounded-lg border bg-surface-card p-2 cursor-pointer transition-colors ${
-    isSelected
-      ? "border-action-primary-bg/60 bg-action-primary-bg/10"
-      : "border-border hover:border-action-primary-bg/40"
-  }`;
+  return `${getPodcastEpisodeRowClass(isSelected)} ${MEDIA_LIST_ROW_SPACING_CLASS} cursor-pointer lg:px-3`;
 }
 
 export function getStudyBasketActionButtonClass(_isScrolling = false) {
@@ -793,7 +787,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
           type="button"
           onClick={() => setSectionExpanded("lookup", !lookupsExpanded)}
           aria-expanded={lookupsExpanded}
-          className={getStudyBasketSectionHeadingClass(lookupsExpanded)}
+          className={STUDY_BASKET_SECTION_HEADING_CLASS}
         >
           <span>
             {t("player:basket.lookupsCount", {
@@ -810,7 +804,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
           )}
         </button>
         {lookupsExpanded && (
-          <div className={STUDY_BASKET_SECTION_BODY_CLASS}>
+          <>
             {lookupItems.map((item) => (
               <LookupStudyBasketCard
                 key={item.key}
@@ -823,11 +817,11 @@ const StudyBasketContent = memo(function StudyBasketContent({
               />
             ))}
             {lookupItems.length === 0 && (
-              <div className="text-xs text-text-muted">
+              <div className={STUDY_BASKET_EMPTY_CLASS}>
                 {t("player:transcript.clickWordsHint")}
               </div>
             )}
-          </div>
+          </>
         )}
       </section>
 
@@ -842,7 +836,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
             setSectionExpanded("sentence", !savedSentencesExpanded)
           }
           aria-expanded={savedSentencesExpanded}
-          className={getStudyBasketSectionHeadingClass(savedSentencesExpanded)}
+          className={STUDY_BASKET_SECTION_HEADING_CLASS}
         >
           <span>
             {t("player:basket.savedSentencesCount", {
@@ -859,7 +853,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
           )}
         </button>
         {savedSentencesExpanded && (
-          <div className={STUDY_BASKET_SECTION_BODY_CLASS}>
+          <>
             {bookmarkedSentences.map((item) => (
               <SentenceStudyBasketCard
                 key={item.key}
@@ -874,11 +868,11 @@ const StudyBasketContent = memo(function StudyBasketContent({
               />
             ))}
             {bookmarkedSentences.length === 0 && (
-              <div className="text-xs text-text-muted">
+              <div className={STUDY_BASKET_EMPTY_CLASS}>
                 {t("player:basket.bookmarkHint")}
               </div>
             )}
-          </div>
+          </>
         )}
       </section>
 
@@ -891,7 +885,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
           type="button"
           onClick={() => setSectionExpanded("unclear", !unclearMarksExpanded)}
           aria-expanded={unclearMarksExpanded}
-          className={getStudyBasketSectionHeadingClass(unclearMarksExpanded)}
+          className={STUDY_BASKET_SECTION_HEADING_CLASS}
         >
           <span>
             {t("player:basket.unclearMarksCount", {
@@ -908,7 +902,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
           )}
         </button>
         {unclearMarksExpanded && (
-          <div className={STUDY_BASKET_SECTION_BODY_CLASS}>
+          <>
             {sortedUnclearMarks.map((item) => {
               const showSentence =
                 !focusTranscriptRevealOnDemand ||
@@ -932,7 +926,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
               );
             })}
             {sortedUnclearMarks.length === 0 && (
-              <div className="text-xs text-text-muted">
+              <div className={STUDY_BASKET_EMPTY_CLASS}>
                 {t("player:basket.desktopMarkHint", {
                   seconds: formatter.formatNumber(
                     defaultUnclearMarkRewindSeconds,
@@ -940,7 +934,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
                 })}
               </div>
             )}
-          </div>
+          </>
         )}
       </section>
     </>

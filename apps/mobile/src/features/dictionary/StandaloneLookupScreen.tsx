@@ -17,6 +17,7 @@ import {
   STANDALONE_LOOKUP_MAX_CHARACTERS,
   shouldLookupStandaloneDictionaries,
 } from "@lumoralingo/shared";
+import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivitySource";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
@@ -171,6 +172,23 @@ export function StandaloneLookupScreen({ onClose, externalEntry }: Props) {
     [session],
   );
   const hasDictionaryQuery = shouldLookupStandaloneDictionaries(state.text);
+  const term = hasDictionaryQuery ? state.text : undefined;
+  useFocusedActivitySource("mobile:dictionary", {
+    contribution: {
+      id: "mobile:dictionary",
+      platform: "mobile",
+      domain: "lookup",
+      activity: term ? "looking_up" : "browsing_dictionary",
+      title: t("dictionary:lookup.title"),
+      priority: 40,
+      updatedAt: new Date().toISOString(),
+      resource: { type: "dictionary", id: "dictionary" },
+      state: { type: "generic", kind: "dictionary", data: { term } },
+    },
+    role: "primary",
+    attention: "focused",
+    signature: term ?? "dictionary",
+  });
   const dictionary = state.dictionary;
   const dictionaryResolvedEmpty = Boolean(
     dictionary.data &&

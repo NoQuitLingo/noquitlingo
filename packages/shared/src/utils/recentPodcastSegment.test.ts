@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildRecentPodcastLookup,
   prepareRecentPodcastClip,
+  prepareRecentPodcastMedia,
   recentPodcastWords,
 } from "./recentPodcastSegment";
 import type { RecentPodcastSegment } from "../hooks/usePodcastRecentTranscription";
@@ -10,10 +11,12 @@ import { buildEffectiveHighlightSets } from "./highlightState";
 
 const segment: RecentPodcastSegment = {
   captureId: "fixed-capture",
+  contentLanguage: "en-US",
   episodeId: 42,
   startSeconds: 100,
   endSeconds: 115,
   transcript: "I've learned about co-operation.",
+  timedSpans: [{ text_start: 5, text_end: 12, start_ms: 650, end_ms: 1200 }],
   audio: {
     pcm_base64: Buffer.alloc(480000).toString("base64"),
     duration_seconds: 15,
@@ -37,9 +40,14 @@ describe("recent podcast clip payload", () => {
     );
     expect(result.request).toEqual({
       capture_id: "fixed-capture",
+      content_language: "en-US",
+      learning_language: "en",
       start_seconds: 100,
       end_seconds: 115,
       transcript: segment.transcript,
+      timed_spans: [
+        { text_start: 5, text_end: 12, start_ms: 650, end_ms: 1200 },
+      ],
       source_sha256: createHash("sha256").update(wav).digest("hex"),
     });
     expect(() =>
@@ -56,8 +64,9 @@ describe("recent podcast clip payload", () => {
   it("matches shared word highlights without changing transcript text or offsets", () => {
     const transcript = "I’ve learned. CO-OP: I’ve grown.";
     const highlights = buildEffectiveHighlightSets({
-      schema_version: 2,
-      revision: "v2:test",
+      schema_version: 3,
+      learning_language: "en",
+      revision: "v3:sha256:" + "a".repeat(64),
       generated_at: "2026-01-01T00:00:00.000Z",
       unfamiliar: { words: ["i've", "learned"], phrases: [] },
       wordbook: { words: ["co-op", "learned"], phrases: [] },
@@ -93,6 +102,21 @@ describe("recent podcast clip payload", () => {
     expect(result.sentence!.length).toBeLessThanOrEqual(600);
     expect(result.location).toEqual({ startSeconds: 100, endSeconds: 115 });
     expect(result.contextWindow).toHaveLength(1);
-    expect(result.source?.resourceId).toBe("42");
+    expect(result.source).toMatchObject({
+      resourceId: "42",
+      content_language: "en-US",
+      learning_language: "en",
+      contentRevision: segment.captureId,
+    });
+  });
+
+  it("keeps unsupported captures playable without admitting learning actions", () => {
+    const foreign = { ...segment, contentLanguage: "fr" };
+    const media = prepareRecentPodcastMedia(foreign);
+    expect(media.replay.wav.byteLength).toBe(480044);
+    expect(media.prepared).toBeNull();
+    expect(() =>
+      buildRecentPodcastLookup(foreign, "mot", 0, "Épisode"),
+    ).toThrow("unsupported_language");
   });
 });

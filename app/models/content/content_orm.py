@@ -20,6 +20,7 @@ from sqlalchemy.sql import func
 from app.core.datetime_utils import utc_now
 from app.core.db import Base
 from app.db.types import AppDateTime, AppJSON
+from app.db.learning_language import learning_language_check, learning_language_column
 from app.db.source_item_catalog_v2 import catalog_metadata_expression_v2
 
 
@@ -96,8 +97,10 @@ class WordBook(Base):
     """
 
     __tablename__ = "word_books"
+    __table_args__ = (learning_language_check(),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    learning_language: Mapped[str] = learning_language_column()
     code: Mapped[str] = mapped_column(
         String, unique=True, index=True
     )  # e.g., 'cet4', 'coca'

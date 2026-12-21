@@ -78,12 +78,14 @@ def measure_study_input_working_bytes(snapshots):
     return 64 * 1024 + _CLICK_BATCH_ROWS * 1280 + maximum * 512
 
 
-def _projected_rows(snapshots):
+def _projected_rows(snapshots, learning_language):
     for words, phrases in snapshots[0].iter_decoded():
         try:
             for batch, _ in _click_batches(words, phrases):
                 try:
-                    for identity in overlays.study_click_lexical_items(batch, ()):
+                    for identity in overlays.study_click_lexical_items(
+                        batch, (), learning_language
+                    ):
                         yield "highlight", identity.canonical_text
                 finally:
                     batch = identity = None
@@ -91,7 +93,9 @@ def _projected_rows(snapshots):
             words = phrases = None
     for word, _source in snapshots[1].iter_decoded():
         try:
-            if (text := overlays.project_lookup_word(word)) is not None:
+            if (
+                text := overlays.project_lookup_word(word, learning_language)
+            ) is not None:
                 yield "lookup", text
         finally:
             word = _source = text = None
@@ -102,9 +106,11 @@ def _projected_rows(snapshots):
             row = None
 
 
-def _candidate(value):
+def _candidate(value, learning_language):
     # Preserve the ordinary second normalization, including non-idempotent Unicode.
-    keys = overlays.study_highlight_lexical_keys({"study_highlights": [value]})
+    keys = overlays.study_highlight_lexical_keys(
+        {"study_highlights": [value]}, learning_language
+    )
     return keys[0] if keys else (None, None)
 
 
@@ -137,15 +143,17 @@ def _measured_row(counts, kind, value, key):
         counts[4] += len(key[1].encode("utf-8"))
 
 
-def _measure(snapshots):
+def _measure(snapshots, learning_language=overlays.DEFAULT_LEARNING_LANGUAGE):
     counts = [0] * 5
-    with closing(_projected_rows(snapshots)) as rows:
+    with closing(_projected_rows(snapshots, learning_language)) as rows:
         for kind, value in rows:
             _measured_row(
                 counts,
                 kind,
                 value,
-                (None, None) if kind == "unclear" else _candidate(value),
+                (None, None)
+                if kind == "unclear"
+                else _candidate(value, learning_language),
             )
     return StudyScratchSizing(*counts)
 
@@ -238,7 +246,9 @@ def _output_sizing(handles):
     )
 
 
-def _write(path, snapshots, sizing):
+def _write(
+    path, snapshots, sizing, learning_language=overlays.DEFAULT_LEARNING_LANGUAGE
+):
     handles, created = ScratchHandles(), False
     try:
         with handles:
@@ -260,9 +270,13 @@ def _write(path, snapshots, sizing):
             ):
                 handles.execute(statement)
             counts = [0] * 5
-            with closing(_projected_rows(snapshots)) as rows:
+            with closing(_projected_rows(snapshots, learning_language)) as rows:
                 for kind, value in rows:
-                    key = (None, None) if kind == "unclear" else _candidate(value)
+                    key = (
+                        (None, None)
+                        if kind == "unclear"
+                        else _candidate(value, learning_language)
+                    )
                     _measured_row(counts, kind, value, key)
                     if any(
                         current > planned
@@ -445,17 +459,25 @@ def study_json_fields(projection, *, reading_state=False):
 
 
 @asynccontextmanager
-async def prepare_study_projection(files, snapshots, *, max_scan_rows=3000):
+async def prepare_study_projection(
+    files,
+    snapshots,
+    *,
+    max_scan_rows=3000,
+    learning_language=overlays.DEFAULT_LEARNING_LANGUAGE,
+):
     """Retire raw input references before yielding the owned private reduction."""
     async with AsyncExitStack() as output:
         with files.read_cache.reserve(_WORKING_RAM):
             try:
-                sizing = await files.work.run(_measure, snapshots)
+                sizing = await files.work.run(_measure, snapshots, learning_language)
                 workspace = await output.enter_async_context(
                     files.workspaces.acquire(sizing.disk_bytes)
                 )
                 path = workspace.root / "study.sqlite"
-                reduced = await files.work.run(_write, path, snapshots, sizing)
+                reduced = await files.work.run(
+                    _write, path, snapshots, sizing, learning_language
+                )
                 capped = snapshots[1].row_count >= max_scan_rows
                 snapshots = None
             except BaseException as exc:

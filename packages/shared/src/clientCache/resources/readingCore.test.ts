@@ -614,7 +614,12 @@ describe("Reading content representation", () => {
       "If-None-Match": '"reading-v1"',
     });
     release(new Response(null, { status: 304 }));
-    expect((await reading).data?.id).toBe("epub:book@u8:0");
+    const confirmed = (await reading).data;
+    expect(confirmed.id).toBe("epub:book@u8:0");
+    expect(confirmed.metadata.language_revision).toBe(confirmed.core_revision);
+    expect(confirmed.metadata.content_language).toBe(
+      onCached.mock.calls[0][0].data.metadata.content_language,
+    );
     restored.setScope("backend/account-b");
     const otherCached = vi.fn();
     await restored.read(resource, { onCached: otherCached });

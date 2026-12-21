@@ -269,6 +269,7 @@ describe("sentenceStudyApi content progress", () => {
     });
 
     const record = {
+      learning_language: "en" as const,
       source_id: "plain_text:item-1:0",
       source_type: "plain_text",
       content_revision: "revision-1",
@@ -347,20 +348,28 @@ describe("sentenceStudyApi content progress", () => {
     });
     const collocations =
       await sentenceStudyApi.detectCollocations("One sentence.");
-    const explanation = await sentenceStudyApi.streamExplainWord({
-      word: "one",
+    const request = {
+      text: "one",
       sentence: "One sentence.",
-    });
+      style: "default",
+      learning_language: "en",
+      content_language: "en-GB",
+      explanation_locale: "zh-CN",
+    } as const;
+    const explanation = await sentenceStudyApi.streamExplainWord(request);
 
     expect(explanation.ok).toBe(true);
     expect(collocations).toEqual({ collocations: [{ text: "one sentence" }] });
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/sentence-study/detect-collocations",
-      { sentence: "One sentence." },
+      { sentence: "One sentence.", learning_language: "en" },
     );
     expect(authFetchMock).toHaveBeenCalledWith(
       "/api/sentence-study/explain-word",
-      expect.objectContaining({ method: "POST" }),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify(request),
+      }),
     );
   });
 });

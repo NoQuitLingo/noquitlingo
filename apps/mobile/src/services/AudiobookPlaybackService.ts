@@ -172,6 +172,7 @@ class AudiobookPlaybackService {
     book: AudiobookBook;
     currentTrackId: string;
     startPositionSeconds?: number;
+    resumeDurationSeconds?: number;
     playbackRate?: number;
   }) {
     const generation = ++this.commandGeneration;
@@ -332,6 +333,7 @@ class AudiobookPlaybackService {
     items: AudiobookPlaybackQueueItem[];
     currentTrackId: string;
     startPositionSeconds?: number;
+    resumeDurationSeconds?: number;
     playbackRate?: number;
   }) {
     const items = input.items.filter(
@@ -392,6 +394,10 @@ class AudiobookPlaybackService {
     this.nextUnavailable = false;
     this.currentIndex = currentIndex;
     const playbackRate = clampRate(input.playbackRate ?? 1);
+    // This display hint must never become a clip boundary or queue metadata.
+    const hint = input.resumeDurationSeconds ?? 0;
+    const initialDuration = itemDurationSeconds(current) ||
+      (Number.isFinite(hint) && hint > (input.startPositionSeconds ?? 0) ? hint : 0);
     this.publishForItem(current, {
       errorCode: null,
       isAudioBuffering: true,
@@ -400,7 +406,7 @@ class AudiobookPlaybackService {
       isNativeQueue: false,
       playbackRate,
       audioPositionMillis: Math.max(0, input.startPositionSeconds ?? 0) * 1000,
-      audioDurationMillis: Math.max(1, itemDurationSeconds(current) * 1000),
+      audioDurationMillis: Math.max(1, initialDuration * 1000),
     });
 
     if (Platform.OS === "android" && isMedia3AudioAvailable()) {
@@ -500,6 +506,7 @@ class AudiobookPlaybackService {
       playbackRate,
       generation,
       lease,
+      initialDuration,
     );
     void this.fillLookahead(generation, lease);
   }
@@ -686,6 +693,7 @@ class AudiobookPlaybackService {
     playbackRate: number,
     generation: number,
     lease: MobileAudioOwnershipLease,
+    initialDuration?: number,
   ) {
     const item = this.queue[index];
     if (!item || !this.isCurrent(generation, lease)) return;
@@ -711,7 +719,7 @@ class AudiobookPlaybackService {
     this.currentIndex = index;
     this.expoTransitionInFlight = false;
     this.publishForItem(item, {
-      audioDurationMillis: Math.max(1, itemDurationSeconds(item) * 1000),
+      audioDurationMillis: Math.max(1, (initialDuration ?? itemDurationSeconds(item)) * 1000),
       audioPositionMillis: relativeStartSeconds * 1000,
       errorCode: null,
       isAudioBuffering: true,
@@ -725,11 +733,22 @@ class AudiobookPlaybackService {
         { uri: item.uri },
         { updateInterval: STATUS_INTERVAL_MS },
       );
+      const absoluteStart =
+        Math.max(0, item.startTimeSeconds ?? 0) + relativeStartSeconds;
+      let positioning = absoluteStart > 0;
       const subscription = player.addListener(
         "playbackStatusUpdate",
         (status: AudioStatus) => {
           if (!this.isCurrent(generation, lease) || player !== this.expoPlayer)
             return;
+          // AVPlayer can publish readiness at time zero before completing
+          // its initial seek. It isn't a new cursor for this chapter.
+          if (positioning && status.currentTime === 0) {
+            const duration = itemDurationSeconds(item, status.duration);
+            if (Number.isFinite(duration) && duration > 0)
+              this.patch({ audioDurationMillis: duration * 1000 });
+            return;
+          }
           this.handleExpoStatus(status, item, generation, lease);
         },
       );
@@ -746,9 +765,13 @@ class AudiobookPlaybackService {
       );
       player.shouldCorrectPitch = true;
       player.setPlaybackRate(playbackRate);
-      const absoluteStart =
-        Math.max(0, item.startTimeSeconds ?? 0) + relativeStartSeconds;
-      if (absoluteStart > 0) await player.seekTo(absoluteStart);
+      if (positioning) {
+        try {
+          await player.seekTo(absoluteStart);
+        } finally {
+          positioning = false;
+        }
+      }
       if (!this.isCurrent(generation, lease) || player !== this.expoPlayer)
         return;
       try {
@@ -874,8 +897,12 @@ class AudiobookPlaybackService {
       status.currentTime - Math.max(0, item.startTimeSeconds ?? 0),
     );
     this.patch({
-      audioDurationMillis: Math.max(1, durationSeconds * 1000),
-      audioPositionMillis: Math.min(positionSeconds, durationSeconds) * 1000,
+      audioDurationMillis: durationSeconds > 0
+        ? durationSeconds * 1000
+        : this.state.audioDurationMillis,
+      audioPositionMillis: (durationSeconds > 0
+        ? Math.min(positionSeconds, durationSeconds)
+        : positionSeconds) * 1000,
       isAudioBuffering: status.isBuffering,
       isAudioPlaying: status.playing,
       isAudioReady: true,

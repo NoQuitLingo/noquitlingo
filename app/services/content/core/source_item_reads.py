@@ -13,9 +13,12 @@ from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
 
+from app.language_core import resolve_language_context
 from app.models.content.content_orm import SourceItem
 from app.models.content.source_subscription_schemas import (
     CoverResource,
+    LearningMode,
+    ModeCapabilityState,
     OpenItemResponse,
 )
 from app.services.content.core.cover_resource_service import (
@@ -77,9 +80,9 @@ class SourceItemSummary:
         return build_local_open_targets(_open_target_policy_input(self))
 
 
-def source_item_summary_columns() -> tuple[Any, ...]:
+def source_item_summary_columns(*, for_navigation: bool = False) -> tuple[Any, ...]:
     """Labels stay unambiguous alongside unit/item titles and ORM entities."""
-    return tuple(
+    columns = tuple(
         (
             SourceItem.catalog_metadata_json
             if field.name == "catalog_metadata"
@@ -87,6 +90,14 @@ def source_item_summary_columns() -> tuple[Any, ...]:
         ).label(f"source_item__{field.name}")
         for field in fields(SourceItemSummary)
     )
+    if for_navigation:
+        return (
+            *columns,
+            SourceItem.detail_json["content_language"].label(
+                "source_item__content_language"
+            ),
+        )
+    return columns
 
 
 def source_item_summary_from_row(row: Mapping[str, Any]) -> SourceItemSummary:
@@ -98,6 +109,17 @@ def source_item_summary_from_row(row: Mapping[str, Any]) -> SourceItemSummary:
     for name in ("catalog_metadata", "capabilities_json"):
         value = values[name]
         values[name] = dict(value) if isinstance(value, dict) else {}
+    # Older indexes can advertise Study even when the book language rules it out.
+    # Restrict the copied modes once for both shelf actions and open targets.
+    language = row.get("source_item__content_language")
+    modes = values["capabilities_json"]
+    if (
+        values["item_type"] == "book"
+        and LearningMode.SENTENCE_STUDY.value in modes
+        and isinstance(language, str)
+        and not resolve_language_context(language).learning_language
+    ):
+        modes[LearningMode.SENTENCE_STUDY.value] = ModeCapabilityState.UNSUPPORTED.value
     # Text generated columns support predicates, but coerce numeric/bool JSON to
     # strings. Presentation/classification must retain the catalog's JSON types.
     # Keep real strings unchanged; each existing policy owns trim/case handling.

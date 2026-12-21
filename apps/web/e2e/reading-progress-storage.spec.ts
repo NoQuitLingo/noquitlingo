@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type JSHandle, type Page } from "@playwright/test";
 import type {
   ReadingProgressSnapshot,
   ReadingProgressStorage,
@@ -34,7 +34,11 @@ type Harness = {
   error?: string;
   replayGroup?: () => Promise<unknown>;
 };
-type TestWindow = Window & { pendingTest: Harness };
+
+function releasePending(h: Harness) {
+  if (!h.release) throw new Error("No pending storage operation to release");
+  h.release();
+}
 
 async function initialize(page: Page, account = "a", withoutWebLocks = false) {
   if (withoutWebLocks)
@@ -51,8 +55,8 @@ async function initialize(page: Page, account = "a", withoutWebLocks = false) {
     }),
   );
   await page.goto("/reading-pending-fixture");
-  await page.evaluate(
-    async ({ modules, account }) => {
+  return page.evaluateHandle(
+    async ({ modules, account }): Promise<Harness> => {
       const webPath = "/src/utils/webReadingProgressStorage.ts";
       const { getWebReadingProgressStorage } = await import(
         /* @vite-ignore */ webPath
@@ -71,7 +75,7 @@ async function initialize(page: Page, account = "a", withoutWebLocks = false) {
       );
       const sourceType = "epub",
         sourceId = "epub:book:1";
-      (window as TestWindow).pendingTest = {
+      return {
         storage,
         binding,
         outbox,
@@ -100,10 +104,9 @@ for (const operation of ["acknowledge", "prepare"] as const) {
     context,
   }) => {
     const peer = await context.newPage();
-    await initialize(page);
-    await initialize(peer);
-    await page.evaluate(async (operation) => {
-      const h = (window as TestWindow).pendingTest;
+    const primary = await initialize(page);
+    const secondary = await initialize(peer);
+    await primary.evaluate(async (h, operation) => {
       h.receipt = await h.write(8);
       if (operation === "acknowledge") {
         const remove = h.storage.removeReadingProgressIfEqual!;
@@ -157,14 +160,9 @@ for (const operation of ["acknowledge", "prepare"] as const) {
       });
     }, operation);
     await expect
-      .poll(() =>
-        page.evaluate(() =>
-          Boolean((window as TestWindow).pendingTest.observed),
-        ),
-      )
+      .poll(() => primary.evaluate((h) => Boolean(h.observed)))
       .toBe(true);
-    await peer.evaluate(() => {
-      const h = (window as TestWindow).pendingTest;
+    await secondary.evaluate((h) => {
       void h.write(19).then(() => {
         h.finished = true;
       });
@@ -179,31 +177,18 @@ for (const operation of ["acknowledge", "prepare"] as const) {
         }),
       )
       .toBe(1);
-    expect(
-      await peer.evaluate(() =>
-        Boolean((window as TestWindow).pendingTest.finished),
-      ),
-    ).toBe(false);
-    await page.evaluate(() => (window as TestWindow).pendingTest.release!());
+    expect(await secondary.evaluate((h) => Boolean(h.finished))).toBe(false);
+    await primary.evaluate(releasePending);
     await expect
-      .poll(() =>
-        peer.evaluate(() =>
-          Boolean((window as TestWindow).pendingTest.finished),
-        ),
-      )
+      .poll(() => secondary.evaluate((h) => Boolean(h.finished)))
       .toBe(true);
     expect(
-      await peer.evaluate(
-        async () =>
-          (await (window as TestWindow).pendingTest.read())?.request.anchor
-            .index,
+      await secondary.evaluate(
+        async (h) => (await h.read())?.request.anchor.index,
       ),
     ).toBe(19);
     expect(
-      await page.evaluate(
-        async () =>
-          (await (window as TestWindow).pendingTest.read())?.replayBasis,
-      ),
+      await primary.evaluate(async (h) => (await h.read())?.replayBasis),
     ).toBeNull();
     await peer.close();
   });
@@ -214,11 +199,10 @@ test("an expired cross-tab lock retains its write-ahead receipt without late con
   context,
 }) => {
   const peer = await context.newPage();
-  await initialize(page);
-  await initialize(peer);
+  const primary = await initialize(page);
+  const secondary = await initialize(peer);
   await peer.clock.install();
-  await page.evaluate(() => {
-    const h = (window as TestWindow).pendingTest;
+  await primary.evaluate((h) => {
     void navigator.locks.request(
       `lumoralingo:reading-pending-lock:${h.binding.pendingPrefix}`,
       async () => {
@@ -230,12 +214,9 @@ test("an expired cross-tab lock retains its write-ahead receipt without late con
     );
   });
   await expect
-    .poll(() =>
-      page.evaluate(() => Boolean((window as TestWindow).pendingTest.observed)),
-    )
+    .poll(() => primary.evaluate((h) => Boolean(h.observed)))
     .toBe(true);
-  await peer.evaluate(() => {
-    const h = (window as TestWindow).pendingTest;
+  await secondary.evaluate((h) => {
     void h.write(12).catch((error: Error) => {
       h.error = error.name;
     });
@@ -249,37 +230,30 @@ test("an expired cross-tab lock retains its write-ahead receipt without late con
     .toBe(1);
   await peer.clock.fastForward(5_001);
   await expect
-    .poll(() => peer.evaluate(() => (window as TestWindow).pendingTest.error))
+    .poll(() => secondary.evaluate((h) => h.error))
     .toBe("AbortError");
-  await page.evaluate(() => (window as TestWindow).pendingTest.release!());
+  await primary.evaluate(releasePending);
   expect(
     await peer.evaluate(
       async () => (await navigator.locks.query()).pending?.length,
     ),
   ).toBe(0);
   expect(
-    await peer.evaluate(
-      async () =>
-        (await (window as TestWindow).pendingTest.read())?.request.anchor.index,
+    await secondary.evaluate(
+      async (h) => (await h.read())?.request.anchor.index,
     ),
   ).toBe(12);
   expect(
-    await peer.evaluate(() =>
-      localStorage.getItem(
-        (window as TestWindow).pendingTest.binding.pendingKey(
-          "epub",
-          "epub:book:1",
-        ),
-      ),
+    await secondary.evaluate((h) =>
+      localStorage.getItem(h.binding.pendingKey("epub", "epub:book:1")),
     ),
   ).toBeNull();
   await peer.close();
 });
 
-async function initializeReplayGroup(page: Page) {
-  await page.evaluate(async (groupsPath) => {
+async function initializeReplayGroup(primary: JSHandle<Harness>) {
+  await primary.evaluate(async (h, groupsPath) => {
     const groups = await import(/* @vite-ignore */ groupsPath);
-    const h = (window as TestWindow).pendingTest;
     await h.outbox.writeReadingProgressOutbox(h.storage, h.binding, {
       source_type: "epub",
       source_id: "epub:book@u2:4",
@@ -332,10 +306,10 @@ async function initializeReplayGroup(page: Page) {
 test("a grouped confirmation recovers after renderer reload between alias removals", async ({
   page,
 }) => {
-  await initialize(page);
-  await initializeReplayGroup(page);
-  const partial = await page.evaluate(async () => {
-    const h = (window as TestWindow).pendingTest;
+  const primary = await initialize(page);
+  await initializeReplayGroup(primary);
+  const partial = await primary.evaluate(async (h) => {
+    if (!h.replayGroup) throw new Error("Replay group not initialized");
     const remove = h.storage.removeReadingProgressIfEqual!;
     h.storage.removeReadingProgressIfEqual = async (key, raw) => {
       const result = await remove(key, raw);
@@ -346,7 +320,7 @@ test("a grouped confirmation recovers after renderer reload between alias remova
     };
     let stopped = false;
     try {
-      await h.replayGroup!();
+      await h.replayGroup();
     } catch {
       stopped = true;
     }
@@ -361,10 +335,9 @@ test("a grouped confirmation recovers after renderer reload between alias remova
     };
   });
   expect(partial).toEqual({ stopped: true, confirmations: 1, pending: 1 });
-  await initialize(page); // A new renderer/module instance, same browser storage.
-  const recovered = await page.evaluate(async (groupsPath) => {
+  const reloaded = await initialize(page); // A new renderer/module instance, same browser storage.
+  const recovered = await reloaded.evaluate(async (h, groupsPath) => {
     const groups = await import(/* @vite-ignore */ groupsPath);
-    const h = (window as TestWindow).pendingTest;
     let requests = 0;
     const plan = await groups.planReadingProgressReplay({
       storage: h.storage,
@@ -390,11 +363,11 @@ test("a peer stages a newer canonical cursor during grouped cleanup and keeps it
   context,
 }) => {
   const peer = await context.newPage();
-  await initialize(page);
-  await initialize(peer);
-  await initializeReplayGroup(page);
-  await page.evaluate(() => {
-    const h = (window as TestWindow).pendingTest;
+  const primary = await initialize(page);
+  const secondary = await initialize(peer);
+  await initializeReplayGroup(primary);
+  await primary.evaluate((h) => {
+    if (!h.replayGroup) throw new Error("Replay group not initialized");
     const remove = h.storage.removeReadingProgressIfEqual!;
     h.storage.removeReadingProgressIfEqual = async (key, raw) => {
       const result = await remove(key, raw);
@@ -405,7 +378,8 @@ test("a peer stages a newer canonical cursor during grouped cleanup and keeps it
       });
       return result;
     };
-    void h.replayGroup!()
+    void h
+      .replayGroup()
       .then(() => {
         h.finished = true;
       })
@@ -414,12 +388,9 @@ test("a peer stages a newer canonical cursor during grouped cleanup and keeps it
       });
   });
   await expect
-    .poll(() =>
-      page.evaluate(() => Boolean((window as TestWindow).pendingTest.observed)),
-    )
+    .poll(() => primary.evaluate((h) => Boolean(h.observed)))
     .toBe(true);
-  await peer.evaluate(() => {
-    const h = (window as TestWindow).pendingTest;
+  await secondary.evaluate((h) => {
     void h.write(42).then(() => {
       h.finished = true;
     });
@@ -431,19 +402,14 @@ test("a peer stages a newer canonical cursor during grouped cleanup and keeps it
       ),
     )
     .toBe(1);
-  await page.evaluate(() => (window as TestWindow).pendingTest.release!());
+  await primary.evaluate(releasePending);
   await expect
-    .poll(() =>
-      peer.evaluate(() => Boolean((window as TestWindow).pendingTest.finished)),
-    )
+    .poll(() => secondary.evaluate((h) => Boolean(h.finished)))
     .toBe(true);
   await expect
-    .poll(() =>
-      page.evaluate(() => Boolean((window as TestWindow).pendingTest.finished)),
-    )
+    .poll(() => primary.evaluate((h) => Boolean(h.finished)))
     .toBe(true);
-  const result = await peer.evaluate(async () => {
-    const h = (window as TestWindow).pendingTest;
+  const result = await secondary.evaluate(async (h) => {
     return {
       index: (await h.read())?.request.anchor.index,
       keys: await h.storage.readReadingProgressKeys!(),
@@ -458,9 +424,8 @@ test("a peer stages a newer canonical cursor during grouped cleanup and keeps it
 test("without Web Locks or IndexedDB, pending persists but conditional replay and acknowledgement retain data", async ({
   page,
 }) => {
-  await initialize(page);
-  const result = await page.evaluate(async () => {
-    const h = (window as TestWindow).pendingTest;
+  const primary = await initialize(page);
+  const result = await primary.evaluate(async (h) => {
     Object.defineProperty(navigator, "locks", {
       configurable: true,
       value: undefined,
@@ -519,15 +484,14 @@ for (const expire of [false, true]) {
     context,
   }) => {
     const peer = await context.newPage();
-    await initialize(page, "http-lock", true);
-    await initialize(peer, "http-lock", true);
-    await page.evaluate(async () => {
-      const h = (window as TestWindow).pendingTest;
+    const primary = await initialize(page, "http-lock", true);
+    const secondary = await initialize(peer, "http-lock", true);
+    await primary.evaluate(async (h) => {
       h.receipt = await h.write(8);
     });
     if (expire) await page.clock.install();
-    await page.evaluate(() => {
-      const h = (window as TestWindow).pendingTest;
+    await primary.evaluate((h) => {
+      if (!h.receipt) throw new Error("Pending receipt not initialized");
       const get = h.storage.getItem;
       h.storage.getItem = async (key) => {
         const raw = await get(key);
@@ -542,7 +506,7 @@ for (const expire of [false, true]) {
         .prepareReadingProgressReplay(
           h.storage,
           h.binding,
-          h.receipt!,
+          h.receipt,
           {
             requested_source_id: "epub:book:1",
             source_type: "epub",
@@ -556,6 +520,7 @@ for (const expire of [false, true]) {
               source_id: "epub:book:1",
               anchor: null,
               updated_at: null,
+              is_completed: false,
             },
           },
           new AbortController().signal,
@@ -570,15 +535,10 @@ for (const expire of [false, true]) {
         );
     });
     await expect
-      .poll(() =>
-        page.evaluate(() =>
-          Boolean((window as TestWindow).pendingTest.observed),
-        ),
-      )
+      .poll(() => primary.evaluate((h) => Boolean(h.observed)))
       .toBe(true);
     if (expire) await page.clock.fastForward(5_001);
-    await peer.evaluate(() => {
-      const h = (window as TestWindow).pendingTest;
+    await secondary.evaluate((h) => {
       void h.write(19).then(() => {
         h.finished = true;
       });
@@ -587,35 +547,19 @@ for (const expire of [false, true]) {
       // The peer can finish after IDB abort even though the expired JS callback
       // has not returned. Its later setItem must not borrow renewed authority.
       await expect
-        .poll(() =>
-          peer.evaluate(() =>
-            Boolean((window as TestWindow).pendingTest.finished),
-          ),
-        )
+        .poll(() => secondary.evaluate((h) => Boolean(h.finished)))
         .toBe(true);
     } else {
-      expect(
-        await peer.evaluate(() =>
-          Boolean((window as TestWindow).pendingTest.finished),
-        ),
-      ).toBe(false);
+      expect(await secondary.evaluate((h) => Boolean(h.finished))).toBe(false);
     }
-    await page.evaluate(() => (window as TestWindow).pendingTest.release!());
+    await primary.evaluate(releasePending);
     await expect
-      .poll(() =>
-        peer.evaluate(() =>
-          Boolean((window as TestWindow).pendingTest.finished),
-        ),
-      )
+      .poll(() => secondary.evaluate((h) => Boolean(h.finished)))
       .toBe(true);
     if (expire)
-      await expect
-        .poll(() =>
-          page.evaluate(() => (window as TestWindow).pendingTest.error),
-        )
-        .toBe("retired");
-    const saved = await peer.evaluate(async () => {
-      const value = await (window as TestWindow).pendingTest.read();
+      await expect.poll(() => primary.evaluate((h) => h.error)).toBe("retired");
+    const saved = await secondary.evaluate(async (h) => {
+      const value = await h.read();
       return { index: value?.request.anchor.index, basis: value?.replayBasis };
     });
     expect(saved).toEqual({ index: 19, basis: null });

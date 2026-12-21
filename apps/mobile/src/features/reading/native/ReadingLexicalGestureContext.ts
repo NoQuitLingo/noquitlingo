@@ -1,9 +1,10 @@
 import { createContext } from "react";
 
-// Only ordinary text Reading opts in; shared sentences in other modes do not.
+// Review reuses double-tap without opting into ordinary marker/long-press actions.
 export interface ReadingLexicalGestures {
   markKnown: (text: string) => void;
-  lookup: (
+  getReviewKey?: () => string | undefined;
+  lookup?: (
     text: string,
     sentence: string,
     sentenceIndex: number,

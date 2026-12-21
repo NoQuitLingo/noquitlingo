@@ -31,7 +31,10 @@
       "listen": "Ouvir",
       "intensive": "Escuta intensiva",
       "studyTime": "Tempo de estudo",
-      "ranking": "Ranking de podcasts"
+      "ranking": "Ranking de podcasts",
+      "localDictionaries": "Use seus dicionários locais",
+      "dictionaryInApp": "Consulta no app",
+      "dictionaryInSafari": "Consulta no Safari do iPhone"
     },
     "setup": {
       "title": "Guia de configuração",
@@ -278,6 +281,8 @@
       }
     },
     "continue": {
+      "hideBook": "Ocultar {{title}} de “Continuar aprendendo”",
+      "hideFailed": "Não foi possível ocultar o livro. Tente novamente.",
       "types": {
         "reading": "Leitura",
         "podcast": "Podcast",

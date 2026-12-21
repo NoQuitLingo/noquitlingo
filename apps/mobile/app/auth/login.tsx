@@ -11,14 +11,13 @@ import {
   AuthRuntimeChangedError,
   AuthSessionExpiredError,
   authService,
-  getSocialSignInOptions,
   SIGNUP_TERMS_VERSION,
   type SocialProvider,
-  type SocialSignInOptions,
 } from "@lumoralingo/api";
 import { message, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
+  getReturningLoginBackend,
   getSignInErrorFeedback,
   signupInviteErrorKey,
   socialSignInErrorKey,
@@ -34,16 +33,13 @@ import {
 import { LoginSurface } from "../../src/features/auth/LoginSurface";
 import { ProviderSignInButtons } from "../../src/features/auth/ProviderSignInButtons";
 import { SignupLegalNotice } from "../../src/features/auth/SignupLegalNotice";
-import {
-  mobileSocialChannel,
-  signInWithMobileProvider,
-  supportsMobileProvider,
-} from "../../src/features/auth/mobileProviderSignIn";
+import { signInWithMobileProvider } from "../../src/features/auth/mobileProviderSignIn";
 import { resolveSignInServer } from "../../src/features/auth/signInServer";
 import {
   useSignupInvitationDraft,
   useSignupInvitationPrompt,
 } from "../../src/features/auth/signup-invitation";
+import { useSignInDiscovery } from "../../src/features/auth/use-sign-in-discovery";
 import { startHomeSetup } from "../../src/features/nav/useHomeSetup";
 import {
   activateMobileAccountById,
@@ -101,9 +97,6 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     null,
   );
   const providerAbort = useRef<AbortController | null>(null);
-  const [providerDiscovery, setProviderDiscovery] = useState<
-    (SocialSignInOptions & { origin: string }) | null
-  >(null);
   const [error, setError] = useState<string | null>(null);
   const signInNoticeId = useRef<number | undefined>(undefined);
   useEffect(
@@ -124,6 +117,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     null,
   );
   const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false);
+  const [serverChanged, setServerChanged] = useState(false);
   const [advancedDismissPending, setAdvancedDismissPending] = useState(false);
 
   const params = useLocalSearchParams<{
@@ -164,80 +158,18 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     backendOverrideEnabled,
     backendBaseUrl,
   );
-  const discoveryOrigin = isReauthenticationMode
+  const discoveryOrigin =
+    !isReauthenticationMode && selectedServer.ok ? selectedServer.origin : "";
+  const providerOrigin = isReauthenticationMode
     ? authService.getBaseUrl()
-    : selectedServer.ok
-      ? selectedServer.origin
-      : "";
+    : discoveryOrigin;
   const requiredProvider = reauthenticationUser?.passwordless_provider;
-
-  useEffect(() => {
-    setProviderDiscovery(null);
-    if (!discoveryOrigin || isReauthenticationMode) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const channel = mobileSocialChannel();
-
-    async function discover() {
-      const options = channel
-        ? await getSocialSignInOptions(discoveryOrigin, channel, signal).catch(
-            () => null,
-          )
-        : null;
-      if (signal.aborted) return;
-
-      const supported = await Promise.all(
-        (options?.providers ?? []).map(async (name) =>
-          (await supportsMobileProvider(name).catch(() => false)) ? name : null,
-        ),
-      );
-      if (signal.aborted) return;
-      setProviderDiscovery({
-        origin: discoveryOrigin,
-        providers: supported.filter((name) => name !== null),
-        providerRegistrationAllowed:
-          options?.providerRegistrationAllowed ?? null,
-        emailRegistrationAllowed: options?.emailRegistrationAllowed ?? null,
-        emailInviteSignupAvailable: options?.emailInviteSignupAvailable,
-        providerInviteSignupAvailable: options?.providerInviteSignupAvailable,
-      });
-
-      // Older servers may not advertise policies in provider discovery.
-      if (options?.emailRegistrationAllowed == null) {
-        try {
-          const status = await authService.checkRegistrationStatus({
-            origin: discoveryOrigin,
-            signal,
-          });
-          if (!signal.aborted)
-            setProviderDiscovery((current) =>
-              current?.origin === discoveryOrigin
-                ? {
-                    ...current,
-                    emailRegistrationAllowed: status.registration_allowed,
-                    emailInviteSignupAvailable:
-                      status.invite_signup_available === true,
-                  }
-                : current,
-            );
-        } catch {
-          // Password sign-in remains available; no sign-up policy was confirmed.
-        }
-      }
-    }
-
-    void discover();
-    return () => controller.abort();
-  }, [discoveryOrigin, isReauthenticationMode]);
-  const signInOptions =
-    providerDiscovery?.origin === discoveryOrigin && !isReauthenticationMode
-      ? providerDiscovery
-      : null;
+  const signInOptions = useSignInDiscovery(discoveryOrigin);
   const providers = requiredProvider
     ? [requiredProvider]
     : (signInOptions?.providers ?? []);
   const [invitationCode, setInvitation] = useSignupInvitationDraft(
-    isReauthenticationMode ? "" : discoveryOrigin,
+    discoveryOrigin,
     isAddAccountMode,
   );
   const providerInvitationCode = signInOptions?.providerInviteSignupAvailable
@@ -246,7 +178,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const providerMayCreateAccount =
     !isReauthenticationMode &&
     providers.length > 0 &&
-    (signInOptions?.providerRegistrationAllowed !== false ||
+    (signInOptions?.providerRegistrationAllowed === true ||
       Boolean(providerInvitationCode));
   const inviteSignupAvailable =
     signInOptions?.emailRegistrationAllowed === false &&
@@ -339,7 +271,17 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     }
   }, [params.maestroLogin, setBackendBaseUrl, setBackendOverrideEnabled]);
 
-  const resolveTargetBackendOrigin = () => {
+  const resolveTargetBackendOrigin = async () => {
+    if (!isAddAccountMode && !serverChanged) {
+      // Do not let a slow initial registry read turn a returning login into a
+      // fresh connection on a different build default.
+      const current = authService.captureRuntimeGuard();
+      const registry =
+        savedAccountRegistry ?? (await readMobileAccountRegistry());
+      if (!current()) throw new AuthRuntimeChangedError();
+      const saved = getReturningLoginBackend(registry, email);
+      if (saved) return saved;
+    }
     if ("reason" in selectedServer) {
       throw new SignInConfigurationError(
         selectedServer.reason === "empty"
@@ -377,7 +319,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     let attempt: LoginAccountAttempt | null = null;
     try {
       const session = await signInWithMobileProvider(
-        discoveryOrigin,
+        providerOrigin,
         provider,
         controller.signal,
         {
@@ -464,7 +406,14 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   };
 
   const handleLogin = async () => {
-    if (!email || !password || loading || providerAbort.current) return;
+    if (
+      !email ||
+      !password ||
+      loading ||
+      switchingAccountId ||
+      providerAbort.current
+    )
+      return;
 
     if (signInNoticeId.current !== undefined) {
       dismissNativeNotice(signInNoticeId.current);
@@ -487,7 +436,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           });
         });
       } else {
-        const targetBackendOrigin = resolveTargetBackendOrigin();
+        const targetBackendOrigin = await resolveTargetBackendOrigin();
         loginAttempt = await beginMobileLoginAccountAttempt({
           email: email.trim(),
           backendBaseUrl: targetBackendOrigin,
@@ -502,6 +451,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       }
       navigateAfterLogin();
     } catch (caughtError: unknown) {
+      if (caughtError instanceof AuthRuntimeChangedError) return;
       if (loginAttempt) {
         try {
           await rollbackMobileLoginAccountAttempt(loginAttempt);
@@ -512,7 +462,6 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           });
         }
       }
-      if (caughtError instanceof AuthRuntimeChangedError) return;
       if (caughtError instanceof SignInConfigurationError) {
         setConnectionError(t(caughtError.messageId));
         setAdvancedOptionsOpen(true);
@@ -548,8 +497,19 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     setSavedAccountError(null);
     setSwitchingAccountId(accountId);
     try {
-      await activateMobileAccountById(accountId);
-      await refreshUser();
+      const registry = await activateMobileAccountById(accountId);
+      const selected = registry.activeAccountId === accountId;
+      const current = authService.captureLocalAdmissionGuard();
+      if (selected) await refreshUser();
+      if (!current() || !navigation.isFocused()) return;
+      // Refresh also resolves for a remembered profile with no usable session.
+      // Keep its selection for a subsequent returning password sign-in.
+      const { user, sessionScope } = useAuthStore.getState();
+      if (!selected || !user || !sessionScope) {
+        setSavedAccountRegistry(registry);
+        setSavedAccountError(t("auth:login.errors.savedSessionUnavailable"));
+        return;
+      }
       setInvitation();
       router.replace(mobileRoutes.tabHome() as never);
     } catch (accountError) {
@@ -656,6 +616,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
               : mobileRoutes.authRegister()) as never,
           ),
         selectBackendMode: (custom) => {
+          setServerChanged(true);
           setConnectionError(null);
           setBackendOverrideEnabled(custom);
         },

@@ -10,6 +10,7 @@
     "./auth": "./src/modules/auth/index.ts"
   },
   "dependencies": {
+    "@lumoralingo/language-core": "workspace:*",
     "@lumoralingo/api": "workspace:*",
     "@lumoralingo/i18n": "workspace:*",
     "@lumoralingo/shared": "workspace:*",

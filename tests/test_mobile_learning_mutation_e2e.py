@@ -89,14 +89,24 @@ def test_isolated_environment_replaces_state_and_disables_external_providers(
         "DATABASE_URL": "postgresql://production.example/real",
         "CONTENT_ROOT": "/real/content",
         "USER_HOME": "/real/home",
-        "DEEPSEEK_API_KEY": "deepseek-secret",
-        "MINIMAX_API_KEY": "minimax-secret",
+        "LLM_PRIMARY_API_KEY": "primary-secret",
+        "LLM_PRIMARY_BASE_URL": "https://primary.invalid/v1",
+        "LLM_PRIMARY_MODEL": "model-a",
+        "LLM_FALLBACK_API_KEY": "fallback-secret",
+        "LLM_FALLBACK_MODEL": "model-b",
+        "LLM_FALLBACK_EXTRA_BODY": '{"option":true}',
         "GEMINI_API_KEY": "gemini-secret",
         "GOOGLE_API_KEY": "google-secret",
         "DASHSCOPE_API_KEY": "dashscope-secret",
         "ELEVENLABS_API_KEY": "elevenlabs-secret",
         "DEEPGRAM_API_KEY": "deepgram-secret",
         "PODCAST_INDEX_API_SECRET": "podcast-secret",
+        "ASR_VOICE_PROVIDER": "xfyun",
+        "ASR_VOICE_ACCESS_KEY_SECRET": "synthetic-voice-secret",
+        "ASR_VOICE_FEATURES": "dictation",
+        "ASR_CLIP_API_KEY": "synthetic-clip-key",
+        "asr_hidden_endpoint": "https://unexpected.invalid",
+        "LUMORALINGO_ASR_PROCESS_ONLY": "0",
         "SOME_UNRELATED_VALUE": "preserved",
     }
 
@@ -112,11 +122,15 @@ def test_isolated_environment_replaces_state_and_disables_external_providers(
     assert Path(child["USER_HOME"]) == tmp_path / "user-home"
     assert child["SECRET_KEY"] == "run-only-auth-secret"
     assert child["SOME_UNRELATED_VALUE"] == "preserved"
-    assert child["LLM_PROVIDER"] == "deepseek"
-    assert child["DEEPSEEK_MODEL_NAME"] == "mobile-e2e-no-provider"
+    for role in ("PRIMARY", "FALLBACK"):
+        assert child[f"LLM_{role}_BASE_URL"] == child[f"LLM_{role}_MODEL"] == ""
+        assert child[f"LLM_{role}_API_KEY"] == ""
+        assert child[f"LLM_{role}_EXTRA_BODY"] == "{}"
     assert child["COLLOCATION_PREFETCH_MAX_CONCURRENT"] == "0"
     assert child["TRANSCRIPTION_SERVICE_API_KEYS"] == "[]"
-    assert child["REALTIME_CAPTION_ENABLED_PROVIDERS"] == "[]"
+    assert child["TRANSCRIPTION_LOCAL_ENGINE"] == "disabled"
+    assert child["LUMORALINGO_ASR_PROCESS_ONLY"] == "1"
+    assert not any(key.upper().startswith("ASR_") for key in child)
     assert child["PODCAST_AUTO_REFRESH_ENABLED"] == "false"
     assert child["PODCAST_DISCOVERY_ENABLED_PROVIDERS"] == '["apple"]'
 

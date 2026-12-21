@@ -5,6 +5,7 @@ import type { StudyBasketPayload, StudyBasketResponse } from "@lumoralingo/api";
 
 import {
   buildAudiobookStudyScopeId,
+  restoreStudyBasketLookup,
   buildAudiobookStudySourceId,
   type AudiobookStudyCollections,
   type AudiobookStudyIdentity,
@@ -47,6 +48,7 @@ const resolveStateAction = <T>(value: SetStateAction<T>, current: T): T =>
   typeof value === "function" ? (value as (previous: T) => T)(current) : value;
 
 export type UnifiedPlayerLocalState = {
+  serverReady: boolean;
   lookupItems: LookupItem[];
   setLookupItems: Dispatch<SetStateAction<LookupItem[]>>;
   unclearMarks: UnclearMark[];
@@ -76,29 +78,28 @@ function fromAudiobookStudyDocument(
     );
     const value = {
       id: segment?.id || item.key,
+      basketKey: item.key,
+      sourceId: item.sourceId,
+      mediaRevision: item.mediaRevision,
+      transcriptRevision: item.transcriptRevision,
       text: item.sentence,
-      startTime: segment?.startTime ?? item.startTime,
-      endTime: segment?.endTime ?? item.endTime,
+      startTime: item.startTime,
+      endTime: item.endTime,
       segmentIndex: item.sentenceIndex,
     };
     if (item.key.startsWith("basket:")) studyBasket.push(value);
     else bookmarkedSentences.push(value);
   }
   return {
-    lookupItems: document.collections.lookupItems.map((item): LookupItem => ({
-      key: item.key,
-      kind: item.kind,
-      text: item.text,
-      sentence: item.sentence,
-      sentenceIndex: item.sentenceIndex,
-      sourceId: item.sourceId,
-      count: item.count,
-    })),
+    lookupItems: document.collections.lookupItems,
     studyBasket,
     bookmarkedSentences,
     unclearMarks: document.collections.unclearMarks.map(
       (item): UnclearMark => ({
         id: item.key,
+        basketKey: item.key,
+        mediaRevision: item.mediaRevision,
+        transcriptRevision: item.transcriptRevision,
         text: item.sentence,
         markTime: item.markedAtTime,
         sentenceIndex: item.sentenceIndex,
@@ -129,6 +130,8 @@ function toAudiobookStudyCollections(input: {
     startTime: number;
     endTime: number;
     sourceId?: string;
+    mediaRevision?: string | null;
+    transcriptRevision?: string | null;
   }) => ({
     key: item.key,
     sentence: item.sentence,
@@ -137,8 +140,14 @@ function toAudiobookStudyCollections(input: {
       item.sourceId ||
       buildAudiobookStudySourceId(input.identity, item.sentenceIndex),
     chapterId: input.identity.chapterId,
-    mediaRevision: input.identity.mediaRevision,
-    transcriptRevision: input.identity.transcriptRevision,
+    mediaRevision:
+      item.mediaRevision === undefined
+        ? input.identity.mediaRevision
+        : item.mediaRevision,
+    transcriptRevision:
+      item.transcriptRevision === undefined
+        ? input.identity.transcriptRevision
+        : item.transcriptRevision,
     startTime: Math.max(0, Number(item.startTime) || 0),
     endTime: Math.max(
       Math.max(0, Number(item.startTime) || 0),
@@ -149,14 +158,17 @@ function toAudiobookStudyCollections(input: {
     kind: "basket" | "bookmark",
     item: StudyBasketItem | BookmarkedSentence,
   ) => {
-    const sourceId = buildAudiobookStudySourceId(
-      input.identity,
-      item.segmentIndex,
-    );
+    const sourceId =
+      item.sourceId ||
+      buildAudiobookStudySourceId(input.identity, item.segmentIndex);
     return reference({
-      key: item.id.startsWith(`${kind}:`)
-        ? item.id
-        : `${kind}:${sourceId}:${item.id}`,
+      key:
+        item.basketKey ??
+        (item.id.startsWith(`${kind}:`)
+          ? item.id
+          : `${kind}:${sourceId}:${item.id}`),
+      mediaRevision: item.mediaRevision,
+      transcriptRevision: item.transcriptRevision,
       sentence: item.text,
       sentenceIndex: item.segmentIndex,
       sourceId,
@@ -171,13 +183,12 @@ function toAudiobookStudyCollections(input: {
       );
       return {
         ...reference({
-          key: item.key,
-          sentence: item.sentence,
-          sentenceIndex: item.sentenceIndex,
-          sourceId: item.sourceId,
-          startTime: segment?.startTime ?? 0,
-          endTime: segment?.endTime ?? 0,
+          ...item,
+          startTime: item.startTime ?? segment?.startTime ?? 0,
+          endTime: item.endTime ?? segment?.endTime ?? 0,
         }),
+        learningLanguage: item.learningLanguage,
+        canonicalText: item.canonicalText,
         kind: item.kind,
         text: item.text,
         count: item.count,
@@ -199,9 +210,13 @@ function toAudiobookStudyCollections(input: {
       );
       return {
         ...reference({
-          key: mark.id.startsWith("unclear:")
-            ? mark.id
-            : `unclear:${buildAudiobookStudySourceId(input.identity, sentenceIndex)}:${mark.id}`,
+          key:
+            mark.basketKey ??
+            (mark.id.startsWith("unclear:")
+              ? mark.id
+              : `unclear:${buildAudiobookStudySourceId(input.identity, sentenceIndex)}:${mark.id}`),
+          mediaRevision: mark.mediaRevision,
+          transcriptRevision: mark.transcriptRevision,
           sentence: mark.text,
           sentenceIndex,
           sourceId:
@@ -424,15 +439,31 @@ export function useUnifiedPlayerLocalState({
         return;
       }
 
+      let lookupDestination = lookupKey;
+      let restoredLookups: LookupItem[];
+      try {
+        restoredLookups = parseStoredLookupItems(storedLookups);
+      } catch {
+        // Leave ambiguous originals (including normalized-key collisions)
+        // intact. Isolate subsequent lookups, not unrelated local collections.
+        lookupDestination = await resolveScopedPersistenceKey(
+          `${STORAGE_PREFIX}:lookups:v2`,
+          storageScopeKey,
+        );
+        restoredLookups = parseStoredLookupItems(
+          await mobileStorageAsync.getItem(lookupDestination),
+        );
+        if (cancelled) return;
+      }
       const nextCollections = {
-        lookupItems: parseStoredLookupItems(storedLookups),
+        lookupItems: restoredLookups,
         unclearMarks: parseStoredUnclearMarks(storedUnclear),
         studyBasket: parseStoredStudyBasket(storedBasket),
         bookmarkedSentences: parseStoredBookmarks(storedBookmarks),
       };
 
       setStorageKeys({
-        lookup: lookupKey,
+        lookup: lookupDestination,
         unclear: unclearKey,
         basket: basketKey,
         bookmarks: bookmarkKey,
@@ -443,7 +474,11 @@ export function useUnifiedPlayerLocalState({
       setStudyBasketState(nextCollections.studyBasket);
       setBookmarkedSentences(nextCollections.bookmarkedSentences);
       setStorageLoaded(true);
-    })();
+    })().catch(() => {
+      // An unverifiable legacy collection is not an empty collection. Leave
+      // the stored bytes untouched and never trigger a replacement save.
+      if (!cancelled) setStorageLoaded(false);
+    });
 
     return () => {
       cancelled = true;
@@ -644,6 +679,7 @@ export function useUnifiedPlayerLocalState({
   ]);
 
   return {
+    serverReady: serverHydrationDone && serverHydrationSucceeded,
     lookupItems,
     setLookupItems,
     unclearMarks,
@@ -676,12 +712,18 @@ const toServerSentence = (
   const sentenceIndex = clampIndex(item.segmentIndex);
   const prefix = `${kind}:`;
   return {
-    key: item.id.startsWith(prefix)
-      ? item.id
-      : `${kind}:${buildSourceId(scope, sentenceIndex)}:${item.id}`,
+    key:
+      item.basketKey ??
+      (item.id.startsWith(prefix)
+        ? item.id
+        : `${kind}:${buildSourceId(scope, sentenceIndex)}:${item.id}`),
+    media_revision: item.mediaRevision,
+    transcript_revision: item.transcriptRevision,
+    start_time: item.startTime,
+    end_time: item.endTime,
     sentence: item.text,
     sentence_index: sentenceIndex,
-    source_id: buildSourceId(scope, sentenceIndex),
+    source_id: item.sourceId || buildSourceId(scope, sentenceIndex),
   };
 };
 
@@ -702,7 +744,13 @@ const toStudyBasketPayload = ({
   return {
     lookup_items: lookupItems.map((item) => ({
       key: item.key,
+      learning_language: item.learningLanguage,
+      canonical_text: item.canonicalText,
       kind: item.kind,
+      transcript_revision: item.transcriptRevision,
+      media_revision: item.mediaRevision,
+      start_time: item.startTime,
+      end_time: item.endTime,
       text: item.text,
       sentence: item.sentence,
       sentence_index: clampIndex(item.sentenceIndex),
@@ -724,9 +772,13 @@ const toStudyBasketPayload = ({
         Number(mark.endTime ?? startTime) || startTime,
       );
       return {
-        key: mark.id.startsWith("unclear:")
-          ? mark.id
-          : `unclear:${buildSourceId(scope, sentenceIndex)}:${mark.id}`,
+        key:
+          mark.basketKey ??
+          (mark.id.startsWith("unclear:")
+            ? mark.id
+            : `unclear:${buildSourceId(scope, sentenceIndex)}:${mark.id}`),
+        media_revision: mark.mediaRevision,
+        transcript_revision: mark.transcriptRevision,
         sentence: mark.text,
         sentence_index: sentenceIndex,
         source_id: mark.sourceId || buildSourceId(scope, sentenceIndex),
@@ -759,9 +811,13 @@ const fromStudyBasketResponse = (
     );
     const sentence = {
       id: segment?.id || item.key || item.source_id,
+      basketKey: item.key,
+      sourceId: item.source_id,
+      mediaRevision: item.media_revision,
+      transcriptRevision: item.transcript_revision,
       text: item.sentence,
-      startTime: segment?.startTime ?? 0,
-      endTime: segment?.endTime ?? 0,
+      startTime: item.start_time ?? segment?.startTime ?? 0,
+      endTime: item.end_time ?? segment?.endTime ?? 0,
       segmentIndex,
     };
     if (item.key.startsWith("basket:")) {
@@ -773,8 +829,15 @@ const fromStudyBasketResponse = (
 
   return {
     lookupItems: (response.lookup_items || []).map((item): LookupItem => ({
-      key: item.key,
-      kind: item.kind,
+      ...restoreStudyBasketLookup({
+        ...item,
+        learningLanguage: item.learning_language,
+        canonicalText: item.canonical_text,
+      }),
+      transcriptRevision: item.transcript_revision,
+      mediaRevision: item.media_revision,
+      startTime: item.start_time ?? undefined,
+      endTime: item.end_time ?? undefined,
       text: item.text,
       sentence: item.sentence,
       sentenceIndex: clampIndex(item.sentence_index),
@@ -785,6 +848,9 @@ const fromStudyBasketResponse = (
     bookmarkedSentences,
     unclearMarks: (response.unclear_marks || []).map((item): UnclearMark => ({
       id: item.key,
+      basketKey: item.key,
+      mediaRevision: item.media_revision,
+      transcriptRevision: item.transcript_revision,
       text: item.sentence,
       markTime: Math.max(
         0,

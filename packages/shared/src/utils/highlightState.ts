@@ -1,15 +1,13 @@
 import type { HighlightStateResponse } from "@lumoralingo/api";
 
-import { canonicalizeWordbookEntry } from "./wordbookMatcher";
-
-const toCanonicalSet = (values: string[] = []): Set<string> =>
-  new Set(
-    values
-      .map(canonicalizeWordbookEntry)
-      .filter((value) => value.length > 0),
-  );
+import {
+  canonicalizeText,
+  isLearningLanguage,
+  type LearningLanguage,
+} from "@lumoralingo/language-core";
 
 export interface EffectiveHighlightSets {
+  learningLanguage?: LearningLanguage;
   studyWordSet: Set<string>;
   studyPhraseSet: Set<string>;
   wordbookWordSet: Set<string>;
@@ -21,6 +19,13 @@ export interface EffectiveHighlightSets {
 export function buildEffectiveHighlightSets(
   snapshot: HighlightStateResponse,
 ): EffectiveHighlightSets {
+  const language = snapshot.learning_language;
+  if (snapshot.schema_version !== 3 || !isLearningLanguage(language))
+    throw new Error("invalid_highlight_state");
+  const toCanonicalSet = (values: string[]) =>
+    new Set(
+      values.map((value) => canonicalizeText(value, language)).filter(Boolean),
+    );
   const masteredWordSet = toCanonicalSet(snapshot.mastered.words);
   const masteredPhraseSet = toCanonicalSet(snapshot.mastered.phrases);
   const studyWordSet = toCanonicalSet(snapshot.unfamiliar.words);
@@ -40,6 +45,7 @@ export function buildEffectiveHighlightSets(
   studyPhraseSet.forEach((phrase) => wordbookPhraseSet.delete(phrase));
 
   return {
+    learningLanguage: language,
     studyWordSet,
     studyPhraseSet,
     wordbookWordSet,

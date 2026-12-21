@@ -48,6 +48,7 @@ import {
 } from "../lib/webClientCache";
 import { isDesktopRuntime } from "../utils/desktopBridge";
 import { getRuntimeOrigin } from "../utils/runtimeOrigin";
+import { parseEpubItemIdFromSourceId } from "../utils/epubSourceId";
 import { useDesktopNavigationSummary } from "./navDashboard/useDesktopNavigationSummary";
 import AppTopNav from "../components/layout/AppTopNav";
 import { APP_TOP_NAV_TABS } from "../components/layout/appTopNavConfig";
@@ -57,6 +58,7 @@ import {
 } from "../components/ui/DirectionalIcons";
 import NavSetupGuide from "../components/nav/NavSetupGuide";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
+import { useDeferDesktopUpdate } from "../context/desktopUpdates";
 import { useOptionalWebContentUploads } from "../features/content-upload/ContentUploadExperience";
 import { DesktopEmptyHome } from "../features/desktop-onboarding/DesktopOnboardingArt";
 import {
@@ -85,6 +87,7 @@ import { buildNavActivityContribution } from "../currentActivity/buildNavActivit
 import { useActivitySource } from "../utils/currentActivity";
 import type {
   CollectionId,
+  ContinueApiItem,
   ContinueItem,
   SourceCard,
 } from "./navDashboard/types";
@@ -99,22 +102,6 @@ const HOME_COLLECTION_PREVIEW_LIMIT = 12;
 const COLLECTION_PULL_ENTER_THRESHOLD = 56;
 const COLLECTION_PULL_MAX_OFFSET = 72;
 const COLLECTION_DESKTOP_PAGE_RATIO = 0.8;
-
-const isStackedContinueItem = (item: ContinueItem) =>
-  (item.stackCount ?? 1) > 1 && (item.stackedItems?.length ?? 0) > 1;
-
-const continueItemSlotClass = (item: ContinueItem) => {
-  if (!isStackedContinueItem(item)) {
-    return "min-w-[132px] max-w-[132px] sm:min-w-[170px] sm:max-w-[170px]";
-  }
-  if (item.stackTransition === "completed_to_next") {
-    return "min-w-[156px] max-w-[156px] sm:min-w-[194px] sm:max-w-[194px]";
-  }
-
-  return (item.stackedItems?.length ?? 0) >= 3
-    ? "min-w-[208px] max-w-[208px] sm:min-w-[264px] sm:max-w-[264px]"
-    : "min-w-[180px] max-w-[180px] sm:min-w-[224px] sm:max-w-[224px]";
-};
 
 const COLLECTION_IDS: CollectionId[] = [
   "reading",
@@ -597,6 +584,7 @@ function HomeDashboard() {
     epoch,
     inventory,
   });
+  useDeferDesktopUpdate(Boolean(onboarding.step));
   const showDesktopEmptyHome =
     onboardingScope !== null && inventory === "empty";
 
@@ -763,10 +751,7 @@ function HomeDashboard() {
     navigate(`/reading?${new URLSearchParams({ book_id: source.itemId })}`);
   };
 
-  const openContinueItem = (item: ContinueItem) => {
-    const record = continueRecords.find(
-      (candidate) => candidate.id === item.id,
-    );
+  const openContinueItem = (item: ContinueItem, record?: ContinueApiItem) => {
     if (record?.mode === "audiobook_casual") {
       const origin = normalizeAudiobookContentOrigin(
         new URL(record.path, getRuntimeOrigin()).searchParams.get("origin"),
@@ -964,47 +949,33 @@ function HomeDashboard() {
                         data-testid="continue-items-rail"
                       >
                         {continueItems.slice(0, 5).map((item, index) => {
-                          const isStacked = isStackedContinueItem(item);
-
+                          const record = continueRecords.find(
+                            (candidate) => candidate.id === item.id,
+                          );
+                          // The display title can be a chapter, and source_card_id
+                          // identifies a shelf card rather than the open chapter.
+                          const book =
+                            record?.source_type === "epub" &&
+                            record.source_id &&
+                            parseEpubItemIdFromSourceId(record.source_id)
+                              ? {
+                                  sourceId: record.source_id,
+                                  title: record.title.trim() || item.title,
+                                }
+                              : undefined;
                           return (
-                            <div
+                            <StackedContinueCard
                               key={item.id}
-                              className={`group flex shrink-0 flex-col ${continueItemSlotClass(item)}`}
-                              data-continue-card-layout={
-                                isStacked ? "stacked" : "single"
+                              item={item}
+                              imagePriority={
+                                index === priorityContinueCoverIndex
+                                  ? "high"
+                                  : undefined
                               }
-                            >
-                              <button
-                                type="button"
-                                onClick={() => openContinueItem(item)}
-                                disabled={resolvingAudiobookItemId === item.id}
-                                className="flex w-full flex-1 flex-col text-start disabled:opacity-70"
-                              >
-                                <StackedContinueCard
-                                  item={item}
-                                  imagePriority={
-                                    index === priorityContinueCoverIndex
-                                      ? "high"
-                                      : undefined
-                                  }
-                                />
-                                <div
-                                  className={`mt-2 min-h-[38px] sm:mt-3 sm:min-h-[44px] ${
-                                    isStacked
-                                      ? "w-[132px] self-center sm:w-[170px]"
-                                      : ""
-                                  }`}
-                                  data-continue-card-copy="true"
-                                >
-                                  <p className="truncate text-xs font-bold text-text-primary sm:text-sm">
-                                    {item.title}
-                                  </p>
-                                  <p className="truncate text-[11px] text-text-muted sm:text-xs">
-                                    {item.subtitle}
-                                  </p>
-                                </div>
-                              </button>
-                            </div>
+                              book={book}
+                              disabled={resolvingAudiobookItemId === item.id}
+                              onOpen={() => openContinueItem(item, record)}
+                            />
                           );
                         })}
                       </div>

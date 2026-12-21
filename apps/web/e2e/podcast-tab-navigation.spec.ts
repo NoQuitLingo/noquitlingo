@@ -159,7 +159,7 @@ for (const hasContinueListening of [false, true]) {
     });
     await page
       .getByTestId("podcast-layout-scroller")
-      .getByRole("button", { name: "Library", exact: true })
+      .getByRole("button", { name: "Listen", exact: true })
       .click();
     await expect(card).toBeVisible();
     await page.evaluate(
@@ -278,23 +278,30 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       Reflect.set(window, "podcastEntranceTargets", entranceTargets);
     });
     releaseTrending();
-    await expect(
-      page.getByText("Discovered Feed 1", { exact: true }),
-    ).toBeVisible();
-    await page.evaluate(
-      () =>
-        new Promise((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(resolve)),
-        ),
-    );
-    const entranceTargets: string[] = await page.evaluate(() =>
-      Reflect.get(window, "podcastEntranceTargets"),
-    );
+    const feed = page.getByText("Discovered Feed 1", { exact: true });
+    await expect(feed).toBeVisible();
+    const readTargets = (): Promise<string[]> =>
+      page.evaluate(() => Reflect.get(window, "podcastEntranceTargets"));
+    if (reducedMotion === "no-preference") {
+      // A visible element can precede its animationstart event.
+      await expect
+        .poll(readTargets)
+        .toContainEqual(expect.stringContaining("Discovered Feed 1"));
+    } else {
+      await expect(
+        page
+          .locator(".navigation-content-entrance")
+          .filter({ has: feed })
+          .last(),
+      ).toHaveCSS("animation-name", "none");
+    }
+    const entranceTargets = await readTargets();
+    if (reducedMotion === "reduce")
+      expect(entranceTargets).not.toContainEqual(
+        expect.stringContaining("Discovered Feed 1"),
+      );
     expect(
-      entranceTargets.some((text) => text.includes("Discovered Feed 1")),
-    ).toBe(reducedMotion === "no-preference");
-    expect(
-      entranceTargets.some((text) => text.includes("LibrarySearchDownloads")),
+      entranceTargets.some((text) => text.includes("ListenSearchDownloads")),
     ).toBe(false);
   });
 }
@@ -316,9 +323,11 @@ test("keeps all five tabs aligned without a loading flash across repeated visits
   // Ensure the fixture actually exercises a classic scrollbar, not an overlay.
   const scroller = page.getByTestId("podcast-layout-scroller");
   expect(
-    await scroller.evaluate(
-      (element) => element.offsetWidth - element.clientWidth,
-    ),
+    await scroller.evaluate((element) => {
+      if (!(element instanceof HTMLElement))
+        throw new Error("Expected an HTML podcast scroller");
+      return element.offsetWidth - element.clientWidth;
+    }),
   ).toBeGreaterThan(0);
   expect(
     await scroller.evaluate(
@@ -331,9 +340,9 @@ test("keeps all five tabs aligned without a loading flash across repeated visits
     ["Downloads", "No downloaded episodes"],
     ["Favorites", "No favorite episodes yet"],
     ["Playlists", "No playlists yet"],
-    ["Library", "Navigation Feed 1"],
+    ["Listen", "Navigation Feed 1"],
     ["Search", "Discovered Feed 1"],
-    ["Library", "Navigation Feed 1"],
+    ["Listen", "Navigation Feed 1"],
   ];
   for (const [tab, readyText] of visits) {
     await recordTabFrames(page);

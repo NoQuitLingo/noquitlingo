@@ -12,7 +12,6 @@ import uuid
 import wave
 
 import httpx
-from pydantic import SecretStr
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -20,14 +19,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.api.routers.content_interfaces import reading
 from app.api.routers.learning import sentence_study
 from app.api.routers.voice_interfaces import realtime_caption
-from app.config import Settings, settings
+from app.asr_config import parse_asr_profiles
+from app.config import settings
 from app.core.db import Base, get_async_session_factory, get_db
 from app.main import app
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.core.preferences_orm import UserPreference
 from app.models.orm import ContentSource, LibraryEntry, SourceItem
-from app.realtime_asr_config import RealtimeAsrConfig
-from app.services.content.podcast import alignment_service, qwen_flash_clip
+from app.services.content.podcast import alignment_service, clip_asr
 from app.services.core.auth import verify_token
 from app.services.core.llm import llm_service
 from app.services.learning.reading_wordwise_service import ReadingWordWiseService
@@ -45,28 +44,18 @@ WORD = "/api/sentence-study/explain-word"
 LIBRARY = "/api/content/library-collections/ai/preview"
 
 
-def select_fixture_asr(monkeypatch, feature):
-    endpoint = (
-        "wss://consent-fixture.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference"
+ASR_MAIN = {
+    "ASR_MAIN_PROVIDER": "aliyun",
+    "ASR_MAIN_WORKSPACE_HOST": "consent-fixture.cn-beijing.maas.aliyuncs.com",
+    "ASR_MAIN_API_KEY": "consent-fixture-key",
+    "ASR_MAIN_FEATURES": "clip,live_cc,dictation",
+}
+
+
+def configure_asr(monkeypatch, **overrides):
+    monkeypatch.setattr(
+        settings, "ASR_PROFILES", parse_asr_profiles({**ASR_MAIN, **overrides})
     )
-    monkeypatch.setenv("ASR_CONSENT_API_KEY", "consent-fixture-key")
-    config = Settings(
-        _env_file=None,
-        REALTIME_ASR={
-            "default_profile": "consent-asr",
-            "use_profiles_for": [feature],
-            "profiles": {
-                "consent-asr": {
-                    "provider": "fun_asr",
-                    "model": settings.FUN_ASR_REALTIME_MODEL,
-                    "endpoint": endpoint,
-                    "api_key_env": "ASR_CONSENT_API_KEY",
-                }
-            },
-        },
-    )
-    monkeypatch.setattr(settings, "REALTIME_ASR", config.REALTIME_ASR)
-    return endpoint
 
 
 async def account(client):
@@ -93,6 +82,13 @@ def word_request():
     }
 
 
+async def client_features(client, headers):
+    reply = await client.get("/api/client-capabilities", headers=headers)
+    assert reply.status_code == 200
+    assert reply.headers["cache-control"] == "private, no-store"
+    return reply.json()["features"]
+
+
 async def snapshot(client, headers):
     reply = await client.get(PATH, headers=headers)
     assert reply.status_code == 200, reply.text
@@ -117,18 +113,7 @@ def providers(monkeypatch):
     for key, value in {
         "ALLOW_REGISTRATION": True,
         "USAGE_ENFORCEMENT": "self_hosted",
-        "PODCAST_CLIP_ASR_ENDPOINT": (
-            "https://consent-fixture.cn-beijing.maas.aliyuncs.com"
-            "/api/v1/services/aigc/multimodal-generation/generation"
-        ),
-        "PODCAST_CLIP_ASR_API_KEY": SecretStr("fixture-flash-key"),
-        "REALTIME_ASR": RealtimeAsrConfig(),
-        "REALTIME_CAPTION_PROVIDER": "fun_asr",
-        "REALTIME_CAPTION_ENABLED_PROVIDERS": ["fun_asr"],
-        "DASHSCOPE_API_KEY": "fixture-only",
-        "FUN_ASR_REALTIME_MODEL": "fun-asr-realtime",
-        "FUN_ASR_REALTIME_FORMAT": "pcm",
-        "FUN_ASR_REALTIME_SAMPLE_RATE": 16000,
+        "ASR_PROFILES": parse_asr_profiles(ASR_MAIN),
     }.items():
         monkeypatch.setattr(settings, key, value)
 
@@ -163,7 +148,7 @@ def providers(monkeypatch):
     }.items():
         monkeypatch.setattr(llm_service, key, value)
     clip_client = Mock(side_effect=AssertionError("Unexpected Clip submission"))
-    monkeypatch.setattr(qwen_flash_clip, "_client", clip_client)
+    monkeypatch.setattr(clip_asr, "_client", clip_client)
     return primary, fallback, clip_client
 
 
@@ -199,7 +184,11 @@ async def test_phrase_stays_enabled_after_model_change_until_turned_off(
     selection = await client.post(
         "/api/dictionary/explain-selection",
         headers=first,
-        json={"text": "spill the beans", "explanation_locale": "en-US"},
+        json={
+            "learning_language": "en",
+            "text": "spill the beans",
+            "explanation_locale": "en-US",
+        },
     )
     assert (
         selection.status_code == 403
@@ -320,7 +309,11 @@ async def test_extension_can_request_explanations_only_with_ai_consent(
     selection = "/api/dictionary/explain-selection"
     requests = {
         WORD: {**word_request(), "explanation_locale": "zh-CN"},
-        selection: {"text": "spill the beans", "explanation_locale": "zh-CN"},
+        selection: {
+            "learning_language": "en",
+            "text": "spill the beans",
+            "explanation_locale": "zh-CN",
+        },
     }
     staged_headers = {
         **extension_headers,
@@ -381,7 +374,7 @@ async def test_extension_wordwise_checks_phrase_permission_before_provider_send(
     extension_headers = await extension_account(client, monkeypatch, web_headers)
     path = "/api/reading/wordwise/extension"
     item = {"id": "one", "term": "fragile", "context": "This box is not fragile."}
-    payload = {"items": [item]}
+    payload = {"learning_language": "en", "items": [item]}
     service = ReadingWordWiseService()
     monkeypatch.setattr(reading, "reading_wordwise_service", service)
 
@@ -402,7 +395,7 @@ async def test_extension_wordwise_checks_phrase_permission_before_provider_send(
     assert (
         await client.post(
             path,
-            json={"items": [{**item, "lookupKind": "word"}]},
+            json={**payload, "items": [{**item, "lookupKind": "word"}]},
             headers=extension_headers,
         )
     ).status_code == 422
@@ -419,16 +412,18 @@ async def test_extension_wordwise_checks_phrase_permission_before_provider_send(
         "items": [{"id": "one", "status": "ready", "gloss": "easily broken"}]
     }
     primary.assert_awaited_once()
-    assert json.loads(primary.await_args.kwargs["messages"][-1]["content"]) == payload
+    assert json.loads(primary.await_args.kwargs["messages"][-1]["content"]) == {
+        "items": [item]
+    }
 
     generate = service.generate
 
-    async def withdraw_before_provider_send(user_id, items):
+    async def withdraw_before_provider_send(user_id, items, *, learning_language):
         assert (await change(client, web_headers, "phrase", False)).status_code == 200
-        return await generate(user_id, items)
+        return await generate(user_id, items, learning_language=learning_language)
 
     monkeypatch.setattr(service, "generate", withdraw_before_provider_send)
-    missed = {"items": [{**item, "context": "The fragile display broke."}]}
+    missed = {**payload, "items": [{**item, "context": "The fragile display broke."}]}
     withdrawn = await client.post(path, json=missed, headers=extension_headers)
     assert withdrawn.status_code == 403
     assert withdrawn.json()["error"] == "ai.consent.required"
@@ -456,11 +451,17 @@ async def test_sentence_help_and_collocations_reuse_cache_without_permission(
         "learning_language": "en",
         "explanation_locale": "en-US",
     }
-    batch = {"sentences": [cached, missed], "allow_partial_results": True}
+    batch = {
+        "learning_language": "en",
+        "sentences": [cached, missed],
+        "allow_partial_results": True,
+    }
     first = await client.post(f"{path}/simplify", json=help_request, headers=headers)
     assert '"code": "ai.consent.required"' in first.text
     prefetch = await client.post(
-        f"{path}/prefetch-collocations", headers=headers, json={"sentences": [missed]}
+        f"{path}/prefetch-collocations",
+        headers=headers,
+        json={"learning_language": "en", "sentences": [missed]},
     )
     assert prefetch.status_code == 403
     primary.assert_not_awaited()
@@ -474,7 +475,9 @@ async def test_sentence_help_and_collocations_reuse_cache_without_permission(
     primary.return_value = NS(choices=[NS(message=NS(content="-"))])
     primary.side_effect = None
     generated = await client.post(
-        f"{path}/detect-collocations", headers=headers, json={"sentence": cached}
+        f"{path}/detect-collocations",
+        headers=headers,
+        json={"learning_language": "en", "sentence": cached},
     )
     assert generated.json() == {"collocations": []}
     cache_only = await client.post(
@@ -534,7 +537,9 @@ async def test_collocation_work_cannot_use_replacement_grant(
 
         monkeypatch.setattr(sentence_study, "_prefetch_collocation_batch", gated)
         reply = await client.post(
-            f"{path}/prefetch-collocations", headers=headers, json={"sentences": [text]}
+            f"{path}/prefetch-collocations",
+            headers=headers,
+            json={"learning_language": "en", "sentences": [text]},
         )
         assert reply.json()["count"] == 1
         task = sentence_study._collocation_prefetch_running[-1]
@@ -552,7 +557,9 @@ async def test_collocation_work_cannot_use_replacement_grant(
 
         primary.side_effect = invalid_output
         reply = await client.post(
-            f"{path}/detect-collocations", headers=headers, json={"sentence": text}
+            f"{path}/detect-collocations",
+            headers=headers,
+            json={"learning_language": "en", "sentence": text},
         )
         assert reply.status_code == 403
         assert reply.json()["error"] == "ai.consent.required"
@@ -571,7 +578,6 @@ async def test_shared_caption_checks_the_initiating_mode_and_grant(
         ("live_cc", "dictation") if mode == "continuous" else ("dictation", "live_cc")
     )
     assert choices["live_cc"]["recipients"] == ["Alibaba Cloud"]
-    monkeypatch.setattr(settings, "REALTIME_CAPTION_PROVIDER", "fun_asr")
     user = verify_token(headers["Authorization"].removeprefix("Bearer "))
     monkeypatch.setattr(
         realtime_caption,
@@ -651,9 +657,12 @@ async def test_mobile_dictation_checks_its_own_grant_before_provider_and_audio(
         "require_websocket_auth",
         AsyncMock(return_value=str(token.user_id)),
     )
-    monkeypatch.setattr(settings, "REALTIME_CAPTION_PROVIDER", "fun_asr")
-    capability = "/api/voice/captions/dictation/capability"
-    assert (await client.get(capability, headers=headers)).json()["enabled"]
+    offer = (await client_features(client, headers))["lookup_dictation"]
+    assert offer == {
+        "state": "available",
+        "mode": "streaming",
+        "max_seconds": settings.REALTIME_CAPTION_MAX_SECONDS,
+    }
 
     async def no_results_yet():
         await asyncio.Event().wait()
@@ -729,27 +738,35 @@ async def test_mobile_dictation_checks_its_own_grant_before_provider_and_audio(
     audio_sink.assert_awaited_once_with(pcm)
 
     with monkeypatch.context() as config:
-        config.setattr(settings, "REALTIME_CAPTION_PROVIDER", "voxtral")
-        config.setattr(settings, "REALTIME_CAPTION_ENABLED_PROVIDERS", ["voxtral"])
-        config.setattr(settings, "REALTIME_CAPTION_DEFAULT_WS_URL", "ws://caption.test")
-        config.setattr(settings, "REALTIME_CAPTION_VOXTRAL_MODEL", "fixture")
-        assert not (await client.get(capability, headers=headers)).json()["enabled"]
+        configure_asr(
+            config,
+            ASR_MAIN_FEATURES="clip,live_cc",
+            ASR_OTHER_PROVIDER="voxtral",
+            ASR_OTHER_FEATURES="dictation",
+            ASR_OTHER_ENDPOINT="ws://127.0.0.1:9999/fixture",
+        )
+        assert (await client_features(client, headers)).get("lookup_dictation") is None
         assert (await dictate())[0]["code"] == "provider_disabled"
         upstream_open.assert_awaited_once()
 
-    monkeypatch.setattr(settings, "FUN_ASR_REALTIME_MODEL", "fun-asr-realtime-v2")
-    endpoint = select_fixture_asr(monkeypatch, "dictation")
+    endpoint = (
+        "wss://consent-fixture.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference"
+    )
+    configure_asr(
+        monkeypatch,
+        ASR_MAIN_WORKSPACE_HOST="consent-fixture.ap-southeast-1.maas.aliyuncs.com",
+    )
     named = (await snapshot(client, headers))["dictation"]
     assert named["enabled"]
     assert named["recipients"] == choices["dictation"]["recipients"]
     assert named["disclosure_version"] != version
-    assert (await client.get(capability, headers=headers)).json()["enabled"]
+    assert (await client_features(client, headers))["lookup_dictation"] == offer
     retired = await dictate(revoke_after_ready=True)
     assert retired[0]["type"] == "session.ready"
     assert retired[-1]["code"] == "ai.consent.required"
     assert upstream_open.await_args.args[0].destination == (
         endpoint,
-        "fun-asr-realtime-v2",
+        "fun-asr-realtime",
     )
     audio_sink.assert_awaited_once_with(pcm)
     assert not (await snapshot(client, headers))["dictation"]["enabled"]
@@ -907,6 +924,32 @@ async def test_revocation_between_text_attempts_denies_fallback(
     fallback.assert_not_awaited()
 
 
+async def test_saved_speech_choices_do_not_require_recipient_lists(
+    db_only_client, db_session, providers
+):
+    headers = await account(db_only_client)
+    user = verify_token(headers["Authorization"].removeprefix("Bearer "))
+    features = ("clip", "dictation", "live_cc")
+    db_session.add(
+        UserPreference(
+            user_id=str(user.user_id),
+            namespace="ai_consent",
+            preferences_json={
+                feature: {
+                    "enabled": True,
+                    "version": "previous-disclosure",
+                    "decided_at": "2026-01-01T00:00:00Z",
+                }
+                for feature in features
+            },
+        )
+    )
+    await db_session.commit()
+
+    choices = await snapshot(db_only_client, headers)
+    assert all(choices[feature]["enabled"] for feature in features)
+
+
 async def test_qwen_clip_keeps_saved_permission_and_checks_it_before_sending(
     db_only_client, db_session, monkeypatch, providers
 ):
@@ -916,25 +959,21 @@ async def test_qwen_clip_keeps_saved_permission_and_checks_it_before_sending(
         "https://flash-fixture.cn-beijing.maas.aliyuncs.com"
         "/api/v1/services/aigc/multimodal-generation/generation"
     )
-    monkeypatch.setenv("ASR_MAIN_API_KEY", "fixture-realtime-key")
-    config = Settings(
-        _env_file=None,
-        REALTIME_ASR={
-            "default_profile": "main",
-            "use_profiles_for": ["live_cc", "dictation"],
-            "profiles": {
-                "main": {
-                    "provider": "fun_asr",
-                    "model": "fun-asr-realtime",
-                    "endpoint": main_url,
-                    "api_key_env": "ASR_MAIN_API_KEY",
-                },
-            },
-        },
+    profiles = dict(
+        ASR_MAIN_FEATURES="live_cc,dictation",
+        ASR_MAIN_API_KEY="fixture-realtime-key",
+        ASR_MAIN_WORKSPACE_HOST="fixture.ap-southeast-1.maas.aliyuncs.com",
+        ASR_SHORT_PROVIDER="aliyun",
+        ASR_SHORT_FEATURES="clip",
+        ASR_SHORT_API_KEY="fixture-flash-key",
+        ASR_SHORT_WORKSPACE_HOST="consent-fixture.cn-beijing.maas.aliyuncs.com",
     )
-    monkeypatch.setattr(settings, "REALTIME_ASR", config.REALTIME_ASR)
-    monkeypatch.setattr(settings, "PODCAST_ALIGNMENT_ENABLED", False)
+    configure_asr(monkeypatch, **profiles)
     headers = await account(client)
+    recent = (await client_features(client, headers))["podcast_recent_transcription"]
+    assert recent["state"] == "available" and "available" not in recent
+    assert recent["window_seconds"] == 15 and recent["prepared_audio"] is True
+    assert isinstance(recent["tempo_restoration"], bool)
     before = await snapshot(client, headers)
     assert (
         await change(
@@ -997,14 +1036,16 @@ async def test_qwen_clip_keeps_saved_permission_and_checks_it_before_sending(
         )
 
     monkeypatch.setattr(
-        qwen_flash_clip,
+        clip_asr,
         "_client",
         lambda _proxy: httpx.AsyncClient(transport=httpx.MockTransport(upstream)),
     )
-    monkeypatch.setattr(settings, "PODCAST_CLIP_ASR_ENDPOINT", flash_url)
-    monkeypatch.setattr(
-        settings, "PODCAST_CLIP_ASR_API_KEY", SecretStr("fixture-rotated-clip-key")
+    profiles.update(
+        ASR_SHORT_WORKSPACE_HOST="flash-fixture.cn-beijing.maas.aliyuncs.com",
+        ASR_SHORT_CLIP_MODEL="qwen3-asr-flash",
+        ASR_SHORT_API_KEY="fixture-rotated-clip-key",
     )
+    configure_asr(monkeypatch, **profiles)
     after = await snapshot(client, headers)
     assert after["dictation"] == before["dictation"]
     assert after["clip"]["enabled"]
@@ -1045,22 +1086,21 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
     db_only_client, db_session, monkeypatch, providers
 ):
     client = db_only_client
-    for key, value in {
-        "PODCAST_ALIGNMENT_ENABLED": True,
-        "REALTIME_CAPTION_PROVIDER": "voxtral",
-        "REALTIME_CAPTION_ENABLED_PROVIDERS": ["voxtral"],
-        "REALTIME_CAPTION_DEFAULT_WS_URL": "ws://127.0.0.1:9000/captions",
-        "REALTIME_CAPTION_USE_PROXY": False,
-    }.items():
-        monkeypatch.setattr(settings, key, value)
+    profiles = dict(
+        ASR_MAIN_FEATURES="clip,dictation",
+        ASR_STREAM_PROVIDER="voxtral",
+        ASR_STREAM_FEATURES="live_cc",
+        ASR_STREAM_ENDPOINT="ws://127.0.0.1:9000/captions",
+    )
+    configure_asr(monkeypatch, **profiles)
     headers = await account(client)
-    capability = "/api/podcast/alignment/capability"
 
     async def check_capability(expected):
-        result = await client.get(capability, headers=headers)
-        assert result.status_code == 200
-        assert result.headers["cache-control"] == "private, no-store"
-        assert result.json()["available"] is expected
+        offer = (await client_features(client, headers)).get("podcast_alignment")
+        if expected:
+            assert offer["state"] == "available"
+        else:
+            assert offer is None
 
     prior = await snapshot(client, headers)
     prior_version = prior["live_cc"]["disclosure_version"]
@@ -1071,7 +1111,9 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
         )
         assert saved.status_code == 200
 
-    endpoint = select_fixture_asr(monkeypatch, "podcast_alignment")
+    endpoint = "wss://consent-fixture.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference"
+    expanded = {**profiles, "ASR_MAIN_FEATURES": "clip,dictation,podcast_alignment"}
+    configure_asr(monkeypatch, **expanded)
     choices = await snapshot(client, headers)
     subtitle = choices["live_cc"]
     expanded_version = subtitle["disclosure_version"]
@@ -1079,7 +1121,8 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
     assert subtitle["enabled"] is False
     assert subtitle["recipients"] == ["LumoraLingo"]
     assert subtitle["alignment_recipients"] == ["Alibaba Cloud"]
-    await check_capability(False)
+    # Discovery describes the configured route, not consent to submit audio.
+    await check_capability(True)
     # New opt-ins must use the current disclosure; existing grants stay valid.
     assert (
         await change(client, headers, "live_cc", True, prior_version)
@@ -1164,10 +1207,11 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
     # An account that opted into Live CC before alignment was offered can
     # align on the first tap without another consent write.
     with monkeypatch.context() as no_alignment:
-        no_alignment.setattr(settings, "PODCAST_ALIGNMENT_ENABLED", False)
+        configure_asr(no_alignment, **profiles)
         saved = await change(client, headers, "live_cc", True, prior_version)
         assert saved.status_code == 200, saved.text
     await check_capability(True)
+    assert (await snapshot(client, headers))["live_cc"]["enabled"]
     result = await client.post(path, headers=headers, json=body)
     assert result.status_code == 200, result.text
     assert result.json()["offset_seconds"] == 37
@@ -1180,7 +1224,7 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
     assert sessions[1].closed and not sessions[1].finished.is_set()
     await check_capability(True)
 
-    monkeypatch.setattr(settings, "PODCAST_ALIGNMENT_ENABLED", False)
+    configure_asr(monkeypatch, **profiles)
     await check_capability(False)
     current = (await snapshot(client, headers))["live_cc"]
     assert current["enabled"] is True and "alignment_recipients" not in current
@@ -1188,7 +1232,6 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
     assert disabled.status_code == 403
     assert len(sessions) == 2
 
-    monkeypatch.setattr(settings, "PODCAST_ALIGNMENT_ENABLED", True)
-    monkeypatch.setattr(settings, "REALTIME_CAPTION_ENABLED_PROVIDERS", [])
+    configure_asr(monkeypatch, **{**expanded, "ASR_STREAM_FEATURES": ""})
     await check_capability(False)
     assert "live_cc" not in await snapshot(client, headers)

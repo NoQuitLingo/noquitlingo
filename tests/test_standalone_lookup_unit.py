@@ -13,14 +13,14 @@ from app.services.learning import standalone_lookup_service as service
 def test_selection_validation_preserves_full_text_and_bounds():
     assert (
         StandaloneLookupExplainRequest(
-            text="  in spite of  ", explanation_locale="zh-CN"
+            learning_language="en", text="  in spite of  ", explanation_locale="zh-CN"
         ).text
         == "in spite of"
     )
     assert (
         len(
             StandaloneLookupExplainRequest(
-                text="好" * 2_000, explanation_locale="zh-CN"
+                learning_language="en", text="好" * 2_000, explanation_locale="zh-CN"
             ).text
         )
         == 2_000
@@ -28,10 +28,15 @@ def test_selection_validation_preserves_full_text_and_bounds():
 
     for invalid in ("", "  \n\t ", "a" * 2_001):
         with pytest.raises(ValidationError):
-            StandaloneLookupExplainRequest(text=invalid, explanation_locale="zh-CN")
+            StandaloneLookupExplainRequest(
+                learning_language="en", text=invalid, explanation_locale="zh-CN"
+            )
     with pytest.raises(ValidationError):
         StandaloneLookupExplainRequest(
-            text="hello", explanation_locale="zh-CN", scene={"kind": "reading"}
+            learning_language="en",
+            text="hello",
+            explanation_locale="zh-CN",
+            scene={"kind": "reading"},
         )
 
 
@@ -58,6 +63,7 @@ async def test_selection_stage_language_privacy_and_no_cache(
         service.llm_service, "create_primary_chat_completion", completion
     )
     request = StandaloneLookupExplainRequest(
+        learning_language="en",
         text="between a rock and a hard place",
         stage=stage,
         explanation_locale="zh-CN",
@@ -90,7 +96,7 @@ async def test_provider_error_does_not_escape_or_chain_selected_text(
     with pytest.raises(ApplicationError) as caught:
         await service.explain_selection(
             StandaloneLookupExplainRequest(
-                text=private_text, explanation_locale="en-US"
+                learning_language="en", text=private_text, explanation_locale="en-US"
             )
         )
     assert caught.value.status_code == 503

@@ -1,9 +1,9 @@
 from typing import List, Optional
 from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
-import re
 
 from app.core.db import AsyncSessionLocal
+from app.language_core import DEFAULT_LEARNING_LANGUAGE, canonicalize_text, tokenize
 
 from app.models.orm import UserMasteredLexicalItem, WordBook, WordBookEntry
 
@@ -12,6 +12,7 @@ def wordbook_entries_statement(
     book_id,
     user_id,
     *,
+    learning_language: str = DEFAULT_LEARNING_LANGUAGE,
     min_sequence=None,
     max_sequence=None,
     tokens=None,
@@ -19,10 +20,12 @@ def wordbook_entries_statement(
     """Shared exact-match/mastery/sequence policy; callers own byte admission."""
     mastered = select(UserMasteredLexicalItem.canonical_text).where(
         UserMasteredLexicalItem.user_id == user_id,
+        UserMasteredLexicalItem.learning_language == learning_language,
         UserMasteredLexicalItem.item_type == "word",
     )
     filters = [
         WordBookEntry.book_id == book_id,
+        WordBook.learning_language == learning_language,
         WordBookEntry.word.not_in(mastered),
     ]
     if tokens is not None:
@@ -31,7 +34,11 @@ def wordbook_entries_statement(
         filters.append(WordBookEntry.sequence >= min_sequence)
     if max_sequence is not None:
         filters.append(WordBookEntry.sequence <= max_sequence)
-    return select(WordBookEntry.word).where(and_(*filters))
+    return (
+        select(WordBookEntry.word)
+        .join(WordBook, WordBook.id == WordBookEntry.book_id)
+        .where(and_(*filters))
+    )
 
 
 class WordListService:
@@ -39,26 +46,39 @@ class WordListService:
         pass
 
     async def get_books(
-        self, db_session: Optional[AsyncSession] = None
+        self,
+        db_session: Optional[AsyncSession] = None,
+        *,
+        learning_language: str = DEFAULT_LEARNING_LANGUAGE,
     ) -> List[WordBook]:
         """
         Get all available word books.
         """
         if db_session:
-            result = await db_session.execute(select(WordBook))
+            result = await db_session.execute(
+                select(WordBook).where(WordBook.learning_language == learning_language)
+            )
             return result.scalars().all()
 
         async with AsyncSessionLocal() as session:
-            result = await session.execute(select(WordBook))
+            result = await session.execute(
+                select(WordBook).where(WordBook.learning_language == learning_language)
+            )
             return result.scalars().all()
 
     async def get_book_by_code(
-        self, code: str, db_session: Optional[AsyncSession] = None
+        self,
+        code: str,
+        db_session: Optional[AsyncSession] = None,
+        *,
+        learning_language: str = DEFAULT_LEARNING_LANGUAGE,
     ) -> Optional[WordBook]:
         """
         Get a word book by its code.
         """
-        stmt = select(WordBook).where(WordBook.code == code)
+        stmt = select(WordBook).where(
+            WordBook.code == code, WordBook.learning_language == learning_language
+        )
 
         if db_session:
             result = await db_session.execute(stmt)
@@ -76,6 +96,7 @@ class WordListService:
         min_sequence: Optional[int] = None,
         max_sequence: Optional[int] = None,
         exclude_word: Optional[str] = None,
+        learning_language: str = DEFAULT_LEARNING_LANGUAGE,
     ) -> Optional[str]:
         """
         Get the next recommended word from a book for a user.
@@ -87,12 +108,24 @@ class WordListService:
         """
         if db_session:
             return await self._get_next_word_logic(
-                db_session, book_code, user_id, min_sequence, max_sequence, exclude_word
+                db_session,
+                book_code,
+                user_id,
+                min_sequence,
+                max_sequence,
+                exclude_word,
+                learning_language,
             )
 
         async with AsyncSessionLocal() as session:
             return await self._get_next_word_logic(
-                session, book_code, user_id, min_sequence, max_sequence, exclude_word
+                session,
+                book_code,
+                user_id,
+                min_sequence,
+                max_sequence,
+                exclude_word,
+                learning_language,
             )
 
     async def _get_next_word_logic(
@@ -103,44 +136,29 @@ class WordListService:
         min_sequence: Optional[int] = None,
         max_sequence: Optional[int] = None,
         exclude_word: Optional[str] = None,
+        learning_language: str = DEFAULT_LEARNING_LANGUAGE,
     ) -> Optional[str]:
         # 1. Get the book ID
         book_res = await session.execute(
-            select(WordBook).where(WordBook.code == book_code)
+            select(WordBook).where(
+                WordBook.code == book_code,
+                WordBook.learning_language == learning_language,
+            )
         )
         book = book_res.scalars().first()
         if not book:
             return None
 
-        # 2. Find words that do not have an explicit mastery override.
-        mastered_subquery = select(UserMasteredLexicalItem.canonical_text).where(
-            UserMasteredLexicalItem.user_id == user_id,
-            UserMasteredLexicalItem.item_type == "word",
+        stmt = wordbook_entries_statement(
+            book.id,
+            user_id,
+            learning_language=learning_language,
+            min_sequence=min_sequence,
+            max_sequence=max_sequence,
         )
-
-        # Query Entries excluding mastered words
-        filters = [
-            WordBookEntry.book_id == book.id,
-            WordBookEntry.word.not_in(mastered_subquery),
-        ]
-
-        if min_sequence is not None:
-            filters.append(WordBookEntry.sequence >= min_sequence)
-
-        if max_sequence is not None:
-            filters.append(WordBookEntry.sequence <= max_sequence)
-
-        # Exclude current word if specified (for SKIP functionality)
         if exclude_word:
-            filters.append(WordBookEntry.word != exclude_word)
-
-        # Use random order for variety (instead of always picking lowest sequence)
-        stmt = (
-            select(WordBookEntry.word)
-            .where(and_(*filters))
-            .order_by(func.random())
-            .limit(1)
-        )
+            stmt = stmt.where(WordBookEntry.word != exclude_word)
+        stmt = stmt.order_by(func.random()).limit(1)
 
         result = await session.execute(stmt)
         word = result.scalars().first()
@@ -155,6 +173,7 @@ class WordListService:
         db_session: Optional[AsyncSession] = None,
         min_sequence: Optional[int] = None,
         max_sequence: Optional[int] = None,
+        learning_language: str = DEFAULT_LEARNING_LANGUAGE,
     ) -> List[str]:
         """
         Identify which words from a specific book appear in the given text.
@@ -165,12 +184,24 @@ class WordListService:
 
         if db_session:
             return await self._identify_words_logic(
-                db_session, text, book_code, user_id, min_sequence, max_sequence
+                db_session,
+                text,
+                book_code,
+                user_id,
+                min_sequence,
+                max_sequence,
+                learning_language,
             )
 
         async with AsyncSessionLocal() as session:
             return await self._identify_words_logic(
-                session, text, book_code, user_id, min_sequence, max_sequence
+                session,
+                text,
+                book_code,
+                user_id,
+                min_sequence,
+                max_sequence,
+                learning_language,
             )
 
     async def _identify_words_logic(
@@ -181,18 +212,22 @@ class WordListService:
         user_id: str,
         min_sequence: Optional[int] = None,
         max_sequence: Optional[int] = None,
+        learning_language: str = DEFAULT_LEARNING_LANGUAGE,
     ) -> List[str]:
-        # 1. Normalize text to find potential candidates
-        # Split by non-word characters and convert to lowercase
-        # This is a rough tokenization
-        tokens = set(re.findall(r"\b[a-zA-Z]+\b", text.lower()))
+        tokens = {
+            canonicalize_text(token.text, learning_language)
+            for token in tokenize(text, learning_language)
+        }
 
         if not tokens:
             return []
 
         # 2. Get book ID
         book_res = await session.execute(
-            select(WordBook).where(WordBook.code == book_code)
+            select(WordBook).where(
+                WordBook.code == book_code,
+                WordBook.learning_language == learning_language,
+            )
         )
         book = book_res.scalars().first()
         if not book:
@@ -202,6 +237,7 @@ class WordListService:
             book.id,
             user_id,
             tokens=tokens,
+            learning_language=learning_language,
             min_sequence=min_sequence,
             max_sequence=max_sequence,
         )

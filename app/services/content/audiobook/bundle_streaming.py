@@ -7,6 +7,7 @@ It is not admission, an HTTP response, or a new transcript size policy.
 """
 
 from contextlib import closing
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,6 +21,11 @@ from app.services.content.audiobook.transcript_preparation import PreparedTransc
 from app.services.content.audiobook.transcript_spans import iter_transcript_cue_spans
 from app.services.content.core.canonical_json_stream import BoundedJsonWriter
 from app.services.core.managed_storage import StorageError
+from app.services.content.media_language import (
+    subtitle_language,
+    subtitle_sample_indices,
+)
+from app.language_core.material import restrict_learning
 
 
 @dataclass(frozen=True)
@@ -40,6 +46,7 @@ def _copy(source, start, end, writer):
 
 
 def _blocks(writer, prepared):
+    samples = []
     writer.write(b"[")
     if prepared is not None:
         defaults = ContentBlock(
@@ -54,7 +61,12 @@ def _blocks(writer, prepared):
             prepared.path.open("rb") as source,
             closing(iter_transcript_cue_spans(prepared)) as cues,
         ):
+            sample = set(subtitle_sample_indices(prepared.segment_count))
             for ordinal, cue in enumerate(cues):
+                size = cue.text_end - cue.text_start
+                if ordinal in sample and size <= 8192:
+                    source.seek(cue.text_start)
+                    samples.append(json.loads(source.read(size))[:512])
                 if ordinal:
                     writer.write(b",")
                 writer.write(b"{")
@@ -79,6 +91,7 @@ def _blocks(writer, prepared):
                         )
                 writer.write(b"}")
     writer.write(b"]")
+    return samples
 
 
 def _full_text(writer, prepared):
@@ -109,6 +122,7 @@ def write_audiobook_bundle(
     transcript: PreparedTranscriptFile | None,
     transcript_revision: str,
     maximum: int,
+    selected_language: str | None = None,
     personal_state: dict | None = None,
     retained_core_revision: str | None = None,
 ) -> AudiobookBundleFile:
@@ -127,6 +141,7 @@ def write_audiobook_bundle(
         if transcript is not None
         else None,
         transcript_revision=transcript_revision,
+        selected_language=selected_language,
     ).model_dump(mode="json")
     if retained_core_revision is not None:
         from app.services.content.core.retained_json import audio_core
@@ -143,17 +158,33 @@ def write_audiobook_bundle(
             created = True
             writer = BoundedJsonWriter(output, maximum=maximum)
             writer.write(b"{")
-            for ordinal, (name, value) in enumerate(sorted(controls.items())):
+            # Sort only keys: the blocks pass resolves metadata before it is written.
+            for ordinal, name in enumerate(sorted(controls)):
                 if ordinal:
                     writer.write(b",")
                 writer.value(name)
                 writer.write(b":")
                 if name == "blocks":
-                    _blocks(writer, transcript)
+                    # Canonical order writes blocks before metadata. Reuse that
+                    # bounded pass; never hydrate an entire subtitle document.
+                    samples = _blocks(writer, transcript)
+                    metadata = controls["metadata"]
+                    metadata.update(
+                        subtitle_language(
+                            transcript_revision,
+                            language=metadata.get("raw_language_tag"),
+                            audio_language=metadata.get("audio_language"),
+                            samples=samples,
+                        )
+                    )
+                    if retained_core_revision is None:
+                        controls["metadata"] = restrict_learning(metadata)
+                    elif metadata.get("raw_language_tag") is None:
+                        metadata.pop("raw_language_tag", None)
                 elif name == "full_text":
                     _full_text(writer, transcript)
                 else:
-                    writer.value(value)
+                    writer.value(controls[name])
             writer.write(b"}")
         return AudiobookBundleFile(destination, writer.size, writer.digest.hexdigest())
     except BaseException:

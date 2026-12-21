@@ -8,6 +8,7 @@ from threading import Event
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 import pytest
 import pytest_asyncio
@@ -48,6 +49,7 @@ from app.services.content.audiobook.normalized_transcripts import (
 from app.services.content.audiobook.transcript_document import (
     prepare_transcript_document,
 )
+from app.services.learning.vocabulary_lookup_service import verify_lookup_source
 from app.services.transcription import (
     BaseTranscriptionEngine,
     TranscriptionResult,
@@ -238,6 +240,29 @@ async def select_new(rss):
         )
         await db.commit()
     return publication
+
+
+@pytest.mark.asyncio
+async def test_rss_lookup_needs_current_subscription_and_personal_selection(rss):
+    publication = await select_new(rss)
+
+    async def verify(user):
+        async with rss.audio.sessions() as db:
+            await verify_lookup_source(
+                db,
+                user_id=user,
+                source_type="audiobook",
+                source_id=rss.track,
+                content_revision=publication.transcript_revision,
+                learning_language="en",
+            )
+
+    await verify("alice")
+    with pytest.raises(HTTPException, match="learning_source_revision_conflict"):
+        await verify("bob")  # Same feed, no selection.
+    await rss.module.unsubscribe(user_id="alice", feed_id=rss.feed_id)
+    with pytest.raises(HTTPException, match="learning_source_revision_conflict"):
+        await verify("alice")
 
 
 @pytest.mark.asyncio

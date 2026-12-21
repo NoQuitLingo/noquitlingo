@@ -7,6 +7,7 @@ import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { useOptionalToast } from "../../components/ui/Toast";
 import { version as webVersion } from "../../../package.json";
 import { writeDesktopClipboardText } from "../../utils/desktopBridge";
+import { DesktopUpdateSettings } from "./DesktopUpdateSettings";
 import { FeedbackPanel } from "./FeedbackPanel";
 
 const rowClassName =
@@ -63,6 +64,7 @@ export function AboutSettingsContent({
           </button>
         </div>
       ) : null}
+      {desktop && <DesktopUpdateSettings />}
       <section aria-label={t("settings:about.updatesAndSupport")}>
         <Link
           to="/settings/whats-new"

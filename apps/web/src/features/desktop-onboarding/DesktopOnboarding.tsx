@@ -15,12 +15,16 @@ import { Toggle } from "../../views/settings/SettingsControls";
 import { useWebContentUploads } from "../content-upload/ContentUploadExperience";
 import { WelcomeArtwork } from "./DesktopOnboardingArt";
 import books from "./artwork/books.webp";
+import dictionary from "./artwork/dictionary.webp";
+import homeLookupMotion from "./artwork/home-pull-word-lookup.webp";
 import listening from "./artwork/listening.webp";
 import lookup from "./artwork/lookup.webp";
 import podcastListen from "./artwork/podcast-listen.webp";
 import podcastRanking from "./artwork/podcast-ranking.webp";
 import podcasts from "./artwork/podcasts.webp";
 import reader from "./artwork/reader.webp";
+import safariLookupMotion from "./artwork/safari-share-lookup.webp";
+import shareLookup from "./artwork/share-lookup.webp";
 import stats from "./artwork/stats.webp";
 import type { DesktopOnboardingStep } from "./useDesktopHomeOnboarding";
 
@@ -53,6 +57,13 @@ const welcomeSlides = [
     shots: [
       [`${tour}.studyTime`, stats],
       [`${tour}.ranking`, podcastRanking],
+    ],
+  },
+  {
+    titleKey: "navigation:tabs.dictionary",
+    shots: [
+      [`${tour}.dictionaryInApp`, dictionary, homeLookupMotion],
+      [`${tour}.dictionaryInSafari`, shareLookup, safariLookupMotion],
     ],
   },
 ] as const;
@@ -116,10 +127,12 @@ function BookSetup({
 function PermissionOption({
   choice,
   pending,
+  saving,
   onChange,
 }: {
   choice: AiConsentChoice;
   pending: boolean;
+  saving: boolean;
   onChange: (enabled: boolean) => void;
 }) {
   const i18n = useI18n();
@@ -144,6 +157,7 @@ function PermissionOption({
           ariaDescribedBy={disclosureId}
           value={choice.enabled}
           disabled={pending}
+          dimWhenDisabled={saving}
           onChange={onChange}
         />
       </div>
@@ -171,7 +185,9 @@ export default function DesktopOnboarding({
   const [madeChoice, setMadeChoice] = useState(false);
   const screenRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { query, pending, save } = useAiPermissionEditor(step !== "welcome");
+  const { query, pending, pendingFeature, save } = useAiPermissionEditor(
+    step !== "welcome",
+  );
   const choices = query.isSuccess ? query.data.choices : undefined;
   const permissionsUnavailable =
     choices?.length === 0 ||
@@ -360,6 +376,7 @@ export default function DesktopOnboarding({
                           key={choice.feature}
                           choice={choice}
                           pending={pending}
+                          saving={pendingFeature === choice.feature}
                           onChange={(enabled) => {
                             void save(choice, enabled).then((saved) => {
                               if (saved) setMadeChoice(true);

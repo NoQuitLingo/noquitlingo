@@ -474,7 +474,8 @@ def test_mixed_cjk_image_epub_indexes_as_prose_without_lowering_threshold(
     assert len(entries) == 1
     assert entries[0]["progress_unit"] == "sentence"
     assert entries[0]["progress_total"] == 3
-    assert entries[0]["capabilities_json"]["supports_sentence_study"] is True
+    assert entries[0]["detail_json"]["content_language"] == "zh"
+    assert entries[0]["capabilities_json"]["supports_sentence_study"] is False
 
 
 def test_artifact_store_rejects_tampered_addressed_bytes(tmp_path: Path) -> None:

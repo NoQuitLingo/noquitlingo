@@ -69,13 +69,20 @@ describe("scoped cached session lease", () => {
   it("normalizes the actual backend's integer ID before publishing and restoring a session", async () => {
     const { service, values } = await setup();
     await service.setAccessToken(jwt("42"), 900, "refresh-numeric");
-    const wire: components["schemas"]["UserResponse"] = {
+    const wire: components["schemas"]["CurrentUserResponse"] = {
       ...profile,
       id: 42,
       is_verified: true,
+      client_capabilities: {
+        schema_version: 1,
+        backend_version: null,
+        features: {},
+      },
     };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(wire)));
-    expect(await service.getCurrentUser()).toEqual({
+    const admission = await service.getCurrentUserWithAdmission();
+    expect(admission.capabilities?.value).toEqual(wire.client_capabilities);
+    expect(admission.user).toEqual({
       ...profile,
       id: "42",
       is_verified: true,
@@ -85,6 +92,7 @@ describe("scoped cached session lease", () => {
       is_verified: true,
     });
     const snapshot = JSON.parse(values.get(cachedSessionKey(scopeA))!);
+    expect(snapshot.user).not.toHaveProperty("client_capabilities");
     // Storage retains one strict representation; accepting the wire shape must
     // not make noncanonical or foreign disk records eligible for display.
     snapshot.user.id = 42;
@@ -374,6 +382,105 @@ describe("authentication runtime races", () => {
       expect(values.has(cachedSessionKey(scopeB))).toBe(false);
     },
   );
+
+  it("does not share a pending profile across a new password login in the same scope", async () => {
+    const { service } = await setup();
+    const response = deferred<Response>();
+    const entered = deferred<void>();
+    const other = { ...profile, id: "user-b" };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementationOnce(() => {
+          entered.resolve();
+          return response.promise;
+        })
+        .mockResolvedValueOnce(
+          json({ access_token: jwt(other.id), expires_in: 900 }),
+        )
+        .mockResolvedValueOnce(json(other)),
+    );
+    const pending = service.getCurrentUserWithAdmission();
+    await entered.promise;
+    await service.login(other.email, "unused");
+    expect(await service.getRefreshToken()).toBeNull();
+    const next = service.getCurrentUserWithAdmission();
+    response.resolve(json(profile));
+    await expect(pending).rejects.toBeInstanceOf(AuthRuntimeChangedError);
+    expect((await next).user).toEqual(other);
+  });
+
+  it("does not restore a retired lease when an older token read outlives /me", async () => {
+    vi.useFakeTimers();
+    const { service, values } = await setup();
+    service.setRetainedLocalAccessEnabled(true);
+    const entered = deferred<void>();
+    const lateToken = deferred<string>();
+    const delayed = vi.spyOn(service, "getAccessToken");
+    service.setVerifiedAccountResolver(async () => {
+      delayed.mockImplementationOnce(() => {
+        entered.resolve();
+        return lateToken.promise;
+      });
+      service.setVerifiedAccountResolver(null);
+      return null;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(json(profile))
+        .mockResolvedValueOnce(
+          json({
+            ...profile,
+            email_verification_required: true,
+            is_verified: false,
+          }),
+        ),
+    );
+    const expired = expect(
+      service.getCurrentUserWithAdmission(),
+    ).rejects.toMatchObject({ name: "RequestTimeoutError" });
+    await entered.promise;
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expired;
+    await service.getCurrentUser();
+    lateToken.resolve(jwt(profile.id));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      JSON.parse(values.get(cachedSessionKey(scopeA))!).user.is_verified,
+    ).toBe(false);
+    expect(await service.getRetainedCurrentUser()).toBeNull();
+  });
+
+  it("does not publish an offer if selection changes during profile persistence", async () => {
+    const { service, storage } = await setup();
+    let selected = true;
+    service.setVerifiedAccountResolver(async () => ({
+      scope: scopeA,
+      isSelected: () => selected,
+    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        json({
+          ...profile,
+          client_capabilities: {
+            schema_version: 1,
+            backend_version: null,
+            features: {},
+          },
+        }),
+      ),
+    );
+    vi.spyOn(storage, "setItem").mockImplementation((key) => {
+      if (key === cachedSessionKey(scopeA)) selected = false;
+    });
+    await expect(service.getCurrentUserWithAdmission()).rejects.toBeInstanceOf(
+      AuthRuntimeChangedError,
+    );
+  });
 
   it("does not let an obsolete refresh completion release the new runtime's shared refresh", async () => {
     const { service } = await setup();

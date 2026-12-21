@@ -17,6 +17,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useAssistantPlayback } from "@lumoralingo/shared/assistant";
 import {
   INSECURE_PODCAST_AUDIO,
   isInsecurePodcastAudioError,
@@ -165,7 +166,7 @@ interface PodcastContextValue {
   reloadOfflineEpisodes: () => void;
   storageInfo: StorageInfo | null;
   finishedEpisodes: Set<number>;
-  liveCaptions: LiveCaptionState;
+  liveCaptions: LiveCaptionState & { requiresDownload: boolean };
   recentTranscription: PodcastRecentTranscription & { close?: () => void };
   playEpisode: (
     episode: PodcastEpisode,
@@ -2667,6 +2668,32 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       });
     },
     [currentEpisode, currentFeed, updateSetting],
+  );
+
+  useAssistantPlayback(
+    "web:podcast-provider",
+    currentEpisode ? String(currentEpisode.id) : null,
+    {
+      observe: () => {
+        const audio = audioRef.current;
+        return {
+          ready:
+            !!audio?.readyState &&
+            Number.isFinite(audio.duration) &&
+            playbackErrorEpisodeId !== currentEpisode?.id,
+          playing: !!audio && !audio.paused && !audio.ended,
+          position: audio?.currentTime ?? 0,
+          duration: audio?.duration ?? 0,
+          speed: audio?.playbackRate ?? 1,
+        };
+      },
+      play: () => {
+        if (currentEpisode) resumeLoadedEpisode(currentEpisode.id);
+      },
+      pause,
+      seek,
+      rate: setPlaybackRate,
+    },
   );
 
   // Stop and cleanup

@@ -3,14 +3,20 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from unittest.mock import AsyncMock
 import uuid
 
+from click.testing import CliRunner
 import pytest
 from PIL import Image
 
 from app.api.routers.core import auth as auth_router
+from app.main import app
 from app.models.auth.user_orm import AuthRetryLimit, User
+from app.services.core import client_capabilities
 from app.services.core.signup_invites import issue_signup_invite, revoke_signup_invite
+from app.services.policy.contract import Decision, Policies
+from scripts import user_admin
 from sqlalchemy import select
 from httpx import ASGITransport, AsyncClient
 from tests.helpers.library_runtime import library_database  # noqa: F401
@@ -84,17 +90,92 @@ async def test_register_login_and_me_flow(db_only_client, db_session, monkeypatc
     token = login_response.json()["access_token"]
     assert token
 
-    me_response = await db_only_client.get(
-        "/api/auth/me", headers={"Authorization": f"Bearer {token}"}
+    # Avoid a host-specific PATH search in this comparison of the two transports.
+    monkeypatch.setattr(
+        client_capabilities.podcast_alignment_service, "tempo_tool", lambda: None
     )
+    headers = {"Authorization": f"Bearer {token}"}
+    me_response = await db_only_client.get("/api/auth/me", headers=headers)
     assert me_response.status_code == 200
     assert me_response.json()["email"] == email
+    assert me_response.headers["cache-control"] == "private, no-store"
+    discovery = await db_only_client.get("/api/client-capabilities", headers=headers)
+    assert discovery.status_code == 200
+    assert me_response.json()["client_capabilities"] == discovery.json()
+
+    def fail_discovery(*args, **kwargs):
+        raise RuntimeError("optional discovery is unavailable")
+
+    monkeypatch.setattr(client_capabilities, "client_capabilities", fail_discovery)
+    plain = await db_only_client.get("/api/auth/me", headers=headers)
+    assert plain.status_code == 200
+    assert plain.json()["email"] == email
+    assert "client_capabilities" not in plain.json()
     assert (await db_session.execute(acceptance)).one() == (version, accepted)
     permissions = await db_only_client.get(
         "/api/settings/ai-consent", headers={"Authorization": f"Bearer {token}"}
     )
     assert permissions.status_code == 200
     assert all(not choice["enabled"] for choice in permissions.json()["choices"])
+
+
+@pytest.mark.asyncio
+async def test_first_admin_can_sign_in_with_signup_closed_and_no_mail(
+    db_only_client, db_session, monkeypatch
+):
+    monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", False)
+    monkeypatch.setattr(
+        user_admin, "get_db_session", AsyncMock(return_value=db_session)
+    )
+    password = "Only-in-terminal$42"
+    answers = (
+        "not-an-email\nowner@EXAMPLE.COM\nshort1\nNoDigitsHere\n"
+        f"{password}\nMismatch1\n{password}\n{password}\n"
+    )
+    with CliRunner().isolation(answers) as (_, _, output):
+        await user_admin._setup_admin()
+    transcript = output.getvalue().decode()
+    assert "Admin account created" in transcript
+    for hidden in (password, "short1", "NoDigitsHere", "Mismatch1"):
+        assert hidden not in transcript
+
+    with CliRunner().isolation("") as (_, _, output):
+        await user_admin._setup_admin()
+    assert "already exists" in output.getvalue().decode()
+
+    login = await db_only_client.post(
+        "/api/auth/login", json={"email": "owner@example.com", "password": password}
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    profile = (await db_only_client.get("/api/auth/me", headers=headers)).json()
+    assert profile["role"] == "admin"
+    assert profile["email_verification_required"] is False
+    assert profile["is_verified"] is False
+    assert (
+        await db_only_client.get("/api/settings/ai-consent", headers=headers)
+    ).status_code == 200
+
+    monkeypatch.setattr(auth_router.settings, "AUTH_EMAIL_VERIFICATION_ENABLED", True)
+    assert (
+        await db_only_client.get("/api/settings/ai-consent", headers=headers)
+    ).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_admin_setup_rejects_an_existing_email_and_allows_skipping(
+    db_session, monkeypatch
+):
+    db_session.add(User(email="taken@example.com", hashed_password="unchanged"))
+    await db_session.commit()
+    monkeypatch.setattr(
+        user_admin, "get_db_session", AsyncMock(return_value=db_session)
+    )
+    with CliRunner().isolation("taken@example.com\n\n") as (_, _, output):
+        await user_admin._setup_admin()
+    assert b"already in use" in output.getvalue()
+    user = (await db_session.scalars(select(User))).one()
+    assert (user.role, user.hashed_password) == ("user", "unchanged")
 
 
 @pytest.mark.asyncio
@@ -171,6 +252,57 @@ async def test_email_signup_redeems_one_live_invite(
         "/api/auth/login", json={"email": email, "password": body["password"]}
     )
     assert login.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_registration_policy_rejection_preserves_invite_without_signup_backoff(
+    db_only_client, db_session, monkeypatch
+):
+    monkeypatch.setattr(auth_router.settings, "AUTH_INVITE_SIGNUP_ENABLED", True)
+    staged = []
+
+    class Policy:
+        decision = Decision(retry_after_seconds=17)
+
+        async def admit(self, *, event, context, db):
+            staged.append(
+                (
+                    event,
+                    await db.scalar(select(User.email)),
+                    context.signup_method,
+                    context.email_domain,
+                    context.provider,
+                    context.invitation_applied,
+                )
+            )
+            return self.decision
+
+    policy = Policy()
+    monkeypatch.setattr(
+        app.state, "policies", Policies(registration=policy), raising=False
+    )
+    code = await issue_signup_invite(db_session, valid_for=timedelta(hours=1))
+    body = {
+        "email": "signup@example.com",
+        "password": "abc12345",
+        "terms_version": "1.0",
+        "invitation_code": code,
+    }
+    rejected = await db_only_client.post("/api/auth/register", json=body)
+    assert rejected.status_code == 429
+    assert rejected.json()["error"] == "auth.signup.retry"
+    assert rejected.json()["params"]["retry_after_seconds"] == 17
+    assert rejected.headers["Retry-After"] == "17"
+    assert await db_session.scalar(select(User.id)) is None
+
+    policy.decision = Decision()
+    accepted = await db_only_client.post("/api/auth/register", json=body)
+    assert accepted.status_code == 201, accepted.text
+    assert await db_session.scalar(select(User.id)) == accepted.json()["id"]
+    assert (
+        staged
+        == [("registration", body["email"], "email", "example.com", None, True)] * 2
+    )
 
 
 @pytest.mark.asyncio

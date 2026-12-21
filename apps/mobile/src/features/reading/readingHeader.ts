@@ -1,3 +1,4 @@
+import type { I18nRuntime } from "@lumoralingo/i18n";
 import type { ViewStyle } from "react-native";
 
 const INTERNAL_READING_ARTIFACT_PATTERN =
@@ -19,11 +20,15 @@ export const getReadingDisplayFilename = (
   return normalized;
 };
 
+export type ReadingMetaLocalization = Pick<I18nRuntime, "formatter" | "t">;
+
 export const formatReadingMetaLine = ({
+  localization,
   filename,
   sentenceCount,
   wordCount,
 }: {
+  localization?: ReadingMetaLocalization;
   filename?: string | null;
   sentenceCount?: number | null;
   wordCount?: number | null;
@@ -34,10 +39,20 @@ export const formatReadingMetaLine = ({
     parts.push(displayFilename);
   }
   if (typeof sentenceCount === "number" && sentenceCount > 0) {
-    parts.push(`${sentenceCount} sentence${sentenceCount === 1 ? "" : "s"}`);
+    parts.push(localization
+      ? localization.t("reading:library.counts.sentence", {
+          count: sentenceCount,
+          formattedCount: localization.formatter.formatNumber(sentenceCount),
+        })
+      : `${sentenceCount} sentence${sentenceCount === 1 ? "" : "s"}`);
   }
   if (typeof wordCount === "number" && wordCount > 0) {
-    parts.push(`${wordCount} word${wordCount === 1 ? "" : "s"}`);
+    parts.push(localization
+      ? localization.t("reading:library.counts.word", {
+          count: wordCount,
+          formattedCount: localization.formatter.formatNumber(wordCount),
+        })
+      : `${wordCount} word${wordCount === 1 ? "" : "s"}`);
   }
   return parts.join(" · ");
 };

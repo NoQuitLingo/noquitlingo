@@ -8,8 +8,10 @@ import {
 } from "@tanstack/react-query";
 import { useAuthStore } from "@lumoralingo/store";
 import {
+  mobileWifiSignal,
   refreshMobileQueryConnectivity,
   startMobileQueryLifecycle,
+  subscribeMobileWifiRecovery,
 } from "./queryLifecycle";
 
 const network = vi.hoisted(() => ({
@@ -18,13 +20,17 @@ const network = vi.hoisted(() => ({
   remove: vi.fn(),
 }));
 vi.mock("expo-network", () => ({
+  NetworkStateType: { WIFI: "WIFI" },
   getNetworkStateAsync: network.get,
   addNetworkStateListener: network.listen,
 }));
 let emitApp: (state: AppStateStatus) => void;
 let emitNetwork: (state: {
+  type?: string;
   isConnected: boolean;
   isInternetReachable?: boolean;
+  isExpensive?: boolean;
+  isConstrained?: boolean;
 }) => void;
 let stop: (() => void) | undefined;
 let restoreRefresh: () => Promise<void>;
@@ -63,6 +69,49 @@ afterEach(() => {
 });
 
 describe("mobile query lifecycle", () => {
+  it("requires confirmed Wi-Fi and aborts speculation on handover", async () => {
+    stop = startMobileQueryLifecycle();
+    await settle();
+    expect(mobileWifiSignal()).toBeUndefined();
+    emitNetwork({ isConnected: true, type: "WIFI" });
+    const signal = mobileWifiSignal();
+    expect(signal?.aborted).toBe(false);
+    emitNetwork({ isConnected: true, type: "CELLULAR" });
+    expect(signal?.aborted).toBe(true);
+    expect(mobileWifiSignal()).toBeUndefined();
+  });
+  it("revokes speculation on costly Wi-Fi without pausing user reads", async () => {
+    stop = startMobileQueryLifecycle();
+    await settle();
+    const wifi = { isConnected: true, type: "WIFI" };
+    emitNetwork(wifi);
+    const signal = mobileWifiSignal();
+    emitNetwork({ ...wifi, isExpensive: true });
+    expect(signal?.aborted).toBe(true);
+    emitNetwork({ ...wifi, isConstrained: true });
+    expect(mobileWifiSignal()).toBeUndefined();
+    expect(onlineManager.isOnline()).toBe(true);
+  });
+
+  it("reports Wi-Fi recovery only when the online boolean misses the edge", async () => {
+    stop = startMobileQueryLifecycle();
+    await settle();
+    const recovered = vi.fn();
+    const unsubscribe = subscribeMobileWifiRecovery(recovered);
+    try {
+      const wifi = { isConnected: true, type: "WIFI" };
+      emitNetwork({ isConnected: false });
+      emitNetwork(wifi);
+      expect(recovered).not.toHaveBeenCalled();
+      emitNetwork({ isConnected: true, type: "UNKNOWN" });
+      emitNetwork(wifi);
+      emitNetwork(wifi);
+      expect(recovered).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("leaves the first user publication to a sign-in already in progress", async () => {
     useAuthStore.setState({ isLoading: true });
     stop = startMobileQueryLifecycle();

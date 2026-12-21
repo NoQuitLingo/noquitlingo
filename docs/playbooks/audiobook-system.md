@@ -36,6 +36,10 @@ Related contracts:
   player, media and transcription requests check admission before file work.
   RSS editions live under `builtin:audiobook:rss`; local scans must never
   deactivate RSS books or chapters.
+- In Connected Desktop, use the authenticated backend library. A managed
+  loopback sidecar does not imply a local SQL profile. Only Local-Only and
+  external backend modes can run the additional credentialless audiobook
+  probe. Separate sidecar startup diagnostics from actual catalog requests.
 - Local audio/cover capabilities bind account, book, purpose and track; managed
   capabilities additionally bind the exact accepted-package revision. Every
   GET/HEAD/Range/conditional request checks live membership; a token cannot
@@ -518,6 +522,11 @@ response teardown. The managed bundle owner now supplies these boundaries for
 both existing bundle routes. Managed and RSS ASR reuse the same canonical file
 transport with separate domain admission; historical conversion is an explicit
 offline operation, never a read-time fallback.
+
+Audiobook transcription uses the backend's local engine, never a Podcast ASR
+profile. Web and Mobile send no worker URL or key. An explicit API delegation
+on a self-hosted backend requires both the caller's HTTPS `remote_url` and its
+own `api_key`; the App never substitutes an operator's Podcast credential.
 
 ### Private normalized RSS transcripts
 

@@ -7,9 +7,11 @@ from fastapi import (
     APIRouter,
     Depends,
     File,
+    Form,
     Header,
     HTTPException,
     Query,
+    Request,
     Response,
     UploadFile,
 )
@@ -20,6 +22,7 @@ from starlette.concurrency import run_in_threadpool
 from app.api.deps.auth import get_current_user_id
 from app.config import settings
 from app.core.db import get_db
+from app.models.core.language_schemas import LearningLanguage
 from app.models.learning.wordbook_schemas import (
     WordbookActiveEntriesResponse,
     WordbookImportResponse,
@@ -34,6 +37,7 @@ from app.models.learning.wordbook_schemas import (
 )
 from app.services.core.cache_invalidation import invalidate_highlight_state
 from app.services.core.observability import ApplicationError
+from app.services.policy import wordbook_limits
 from app.services.learning.wordbook_parser import (
     WordbookParseError,
     parse_wordbook_upload,
@@ -55,6 +59,7 @@ _CHUNK_BYTES = 1024 * 1024
 def _to_summary(book, counts: WordbookCounts) -> WordbookSummary:
     return WordbookSummary(
         id=book.id,
+        learning_language=book.learning_language,
         lifetime_id=book.lifetime_id,
         name=book.name,
         is_active=book.is_active,
@@ -85,17 +90,23 @@ async def _read_bounded(file: UploadFile) -> bytes:
 
 @router.get("", response_model=WordbookListResponse)
 async def list_wordbooks(
+    learning_language: LearningLanguage,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
-    rows = await wordbook_settings_service.list_wordbooks_with_counts(db, user_id)
+    rows = await wordbook_settings_service.list_wordbooks_with_counts(
+        db, user_id, learning_language
+    )
     return WordbookListResponse(
-        items=[_to_summary(book, counts) for book, counts in rows]
+        learning_language=learning_language,
+        items=[_to_summary(book, counts) for book, counts in rows],
     )
 
 
 @router.post("/import", response_model=WordbookImportResponse)
 async def import_wordbook_file(
+    request: Request,
+    learning_language: Annotated[LearningLanguage, Form()],
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
@@ -111,6 +122,7 @@ async def import_wordbook_file(
             parse_wordbook_upload,
             filename,
             content,
+            learning_language=learning_language,
             max_entry_length=settings.WORD_BOOK_MAX_ENTRY_LENGTH,
         )
         # Only the marked multipart transport encodes filenames. An unmarked
@@ -118,10 +130,13 @@ async def import_wordbook_file(
         stem = Path(filename).stem
         if filename_encoding == "percent-utf8":
             stem = unquote(stem, errors="strict")
+        limits = wordbook_limits(
+            request, user_id, learning_language, wordbook_settings_service.defaults
+        )
         result = await run_wordbook_command(
             db,
             lambda command_db: wordbook_settings_service.import_upload(
-                command_db, user_id, stem.strip(), parsed
+                command_db, user_id, stem.strip(), parsed, limits=limits
             ),
         )
     except WordbookQuotaError as exc:
@@ -188,6 +203,7 @@ async def replay_wordbook_command(
 @router.get("/{book_id}/entries", response_model=WordbookEntriesPage)
 async def get_wordbook_entries(
     book_id: int,
+    learning_language: LearningLanguage,
     book_lifetime_id: UUID = Query(...),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=200, ge=1, le=200),
@@ -197,11 +213,19 @@ async def get_wordbook_entries(
 ):
     try:
         current_revision, rows = await wordbook_settings_service.get_entries_page(
-            db, user_id, book_id, str(book_lifetime_id), offset, limit, revision
+            db,
+            user_id,
+            book_id,
+            str(book_lifetime_id),
+            offset,
+            limit,
+            revision,
+            learning_language=learning_language,
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="wordbook_unavailable") from exc
     return WordbookEntriesPage(
+        learning_language=learning_language,
         book_id=book_id,
         book_lifetime_id=book_lifetime_id,
         revision=current_revision,
@@ -227,6 +251,7 @@ async def set_wordbook_active(
                 book_id,
                 str(payload.book_lifetime_id),
                 payload.is_active,
+                learning_language=payload.learning_language,
             ),
         )
     except LookupError as exc:
@@ -246,6 +271,7 @@ async def set_wordbook_active(
 @router.delete("/{book_id}", response_model=WordbookDeleteResponse)
 async def delete_wordbook(
     book_id: int,
+    learning_language: LearningLanguage,
     book_lifetime_id: UUID = Query(...),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
@@ -254,7 +280,11 @@ async def delete_wordbook(
         await run_wordbook_command(
             db,
             lambda command_db: wordbook_settings_service.delete_wordbook(
-                command_db, user_id, book_id, str(book_lifetime_id)
+                command_db,
+                user_id,
+                book_id,
+                str(book_lifetime_id),
+                learning_language=learning_language,
             ),
         )
     except LookupError as exc:
@@ -268,18 +298,26 @@ async def delete_wordbook(
             retryable=True,
         ) from exc
     await invalidate_highlight_state(user_id)
-    return {"status": "ok", "book_id": book_id, "book_lifetime_id": book_lifetime_id}
+    return WordbookDeleteResponse(
+        status="ok",
+        book_id=book_id,
+        book_lifetime_id=book_lifetime_id,
+        learning_language=learning_language,
+    )
 
 
 @router.get("/active-entries", response_model=WordbookActiveEntriesResponse)
 async def get_active_wordbook_entries(
     response: Response,
+    learning_language: LearningLanguage,
     if_none_match: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
-    words, phrases = await wordbook_settings_service.get_active_entries(db, user_id)
-    etag = active_entries_etag(words, phrases)
+    words, phrases = await wordbook_settings_service.get_active_entries(
+        db, user_id, learning_language
+    )
+    etag = active_entries_etag(words, phrases, learning_language)
     headers = {
         "Cache-Control": "private, no-cache",
         "Vary": "Authorization, Accept-Encoding",
@@ -290,5 +328,8 @@ async def get_active_wordbook_entries(
     for name, value in headers.items():
         response.headers[name] = value
     return WordbookActiveEntriesResponse(
-        words=words, phrases=phrases, total=len(words) + len(phrases)
+        learning_language=learning_language,
+        words=words,
+        phrases=phrases,
+        total=len(words) + len(phrases),
     )

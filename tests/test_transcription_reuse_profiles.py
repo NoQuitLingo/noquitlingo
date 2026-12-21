@@ -6,7 +6,11 @@ from dataclasses import replace
 import pytest
 
 from app.config import settings
-from app.services.transcription import BaseTranscriptionEngine
+from app.services.transcription import (
+    AudioInput,
+    BaseTranscriptionEngine,
+    TranscriptionError,
+)
 from app.services.transcription import aligned_asr_engine as aligned
 from app.services.transcription.aliyun_bailian import AliyunBailianTranscriptionEngine
 from app.services.transcription.faster_whisper_engine import FasterWhisperEngine
@@ -28,7 +32,11 @@ class UnknownEngine(BaseTranscriptionEngine):
         RemoteTranscriptionEngine(
             "https://private-test.invalid/asr", api_key="private-test-key"
         ),
-        AliyunBailianTranscriptionEngine(api_key="private-test-key"),
+        AliyunBailianTranscriptionEngine(
+            api_key="private-test-key",
+            model="fun-asr",
+            base_url="https://dashscope.aliyuncs.com/api/v1",
+        ),
     ],
 )
 def test_unknown_and_user_configured_providers_never_supply_reuse_evidence(engine):
@@ -68,6 +76,35 @@ def test_whisper_generation_settings_change_compatibility(monkeypatch, key, valu
     monkeypatch.setattr(settings, key, value)
     assert engine.reuse_fingerprint != original
     assert "/private/" not in engine.reuse_fingerprint
+
+
+def test_recognition_target_is_not_detection_or_alignment(monkeypatch):
+    monkeypatch.setattr(settings, "SENSEVOICE_MODEL", "iic/SenseVoiceSmall")
+    engine = SenseVoiceEngine()
+    assert engine.recognition_language(AudioInput(requested_language="auto")) == "auto"
+    assert engine.recognition_language(AudioInput(requested_language="en")) == "en"
+    assert engine.alignment_unavailable_reason("en") == "missing_resource"
+    aligned_engine = aligned.AlignedAsrEngine("qwen3_asr")
+    assert aligned_engine.alignment_unavailable_reason("en") is None
+    for requested in ("auto", "und", "fr"):
+        with pytest.raises(TranscriptionError):
+            aligned_engine.transcribe(AudioInput(requested_language=requested))
+    assert not aligned_engine._recognizer
+    remote = RemoteTranscriptionEngine("https://example.invalid/asr")
+    with pytest.raises(TranscriptionError) as error:
+        remote.transcribe(AudioInput(requested_language="auto"))
+    assert error.value.code == "missing_resource"
+
+
+def test_sensevoice_extracts_language_tokens_without_guessing_english():
+    engine = SenseVoiceEngine()
+    assert engine._detect_primary_language(engine._parse_result(["words"])) is None
+    segments = engine._parse_result(
+        [{"text": "<|ja|><|NEUTRAL|>こんにちは", "timestamp": [[0, 200, "こんにちは"]]}]
+    )
+    assert engine._detect_primary_language(segments) == "ja"
+    mixed = segments + engine._parse_result(["<|en|>hello"])
+    assert engine._detect_primary_language(mixed) is None
 
 
 def test_sensevoice_actual_model_and_segmentation_not_display_label_bind_profile(

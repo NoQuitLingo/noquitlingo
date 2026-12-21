@@ -44,8 +44,13 @@ async def _create_legacy_baseline(engine):
     from app.core.db import Base
     import app.models.orm  # noqa: F401
 
-    async with engine.begin() as conn:
+    from app.db.learning_language_v1 import downgrade_empty_learning_language_v1
+    from app.db.sqlite_schema_transaction import sqlite_schema_transaction
+
+    # Frozen legacy writers cannot insert into current language-required tables.
+    async with sqlite_schema_transaction(engine) as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(downgrade_empty_learning_language_v1)
         await conn.execute(
             text(
                 f"CREATE TABLE {LOCAL_SCHEMA_MARKER_TABLE} "
@@ -116,6 +121,12 @@ async def test_ensure_local_sqlite_schema_creates_baseline_and_marker(tmp_path):
                     )
                 )
             ).scalar_one()
+            clip_columns = {
+                row[1]: row
+                for row in await conn.execute(
+                    text("PRAGMA table_info(podcast_review_clips)")
+                )
+            }
 
         assert "content_progress" in tables
         assert "content_annotations" in tables
@@ -123,6 +134,7 @@ async def test_ensure_local_sqlite_schema_creates_baseline_and_marker(tmp_path):
         assert "desktop_local_mutations" in tables
         assert "podcast_favorite_episodes" in tables
         assert "podcast_playlists" in tables
+        assert clip_columns["timed_spans"][2:5] == ("JSON", 0, None)
         assert "sentence_review_items" in tables
         assert "review_schedules" in tables
         assert "review_transitions" in tables

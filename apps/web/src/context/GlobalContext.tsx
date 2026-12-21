@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
+import type { LiveAssistantModelId } from "@lumoralingo/api";
 import {
   DEFAULT_UI_LOCALE_PREFERENCE,
   normalizeUiLocalePreference,
@@ -34,6 +35,7 @@ import {
   type ThemePreference,
 } from "@lumoralingo/shared";
 import { ToastProvider } from "../components/ui/Toast";
+import { useDeferDesktopUpdate } from "./desktopUpdates";
 import {
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
@@ -62,6 +64,8 @@ import {
 
 export interface GlobalSettings {
   betaFeaturesEnabled: boolean;
+  showLiveAssistantShortcut: boolean;
+  liveAssistantModel: LiveAssistantModelId | null | undefined;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   autoPronounce: boolean;
@@ -112,6 +116,8 @@ const GlobalContext = createContext<GlobalContextValue | null>(null);
 
 export const DEFAULT_SETTINGS = {
   betaFeaturesEnabled: false,
+  showLiveAssistantShortcut: true,
+  liveAssistantModel: undefined,
   theme: DEFAULT_THEME_PREFERENCE,
   uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
   autoPronounce: true,
@@ -186,12 +192,14 @@ const readCachedWordbookSnapshot = (
 const syncedPreferenceKeySet = new Set<string>(SYNCED_PREFERENCE_KEYS);
 const globalSettingKeySet = new Set<string>(Object.keys(DEFAULT_SETTINGS));
 
-function stripDeprecatedCaptionClientSettings(
+function filterDeviceSettings(
   input: Record<string, unknown>,
 ): Record<string, unknown> {
   const settings = { ...input };
   delete settings.realtimeCaptionProvider;
   delete settings.realtimeCaptionWsUrl;
+  // Never restore a conversation recipient from an unscoped device snapshot.
+  delete settings.liveAssistantModel;
   return settings;
 }
 
@@ -254,6 +262,10 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       : null,
     storage: webSyncedPreferencesStorage,
   });
+  useDeferDesktopUpdate(
+    syncedPreferences.data.syncStatus === "applying" ||
+      syncedPreferences.data.syncStatus === "saving",
+  );
   const { refreshPreferences } = syncedPreferences.actions;
   useEffect(() => {
     const refreshSelectedPreferences = () => {
@@ -284,7 +296,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
     try {
       const saved = localStorage.getItem(WEB_SETTINGS_STORAGE_KEY);
       const parsed = saved
-        ? (stripDeprecatedCaptionClientSettings(
+        ? (filterDeviceSettings(
             JSON.parse(saved) as Record<string, unknown>,
           ) as Partial<GlobalSettings>)
         : null;
@@ -294,6 +306,10 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
         ? {
             ...parsed,
             betaFeaturesEnabled: parsed.betaFeaturesEnabled === true,
+            showLiveAssistantShortcut:
+              typeof parsed.showLiveAssistantShortcut === "boolean"
+                ? parsed.showLiveAssistantShortcut
+                : DEFAULT_SETTINGS.showLiveAssistantShortcut,
             lookupPronunciationSource: isLookupPronunciationSource(
               parsed.lookupPronunciationSource,
             )
@@ -346,7 +362,11 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   // Save settings to localStorage whenever they change
   useEffect(() => {
     try {
-      localStorage.setItem(WEB_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      const { liveAssistantModel: _, ...deviceSettings } = settings;
+      localStorage.setItem(
+        WEB_SETTINGS_STORAGE_KEY,
+        JSON.stringify(deviceSettings),
+      );
       if (wordbookCacheKey) {
         const cached = readCachedWordbookSnapshot(wordbookCacheKey);
         localStorage.setItem(
@@ -371,6 +391,8 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
     const cached = readCachedWordbookSnapshot(wordbookCacheKey);
     setSettings((prev) => ({
       ...prev,
+      // Withdraw the previous account's choice before the new journal hydrates.
+      liveAssistantModel: undefined,
       activeWordbookWords: cached?.words || [],
       activeWordbookPhrases: cached?.phrases || [],
     }));
@@ -393,7 +415,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
         setSettings((prev) => {
           const merged = {
             ...prev,
-            ...(stripDeprecatedCaptionClientSettings(
+            ...(filterDeviceSettings(
               desktopSnapshot as DesktopSettingsSnapshot,
             ) as Partial<GlobalSettings>),
           };

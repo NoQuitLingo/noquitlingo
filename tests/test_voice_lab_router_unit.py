@@ -9,6 +9,8 @@ from app.services.core.observability import ApplicationError
 
 
 class _Provider:
+    scoring_languages = frozenset({"en"})
+
     async def stt(self, content):
         return "transcribed"
 
@@ -68,8 +70,26 @@ async def test_stt_assess_llm_endpoints(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_unimplemented_scoring_does_not_return_a_mock_grade(monkeypatch):
+    from app.services.voice.voice_lab import MockProvider
+
+    monkeypatch.setattr(
+        router,
+        "get_voice_lab_service",
+        lambda: SimpleNamespace(get_provider=lambda _: MockProvider()),
+    )
+    upload = UploadFile(filename="a.wav", file=BytesIO(b"abc"))
+    with pytest.raises(router.HTTPException) as exc:
+        await router.assess_endpoint(
+            provider="unknown", reference_text="hello", file=upload
+        )
+    assert exc.value.status_code == 501 and exc.value.detail == "missing_resource"
+    assert upload.file.tell() == 0
+
+
+@pytest.mark.asyncio
 async def test_voice_lab_error_branches(monkeypatch):
-    class _BadProvider:
+    class _BadProvider(_Provider):
         async def stt(self, content):
             raise RuntimeError("stt boom")
 

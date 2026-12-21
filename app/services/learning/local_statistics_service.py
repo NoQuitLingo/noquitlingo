@@ -14,6 +14,7 @@ from sqlalchemy import (
 )
 from app.core.datetime_utils import utc_now
 from app.core.db import AsyncSessionFactory
+from app.database.learning_statistics import fetch_learning_summaries
 from app.database.performance import get_performance_data
 from app.database.performance_aggregations import (
     fetch_daily_study_data,
@@ -47,6 +48,7 @@ def daily_record(row):
             **row,
             "sentence_review_ms": row.get("_sentence_review_ms", 0),
             "article_review_ms": row.get("_article_review_ms", 0),
+            "podcast_review_ms": row.get("_podcast_review_ms", 0),
         }
     )
 
@@ -214,6 +216,7 @@ async def create_statistics_snapshot(
                     boundary_days=[row for row in raw if row.date <= boundary],
                     sentence_review_ms=totals["sentence_review_ms"],
                     article_review_ms=totals["article_review_ms"],
+                    podcast_review_ms=totals["podcast_review_ms"],
                     totals=await get_performance_data(
                         days=days,
                         user_id=user_id,
@@ -367,6 +370,7 @@ async def create_statistics_snapshot(
             coverage_end=today,
             daily=daily,
             windows=windows,
+            learning_summaries=await fetch_learning_summaries(db, user_id, as_of),
             receipt_rows=receipt_rows,
             feed_rows=feed_rows,
             included_event_ids=included_event_ids,

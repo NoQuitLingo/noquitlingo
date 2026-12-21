@@ -26,6 +26,7 @@ import { useSettingsStore } from "@lumoralingo/store";
 import PodcastPlayerScreen from "../../../app/podcast/player";
 import { audioService } from "../../services/AudioService";
 import { mobileStorage } from "../../lib/mmkvStorage";
+import { defaultMobileTheme } from "../../theme/mobileTheme";
 import { downloadService } from "../../services/DownloadService";
 import {
   bindActiveWordbookSnapshot,
@@ -121,6 +122,17 @@ jest.mock("expo-router", () => ({
     useEffect(effect, [effect]);
   },
 }));
+const mockCapabilities = jest.fn();
+const streaming = {
+  state: "available",
+  mode: "streaming",
+  max_seconds: 60,
+};
+jest.mock("@lumoralingo/shared/client-policy", () => ({
+  ...jest.requireActual("@lumoralingo/shared/client-policy"),
+  useClientCapabilities: () => mockCapabilities(),
+  getClientCapabilitiesSnapshot: () => mockCapabilities(),
+}));
 jest.mock("@lumoralingo/api", () => ({
   ...jest.requireActual("@lumoralingo/api"),
   authService: {
@@ -131,7 +143,6 @@ jest.mock("@lumoralingo/api", () => ({
   aiConsentApi: { read: jest.fn() },
   podcastApi: {
     getEpisode: jest.fn(),
-    recentTranscriptionCapability: jest.fn(),
     transcribeRecent: jest.fn(),
   },
   buildPodcastEpisodeArtworkPath: (id: number, variant: string) =>
@@ -308,6 +319,7 @@ jest.mock("../../currentActivity/mobilePodcastActivityMetadata", () => ({
 }));
 jest.mock("./usePodcastIntensiveListeningAction", () => ({
   usePodcastIntensiveListeningAction: () => ({
+    canTranscribe: true,
     openIntensiveListening: mockOpenIntensiveListening,
   }),
 }));
@@ -448,6 +460,7 @@ function mockRecentClipTranscript(text: string) {
     playbackRate: 1,
   });
   jest.mocked(podcastApi.transcribeRecent).mockResolvedValueOnce({
+    content_language: "en",
     text,
     media_start_seconds: 10,
     media_end_seconds: 25,
@@ -510,11 +523,17 @@ describe("PodcastPlayerScreen", () => {
       .mocked(aiConsentApi.read)
       .mockReset()
       .mockResolvedValue(clipChoice(true));
-    jest.mocked(podcastApi.recentTranscriptionCapability).mockResolvedValue({
-      available: true,
-      window_seconds: 15,
-      prepared_audio: true,
-      tempo_restoration: true,
+    mockCapabilities.mockReturnValue({
+      features: {
+        captions: streaming,
+        lookup_dictation: streaming,
+        podcast_recent_transcription: {
+          state: "available",
+          window_seconds: 15,
+          prepared_audio: true,
+          tempo_restoration: true,
+        },
+      },
     });
   });
 
@@ -551,7 +570,6 @@ describe("PodcastPlayerScreen", () => {
       );
       expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
       expect(Accelerometer.isAvailableAsync).not.toHaveBeenCalled();
-      expect(podcastApi.recentTranscriptionCapability).not.toHaveBeenCalled();
       expect(audioService.snapshotRecentAudio).not.toHaveBeenCalled();
       expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
     } finally {
@@ -581,9 +599,6 @@ describe("PodcastPlayerScreen", () => {
     const action = await screen.findByRole("button", {
       name: "Capture and transcribe the last 15 seconds",
     });
-    await waitFor(() =>
-      expect(podcastApi.recentTranscriptionCapability).toHaveBeenCalled(),
-    );
     await act(async () => fireEvent.press(action));
     expect(audioService.snapshotRecentAudio).toHaveBeenCalledWith(15);
     expect(aiConsentApi.read).toHaveBeenCalledTimes(2);
@@ -591,7 +606,10 @@ describe("PodcastPlayerScreen", () => {
       expect(
         client.getQueriesData({ queryKey: ["ai-permissions"] })[0]?.[1],
       ).toEqual(clipChoice(false));
-      expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
+      // Formatting a still-mounted React tree can block the queued rerender.
+      expect(screen.queryAllByTestId("podcast-recent-clip-action").length).toBe(
+        0,
+      );
     });
     expect(audioService.pause).not.toHaveBeenCalled();
     expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
@@ -605,9 +623,6 @@ describe("PodcastPlayerScreen", () => {
         name: "Capture and transcribe the last 15 seconds",
       }),
     ).toBeTruthy();
-    await waitFor(() =>
-      expect(podcastApi.recentTranscriptionCapability).toHaveBeenCalled(),
-    );
     expect(screen.queryByTestId("podcast-recent-clip-sheet")).toBeNull();
     expect(audioService.snapshotRecentAudio).not.toHaveBeenCalled();
     expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
@@ -615,8 +630,9 @@ describe("PodcastPlayerScreen", () => {
 
   it("updates the open Clip when shared vocabulary highlights change", async () => {
     const snapshot = {
-      schema_version: 2 as const,
-      revision: "v2:unfamiliar",
+      schema_version: 3 as const,
+      learning_language: "en" as const,
+      revision: `v3:sha256:${"a".repeat(64)}`,
       generated_at: "2026-01-01T00:00:00.000Z",
       unfamiliar: { words: ["resilient"], phrases: [] },
       wordbook: { words: [], phrases: [] },
@@ -650,7 +666,7 @@ describe("PodcastPlayerScreen", () => {
         etag: null,
         snapshot: {
           ...snapshot,
-          revision: "v2:mastered",
+          revision: `v3:sha256:${"b".repeat(64)}`,
           unfamiliar: { words: [], phrases: [] },
           mastered: { words: ["resilient"], phrases: [] },
         },
@@ -675,7 +691,6 @@ describe("PodcastPlayerScreen", () => {
     });
     mockPodcastState.currentEpisode = episode;
     const openClip = async () => {
-      jest.mocked(podcastApi.recentTranscriptionCapability).mockClear();
       mockRecentClipTranscript("One more example.");
       const player = renderPlayer();
       const capture = await screen.findByRole("button", {
@@ -685,9 +700,6 @@ describe("PodcastPlayerScreen", () => {
       expect(screen.getByTestId("normal-player-action-rail")).toHaveProp(
         "keyboardShouldPersistTaps",
         "handled",
-      );
-      await waitFor(() =>
-        expect(podcastApi.recentTranscriptionCapability).toHaveBeenCalled(),
       );
       await fireEventAsync.press(capture);
       await screen.findByPlaceholderText("Ask about this Clip…");
@@ -997,6 +1009,25 @@ describe("PodcastPlayerScreen", () => {
     });
   });
 
+  it("offers neither continuous captions nor Clip for a dictation-only server", async () => {
+    mockCapabilities.mockReturnValue({
+      features: { lookup_dictation: streaming },
+    });
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    mockPodcastState.currentEpisode = episode;
+    const { client } = renderPlayer();
+    await waitFor(() =>
+      expect(
+        client.getQueriesData({ queryKey: ["ai-permissions"] })[0]?.[1],
+      ).toEqual(clipChoice(true)),
+    );
+    expect(screen.queryByRole("button", { name: "Live CC" })).toBeNull();
+    expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
+    expect(Accelerometer.isAvailableAsync).not.toHaveBeenCalled();
+  });
+
   it("requires its own Live CC permission and stops only captioning when it is withdrawn", async () => {
     jest
       .mocked(audioService.isLiveCaptionSamplingAvailable)
@@ -1048,25 +1079,24 @@ describe("PodcastPlayerScreen", () => {
     const enable = await screen.findByRole("button", { name: "Live CC" });
     expect(enable).not.toBeSelected();
     expect(enable).not.toBeExpanded();
-    const speedBorder = StyleSheet.flatten(
-      screen.getByRole("button", { name: /Playback speed/ }).props.style,
-    ).borderColor;
-    expect(screen.getByTestId("podcast-live-caption-control")).toHaveStyle({
+    const outline = {
       backgroundColor: "transparent",
-      borderColor: speedBorder,
+      borderColor: defaultMobileTheme.colors.border.default,
       borderWidth: 1,
-    });
+      height: 38,
+    };
+    expect(screen.getByTestId("podcast-live-caption-control")).toHaveStyle(
+      outline,
+    );
     expect(screen.queryByTestId("podcast-live-caption-stop-icon")).toBeNull();
 
     await user.press(enable);
     expect(mockCaptionStart).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Listening for speech…")).toBeTruthy();
     expect(screen.getByTestId("podcast-live-caption-stop-icon")).toBeTruthy();
-    expect(screen.getByTestId("podcast-live-caption-control")).toHaveStyle({
-      backgroundColor: "transparent",
-      borderColor: speedBorder,
-      borderWidth: 1,
-    });
+    expect(screen.getByTestId("podcast-live-caption-control")).toHaveStyle(
+      outline,
+    );
     expect(screen.queryByText("Live CC timing")).toBeNull();
     const center = screen.getByRole("button", { name: "Turn off Live CC" });
     expect(center).toBeSelected();
@@ -2162,6 +2192,38 @@ describe("PodcastPlayerScreen", () => {
 
     fireEvent.press(screen.getByRole("button", { name: "Go Back" }));
     expect(mockRouter.replace).toHaveBeenCalledWith("/nav");
+  });
+
+  it("starts the rail with Speed and Live CC and keeps List between Favorite and Download", async () => {
+    mockPodcastState.currentEpisode = episode;
+    renderPlayer();
+
+    const rail = within(screen.getByTestId("normal-player-action-rail"));
+    const speed = screen.getByRole("button", { name: "Playback speed 1×" });
+    const list = screen.getByRole("button", {
+      name: "Open current podcast list",
+    });
+    const clip = await rail.findByRole("button", {
+      name: "Capture and transcribe the last 15 seconds",
+    });
+    expect(rail.getAllByRole("button").slice(0, 7)).toEqual([
+      speed,
+      rail.getByRole("button", { name: "Live CC" }),
+      clip,
+      rail.getByRole("button", { name: "Favorite podcast episode" }),
+      list,
+      rail.getByRole("button", { name: "Download podcast episode" }),
+      rail.getByRole("button", { name: "Add podcast episode to playlist" }),
+    ]);
+
+    fireEvent.press(speed);
+    expect(
+      rail.getByRole("button", { name: "Increase playback speed" }),
+    ).toBeVisible();
+    fireEvent.press(list);
+    expect(
+      rail.getByRole("button", { name: "Playback speed 1×" }),
+    ).not.toBeExpanded();
   });
 
   it("keeps the episode title separate from the pinned playback controls", async () => {

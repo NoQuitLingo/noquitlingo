@@ -6,6 +6,8 @@ const items = {
     {
       key: "lookup-1",
       kind: "word" as const,
+      learningLanguage: "en" as const,
+      canonicalText: "first",
       text: "first",
       sentence: "First lookup.",
       sentenceIndex: 1,

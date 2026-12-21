@@ -26,6 +26,7 @@ import {
 } from "../contracts";
 import {
   projectedRecord,
+  publishMembershipPage,
   readCheckpointRecords,
   readLocalWindow,
   readRecord,
@@ -327,8 +328,9 @@ export async function synchronizePodcastSubscriptions(
     "/api/podcast/feeds",
   );
   const feeds = projectPodcastSubscriptions(json);
-  // Full subscription response is a domain snapshot. Chunk entities first; publish
-  // membership only with the final checkpoint so interruption cannot imply removal.
+  // Stage large subscriptions in bounded chunks. The last rows and the
+  // membership that admits them share one fenced commit, including an empty list.
+  let finalRows: LocalRecord[] = [];
   for (let index = 0; index < feeds.length; index += 100) {
     const batch = feeds.slice(index, index + 100);
     const previous = new Map(
@@ -340,18 +342,17 @@ export async function synchronizePodcastSubscriptions(
         )
       ).map((row) => [row.id, row]),
     );
-    await context.commit({
-      origin: "remote",
-      upserts: batch.map((feed) =>
-        feedRecord(feed, previous.get(String(feed.id))),
-      ),
-    });
+    const rows = batch.map((feed) =>
+      feedRecord(feed, previous.get(String(feed.id))),
+    );
+    if (index + batch.length === feeds.length) finalRows = rows;
+    else await context.commit({ origin: "remote", upserts: rows });
   }
   try {
-    await context.commit({
-      origin: "remote",
-      ifCheckpoint: fence,
-      checkpoint: {
+    await publishMembershipPage(
+      context,
+      finalRows,
+      {
         id: subscriptionCheckpoint,
         recipe: 1,
         coverage: "complete",
@@ -359,7 +360,8 @@ export async function synchronizePodcastSubscriptions(
         cursor: { ids: feeds.map((feed) => String(feed.id)) },
         synchronizedAt: Date.now(),
       },
-    });
+      fence,
+    );
     return true;
   } catch (error) {
     // A subscription acknowledgement superseded this acquisition. Its refresh

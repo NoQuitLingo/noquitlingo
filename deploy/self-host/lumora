@@ -104,11 +104,13 @@ Usage: lumora <command> [options]
 Commands:
   version
   install [<local Release>] [--env-file <path>] [--image-archive <tar[.gz]>]
+  setup-admin
+  guide                     Show optional AI setup examples offline
   update [<local Release>] [--image-archive <tar[.gz]>] [--blue-green] [--drain-timeout SECONDS] [--min-available-mb MIB] [--keep-maintenance [--defer-start]] [--yes]
   drain [--timeout SECONDS]
   resume
   rollback [--dry-run] [--yes]
-  backup [--scheduled]
+  backup [--scheduled | --defer-start --yes]
   pgbackrest configure|enable|backup|status|check|info|restore|cleanup-begin|cleanup-end [options]
   restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only | --retain-content] [--yes]
   status [--json]
@@ -121,6 +123,8 @@ Without a local Release, install and update use the configured stable channel.
 On an interactive first install, bare install guides HTTPS setup. Rerun it to
 finish a saved connection check without reinstalling. Local installs require
 --env-file. --image-archive requires a local Release.
+Interactive installs offer to create the first administrator after the checks
+pass. Run setup-admin in a terminal to do this later.
 
 --keep-maintenance holds ingress but still starts services, checks internal health
 and performs normal Release/image cleanup. --defer-start requires --keep-maintenance;
@@ -130,6 +134,102 @@ all health checks and Release/image cleanup. Verify data, then run lumora resume
 --retain-content is v2 SQL/Clip-only, same-host recovery. It attests that original
 local content, S3 objects and storage configuration remain available and unchanged.
 It does not verify retained bytes and is not independent/offline recovery.
+EOF
+}
+
+print_getting_started_guide() {
+  cat <<'EOF'
+You can read books, listen to podcasts and audiobooks, and review vocabulary
+without any AI API keys.
+
+────────────────────────────────────────────────────────────────
+  Explore Optional AI Features
+────────────────────────────────────────────────────────────────
+
+  1. Text AI
+     Explain words and phrases in context, simplify difficult sentences,
+     and ask follow-up questions.
+     Providers: OpenAI, DeepSeek, Qwen, and other OpenAI-compatible APIs.
+
+  2. Live Assistant
+     Practice speaking in real-time voice conversations with AI.
+     Providers: OpenAI Realtime, GPT-Live, Gemini Live.
+
+  3. Podcast Clip & Transcription
+     Transcribe the last 15 seconds of playback or an entire episode.
+     Clip:         Alibaba Cloud or Deepgram.
+     Full episode: Alibaba Cloud, a local engine, or a self-hosted worker.
+
+  4. Podcast Subtitles
+     Generate live captions or sync an existing transcript with the audio.
+     Live CC:   Alibaba Cloud, iFLYTEK, or local Voxtral.
+     Alignment: Alibaba Cloud.
+
+  5. Dictation
+     Speak instead of typing to look up words and phrases.
+     Providers: Alibaba Cloud, iFLYTEK, or local Voxtral (device-dependent).
+
+────────────────────────────────────────────────────────────────
+  Configure AI Services
+────────────────────────────────────────────────────────────────
+
+  Set up only the services you want. Cloud providers may charge for usage.
+  Edit your server configuration and replace the placeholders below:
+
+EOF
+  printf '    sudoedit %q\n' "$USER_ENV"
+  cat <<'EOF'
+
+  ▸ Text AI (1) — OpenAI-compatible Chat Completions
+
+    Use the base URL without /chat/completions.
+
+LLM_PRIMARY_BASE_URL=<your-api-base-url>
+LLM_PRIMARY_API_KEY='<your-api-key>'
+LLM_PRIMARY_MODEL=<your-model>
+
+  ▸ Live Assistant (2) — choose one or both providers
+
+OPENAI_API_KEY='<your-openai-api-key>'
+GEMINI_API_KEY='<your-gemini-api-key>'
+LIVE_ASSISTANT_ENABLED_MODELS=gpt-realtime-2.1-mini,gemini-4-live
+
+    For OpenAI only, keep gpt-realtime-2.1-mini and set OPENAI_API_KEY.
+    For Gemini only, keep gemini-4-live and set GEMINI_API_KEY.
+    To offer both, keep both models and set both keys.
+
+  ▸ Speech Recognition (3–5) — Alibaba Cloud Model Studio example
+
+ASR_MAIN_PROVIDER=aliyun
+ASR_MAIN_WORKSPACE_HOST=example-workspace.region.maas.aliyuncs.com
+ASR_MAIN_API_KEY='<your-api-key>'
+ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,clip,podcast_transcription
+
+    Uncomment these four lines. Replace the entire example hostname with
+    your workspace hostname (no https:// or path) and use its matching key.
+    Keep only the features you need. You can split them across profiles,
+    but list each feature only once.
+
+      live_cc                 Live captions
+      podcast_alignment       Subtitle sync (also requires a Live CC profile)
+      dictation               Voice input
+      clip                    Podcast Clip
+      podcast_transcription   Full-episode transcription
+
+────────────────────────────────────────────────────────────────
+  Apply Your Changes
+────────────────────────────────────────────────────────────────
+
+  If you edited the file, recreate the App to load the new settings:
+
+    sudo lumora compose up -d --no-build --no-deps --force-recreate app
+    sudo lumora status
+
+  In the app, review Settings → AI permissions. For voice conversations,
+  also enable Settings → Beta features → Live Assistant.
+
+  More examples and troubleshooting:
+  https://github.com/lumoralingo/lumoralingo/tree/main/deploy/self-host#ai-setup
 EOF
 }
 
@@ -1159,6 +1259,18 @@ generate_install_env() {
   ) || fail "Could not prepare the first-install configuration."
 }
 
+cmd_setup_admin() {
+  [[ $# == 0 ]] || fail 'setup-admin takes no arguments. Enter credentials only at the prompts.'
+  [[ -t 0 && -t 1 ]] || fail 'Run sudo lumora setup-admin in an interactive terminal.'
+  [[ ! -e "$MAINTENANCE_ROOT/enabled" && ! -e "$RECOVERY_INCOMPLETE" ]] || \
+    fail 'Finish maintenance or recovery before creating an administrator.'
+  local release
+  release=$(current_release) || fail 'No current Release is selected.'
+  validate_release_path "$release"
+  # Keep the terminal attached: the App reads the password, not the host shell.
+  compose_for "$release" exec app python /app/scripts/user_admin.py setup-admin
+}
+
 cmd_install() {
   local manifest='' env_file='' image_archive='' generated_env=false guided=false argc=$#
   while [[ $# -gt 0 ]]; do
@@ -1560,11 +1672,13 @@ cmd_rollback() {
 
 cmd_backup() {
   [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Finish the incomplete recovery before making a complete backup."
-  local label=manual
+  local label=manual defer_start=false
   if [[ $# -eq 1 && "$1" == --scheduled ]]; then
     label=scheduled
+  elif [[ $# -eq 2 && "$1" == --defer-start && "$2" == --yes ]]; then
+    defer_start=true
   elif [[ $# -ne 0 ]]; then
-    fail "Usage: lumora backup [--scheduled]"
+    fail "Usage: lumora backup [--scheduled | --defer-start --yes]"
   fi
   prepare_common_tools
   ensure_runtime_postgres_identity
@@ -1575,21 +1689,27 @@ cmd_backup() {
   identity_release=$(release_for_revision "$release" "$actual_revision") || fail \
     "No Release descriptor matches active Alembic revision $actual_revision."
   ensure_release_images "$identity_release"
-  local running
-  running=$(compose_for "$release" ps --status running --services app dictionary-service) \
-    || fail "Unable to capture pre-backup service state."
-  while IFS= read -r service; do
-    case "$service" in
-      app|dictionary-service) running_services+=("$service") ;;
-      '') ;;
-      *) fail "Unexpected service in backup state: $service" ;;
-    esac
-  done <<< "$running"
+  if [[ "$defer_start" != true ]]; then
+    local running
+    running=$(compose_for "$release" ps --status running --services app dictionary-service) \
+      || fail "Unable to capture pre-backup service state."
+    while IFS= read -r service; do
+      case "$service" in
+        app|dictionary-service) running_services+=("$service") ;;
+        '') ;;
+        *) fail "Unexpected service in backup state: $service" ;;
+      esac
+    done <<< "$running"
+  fi
   [[ ! -f "$MAINTENANCE_ROOT/enabled" ]] || was_maintenance=true
   enable_maintenance
   stop_writers "$release"
   create_backup "$release" "$label" "$identity_release"
   cleanup_backup_retention "$LAST_BACKUP"
+  if [[ "$defer_start" == true ]]; then
+    echo "Verified backup: $LAST_BACKUP. Managed writers remain stopped. Verify offline work, then run lumora resume."
+    return 0
+  fi
   if [[ ${#running_services[@]} -gt 0 ]]; then
     prepare_database_access "$release" || return $?
     compose_for "$release" up -d --no-build --no-deps "${running_services[@]}"
@@ -2062,6 +2182,11 @@ main() {
   fi
   shift
   case "$subcommand" in
+    guide)
+      [[ $# == 0 ]] || fail 'guide takes no arguments.'
+      print_getting_started_guide
+      return
+      ;;
     status|version) ;;
     pgbackrest)
       if [[ ${1:-} != status ]]; then
@@ -2078,7 +2203,7 @@ main() {
         fi
       fi
       ;;
-    install|update|drain|resume|rollback|backup|restore|cleanup|compose)
+    install|setup-admin|update|drain|resume|rollback|backup|restore|cleanup|compose)
       acquire_lifecycle_lock
       case "$subcommand" in
         install|update|resume|rollback|backup|restore) require_backup_enable_complete ;;
@@ -2108,7 +2233,21 @@ main() {
   esac
   case "$subcommand" in
     version) cmd_version "$@" ;;
-    install) cmd_install "$@" ;;
+    install)
+      cmd_install "$@"
+      if [[ -t 0 && -t 1 ]]; then
+        if cmd_setup_admin; then
+          printf '\n✓ LumoraLingo is ready!\n\n'
+          print_getting_started_guide
+          printf '\nShow this guide again: sudo lumora guide\n'
+        else
+          warn 'LumoraLingo is installed, but admin setup did not finish. Retry with sudo lumora setup-admin.'
+        fi
+      else
+        echo 'To create your first administrator, run sudo lumora setup-admin in a terminal.'
+      fi
+      ;;
+    setup-admin) cmd_setup_admin "$@" ;;
     update) cmd_update "$@" ;;
     drain) cmd_drain "$@" ;;
     resume) cmd_resume "$@" ;;

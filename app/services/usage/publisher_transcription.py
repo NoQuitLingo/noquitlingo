@@ -6,27 +6,23 @@ import logging
 from starlette.concurrency import run_in_threadpool
 
 from app.models.usage.pricing import FUN_ASR_PUBLISHER_USAGE_CONTRACT
+from app.services.asr import AsrRoute
 from app.services.content.podcast.podcast_duration_probe import (
     PodcastDurationUnavailable,
     publisher_audio_milliseconds,
     validate_public_publisher_enclosure,
 )
 from app.services.core.observability import ApplicationError
-from app.services.transcription import fun_asr_file
+from app.services.transcription import engine_for_route, fun_asr_file
 from app.services.transcription.aliyun_bailian import AliyunBailianTranscriptionEngine
 from app.services.transcription.schemas import AudioInput
+from app.services.usage.media import file_provider, require_hosted_file_route
 from app.services.usage.runtime import get_usage_runtime, owned_usage_scope
 from app.services.usage.service import usage_error
 from app.services.usage.submission import admitted_attempt
 
 logger = logging.getLogger(__name__)
 _FEATURE = "audio_transcription"
-
-
-def supports_publisher_transcription(provider: str | None, model: str | None) -> bool:
-    return (provider or "").strip().lower() == "aliyun_official" and (
-        (model or "").strip() or fun_asr_file.MODEL
-    ) == fun_asr_file.MODEL
 
 
 def _publisher_source_error(
@@ -52,6 +48,7 @@ def _publisher_source_error(
 
 async def transcribe_publisher_episode(
     *,
+    route: AsrRoute,
     episode_id: int,
     url: str,
     rss_duration_seconds: int | None,
@@ -59,33 +56,30 @@ async def transcribe_publisher_episode(
     job_id: str | None,
 ):
     runtime = get_usage_runtime()
-    config = runtime.settings
     unavailable = usage_error("temporarily_unavailable", feature=_FEATURE)
-    api_key = config.TRANSCRIPTION_REMOTE_API_KEY.strip()
-    if not api_key or not owner or not job_id:
+    if not route.supports_publisher_url or not route.api_key or not owner or not job_id:
         raise unavailable
     if not runtime.hosted:
         try:
             source = await validate_public_publisher_enclosure(url)
         except PodcastDurationUnavailable as exc:
             raise _publisher_source_error(episode_id, exc) from None
-        engine = AliyunBailianTranscriptionEngine(
-            api_key=api_key, model=fun_asr_file.MODEL
-        )
+        engine = engine_for_route(route)
         return await run_in_threadpool(engine.transcribe, AudioInput.from_url(source))
 
     if not runtime.service.paid_enabled:
         raise unavailable
-    base = config.TRANSCRIPTION_ALIYUN_BASE_URL
+    require_hosted_file_route(runtime, route)
     binding = dict(
-        provider="aliyun_official",
-        endpoint=f"{base}{fun_asr_file.ALIYUN_FILE_TRANSCRIPTION_PATH}",
+        provider=file_provider(route),
+        endpoint=route.endpoint,
         protocol=fun_asr_file.PROTOCOL,
-        model=fun_asr_file.MODEL,
+        model=route.model,
     )
     profile, limits = runtime.profile(_FEATURE, **binding)
     if (
-        profile.usage_contract != FUN_ASR_PUBLISHER_USAGE_CONTRACT
+        profile.binding.endpoint != route.endpoint
+        or profile.usage_contract != FUN_ASR_PUBLISHER_USAGE_CONTRACT
         or profile.billing_entity != "task"
         or {meter.name for meter in profile.meters} != {"audio_seconds"}
         or limits.unit != "milliseconds"
@@ -116,7 +110,10 @@ async def transcribe_publisher_episode(
             timeout_seconds=fun_asr_file.WAIT_SECONDS + 60,
         ) as submission:
             receipt = await fun_asr_file.submit_and_read(
-                base, api_key, url, on_submitted=submission.provider_reference
+                route.file_base_url,
+                route.api_key,
+                url,
+                on_submitted=submission.provider_reference,
             )
             await submission.settle(
                 receipt.quantities, product_units=receipt.original_milliseconds

@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
+from app.language_core import LearningLanguage
 from app.models.learning.local_learning_schemas import (
     StrictEvidence,
     EvidenceBasis,
@@ -18,6 +19,8 @@ from app.models.learning.podcast_review_schemas import (
 
 
 class PodcastClipBasis(StrictEvidence):
+    learning_language: LearningLanguage
+    transcript_revision: str | None = Field(default=None, min_length=1, max_length=160)
     clip_id: int = Field(gt=0)
     basis: EvidenceBasis
     content_revision: ContentRevision

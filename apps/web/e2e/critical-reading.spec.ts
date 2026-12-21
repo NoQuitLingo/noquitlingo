@@ -1,4 +1,8 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import type {
+  SetLexicalMasteryRequest,
+  WordWiseTarget,
+} from "@lumoralingo/api";
 import {
   e2eAccessToken,
   fulfillCommonAuthenticatedRoute,
@@ -11,6 +15,8 @@ import {
   type ApiRouteHandler,
 } from "./helpers/apiMock";
 import {
+  type InteractionWindow,
+  assertSentenceAnchor,
   fulfillIdleInteractionRoute,
   contentProgressProtocol,
   readingUnits,
@@ -229,6 +235,19 @@ function buildSentenceStudyBundle() {
   };
 }
 
+async function readWordWiseItems(route: Route) {
+  const { items } = await readJsonBody<{ items: WordWiseTarget[] }>(route);
+  if (!Array.isArray(items)) throw new Error("Expected WordWise request items");
+  for (const item of items) {
+    expect(item).toMatchObject({
+      id: expect.any(String),
+      term: expect.any(String),
+      context: expect.any(String),
+    });
+  }
+  return items;
+}
+
 async function fulfillReadingRuntimeRoute(
   route: Route,
   url: URL,
@@ -301,6 +320,16 @@ async function fulfillReadingRuntimeRoute(
   }
 }
 
+async function expectReadingReady(page: Page) {
+  await expect(
+    page.getByRole("button", { name: "Show WordWise hints" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("reading-progress-conflict")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Keep server position", exact: true }),
+  ).toHaveCount(0);
+}
+
 async function mockSourceToReadingApis(
   page: Page,
   override?: ApiRouteHandler,
@@ -317,8 +346,7 @@ async function mockSourceToReadingApis(
       data: studyData(readingSourceId, 2),
       commands: ["reading.lookup"],
       onEvidence: ({ command }) => {
-        onLookup?.(command.value!);
-        return { id: 2001 };
+        if (command.type === "reading.lookup") onLookup?.(command.value);
       },
     },
   ]);
@@ -757,7 +785,11 @@ test("dictionary restores persisted definitions before held source and term vali
 }) => {
   await page.clock.install({ time: new Date("2026-09-08T12:00:00Z") });
   let phase = "cold";
-  let logCount = 0;
+  let preparations = 0;
+  let releasePreparation!: () => void;
+  const preparationHeld = new Promise<void>((resolve) => {
+    releasePreparation = resolve;
+  });
   const reads: string[] = [];
   let releaseSources!: () => void, releaseTerm!: () => void;
   const sourcesHeld = new Promise<void>((done) => {
@@ -767,9 +799,19 @@ test("dictionary restores persisted definitions before held source and term vali
     releaseTerm = done;
   });
   let progressIndex = 0;
-  await mockSourceToReadingApis(
+  const {
+    localLearning: { events: lookups, receipts },
+  } = await mockSourceToReadingApis(
     page,
     async (route, url) => {
+      if (
+        url.pathname ===
+        `/api/learning/local/prepare/study/${encodeURIComponent(readingSourceId)}`
+      ) {
+        preparations++;
+        await preparationHeld;
+        return false;
+      }
       if (url.pathname === "/api/auth/refresh") {
         await fulfillJson(route, {
           access_token: e2eAccessToken,
@@ -830,12 +872,17 @@ test("dictionary restores persisted definitions before held source and term vali
         }
         return true;
       }
-      if (url.pathname === "/api/content/reading/state") {
+      if (
+        url.pathname === "/api/content/reading/core" ||
+        url.pathname === "/api/content/reading/state"
+      ) {
         const bundle = buildReadingBundle();
         await fulfillReadingResponse(route, url, {
           ...bundle,
           metadata: {
             ...bundle.metadata,
+            content_profile: "mixed",
+            capabilities: { supports_sentence_study: false },
             resume_anchor: { kind: "sentence", index: progressIndex },
           },
         });
@@ -871,6 +918,7 @@ test("dictionary restores persisted definitions before held source and term vali
         const body = await readJsonBody<{
           anchor: { kind: "sentence"; index: number };
         }>(route);
+        assertSentenceAnchor(body.anchor, 2);
         progressIndex = body.anchor.index;
         await fulfillJson(route, {
           source_type: "epub",
@@ -885,30 +933,41 @@ test("dictionary restores persisted definitions before held source and term vali
       }
       return false;
     },
-    () => {
-      logCount++;
+    (value) => {
+      expect(value).toMatchObject({
+        learning_language: "en",
+        content_language: "en",
+        source_type: "epub",
+        source_id: readingSourceId,
+        sentence_index: 0,
+        context_sentence: readingSentence,
+        item_type: "word",
+        word: "precise",
+      });
     },
   );
   const open = async () => {
-    const ready = page.getByRole("button", { name: "Show WordWise hints" });
-    const chooseServer = page.getByRole("button", {
-      name: "Keep server position",
-      exact: true,
-    });
-    // Reload may stage the last visible cursor before its network ACK. Resolve
-    // that legitimate interleaving through the real Reading controls, not by
-    // deleting pending storage or opening a writer behind the boundary.
-    await expect(ready.or(chooseServer).first()).toBeVisible();
-    if (await chooseServer.isVisible()) await chooseServer.click();
-    await expect(ready).toBeVisible();
+    await expectReadingReady(page);
     await page.locator('[data-word="precise"]').first().click();
   };
   await page.goto(`/reading?source_id=${encodeURIComponent(readingSourceId)}`);
-  await open();
-  await expect(
-    page.getByText("Saved precise definition", { exact: true }),
-  ).toBeVisible();
-  await expect.poll(() => logCount).toBe(1);
+  // The first definition must not wait for Study preparation, nor may its
+  // lookup be lost or duplicated when the prepared revision finally arrives.
+  try {
+    await open();
+    await expect(
+      page.getByText("Saved precise definition", { exact: true }),
+    ).toBeVisible();
+    await expect.poll(() => preparations).toBeGreaterThan(0);
+    expect(lookups).toHaveLength(0);
+  } finally {
+    releasePreparation();
+  }
+  await expect.poll(() => lookups).toHaveLength(1);
+  await expect(page.locator('[data-word="precise"]').first()).toHaveAttribute(
+    "data-lexical-highlight",
+    "true",
+  );
   await page.getByRole("button", { name: "Close dictionary" }).click();
   await page.clock.setSystemTime(new Date("2026-09-09T12:05:00Z"));
   // Dictionary staleness crosses the independent 24-hour cached-session lease.
@@ -925,15 +984,16 @@ test("dictionary restores persisted definitions before held source and term vali
     await expect(
       page.getByText("Saved precise definition", { exact: true }),
     ).toBeVisible();
-    await expect
-      .poll(() => reads.filter((read) => read.startsWith("held:")))
-      .toEqual(["held:sources", "held:term"]);
-    await expect.poll(() => logCount).toBe(2);
+    // Source and term revalidation run concurrently; both must be held once.
+    const heldReads = () =>
+      reads.filter((read) => read.startsWith("held:")).sort();
+    await expect.poll(heldReads).toEqual(["held:sources", "held:term"]);
+    await expect.poll(() => lookups).toHaveLength(2);
     releaseTerm();
     await expect(
       page.getByText("Updated precise definition", { exact: true }),
     ).toBeVisible();
-    expect(logCount).toBe(2);
+    expect(lookups).toHaveLength(2);
     releaseSources();
     await page.getByRole("button", { name: "Close dictionary" }).click();
     await page.clock.setSystemTime(new Date("2026-09-10T13:00:00Z"));
@@ -956,7 +1016,7 @@ test("dictionary restores persisted definitions before held source and term vali
     await expect(
       page.getByText("Updated precise definition", { exact: true }),
     ).toBeVisible();
-    await expect.poll(() => logCount).toBe(3);
+    await expect.poll(() => lookups).toHaveLength(3);
     phase = "denied";
     await page.getByRole("button", { name: "Close dictionary" }).click();
     await open();
@@ -964,13 +1024,23 @@ test("dictionary restores persisted definitions before held source and term vali
       page.getByText("Updated precise definition", { exact: true }),
     ).toHaveCount(0);
     await expect(page.getByText("Couldn't load definitions.")).toBeVisible();
+    await expect.poll(() => lookups).toHaveLength(4);
     phase = "recovered";
     await page.getByRole("button", { name: "Try again", exact: true }).click();
     await expect(
       page.getByText("Updated precise definition", { exact: true }),
     ).toBeVisible();
-    // Reopening is one new lookup; retrying an unavailable lookup is not.
-    expect(logCount).toBe(4);
+    // Four distinct opens, one vocabulary record, no new operation on Retry.
+    expect(heldReads()).toEqual(["held:sources", "held:term"]);
+    expect(lookups).toHaveLength(4);
+    const [first, ...duplicates] = Array.from(
+      receipts.values(),
+      ({ result }) => result,
+    );
+    expect(first).toMatchObject({ id: expect.any(Number), status: "logged" });
+    expect(duplicates).toMatchObject(
+      Array(3).fill({ id: first.id, status: "duplicate_skipped" }),
+    );
   } finally {
     releaseSources();
     releaseTerm();
@@ -981,7 +1051,9 @@ test("Reading double gestures master saved words and phrases without lookup and 
   page,
 }) => {
   const logs: string[] = [];
-  const mastery: Array<{ text: string; mastered: boolean }> = [];
+  const successfulMastery: Array<
+    Pick<SetLexicalMasteryRequest, "text" | "mastered">
+  > = [];
   const known = new Set<string>();
   let failMastery = false;
   await installBusinessWriteFailure(page);
@@ -990,8 +1062,9 @@ test("Reading double gestures master saved words and phrases without lookup and 
     async (route, url) => {
       if (url.pathname === "/api/learning/highlight-state") {
         await fulfillJson(route, {
-          schema_version: 2,
-          revision: `v2:sha256:${"b".repeat(64)}`,
+          schema_version: 3,
+          learning_language: "en",
+          revision: `v3:sha256:${"b".repeat(64)}`,
           generated_at: "2026-09-26T00:00:00.000Z",
           wordbook: { words: ["precise"], phrases: [] },
           unfamiliar: {
@@ -1006,30 +1079,34 @@ test("Reading double gestures master saved words and phrases without lookup and 
         return true;
       }
       if (url.pathname === "/api/reading/wordwise") {
-        const { items } = await readJsonBody<{ items: Array<{ id: string }> }>(
-          route,
-        );
+        const items = await readWordWiseItems(route);
         await fulfillJson(route, {
           items: items.map(({ id }) => ({ id, status: "unavailable" })),
         });
         return true;
       }
       if (url.pathname === "/api/vocabulary/mastery") {
-        const body = await readJsonBody<{
-          text: string;
-          mastered: boolean;
-          operation_id: string;
-        }>(route);
-        expect(body.operation_id).toBeTruthy();
-        mastery.push({ text: body.text!, mastered: body.mastered! });
+        const body = await readJsonBody<SetLexicalMasteryRequest>(route);
+        expect(route.request().method()).toBe("PUT");
+        expect(body.operation_id).toMatch(/^[a-zA-Z0-9:_-]{1,200}$/);
+        expect(body.learning_language).toBe("en");
+        if (typeof body.text !== "string" || typeof body.mastered !== "boolean")
+          throw new Error("Expected mastery text and a boolean mastered flag");
+        expect(body.item_type).toBe(
+          body.text.includes(" ") ? "phrase" : "word",
+        );
         if (failMastery) {
           await fulfillJson(route, { detail: "private failure" }, 503);
         } else {
-          known.add(body.text);
+          if (body.mastered) known.add(body.text);
+          else known.delete(body.text);
+          successfulMastery.push({ text: body.text, mastered: body.mastered });
           await fulfillJson(route, {
+            operation_id: body.operation_id,
+            learning_language: "en",
             canonical_text: body.text,
-            item_type: body.text.includes(" ") ? "phrase" : "word",
-            mastered: true,
+            item_type: body.item_type,
+            mastered: body.mastered,
           });
         }
         return true;
@@ -1046,7 +1123,7 @@ test("Reading double gestures master saved words and phrases without lookup and 
   );
   await word("precise").dblclick();
   await expect
-    .poll(() => mastery)
+    .poll(() => successfulMastery)
     .toEqual([{ text: "precise", mastered: true }]);
   await expect(word("precise")).not.toHaveAttribute(
     "data-lexical-highlight",
@@ -1067,6 +1144,13 @@ test("Reading double gestures master saved words and phrases without lookup and 
   await setBusinessWriteFailure(page, false);
   await retry.click();
   await expect.poll(() => known.has("every clue")).toBe(true);
+  await expect(
+    page.locator('[data-word="every clue"][data-lexical-highlight="true"]'),
+  ).toHaveCount(0);
+  expect(successfulMastery).toEqual([
+    { text: "precise", mastered: true },
+    { text: "every clue", mastered: true },
+  ]);
   expect(logs).toEqual([]);
   expect(lookupTerms).toEqual([]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -1117,8 +1201,9 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
       }
       if (url.pathname === "/api/learning/highlight-state") {
         await fulfillJson(route, {
-          schema_version: 2,
-          revision: `v2:sha256:${"a".repeat(64)}`,
+          schema_version: 3,
+          learning_language: "en",
+          revision: `v3:sha256:${"a".repeat(64)}`,
           generated_at: "2026-06-28T00:00:00.000Z",
           wordbook: { words: ["precise"], phrases: [] },
           unfamiliar: { words: [], phrases: [] },
@@ -1149,10 +1234,7 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
         return true;
       }
       if (url.pathname === "/api/reading/wordwise") {
-        const body = await readJsonBody<{
-          items: Array<{ id: string; term: string; context: string }>;
-        }>(route);
-        const items = body.items || [];
+        const items = await readWordWiseItems(route);
         expect(items.length).toBeGreaterThan(0);
         expect(items.length).toBeLessThanOrEqual(8);
         expect(items.every((item) => item.context.length <= 280)).toBe(true);
@@ -1212,15 +1294,7 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
   await expect(page.locator('[data-wordwise-tip="every clue"]')).toHaveCount(0);
   const restoreWordWise = async () => {
     await page.reload();
-    const chooseServer = page.getByRole("button", {
-      name: "Keep server position",
-      exact: true,
-    });
-    // Exiting may persist the last viewport cursor before its HTTP ACK.
-    // Exercise the explicit business decision instead of erasing the outbox.
-    await expect(toggle.or(chooseServer).first()).toBeVisible();
-    if (await chooseServer.isVisible()) await chooseServer.click();
-    await expect(toggle).toBeVisible();
+    await expectReadingReady(page);
   };
   await restoreWordWise();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
@@ -1280,7 +1354,9 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
         ":has(> [data-wordwise-hints])",
       )!;
       sentence.style.fontSize = "32px";
-      sentence.style.maxWidth = "110px";
+      sentence.closest<HTMLElement>(
+        ".reading-wordwise-paragraph",
+      )!.style.maxWidth = "110px";
     });
   await toggle.click();
   await expect
@@ -1351,9 +1427,7 @@ test("Reading WordWise centers actual gloss text at both reading edges", async (
       return true;
     }
     if (url.pathname === "/api/reading/wordwise") {
-      const { items } = await readJsonBody<{
-        items: Array<{ id: string; term: string }>;
-      }>(route);
+      const items = await readWordWiseItems(route);
       await fulfillJson(route, {
         items: items.map(({ id, term }) => ({
           id,
@@ -1494,14 +1568,11 @@ test("sentence study retries only the accepted bookmark after disk failure and w
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect
     .poll(() =>
-      page.evaluate(
-        () =>
-          (
-            window as Window & {
-              __interactionBookmarkWrite: { attempts: number };
-            }
-          ).__interactionBookmarkWrite.attempts,
-      ),
+      page.evaluate(() => {
+        const { __interactionBookmarkWrite: state }: InteractionWindow = window;
+        if (!state) throw new Error("Bookmark write control not installed");
+        return state.attempts;
+      }),
     )
     .toBe(2);
   await expect(page.getByText("1 / 2")).toBeVisible();
@@ -1589,6 +1660,8 @@ for (const summaryFailsOnce of [false, true]) {
       .toEqual([
         {
           source_id: sentenceStudySourceId,
+          learning_language: "en",
+          content_language: "en",
           sentence_index: 0,
           sentence_text: sentenceStudySentences[0],
           reason: "sentence_unclear",
@@ -1607,6 +1680,7 @@ for (const summaryFailsOnce of [false, true]) {
         workflow: "review",
         stage,
         learning_language: "en",
+        content_language: "en",
         explanation_locale: "en-US",
         next_sentence: sentenceStudySentences[1],
         cache_only: true,
@@ -1672,20 +1746,31 @@ for (const summaryFailsOnce of [false, true]) {
         page.getByRole("button", { name: "Got it", exact: true }),
       ).toHaveCount(0);
       await expect(page.getByText("50%", { exact: true })).toHaveCount(0);
-      await expect.poll(() => records).toHaveLength(2);
+      // The injected outage also blocks the outbox from reading its pending
+      // operation. Re-enable storage before checking for remote delivery.
       const attempts = await page.evaluate(() => {
-        const state = (
-          window as Window & {
-            __interactionSummaryReadFailure: {
-              enabled: boolean;
-              attempts: number;
-            };
-          }
-        ).__interactionSummaryReadFailure;
+        const { __interactionSummaryReadFailure: state }: InteractionWindow =
+          window;
+        if (!state)
+          throw new Error("Summary read failure control not installed");
         state.enabled = false;
         return state.attempts;
       });
       expect(attempts).toBeGreaterThan(0);
+    }
+    const finalReceipt = () => {
+      const record = localLearning.events.find(
+        ({ command }) =>
+          command.type === "study.record" && command.value.sentence_index === 1,
+      );
+      return record && localLearning.receipts.get(record.operation_id);
+    };
+    await expect.poll(finalReceipt).toMatchObject({
+      command_type: "study.record",
+      basis: expect.any(String),
+    });
+    const acceptedBasis = finalReceipt()!.basis;
+    if (summaryFailsOnce) {
       await page
         .getByRole("button", { name: "Try again", exact: true })
         .click();
@@ -1696,47 +1781,47 @@ for (const summaryFailsOnce of [false, true]) {
     ).toBeVisible();
     await expect(page.getByText("50%")).toBeVisible();
     await expect(page.getByText("Review Content")).toBeVisible();
+    // Neither an optimistic projection nor receipt creation proves delivery.
+    // Retry must leave the exact final acknowledgement and no queued writes.
     await expect
-      .poll(() =>
-        localLearning.events.filter(
-          (event) => event.command.type === "study.record",
-        ),
-      )
-      .toHaveLength(2);
-    expect(records).toHaveLength(2);
-    await expect
-      .poll(async () =>
-        (await readCommittedBusinessRows(page, "review-items")).map(
-          (row) => row.value,
-        ),
-      )
+      .poll(() => readCommittedBusinessRows(page, "review-items"))
       .toContainEqual(
         expect.objectContaining({
-          snapshot: expect.objectContaining({
-            domain: "study",
-            target: sentenceStudySourceId,
-            content_revision: interactionRevision,
-          }),
-          data: expect.objectContaining({
-            studied_indexes: [0, 1],
-            progress: expect.objectContaining({
-              studied_count: 2,
-              clear_count: 1,
-              unclear_count: 1,
-              current_index: 2,
+          pendingOperation: null,
+          operationCount: 0,
+          value: expect.objectContaining({
+            head: null,
+            acceptedBasis,
+            snapshot: expect.objectContaining({
+              domain: "study",
+              learning_language: "en",
+              target: sentenceStudySourceId,
+              content_revision: interactionRevision,
+            }),
+            data: expect.objectContaining({
+              studied_indexes: [0, 1],
+              progress: expect.objectContaining({
+                studied_count: 2,
+                clear_count: 1,
+                unclear_count: 1,
+                current_index: 2,
+              }),
             }),
           }),
         }),
       );
-    await expect
-      .poll(() =>
-        records.some(
-          (record) =>
-            record.initial_response === "clear" &&
-            record.sentence_index === 1 &&
-            record.sentence_text === sentenceStudySentences[1],
-        ),
-      )
-      .toBe(true);
+    expect(
+      localLearning.events.filter(
+        ({ command }) => command.type === "study.record",
+      ),
+    ).toHaveLength(2);
+    expect(records).toHaveLength(2);
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        initial_response: "clear",
+        sentence_index: 1,
+        sentence_text: sentenceStudySentences[1],
+      }),
+    );
   });
 }

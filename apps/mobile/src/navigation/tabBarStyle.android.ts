@@ -1,5 +1,6 @@
 import type { TextStyle, ViewStyle } from "react-native";
 
+import { MINI_PLAYER_GUTTER } from "../components/ui/miniPlayerDockGeometry";
 import { rgbaToken, type ColorTokens } from "../styles/tokens";
 import { USE_ANDROID_GLASS_TABS } from "./androidTabTrial";
 
@@ -24,7 +25,7 @@ export function getPlayerBarBottomOffset(
   isTabScreen: boolean,
 ) {
   return isTabScreen
-    ? getFloatingTabBarInset(bottomInset) + 12
+    ? getFloatingTabBarInset(bottomInset) + MINI_PLAYER_GUTTER
     : Math.max(0, bottomInset) + 24;
 }
 

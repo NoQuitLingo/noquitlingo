@@ -11,6 +11,7 @@ import {
   interactionBasis,
 } from "./helpers/interactionLocalData";
 import {
+  fulfillClientCapabilitiesRoute,
   fulfillCommonAuthenticatedRoute,
   fulfillDictionaryRoute,
   fulfillJson,
@@ -29,6 +30,7 @@ const feedTitle = "Clip Verification Feed";
 const episodeUnit = `episode:${episodeId}`;
 const sourceId = `podcast:${feedId}`;
 const clipPlanScopeKey = `podcast-episode:${episodeId}`;
+const clipIdentity = { learning_language: "en", transcript_revision: "legacy" };
 const sessionId = 930800;
 const clipId = 930801;
 const sourceDurationSeconds = 4.108;
@@ -55,6 +57,7 @@ function planResponse(manual: boolean, confirmed = false) {
   return {
     id: 93081,
     episode_id: Number(episodeId),
+    ...clipIdentity,
     session_key: clipPlanScopeKey,
     batch_number: 1,
     revision: 1,
@@ -91,6 +94,7 @@ function clipResponse(
   return {
     id: clipId,
     episode_id: Number(episodeId),
+    ...clipIdentity,
     candidate_key: "clip-v3:e2e-segment-2",
     title: "Clip verification sentence 3.",
     source_title: episodeTitle,
@@ -114,11 +118,19 @@ function clipResponse(
 
 async function handlePlayerSupportRoute(route: Route, url: URL) {
   switch (url.pathname) {
-    case "/api/podcast/alignment/capability":
-      expect(route.request().method()).toBe("GET");
-      expect(url.search).toBe("");
-      await fulfillJson(route, { available: true });
-      return true;
+    case "/api/client-capabilities":
+      return fulfillClientCapabilitiesRoute(route, url, {
+        captions: {
+          state: "available",
+          mode: "streaming",
+          max_seconds: 120,
+        },
+        podcast_alignment: {
+          state: "available",
+          window_seconds: 15,
+          max_window_seconds: 30,
+        },
+      });
     case `/api/podcast/episode/${episodeId}/position`:
       await fulfillJson(route, {
         position_seconds: resumePositionSeconds,
@@ -204,6 +216,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   const clipContentRevision = `sha256:${"c".repeat(64)}`;
   const nextDueAt = new Date(Date.now() + 86_400_000).toISOString();
   const clipSelection = () => ({
+    ...clipIdentity,
     clip_id: clipId,
     basis: interactionBasis,
     content_revision: clipContentRevision,
@@ -249,6 +262,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
         eligible_task_count: assetReady && !answered ? 1 : 0,
       };
       const task = {
+        learning_language: clipIdentity.learning_language,
         key: `podcast_clip:${clipId}`,
         kind: "podcast_clip",
         item_id: clipId,
@@ -386,6 +400,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
         return true;
       }
       const body = await readJsonBody<Record<string, unknown>>(route);
+      expect(body).toMatchObject({ ...clipIdentity, kind: "manual_clip" });
       manualEvidence = true;
       await fulfillJson(route, {
         id: 93083,
@@ -396,7 +411,9 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
     }
 
     if (url.pathname === `/api/podcast-review/episodes/${episodeId}/plans`) {
-      planRequests.push(await readJsonBody<Record<string, unknown>>(route));
+      const plan = await readJsonBody<Record<string, unknown>>(route);
+      expect(plan).toMatchObject(clipIdentity);
+      planRequests.push(plan);
       await fulfillJson(route, planResponse(manualEvidence));
       return true;
     }
@@ -572,22 +589,33 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   const planTrigger = page.getByRole("button", { name: "Open Clip Plan" });
   await expect(planTrigger).toBeVisible();
   await expect(planTrigger).toBeEnabled();
-  await planTrigger.click();
+  const waitForPlan = () =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname ===
+          `/api/podcast-review/episodes/${episodeId}/plans` &&
+        response.ok(),
+    );
+  const [initialPlan] = await Promise.all([waitForPlan(), planTrigger.click()]);
   await expect(planTrigger).toHaveAttribute("aria-pressed", "true");
   const planTitle = page
     .getByRole("heading", { name: "Create review Clips" })
     .first();
   await expect(planTitle).toBeVisible();
-  await expect(
-    page.getByText("0 manual Clips + 1 strongest signals").first(),
-  ).toBeVisible();
+  const selection = page.getByText("1 of 1 selected", { exact: true }).first();
+  await expect(selection).toBeVisible();
+  expect(await initialPlan.json()).toMatchObject({
+    manual_count: 0,
+    candidates: [{ is_manual: false, reasons: ["replay"] }],
+  });
 
   await page.keyboard.press("Space");
   const clipButton = page.getByRole("button", {
     name: "Clip this moment (C)",
   });
   await expect(clipButton).toBeEnabled({ timeout: 15_000 });
-  await clipButton.click();
+  const [markedPlan] = await Promise.all([waitForPlan(), clipButton.click()]);
   await expect(page.getByText("Clip marked", { exact: true })).toBeVisible();
 
   if ((await planTrigger.getAttribute("aria-pressed")) !== "true") {
@@ -595,9 +623,11 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   }
   await expect(planTrigger).toHaveAttribute("aria-pressed", "true");
   await expect(planTitle).toBeVisible();
-  await expect(
-    page.getByText("1 manual Clips + 0 strongest signals").first(),
-  ).toBeVisible();
+  await expect(selection).toBeVisible();
+  expect(await markedPlan.json()).toMatchObject({
+    manual_count: 1,
+    candidates: [{ is_manual: true, reasons: ["manual_clip"] }],
+  });
   await page.getByRole("button", { name: "Save 1 Clip" }).first().click();
 
   await expect(
@@ -684,7 +714,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
     );
   await expect(podcastsTab).toHaveCount(0);
   await back.click();
-  await expect(page).toHaveURL("/review?category=podcast");
+  await expect(page).toHaveURL("/review?category=podcast&restore=1");
   await expect(podcastsTab).toHaveAttribute("aria-selected", "true");
   await expect(
     page

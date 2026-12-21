@@ -34,16 +34,16 @@ vi.mock("../utils/mobileActionFailure", () => ({
   reportMobileActionFailure: vi.fn(),
 }));
 
-async function runtime() {
+async function runtime(initialStorage?: Record<string, string>) {
   const { authService, preferencesApi } = await import("@lumoralingo/api");
   const { ACCOUNT_REGISTRY_STORAGE_KEY } = await import("@lumoralingo/shared");
   const { createCacheScope } = await import("@lumoralingo/shared/client-cache");
   const { useAuthStore } = await import("@lumoralingo/store");
-  const { mobileStorageAsync } = await import("./mmkvStorage");
+  const { mobileMMKV, mobileStorageAsync } = await import("./mmkvStorage");
   const platform = await import("./platform-init");
-  await mobileStorageAsync.setItem(
-    ACCOUNT_REGISTRY_STORAGE_KEY,
-    JSON.stringify({
+  mobileMMKV.clearAll();
+  const entries = initialStorage ?? {
+    [ACCOUNT_REGISTRY_STORAGE_KEY]: JSON.stringify({
       version: 1,
       activeAccountId: "a",
       migratedLegacy: true,
@@ -55,7 +55,9 @@ async function runtime() {
         status: "active",
       })),
     }),
-  );
+  };
+  for (const [key, value] of Object.entries(entries))
+    await mobileStorageAsync.setItem(key, value);
   // A hanging preferences endpoint must not delay auth scope binding/startup.
   vi.spyOn(preferencesApi, "getPreferences").mockReturnValue(
     new Promise(() => undefined),
@@ -92,9 +94,96 @@ afterEach(async () => {
   useAuthStore.getState()._clearSession();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("mobile account/cache runtime", () => {
+  it("uses the pilot for a fresh connection and keeps it after build rollback", async () => {
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test/");
+    const app = await runtime({});
+    expect(app.getApiBaseUrl()).toBe("https://native.test");
+    expect(app.authService.getSessionScope()).toBeNull();
+    const attempt = await app.beginMobileLoginAccountAttempt({
+      email: "new@example.test",
+      backendBaseUrl: app.getApiBaseUrl(),
+    });
+
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
+    await app.initializeAuthRuntimeFromStorage();
+    expect(app.authService.getBaseUrl()).toBe("https://native.test");
+    expect(app.authService.getSessionScope()).toBe(
+      JSON.stringify(["https://native.test", attempt.accountId]),
+    );
+  });
+
+  it.each([
+    [false, "https://app.lumoralingo.com"],
+    [true, "https://web.test/old-mount"],
+  ] as const)(
+    "migrates an unscoped session before applying the pilot (override: %s)",
+    async (enabled, expected) => {
+      vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test");
+      const app = await runtime({
+        access_token: "legacy-fixture",
+        token_expiry: "123",
+        "lumoralingo-settings": JSON.stringify({
+          state: {
+            backendOverrideEnabled: enabled,
+            backendBaseUrl: "https://web.test/old-mount/",
+          },
+        }),
+      });
+      const registry = await app.readMobileAccountRegistry();
+      expect(registry.accounts).toHaveLength(1);
+      expect(registry.accounts[0]?.backendBaseUrl).toBe(expected);
+      expect(app.authService.getBaseUrl()).toBe(expected);
+      expect(app.authService.getSessionScope()).toBe(
+        JSON.stringify([expected, registry.activeAccountId]),
+      );
+      expect(await app.authService.getAccessToken()).toBe("legacy-fixture");
+    },
+  );
+
+  it("keeps the saved deployment and retires old work across A → B → A", async () => {
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test");
+    const app = await runtime({
+      auth_account_registry_v1: JSON.stringify({
+        version: 1,
+        activeAccountId: "a",
+        migratedLegacy: true,
+        accounts: [
+          {
+            id: "a",
+            email: "a@example.test",
+            backendBaseUrl: "https://web.test",
+          },
+          {
+            id: "b",
+            email: "b@example.test",
+            backendBaseUrl: "https://web.test/tenant",
+          },
+        ],
+        tokensByAccountId: {
+          a: { accessToken: "fixture-a", tokenExpiry: 123 },
+          b: { accessToken: "fixture-b", tokenExpiry: 123 },
+        },
+      }),
+    });
+    const first = app.authService.captureRuntimeGuard();
+    await app.activateMobileAccountById("b");
+    expect(app.authService.getBaseUrl()).toBe("https://web.test/tenant");
+    expect(app.authService.getSessionScope()).toBe(
+      JSON.stringify(["https://web.test/tenant", "b"]),
+    );
+    expect(await app.authService.getAccessToken()).toBe("fixture-b");
+    await app.activateMobileAccountById("a");
+    expect(first()).toBe(false);
+    expect(app.authService.getSessionScope()).toBe(
+      JSON.stringify(["https://web.test", "a"]),
+    );
+    expect(await app.authService.getAccessToken()).toBe("fixture-a");
+  });
+
   it.each(["startup", "login"])(
     "admits the retained owner during %s without exposing the temporary scope",
     async (entry) => {
@@ -174,6 +263,26 @@ describe("mobile account/cache runtime", () => {
     },
   );
 
+  it("withholds learning admission while the account still requires email verification", async () => {
+    const app = await runtime();
+    const admission = await app.authService.getCurrentUserWithAdmission();
+    vi.mocked(
+      app.authService.getCurrentUserWithAdmission,
+    ).mockResolvedValueOnce({
+      ...admission,
+      user: {
+        ...admission.user!,
+        is_verified: false,
+        email_verification_required: true,
+      },
+    });
+    await app.state()._initialize();
+    expect(app.state().user?.email_verification_required).toBe(true);
+    expect(cache.setScope).not.toHaveBeenCalledWith(app.scope("a"));
+    await app.state().refreshUser();
+    expect(cache.setScope).toHaveBeenLastCalledWith(app.scope("a"));
+  });
+
   it("binds the actual backend/account and enables cache only after admission", async () => {
     const app = await runtime();
     expect(app.authService.getSessionScope()).toBe(app.scope("a"));
@@ -186,12 +295,20 @@ describe("mobile account/cache runtime", () => {
   it("suspends old display synchronously before switching two accounts on one backend", async () => {
     const app = await runtime();
     await app.state()._initialize();
+    const { useSettingsStore } = await import("@lumoralingo/store");
+    app.applySyncedPreferencesToSettingsStore({
+      liveAssistantModel: "gpt-live-1.1",
+    });
+    expect(useSettingsStore.getState().liveAssistantModel).toBe("gpt-live-1.1");
     const switching = app.activateMobileAccountById("b");
+    expect(useSettingsStore.getState().liveAssistantModel).toBeUndefined();
     expect(app.state().user).toBeNull();
     expect(cache.setScope).toHaveBeenLastCalledWith(null);
     expect(bindNativeCacheOwner).toHaveBeenLastCalledWith(null);
     await switching;
     expect(app.authService.getSessionScope()).toBe(app.scope("b"));
+    // The second account has no cached snapshot and its first read is pending.
+    expect(useSettingsStore.getState().liveAssistantModel).toBeUndefined();
     expect(app.state().user).toBeNull();
   });
 

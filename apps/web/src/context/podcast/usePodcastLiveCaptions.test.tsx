@@ -12,7 +12,24 @@ import {
 
 import { usePodcastLiveCaptions } from "./usePodcastLiveCaptions";
 
+import { authService } from "@lumoralingo/api";
+import {
+  bindClientPolicyAdmission,
+  ensureClientCapabilities,
+  refreshClientCapabilities,
+} from "@lumoralingo/shared/client-policy";
+
+let unbind: (() => void) | undefined;
+vi.mock("../../hooks/useAiPermissions", () => ({
+  useAiFeaturePermission: (_feature: string, active: boolean) => ({
+    allowed: active,
+    canUse: () => active && liveCaptionMocks.permission,
+    confirm: liveCaptionMocks.confirm,
+  }),
+}));
 const liveCaptionMocks = vi.hoisted(() => ({
+  permission: true,
+  confirm: vi.fn(async () => true),
   storage: null as unknown as ReturnType<typeof createMemoryCacheStorage>,
   cache: null as unknown as ClientReadCache,
   queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
@@ -54,6 +71,7 @@ vi.mock("./PodcastRealtimeCaptionController", () => ({
 
 describe("usePodcastLiveCaptions", () => {
   beforeEach(() => {
+    liveCaptionMocks.permission = true;
     liveCaptionMocks.storage = createMemoryCacheStorage();
     liveCaptionMocks.cache = new ClientReadCache(liveCaptionMocks.storage, {
       now: () => Date.now(),
@@ -89,6 +107,9 @@ describe("usePodcastLiveCaptions", () => {
 
   afterEach(() => {
     cleanup();
+    unbind?.();
+    unbind = undefined;
+    authService.setSessionScope(null);
     liveCaptionMocks.queries.dispose();
     liveCaptionMocks.cache.dispose();
     vi.useRealTimers();
@@ -102,6 +123,96 @@ describe("usePodcastLiveCaptions", () => {
     metadata: { transcript_revision: "legacy" },
     blocks: [{ type: "audio_segment", text, start_time: 0, end_time: 5 }],
   });
+
+  it.each(["permission", "offer", "pending start"])(
+    "honors %s withdrawal without stopping active audio on expiry",
+    async (withdrawal) => {
+      const streaming = {
+        state: "available",
+        mode: "streaming",
+        max_seconds: 60,
+      };
+      vi.useFakeTimers();
+      authService.setSessionScope(liveCaptionMocks.cache.getScope());
+      const response = (features: object) =>
+        Response.json({
+          schema_version: 1,
+          backend_version: null,
+          features,
+        });
+      const read = vi
+        .spyOn(authService, "authFetch")
+        .mockResolvedValueOnce(response({ captions: streaming }))
+        .mockRejectedValue(new TypeError("offline"));
+      unbind = bindClientPolicyAdmission(liveCaptionMocks.cache);
+      await ensureClientCapabilities();
+      const audioRef = {
+        current: { currentTime: 1, paused: false } as HTMLAudioElement,
+      };
+      const { result } = renderHook(() =>
+        usePodcastLiveCaptions({ audioRef, addToast: vi.fn() }),
+      );
+      await act(async () => {
+        await result.current.actions.prepareForEpisode(1);
+        result.current.actions.setAudioSource("cache", "blob:downloaded-audio");
+      });
+      if (withdrawal === "pending start") {
+        liveCaptionMocks.confirm.mockImplementationOnce(async () => {
+          read
+            .mockResolvedValueOnce(response({}))
+            .mockResolvedValueOnce(response({ captions: streaming }));
+          await refreshClientCapabilities();
+          await refreshClientCapabilities();
+          return true;
+        });
+        await act(() => result.current.actions.start());
+        expect(liveCaptionMocks.controllerConstructed).not.toHaveBeenCalled();
+        expect(result.current.data.liveCaptions.status).toBe("idle");
+        return;
+      }
+      await act(() => result.current.actions.start());
+      expect(result.current.data.liveCaptions.source).toBe("realtime");
+      read.mockResolvedValueOnce(
+        response({ captions: { state: "available" } }),
+      );
+      await act(async () => {
+        await refreshClientCapabilities();
+      });
+      await act(() => vi.advanceTimersByTimeAsync(300_000));
+      expect(liveCaptionMocks.controllerDispose).not.toHaveBeenCalled();
+      expect(result.current.data.liveCaptions.isAvailable).toBe(true);
+      expect(
+        liveCaptionMocks.controllerConstructed.mock.calls[0][0].canUse(),
+      ).toBe(true);
+      if (withdrawal === "permission") {
+        act(() => {
+          liveCaptionMocks.permission = false;
+          liveCaptionMocks.queries.client.setQueryData(["consent"], false);
+          liveCaptionMocks.permission = true;
+          liveCaptionMocks.queries.client.setQueryData(["consent"], true);
+        });
+        expect(liveCaptionMocks.controllerDispose).toHaveBeenCalledOnce();
+        return;
+      }
+      read.mockResolvedValueOnce(
+        response({
+          dictation: streaming,
+          captions: { ...streaming, state: "locked" },
+        }),
+      );
+      await act(async () => {
+        await refreshClientCapabilities();
+      });
+      expect(liveCaptionMocks.controllerDispose).toHaveBeenCalledOnce();
+      expect(result.current.data.liveCaptions).toMatchObject({
+        isAvailable: false,
+        requiresDownload: false,
+        source: null,
+      });
+      await act(() => result.current.actions.start());
+      expect(liveCaptionMocks.controllerConstructed).toHaveBeenCalledOnce();
+    },
+  );
 
   it("expires displayed captions on schedule even when validation remains pending", async () => {
     vi.useFakeTimers();

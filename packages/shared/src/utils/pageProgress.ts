@@ -102,10 +102,13 @@ interface RemotePosition {
 export interface PageProgressState {
   ready: boolean;
   resume: { pageIndex: number } | undefined;
+  /** A failed first lookup is different from a pending one, never a page-zero bookmark. */
+  resumeUnavailable: boolean;
   completed: boolean;
   localSaveFailed: boolean;
   revisionChanged: boolean;
-  denied: "unauthorized" | "forbidden" | "not-found" | null;
+  denied:
+    "unauthorized" | "forbidden" | "not-found" | "revision-changed" | null;
   conflict: { localPage: number; remotePage: number } | null;
 }
 class RemoteFailure extends Error {
@@ -135,6 +138,7 @@ export function createPageProgressController(options: {
   let state: PageProgressState = {
     ready: false,
     resume: undefined,
+    resumeUnavailable: false,
     completed: false,
     localSaveFailed: false,
     revisionChanged: false,
@@ -298,7 +302,13 @@ export function createPageProgressController(options: {
   });
   const terminal = (error: unknown) => {
     if (!(error instanceof RemoteFailure)) return;
-    if (error.status === 409) publish({ revisionChanged: true });
+    // Only a revision-bound GET reaches here with 409. A sync write conflict
+    // is re-read below before it can withdraw an offline PDF directory.
+    if (error.status === 409)
+      publish({
+        revisionChanged: true,
+        denied: identity.sourceType === "pdf" ? "revision-changed" : null,
+      });
     if ([401, 403, 404, 410].includes(error.status))
       publish({
         denied:
@@ -329,6 +339,13 @@ export function createPageProgressController(options: {
         server = await remote();
       } catch (error) {
         terminal(error);
+        if (
+          !state.resume &&
+          !state.resumeUnavailable &&
+          !state.denied &&
+          !state.revisionChanged
+        )
+          publish({ resumeUnavailable: true });
         return;
       }
       if (!current()) return;
@@ -340,6 +357,7 @@ export function createPageProgressController(options: {
             publish({
               ready: true,
               resume: interacted ? state.resume : { pageIndex: next.pageIndex },
+              resumeUnavailable: false,
               completed: next.completed,
               localSaveFailed: unsavedWriteId !== null,
             });

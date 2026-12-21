@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, W
 from app.api.deps.auth import get_current_user_id
 from app.api.security.websocket_auth import require_websocket_auth
 from app.core.utils import validate_input
+from app.language_core import DEFAULT_LEARNING_LANGUAGE, resolve_capability
 from app.services.core.observability import ApplicationError, log_event
 from app.services.voice.voice_lab import get_voice_lab_service
 
@@ -77,12 +78,16 @@ async def assess_endpoint(
             fields={"provider": provider},
         )
         svc = get_voice_lab_service().get_provider(provider)
-        content = await file.read()
-
-        # Call assess method
-
-        result = await svc.assess(content, reference_text)
-        return result
+        # This diagnostic route has no language selector. No production
+        # provider currently declares a scorer for the legacy English task.
+        reason = resolve_capability(
+            "scoring",
+            DEFAULT_LEARNING_LANGUAGE,
+            {"scorer"} if DEFAULT_LEARNING_LANGUAGE in svc.scoring_languages else set(),
+        )
+        if reason:
+            raise HTTPException(status_code=501, detail=reason)
+        return await svc.assess(await file.read(), reference_text)
     except (ApplicationError, HTTPException):
         raise
     except Exception as exc:

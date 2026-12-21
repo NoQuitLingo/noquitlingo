@@ -23,6 +23,19 @@ describe("backendEndpointResolver", () => {
     );
   });
 
+  it("keeps a saved deployment prefix on API and socket routes, not direct media", () => {
+    const resolver = createBackendResolver("https://WEB.test/learn/tenant/");
+    expect(resolver.resolveApiUrl("/api/files/42")).toBe(
+      "https://web.test/learn/tenant/api/files/42",
+    );
+    expect(resolver.resolveWsUrl("/api/voice/ws")).toBe(
+      "wss://web.test/learn/tenant/api/voice/ws",
+    );
+    expect(resolver.resolveApiUrl("https://media.test/audio.mp3")).toBe(
+      "https://media.test/audio.mp3",
+    );
+  });
+
   it("detects same-origin backends", () => {
     const resolver = createBackendResolver("http://127.0.0.1:8000");
     expect(resolver.isSameOriginBackend("http://127.0.0.1:8000")).toBe(true);

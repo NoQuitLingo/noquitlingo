@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, parse_datetime_string, utc_now
+from app.models.core.local_command_orm import LocalCommandReceipt
 from app.models.learning.reading_target_review_orm import (
     ReadingReviewTarget,
     ReadingReviewTargetAttempt,
@@ -22,16 +23,19 @@ from app.models.orm import (
     VocabLearningLog,
 )
 from app.services.content.plain_text_local_service import import_plain_text_content
+from tests.review_test_factory import readable_review_source
 
 
-async def _seed_reading_unit(db_session) -> str:
+async def _seed_reading_unit(db_session) -> tuple[str, str]:
     imported = await import_plain_text_content(
         db_session,
         user_id="default_user",
         title="Review API Book",
         text="The chapter begins. A rule follows. The rule was opaque.",
     )
-    return imported["unit"]["source_id"]
+    return imported["unit"]["source_id"], imported["bundle"]["metadata"][
+        "document_revision"
+    ]
 
 
 @pytest.mark.asyncio
@@ -41,12 +45,16 @@ async def test_reading_review_http_flow_is_resumable_and_idempotent(
 ):
     # Receipt retries roll back their request, not the outer test transaction.
     db_session.sync_session.join_transaction_mode = "create_savepoint"
-    source_id = await _seed_reading_unit(db_session)
+    source_id, revision = await _seed_reading_unit(db_session)
 
     lookup_response = await client.post(
         "/api/vocabulary/log",
         json={
+            "operation_id": "reading-lookup",
+            "learning_language": "en",
+            "item_type": "word",
             "word": "Opaque",
+            "content_revision": revision,
             "source_type": "plain_text",
             "source_id": source_id,
             "sentence_index": 2,
@@ -103,12 +111,14 @@ async def test_reading_review_http_flow_is_resumable_and_idempotent(
     )
     assert prepared.status_code == 200, prepared.text
     snapshot = prepared.json()
-    assert snapshot["protocol_version"] == 2
+    assert snapshot["protocol_version"] == 3
+    assert snapshot["learning_language"] == task["learning_language"] == "en"
     assert snapshot["domain"] == "reading-target"
     assert snapshot["target"] == target_id
     assert snapshot["data"] == {
         "target": {
             "id": target_id,
+            "learning_language": "en",
             "source_id": source_id,
             "source_type": "plain_text",
             "sentence_index": 2,
@@ -123,7 +133,8 @@ async def test_reading_review_http_flow_is_resumable_and_idempotent(
 
     attempt_id = str(uuid4())
     start_payload = {
-        "protocol_version": 2,
+        "protocol_version": 3,
+        "learning_language": "en",
         "operation_id": str(uuid4()),
         "domain": "reading-target",
         "target": target_id,
@@ -134,6 +145,8 @@ async def test_reading_review_http_flow_is_resumable_and_idempotent(
     started = await client.post("/api/learning/local/evidence", json=start_payload)
     assert started.status_code == 200, started.text
     start_receipt = started.json()
+    assert start_receipt["learning_language"] == "en"
+    assert start_receipt["protocol_version"] == 3
     assert start_receipt["result"] == {
         "attempt_id": attempt_id,
         "evidence_count": 0,
@@ -213,6 +226,57 @@ async def test_reading_review_http_flow_is_resumable_and_idempotent(
 
 
 @pytest.mark.asyncio
+async def test_managed_lookup_checks_source_before_effect_but_not_before_exact_retry(
+    client, db_session
+):
+    db_session.sync_session.join_transaction_mode = "create_savepoint"
+    source_id = "epub:language:0"
+    _, book, _ = await readable_review_source(db_session, source_id=source_id)
+    details = dict(book.detail_json)
+    book.detail_json = {**details, "content_language": "en-GB"}
+    await db_session.commit()
+    payload = {
+        "operation_id": "first",
+        "learning_language": "en",
+        "item_type": "word",
+        "word": "Pan",
+        "source_type": "epub",
+        "source_id": source_id,
+        "content_revision": "a" * 64,
+        "sentence_index": 1,
+        "context_sentence": "Pan and lid.",
+    }
+    url = "/api/vocabulary/log"
+    saved = await client.post(url, json=payload)
+    assert saved.status_code == 201
+    target_id = await db_session.scalar(select(ReadingReviewTarget.id))
+    assert target_id
+    missing = await client.post(
+        url, json={**payload, "operation_id": "missing", "content_revision": None}
+    )
+    assert missing.status_code == 422
+    stale = await client.post(
+        url, json={**payload, "operation_id": "stale", "content_revision": "x" * 64}
+    )
+    assert stale.status_code == 409
+    book.detail_json = {**details, "content_language": "es-MX"}
+    await db_session.commit()
+
+    # Reclassification cannot change a confirmed operation or an existing task.
+    assert (await client.post(url, json=payload)).json() == saved.json()
+    prepared = await client.get(
+        f"/api/learning/local/prepare/reading-target/{target_id}"
+    )
+    assert prepared.json()["learning_language"] == "en"
+    conflict = await client.post(url, json={**payload, "operation_id": "other"})
+    assert conflict.status_code == 409
+    assert (
+        await db_session.scalar(select(func.count()).select_from(LocalCommandReceipt))
+        == 1
+    )
+
+
+@pytest.mark.asyncio
 async def test_vocabulary_log_rolls_back_when_reading_enrollment_fails(
     db_engine,
     monkeypatch,
@@ -243,11 +307,15 @@ async def test_vocabulary_log_rolls_back_when_reading_enrollment_fails(
         join_transaction_mode="create_savepoint",
     )
     try:
-        source_id = await _seed_reading_unit(db_session)
+        source_id, revision = await _seed_reading_unit(db_session)
         with pytest.raises(RuntimeError, match="reading enrollment failed"):
             await vocabulary_router.log_vocabulary_lookup(
                 VocabularyLogRequest(
                     word="opaque",
+                    content_revision=revision,
+                    operation_id="reading-failure",
+                    learning_language="en",
+                    item_type="word",
                     source_type="plain_text",
                     source_id=source_id,
                     sentence_index=2,
@@ -258,6 +326,7 @@ async def test_vocabulary_log_rolls_back_when_reading_enrollment_fails(
             )
 
         for model in (
+            LocalCommandReceipt,
             VocabLearningLog,
             ReadingReviewTarget,
             ReviewSchedule,
@@ -279,6 +348,42 @@ async def test_openapi_exposes_target_evidence_not_legacy_reading_grading(client
     assert response.status_code == 200
     schema = response.json()
     paths = schema["paths"]
+    models = schema["components"]["schemas"]
+    assert set(paths["/api/vocabulary/mastery"]) == {"put"}
+    assert set(models["LexicalMasteryRequest"]["required"]) == {
+        "learning_language",
+        "item_type",
+        "text",
+        "mastered",
+    }
+    assert set(models["LexicalMasteryResponse"]["required"]) == {
+        "operation_id",
+        "learning_language",
+        "item_type",
+        "canonical_text",
+        "mastered",
+    }
+    params = paths["/api/learning/highlight-state"]["get"]["parameters"]
+    assert any(p["name"] == "learning_language" and p["required"] for p in params)
+    assert {"schema_version", "learning_language", "mastered"} <= set(
+        models["HighlightStateResponse"]["required"]
+    )
+    assert set(models["HighlightEntries"]["required"]) == {"words", "phrases"}
+    assert {"learning_language", "item_type", "operation_id", "word"} <= set(
+        models["VocabularyLogRequest"]["required"]
+    )
+    assert "operation_id" not in models["ReadingLookupValue"]["properties"]
+    for name in (
+        "LocalLearningCommand",
+        "LocalLearningReceipt",
+        "LocalLearningSnapshot",
+    ):
+        assert "learning_language" in models[name]["required"]
+        assert models[name]["properties"]["protocol_version"]["const"] == 3
+    multipart = paths["/api/settings/wordbooks/import"]["post"]["requestBody"][
+        "content"
+    ]["multipart/form-data"]["schema"]
+    assert "learning_language" in models[multipart["$ref"].split("/")[-1]]["required"]
     assert "get" in paths["/api/reading-review/queue"]  # Historical read projection.
     assert "get" in paths["/api/review-workspace/tasks"]
     assert "get" in paths["/api/review-workspace/books"]

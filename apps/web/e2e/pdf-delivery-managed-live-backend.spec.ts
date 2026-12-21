@@ -8,10 +8,12 @@ import {
   type Page,
   type Request,
 } from "@playwright/test";
+import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
 import { createTwoPagePdfBytes } from "./helpers/pdfFixture";
 
 // Real authentication, picker/intake, native PDF import, SQL, HTTP, PDF.js and
-// stream teardown. No route interception. Local/server, not live CF or native OS.
+// stream teardown. Only the offline/cache-miss phases block requests; no
+// synthetic responses. Local/server, not live CF or native OS.
 const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(!root, "Run tests/e2e/test_managed_pdf_browser.py");
 test.describe.configure({ retries: 0 });
@@ -44,7 +46,7 @@ async function account(request: APIRequestContext) {
     (
       await fetchSafe(request, "/api/auth/register", {
         method: "POST",
-        data: credentials,
+        data: { ...credentials, terms_version: SIGNUP_TERMS_VERSION },
       })
     ).status(),
   ).toBe(201);
@@ -100,7 +102,8 @@ type ProbeWindow = Window & { __pdfBodies?: BodyProbe[] };
 async function installBodyObserver(page: Page) {
   await page.addInitScript(() => {
     const observed = window as ProbeWindow;
-    observed.__pdfBodies = [];
+    const bodies: BodyProbe[] = [];
+    observed.__pdfBodies = bodies;
     const original = window.fetch.bind(window);
     window.fetch = async (input, init) => {
       const response = await original(input, init);
@@ -121,7 +124,7 @@ async function installBodyObserver(page: Page) {
         consumerCancelled: false,
         aborted: false,
       };
-      observed.__pdfBodies!.push(probe);
+      bodies.push(probe);
       init?.signal?.addEventListener(
         "abort",
         () => {
@@ -133,6 +136,7 @@ async function installBodyObserver(page: Page) {
       // underlying cancellation. No synthetic body, route interception or tee.
       const getReader = response.body.getReader;
       response.body.getReader = function (
+        this: ReadableStream<Uint8Array>,
         options?: ReadableStreamGetReaderOptions,
       ) {
         const reader = getReader.call(
@@ -158,7 +162,11 @@ async function installBodyObserver(page: Page) {
   });
 }
 const bodyProbes = (page: Page) =>
-  page.evaluate(() => (window as ProbeWindow).__pdfBodies ?? []);
+  page.evaluate(() => {
+    const bodies = (window as ProbeWindow).__pdfBodies;
+    if (!bodies) throw new Error("Missing PDF body observer");
+    return bodies;
+  });
 
 test("real managed PDF renders through negotiation, resumes, and drains every stream before withdrawal", async ({
   page,
@@ -199,7 +207,7 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
     const entry = {
       method: request.method(),
       range: Boolean(headers.range),
-      negotiated: headers["x-lumora-accept-delivery"] === "v2",
+      negotiated: headers["x-lumora-accept-delivery"] === "v3",
     };
     if (requests.length >= 128) throw new Error("PDF request budget exceeded");
     requests.push(entry);
@@ -237,15 +245,32 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
     await page.waitForURL("**/nav");
     await page.goto("/library");
     phase = "picker-import";
-    const picker = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Add files", exact: true }).click();
-    await (
-      await picker
-    ).setFiles({
-      name: "managed-delivery.pdf",
-      mimeType: "application/pdf",
-      buffer: bytes,
-    });
+    const [picker] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "Add a book", exact: true }).click(),
+    ]);
+    const [receipt] = await Promise.all([
+      page.waitForResponse(
+        async (response) => {
+          const path = new URL(response.url()).pathname;
+          if (
+            !/^\/api\/content\/uploads\/[^/]+$/.test(path) ||
+            path.endsWith("/sessions")
+          )
+            return false;
+          const { status } = await response.json();
+          return status === "ready" || status === "failed";
+        },
+        { timeout: 90_000 },
+      ),
+      picker.setFiles({
+        name: "managed-delivery.pdf",
+        mimeType: "application/pdf",
+        buffer: bytes,
+      }),
+    ]);
+    const upload = await receipt.json();
+    expect(upload.status, upload.error?.code).toBe("ready");
     const progress = page.getByTestId("content-upload-progress");
     await expect(progress).toContainText("Files added", { timeout: 90_000 });
     await progress
@@ -268,8 +293,14 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
     );
     expect(bundleResponse.status()).toBe(200);
     const bundle = await bundleResponse.json();
-    expect(bundle.metadata.document_revision).toBe(revision);
-    expect(bundle.metadata.page_count).toBe(2);
+    // No /Lang and only short page labels: the UI locale isn't evidence.
+    expect(bundle.metadata).toMatchObject({
+      document_revision: revision,
+      page_count: 2,
+      content_language: "und",
+      language_source: "unknown",
+      language_revision: revision,
+    });
     const hint: string = bundle.metadata.document_delivery_url;
     expect(
       /^\/api\/content\/delivery\/pdf\/[1-9][0-9]*\?revision=sha256%3A[a-f0-9]{64}$/.test(
@@ -315,11 +346,29 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
       expect(response.headers()["content-length"]).toBe(
         String(end - start + 1),
       );
-      expect(response.headers()["cache-control"]).toBe("private, no-store");
+      expect(response.headers()).toMatchObject({
+        "cache-control": "private, max-age=0",
+        "x-lumora-local-retention": "v1",
+        "x-lumora-content-key": `pdf-document/${upload.source_item_id}/document`,
+        "x-lumora-content-revision": revision,
+      });
       expect(
         (await response.body()).equals(bytes.subarray(start, end + 1)),
       ).toBe(true);
     }
+    // Make only page two retainable. The first PDF.js canvas must still work.
+    const pageAsset = (url: URL, index: number) =>
+      url.pathname === "/api/content/asset" &&
+      url.searchParams.get("source_id") === sourceId &&
+      url.searchParams.get("path") === `pages/${index}`;
+    await page.route(
+      (url) => pageAsset(url, 0),
+      (route) => route.abort("failed"),
+    );
+    let secondPageReads = 0;
+    page.on("request", (request) => {
+      if (pageAsset(new URL(request.url()), 1)) secondPageReads++;
+    });
     phase = "first-canvas";
     const route = `/pdf/${encodeURIComponent(book.id)}`;
     await page.goto(route);
@@ -330,8 +379,14 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
       true,
     );
     phase = "next-page-and-reopen";
+    expect(secondPageReads).toBe(0);
+    const cachedSecond = page.waitForResponse(
+      (reply) => pageAsset(new URL(reply.url()), 1) && reply.ok(),
+      { timeout: 30_000 },
+    );
     await page.getByRole("button", { name: "Next page", exact: true }).click();
     await rendered(page, 2);
+    await (await cachedSecond).finished();
     const progressUrl = `/api/content/progress?${new URLSearchParams({ source_type: "pdf", source_id: sourceId })}`;
     await expect
       .poll(
@@ -370,6 +425,82 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
           (body.eof || body.consumerCancelled || body.aborted),
       ),
     ).toBe(true);
+    phase = "page-cache-offline-reopen";
+    const beforeOffline = requests.length;
+    // Start new reader lifetimes with only the app shell and identity services
+    // available. Content HTTP, including PDF bytes and page images, is blocked.
+    await page.addInitScript(() => {
+      if (
+        location.protocol !== "http:" ||
+        sessionStorage.getItem("pdfOffline") !== "1"
+      )
+        return;
+      Object.defineProperty(navigator, "onLine", {
+        configurable: true,
+        value: false,
+      });
+    });
+    await page.evaluate(() => sessionStorage.setItem("pdfOffline", "1"));
+    await page.route("**/api/content/**", (request) =>
+      request.abort("internetdisconnected"),
+    );
+    const reopen = async () => {
+      await page.goto("about:blank");
+      await page.goto(route);
+      const image = page.locator('img[data-pdf-cached-page="1"]');
+      await expect(image).toBeVisible({ timeout: 15_000 });
+      await expect
+        .poll(() =>
+          image.evaluate((node) => {
+            const img = node as HTMLImageElement;
+            if (
+              !img.complete ||
+              !img.naturalWidth ||
+              !img.src.startsWith("blob:")
+            )
+              return false;
+            const canvas = document.createElement("canvas");
+            canvas.width = 400;
+            canvas.height = 600;
+            const ctx = canvas.getContext("2d")!;
+            ctx.drawImage(img, 0, 0, 400, 600);
+            return (
+              ctx
+                .getImageData(0, 0, 400, 600)
+                .data.filter((value, i) => i % 4 === 0 && value < 200).length >
+              100
+            );
+          }),
+        )
+        .toBe(true);
+    };
+    const miss = async () => {
+      await page
+        .getByRole("button", { name: "Previous page", exact: true })
+        .click();
+      await expect(
+        page.getByText("Page 1 isn’t available offline."),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Reload page 1" }),
+      ).toHaveText("");
+    };
+    await reopen();
+    await miss();
+    // A missing page must not overwrite the durable page-two bookmark.
+    await reopen();
+    await miss();
+    expect(requests).toHaveLength(beforeOffline);
+    phase = "page-cache-reconnect";
+    await page.unroute("**/api/content/**");
+    await page.evaluate(() => {
+      sessionStorage.removeItem("pdfOffline");
+      Reflect.deleteProperty(navigator, "onLine");
+      window.dispatchEvent(new Event("online"));
+    });
+    await rendered(page, 1);
+    await page.goto("about:blank");
+    await expect.poll(async () => (await streamCounts()).active).toBe(0);
     phase = "withdrawal";
     const removed = await fetchSafe(
       probes,
@@ -388,6 +519,8 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
         },
       });
       expect(response.status()).toBe(404);
+      expect(response.headers()["cache-control"]).toBe("private, no-store");
+      expect(response.headers()["x-lumora-local-retention"]).toBeUndefined();
     }
     await page.goto(route);
     await expect(

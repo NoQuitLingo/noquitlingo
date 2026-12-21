@@ -20,6 +20,7 @@ import {
   type MediaEntry,
   type MediaFile,
   type MediaStorage,
+  type MediaWriteStatus,
   type MediaCacheLimits,
 } from "./types";
 import { isMediaKey } from "./validation";
@@ -700,23 +701,30 @@ export class MediaReadCache {
             check,
             (cleared) => {
               if (!cleared || this.blocked.has(scope)) return null;
-              const operation = this.operation(
+              const operation = this.operation<MediaWriteStatus | MediaFile>(
                 () => {
                   check();
-                  return response.status === "modified"
-                    ? this.storage.commit(
-                        metadata,
-                        response.bytes,
-                        generation!,
-                        now,
-                      )
-                    : this.storage.revalidate(
-                        { ...metadata, fileId: entry!.fileId },
-                        generation!,
-                        now,
-                      );
+                  if (response.status === "modified") {
+                    const args = [
+                      metadata,
+                      response.bytes,
+                      generation!,
+                      now,
+                    ] as const;
+                    return (
+                      this.storage.commitAndOpen?.(...args) ??
+                      this.storage.commit(...args)
+                    );
+                  }
+                  return this.storage.revalidate(
+                    { ...metadata, fileId: entry!.fileId },
+                    generation!,
+                    now,
+                  );
                 },
-                undefined,
+                (result) => {
+                  if (typeof result !== "string") result.release();
+                },
                 flight.controller.signal,
               );
               writeCompletion = operation.completion;
@@ -724,6 +732,14 @@ export class MediaReadCache {
             },
           );
           writeSettled = true;
+          // hold() checks current admission and releases an obsolete handoff.
+          if (committed && typeof committed !== "string")
+            return {
+              file: hold(committed),
+              updatedAt: now,
+              source: "network",
+              refreshFailed: false,
+            };
           check();
           if (committed === "obsolete") throw new CacheReadError("obsolete");
           if (committed === "stored") {

@@ -45,6 +45,7 @@ async def test_sentence_enrollment_owns_a_schedule_per_distinct_target(db_sessio
     await readable_review_source(db_session, source_id="epub:book:1", user_id="u1")
 
     first = await enroll_sentence_review_item(
+        learning_language="en",
         db=db_session,
         user_id="u1",
         source_id="epub:book:1",
@@ -57,6 +58,7 @@ async def test_sentence_enrollment_owns_a_schedule_per_distinct_target(db_sessio
     )
     first_due_at = first.schedule.due_at
     second = await enroll_sentence_review_item(
+        learning_language="en",
         db=db_session,
         user_id="u1",
         source_id="epub:book:1",
@@ -100,6 +102,7 @@ async def test_sentence_enrollment_keeps_mastered_lexical_target_paused(db_sessi
     await db_session.flush()
 
     item = await enroll_sentence_review_item(
+        learning_language="en",
         db=db_session,
         user_id="u1",
         source_id="epub:book:mastery",
@@ -125,6 +128,7 @@ async def test_sentence_enrollment_keeps_mastered_lexical_target_paused(db_sessi
 async def test_sentence_enrollment_rejects_synthetic_negative_locator(db_session):
     with pytest.raises(ValueError, match="sentence_index must be non-negative"):
         await enroll_sentence_review_item(
+            learning_language="en",
             db=db_session,
             user_id="u1",
             source_id="manual:synthetic",

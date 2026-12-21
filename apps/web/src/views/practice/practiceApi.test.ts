@@ -9,6 +9,7 @@ const apiMocks = vi.hoisted(() => ({
 vi.mock("../../api/auth", () => apiMocks);
 
 import {
+  getPracticeDays,
   getPracticeToday,
   recommendPracticeSession,
   updatePracticeSettings,
@@ -21,26 +22,40 @@ describe("practice API client", () => {
     apiMocks.apiPut.mockReset();
   });
 
-  it("calls the practice today endpoint with timezone", async () => {
+  it("scopes today and history to the learning language", async () => {
     apiMocks.apiGet.mockResolvedValue({});
 
-    await getPracticeToday("Asia/Shanghai");
+    await getPracticeToday("Asia/Shanghai", "en");
+    await getPracticeDays({ learningLanguage: "en" });
 
     expect(apiMocks.apiGet).toHaveBeenCalledWith(
-      "/api/practice/today?timezone=Asia%2FShanghai",
+      "/api/practice/today?timezone=Asia%2FShanghai&learning_language=en",
     );
+    expect(apiMocks.apiGet).toHaveBeenCalledWith(
+      "/api/practice/days?learning_language=en&limit=20&offset=0",
+    );
+  });
+
+  it("does not submit an unsupported practice language", async () => {
+    await expect(getPracticeToday("UTC", "fr")).rejects.toThrow(
+      "unsupported_language",
+    );
+    expect(apiMocks.apiGet).not.toHaveBeenCalled();
   });
 
   it("posts recommendation and settings payloads", async () => {
     apiMocks.apiPost.mockResolvedValue({});
     apiMocks.apiPut.mockResolvedValue({});
 
-    await recommendPracticeSession({ quick_action: "one_minute" });
+    await recommendPracticeSession({
+      learning_language: "en",
+      quick_action: "one_minute",
+    });
     await updatePracticeSettings({ feedback_mode: "target" });
 
     expect(apiMocks.apiPost).toHaveBeenCalledWith(
       "/api/practice/sessions/recommend",
-      { quick_action: "one_minute" },
+      { learning_language: "en", quick_action: "one_minute" },
     );
     expect(apiMocks.apiPut).toHaveBeenCalledWith("/api/practice/settings", {
       feedback_mode: "target",

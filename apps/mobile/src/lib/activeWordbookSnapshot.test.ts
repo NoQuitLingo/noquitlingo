@@ -46,9 +46,12 @@ import {
   refreshActiveWordbookSnapshot,
 } from "./activeWordbookSnapshot";
 const lifetime = "11111111-1111-4111-8111-111111111111";
+const highlightsCheckpoint = "vocabulary:highlights:v3:en";
+const activeBookCheckpoint = `wordbook:active:en:1:${lifetime}`;
 const snapshot = {
-  schema_version: 2,
-  revision: "v2:sha256:local",
+  learning_language: "en",
+  schema_version: 3,
+  revision: "v3:sha256:local",
   generated_at: "2026-10-04T00:00:00Z",
   wordbook: { words: ["book"], phrases: [] },
   unfamiliar: { words: ["study"], phrases: [] },
@@ -113,7 +116,7 @@ describe("mobile local highlight subscriber", () => {
               records: [
                 {
                   collection: "vocabulary" as const,
-                  id: "highlights:process:7:mastered:words:0",
+                  id: "highlights:en:process:7:mastered:words:0",
                 },
               ],
             }
@@ -122,10 +125,10 @@ describe("mobile local highlight subscriber", () => {
               records: [
                 {
                   collection: "wordbooks" as const,
-                  id: `wordbook:1:${lifetime}:process:7:0`,
+                  id: `wordbook:en:1:${lifetime}:process:7:0`,
                 },
               ],
-              checkpoints: [`wordbook:pending:1:${lifetime}`],
+              checkpoints: [`wordbook:pending:en:1:${lifetime}`],
             }),
       };
       notify(staged);
@@ -142,12 +145,12 @@ describe("mobile local highlight subscriber", () => {
         ...staged,
         collections: [],
         records: [],
-        checkpoints: ["vocabulary:highlights"],
+        checkpoints: [highlightsCheckpoint],
       });
       await vi.waitFor(() => expect(release).toBeDefined());
       notify(staged);
       notify({ ...staged, checkpoints: [] }); // Superseded-page cleanup.
-      const replacement = { ...snapshot, revision: "v2:published" };
+      const replacement = { ...snapshot, revision: "v3:published" };
       release({ data: replacement, complete: true });
       await vi.waitFor(() =>
         expect(getHighlightStateSnapshot()).toBe(replacement),
@@ -166,7 +169,7 @@ describe("mobile local highlight subscriber", () => {
       const notify = mocks.subscribe.mock.calls[0]![0] as (
         event?: LocalChange,
       ) => void;
-      const replacement = { ...snapshot, revision: `v2:${kind}` };
+      const replacement = { ...snapshot, revision: `v3:${kind}` };
       mocks.read.mockResolvedValue({ data: replacement, complete: true });
       notify({
         scope: "account-a",
@@ -176,7 +179,7 @@ describe("mobile local highlight subscriber", () => {
         ...(kind === "mastery"
           ? {
               records: [
-                { collection: "vocabulary" as const, id: "mastery:known" },
+                { collection: "vocabulary" as const, id: "mastery:en:known" },
               ],
             }
           : {}),
@@ -212,7 +215,7 @@ describe("mobile local highlight subscriber", () => {
     expect(getHighlightStateSnapshot()).toBe(snapshot);
     const replacement = {
       ...snapshot,
-      revision: "v2:replacement",
+      revision: "v3:replacement",
       wordbook: { words: ["new"], phrases: [] },
     };
     release({ data: replacement, complete: true });
@@ -232,7 +235,7 @@ describe("mobile local highlight subscriber", () => {
     let release!: (value: unknown) => void;
     const replacement = {
       ...snapshot,
-      revision: "v2:latest",
+      revision: "v3:latest",
       wordbook: { words: ["latest"], phrases: [] },
     };
     mocks.read
@@ -248,7 +251,7 @@ describe("mobile local highlight subscriber", () => {
       generation: 1,
       kind: "commit",
       collections: ["wordbooks"],
-      records: [{ collection: "wordbooks", id: "book:1" }],
+      records: [{ collection: "wordbooks", id: "book:en:1" }],
     };
     notify(commit);
     await vi.waitFor(() => expect(release).toBeDefined());
@@ -256,12 +259,12 @@ describe("mobile local highlight subscriber", () => {
       ...commit,
       collections: [],
       records: [],
-      checkpoints: [`wordbook:active:1:${lifetime}`],
+      checkpoints: [activeBookCheckpoint],
     });
     expect(mocks.read).toHaveBeenCalledTimes(reads + 1);
     expect(getHighlightStateSnapshot()).toBe(snapshot);
     const publish = mocks.setWords.mock.calls.length;
-    release({ data: { ...snapshot, revision: "v2:stale" }, complete: true });
+    release({ data: { ...snapshot, revision: "v3:stale" }, complete: true });
     await vi.waitFor(() =>
       expect(getHighlightStateSnapshot()).toBe(replacement),
     );
@@ -270,7 +273,10 @@ describe("mobile local highlight subscriber", () => {
     notify({
       ...commit,
       records: [
-        { collection: "wordbooks", id: `wordbook:1:${lifetime}:process:old:0` },
+        {
+          collection: "wordbooks",
+          id: `wordbook:en:1:${lifetime}:process:old:0`,
+        },
       ],
       checkpoints: [],
     });
@@ -288,7 +294,7 @@ describe("mobile local highlight subscriber", () => {
     let release!: (value: unknown) => void;
     const replacement = {
       ...snapshot,
-      revision: "v2:publication",
+      revision: "v3:publication",
       wordbook: { words: ["published"], phrases: [] },
     };
     mocks.read
@@ -307,7 +313,7 @@ describe("mobile local highlight subscriber", () => {
       kind: "commit",
       collections: [],
       records: [],
-      checkpoints: [`wordbook:active:1:${lifetime}`],
+      checkpoints: [activeBookCheckpoint],
     });
     await vi.waitFor(() =>
       expect(getHighlightStateSnapshot()).toBe(replacement),
@@ -330,10 +336,10 @@ describe("mobile local highlight subscriber", () => {
       kind: "commit",
       collections: [],
       records: [],
-      checkpoints: ["vocabulary:highlights"],
+      checkpoints: [highlightsCheckpoint],
     };
     let release!: (value: unknown) => void;
-    const replacement = { ...snapshot, revision: "v2:queued-publication" };
+    const replacement = { ...snapshot, revision: "v3:queued-publication" };
     mocks.read
       .mockImplementationOnce(
         () =>
@@ -366,7 +372,7 @@ describe("mobile local highlight subscriber", () => {
     let release!: (value: unknown) => void;
     const replacement = {
       ...snapshot,
-      revision: "v2:new-admission",
+      revision: "v3:new-admission",
       wordbook: { words: ["new account"], phrases: [] },
     };
     mocks.read
@@ -416,7 +422,7 @@ describe("mobile local highlight subscriber", () => {
     expect(getHighlightStateSnapshot()).toBe(snapshot);
   });
 
-  it.each(["vocabulary:highlights", `wordbook:active:1:${lifetime}`])(
+  it.each([highlightsCheckpoint, activeBookCheckpoint])(
     "observes checkpoint-only %s without prior dependency learning",
     async (checkpoint) => {
       mocks.read.mockResolvedValue({ data: snapshot, complete: true });
@@ -427,7 +433,7 @@ describe("mobile local highlight subscriber", () => {
       ) => void;
       const replacement = {
         ...snapshot,
-        revision: "v2:empty-publication",
+        revision: "v3:empty-publication",
         wordbook: { words: [], phrases: [] },
       };
       mocks.read.mockResolvedValue({ data: replacement, complete: true });

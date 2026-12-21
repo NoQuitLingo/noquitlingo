@@ -5,7 +5,10 @@ import pytest
 from sqlalchemy import select
 
 from app.api.routers.content_interfaces import content_ocr
+from app.api.routers.core.client_capabilities import router as capabilities_router
+from app.api.security.auth_deps import AuthenticatedPrincipal, get_current_user
 from app.app_factory import register_exception_handlers
+from app.config import settings
 from app.models.content.content_schemas import (
     ContentOcrJobCreateRequest,
     ContentOcrJobResponse,
@@ -18,12 +21,15 @@ from app.services.content.ocr.content_ocr_service import (
     ContentOcrService,
 )
 from app.services.content.ocr.providers import FakeContentOcrProvider
+from app.services.core import feature_access
 from app.services import desktop_local_mutation_service
 
 
 @pytest.fixture(autouse=True)
 def admitted_route_fixture(monkeypatch):
     from app.services.content.ocr import content_ocr_service as service_module
+
+    monkeypatch.setattr(settings, "CONTENT_OCR_PROVIDER", "fake")
 
     async def resolve(db, *, item_id, user_id):
         assert type(db) is object
@@ -119,12 +125,20 @@ def _client() -> TestClient:
 def test_content_ocr_capability_only_advertises_configured_providers(
     monkeypatch, provider, available
 ):
-    from app.config import settings
-
     monkeypatch.setattr(settings, "CONTENT_OCR_PROVIDER", provider)
-    response = _client().get("/api/content/ocr/capability")
+    app = FastAPI()
+    app.include_router(capabilities_router)
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedPrincipal(
+        user_id=42, is_verified=True
+    )
+    with TestClient(app) as client:
+        response = client.get("/api/client-capabilities")
     assert response.status_code == 200
-    assert response.json() == {"comic_item_jobs": available}
+    offer = response.json()["features"].get("ocr")
+    if available:
+        assert offer == {"state": "available", "comic_item_jobs": True}
+    else:
+        assert offer is None
 
 
 def test_content_ocr_job_service_uses_route_status_service_cache():
@@ -228,7 +242,7 @@ def test_scan_content_ocr_route_returns_fake_ready_result():
     assert payload["result"]["regions"][0]["text"] == "Hello from OCR."
 
 
-def test_content_ocr_route_reads_result_after_service_recreation():
+def test_content_ocr_route_reads_result_after_service_recreation(monkeypatch):
     app = _create_app()
     result_store = _MemoryResultStore()
     content_ocr.content_ocr_service = ContentOcrService(
@@ -252,6 +266,7 @@ def test_content_ocr_route_reads_result_after_service_recreation():
     )
     assert scan_response.status_code == 200, scan_response.text
 
+    monkeypatch.setattr(settings, "CONTENT_OCR_PROVIDER", "disabled")
     content_ocr.content_ocr_service = ContentOcrService(
         comic_provider_factory=_ComicProvider,
         ocr_provider=FakeContentOcrProvider(),
@@ -271,6 +286,36 @@ def test_content_ocr_route_reads_result_after_service_recreation():
     payload = status_response.json()
     assert payload["status"] == "ready"
     assert payload["result"]["regions"][0]["text"] == "Hello from OCR."
+
+
+@pytest.mark.parametrize(
+    ("action", "params"),
+    [("jobs", {"scope": "item"}), ("scan", {"target": {"kind": "page", "id": "0"}})],
+)
+def test_disabled_ocr_rejects_new_work_before_dispatch(monkeypatch, action, params):
+    monkeypatch.setattr(settings, "CONTENT_OCR_PROVIDER", "disabled")
+    response = _client().post(
+        f"/api/content/ocr/{action}", json={"source_id": "comic:comic-id:0", **params}
+    )
+
+    assert response.status_code == 503, response.text
+    assert response.json()["error"] == "content.ocr.unavailable"
+    assert "disabled" not in response.text.lower()
+    assert content_ocr.content_ocr_job_service.started == []
+
+
+def test_content_ocr_job_rechecks_account_access_before_availability(monkeypatch):
+    monkeypatch.setattr(settings, "CONTENT_OCR_PROVIDER", "disabled")
+    monkeypatch.setattr(
+        feature_access,
+        "feature_allowed",
+        lambda subject, feature: (subject, feature) != ("u1", "ocr"),
+    )
+    response = _client().post(
+        "/api/content/ocr/jobs", json={"source_id": "comic:comic-id:0", "scope": "item"}
+    )
+    assert response.status_code == 403, response.text
+    assert response.json()["error"] == "feature.unavailable"
 
 
 def test_start_content_ocr_job_route_returns_queued_job():
@@ -352,7 +397,8 @@ def test_start_content_ocr_job_route_passes_force_rescan():
     assert fake_job_service.started == [("u1", "comic:comic-id:0", True)]
 
 
-def test_get_content_ocr_job_route_returns_latest_job():
+def test_get_content_ocr_job_route_returns_latest_job(monkeypatch):
+    monkeypatch.setattr(settings, "CONTENT_OCR_PROVIDER", "disabled")
     response = _client().get(
         "/api/content/ocr/jobs",
         params={"source_id": "comic:comic-id:0", "scope": "item"},

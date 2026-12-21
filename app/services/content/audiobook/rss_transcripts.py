@@ -456,7 +456,11 @@ class _RssTranscriptBody:
             # Re-read only the requesting job and re-admit the exact choice/source
             # after ALL file/queue work. No await occurs before the first yield.
             current, job = await self.owner.status(self.read, user_id=self.user_id)
+            from app.language_core import normalize_tag
+
             metadata = AudiobookTrackTranscriptResponse(
+                content_language=normalize_tag(selected.language if selected else None),
+                audio_language=normalize_tag(current.source.language),
                 track_id=current.source.track_id,
                 source_revision=current.source.media_revision,
                 transcript_revision=selected.transcript_revision if selected else None,
@@ -478,7 +482,9 @@ class _RssTranscriptBody:
                 )
                 # The normalized document is validated above. This tuple binds the
                 # content-only wire projection, independent from transient jobs.
-                validator = hashlib.sha256(f"{key}:{revision}:v1".encode()).hexdigest()
+                validator = hashlib.sha256(
+                    f"{key}:{revision}:v2:{metadata['content_language']}:{metadata['audio_language']}".encode()
+                ).hexdigest()
                 self.response.headers["ETag"] = f'W/"{validator}"'
             prefix = (
                 json.dumps(metadata, ensure_ascii=True, separators=(",", ":")).encode(

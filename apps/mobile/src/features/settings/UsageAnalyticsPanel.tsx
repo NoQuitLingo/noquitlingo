@@ -34,22 +34,32 @@ export function UsageAnalyticsPanel({
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, () => OFF);
   const disclosure = owner?.getDisclosure();
   const available = snapshot.available && Boolean(disclosure);
+  const showDetails =
+    available || snapshot.decision !== "unset" || snapshot.error !== null;
 
   return (
     <View className="mb-8" testID="settings-usage-analytics">
       <Text
         accessibilityRole="header"
-        className="text-text-primary text-lg font-serif font-bold mb-4"
+        className="self-start text-text-primary text-lg font-serif font-bold mb-4"
       >
         {t("settings:usageAnalytics.title")}
       </Text>
       <View className="flex-row items-center gap-3 py-4">
-        <View className="flex-1">
+        <View className="flex-1 items-start">
           <Text className="text-text-primary font-medium">
             {t("settings:usageAnalytics.label")}
           </Text>
-          <Text className="text-text-muted text-sm leading-5 mt-1">
-            {t("settings:usageAnalytics.description")}
+          <Text
+            className={
+              showDetails
+                ? "text-text-muted text-sm leading-5 mt-1"
+                : "text-text-muted text-xs leading-5 mt-1"
+            }
+          >
+            {showDetails
+              ? t("settings:usageAnalytics.description")
+              : t("settings:usageAnalytics.unavailable")}
           </Text>
         </View>
         <ExpoSettingsSwitch
@@ -64,7 +74,7 @@ export function UsageAnalyticsPanel({
       </View>
       {available && disclosure ? (
         <View>
-          <Text className="text-text-secondary text-sm leading-5">
+          <Text className="self-start text-text-secondary text-sm leading-5">
             {t("settings:usageAnalytics.recipient", {
               recipient: disclosure.recipient,
               origin: disclosure.captureOrigin,
@@ -80,7 +90,7 @@ export function UsageAnalyticsPanel({
               );
             }}
           >
-            <Text className="text-action-primary-bg text-sm underline">
+            <Text className="self-start text-action-primary-bg text-sm underline">
               {t("settings:usageAnalytics.privacyNotice")}
             </Text>
           </Pressable>
@@ -94,14 +104,16 @@ export function UsageAnalyticsPanel({
             </Text>
           ) : null}
         </View>
-      ) : (
+      ) : showDetails ? (
         <Text className="text-text-muted text-sm leading-5 mb-3">
           {t("settings:usageAnalytics.unavailable")}
         </Text>
+      ) : null}
+      {showDetails && (
+        <Text className="self-start text-text-muted text-sm leading-5">
+          {t("settings:usageAnalytics.retention")}
+        </Text>
       )}
-      <Text className="text-text-muted text-sm leading-5">
-        {t("settings:usageAnalytics.retention")}
-      </Text>
       {snapshot.error ? (
         <Text
           accessibilityRole="alert"

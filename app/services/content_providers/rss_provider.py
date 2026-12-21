@@ -1,10 +1,16 @@
 import asyncio
+from app.language_core import segment_sentences
+from app.language_core.material import material_language, restrict_learning
 import re
 import feedparser
 import httpx
 from typing import Any, List
 from app.config import settings
-from app.models.content.content_schemas import ContentBundle, ContentSentence, SourceType
+from app.models.content.content_schemas import (
+    ContentBundle,
+    ContentSentence,
+    SourceType,
+)
 from app.services.content_providers.base import BaseContentProvider
 
 
@@ -39,14 +45,7 @@ class RssProvider(BaseContentProvider):
         """Simple text segmentation."""
         text = re.sub(r"<[^>]+>", "", text)  # Remove HTML
         text = re.sub(r"\s+", " ", text)
-        raw_sentences = re.split(r"(?<=[.!?])\s+", text)
-
-        clean = []
-        for s in raw_sentences:
-            s = s.strip()
-            if s and 20 <= len(s) <= 400 and s[0].isupper():
-                clean.append(s)
-        return clean
+        return [span.text for span in segment_sentences(text)]
 
     async def _get_feed(self, url: str) -> Any:
         """
@@ -156,17 +155,29 @@ class RssProvider(BaseContentProvider):
 
         entry_hash = hashlib.md5(entry.link.encode("utf-8")).hexdigest()
 
+        body = " ".join(clean_sentences)
+        language = material_language(
+            hashlib.sha256(body.encode()).hexdigest(),
+            text=body,
+            tags=[entry.get("language")],
+            parent=feed.feed.get("language"),
+        )
         return ContentBundle(
+            full_text=body,
+            language=language["content_language"],
             id=f"rss:{entry_hash}",
             source_type=SourceType.RSS,
             title=entry.title,
             sentences=content_sentences,
             published_at=None,  # TBD: Parse date if needed
             source_url=entry.link,
-            metadata={
-                "feed_title": feed.feed.get("title", ""),
-                "article_index": article_index,
-                "total_articles": len(feed.entries),
-                "capabilities": self.get_capabilities(),
-            },
+            metadata=restrict_learning(
+                {
+                    **language,
+                    "feed_title": feed.feed.get("title", ""),
+                    "article_index": article_index,
+                    "total_articles": len(feed.entries),
+                    "capabilities": self.get_capabilities(),
+                }
+            ),
         )

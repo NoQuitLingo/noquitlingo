@@ -5,6 +5,7 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
+import { isLearningLanguage } from "@lumoralingo/language-core";
 import { postPracticeTurn } from "../../api/practice";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import type {
@@ -164,10 +165,13 @@ export default function PracticeStepper({
     endRef.current?.scrollIntoView({ block: "end" });
   }, [messages.length, busy]);
 
+  const canSubmit =
+    !busy && isLearningLanguage(currentSession.learning_language);
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = message.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || !canSubmit) return;
     setMessage("");
     setBusy(true);
     setError(null);
@@ -276,14 +280,14 @@ export default function PracticeStepper({
               id={`practice-message-${currentSession.id}`}
               value={message}
               onChange={(event) => setMessage(event.target.value)}
-              disabled={busy}
+              disabled={!canSubmit}
               rows={3}
               className="min-h-[86px] flex-1 resize-none rounded-[1.1rem] border border-transparent bg-surface-canvas/70 px-4 py-3 text-base leading-7 text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-action-primary-bg/60 disabled:opacity-70"
               placeholder={t("learning:practice.conversation.placeholder")}
             />
             <button
               type="submit"
-              disabled={!message.trim() || busy}
+              disabled={!message.trim() || !canSubmit}
               className="rounded-full bg-action-primary-bg px-5 py-3 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60 md:mb-1"
             >
               {t(

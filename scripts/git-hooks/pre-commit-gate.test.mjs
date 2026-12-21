@@ -79,6 +79,28 @@ describe("pre-commit gate planner", () => {
     );
   });
 
+  it("checks the committed extension pin for language package changes, not tests alone", () => {
+    for (const file of [
+      "LICENSE",
+      "packages/language-core/README.md",
+      "packages/language-core/src/index.ts",
+      "packages/language-core/fixtures/cases.json",
+      "scripts/generate-language-core.py",
+      "app/language_core/_generated.py",
+    ]) {
+      const plan = planPreCommitCommands([file], { deletedFiles: [file] });
+      assert.deepEqual(
+        plan.find((gate) => gate.id === "language-core:extension")?.command,
+        ["pnpm", "language:check-extension"],
+      );
+    }
+    assert.ok(
+      !ids(
+        planPreCommitCommands(["packages/language-core/test/example.test.mjs"]),
+      ).includes("language-core:extension"),
+    );
+  });
+
   it("validates token artifacts without running all frontend tests", () => {
     assert.deepEqual(
       ids(

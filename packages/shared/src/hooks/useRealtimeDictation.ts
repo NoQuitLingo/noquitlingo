@@ -1,18 +1,18 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { composeDictationDraft } from "../contextualLookup/dictation";
-import type {
-  CaptionCompletedEvent,
-  CaptionSessionReadyEvent,
-  RealtimeCaptionCapability,
-  RealtimeCaptionClientCallbacks,
-  RealtimeCaptionMode,
+import {
+  getClientCapabilitiesSnapshot,
+  useClientCapabilities,
+  useContinuingClientOffer,
+} from "../client-policy";
+import {
+  isRealtimeCaptionAvailable,
+  RealtimeCaptionClientError,
+  type CaptionCompletedEvent,
+  type CaptionSessionReadyEvent,
+  type RealtimeCaptionClientCallbacks,
+  type RealtimeCaptionMode,
 } from "../voice/realtimeCaption";
 import { RealtimeCaptionTranscriptAccumulator } from "../voice/realtimeCaptionTranscript";
 import {
@@ -20,7 +20,7 @@ import {
   getActionFailureFeedback,
 } from "../utils/actionFailureFeedback";
 
-import { isUsageErrorCode } from "@lumoralingo/api";
+import { authService, isUsageErrorCode } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 export type RealtimeDictationPhase =
@@ -34,7 +34,10 @@ export interface RealtimeDictationCaptureAdapter {
 }
 
 export interface RealtimeDictationClient {
-  connect: (mode: RealtimeCaptionMode) => Promise<CaptionSessionReadyEvent>;
+  connect: (
+    mode: RealtimeCaptionMode,
+    canOpen: () => boolean,
+  ) => Promise<CaptionSessionReadyEvent>;
   disconnect: () => void;
   finishInput: () => Promise<CaptionCompletedEvent>;
   sendAudio: (audio: ArrayBuffer) => void;
@@ -46,7 +49,7 @@ export interface UseRealtimeDictationOptions {
     callbacks: RealtimeCaptionClientCallbacks,
   ) => RealtimeDictationClient;
   disabled?: boolean;
-  loadCapability: () => Promise<RealtimeCaptionCapability>;
+  feature: "dictation" | "lookup_dictation";
   maxChars: number;
   onChange: (value: string) => void;
   sessionKey: string;
@@ -76,15 +79,23 @@ export function useRealtimeDictationViewModel({
   capture,
   createClient,
   disabled = false,
-  loadCapability,
+  feature,
   maxChars,
   onChange,
   sessionKey,
   value,
 }: UseRealtimeDictationOptions): RealtimeDictationViewModel {
   const { formatMessage, t } = useI18n();
-  const [available, setAvailable] = useState(false);
+  const capabilities = useClientCapabilities(capture.available);
+  const offered =
+    capture.available &&
+    isRealtimeCaptionAvailable(capabilities?.features?.[feature]);
   const [phase, setPhase] = useState<RealtimeDictationPhase>("idle");
+  const continuing = useContinuingClientOffer(
+    offered,
+    phase === "idle" || phase === "error" ? null : sessionKey,
+  );
+  const available = capture.available && continuing;
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const generationRef = useRef(0);
@@ -157,39 +168,9 @@ export function useRealtimeDictationViewModel({
     };
   }, [resetSession]);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!capture.available) {
-      setAvailable(false);
-      return undefined;
-    }
-    void loadCapability()
-      .then((capability) => {
-        if (!cancelled) {
-          setAvailable(
-            capability.enabled &&
-              capability.mode === "streaming" &&
-              capability.max_seconds > 0,
-          );
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          reportSharedActionFailure(error, {
-            operation: "voice.dictation.capability.load",
-            severity: "warning",
-          });
-          setAvailable(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [capture.available, loadCapability]);
-
   useLayoutEffect(() => {
     resetSession(true);
-  }, [resetSession, sessionKey]);
+  }, [available, feature, resetSession, sessionKey]);
 
   const applyTranscript = useCallback(
     (text: string) => {
@@ -198,10 +179,18 @@ export function useRealtimeDictationViewModel({
     [maxChars, onChange],
   );
 
+  const runtime = authService.captureRuntimeGuard();
   const start = useCallback(async () => {
+    const canOpen = () =>
+      runtime() &&
+      isRealtimeCaptionAvailable(
+        getClientCapabilitiesSnapshot()?.features[feature],
+      );
     if (
+      !mountedRef.current ||
       disabled ||
-      !available ||
+      !offered ||
+      !canOpen() ||
       (phaseRef.current !== "idle" && phaseRef.current !== "error")
     ) {
       return;
@@ -218,8 +207,12 @@ export function useRealtimeDictationViewModel({
 
     let client: RealtimeDictationClient | null = null;
     try {
-      await capture.prepare?.(isCurrent);
+      await capture.prepare?.(() => isCurrent() && canOpen());
       if (!isCurrent()) return;
+      if (!canOpen()) {
+        resetSession(true);
+        return;
+      }
       client = createClient({
         onCompleted: (event) => {
           if (generationRef.current !== generation) return;
@@ -278,7 +271,7 @@ export function useRealtimeDictationViewModel({
       });
       clientRef.current = client;
       const activeClient = client;
-      await activeClient.connect("dictation");
+      await activeClient.connect("dictation", () => isCurrent() && canOpen());
       if (!mountedRef.current || generationRef.current !== generation) {
         activeClient.disconnect();
         return;
@@ -292,7 +285,14 @@ export function useRealtimeDictationViewModel({
       updatePhase("listening");
     } catch (cause) {
       // A retired permission check never owned capture and must not stop a new turn.
-      if (!client && !isCurrent()) return;
+      if (!isCurrent()) return;
+      if (
+        cause instanceof RealtimeCaptionClientError &&
+        cause.code === "cancelled"
+      ) {
+        resetSession(true);
+        return;
+      }
       reportSharedActionFailure(cause, {
         operation: "voice.dictation.start",
       });
@@ -306,7 +306,10 @@ export function useRealtimeDictationViewModel({
     }
   }, [
     applyTranscript,
-    available,
+    offered,
+    runtime,
+    resetSession,
+    feature,
     capture,
     createClient,
     disabled,
@@ -345,8 +348,7 @@ export function useRealtimeDictationViewModel({
   return {
     data: {
       available,
-      canStart:
-        available && !disabled && (phase === "idle" || phase === "error"),
+      canStart: offered && !disabled && (phase === "idle" || phase === "error"),
       error,
       isActive,
       phase,

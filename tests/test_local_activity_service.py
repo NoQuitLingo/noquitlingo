@@ -7,7 +7,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.db import Base
 from app.core.datetime_utils import utc_now
+from app.database.reading import get_reading_stats
 from app.db.local_activity_v1 import tables, upgrade_local_activity_v1
+from app.language_core import LANGUAGE_NAMES
 from app.db.pragmas import install_sqlite_pragmas
 from app.models.content.content_schemas import ContentActivityRequest
 from app.models.content.podcast_local_activity_schemas import (
@@ -22,7 +24,19 @@ from app.models.core.local_statistics_schemas import (
     StatisticsCandidatePageRequest,
     StatisticsSnapshotRequest,
 )
-from app.models.learning.learning_orm import ContentActivityDaily, UserActionEvent
+from app.models.orm import (
+    ContentActivityDaily,
+    ContentProgress,
+    ReadingReviewTarget,
+    ReviewSchedule,
+    SentenceLearningRecord,
+    UserActionEvent,
+    UserComprehensionProfile,
+    UserMasteredLexicalItem,
+    VocabLearningLog,
+)
+from app.services.content.core.content_catalog_service import get_article_status
+from tests.review_test_factory import readable_review_source
 from app.models.learning.local_activity_orm import (
     ContentActivityReceipt,
     PerformanceSnapshotEvent,
@@ -259,6 +273,155 @@ async def test_snapshot_pages_keep_the_original_inclusion_view(local_activity_st
         with pytest.raises(HTTPException) as raised:
             await read_statistics_receipt_page(db, "b", snapshot.snapshot_id, 0, 200)
         assert raised.value.status_code == 410
+
+
+@pytest.mark.asyncio
+async def test_language_facts_do_not_split_activity_or_hide_other_review_targets(
+    local_activity_store, monkeypatch
+):
+    _, factory = local_activity_store
+    now = utc_now()
+    source = "epub:book.epub:0"
+    async with factory() as db:
+        await readable_review_source(db, source_id=source, user_id="a")
+        db.add(
+            ContentActivityDaily(
+                user_id="a",
+                source_id=source,
+                source_type="epub",
+                mode="sentence_study",
+                local_date=now.date(),
+                active_seconds=60,
+            )
+        )
+        db.add(
+            ContentProgress(
+                user_id="a",
+                source_id=source,
+                source_type="epub",
+                anchor_kind="sentence",
+                anchor_index=3,
+            )
+        )
+        for language, score, words in [("en", 0.7, 5), ("es", 0.2, 3)]:
+            db.add(
+                UserComprehensionProfile(
+                    user_id="a",
+                    learning_language=language,
+                    overall_score=score,
+                    reading_speed_wpm=150,
+                )
+            )
+            db.add(
+                SentenceLearningRecord(
+                    user_id="a",
+                    learning_language=language,
+                    source_id=source,
+                    source_type="epub",
+                    sentence_index=0,
+                    initial_response="clear" if language == "en" else "unclear",
+                    word_count=words,
+                )
+            )
+            schedule = ReviewSchedule(
+                status="active",
+                due_at=now,
+                fsrs_state="review",
+                fsrs_stability=float(words),
+            )
+            db.add(schedule)
+            await db.flush()
+            db.add(
+                ReadingReviewTarget(
+                    user_id="a",
+                    learning_language=language,
+                    schedule_id=schedule.id,
+                    kind="word",
+                    lexical_key="pan",
+                    enrolled_at=now,
+                    source_id=source,
+                    source_type="epub",
+                    sentence_index=0,
+                    sentence_text="Pan.",
+                )
+            )
+        for user, language in [("a", "es"), ("b", "en")]:
+            db.add(
+                UserMasteredLexicalItem(
+                    user_id=user,
+                    learning_language=language,
+                    item_type="word",
+                    canonical_text="pan",
+                )
+            )
+        for index, (language, word, sentence) in enumerate(
+            [
+                ("en", "pan", "A pan."),
+                ("en", "Pan", "Pan!"),
+                ("es", "pan", "El pan."),
+                ("es", "el pan", "El pan."),
+            ]
+        ):
+            db.add(
+                VocabLearningLog(
+                    user_id="a",
+                    learning_language=language,
+                    word=word,
+                    canonical_text=word.lower(),
+                    item_type="phrase" if word == "el pan" else "word",
+                    lookup_key=str(index),
+                    lookup_count=3,
+                    source_type="epub",
+                    source_id=source,
+                    context_sentence=sentence,
+                )
+            )
+        await db.commit()
+
+        assert (await get_reading_stats("a", db))["total_words_read"] == 3
+
+        class Provider:
+            def get_articles(self, _filename):
+                return [{"content_language": "en-US", "title": "English"}]
+
+            def get_block_sentence_count(self, _article):
+                return 12
+
+        monkeypatch.setattr(
+            "app.services.content_providers.epub_provider.EpubProvider", Provider
+        )
+        (chapter,) = (await get_article_status("book.epub", "a", db))["articles"]
+        assert chapter["study_progress"]["studied_count"] == 1
+        assert chapter["study_progress"]["clear_count"] == 1
+        assert chapter["content_progress"]["current_index"] == 4
+        assert chapter["has_review_items"]
+
+    snapshot = await create_statistics_snapshot(
+        factory, "a", StatisticsSnapshotRequest(candidate_event_ids=[])
+    )
+    facts = {row.learning_language: row for row in snapshot.learning_summaries}
+    assert set(facts) == set(LANGUAGE_NAMES)
+    assert facts["en"].model_dump() == {
+        "learning_language": "en",
+        "looked_up_words": 1,
+        "looked_up_phrases": 0,
+        "mastered_words": 0,
+        "mastered_phrases": 0,
+        "proficiency_score": 0.7,
+        "reading_speed_wpm": 150,
+        "average_stability_days": 5,
+        "due_reviews": 1,
+    }
+    if "es" in facts:
+        assert facts["es"].mastered_words == 1
+        assert facts["es"].looked_up_phrases == 1
+        assert facts["es"].reading_speed_wpm is None
+        assert facts["es"].due_reviews == 0
+        assert facts["es"].average_stability_days is None
+    for window in snapshot.windows:
+        assert window.totals.study_time.total_seconds == 60
+        assert window.totals.reading_stats.total_words == 8
+        assert window.totals.reading_stats.articles_count == 1
 
 
 @pytest.mark.asyncio

@@ -202,6 +202,7 @@ jest.mock("../../utils/navHelpers", () => ({
 jest.mock("./usePodcastIntensiveListeningAction", () => ({
   isPodcastTranscriptTracked: () => false,
   usePodcastIntensiveListeningAction: () => ({
+    canTranscribe: true,
     openIntensiveListening: mockOpenIntensive,
   }),
 }));
@@ -1224,6 +1225,115 @@ it("restores the idle Favorites action after download metadata fails", async () 
   expect(downloadService.downloadEpisode).not.toHaveBeenCalled();
 });
 
+it("merges server progress, protecting a local replay and an offline finish", async () => {
+  mockParams.tab = "downloads";
+  const downloads = [
+    { id: 42, position: 16, finished: false, confirmed: true },
+    { id: 43, position: 6, finished: false, confirmed: false },
+    { id: 44, position: 30, finished: true, confirmed: false },
+    { id: 45, position: 30, finished: true, confirmed: true },
+    { id: 46, position: 9, finished: false, confirmed: undefined },
+    { id: 47, position: 5, finished: true, confirmed: false },
+    { id: 48, position: 16, finished: true, confirmed: true },
+  ];
+  for (const { id, position, finished, confirmed } of downloads) {
+    mockDownloads.downloads[`account-a:${id}`] = {
+      scopeId: "account-a",
+      episode: {
+        id,
+        title: `Episode ${id}`,
+        position_seconds: position,
+        is_finished: finished,
+        duration_seconds: 30,
+      },
+      positionConfirmed: confirmed,
+      downloadedAt: 1,
+      localPath: `file:///${id}.mp3`,
+      size: 1024,
+    };
+  }
+  const context = await fixture.runtime.context();
+  await context.commit({
+    origin: "remote",
+    upserts: [
+      {
+        collection: "resource-snapshots",
+        id: "podcast:position:47",
+        parent: "",
+        order: "",
+        search: "",
+        revision: null,
+        value: { position_seconds: 5 },
+      },
+    ],
+  });
+  jest.mocked(podcastApi.getEpisodesBatch).mockImplementation(async () => {
+    const current = mockDownloads.downloads["account-a:48"];
+    mockDownloads.downloads = {
+      ...mockDownloads.downloads,
+      "account-a:48": {
+        ...current,
+        episode: { ...current.episode, position_seconds: 3 },
+      },
+    };
+    return downloads.map(({ id }) => ({
+      episode: {
+        id,
+        title: `Episode ${id}`,
+        position_seconds: id === 45 ? 6 : 30,
+        progress_percent: id === 45 ? 20 : 100,
+        is_finished: id !== 44,
+      },
+      feed: { id: 7, title: "Feed" },
+    })) as never;
+  });
+  renderHome();
+  await waitFor(() =>
+    expect(mockDownloads.updateDownloadEpisode).toHaveBeenCalledWith(
+      42,
+      { is_finished: true, position_seconds: 30, progress_percent: 100 },
+      "account-a",
+      "server",
+    ),
+  );
+  expect(mockDownloads.updateDownloadEpisode).toHaveBeenCalledWith(
+    43,
+    { is_finished: true },
+    "account-a",
+    "server",
+  );
+  expect(mockDownloads.updateDownloadEpisode).not.toHaveBeenCalledWith(
+    44,
+    expect.anything(),
+    "account-a",
+    "server",
+  );
+  expect(mockDownloads.updateDownloadEpisode).toHaveBeenCalledWith(
+    45,
+    { position_seconds: 6, progress_percent: 20 },
+    "account-a",
+    "server",
+  );
+  expect(mockDownloads.updateDownloadEpisode).toHaveBeenCalledWith(
+    46,
+    { is_finished: true },
+    "account-a",
+    "server",
+  );
+  expect(mockDownloads.updateDownloadEpisode).toHaveBeenCalledWith(
+    47,
+    { position_seconds: 30, progress_percent: 100 },
+    "account-a",
+    "server",
+  );
+  expect(mockDownloads.updateDownloadEpisode).not.toHaveBeenCalledWith(
+    48,
+    expect.anything(),
+    "account-a",
+    "server",
+  );
+});
+
 it("refreshes downloaded transcript readiness even when artwork has not changed", async () => {
   mockParams.tab = "downloads";
   const episode = {
@@ -1271,6 +1381,7 @@ it("refreshes downloaded transcript readiness even when artwork has not changed"
       42,
       expect.objectContaining({ transcript_status: "completed" }),
       "account-a",
+      "server",
     ),
   );
   rerenderHome(view);

@@ -2,7 +2,12 @@ import { createI18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 import React from "react";
 import { act, create } from "react-test-renderer";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authService } from "@lumoralingo/api";
+import {
+  bindClientPolicyAdmission,
+  ensureClientCapabilities,
+} from "../client-policy";
 
 import {
   ProviderNeutralRealtimeCaptionClient,
@@ -22,6 +27,36 @@ import {
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: ReturnType<typeof create>;
+let unbind: () => void;
+beforeEach(async () => {
+  const scope = "lookup-account";
+  authService.setSessionScope(scope);
+  vi.spyOn(authService, "authFetch")
+    .mockResolvedValueOnce(
+      Response.json({
+        schema_version: 1,
+        backend_version: null,
+        features: {
+          dictation: { state: "available", mode: "streaming", max_seconds: 60 },
+        },
+      }),
+    )
+    .mockRejectedValue(new TypeError("blocked"));
+  unbind = bindClientPolicyAdmission({
+    getAdmission: () => ({ scope, epoch: 1 }),
+    subscribe: () => () => {},
+  });
+  await ensureClientCapabilities();
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  unbind();
+  authService.setSessionScope(null);
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 class FakeCaptionClient implements RealtimeDictationClient {
   constructor(
@@ -80,11 +115,7 @@ function Harness({
     useRealtimeDictationViewModel({
       capture,
       createClient,
-      loadCapability: async () => ({
-        enabled: true,
-        mode: "streaming",
-        max_seconds: 60,
-      }),
+      feature: "dictation",
       maxChars: 1_000,
       onChange,
       sessionKey: "lookup-session",
@@ -130,7 +161,7 @@ describe("useRealtimeDictationViewModel", () => {
     const onChange = vi.fn();
     const runtime = await createI18nRuntime({ locale: "en-US" });
     await act(async () => {
-      create(
+      root = create(
         <I18nProvider runtime={runtime}>
           <Harness
             capture={capture}
@@ -147,6 +178,53 @@ describe("useRealtimeDictationViewModel", () => {
     expect(viewModel.data.error).toBe("Enable in Settings → AI permissions.");
     expect(capture.start).not.toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("retains an admitted stream during capture startup but rejects a captured restart after expiry", async () => {
+    const order: string[] = [];
+    let finish!: () => void;
+    const capture: RealtimeDictationCaptureAdapter = {
+      available: true,
+      start: () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      stop: async () => undefined,
+    };
+    const createClient = vi.fn(
+      (callbacks: RealtimeCaptionClientCallbacks) =>
+        new FakeCaptionClient(callbacks, order),
+    );
+    let view!: RealtimeDictationViewModel;
+    await act(async () => {
+      root = create(
+        <Harness
+          capture={capture}
+          createClient={createClient}
+          onChange={vi.fn()}
+          onValue={(next) => {
+            view = next;
+          }}
+        />,
+      );
+    });
+    const start = view.actions.start;
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = start();
+    });
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.now() + 300_001);
+    await act(async () => {
+      await ensureClientCapabilities();
+      finish();
+      await pending;
+    });
+    expect(view.data.phase).toBe("listening");
+    await act(() => view.actions.stop());
+    await act(() => start());
+    expect(view.data.available).toBe(false);
+    expect(createClient).toHaveBeenCalledOnce();
   });
 
   it("replaces revised hypotheses and flushes captured audio before input.end", async () => {
@@ -175,7 +253,7 @@ describe("useRealtimeDictationViewModel", () => {
     };
 
     await act(async () => {
-      create(
+      root = create(
         <Harness
           capture={capture}
           createClient={createClient}

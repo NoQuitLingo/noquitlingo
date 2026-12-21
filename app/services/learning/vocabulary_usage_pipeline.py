@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.learning.vocabulary_schemas import VocabularyContext
+from app.services.learning.lexical_item import LexicalItemType
 from app.models.orm import (
     SentenceReviewItem,
     ReadingReviewTarget,
@@ -182,13 +183,15 @@ async def collect_usage_rows(
     db: AsyncSession,
     user_id: str,
     word: str,
+    learning_language: str,
+    item_type: LexicalItemType,
     fetch_limit: int,
     excluded_context: str,
     source_type: Optional[str] = None,
     source_id: Optional[str] = None,
     scope: str = "all",
 ) -> List[Dict[str, Any]]:
-    word_lower = word.lower().strip()
+    word_lower = word
     usage_rows: List[Dict[str, Any]] = []
 
     log_stmt = (
@@ -202,7 +205,9 @@ async def collect_usage_rows(
         )
         .where(
             VocabLearningLog.user_id == user_id,
-            VocabLearningLog.word == word_lower,
+            VocabLearningLog.learning_language == learning_language,
+            VocabLearningLog.item_type == item_type,
+            VocabLearningLog.canonical_text == word_lower,
             VocabLearningLog.context_sentence.isnot(None),
         )
         .order_by(desc(VocabLearningLog.last_looked_up_at))
@@ -256,6 +261,7 @@ async def collect_usage_rows(
         )
         .where(
             SentenceLearningRecord.user_id == user_id,
+            SentenceLearningRecord.learning_language == learning_language,
             SentenceLearningRecord.sentence_text.isnot(None),
             func.lower(SentenceLearningRecord.sentence_text).like(contains_pattern),
         )
@@ -310,6 +316,7 @@ async def collect_usage_rows(
             review_model.enrolled_at,
         ).where(
             review_model.user_id == user_id,
+            review_model.learning_language == learning_language,
             review_model.sentence_text.isnot(None),
             func.lower(review_model.sentence_text).like(contains_pattern),
         )
@@ -461,6 +468,8 @@ async def enrich_source_titles(
 def map_usage_rows_to_schema(
     usage_rows: List[Dict[str, Any]],
     word_lower: str,
+    learning_language: str,
+    item_type: LexicalItemType,
     limit: int,
 ) -> List[VocabularyContext]:
     usage_contexts: List[VocabularyContext] = []
@@ -471,6 +480,9 @@ def map_usage_rows_to_schema(
 
         usage_contexts.append(
             VocabularyContext(
+                learning_language=learning_language,
+                item_type=item_type,
+                canonical_text=word_lower,
                 source_type=row.get("source_type") or "unknown",
                 source_id=row.get("source_id"),
                 source_title=row.get("source_title"),

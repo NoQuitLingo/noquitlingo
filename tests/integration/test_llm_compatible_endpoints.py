@@ -6,7 +6,6 @@ This is external-free protocol integration, not real-provider end-to-end proof.
 import json
 
 import httpx
-from openai import AsyncOpenAI
 import pytest
 
 from app.config import Settings
@@ -111,16 +110,13 @@ async def test_sdk_routes_distinct_urls_keys_models_and_stream_lifetimes(
             200, headers={"Content-Type": "text/event-stream"}, stream=upstream
         )
 
-    def create(**kwargs):
-        client = AsyncOpenAI(
-            **kwargs,
-            http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle)),
-        )
+    def create_http_client(**kwargs):
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handle), **kwargs)
         clients.append(client)
         return client
 
     monkeypatch.setattr(llm, "settings", settings)
-    monkeypatch.setattr(llm, "AsyncOpenAI", create)
+    monkeypatch.setattr(llm, "DefaultAsyncHttpxClient", create_http_client)
     try:
         service = llm.LLMService()
         messages = [{"role": "user", "content": "Controlled test"}]
@@ -150,4 +146,4 @@ async def test_sdk_routes_distinct_urls_keys_models_and_stream_lifetimes(
         )
     finally:
         for client in clients:
-            await client.close()
+            await client.aclose()

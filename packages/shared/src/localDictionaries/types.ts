@@ -32,6 +32,7 @@ export type DictionarySourceRef =
   | { origin: "device"; installationId: string }
   | { origin: "remote"; backendScope: string; sourceId: string };
 export type DeviceSource = {
+  headwordLanguage?: string;
   installationId: string;
   folderId: string;
   title: string;

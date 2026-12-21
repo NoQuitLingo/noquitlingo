@@ -12,7 +12,23 @@ description: Configure podcast transcription for all-local installs, production-
 Podcast transcription has two roles:
 
 - **Main backend**: owns users, podcast permissions, mobile upload, staged artifact URLs, queue state, and transcript persistence.
-- **Transcription worker**: runs ASR (`faster-whisper`, SenseVoice, Qwen3/Cohere aligned ASR, or a cloud provider adapter) and returns `TranscriptionResult`.
+- **Executor**: runs ASR on the main backend, a separate authenticated worker, or Alibaba Cloud. The backend normalizes the result to `TranscriptionResult`.
+
+On the main backend, assign `podcast_transcription` to **one**
+[speech recognition profile](environment-configuration.md#speech-recognition-profiles).
+The examples below use the arbitrary profile name `FILES`. If another profile
+already owns the feature, edit that profile or remove the feature from it
+before adding `FILES`. A key, installed engine or staging URL alone does not
+enable server jobs. Existing transcripts remain readable without a route.
+
+The chosen route stays with the job through queueing and execution. Neither
+a submission failure nor a restart selects another provider. Worker requests,
+Desktop-local jobs and Audiobook transcription do not inherit the Podcast
+profile's key. Inbound worker requests cannot delegate. The Desktop local
+runtime may send a downloaded file to an explicit loopback `/api/transcribe`
+endpoint without a key, but never to another host. Configure an authenticated
+server worker profile for remote jobs. The backend connects to that worker
+directly, without ambient HTTP proxies.
 
 Hosted metering verifies decoded duration with PyAV for owned uploads and
 byte-verified worker inputs. Hosted Fun-ASR publisher URLs use the separate
@@ -20,12 +36,12 @@ contract below. The main backend does not need a local inference extra for
 either path.
 
 Mobile never contacts a worker directly or holds provider keys. The authenticated
-`GET /api/podcast/transcription/capability` advertises the independently configured
+[shared response](api-client.md#backend-capabilities) advertises `features.podcast_transcription` with independent
 `mobile_input` and `desktop_executor`; it does not approve provider spending.
 
 - `PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url` (default) sends a JSON job
-  request, not audio. It is unavailable unless Aliyun `fun-asr` and a provider
-  key are configured; Mobile never falls back to uploading.
+  request, not audio. It requires an Aliyun `fun-asr` file route; Mobile
+  never falls back to uploading.
 - `mobile_upload` explicitly allows the downloaded file to be sent via
   `POST /api/podcast/episode/{episode_id}/mobile-transcription-job`.
 - `disabled` leaves existing transcripts readable but does not offer new
@@ -48,19 +64,23 @@ which input Mobile sends or whether Desktop uses its own ASR.
 | `TRANSCRIPTION_FFMPEG_PATH`                        | Optional explicit FFmpeg executable. Aligned ASR requires it for bounded canonical chunks; faster-whisper uses it to recover malformed compressed audio.         |
 | `HF_TOKEN`                                         | Worker-only Hugging Face token required by `cohere_transcribe` after accepting the official gated repository terms.                                              |
 | `HF_HOME`                                          | Optional standard Hugging Face cache root.                                                                                                                       |
-| `TRANSCRIPTION_REMOTE_URL`                         | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`.                                                |
-| `TRANSCRIPTION_REMOTE_API_KEY`                     | API key for the selected remote executor. For a self-hosted worker it must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                           |
-| `TRANSCRIPTION_REMOTE_PROVIDER`                    | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL.                                                         |
-| `TRANSCRIPTION_REMOTE_MODEL`                       | Optional provider-specific model name.                                                                                                                           |
-| `TRANSCRIPTION_ALIYUN_BASE_URL`                    | Native HTTPS `/api/v1` base for `aliyun_official` file transcription only. Blank uses the legacy Beijing endpoint.                                               |
+| `ASR_FILES_PROVIDER`                               | `local` for the installed engine, `worker` for authenticated delegation, or `aliyun` for file ASR.                                                               |
+| `ASR_FILES_FEATURES`                               | Set to `podcast_transcription` to select this profile for full episodes.                                                                                         |
+| `ASR_FILES_ENDPOINT`                               | Worker base URL ending in `/api/transcribe`. Use HTTPS; HTTP is restricted to private or loopback destinations.                                                  |
+| `ASR_FILES_API_KEY`                                | Matching workspace key for `aliyun`, or an accepted worker key for `worker`. Not used for `local`.                                                               |
+| `ASR_FILES_WORKSPACE_HOST`                         | Alibaba Cloud Model Studio workspace hostname, without a scheme, port or path.                                                                                   |
+| `ASR_FILES_FILE_HOST`                              | Optional same-region recording host override for Alibaba submission and polling only.                                                                            |
+| `ASR_FILES_FILE_MODEL`                             | Alibaba recording model. Currently `fun-asr` (default).                                                                                                          |
 | `TRANSCRIPTION_SERVICE_API_KEYS`                   | Accepted API keys for a process acting as a worker at `/api/transcribe`.                                                                                         |
 | `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`            | Base URL that a remote ASR executor can use to fetch staged mobile-upload audio from the main backend; local ASR uses the staged file path.                      |
 | `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES`            | Max mobile upload size. Current intended default is `536870912` (512 MiB).                                                                                       |
 
 For `mobile_upload` with a remote worker/provider,
 `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be set explicitly and be reachable
-by that executor, not necessarily by Mobile. A local executor consumes the owned
-staged file directly; it does not fetch a loopback artifact URL.
+by that executor, not necessarily by Mobile. Use public HTTPS for Alibaba Cloud;
+do not use a loopback base for a non-loopback worker. A local executor consumes
+the owned staged file directly. Capability discovery checks the configured
+address without testing DNS or network reachability.
 
 ## Aligned GPU Worker Profile
 
@@ -70,7 +90,7 @@ outside the ordinary main backend and Desktop sidecar. The existing authenticate
 API.
 
 ```env
-TRANSCRIPTION_SERVICE_API_KEYS=<shared-worker-api-key>
+TRANSCRIPTION_SERVICE_API_KEYS='<shared-worker-api-key>'
 TRANSCRIPTION_LOCAL_ENGINE=qwen3_asr
 # Use cohere_transcribe only after accepting its official model terms:
 # HF_TOKEN=<worker-only-token>
@@ -209,9 +229,8 @@ FASTER_WHISPER_COMPUTE_TYPE=float16
 # Optional when ffmpeg is not on PATH.
 TRANSCRIPTION_FFMPEG_PATH=
 
-TRANSCRIPTION_REMOTE_URL=
-TRANSCRIPTION_REMOTE_PROVIDER=
-TRANSCRIPTION_REMOTE_API_KEY=
+ASR_FILES_PROVIDER=local
+ASR_FILES_FEATURES=podcast_transcription
 
 PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload
 # Optional in this mode; the local executor consumes the staged file directly.
@@ -227,7 +246,7 @@ https://<user-tunnel-domain>
 
 The backend still stages the upload as a bounded artifact, but the all-local background job receives its owned `file_path` directly. This avoids a self-HTTP hop, prevents the upstream-audio SSRF guard from rejecting a loopback artifact URL, and removes tunnel/TLS/proxy behavior from local ASR.
 
-Do not set `TRANSCRIPTION_REMOTE_URL` to the same backend tunnel in this mode. That works only by making the backend call itself as a remote worker, which adds avoidable network hops and makes failures harder to diagnose.
+Install the corresponding runtime and prepare its weights before use. Do not configure an `ENDPOINT` or `API_KEY` on a `local` profile.
 
 ## Mode B: Production Main Backend Calls Local Worker
 
@@ -242,19 +261,20 @@ local worker -> staged artifact URL on production backend
 Production main backend `.env`:
 
 ```env
-TRANSCRIPTION_REMOTE_URL=https://<local-worker-tunnel-domain>/api/transcribe
-TRANSCRIPTION_REMOTE_API_KEY=<worker-api-key>
-TRANSCRIPTION_REMOTE_PROVIDER=
+ASR_FILES_PROVIDER=worker
+ASR_FILES_ENDPOINT=https://worker-tunnel.example.com/api/transcribe
+ASR_FILES_API_KEY='<worker-api-key>'
+ASR_FILES_FEATURES=podcast_transcription
 
 PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload
-TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://<production-artifact-domain>
+TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://artifacts.example.com
 TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
 ```
 
 Local worker `.env`:
 
 ```env
-TRANSCRIPTION_SERVICE_API_KEYS=<worker-api-key>
+TRANSCRIPTION_SERVICE_API_KEYS='<worker-api-key>'
 
 TRANSCRIPTION_LOCAL_ENGINE=faster_whisper
 FASTER_WHISPER_MODEL=distil-large-v3
@@ -264,16 +284,9 @@ FASTER_WHISPER_COMPUTE_TYPE=float16
 TRANSCRIPTION_FFMPEG_PATH=
 ```
 
-If the production public domain is temporarily pointed at the local tunnel, do not use that same domain for `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`. The local worker would fetch itself instead of production. Use another production-reachable domain or IP for the staged artifact URL.
-
-Concrete example from the production-to-local-worker test:
-
-```env
-TRANSCRIPTION_REMOTE_URL=https://worker.example.com/api/transcribe
-TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=http://203.0.113.10
-```
-
-The documentation-only IP illustrates a case where the local worker could fetch `http://203.0.113.10/api/podcast/transcription-artifacts/...`, while `https://staging.example.com/...` failed during TLS handshake from the worker machine.
+Use different domains for the worker tunnel and production artifacts. If
+`TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` points to the worker tunnel, the worker
+will try to fetch the file from itself. Test with authorized audio only.
 
 ## Mode C: Main Backend and Worker Are Separate Self-Hosted Services
 
@@ -288,19 +301,20 @@ worker -> main backend staged artifact URL
 Main backend `.env`:
 
 ```env
-TRANSCRIPTION_REMOTE_URL=https://<worker-domain-or-lan-ip>/api/transcribe
-TRANSCRIPTION_REMOTE_API_KEY=<shared-worker-api-key>
-TRANSCRIPTION_REMOTE_PROVIDER=
+ASR_FILES_PROVIDER=worker
+ASR_FILES_ENDPOINT=https://worker.example.com/api/transcribe
+ASR_FILES_API_KEY='<shared-worker-api-key>'
+ASR_FILES_FEATURES=podcast_transcription
 
 PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload
-TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://<main-backend-domain-or-lan-ip>
+TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://app.example.com
 TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
 ```
 
-Worker `.env`:
+Worker `.env` (no Podcast profile needed to serve incoming worker jobs):
 
 ```env
-TRANSCRIPTION_SERVICE_API_KEYS=<shared-worker-api-key>
+TRANSCRIPTION_SERVICE_API_KEYS='<shared-worker-api-key>'
 
 TRANSCRIPTION_LOCAL_ENGINE=faster_whisper
 FASTER_WHISPER_MODEL=distil-large-v3
@@ -312,7 +326,7 @@ TRANSCRIPTION_FFMPEG_PATH=
 
 Choose URLs by reachability:
 
-- Same LAN: prefer LAN IPs to avoid tunnel limits, for example `http://192.168.1.50:8000`.
+- Same LAN: prefer HTTPS. For isolated tests a private IP is permitted, for example `ASR_FILES_ENDPOINT=http://192.168.1.50:8000/api/transcribe`. HTTP does not protect worker keys or audio.
 - Different networks: expose both services with tunnels or public reverse proxies.
 - Worker inside Docker: use hostnames reachable from the worker container, not only from the host OS.
 
@@ -329,29 +343,30 @@ official provider -> publisher's public audio
 Main backend `.env`:
 
 ```env
-TRANSCRIPTION_REMOTE_URL=
-TRANSCRIPTION_REMOTE_PROVIDER=aliyun_official
-TRANSCRIPTION_REMOTE_API_KEY=<same-workspace-api-key>
-TRANSCRIPTION_REMOTE_MODEL=fun-asr
-# Example: use the Singapore workspace's native API base. Omit for legacy Beijing.
-TRANSCRIPTION_ALIYUN_BASE_URL=https://<workspace-id>.ap-southeast-1.maas.aliyuncs.com/api/v1
+ASR_FILES_PROVIDER=aliyun
+ASR_FILES_WORKSPACE_HOST=example-workspace.ap-southeast-1.maas.aliyuncs.com
+ASR_FILES_API_KEY='<workspace-key>'
+ASR_FILES_FEATURES=podcast_transcription
+# Optional when the account requires the separate Singapore recording host:
+# ASR_FILES_FILE_HOST=dashscope-intl.aliyuncs.com
 
 PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url
 PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR=desktop_local
 ```
 
-The base URL controls both submission and task polling. Do not use an OpenAI-compatible
-`/compatible-mode/v1` URL, a WebSocket URL, or `DASHSCOPE_HTTP_BASE_URL` to route
-file transcription. On installed Self-host, set it in `shared/.env` and recreate
-the App service with `lumora compose up`; a plain restart keeps the old environment.
+The default `fun-asr` model submits and polls on the workspace host. Set
+`ASR_FILES_FILE_HOST` only for a confirmed recording destination in the same
+region: `dashscope-intl.aliyuncs.com` for Singapore or `dashscope.aliyuncs.com`
+for Beijing. The override changes no WSS or Clip route. On installed Self-host,
+edit `shared/.env` and [recreate the App](environment-configuration.md#self-host-quoting-and-reload-semantics).
 
-With hosted usage enforcement, approve the exact submission endpoint (the base
-plus `/services/audio/asr/transcription`), model, and provider account in the
-[usage catalog](../../config/usage/README.md). Before moving workspaces or provider
-accounts, reconcile outstanding attempts with the old route and credentials.
-Recovery skips attempts whose saved endpoint or account reference no longer
-matches the current configuration. Use a new account reference when changing
-provider accounts; do not edit historical attempts.
+With hosted usage enforcement, the [usage catalog](../../config/usage/README.md)
+must authorize the provider account, protocol, model and exact submission URL
+(`https://<file-host>/api/v1/services/audio/asr/transcription`). Reconcile
+outstanding attempts before changing workspaces or accounts. Recovery needs the
+original binding to poll an existing task; a mismatch leaves an unresolved hold,
+not a new submission. Use a new account reference when changing provider accounts;
+do not edit historical attempts.
 
 If provider submission fails with `InvalidApiKey`, check that the key belongs
 to the configured workspace and region. The capability selects transport; job
@@ -402,12 +417,12 @@ publisher job never triggers that transfer on its own.
 
 ## Configuration Decision Table
 
-| Situation                                            | `TRANSCRIPTION_REMOTE_URL`          | `TRANSCRIPTION_REMOTE_PROVIDER`            | `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`                    |
-| ---------------------------------------------------- | ----------------------------------- | ------------------------------------------ | ---------------------------------------------------------- |
-| User all-local, one backend does everything          | empty                               | empty                                      | Not required; local executor receives the staged file path |
-| Production main backend calls developer local worker | worker tunnel `/api/transcribe`     | empty                                      | production URL/IP reachable from worker                    |
-| Main backend and GPU worker are separate machines    | worker LAN/public `/api/transcribe` | empty                                      | main backend LAN/public URL reachable from worker          |
-| Official provider                                    | empty                               | provider id, for example `aliyun_official` | Not required with publisher URL; public for upload         |
+| Situation                               | `ASR_FILES_PROVIDER` | Mobile input    | `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`                |
+| --------------------------------------- | -------------------- | --------------- | ------------------------------------------------------ |
+| Single backend with installed engine    | `local`              | `mobile_upload` | Not required; the engine reads the staged file         |
+| Separate worker or tunnel               | `worker`             | `mobile_upload` | App base URL reachable from the worker                 |
+| Alibaba Cloud, public enclosure         | `aliyun`             | `publisher_url` | Not required                                           |
+| Alibaba Cloud, exact downloaded variant | `aliyun`             | `mobile_upload` | Public HTTPS App base URL reachable from Alibaba Cloud |
 
 ## Verification Commands
 
@@ -440,13 +455,13 @@ uv sync --extra local-asr-aligned
 uv sync --locked --extra local-asr-cohere-nano
 ```
 
-Probe worker authentication from the main backend host/container:
+Probe the configured worker from the main backend host/container. Use the
+matching profile name and provide the variables privately to the shell; do
+not source the entire operator file. Send no audio. Keep shell tracing off.
 
 ```bash
-curl -X POST \
-  -H "Authorization: Bearer $TRANSCRIPTION_REMOTE_API_KEY" \
-  -H "x-api-key: $TRANSCRIPTION_REMOTE_API_KEY" \
-  "$TRANSCRIPTION_REMOTE_URL/jobs"
+printf 'Authorization: Bearer %s\n' "$ASR_FILES_API_KEY" |
+  curl --header @- -X POST "$ASR_FILES_ENDPOINT/jobs"
 ```
 
 Expected response when auth is accepted but no audio is sent:
@@ -457,13 +472,9 @@ Expected response when auth is accepted but no audio is sent:
 }
 ```
 
-Probe staged artifact reachability from the worker host/container:
-
-```bash
-curl -I "$TRANSCRIPTION_STAGING_PUBLIC_BASE_URL/api/podcast/transcription-artifacts/<token>"
-```
-
-Expected behavior for a valid token is `200`. Expected behavior after cleanup or with a fake token is `404 Artifact not found`.
+From the worker, test a temporary, authorized fixture with a `GET` to the
+generated artifact URL. Expect `200` while the file is available and `404`
+after cleanup. Keep the bearer URL out of logs, history and process arguments.
 
 ## Troubleshooting
 
@@ -475,9 +486,8 @@ Expected behavior for a valid token is `200`. Expected behavior after cleanup or
 
 ### Worker returns `Invalid API Key`
 
-- Confirm `TRANSCRIPTION_REMOTE_API_KEY` on the main backend exactly matches one entry in worker `TRANSCRIPTION_SERVICE_API_KEYS`.
-- Prefer simple comma-separated keys, for example `TRANSCRIPTION_SERVICE_API_KEYS=sk-worker-1`.
-- Do not paste JSON array syntax unless the runtime path is known to parse it the same way.
+- Confirm `ASR_FILES_API_KEY` on the main backend exactly matches one entry in the worker's `TRANSCRIPTION_SERVICE_API_KEYS`. The inbound key list does not select a Podcast provider.
+- Use comma-separated worker keys, for example `TRANSCRIPTION_SERVICE_API_KEYS='<first-worker-key>,<second-worker-key>'`. Neither placeholder is a real credential.
 
 ### Worker job fails with `transcription_runtime_unavailable`
 
@@ -504,22 +514,23 @@ Structured error codes are `ffmpeg_required_for_playback_repair` and `ffmpeg_req
 
 - The main backend successfully queued the worker job, but the worker cannot fetch `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`.
 - Test the exact staging base from the worker machine with `curl` or `httpx`.
-- For private testing, an HTTP IP or LAN URL may be more reliable than a tunnel/HTTPS domain.
-- For official providers, prefer a valid public HTTPS domain.
+- Check hostname, TLS trust and routing from the executor's network. Cloud file ASR requires a public HTTPS base; do not turn off certificate validation.
 
 ### Mobile upload returns `413 Request Entity Too Large`
 
 - Raise nginx or reverse-proxy body limits before the request reaches FastAPI.
 - The deployed nginx config should allow mobile transcription uploads with `client_max_body_size 600M` and a long `client_body_timeout`.
 
-### Episode becomes `failed` but old transcript still exists
+### A replacement job failed but the previous transcript still plays
 
-- `transcript_status` can be set to `failed` while previous `transcript_segments` remain in the row.
-- Check logs around `app.services.content.podcast_transcription_service` and `app.services.transcription.remote` to identify the actual failure point.
+A failed replacement does not replace the published revision or its timed
+segments. Check the latest job status separately from transcript availability.
+For an uncertain submission, reconcile the original job before requesting
+another transcription.
 
 ## Security Notes
 
-- Mobile clients never receive `TRANSCRIPTION_REMOTE_API_KEY`, `HF_TOKEN`, or provider API keys.
+- Clients never receive the Podcast profile's credentials or worker-only `HF_TOKEN`.
 - Staged artifact URLs are bearer-style temporary URLs. They are intentionally unauthenticated so remote workers/providers can fetch them.
-- Artifact tokens must not be logged in full. `RemoteTranscriptionEngine` redacts `/transcription-artifacts/{token}` in its logs.
-- Do not expose a worker with the default `change-me-to-a-secure-random-key` in any shared network.
+- Artifact tokens must not be logged. The worker client logs the input kind, not the URL.
+- Use a private random key for each worker connection. Clear placeholder keys on existing deployments; leave `TRANSCRIPTION_SERVICE_API_KEYS` blank when not serving worker requests.

@@ -16,14 +16,17 @@ from sqlalchemy.sql import func
 
 from app.core.db import Base
 from app.db.types import AppDateTime
+from app.db.learning_language import learning_language_check, learning_language_column
 from app.db.indexes import partial_index
 
 
 class ContentReviewItem(Base):
     __tablename__ = "content_review_items"
     __table_args__ = (
+        learning_language_check(),
         UniqueConstraint(
             "user_id",
+            "learning_language",
             "review_type",
             "content_scope_id",
             name="uq_content_review_item_scope",
@@ -46,6 +49,7 @@ class ContentReviewItem(Base):
     user_id: Mapped[str] = mapped_column(Text, index=True)
     review_type: Mapped[str] = mapped_column(Text)
     source_type: Mapped[str] = mapped_column(Text)
+    learning_language: Mapped[str] = learning_language_column()
     content_scope_id: Mapped[str] = mapped_column(Text)
     title: Mapped[str] = mapped_column(Text)
     subtitle: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

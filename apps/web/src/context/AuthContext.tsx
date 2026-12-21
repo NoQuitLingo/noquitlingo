@@ -18,8 +18,13 @@ import {
   authService,
   type ProviderSession,
   type SocialProvider,
+  type VerifiedUserAdmission,
 } from "@lumoralingo/api";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import {
+  adoptProfileCapabilities,
+  setVerificationOnlyClientScope,
+} from "@lumoralingo/shared/client-policy";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -209,6 +214,9 @@ export function AuthProvider({
         (!nextUser.email_verification_required ||
           nextUser.is_verified === true);
       getWebClientCache().setScope(canUseLearning ? scope : null);
+      setVerificationOnlyClientScope(
+        nextUser && !canUseLearning && !retained ? scope : null,
+      );
       if (canUseLearning) {
         void restoreAudiobookDownloadOwnerAdmission(scope);
       }
@@ -240,7 +248,7 @@ export function AuthProvider({
     [publishUser],
   );
   const publishVerifiedUser = useCallback(
-    (admission: { user: AuthUser | null; isCurrent(): boolean }) => {
+    (admission: VerifiedUserAdmission) => {
       if (logoutPendingRef.current || !admission.isCurrent()) return;
       const previous = sessionRef.current;
       const existing =
@@ -259,6 +267,7 @@ export function AuthProvider({
           ? (existing ?? createRemoteSessionAdmission(admission.isCurrent))
           : null,
       );
+      if (admission.capabilities) adoptProfileCapabilities(admission);
     },
     [publishUser],
   );

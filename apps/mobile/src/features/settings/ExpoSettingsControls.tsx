@@ -581,6 +581,8 @@ export function ExpoSettingsPicker<T extends PickerValue>({
   // testID. An inline picker inside a labeled menu preserves typed selection.
   // Its explicit trigger also avoids the menu picker's selected-value label
   // overflowing the narrow row on iOS 26 despite lineLimit on the picker.
+  // Recreate the menu when its label changes: SwiftUI can otherwise paint
+  // a longer selection into the old, shorter trigger even with correct AX bounds.
   if (Platform.OS === "ios") {
     return (
       <Host
@@ -590,11 +592,12 @@ export function ExpoSettingsPicker<T extends PickerValue>({
         style={[pickerHostStyle, pickerStyle]}
       >
         <SwiftUIMenu
+          key={selectedLabel}
           label={
             <SwiftUIText
               modifiers={[
                 font({ textStyle: "subheadline" }),
-                lineLimit(1),
+                lineLimit(3),
                 frame({ minWidth: 44, minHeight: 44 }),
               ]}
             >

@@ -46,27 +46,41 @@ async def test_vocabulary_lookup_and_delete_record_local_mutations(
 ):
     _enable_desktop_local_outbox(monkeypatch)
 
-    logged = await client.post(
-        "/api/vocabulary/log",
-        json={
-            "word": " Example ",
-            "source_type": "epub",
-            "source_id": "epub:learning-outbox:0",
-            "context_sentence": "An example sentence.",
-        },
-    )
-    log_id = logged.json()["id"]
-    deleted = await client.delete(f"/api/vocabulary/logs/{log_id}")
-
+    db_session.sync_session.join_transaction_mode = "create_savepoint"
+    payload = {
+        "operation_id": "lookup-local",
+        "learning_language": "en",
+        "item_type": "word",
+        "word": " Example ",
+        "source_type": "browser_extension",
+        "source_id": "https://example.org/",
+        "context_sentence": "An example sentence.",
+    }
+    logged = await client.post("/api/vocabulary/log", json=payload)
     assert logged.status_code == 201
+    log_id = logged.json()["id"]
+    assert logged.json()["operation_id"] == payload["operation_id"]
+    deleted = await client.delete(
+        f"/api/vocabulary/logs/{log_id}", params={"learning_language": "en"}
+    )
+
     assert deleted.status_code == 200
+    retry = await client.post("/api/vocabulary/log", json=payload)
+    assert retry.json() == logged.json()
+    history = await client.get("/api/vocabulary/logs?learning_language=en")
+    assert history.json() == []
+    changed = await client.post(
+        "/api/vocabulary/log", json={**payload, "word": "different"}
+    )
+    assert changed.status_code == 409
     rows = await _mutation_rows(db_session)
     assert [(row.entity_type, row.operation) for row in rows] == [
         ("vocabulary_lookup_log", "upsert"),
         ("vocabulary_lookup_log", "delete"),
     ]
     assert rows[0].mutation_class == "versioned_user_authored_record"
-    assert rows[0].payload_json["word"] == "example"
+    assert rows[0].payload_json["word"] == " Example "
+    assert rows[0].payload_json["canonical_text"] == "example"
     assert rows[0].payload_json["lookup_count"] == 1
     assert rows[1].mutation_class == "versioned_user_authored_record"
 
@@ -88,22 +102,30 @@ async def test_wordbook_import_active_and_delete_record_local_mutations(
 
     imported = await client.post(
         "/api/settings/wordbooks/import",
+        data={"learning_language": "en"},
         files={"file": ("Core.txt", b"alpha\nbeta\nalpha\n", "text/plain")},
     )
     book_id = imported.json()["item"]["id"]
-    before_deactivation = await client.get("/api/settings/wordbooks/active-entries")
+    before_deactivation = await client.get(
+        "/api/settings/wordbooks/active-entries?learning_language=en"
+    )
     lifetime = imported.json()["item"]["lifetime_id"]
     active = await client.patch(
         f"/api/settings/wordbooks/{book_id}/active",
-        json={"is_active": False, "book_lifetime_id": lifetime},
+        json={
+            "learning_language": "en",
+            "is_active": False,
+            "book_lifetime_id": lifetime,
+        },
     )
-    listed = await client.get("/api/settings/wordbooks")
+    listed = await client.get("/api/settings/wordbooks?learning_language=en")
     after_deactivation = await client.get(
-        "/api/settings/wordbooks/active-entries",
+        "/api/settings/wordbooks/active-entries?learning_language=en",
         headers={"If-None-Match": before_deactivation.headers["ETag"]},
     )
     deleted = await client.delete(
-        f"/api/settings/wordbooks/{book_id}", params={"book_lifetime_id": lifetime}
+        f"/api/settings/wordbooks/{book_id}",
+        params={"book_lifetime_id": lifetime, "learning_language": "en"},
     )
 
     assert imported.status_code == 200
@@ -111,7 +133,12 @@ async def test_wordbook_import_active_and_delete_record_local_mutations(
     assert active.json()["item"]["is_active"] is False
     assert listed.json()["items"][0]["is_active"] is False
     assert after_deactivation.status_code == 200
-    assert after_deactivation.json() == {"words": [], "phrases": [], "total": 0}
+    assert after_deactivation.json() == {
+        "learning_language": "en",
+        "words": [],
+        "phrases": [],
+        "total": 0,
+    }
     assert deleted.status_code == 200
     rows = await _mutation_rows(db_session)
     assert [(row.entity_type, row.operation) for row in rows] == [
@@ -136,28 +163,37 @@ async def test_wordbook_deactivation_persists_without_desktop_local_outbox(
     )
     imported = await client.post(
         "/api/settings/wordbooks/import",
+        data={"learning_language": "en"},
         files={"file": ("Core.txt", b"alpha\nbeta\n", "text/plain")},
     )
     book_id = imported.json()["item"]["id"]
-    before_deactivation = await client.get("/api/settings/wordbooks/active-entries")
+    before_deactivation = await client.get(
+        "/api/settings/wordbooks/active-entries?learning_language=en"
+    )
 
     active = await client.patch(
         f"/api/settings/wordbooks/{book_id}/active",
         json={
+            "learning_language": "en",
             "is_active": False,
             "book_lifetime_id": imported.json()["item"]["lifetime_id"],
         },
     )
-    listed = await client.get("/api/settings/wordbooks")
+    listed = await client.get("/api/settings/wordbooks?learning_language=en")
     after_deactivation = await client.get(
-        "/api/settings/wordbooks/active-entries",
+        "/api/settings/wordbooks/active-entries?learning_language=en",
         headers={"If-None-Match": before_deactivation.headers["ETag"]},
     )
 
     assert active.json()["item"]["is_active"] is False
     assert listed.json()["items"][0]["is_active"] is False
     assert after_deactivation.status_code == 200
-    assert after_deactivation.json() == {"words": [], "phrases": [], "total": 0}
+    assert after_deactivation.json() == {
+        "learning_language": "en",
+        "words": [],
+        "phrases": [],
+        "total": 0,
+    }
 
 
 @pytest.mark.asyncio
@@ -177,6 +213,7 @@ async def test_reading_enrollment_and_target_evidence_record_local_mutations(
             "sentence_text": "Review me.",
             "highlighted_items": [],
             "difficulty_type": "meaning",
+            "learning_language": "en",
             "enrollment_reason": "explicit_sentence",
         },
     )
@@ -194,7 +231,8 @@ async def test_reading_enrollment_and_target_evidence_record_local_mutations(
     snapshot = response.json()
     attempt_id = str(uuid4())
     start = {
-        "protocol_version": 2,
+        "protocol_version": 3,
+        "learning_language": "en",
         "domain": "reading-target",
         "target": target_id,
         "operation_id": str(uuid4()),
@@ -259,6 +297,7 @@ async def test_review_enrollment_rolls_back_when_local_outbox_write_fails(
                 "sentence_text": "The review item and outbox are one transaction.",
                 "highlighted_items": ["transaction"],
                 "difficulty_type": "vocabulary",
+                "learning_language": "en",
                 "enrollment_reason": "explicit_sentence",
             },
         )
@@ -283,6 +322,7 @@ async def test_sentence_study_record_records_local_mutation(
             "source_type": "epub",
             "source_id": source_id,
             "sentence_index": 0,
+            "learning_language": "en",
             "sentence_text": "A sentence to study.",
             "initial_response": "unclear",
             "unclear_choice": "vocabulary",

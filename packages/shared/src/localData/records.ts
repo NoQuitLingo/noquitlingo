@@ -4,6 +4,7 @@ import type { NavigationRequest } from "../clientCache/resources/navigation";
 import {
   LOCAL_DATA_LIMITS,
   normalizeLocalSearch,
+  type LocalBatch,
   type LocalCheckpoint,
   type LocalCollection,
   type LocalCursor,
@@ -31,6 +32,27 @@ export function projectedRecord(
     revision: fields.revision ?? null,
     value: localValue(JSON.parse(JSON.stringify(value))),
   };
+}
+/** Make the last entity page visible with its membership, without requiring a
+ * formerly valid near-limit page and checkpoint to fit in one storage batch. */
+export async function publishMembershipPage(
+  context: LocalReadContext,
+  upserts: LocalRecord[],
+  checkpoint: LocalCheckpoint,
+  ifCheckpoint?: LocalBatch["ifCheckpoint"],
+) {
+  // UTF-8 uses at most three bytes per UTF-16 code unit. Leave the rest of
+  // the budget for the bounded checkpoint, fences and validated row fields.
+  if (JSON.stringify(upserts).length > LOCAL_DATA_LIMITS.batchBytes / 4) {
+    await context.commit({ origin: "remote", upserts, ifCheckpoint });
+    upserts = [];
+  }
+  return context.commit({
+    origin: "remote",
+    upserts,
+    checkpoint,
+    ifCheckpoint,
+  });
 }
 export function recordObject(
   record: LocalRecord | null | undefined,
@@ -93,11 +115,16 @@ export async function readCheckpointRecords(
 }
 export async function readLocalWindow(
   context: LocalReadContext,
-  query: { collection: LocalCollection; parent?: string; search?: string },
+  query: {
+    collection: LocalCollection;
+    parent?: string;
+    search?: string;
+    after?: LocalCursor;
+  },
   limit: number,
 ): Promise<{ records: LocalRecord[]; hasMore: boolean }> {
   const rows: LocalRecord[] = [];
-  let after: LocalCursor | undefined;
+  let after = query.after;
   do {
     const page = await context.query({
       ...query,

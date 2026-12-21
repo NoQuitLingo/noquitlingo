@@ -23,8 +23,9 @@ const snapshot = (
   unfamiliar: string[] = [],
   mastered: string[] = [],
 ): HighlightStateResponse => ({
-  schema_version: 2,
-  revision: `v2:sha256:${"a".repeat(64)}`,
+  schema_version: 3,
+  learning_language: "en",
+  revision: `v3:sha256:${"a".repeat(64)}`,
   generated_at: "2026-07-14T00:00:00Z",
   wordbook: { words: wordbook, phrases: [] },
   unfamiliar: { words: unfamiliar, phrases: [] },
@@ -83,7 +84,7 @@ describe("useStudyHighlightSets", () => {
     ]);
     expect([...result.current.globalWordbookWordSet]).toEqual(["wordbook"]);
     expect(highlightStateApi.fetchRemote).toHaveBeenLastCalledWith(
-      null,
+      "en",
       expect.any(AbortSignal),
     );
   });

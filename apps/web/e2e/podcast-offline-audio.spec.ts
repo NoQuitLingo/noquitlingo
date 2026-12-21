@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fulfillClientPolicyRoute } from "./helpers/apiMock";
+import { fulfillClientCapabilitiesRoute } from "./helpers/apiMock";
 
 for (const useProxy of [false, true]) {
   test(`${useProxy ? "server-routed" : "direct"} downloads survive reload without provider credentials and support Range`, async ({
@@ -23,9 +23,12 @@ for (const useProxy of [false, true]) {
       "https://podcast-audio.test/fixture-provider-audio?signature=private";
     const proxyAudioPath = "/api/podcast/episode/42/download";
     if (useProxy) {
-      await page.route("**/api/client-policy", async (route) => {
+      await page.route("**/api/client-capabilities", async (route) => {
         expect(
-          await fulfillClientPolicyRoute(route, new URL(route.request().url())),
+          await fulfillClientCapabilitiesRoute(
+            route,
+            new URL(route.request().url()),
+          ),
         ).toBe(true);
       });
     }

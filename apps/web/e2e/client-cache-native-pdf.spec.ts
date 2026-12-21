@@ -13,10 +13,11 @@ import {
   type PdfReaderSession,
 } from "../../../packages/shared/src/utils/pdfReaderSession";
 
+type NativePdfPacket = { message?: { type?: string; operation?: string } };
 type NativePdfFixtureWindow = Window & {
-  __nativeFixtureSession: PdfReaderSession;
-  __nativePackets: Array<{ message?: { type?: string; operation?: string } }>;
-  __nativePdfCacheRequest: (
+  __nativeFixtureSession?: PdfReaderSession;
+  __nativePackets?: NativePdfPacket[];
+  __nativePdfCacheRequest?: (
     packet: string,
     session: PdfReaderSession,
   ) => Promise<void>;
@@ -125,14 +126,17 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   // real PDF.js display build. withCredentials:false alone leaks this cookie.
   // Exercise real v2 worker lookup and inherited geometry/font resources across
   // the native cache bridge, refreshes, retirement, and authenticated Range reads.
-  const bytes = createTwoPagePdfBytes(100_000, true);
+  // The resumed page must lack embedded text: a failed optional extraction
+  // must not offer retry when PDF.js already supplied selectable text.
+  const bytes = createTwoPagePdfBytes(100_000, true, "graphic");
   let rangeReads = 0;
   let headReads = 0;
   let fullDocumentGets = 0;
   const revision = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
   await page.addInitScript(
     ({ token, sourceId }) => {
-      const session = {
+      const packets: NativePdfPacket[] = [];
+      const session: PdfReaderSession = {
         version: 1,
         id: crypto.randomUUID(),
         sourceId,
@@ -145,21 +149,22 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       };
       Object.assign(window, {
         __nativeFixtureSession: session,
-        __nativePackets: [],
+        __nativePackets: packets,
         __lumoraNativePdfBootstrap: { session, accessToken: token },
         ReactNativeWebView: {
           postMessage: (value: string) => {
             const packet = JSON.parse(value);
-            (window as NativePdfFixtureWindow).__nativePackets.push(packet);
+            packets.push(packet);
             if (
               ["PDF_CACHE_REQUEST", "PDF_PROGRESS_REQUEST"].includes(
                 packet.message?.type,
               )
-            )
-              void (window as NativePdfFixtureWindow).__nativePdfCacheRequest(
-                value,
-                session,
-              );
+            ) {
+              const fixture = window as NativePdfFixtureWindow;
+              if (typeof fixture.__nativePdfCacheRequest !== "function")
+                throw new Error("Missing native PDF cache bridge");
+              void fixture.__nativePdfCacheRequest(value, session);
+            }
           },
         },
       });
@@ -191,6 +196,13 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     if (pathname === "/src/lib/browserRuntime.ts")
       browserRuntimeRequests.push(pathname);
   });
+  const nativePackets = () =>
+    page.evaluate(() => {
+      const packets = (window as NativePdfFixtureWindow).__nativePackets;
+      if (!Array.isArray(packets))
+        throw new Error("Missing native PDF packets");
+      return packets;
+    });
   await installStrictApiMock(page, "native PDF cache", async (route, url) => {
     if (url.pathname === "/api/logs") {
       await route.fulfill({ status: 204 });
@@ -214,7 +226,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
         await route.fulfill({
           json: {
             ...body,
-            progress_version: String(writes.length + 1).padStart(64, "0"),
+            progress_version: String(writes.length + 2).padStart(64, "0"),
             updated_at: null,
           },
         });
@@ -230,17 +242,19 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
         textWindowRequests++;
         if (phase === "cold") {
           expect(
-            await page.evaluate(() =>
-              (window as NativePdfFixtureWindow).__nativePackets.some(
-                (packet) => packet.message?.type === "PDF_PAGE_RENDERED",
-              ),
+            (await nativePackets()).some(
+              (packet) => packet.message?.type === "PDF_PAGE_RENDERED",
             ),
           ).toBe(true);
         }
       }
       if (isDirectoryRead || isResumeRead) {
         reads.push({ phase: requestedPhase, path: url.pathname });
-        if (requestedPhase === "held" || requestedPhase === "other-account")
+        if (
+          (requestedPhase === "warm" && isResumeRead) ||
+          requestedPhase === "held" ||
+          requestedPhase === "other-account"
+        )
           await barrier;
       }
       if (isDirectoryRead || isTextWindow)
@@ -288,7 +302,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
                   isTextWindow && !textExtractionRecovered
                     ? [
                         {
-                          page_index: 0,
+                          page_index: 1,
                           status: "unavailable",
                           error_code: "pdf_text_extraction_failed",
                         },
@@ -310,7 +324,9 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
                 writes.at(-1)?.anchor.index ??
                 (requestedPhase === "cold" ? 1 : 0),
             },
-            progress_version: String(writes.length + 1).padStart(64, "0"),
+            progress_version: String(
+              requestedPhase === "cold" ? 1 : writes.length + 2,
+            ).padStart(64, "0"),
             is_completed: writes.length > 0,
             updated_at: null,
           },
@@ -363,6 +379,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   const send = async (message: unknown) =>
     page.evaluate((payload) => {
       const session = (window as NativePdfFixtureWindow).__nativeFixtureSession;
+      if (!session) throw new Error("Missing native PDF fixture session");
       window.dispatchEvent(
         new MessageEvent("message", {
           data: JSON.stringify({
@@ -376,12 +393,8 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       );
     }, message);
 
-  const nativeMessages = () =>
-    page.evaluate(() =>
-      (window as NativePdfFixtureWindow).__nativePackets.map(
-        (packet) => packet.message,
-      ),
-    );
+  const nativeMessages = async () =>
+    (await nativePackets()).map((packet) => packet.message);
   const readyMessage = expect.objectContaining({
     type: "PDF_READY",
     sourceId,
@@ -422,13 +435,15 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   expect(authRequests).toEqual([]);
   expect(writes).toEqual([]);
   expect(
-    await page.evaluate(() =>
-      (window as NativePdfFixtureWindow).__nativePackets.filter(
-        (packet) => packet.message?.type === "PDF_CONTENT_CHANGED",
-      ),
+    (await nativePackets()).filter(
+      (packet) => packet.message?.type === "PDF_CONTENT_CHANGED",
     ),
   ).toEqual([]);
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  const reloadText = page.getByRole("button", {
+    name: "Reload selectable text",
+  });
+  await expect(reloadText).toBeVisible();
+  await expect(reloadText).toHaveText("");
   // Resume/owner setup may retire an initial request. Keep the provider failed
   // until the explicit retry, rather than letting an aborted first read consume
   // a one-shot failure and make this scenario accidentally succeed.
@@ -438,8 +453,8 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   await page.clock.fastForward(1_000);
   expect(textWindowRequests).toBe(failedTextReads);
   textExtractionRecovered = true;
-  await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await reloadText.click();
+  await expect(reloadText).toHaveCount(0);
   expect(textWindowRequests).toBe(failedTextReads + 1);
   await page.clock.fastForward(1_000);
   expect(writes).toEqual([]);
@@ -453,18 +468,29 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     "unrelated-browser-token",
   );
 
+  // Observe the local bookmark before the newer server bookmark moves it back.
   phase = "warm";
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expectReady();
-  await expectCurrentPage(1);
-  await expect
-    .poll(() => reads.filter((read) => read.phase === "warm").length)
-    .toBe(1);
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expectReady();
+    await expectCurrentPage(1);
+    await expect
+      .poll(() => reads.filter((read) => read.phase === "warm").length)
+      .toBe(1);
+  } finally {
+    release();
+  }
+  await expectCurrentPage(0);
   await expect(page.getByRole("status")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Reload selectable text" }),
+  ).toHaveCount(0);
 
   await page.clock.fastForward(3_600_001);
   phase = "held";
+  barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   try {
     await page.reload({ waitUntil: "domcontentloaded" });
     await expectReady();
@@ -476,9 +502,9 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     await expect
       .poll(() => reads.filter((read) => read.phase === "held").length)
       .toBe(2);
-    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole("button", { name: "Reload selectable text" }),
+    ).toHaveCount(0);
     await send({ type: "GO_TO_PAGE", pageIndex: 1 });
     await expectCurrentPage(1);
     await page.waitForTimeout(650);
@@ -489,15 +515,13 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   }
   await expect.poll(() => writes.length).toBeGreaterThan(0);
   await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (window as NativePdfFixtureWindow).__nativePackets.filter(
-            (packet) =>
-              packet.message?.type === "PDF_CONTENT_CHANGED" &&
-              packet.message.operation === "progress",
-          ).length,
-      ),
+    .poll(
+      async () =>
+        (await nativePackets()).filter(
+          (packet) =>
+            packet.message?.type === "PDF_CONTENT_CHANGED" &&
+            packet.message.operation === "progress",
+        ).length,
     )
     .toBeGreaterThan(0);
   for (const write of writes)

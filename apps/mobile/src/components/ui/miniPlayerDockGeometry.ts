@@ -33,19 +33,27 @@ export function getMiniPlayerDockPose(
   progress: number,
   leftInset = 0,
   rightInset = 0,
+  maxWidth = Infinity,
+  physicalRightEdge = rightInset === 0,
 ) {
   "worklet";
   const p = clampUnit(progress);
-  const leftGutter = MINI_PLAYER_GUTTER + leftInset;
-  const rightGutter = MINI_PLAYER_GUTTER + rightInset;
+  // Centre a bounded plate, but always dock against the actual safe edge.
+  // Derive both from the same measured host, including during a resize.
+  const available = width - leftInset - rightInset - 2 * MINI_PLAYER_GUTTER;
+  const extraGutter = Math.max(0, (available - maxWidth) / 2);
+  const leftGutter = MINI_PLAYER_GUTTER + leftInset + extraGutter;
+  const rightGutter = MINI_PLAYER_GUTTER + rightInset + extraGutter;
   const expandedWidth = Math.max(
     MINI_PLAYER_HEIGHT,
     width - leftGutter - rightGutter,
   );
-  const atScreenEdge = rightInset === 0 && expandedWidth > DOCKED_HIT_WIDTH;
+  const atScreenEdge =
+    physicalRightEdge && extraGutter === 0 && expandedWidth > DOCKED_HIT_WIDTH;
   const foldedWidth = atScreenEdge ? DOCKED_HIT_WIDTH : MINI_PLAYER_HEIGHT;
   const surfaceWidth = expandedWidth + (foldedWidth - expandedWidth) * p;
-  const marginRight = rightGutter * (atScreenEdge ? 1 - p : 1);
+  const gutterTravel = atScreenEdge ? rightGutter : extraGutter;
+  const marginRight = rightGutter - gutterTravel * p;
   // Most of the larger cover sits inward of Android's system-Back zone. The
   // physical edge still belongs to the OS; the whole 68pt target stays onscreen.
   const foldedCenter = atScreenEdge
@@ -56,7 +64,7 @@ export function getMiniPlayerDockPose(
     0,
     expandedWidth -
       foldedWidth +
-      (atScreenEdge ? rightGutter : 0) +
+      gutterTravel +
       foldedCenter -
       29,
   );
@@ -83,6 +91,7 @@ export function getMiniPlayerDockPose(
   return {
     progress: p,
     atScreenEdge,
+    travel,
     expandedX: leftGutter + 29,
     expandedLeft: leftGutter,
     expandedWidth,

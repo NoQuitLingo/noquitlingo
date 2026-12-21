@@ -29,6 +29,7 @@ const request = vi.fn();
 const task: ReviewWorkspaceTask = {
   key: "podcast_clip:26",
   kind: "podcast_clip",
+  learning_language: "en",
   item_id: 26,
   source_id: "feed:1",
   unit_id: "episode:3",

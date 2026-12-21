@@ -12,8 +12,9 @@ import type { PracticeDay, PracticeSession, PracticeStep } from "./types";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface PracticeHistoryTimelineProps {
+  learningLanguage: string;
   onRestoreSession: (sessionId: number) => void;
-  onContinueSession?: (sessionId: number) => Promise<void> | void;
+  onContinueSession?: (session: PracticeSession) => Promise<void> | void;
 }
 
 const formatSessionTime = (
@@ -93,6 +94,7 @@ const getLatestUserMessage = (session: PracticeSession) => {
 };
 
 export default function PracticeHistoryTimeline({
+  learningLanguage,
   onRestoreSession,
   onContinueSession,
 }: PracticeHistoryTimelineProps) {
@@ -112,7 +114,7 @@ export default function PracticeHistoryTimeline({
     let cancelled = false;
     setLoading(true);
     setError(null);
-    getPracticeDays()
+    getPracticeDays({ learningLanguage })
       .then((response) => {
         if (!cancelled) setDays(response.items || []);
       })
@@ -137,16 +139,18 @@ export default function PracticeHistoryTimeline({
     return () => {
       cancelled = true;
     };
-  }, [loadRetryKey]);
+  }, [loadRetryKey, learningLanguage]);
 
-  const handleContinue = async (sessionId: number) => {
-    setContinuingSessionId(sessionId);
+  const handleContinue = async (session: PracticeSession) => {
+    setContinuingSessionId(session.id);
     setContinueError(null);
     try {
       if (onContinueSession) {
-        await onContinueSession(sessionId);
+        await onContinueSession(session);
       } else {
-        await continuePracticeSession(sessionId);
+        await continuePracticeSession(session.id, {
+          learning_language: session.learning_language,
+        });
       }
     } catch (err) {
       const feedback = resolveWebActionFailure(
@@ -316,7 +320,7 @@ export default function PracticeHistoryTimeline({
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => void handleContinue(session.id)}
+                      onClick={() => void handleContinue(session)}
                       disabled={continuingSessionId === session.id}
                       className="rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary disabled:opacity-60"
                     >

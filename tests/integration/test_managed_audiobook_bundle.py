@@ -6,11 +6,13 @@ import json
 from threading import Event
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import event, func, select
 from httpx import ASGITransport, AsyncClient
 
 from app.api.routers.content_interfaces import content_player
 from app.core.db import get_db
+from app.models.content.audiobook_orm import AudiobookFeed, AudiobookSubscription
 from app.models.content.audiobook_transcript_orm import (
     AudiobookTranscriptDocument,
     AudiobookTranscriptSelection,
@@ -29,6 +31,7 @@ from app.services.content.audiobook.transcript_document import (
 )
 from app.services.content.core.content_payloads import source_unit_content_options
 from app.services.content.core.library_entries import include_verified_item
+from app.services.learning.vocabulary_lookup_service import verify_lookup_source
 from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_audiobook_upload import audio  # noqa: F401
 from tests.integration.test_managed_audiobook_routes import (
@@ -64,7 +67,9 @@ def route(book, *, unified=True, track=0):
     )
 
 
-async def replace_selected(audio, book, *, user="alice", text="Explicit replacement."):
+async def replace_selected(
+    audio, book, *, user="alice", text="Explicit replacement.", language="en"
+):
     prepared = prepare_transcript_document(
         [
             AudiobookTranscriptSegment(start_time=1.0, end_time=2.0, text=text),
@@ -78,7 +83,7 @@ async def replace_selected(audio, book, *, user="alice", text="Explicit replacem
         publication = await publish_normalized_transcript(
             db,
             identity=read.default.identity,
-            language="en",
+            language=language,
             document=document,
         )
         await replace_transcript_selection(
@@ -89,6 +94,46 @@ async def replace_selected(audio, book, *, user="alice", text="Explicit replacem
         )
         await db.commit()
         return publication
+
+
+@pytest.mark.asyncio
+async def test_lookup_uses_private_track_selection_and_sampled_language(
+    audio, tmp_path
+):
+    async with audio.engine.begin() as connection:
+        for model in (AudiobookFeed, AudiobookSubscription):
+            await connection.run_sync(model.__table__.create)
+    async with AsyncClient(
+        transport=ASGITransport(app=await client_app(audio)), base_url="http://test"
+    ) as client:
+        ready, _ = await uploaded(client, audio, tmp_path)
+        book = ready["item_id"]
+        original = (await client.get(route(book), headers=AUTH)).json()["metadata"]
+
+    async def verify(revision, user="alice"):
+        async with audio.sessions() as db:
+            await verify_lookup_source(
+                db,
+                user_id=user,
+                source_type="audiobook",
+                source_id=original["track_id"],
+                learning_language="en",
+                content_revision=revision,
+            )
+
+    await verify(original["subtitle_revision"])
+    with pytest.raises(HTTPException, match="learning_source_revision_conflict"):
+        await verify(original["subtitle_revision"], "stranger")
+    replacement = await replace_selected(
+        audio,
+        book,
+        text="La mesa de la cocina grande tiene el pan y la leche.",
+        language="und",
+    )
+    with pytest.raises(HTTPException, match="learning_source_revision_conflict"):
+        await verify(original["subtitle_revision"])
+    with pytest.raises(HTTPException, match="learning_source_language_conflict"):
+        await verify(replacement.transcript_revision)
 
 
 @pytest.mark.asyncio

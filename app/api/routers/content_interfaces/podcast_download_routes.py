@@ -136,7 +136,7 @@ async def stream_episode_media_internal(
 ) -> Response:
     """Serve one authenticated, bounded slice to the trusted Nginx data plane."""
 
-    require_podcast_audio_relay_allowed()
+    require_podcast_audio_relay_allowed(user_id=None)
     identity = await resolve_podcast_media_identity(db, episode_id)
     if identity is None:
         raise HTTPException(status_code=404, detail="Episode not found")
@@ -275,8 +275,7 @@ async def authorize_episode_media(
 ) -> Response:
     """Authorize every public cache lookup without fetching media bytes."""
 
-    _ = user_id
-    require_podcast_audio_relay_allowed()
+    require_podcast_audio_relay_allowed(user_id)
     try:
         identity = await resolve_podcast_media_identity(db, episode_id)
     except InsecurePodcastAudioError:
@@ -300,8 +299,7 @@ async def download_episode_head(
     user_id: str = Depends(get_podcast_download_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    _ = user_id
-    require_podcast_audio_relay_allowed()
+    require_podcast_audio_relay_allowed(user_id)
 
     audio_url = await podcast_service.get_episode_audio_url(db, episode_id)
     if not audio_url:
@@ -389,7 +387,7 @@ async def get_podcast_playback_token(
     user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     db: AsyncSession = Depends(get_db),
 ):
-    require_podcast_audio_relay_allowed()
+    require_podcast_audio_relay_allowed(user_id)
     audio_url = await podcast_service.get_episode_audio_url(db, episode_id)
     if not audio_url:
         raise HTTPException(status_code=404, detail="Episode not found")
@@ -415,7 +413,7 @@ async def get_podcast_playback_tokens(
     user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     db: AsyncSession = Depends(get_db),
 ):
-    require_podcast_audio_relay_allowed()
+    require_podcast_audio_relay_allowed(user_id)
     seen: set[int] = set()
     tokens: list[PodcastPlaybackTokenItem] = []
     expires_in = settings.PODCAST_PLAYBACK_TOKEN_EXPIRE_MINUTES * 60
@@ -553,8 +551,7 @@ async def download_episode(
     user_id: str = Depends(get_podcast_download_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    _ = user_id
-    require_podcast_audio_relay_allowed()
+    require_podcast_audio_relay_allowed(user_id)
 
     audio_url = await podcast_service.get_episode_audio_url(db, episode_id)
     if not audio_url:

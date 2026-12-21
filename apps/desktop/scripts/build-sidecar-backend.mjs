@@ -3,6 +3,7 @@ import { chmodSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { isolatedChildEnv } from "../src/main/isolatedChildEnv.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -50,7 +51,7 @@ function runCommand(command, args, cwd = repoRoot) {
     cwd,
     stdio: "inherit",
     shell: isWin,
-    env: process.env,
+    env: isolatedChildEnv(process.env),
   });
 
   if (result.status !== 0) {

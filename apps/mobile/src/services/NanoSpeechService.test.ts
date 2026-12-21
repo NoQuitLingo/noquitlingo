@@ -17,6 +17,10 @@ const native = vi.hoisted(() => ({
   englishUri: "file:///local/english.gz",
   englishBytes: Uint8Array.of(1),
 }));
+vi.mock("react-native", () => ({
+  AppState: { currentState: "active" },
+  NativeModules: { Onnxruntime: { install: vi.fn() } },
+}));
 vi.mock("onnxruntime-react-native", () => ({
   InferenceSession: { create: native.createSession },
 }));

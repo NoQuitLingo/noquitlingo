@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { getSafeSidePadding } from "../../lib/mobileWindowInsets";
 import type { AiConsentFeature } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { ExplanationLocale } from "@lumoralingo/shared";
@@ -140,8 +141,7 @@ export function AiConsentOptions({
     ? undefined
     : {
         paddingTop: insets.top,
-        paddingLeft: insets.left,
-        paddingRight: insets.right,
+        ...getSafeSidePadding(insets),
       };
   const footerInset = { paddingBottom: Math.max(insets.bottom, 16) };
   const finish = "finish" in navigation ? navigation.finish : undefined;

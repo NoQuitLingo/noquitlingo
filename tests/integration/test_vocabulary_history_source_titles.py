@@ -1,4 +1,5 @@
 import pytest
+from sqlalchemy import update
 
 from app.models.content.library_entry_orm import LibraryEntry
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit, VocabLearningLog
@@ -23,6 +24,7 @@ async def _seed_indexed_epub(db_session, *, source_id: str) -> None:
         item_id="local-book-running",
         title="What I Talk About When I Talk About Running",
         item_type="book",
+        active_epub_artifact_key="a" * 64,
         status="active",
         detail_json={
             "local_book_id": "local-book-running",
@@ -70,7 +72,11 @@ async def test_vocabulary_history_uses_indexed_epub_book_title(
     await _seed_indexed_epub(db_session, source_id=source_id)
 
     payload = {
+        "learning_language": "en",
+        "item_type": "word",
+        "operation_id": "log-title",
         "word": "odometer",
+        "content_revision": "a" * 64,
         "source_type": "epub",
         "source_id": source_id,
         "context_sentence": "I checked the odometer.",
@@ -93,7 +99,12 @@ async def test_vocabulary_history_uses_indexed_epub_book_title(
 
     response = await client.get(
         "/api/vocabulary/logs",
-        params={"source_id": source_id, "limit": 20},
+        params={
+            "learning_language": "en",
+            "item_type": "word",
+            "source_id": source_id,
+            "limit": 20,
+        },
     )
 
     assert response.status_code == 200
@@ -106,7 +117,7 @@ async def test_vocabulary_history_uses_indexed_epub_book_title(
 
     contexts_response = await client.get(
         "/api/vocabulary/contexts",
-        params={"word": "odometer"},
+        params={"learning_language": "en", "item_type": "word", "word": "odometer"},
     )
 
     assert contexts_response.status_code == 200
@@ -123,12 +134,16 @@ async def test_vocabulary_history_keeps_title_snapshot_for_unavailable_epub_unit
 ):
     indexed_source_id = "epub:64d50c7705d006b6@u8:3"
     historical_source_id = "epub:64d50c7705d006b6@u7:3"
-    await _seed_indexed_epub(db_session, source_id=indexed_source_id)
+    await _seed_indexed_epub(db_session, source_id=historical_source_id)
 
     logged = await client.post(
         "/api/vocabulary/log",
         json={
+            "learning_language": "en",
+            "item_type": "word",
+            "operation_id": "log-title",
             "word": "odometer",
+            "content_revision": "a" * 64,
             "source_type": "epub",
             "source_id": historical_source_id,
             "context_sentence": "I checked the odometer.",
@@ -137,10 +152,20 @@ async def test_vocabulary_history_keeps_title_snapshot_for_unavailable_epub_unit
         },
     )
     assert logged.status_code == 201
+    await db_session.execute(
+        update(SourceItemUnit)
+        .where(SourceItemUnit.source_id == historical_source_id)
+        .values(source_id=indexed_source_id)
+    )
 
     response = await client.get(
         "/api/vocabulary/logs",
-        params={"source_id": historical_source_id, "limit": 20},
+        params={
+            "learning_language": "en",
+            "item_type": "word",
+            "source_id": historical_source_id,
+            "limit": 20,
+        },
     )
 
     assert response.status_code == 200
@@ -162,7 +187,11 @@ async def test_vocabulary_history_does_not_invent_missing_chapter_title(
     logged = await client.post(
         "/api/vocabulary/log",
         json={
+            "learning_language": "en",
+            "item_type": "word",
+            "operation_id": "log-title",
             "word": "odometer",
+            "content_revision": "a" * 64,
             "source_type": "epub",
             "source_id": source_id,
             "context_sentence": "I checked the odometer.",
@@ -173,7 +202,12 @@ async def test_vocabulary_history_does_not_invent_missing_chapter_title(
 
     response = await client.get(
         "/api/vocabulary/logs",
-        params={"source_id": source_id, "limit": 20},
+        params={
+            "learning_language": "en",
+            "item_type": "word",
+            "source_id": source_id,
+            "limit": 20,
+        },
     )
 
     assert response.status_code == 200

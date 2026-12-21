@@ -364,7 +364,9 @@ async def test_batch_overload_returns_whole_batch_429_with_retry_after(
 
     with pytest.raises(ApplicationError) as exc:
         await router.detect_collocations_batch(
-            router.DetectCollocationsBatchRequest(sentences=["slow", "busy"]),
+            router.DetectCollocationsBatchRequest(
+                learning_language="en", sentences=["slow", "busy"]
+            ),
             session_factory=_session_factory,
         )
 

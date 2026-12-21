@@ -317,20 +317,12 @@ describe("audiobook api", () => {
     ).toBe("/player/audiobook/book%20one?origin=remote&track=3");
   });
 
-  it("sends remote transcription url without API keys", async () => {
-    await transcribeAudiobook(
-      "book one",
-      2,
-      true,
-      "http://worker/api/transcribe",
-    );
+  it("requests transcription without delegating to a Podcast worker", async () => {
+    await transcribeAudiobook("book one", 2, true, "remote");
 
     expect(mocks.apiPost).toHaveBeenCalledWith(
       "/api/content/audiobook/book%20one/transcribe?track=2",
-      {
-        force: true,
-        remote_url: "http://worker/api/transcribe",
-      },
+      { force: true },
     );
   });
 });

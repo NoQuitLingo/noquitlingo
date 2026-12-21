@@ -5,6 +5,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import openapiTS, { astToString, COMMENT_HEADER } from "openapi-typescript";
+import { generateLanguageContract } from "./generate-language-contract.mjs";
 import { generateAssistantContract } from "./generate-assistant-contract.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -68,10 +69,16 @@ async function readOpenApiFromStdin() {
   }
 }
 
-async function generateSchemaDeclaration({ useStdin = false } = {}) {
+async function generateSchemaDeclaration({
+  useStdin = false,
+  check = false,
+} = {}) {
   const openapi = useStdin
     ? await readOpenApiFromStdin()
     : exportCurrentOpenApi();
+  if (!useStdin || openapi.components?.schemas?.VocabularyLogRequest) {
+    await generateLanguageContract(repoRoot, openapi, check);
+  }
   const ast = await openapiTS(openapi);
   return COMMENT_HEADER + astToString(ast);
 }
@@ -128,6 +135,7 @@ async function main() {
   await generateAssistantContract(repoRoot, args.has("--check"));
   const generated = await generateSchemaDeclaration({
     useStdin: args.has("--stdin"),
+    check: args.has("--check"),
   });
   if (args.has("--check")) {
     await checkDestinations(generated);

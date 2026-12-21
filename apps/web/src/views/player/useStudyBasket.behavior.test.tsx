@@ -32,8 +32,8 @@ const remoteBookmark = {
   sentenceIndex: 1,
   sourceId: "source:1",
   chapterId: identity.chapterId,
-  mediaRevision: identity.mediaRevision,
-  transcriptRevision: identity.transcriptRevision,
+  mediaRevision: "audio-previous",
+  transcriptRevision: "transcript-previous",
   startTime: 2,
   endTime: 4,
 };
@@ -73,7 +73,7 @@ describe("Audiobook Study Basket saves", () => {
     vi.mocked(stageWebAudiobookStudyBasket).mockImplementation(
       async (input) => {
         const staged: LocalAudiobookStudyDocument = {
-          schema: 1,
+          schema: 2,
           ...input,
           scopeId: buildAudiobookStudyScopeId(input.identity),
           serverVersion: 1,
@@ -123,9 +123,49 @@ describe("Audiobook Study Basket saves", () => {
     act(() => basket.current.removeBookmarkedSentence(bookmark.key));
     await elapseSaveWindow();
     expect(syncWebAudiobookStudyBasket).toHaveBeenCalledTimes(2);
+    expect(
+      vi.mocked(stageWebAudiobookStudyBasket).mock.lastCall?.[0].collections
+        .bookmarkedSentences,
+    ).toEqual([remoteBookmark]);
     expect(basket.current.bookmarkedSentences.map((item) => item.key)).toEqual([
       "remote",
     ]);
+  });
+
+  it("keeps the original track when a historical unclear mark is revisited", async () => {
+    const mark = {
+      ...remoteBookmark,
+      key: "earlier",
+      markedAtTime: 2,
+      markCount: 1,
+      jumpCount: 0,
+      lastMarkedAt: "2026-06-15T00:00:00Z",
+      autoReplayCountUsed: 0,
+      transcriptRevision: null,
+    };
+    vi.mocked(loadWebAudiobookStudyBasket).mockResolvedValueOnce({
+      schema: 2,
+      ownerScope: "account-a",
+      scopeId: buildAudiobookStudyScopeId(identity),
+      identity,
+      serverVersion: 2,
+      localSequence: 1,
+      localUpdatedAt: 1,
+      pending: null,
+      removedItems: [],
+      revivedItems: [],
+      collections: {
+        lookupItems: [],
+        bookmarkedSentences: [],
+        unclearMarks: [mark],
+      },
+    });
+    const basket = await openBasket();
+    act(() => basket.current.incrementUnclearMarkJump(mark.key));
+    expect(
+      vi.mocked(stageWebAudiobookStudyBasket).mock.lastCall?.[0].collections
+        .unclearMarks,
+    ).toEqual([{ ...mark, jumpCount: 1 }]);
   });
 
   it("leaves a failed save pending without re-staging it", async () => {
@@ -137,7 +177,13 @@ describe("Audiobook Study Basket saves", () => {
     await elapseSaveWindow();
     await elapseSaveWindow();
 
-    expect(basket.current.bookmarkedSentences).toEqual([bookmark]);
+    expect(basket.current.bookmarkedSentences).toEqual([
+      {
+        ...bookmark,
+        mediaRevision: identity.mediaRevision,
+        transcriptRevision: identity.transcriptRevision,
+      },
+    ]);
     expect(stageWebAudiobookStudyBasket).toHaveBeenCalledTimes(1);
     expect(syncWebAudiobookStudyBasket).toHaveBeenCalledTimes(1);
   });

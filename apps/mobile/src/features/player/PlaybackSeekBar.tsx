@@ -35,8 +35,6 @@ type PlaybackSeekBarProps = {
   positionMillis: number;
   syncBlocked?: boolean;
   testIDPrefix: string;
-  thumbTone?: "primary" | "foreground";
-  trackTone?: "primary" | "subtle";
 };
 
 /**
@@ -52,8 +50,6 @@ export function PlaybackSeekBar({
   positionMillis,
   syncBlocked: isExternalSyncBlocked = false,
   testIDPrefix,
-  thumbTone = "primary",
-  trackTone = "primary",
 }: PlaybackSeekBarProps) {
   // Some playback owners use 1 ms as the unknown-duration sentinel.
   const hasDuration = Number.isFinite(durationMillis) && durationMillis > 1;
@@ -208,10 +204,14 @@ export function PlaybackSeekBar({
     trackWidth,
   ]);
 
+  // A flex-sized fill can resize before onLayout updates the thumb. Keep
+  // both on the same measured track during a panel change. Only this style
+  // depends on layout; position updates remain transform-only.
+  const fillBounds = useAnimatedStyle(() => ({ width: trackWidth.value }));
   const fillStyle = useAnimatedStyle(() => {
     const width = Math.max(trackWidth.value, 0);
     return {
-      // The fill itself is full width and moves behind the clipped track.
+      // The full-width fill moves inside its own clip.
       // Hide it until layout is known; translateX=0 at width 0 would
       // otherwise flash a completely filled black track during startup.
       opacity: width > 0 ? 1 : 0,
@@ -225,7 +225,7 @@ export function PlaybackSeekBar({
     return {
       // Zero can be placed without a measurement. A resumed thumb cannot:
       // painting it at translateX=0 would briefly show a false rewind.
-      opacity: width > 0 || progress.value === 0 ? 1 : 0,
+      opacity: hasDuration && (width > 0 || progress.value === 0) ? 1 : 0,
       transform: [
         {
           translateX: Math.max(
@@ -249,8 +249,22 @@ export function PlaybackSeekBar({
     <GestureDetector gesture={seekGesture}>
       <View
         testID={`${testIDPrefix}-touch-target`}
+        accessible
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="adjustable"
+        accessibilityActions={canSeek ? [{ name: "increment" }, { name: "decrement" }] : []}
+        onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+          if (!canSeek || isDragging.value || isSeekPending.value ||
+              (actionName !== "increment" && actionName !== "decrement")) return;
+          const current = livePositionMillis?.value ?? syncedPositionMillis.value;
+          const step = actionName === "increment" ? 10000 : -10000;
+          const next = Math.max(0, Math.min(durationMillis, current + step));
+          if (next === current) return;
+          isSeekPending.value = true;
+          hasCommittedSeekPreview.value = true;
+          progress.value = next / durationMillis;
+          void commitSeek(next);
+        }}
         accessibilityState={{ disabled: !canSeek }}
         accessibilityValue={
           hasDuration
@@ -265,14 +279,10 @@ export function PlaybackSeekBar({
         style={styles.touchTarget}
       >
         <PlaybackSeekTrack
-          {...{
-            testIDPrefix,
-            trackTone,
-            thumbTone,
-            fillStyle,
-            thumbStyle,
-            nativeViewGeneration,
-          }}
+          testIDPrefix={testIDPrefix}
+          fillStyle={[fillBounds, fillStyle]}
+          thumbStyle={thumbStyle}
+          nativeViewGeneration={nativeViewGeneration}
         />
       </View>
     </GestureDetector>

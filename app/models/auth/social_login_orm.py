@@ -15,6 +15,11 @@ class SocialLoginAttempt(Base):
     id: Mapped[str] = mapped_column(String(43), primary_key=True)
     provider: Mapped[str] = mapped_column(String(6))
     channel: Mapped[str] = mapped_column(String(7))
+    # Null bindings are pre-upgrade attempts and cannot be claimed on either surface.
+    surface: Mapped[str | None] = mapped_column(String(6))
+    flow: Mapped[str | None] = mapped_column(String(12))
+    client_id: Mapped[str | None] = mapped_column(Text)
+    redirect_uri: Mapped[str | None] = mapped_column(Text)
     nonce: Mapped[str] = mapped_column(String(43))
     challenge: Mapped[str] = mapped_column(String(64))
     terms_version: Mapped[str | None] = mapped_column(String(32))

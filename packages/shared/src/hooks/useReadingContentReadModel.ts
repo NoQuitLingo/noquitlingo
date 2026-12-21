@@ -42,9 +42,8 @@ import type {
 } from "../utils/readingBookmarkController";
 import { withReadingBookmarkAnchor } from "../utils/readingBookmarkController";
 import { rememberActiveReading } from "../localData/features/reading";
-import { isSentenceStudyCapableBundle } from "../utils/sentenceStudyCapabilities";
 import {
-  prepareLearningContent,
+  prepareReadingLookups,
   prepareReadingReviewContent,
 } from "../localData/features/learning";
 
@@ -84,6 +83,7 @@ export function useReadingContentReadModel({
   prepareProgress,
   createBookmark,
   reviewItemId,
+  prepareOnOpen = true,
   enabled = true,
   ownerEpoch = 0,
   queryClient,
@@ -100,6 +100,8 @@ export function useReadingContentReadModel({
   prepareProgress?: PrepareReadingProgress;
   createBookmark?: ReadingBookmarkFactory;
   reviewItemId?: string | number;
+  /** Provisional loads can read material without registering it for offline preparation. */
+  prepareOnOpen?: boolean;
   enabled?: boolean;
   ownerEpoch?: number;
   queryClient?: QueryClient;
@@ -161,19 +163,21 @@ export function useReadingContentReadModel({
     [cache, identity, navigationIntent],
   );
   useEffect(() => {
-    if (active && scope && core.data) {
+    if (active && prepareOnOpen && scope && core.data) {
       void rememberActiveReading(core.data, scope).catch(() => undefined);
-      if (reviewItemId == null && isSentenceStudyCapableBundle(core.data))
-        void prepareLearningContent(
-          core.data.id,
-          String(
-            core.data.metadata.artifact_key ??
-              core.data.metadata.document_revision ??
-              core.data.core_revision,
-          ),
-        ).catch(() => undefined);
+      if (reviewItemId == null)
+        void prepareReadingLookups(core.data, cache).catch(() => undefined);
     }
-  }, [active, scope, core.data?.id, core.data?.core_revision]);
+  }, [
+    active,
+    cache,
+    prepareOnOpen,
+    reviewItemId,
+    scope,
+    core.data?.id,
+    core.data?.core_revision,
+    core.data?.metadata.content_language,
+  ]);
   const pendingSource: Source = {
     source_id: core.data?.id ?? sourceId,
     source_type: sourceId.startsWith("plain_text:") ? "plain_text" : "epub",
@@ -619,6 +623,22 @@ export function useReadingContentReadModel({
       core: value as ReadingCore | undefined,
       stateReady,
       learningStateReady: Boolean(value && matching),
+      // Display evidence only. A retained chapter cannot supply a live cursor,
+      // establish eligibility, or authorize a learning operation.
+      retainedTextOnly: Boolean(
+        value &&
+        core.cacheResult?.retained &&
+        (!core.error ||
+          (core.error instanceof CacheReadError &&
+            core.error.code === "unavailable")) &&
+        !live.data &&
+        live.error instanceof CacheReadError &&
+        live.error.code === "unavailable" &&
+        pending.isSuccess &&
+        prepared &&
+        !localFirst &&
+        !localReview,
+      ),
       bookmark,
       bookmarkState,
       scope,

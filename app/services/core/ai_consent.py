@@ -23,15 +23,11 @@ from app.models.core.ai_consent_schemas import (
     AiConsentUpdate,
 )
 from app.models.core.preferences_orm import UserPreference
-from app.realtime_asr_config import canonical_fun_asr_endpoint
+from app.config import settings
+from app.services.asr import resolve_asr_route
 from app.services.core.observability import ApplicationError
 from app.services.core.preferences_service import preferences_service
-from app.services.voice.realtime_caption.models import (
-    FunAsrCaptionSettings,
-    ResolvedCaptionProfile,
-    VoxtralCaptionSettings,
-    XfyunCaptionSettings,
-)
+from app.services.voice.realtime_caption.models import ResolvedCaptionProfile
 
 # Alignment is a distinct use at the provider boundary, not a second choice.
 ConsentUse = AiConsentFeature | Literal["podcast_alignment"]
@@ -95,41 +91,15 @@ def _chat_recipient(url: str) -> str | None:
 def caption_recipient(
     profile: ResolvedCaptionProfile,
 ) -> tuple[str, tuple[str, str]] | None:
-    """Decline undisclosed destinations rather than inferring a host from a model name."""
-    config = profile.settings
-    if isinstance(config, FunAsrCaptionSettings):
-        if canonical_fun_asr_endpoint(config.upstream_url):
-            return "Alibaba Cloud", config.destination
-    elif isinstance(config, XfyunCaptionSettings):
-        if (
-            config.upstream_url
-            == "wss://office-api-ast-dx.iflyaisol.com/ast/communicate/v1"
-        ):
-            return "iFLYTEK", (config.upstream_url, "rtasr")
-    elif isinstance(config, VoxtralCaptionSettings):
-        try:
-            url = urlsplit(config.upstream_url)
-            if (
-                url.scheme in {"ws", "wss"}
-                and url.hostname in {"localhost", "127.0.0.1", "::1"}
-                and url.username is None
-                and not url.query
-                and not url.fragment
-                and not config.proxy
-            ):
-                return "LumoraLingo", (config.upstream_url, config.model)
-        except ValueError:
-            pass
-    return None
+    """Only a validated, server-selected route can be disclosed."""
+    if profile.route is None:
+        return None
+    return profile.route.recipient, profile.route.destination
 
 
 def current_disclosures() -> dict[ConsentUse, Disclosure]:
-    from app.services.content.podcast.alignment_service import podcast_alignment_service
     from app.services.core.llm import llm_service
-    from app.services.voice.realtime_caption.configured import (
-        realtime_caption_profile_resolver,
-    )
-    from app.services.voice.shared.errors import VoiceError
+    from app.services.voice.realtime_caption.configured import resolve_caption_profile
 
     result: dict[ConsentUse, Disclosure] = {}
     if llm_service.get_async_client() is not None:
@@ -143,15 +113,12 @@ def current_disclosures() -> dict[ConsentUse, Disclosure]:
             recipients = tuple(dict.fromkeys(names))
             for feature in ("phrase", "library"):
                 result[feature] = _disclosure(feature, recipients, routes)
-    if (clip := podcast_alignment_service.clip_destination()) is not None:
-        result["clip"] = _disclosure("clip", ("Alibaba Cloud Model Studio",), (clip,))
+    if clip := resolve_asr_route(settings, "clip"):
+        result["clip"] = _disclosure("clip", (clip.recipient,), (clip.destination,))
 
-    def resolved_recipient(mode):
-        try:
-            profile = realtime_caption_profile_resolver.resolve("disclosure", mode)
-            return caption_recipient(profile)
-        except VoiceError:
-            return None
+    def resolved_recipient(feature):
+        profile = resolve_caption_profile(settings, feature)
+        return caption_recipient(profile) if profile else None
 
     # Native iPhone speech remains available independently of the server route.
     dictation = resolved_recipient("dictation")
@@ -162,13 +129,13 @@ def current_disclosures() -> dict[ConsentUse, Disclosure]:
         if dictation
         else (("apple:speech", "native"),),
     )
-    continuous = resolved_recipient("continuous")
+    continuous = resolved_recipient("live_cc")
     if continuous:
         name, destination = continuous
         live_cc = _disclosure("live_cc", (name,), (destination,))
-        if (alignment := podcast_alignment_service.alignment_destination()) is not None:
+        if alignment := resolved_recipient("podcast_alignment"):
             alignment_disclosure = _disclosure(
-                "podcast_alignment", ("Alibaba Cloud",), (alignment,)
+                "podcast_alignment", (alignment[0],), (alignment[1],)
             )
             result["podcast_alignment"] = alignment_disclosure
             # New opt-ins must use the disclosure that names both recipients.

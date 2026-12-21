@@ -357,6 +357,9 @@ export async function rememberActiveReading(
         {
           sourceId: core.id,
           title: core.title,
+          // Indexed chapter IDs can differ from the Library's canonical item.
+          // Keep its existing reader alias for exact membership checks on Home.
+          filename: core.metadata.filename,
           bookmarkIdentity: readingBookmarkIdentity(core),
         },
         {

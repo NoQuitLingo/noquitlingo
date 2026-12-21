@@ -20,6 +20,45 @@ validate_relative_tls_path() {
 mkdir -p /var/cache/nginx/podcast /etc/nginx/runtime
 chown -R nginx:nginx /var/cache/nginx
 
+write_surface() {
+    origin=$1 surface=$2
+    case "$origin" in
+        https://*) default_port=443 ;;
+        http://*) [ "$surface" = website ] || fail "The native origin requires HTTPS."; default_port=80 ;;
+        *) fail "Use a complete HTTP(S) origin for $surface." ;;
+    esac
+    authority=${origin#*://}
+    authority=${authority%/}
+    host=${authority%%:*}
+    case "$host" in
+        ''|*[!A-Za-z0-9.-]*) fail "Invalid hostname for $surface." ;;
+    esac
+    case "$authority" in
+        "$host"|"$host:$default_port")
+            printf '    "%s|%s" %s;\n    "%s|%s:%s" %s;\n' \
+                "$host" "$host" "$surface" "$host" "$host" "$default_port" "$surface"
+            ;;
+        *)
+            port=${authority#*:}
+            case "$port" in ''|*[!0-9]*|0*) fail "Invalid port for $surface." ;; esac
+            [ "${#port}" -le 5 ] && [ "$port" -le 65535 ] || fail "Invalid port for $surface."
+            printf '    "%s|%s" %s;\n' "$host" "$authority" "$surface"
+            ;;
+    esac
+}
+
+{
+    printf 'map "$host|$http_host" $lumora_surface {\n'
+    if [ -n "${AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN:-}" ]; then
+        printf '    default unknown;\n    "gateway|gateway" probe;\n    "127.0.0.1|127.0.0.1" local;\n'
+        write_surface "$AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN" native
+        if [ -n "${AUTH_SOCIAL_PUBLIC_ORIGIN:-}" ]; then write_surface "$AUTH_SOCIAL_PUBLIC_ORIGIN" website; fi
+    else
+        printf '    default legacy;\n'
+    fi
+    printf '}\n'
+} > /etc/nginx/runtime/native-api.conf
+
 if [ -f /var/run/lumoralingo-deployment/upstream.conf ]; then
     ln -sf /var/run/lumoralingo-deployment/upstream.conf /etc/nginx/runtime/upstream.conf
 else

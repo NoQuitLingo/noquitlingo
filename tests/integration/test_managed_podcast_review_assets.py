@@ -337,6 +337,8 @@ async def test_recent_capture_upload_checks_frozen_hash_and_becomes_readable(run
             episode_id=episode.id,
             request=PodcastRecentClipRequest(
                 capture_id="recent-upload-test",
+                learning_language="en",
+                content_language="und",
                 start_seconds=30,
                 end_seconds=45,
                 transcript="This is the frozen capture.",

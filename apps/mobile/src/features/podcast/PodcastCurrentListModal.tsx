@@ -2,8 +2,8 @@ import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -29,6 +29,8 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import { LayoutText as Text } from "../../components/ui/ChromeText";
+import { useModalFrame } from "../../components/ui/modalLayout";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
@@ -284,6 +286,7 @@ export function PodcastCurrentListModal({
   const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
   const { colors } = useMobileTheme();
   const { formatMessage, t } = useI18n();
+  const { fontScale } = useModalFrame();
   const [currentList, setCurrentList] =
     useState<PodcastCurrentListResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -384,17 +387,26 @@ export function PodcastCurrentListModal({
       visible={visible}
       onDismiss={onClose}
       snapPoints={["55%", "100%"]}
+      initialIndex={Platform.OS === "ios" && fontScale > 1.6 ? 1 : 0}
       backdropTestID="current-list-backdrop"
       testID="current-list-sheet"
     >
       <View className="flex-1 bg-surface-card p-4">
         <View className="mb-4 flex-row items-start justify-between gap-3">
           <View className="flex-1">
-            <Text className="text-text-primary text-lg font-bold">
+            <Text
+              accessibilityRole="header"
+              className="text-text-primary font-bold"
+              style={{ fontSize: 16, lineHeight: 24 }}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              maxFontSizeMultiplier={1.8}
+            >
               {t("podcast:currentList.title")}
             </Text>
             {sourceLabel ? (
-              <Text className="mt-1 text-text-muted text-sm" numberOfLines={1}>
+              <Text className="mt-1 text-text-muted" style={{ fontSize: 12.25, lineHeight: 17.5 }} maxFontSizeMultiplier={1.8} numberOfLines={1}>
                 {sourceLabel}
               </Text>
             ) : null}
@@ -403,7 +415,8 @@ export function PodcastCurrentListModal({
             accessibilityRole="button"
             accessibilityLabel={t("podcast:currentList.close")}
             onPress={onClose}
-            className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
+            className="items-center justify-center rounded-full bg-surface-canvas"
+            style={{ width: 44, height: 44 }}
           >
             <X size={18} color={colors.text.muted} />
           </TouchableOpacity>
@@ -437,7 +450,7 @@ export function PodcastCurrentListModal({
         ) : items.length > 0 ? (
           <FlatList
             testID="current-list-items"
-            className="max-h-96"
+            className={Platform.OS === "ios" ? "flex-1" : "max-h-96"}
             data={items}
             renderItem={renderItem}
             keyExtractor={currentListKey}

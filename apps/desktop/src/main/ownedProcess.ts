@@ -8,6 +8,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isolatedChildEnv } from "./isolatedChildEnv.mjs";
 
 const temporaryCleanup = new WeakMap<ChildProcess, Promise<void>>();
 
@@ -28,7 +29,7 @@ export function spawnOwnedSidecar(
       ...options,
       stdio: "pipe",
       env: {
-        ...(options.env ?? process.env),
+        ...(options.env ?? isolatedChildEnv(process.env)),
         TEMP: directory,
         TMP: directory,
         TMPDIR: directory,
@@ -102,6 +103,7 @@ export async function stopOwnedProcess(
       await new Promise<void>((resolve, reject) => {
         const killer = spawn("taskkill", ["/pid", String(pid), "/t", "/f"], {
           windowsHide: true,
+          env: isolatedChildEnv(process.env),
           stdio: "ignore",
           shell: false,
         });

@@ -24,6 +24,8 @@ import {
   useMobileTheme,
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
+import { useApkUpdates } from "../updates/ApkUpdates";
+import { ApkUpdateSettings } from "./ApkUpdateSettings";
 
 export default function AboutSettingsScreen() {
   const { t } = useI18n();
@@ -32,10 +34,12 @@ export default function AboutSettingsScreen() {
   const themedStyles = useThemedStyles(styles);
   const sessionScope = useAuthStore((state) => state.sessionScope);
   const { data: feedback } = useFeedbackCapability(sessionScope);
-  const version = Constants.expoConfig?.version;
+  const updates = useApkUpdates();
+  const version = updates?.installed.version ?? Constants.expoConfig?.version;
   const build = Constants.expoGoConfig
     ? null
-    : (Constants.platform?.ios?.buildNumber ??
+    : (updates?.installed.build.toString() ??
+      Constants.platform?.ios?.buildNumber ??
       Constants.platform?.android?.versionCode?.toString());
   const versionText = version
     ? t("settings:screen.version", { version })
@@ -119,6 +123,7 @@ export default function AboutSettingsScreen() {
             </StyledPressable>
           </View>
         ) : null}
+        {updates ? <ApkUpdateSettings updates={updates} /> : null}
         <StyledPressable
           accessibilityRole="button"
           accessibilityLabel={t("settings:about.whatsNew")}

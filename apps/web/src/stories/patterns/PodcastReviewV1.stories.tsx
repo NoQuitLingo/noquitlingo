@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import {
+  getNextClipReviewSpeed,
+  type ClipReviewRate,
+} from "@lumoralingo/shared";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import {
   Bookmark,
@@ -85,6 +89,8 @@ const studyBasketItems = {
     {
       key: "lookup-1",
       kind: "phrase" as const,
+      learningLanguage: "en" as const,
+      canonicalText: "predict the reduced sounds",
       text: "predict the reduced sounds",
       sentence:
         "The meaning survives because listeners predict the reduced sounds from rhythm and context.",
@@ -572,9 +578,8 @@ const reviewClips = [
 function FirstLearningFixture() {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [playbackRate, setPlaybackRate] = useState<0.8 | 1>(1);
+  const [playbackRate, setPlaybackRate] = useState<ClipReviewRate>(1);
   const [transcriptVisible, setTranscriptVisible] = useState(false);
-  const [contextVisible, setContextVisible] = useState(false);
   const [answered, setAnswered] = useState<string[]>([]);
   const complete = index >= reviewClips.length;
   const clip = reviewClips[Math.min(index, reviewClips.length - 1)];
@@ -585,7 +590,6 @@ function FirstLearningFixture() {
     setPlaying(false);
     setPlaybackRate(1);
     setTranscriptVisible(false);
-    setContextVisible(false);
   };
 
   return (
@@ -646,19 +650,15 @@ function FirstLearningFixture() {
               playing={playing}
               playbackRate={playbackRate}
               transcriptVisible={transcriptVisible}
-              contextVisible={contextVisible}
               transcript={clip.transcript}
               previousContext={clip.previous}
               nextContext={clip.next}
               onTogglePlay={() => setPlaying((value) => !value)}
               onReplay={() => setPlaying(true)}
               onToggleSpeed={() =>
-                setPlaybackRate((value) => (value === 1 ? 0.8 : 1))
+                setPlaybackRate((rate) => getNextClipReviewSpeed(rate).rate)
               }
-              onToggleTranscript={() =>
-                setTranscriptVisible((visible) => !visible)
-              }
-              onToggleContext={() => setContextVisible((visible) => !visible)}
+              onRevealTranscript={() => setTranscriptVisible(true)}
               onUnderstood={() => answer("understood")}
               onStillUnclear={() => answer("unclear")}
             />

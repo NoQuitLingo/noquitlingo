@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { useDeferDesktopUpdate } from "../../context/desktopUpdates";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -17,6 +18,7 @@ export default function LocalRecoveryControls({
   const { t, formatMessage } = useI18n();
   const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
+  useDeferDesktopUpdate(busy);
   const [message, setMessage] = useState<MessageDescriptor | null>(null);
   const perform = async (restore: boolean) => {
     if (disabled || inFlight.current) return;

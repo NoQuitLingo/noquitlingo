@@ -1,8 +1,11 @@
+import { useContext, useLayoutEffect } from "react";
+import { ReportUploadHeight } from "../../lib/mobileWindowInsets";
 import {
   ActivityIndicator,
+  I18nManager,
+  Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import Animated, {
@@ -10,6 +13,7 @@ import Animated, {
   ReduceMotion,
   useAnimatedProps,
 } from "react-native-reanimated";
+import { ChromeText as Text } from "../../components/ui/ChromeText";
 import { StateTransition } from "../../components/ui/StateTransition";
 import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { useSmoothedProgress } from "../../components/ui/useSmoothedProgress";
@@ -255,7 +259,7 @@ function UploadTransferRing({
           transform={`rotate(-90 ${UPLOAD_RING_SIZE / 2} ${UPLOAD_RING_SIZE / 2})`}
         />
       </Svg>
-      <Text style={themedStyles.queueRingCount}>{position}</Text>
+      <Text maxFontSizeMultiplier={1.4} style={themedStyles.queueRingCount}>{position}</Text>
     </View>
   );
 }
@@ -369,7 +373,7 @@ export function MobileContentUploadProgressCard({
           accessibilityValue={{ text: statusWithPosition }}
           style={themedStyles.copy}
         >
-          <Text numberOfLines={failed ? 2 : 1} style={themedStyles.filename}>
+          <Text maxFontSizeMultiplier={1.7} numberOfLines={failed ? 2 : 1} style={themedStyles.filename}>
             {displayItem.name}
           </Text>
           {inline || transferProgress === null ? (
@@ -378,6 +382,7 @@ export function MobileContentUploadProgressCard({
               animate={!inline || !complete}
             >
               <Text
+                maxFontSizeMultiplier={1.7}
                 numberOfLines={failed ? undefined : 2}
                 style={[
                   themedStyles.status,
@@ -492,15 +497,28 @@ export function MobileContentUploadProgressBubbleView({
   snapshot: ContentUploadQueueSnapshot;
 }) {
   const themedStyles = useThemedStyles(styles);
-  if (snapshot.totalCount === 0) return null;
+  const { left, right } = useSafeAreaInsets();
+  const reportHeight = useContext(ReportUploadHeight);
+  const visible = snapshot.totalCount > 0;
+  useLayoutEffect(() => {
+    if (visible) return () => reportHeight?.(0);
+  }, [reportHeight, visible]);
+  if (!visible) return null;
 
   return (
     <Animated.View
-      exiting={uploadFeedbackExit}
+      // The iOS transport takes back this space in the same layout pass.
+      // Don't leave an exiting copy over its newly accessible controls.
+      exiting={Platform.OS === "ios" && reportHeight ? undefined : uploadFeedbackExit}
+      onLayout={(event) => reportHeight?.(event.nativeEvent.layout.height)}
       pointerEvents="box-none"
       style={[
         themedStyles.root,
-        { bottom: Math.max(safeAreaBottom + 12, bottomOffset) },
+        {
+          bottom: Math.max(safeAreaBottom + 12, bottomOffset),
+          start: 12 + (I18nManager.isRTL ? right : left),
+          end: 12 + (I18nManager.isRTL ? left : right),
+        },
       ]}
       testID="mobile-content-upload-progress-root"
     >
@@ -550,9 +568,7 @@ const styles = createThemedStyles(
   ({ colors, floatingGlassSurface, shadows }) => ({
     root: {
       alignItems: "flex-end",
-      end: 12,
       position: "absolute",
-      start: 12,
       zIndex: 900,
     },
     card: {

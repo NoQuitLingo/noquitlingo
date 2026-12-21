@@ -8,7 +8,8 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { requestReadingWordWise, type WordWiseClient } from "@lumoralingo/api";
+import type { LearningLanguage } from "@lumoralingo/language-core";
+import { requestReadingWordWise } from "@lumoralingo/api";
 import {
   createReadingWordWise,
   type ReadingWordWiseController,
@@ -26,7 +27,8 @@ export function useReadingWordWise({
   includeUnhighlightedCollocations = false,
   active,
   paused = false,
-  client = requestReadingWordWise,
+  learningLanguage,
+  contentLanguage,
   onUsageDenied,
   onFailure,
 }: {
@@ -35,7 +37,8 @@ export function useReadingWordWise({
   includeUnhighlightedCollocations?: boolean;
   active: boolean;
   paused?: boolean;
-  client?: WordWiseClient;
+  learningLanguage: LearningLanguage | null;
+  contentLanguage: string;
   onUsageDenied?: (error: unknown, automatic: boolean) => void;
   /** At most one non-denial notice per source/account until its action retries. */
   onFailure?: (retry: () => void) => void;
@@ -47,12 +50,20 @@ export function useReadingWordWise({
   const controller = useMemo(
     () =>
       createReadingWordWise(
-        client,
+        (items, signal) => {
+          if (!learningLanguage) throw new RangeError("unsupported_language");
+          return requestReadingWordWise(
+            items,
+            signal,
+            learningLanguage,
+            contentLanguage,
+          );
+        },
         (error, automatic) =>
           callbacks.current.onUsageDenied?.(error, automatic),
         (retry) => callbacks.current.onFailure?.(retry),
       ),
-    [client, scopeKey],
+    [learningLanguage, contentLanguage, scopeKey],
   );
   useEffect(() => {
     controller.configure({

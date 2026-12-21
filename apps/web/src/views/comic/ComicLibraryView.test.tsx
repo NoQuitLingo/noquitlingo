@@ -12,6 +12,7 @@ import {
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient } from "@tanstack/react-query";
 import { authService } from "@lumoralingo/api";
+import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
 import {
   CacheReadError,
   ClientReadCache,
@@ -85,6 +86,7 @@ vi.mock("../../utils/analyticsTracker", () => ({ trackEvent: vi.fn() }));
 import ComicLibraryView from "./ComicLibraryView";
 import { ToastProvider } from "../../components/ui/Toast";
 
+let unbind: () => void;
 beforeEach(() => {
   mocks.uploads = true;
   mocks.loading = false;
@@ -96,9 +98,11 @@ beforeEach(() => {
   mocks.cache = new ClientReadCache(createMemoryCacheStorage());
   mocks.cache.setScope("comic-account");
   authService.setSessionScope("comic-account");
+  unbind = bindClientPolicyAdmission(mocks.cache);
 });
 afterEach(() => {
   cleanup();
+  unbind();
   mocks.query.clear();
   mocks.cache.dispose();
   authService.setSessionScope(null);
@@ -145,8 +149,12 @@ it("starts a connected whole-comic job and shows its progress after reopening", 
   let job: typeof queued | null = null;
   const submit = vi.fn();
   vi.spyOn(authService, "authFetch").mockImplementation(async (path, init) => {
-    if (path === "/api/content/ocr/capability")
-      return Response.json({ comic_item_jobs: true });
+    if (path === "/api/client-capabilities")
+      return Response.json({
+        schema_version: 1,
+        backend_version: null,
+        features: { ocr: { state: "available", comic_item_jobs: true } },
+      });
     if (String(path).startsWith("/api/content/ocr/jobs?"))
       return Response.json({ job });
     if (path === "/api/content/ocr/jobs" && init?.method === "POST") {
@@ -205,6 +213,50 @@ it("starts a connected whole-comic job and shows its progress after reopening", 
     mocks.cache.setScope("another-comic-account");
   });
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("withdraws an open whole-comic action when authorization is locked", async () => {
+  mocks.connected = true;
+  mocks.items = [{ id: "42", title: "Four Pages", page_count: 4 }];
+  const submit = vi.fn();
+  vi.spyOn(authService, "authFetch").mockImplementation(async (path, init) => {
+    if (path === "/api/client-capabilities")
+      return Response.json({
+        schema_version: 1,
+        backend_version: null,
+        features: {
+          ocr: {
+            state: submit.mock.calls.length ? "locked" : "available",
+            comic_item_jobs: true,
+          },
+        },
+      });
+    if (String(path).startsWith("/api/content/ocr/jobs?"))
+      return Response.json({ job: null });
+    if (path === "/api/content/ocr/jobs" && init?.method === "POST") {
+      submit();
+      return Response.json(
+        { error: "feature.unavailable", message: "Unavailable" },
+        { status: 403 },
+      );
+    }
+    throw new Error(`Unexpected comic request ${path}`);
+  });
+  view();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "More options for Four Pages" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Start OCR for Four Pages" }),
+  );
+  expect(
+    await screen.findByRole("dialog", { name: "OCR whole comic" }),
+  ).toBeVisible();
+  const scan = await screen.findByRole("button", { name: "OCR Scan" });
+  await waitFor(() => expect(scan).toBeEnabled());
+  fireEvent.click(scan);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(submit).toHaveBeenCalledTimes(1);
 });
 
 it("uses Four Points in cover slots while the comic catalog is loading", () => {

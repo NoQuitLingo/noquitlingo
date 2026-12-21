@@ -11,6 +11,20 @@ import type { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
+vi.mock("@lumoralingo/shared/client-policy", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@lumoralingo/shared/client-policy")
+  >()),
+  useClientCapabilities: () => ({
+    features: {
+      captions: {
+        state: "available",
+        mode: "streaming",
+        max_seconds: 60,
+      },
+    },
+  }),
+}));
 const liveCcPermission = vi.hoisted(() => {
   const permission = {
     allowed: false,

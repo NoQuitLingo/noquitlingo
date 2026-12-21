@@ -42,8 +42,9 @@ from app.models.learning.review_workspace_schemas import (
 )
 from app.services.content.core.cover_resource_service import build_list_cover_url
 from app.services.content.core.library_entries import accessible_indexed_item_clause
-from app.services.learning.lexical_mastery_service import get_mastered_lexical_item_keys
+from app.models.learning.lexical_mastery_orm import UserMasteredLexicalItem
 from app.services.learning.source_admission import (
+    review_languages,
     learning_source_revision,
     prepared_learning_source_clauses,
 )
@@ -265,6 +266,7 @@ async def _append_unresolved_evidence(db, user_id, projection, rows) -> None:
         task = ReviewWorkspaceTask(
             key=f"reading_target:{target.id}",
             kind="reading_target",
+            learning_language=target.learning_language,
             item_id=target.id,
             source_id=source.id,
             unit_id=unit_id,
@@ -286,8 +288,22 @@ async def _append_unresolved_evidence(db, user_id, projection, rows) -> None:
         )
 
 
-async def _reading_projection(db: AsyncSession, user_id: str) -> WorkspaceProjection:
+async def _reading_projection(
+    db: AsyncSession, user_id: str, learning_language: str | None
+) -> WorkspaceProjection:
     now = utc_now()
+    languages = review_languages(learning_language)
+    mastered = (
+        select(UserMasteredLexicalItem.id)
+        .where(
+            UserMasteredLexicalItem.user_id == user_id,
+            UserMasteredLexicalItem.learning_language
+            == ReadingReviewTarget.learning_language,
+            UserMasteredLexicalItem.item_type == ReadingReviewTarget.kind,
+            UserMasteredLexicalItem.canonical_text == ReadingReviewTarget.lexical_key,
+        )
+        .exists()
+    )
     targets = list(
         (
             await db.execute(
@@ -297,11 +313,13 @@ async def _reading_projection(db: AsyncSession, user_id: str) -> WorkspaceProjec
                 )
                 .where(
                     ReadingReviewTarget.user_id == user_id,
+                    ReadingReviewTarget.learning_language.in_(languages),
                     or_(
                         ReadingReviewTarget.material_status == "unresolved",
                         and_(
                             ReadingReviewTarget.material_status == "canonical",
                             ReviewSchedule.status == "active",
+                            ~mastered,
                         ),
                     ),
                 )
@@ -375,7 +393,6 @@ async def _reading_projection(db: AsyncSession, user_id: str) -> WorkspaceProjec
                 eligible_task_count=0,
                 preview="",
             )
-    mastered = await get_mastered_lexical_item_keys(db, user_id)
     for target, schedule, cycle in targets:
         if target.material_status != "canonical":
             continue
@@ -384,12 +401,12 @@ async def _reading_projection(db: AsyncSession, user_id: str) -> WorkspaceProjec
             meta is None
             or target.source_type != meta["source_type"]
             or target.sentence_index >= meta["progress_total"]
-            or (target.kind, target.lexical_key) in mastered
         ):
             continue
         task = ReviewWorkspaceTask(
             key=f"reading_target:{target.id}",
             kind="reading_target",
+            learning_language=target.learning_language,
             item_id=target.id,
             source_id=f"book:{meta['id']}",
             unit_id=target.source_id,
@@ -417,7 +434,10 @@ async def _reading_projection(db: AsyncSession, user_id: str) -> WorkspaceProjec
     return _finish(projection)
 
 
-async def _podcast_projection(db: AsyncSession, user_id: str) -> WorkspaceProjection:
+async def _podcast_projection(
+    db: AsyncSession, user_id: str, learning_language: str | None
+) -> WorkspaceProjection:
+    languages = review_languages(learning_language)
     now = utc_now()
     rows = (
         await db.execute(
@@ -442,6 +462,7 @@ async def _podcast_projection(db: AsyncSession, user_id: str) -> WorkspaceProjec
             )
             .where(
                 PodcastReviewClip.user_id == user_id,
+                PodcastReviewClip.learning_language.in_(languages),
                 or_(ReviewSchedule.id.is_(None), ReviewSchedule.status == "active"),
             )
         )
@@ -489,6 +510,7 @@ async def _podcast_projection(db: AsyncSession, user_id: str) -> WorkspaceProjec
         task = ReviewWorkspaceTask(
             key=f"podcast_clip:{clip.id}",
             kind="podcast_clip",
+            learning_language=clip.learning_language,
             item_id=clip.id,
             source_id=source_id,
             unit_id=unit_id,
@@ -512,11 +534,16 @@ async def _podcast_projection(db: AsyncSession, user_id: str) -> WorkspaceProjec
     return _finish(projection)
 
 
-async def project_workspace(db: AsyncSession, user_id: str, category: ReviewCategory):
+async def project_workspace(
+    db: AsyncSession,
+    user_id: str,
+    category: ReviewCategory,
+    learning_language: str | None = None,
+):
     return await (
-        _reading_projection(db, user_id)
+        _reading_projection(db, user_id, learning_language)
         if category == "reading"
-        else _podcast_projection(db, user_id)
+        else _podcast_projection(db, user_id, learning_language)
     )
 
 
@@ -524,6 +551,7 @@ def browse_page(
     projection: WorkspaceProjection,
     *,
     view: str,
+    learning_language: str | None = None,
     source_id: str | None = None,
     unit_id: str | None = None,
     query: str = "",
@@ -626,6 +654,7 @@ def browse_page(
     ]
     version_basis = [
         view,
+        learning_language,
         source_id,
         unit_id,
         query,

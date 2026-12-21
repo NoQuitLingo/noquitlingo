@@ -1,3 +1,4 @@
+import { matchesDictionaryLanguage } from "../utils/dictionarySourceSelection";
 import {
   observeDictionaryLookup,
   type DictionaryLookupOptions,
@@ -122,15 +123,20 @@ export function createLinkedDictionaryReader(
     preservesCase: true,
     // These compatibility operations are device-only. The composed observer
     // dispatches online reads through the existing remote owner, independently.
-    sources: async ({ signal }) => {
+    sources: async ({ signal, learningLanguage }) => {
       const catalog = await readDeviceCatalog(port, signal);
       return {
         data: {
           items: catalog.sources
-            .filter((s) => s.enabled)
+            .filter(
+              (s) =>
+                s.enabled &&
+                matchesDictionaryLanguage(s.headwordLanguage, learningLanguage),
+            )
             .map((s) => ({
               source_id: deviceSourceId(s.installationId),
               display_name: s.title,
+              headword_language: s.headwordLanguage ?? "en",
               status: s.status,
               capabilities: ["entry"],
               format: "mdict",
@@ -139,10 +145,13 @@ export function createLinkedDictionaryReader(
         },
       };
     },
-    lookup: async (word, ids, { signal }) => {
+    lookup: async (word, ids, { signal, learningLanguage }) => {
       const catalog = await readDeviceCatalog(port, signal);
       const sources = catalog.sources.filter(
-        (s) => s.enabled && ids.includes(deviceSourceId(s.installationId)),
+        (s) =>
+          s.enabled &&
+          matchesDictionaryLanguage(s.headwordLanguage, learningLanguage) &&
+          ids.includes(deviceSourceId(s.installationId)),
       );
       const results = new Array<DeviceLookupResult>(sources.length);
       let cursor = 0;
@@ -189,7 +198,7 @@ function observeLinkedDictionary(
     ? undefined
     : keyWord && keyWord !== word
       ? keyWord
-      : word.includes(" ")
+      : (options.learningLanguage ?? "en") === "en" && word.includes(" ")
         ? getDictionaryFallbackWord(word)
         : undefined;
   const terms = fallback && fallback !== word ? [word, fallback] : [word];
@@ -242,7 +251,11 @@ function observeLinkedDictionary(
         lookupOwnership,
         ...(remoteData?.refreshFailed ? { refreshFailed: true } : {}),
         ...(!sources.length && !catalogPending
-          ? { dictionaryState: "unavailable" as const }
+          ? {
+              dictionaryState: "unavailable" as const,
+              dictionaryReason:
+                remoteData?.dictionaryReason ?? ("missing_resource" as const),
+            }
           : {}),
       },
       pending:
@@ -320,10 +333,18 @@ function observeLinkedDictionary(
     }
   };
   const accept = (next: DeviceCatalog) => {
-    catalog = next;
+    catalog = {
+      ...next,
+      sources: next.sources.filter((source) =>
+        matchesDictionaryLanguage(
+          source.headwordLanguage,
+          options.learningLanguage,
+        ),
+      ),
+    };
     catalogPending = false;
     catalogKnown = !dirty;
-    const enabled = next.sources
+    const enabled = catalog.sources
       .filter((s) => s.enabled)
       .sort((a, b) => a.order - b.order);
     const ids = new Set(enabled.map((s) => s.installationId));

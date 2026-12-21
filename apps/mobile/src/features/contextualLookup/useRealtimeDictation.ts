@@ -24,10 +24,7 @@ import {
   beginPreviewDiagnostics,
   type PreviewDiagnosticsHandle,
 } from "../diagnostics/previewDiagnostics";
-import {
-  createLookupDictationClient,
-  getLookupDictationCapability,
-} from "../../services/voice/RealtimeCaptionClient";
+import { createLookupDictationClient } from "../../services/voice/RealtimeCaptionClient";
 import { normalizePcm16Mono } from "../../services/voice/pcmAudio";
 import type { AiFeaturePermission } from "../ai-consent/useAiPermissions";
 import { RecordingPermissionGate } from "./recordingPermissionGate";
@@ -313,7 +310,7 @@ export function useRealtimeDictation({
     capture,
     createClient,
     disabled: disabled || !allowed,
-    loadCapability: getLookupDictationCapability,
+    feature: "lookup_dictation",
     maxChars,
     onChange,
     sessionKey,
@@ -370,7 +367,7 @@ export function useRealtimeDictation({
   );
 
   const start = useCallback(async () => {
-    if (!canUse()) return;
+    if (!canUse() || !viewModel.data.canStart) return;
     endDiagnostics("restart");
     outcomeRef.current = "idle";
     partialCountRef.current = 0;
@@ -385,7 +382,14 @@ export function useRealtimeDictation({
       dimensions: { trigger: "mic_button" },
     });
     await viewModel.actions.start();
-  }, [canUse, endDiagnostics, recordDiagnostic, sessionKey, viewModel.actions]);
+  }, [
+    canUse,
+    endDiagnostics,
+    recordDiagnostic,
+    sessionKey,
+    viewModel.actions,
+    viewModel.data.canStart,
+  ]);
 
   const stop = useCallback(async () => {
     outcomeRef.current = "user_stop";

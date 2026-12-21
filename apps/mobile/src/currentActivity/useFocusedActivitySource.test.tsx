@@ -45,7 +45,7 @@ function Harness({
   ownerId = "mobile:test",
   value = input,
 }: {
-  ownerId?: string;
+  ownerId?: string | null;
   value?: ActivitySourceInput;
 }) {
   useFocusedActivitySource(ownerId, value);
@@ -70,6 +70,14 @@ describe("useFocusedActivitySource", () => {
     focused = false;
     screen.rerender(<Harness />);
     expect(primary()).toBeUndefined();
+  });
+
+  it("leaves a preloaded reader unpublished until it takes ownership", () => {
+    focused = true;
+    const screen = render(<Harness ownerId={null} />);
+    expect(primary()).toBeUndefined();
+    screen.rerender(<Harness />);
+    expect(primary()?.source.sourceId).toBe("mobile:test");
   });
 
   it("lets the store dedupe fresh input objects with the same signature", () => {

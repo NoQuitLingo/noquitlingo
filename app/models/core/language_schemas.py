@@ -2,7 +2,12 @@ from __future__ import annotations
 
 from typing import Literal, cast
 
-LearningLanguage = Literal["en"]
+from app.language_core import (
+    DEFAULT_LEARNING_LANGUAGE as DEFAULT_LEARNING_LANGUAGE,
+    LANGUAGE_NAMES,
+    LearningLanguage as LearningLanguage,
+)
+
 SupportedLocale = Literal[
     "en-US",
     "zh-CN",
@@ -24,7 +29,6 @@ UiLocale = SupportedLocale
 ExplanationLocale = SupportedLocale
 FeedbackMode = Literal["target", "explanation", "bilingual"]
 
-DEFAULT_LEARNING_LANGUAGE: LearningLanguage = "en"
 DEFAULT_EXPLANATION_LOCALE: ExplanationLocale = "en-US"
 DEFAULT_FEEDBACK_MODE: FeedbackMode = "bilingual"
 
@@ -48,7 +52,7 @@ SUPPORTED_LOCALES: tuple[SupportedLocale, ...] = (
 SUPPORTED_LOCALE_SET = frozenset(SUPPORTED_LOCALES)
 
 _LANGUAGE_INSTRUCTIONS: dict[str, str] = {
-    "en": "English",
+    **LANGUAGE_NAMES,
     "en-US": "American English (en-US)",
     "zh-CN": "Simplified Chinese (zh-CN)",
     "zh-TW": "Traditional Chinese as used in Taiwan (zh-TW)",
@@ -73,9 +77,11 @@ def language_instruction(language: LearningLanguage | SupportedLocale) -> str:
 
 
 def resolve_learning_language(value: object) -> LearningLanguage:
-    if value == "en":
-        return "en"
-    return DEFAULT_LEARNING_LANGUAGE
+    if value is None or value == "":
+        return DEFAULT_LEARNING_LANGUAGE
+    if not isinstance(value, str) or value not in LANGUAGE_NAMES:
+        raise ValueError("Unsupported learning language")
+    return cast(LearningLanguage, value)
 
 
 def resolve_explanation_locale(value: object) -> ExplanationLocale:
@@ -108,10 +114,10 @@ def coaching_language_instruction(
             f"Write coaching instructions and explanations in {explanation_name}. "
             f"Keep practice answers, corrected sentences, and quoted examples in {target_name}."
         )
-    if explanation_locale == "en-US":
+    if explanation_locale.partition("-")[0] == learning_language:
         return (
             f"Write learner-facing coaching in {target_name}; the configured explanation "
-            "locale is also English, so do not duplicate content."
+            f"locale is also {target_name}, so do not duplicate content."
         )
     return (
         f"Use a concise bilingual format: keep practice answers, corrected sentences, "

@@ -1,7 +1,17 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { authService } from "@lumoralingo/api";
+import { useI18n } from "@lumoralingo/i18n/react";
 import type { AssistantController, View } from "./controller";
-import type { Name } from "./domain";
+import { allTools, clientTools, type Name } from "./domain";
+import { useClientCapabilities } from "../client-policy";
+import { getClientCapabilitiesSnapshot } from "../client-policy/runtime";
+import { liveAssistantFeature } from "./useLiveAssistantModels";
 import type { AssistantLesson } from "./lesson";
 import {
   describeLabCheck,
@@ -10,23 +20,19 @@ import {
   type FieldKey,
   type LabDraft,
 } from "./manualChecks";
-import { labToolCopy } from "./toolPicker";
 
 type Chooser = "lesson" | "check";
-const runLabels: Partial<Record<Name, string>> = {
-  find_highlight: "Find highlights",
-  recorded_study_time: "Show study time",
-  previous_sentence: "Go to previous sentence",
-  next_sentence: "Go to next sentence",
-  device_context: "Show device details",
-};
 export function useLabWorkbench(
   lesson: AssistantLesson,
   controller: AssistantController,
   state: View,
   notice: (message: string) => void,
 ) {
+  const i18n = useI18n();
+  const { t, formatter } = i18n;
   const view = useSyncExternalStore(lesson.subscribe, lesson.get);
+  const caps = useClientCapabilities();
+  const surface = liveAssistantFeature(caps)?.surface;
   const [chooser, setChooser] = useState<Chooser | null>(null);
   const [checks, setChecks] = useState(false);
   const [name, setName] = useState<Name>("find_highlight");
@@ -69,7 +75,16 @@ export function useLabWorkbench(
     setDraft((prev) => ({ ...prev, [key]: value }));
     setResult(null);
   };
-  const check = describeLabCheck(name, draft, view, snapshot);
+  const checkTools = useMemo(
+    () =>
+      allTools.map((value) => ({
+        value,
+        label: t(`settings:liveAssistant.tools.${value}`),
+      })),
+    [t],
+  );
+  const title = t(`settings:liveAssistant.tools.${name}`);
+  const check = describeLabCheck(i18n, name, draft, view, snapshot);
   const enabled = state.selected.includes(name);
   const begin = () => {
     if (controller.get().state !== "idle" || pending.current) return null;
@@ -100,10 +115,7 @@ export function useLabWorkbench(
         setDraft({});
       }
     } catch {
-      if (work.current())
-        notice(
-          "This episode couldn’t be opened. Choose another episode with a timed transcript.",
-        );
+      if (work.current()) notice(t("settings:liveAssistant.lab.episodeFailed"));
     } finally {
       work.end();
     }
@@ -111,6 +123,7 @@ export function useLabWorkbench(
   const run = async () => {
     if (!controller.get().selected.includes(name)) return;
     const { action } = describeLabCheck(
+      i18n,
       name,
       draft,
       lesson.get(),
@@ -121,26 +134,31 @@ export function useLabWorkbench(
     if (!work) return;
     setResult(null);
     try {
-      const outcome = await controller.runLocally(action);
+      const outcome = await controller.runLocally(
+        action,
+        getClientCapabilitiesSnapshot() === caps ? surface : undefined,
+      );
       if (!work.current()) return;
       if (outcome.status !== "succeeded") {
-        notice(
-          `${labToolCopy[name].title}: ${describeLabFailure(name, outcome)}`,
-        );
+        notice(`${title}: ${describeLabFailure(name, outcome)}`);
         return;
       }
       const d = outcome.data;
       setResult({
-        text: describeLabResult(d),
+        text: [
+          describeLabResult(d),
+          "next_cursor" in d && d.next_cursor
+            ? `Continuation: ${d.next_cursor}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
         canOpen:
           d.name === "recorded_study_time" ||
           (d.name === "find_highlight" && d.entries.length > 0),
       });
     } catch {
-      if (work.current())
-        notice(
-          "The tool could not finish. Check its requirements and try again.",
-        );
+      if (work.current()) notice(t("settings:liveAssistant.lab.toolFailed"));
     } finally {
       work.end();
     }
@@ -148,7 +166,7 @@ export function useLabWorkbench(
   const vocabulary = () =>
     void lesson
       .toggleVocabulary()
-      .catch(() => notice("Could not load this lesson’s vocabulary."));
+      .catch(() => notice(t("settings:liveAssistant.lab.vocabularyFailed")));
   const sentence = view.reader
     ? view.reader.sentences[view.reader.index]
     : view.lesson?.segments[view.index]?.text;
@@ -166,22 +184,36 @@ export function useLabWorkbench(
     check,
     enabled,
     sentence,
-    sentenceNumber,
+    sentenceLabel: t("podcast:review.sentence", {
+      number: formatter.formatNumber(sentenceNumber),
+    }),
     load,
     run,
     vocabulary,
     selectTool,
     changeField,
-    title: labToolCopy[name].title,
-    description: labToolCopy[name].description,
+    checkTools,
+    toolLabel: t("settings:liveAssistant.lab.toolToTry", {
+      total: formatter.formatNumber(allTools.length),
+    }),
+    description: t(`settings:liveAssistant.lab.descriptions.${name}`),
     inputHint:
       check.note ??
-      (check.action && !check.fields.length ? "No input needed." : undefined),
+      (check.action && !check.fields.length
+        ? t("settings:liveAssistant.lab.noInput")
+        : undefined),
     runLabel:
       name === "save_word" && check.action?.name === "save_word"
-        ? `Save “${check.action.word}” to lesson vocabulary`
-        : (runLabels[name] ?? labToolCopy[name].title),
-    canRun: idle && enabled && !busy && !!check.action,
+        ? t("settings:liveAssistant.lab.saveWord", { word: check.action.word })
+        : name === "find_highlight"
+          ? t("settings:liveAssistant.lab.findHighlights")
+          : title,
+    canRun:
+      idle &&
+      enabled &&
+      !busy &&
+      !!check.action &&
+      (!!surface || clientTools.includes(name)),
     lobby: snapshot.scene === "lobby",
     toggleChooser: (at: Chooser) =>
       setChooser((prev) => (prev === at ? null : at)),

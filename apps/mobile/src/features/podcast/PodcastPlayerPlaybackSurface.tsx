@@ -1,9 +1,11 @@
 import { memo } from "react";
-import { Text, View } from "react-native";
-import { formatDuration } from "@lumoralingo/shared";
 import { usePodcastStore } from "@lumoralingo/store";
 import { useI18n } from "@lumoralingo/i18n/react";
 
+import {
+  NowPlayingStatus,
+  NowPlayingTimeline,
+} from "../player/NowPlayingLayout";
 import { PodcastPlayButtonSurface } from "./PodcastPlayButtonSurface";
 import {
   getPodcastPlayerStatusLabel,
@@ -72,12 +74,9 @@ export const PodcastPlayerStatus = memo(function PodcastPlayerStatus({
   }
 
   return (
-    <Text
-      accessibilityLiveRegion="polite"
-      className="text-text-muted text-xs font-bold tracking-widest"
-    >
+    <NowPlayingStatus>
       {t(`podcast:player.status.${playerStatusLabel}`)}
-    </Text>
+    </NowPlayingStatus>
   );
 });
 
@@ -107,26 +106,14 @@ export const PodcastPlayerProgress = memo(function PodcastPlayerProgress({
   });
 
   return (
-    <View className="w-full mb-8">
+    <NowPlayingTimeline {...visiblePlaybackProgress}>
       <PodcastSeekBar
         positionMillis={visiblePlaybackProgress.positionMillis}
         durationMillis={visiblePlaybackProgress.durationMillis}
         isBuffering={isCurrentEpisode && isBuffering}
         onSeek={onSeek}
       />
-      <View className="flex-row justify-between">
-        <Text className="text-text-muted text-xs font-mono">
-          {formatDuration(visiblePlaybackProgress.positionMillis / 60000)}
-        </Text>
-        <Text className="text-text-muted text-xs font-mono">
-          {formatDuration(
-            (visiblePlaybackProgress.durationMillis -
-              visiblePlaybackProgress.positionMillis) /
-              60000,
-          )}
-        </Text>
-      </View>
-    </View>
+    </NowPlayingTimeline>
   );
 });
 
