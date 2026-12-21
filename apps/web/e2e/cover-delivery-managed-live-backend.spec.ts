@@ -5,10 +5,16 @@ import {
   expect,
   test,
   type APIRequestContext,
-  type Page,
   type Request,
   type Response,
 } from "@playwright/test";
+import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
+import {
+  fetchSafe,
+  matchesImageRetention,
+  useServerPronunciation,
+} from "./helpers/managedImageDelivery";
+import { uploadReadingBook } from "./helpers/managedReading";
 
 // Python owns a fresh App/SQLite/local-store/Vite lifecycle. No route, response,
 // native preparation, publication, authentication, fetch or image-decoder mocks.
@@ -66,18 +72,11 @@ type BrowserRead = {
   versionOnly: boolean;
   status?: number;
   contentType?: string;
-  privateNoStore?: boolean;
+  retentionValid?: boolean;
 };
 
 const digest = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
-const privateNoStore = (value = "") => {
-  const directives = value
-    .toLowerCase()
-    .split(",")
-    .map((part) => part.trim());
-  return directives.includes("private") && directives.includes("no-store");
-};
 // Strict output allowlists, not redaction of arbitrary URL/exception/header text.
 const evidencePath = (url: URL) =>
   /^\/api\/content\/delivery\/cover\/[1-9][0-9]{0,9}\/(cover-thumb|cover-large)$/.test(
@@ -104,22 +103,6 @@ const credentialUrl = (url: URL) =>
   ) ||
   /eyJ[\w-]+\.[\w-]+\.[\w-]+/.test(url.href);
 
-async function fetchSafe(
-  request: APIRequestContext,
-  url: string,
-  options: Parameters<APIRequestContext["fetch"]>[1] = {},
-) {
-  try {
-    return await request.fetch(url, {
-      timeout: 15_000,
-      maxRedirects: 0,
-      ...options,
-    });
-  } catch {
-    // Playwright's raw network call log can include Authorization. Never retain it.
-    throw new Error("Owned backend request did not complete");
-  }
-}
 async function getJson(
   request: APIRequestContext,
   url: string,
@@ -140,7 +123,7 @@ async function account(request: APIRequestContext, name: "alice" | "bob") {
     (
       await fetchSafe(request, "/api/auth/register", {
         method: "POST",
-        data: credentials,
+        data: { ...credentials, terms_version: SIGNUP_TERMS_VERSION },
       })
     ).status(),
   ).toBe(201);
@@ -151,22 +134,6 @@ async function account(request: APIRequestContext, name: "alice" | "bob") {
   expect(login.status()).toBe(200);
   const { access_token } = await login.json();
   return { credentials, headers: { Authorization: `Bearer ${access_token}` } };
-}
-async function uploadReading(page: Page, filename: string) {
-  const picker = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Add files", exact: true }).click();
-  await (await picker).setFiles(path.join(root!, filename));
-  // Same real Books flow as reading-managed-live-backend: its domain chooser
-  // already supplied Reading. An EPUB must not enter the generic Comic chooser.
-  await expect(
-    page.getByRole("dialog", { name: "Choose a category", exact: true }),
-  ).toHaveCount(0);
-  const progress = page.getByTestId("content-upload-progress");
-  await expect(progress).toContainText("Files added", { timeout: 90_000 });
-  await expect(progress).toContainText("1 of 1 finished");
-  await progress
-    .getByRole("button", { name: "Dismiss upload status", exact: true })
-    .click();
 }
 
 function selectedUrl(
@@ -233,7 +200,7 @@ test("Books uses one negotiated prepared-cover GET and live authorization surviv
     conditional: boolean;
     status: number;
     contentType: string;
-    privateNoStore: boolean;
+    retentionValid: boolean;
     byteCount: number;
     exactBytes?: boolean;
   }> = [];
@@ -269,7 +236,7 @@ test("Books uses one negotiated prepared-cover GET and live authorization surviv
       resourceType: req.resourceType().slice(0, 24),
       sameOrigin: url.origin === origin,
       bearerPresent: /^Bearer \S+$/.test(req.headers().authorization ?? ""),
-      negotiated: req.headers()[accept.toLowerCase()] === "v1",
+      negotiated: req.headers()[accept.toLowerCase()] === "v3",
       versionOnly:
         url.searchParams.has("v") &&
         [...url.searchParams.keys()].every((key) => key === "v"),
@@ -282,7 +249,11 @@ test("Books uses one negotiated prepared-cover GET and live authorization surviv
     if (!read) return;
     read.status = response.status();
     read.contentType = contentType(response.headers()["content-type"]);
-    read.privateNoStore = privateNoStore(response.headers()["cache-control"]);
+    read.retentionValid = matchesImageRetention(
+      new URL(response.url()),
+      response.headers(),
+      response.status(),
+    );
     if (
       !coverResponse &&
       read.method === "GET" &&
@@ -304,12 +275,17 @@ test("Books uses one negotiated prepared-cover GET and live authorization surviv
       method,
       headers: {
         ...headers,
-        ...(negotiated ? { [accept]: "v1" } : {}),
+        ...(negotiated ? { [accept]: "v3" } : {}),
         ...(etag ? { "If-None-Match": etag } : {}),
       },
     });
     const body = await response.body();
     const metadata = response.headers();
+    const retentionValid = matchesImageRetention(
+      new URL(response.url()),
+      metadata,
+      response.status(),
+    );
     const exactBytes =
       expected === 200 && method === "GET" ? body.equals(bytes) : undefined;
     expect(http.length).toBeLessThan(80);
@@ -322,12 +298,12 @@ test("Books uses one negotiated prepared-cover GET and live authorization surviv
       conditional: Boolean(etag),
       status: response.status(),
       contentType: contentType(metadata["content-type"]),
-      privateNoStore: privateNoStore(metadata["cache-control"]),
+      retentionValid,
       byteCount: body.length,
       exactBytes,
     });
     expect(response.status(), `${phase}: ${method}`).toBe(expected);
-    expect(privateNoStore(metadata["cache-control"])).toBe(true);
+    expect(retentionValid).toBe(true);
     expect(
       metadata.vary
         ?.toLowerCase()
@@ -381,6 +357,7 @@ test("Books uses one negotiated prepared-cover GET and live authorization surviv
     );
     const alice = await account(request, "alice");
     const bob = await account(request, "bob");
+    await useServerPronunciation(request, alice.headers);
     await page.goto("/login");
     await page
       .getByRole("textbox", { name: "Email address", exact: true })
@@ -400,7 +377,7 @@ test("Books uses one negotiated prepared-cover GET and live authorization surviv
           new URL(response.url()).pathname === "/api/content/uploads" &&
           response.request().method() === "POST",
       ),
-      uploadReading(page, fixture.filename),
+      uploadReadingBook(page, path.join(root!, fixture.filename)),
     ]);
     expect([200, 202]).toContain(created.status());
     const { upload_id } = await created.json();
@@ -562,7 +539,7 @@ test("Books uses one negotiated prepared-cover GET and live authorization surviv
         versionOnly: true,
         status: 200,
         contentType: "image/webp",
-        privateNoStore: true,
+        retentionValid: true,
       },
     ]);
     expect(credentialUrls).toBe(0);

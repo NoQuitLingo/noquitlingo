@@ -124,9 +124,7 @@ test("Google and Apple complete real app sign-in, cancellation and Apple account
     const dialog = applePage.getByRole("dialog", {
       name: "Permanently delete this account?",
     });
-    await expect(dialog).toContainText(
-      "Sign in again to confirm permanent deletion.",
-    );
+    await expect(dialog).toContainText("Sign in again to confirm.");
     await expect(dialog.getByLabel("Current password")).toHaveCount(0);
     await dialog.getByRole("button", { name, exact: true }).click();
     const deletion = applePage.waitForResponse((res) =>

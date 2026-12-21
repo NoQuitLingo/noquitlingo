@@ -8,6 +8,7 @@ import {
   type Page,
   type Response,
 } from "@playwright/test";
+import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
 import type {
   PodcastClipPlanConfirmResponse,
   PodcastClipReceipt,
@@ -55,7 +56,7 @@ async function account(request: APIRequestContext) {
     password: `${nonce}!Aa9`,
   };
   const registered = await request.post("/api/auth/register", {
-    data: credentials,
+    data: { ...credentials, terms_version: SIGNUP_TERMS_VERSION },
     timeout: 15_000,
   });
   expect(registered.status(), "Real registration").toBe(201);
@@ -302,6 +303,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     expect(marked.id).toBeGreaterThan(0);
     expect(marked.kind).toBe("manual_clip");
     expect(marked.session_key).toBe(scopeKey);
+    expect(marked.learning_language).toBe("en");
     expect(marked.episode_id).toBe(fixture.id);
     expect(marked.position_seconds).toBeGreaterThan(0);
     expect(planResponse.status(), "Real planner").toBe(200);
@@ -326,7 +328,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     expect(candidate.end_seconds - candidate.start_seconds).toBeGreaterThan(3);
     const persistedEvidence = await getJson<PodcastReviewEvidenceResponse[]>(
       request,
-      `${evidencePath}?session_key=${encodeURIComponent(scopeKey)}`,
+      `${evidencePath}?session_key=${encodeURIComponent(scopeKey)}&learning_language=en`,
       alice.headers,
     );
     expect(
@@ -335,7 +337,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
       ),
     ).toBe(true);
     await expect(
-      page.getByText("1 manual Clips + 0 strongest signals").first(),
+      page.getByText("1 of 1 selected", { exact: true }).first(),
     ).toBeVisible();
     completed.push(phase);
 

@@ -5,9 +5,10 @@ import {
   expect,
   test,
   type APIRequestContext,
-  type Page,
   type Request,
 } from "@playwright/test";
+import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
+import { uploadReadingBook } from "./helpers/managedReading";
 import { removeLibraryEntryThroughUi } from "./helpers/libraryRemoval";
 
 // Fresh Python-owned App/SQLite/roots/accounts; no API or reader response mocks.
@@ -21,21 +22,6 @@ async function json(request: APIRequestContext, url: string, headers: Headers) {
   const response = await request.get(url, { headers });
   expect(response.status(), new URL(url, "http://fixture").pathname).toBe(200);
   return response.json();
-}
-async function upload(page: Page, filename: string) {
-  const picker = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Add files", exact: true }).click();
-  await (await picker).setFiles(path.join(root!, filename));
-  // Books has already selected Reading, including for an ambiguous EPUB.
-  await expect(
-    page.getByRole("dialog", { name: "Choose a category", exact: true }),
-  ).toHaveCount(0);
-  const progress = page.getByTestId("content-upload-progress");
-  await expect(progress).toContainText("Files added", { timeout: 90_000 });
-  await expect(progress).toContainText("1 of 1 finished");
-  await progress
-    .getByRole("button", { name: "Dismiss upload status", exact: true })
-    .click();
 }
 
 test("Books removal is account-only and explicit reimport retains reading identity and progress", async ({
@@ -52,7 +38,11 @@ test("Books removal is account-only and explicit reimport retains reading identi
     password: `${nonce}!Aa9`,
   };
   expect(
-    (await request.post("/api/auth/register", { data: credentials })).status(),
+    (
+      await request.post("/api/auth/register", {
+        data: { ...credentials, terms_version: SIGNUP_TERMS_VERSION },
+      })
+    ).status(),
   ).toBe(201);
   const login = await request.post("/api/auth/login", { data: credentials });
   expect(login.status()).toBe(200);
@@ -64,7 +54,8 @@ test("Books removal is account-only and explicit reimport retains reading identi
   await page.getByRole("button", { name: /sign in/i }).click();
   await page.waitForURL("**/nav");
   await page.goto("/library");
-  await upload(page, fixture.filename);
+  const filePath = path.join(root!, fixture.filename);
+  await uploadReadingBook(page, filePath);
 
   const card = page.getByRole("button", {
     name: `Open ${fixture.title} details`,
@@ -172,7 +163,7 @@ test("Books removal is account-only and explicit reimport retains reading identi
   ).toBe(404);
   expect((await request.get(progressPath, { headers })).status()).toBe(404);
 
-  await upload(page, fixture.filename);
+  await uploadReadingBook(page, filePath);
   await expect(card).toBeVisible();
   expect(
     (await json(request, "/api/content/catalog/epub", headers)).items.map(
