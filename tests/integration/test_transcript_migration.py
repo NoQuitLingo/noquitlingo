@@ -608,6 +608,8 @@ async def test_private_rss_http_reads_and_choices_survive_original_removal_witho
                 assert response.headers["content-encoding"] == "identity"
                 assert int(response.headers["content-length"]) == len(response.content)
                 assert response.json() == {
+                    "content_language": "en" if revision is not None else "und",
+                    "audio_language": "en",
                     "track_id": RSS_TRACK,
                     "source_revision": CURRENT,
                     "transcript_revision": revision,

@@ -281,7 +281,7 @@ def test_migration_preserves_frozen_session_policy_and_payloads(monkeypatch):
             (("explanation", "zh-CN"), ("target", "en-US"), ("bilingual", "zh-CN"))
         ):
             assert _session_language_policy(
-                SimpleNamespace(context_snapshot=upgraded[i])
+                SimpleNamespace(context_snapshot=upgraded[i], learning_language="en")
             ) == {
                 "learning_language": "en",
                 "explanation_locale": locale,

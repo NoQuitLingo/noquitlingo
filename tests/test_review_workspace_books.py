@@ -48,6 +48,7 @@ def workspace():
             )
             target_id = str(UUID(int=book * 1000 + index + 1))
             task = ReviewWorkspaceTask(
+                learning_language="en",
                 key=f"reading_target:{target_id}",
                 kind="reading_target",
                 item_id=target_id,
