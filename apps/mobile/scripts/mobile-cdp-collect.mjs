@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const DEFAULT_OPTIONS = {
   metro: "http://127.0.0.1:8081",
-  appId: "com.lumoralingo.practice",
+  appId: "com.noquitlingo.practice",
   targetTitle: null,
   out: null,
   durationMs: 10000,
@@ -20,8 +20,10 @@ const DEFAULT_OPTIONS = {
   redact: true,
 };
 
-const SENSITIVE_HEADER_RE = /^(authorization|cookie|set-cookie|x-api-key|x-auth-token)$/i;
-const TOKEN_QUERY_RE = /([?&](?:access_token|auth|key|refresh_token|token)=)[^&]+/gi;
+const SENSITIVE_HEADER_RE =
+  /^(authorization|cookie|set-cookie|x-api-key|x-auth-token)$/i;
+const TOKEN_QUERY_RE =
+  /([?&](?:access_token|auth|key|refresh_token|token)=)[^&]+/gi;
 const BEARER_RE = /Bearer\s+[^\s"']+/gi;
 
 function readOption(argv, index, name) {
@@ -167,7 +169,9 @@ export function selectReactNativeTarget(targets, options = {}) {
     return null;
   }
 
-  const debuggableTargets = targets.filter((target) => target.webSocketDebuggerUrl);
+  const debuggableTargets = targets.filter(
+    (target) => target.webSocketDebuggerUrl,
+  );
   const { appId, targetTitle } = options;
 
   if (appId) {
@@ -232,7 +236,8 @@ export function summarizeNetworkEvents(events) {
     }
 
     if (event.method === "Network.loadingFinished") {
-      item.encodedDataLength = params.encodedDataLength ?? item.encodedDataLength;
+      item.encodedDataLength =
+        params.encodedDataLength ?? item.encodedDataLength;
       item.endTimestamp = params.timestamp ?? item.endTimestamp;
     }
 
@@ -256,11 +261,15 @@ class CdpClient {
 
   async connect() {
     if (typeof WebSocket !== "function") {
-      throw new Error("This script requires a Node.js runtime with global WebSocket support.");
+      throw new Error(
+        "This script requires a Node.js runtime with global WebSocket support.",
+      );
     }
 
     this.socket = new WebSocket(this.url);
-    this.socket.addEventListener("message", (event) => this.handleMessage(event));
+    this.socket.addEventListener("message", (event) =>
+      this.handleMessage(event),
+    );
 
     await new Promise((resolve, reject) => {
       this.socket.addEventListener("open", resolve, { once: true });
@@ -274,7 +283,11 @@ class CdpClient {
       const pending = this.pending.get(message.id);
       this.pending.delete(message.id);
       if (message.error) {
-        pending.reject(Object.assign(new Error(message.error.message), { cdpError: message.error }));
+        pending.reject(
+          Object.assign(new Error(message.error.message), {
+            cdpError: message.error,
+          }),
+        );
       } else {
         pending.resolve(message.result ?? {});
       }
@@ -364,7 +377,9 @@ async function writeHeapSnapshot(client, outputPath) {
   };
 
   try {
-    await client.send("HeapProfiler.takeHeapSnapshot", { reportProgress: false });
+    await client.send("HeapProfiler.takeHeapSnapshot", {
+      reportProgress: false,
+    });
   } finally {
     client.onEvent = previousHandler;
   }
@@ -408,14 +423,20 @@ export async function collectMobileCdp(options) {
   const bodyPromises = [];
 
   const client = new CdpClient(target.webSocketDebuggerUrl, (message) => {
-    if (message.method === "Runtime.consoleAPICalled" || message.method === "Log.entryAdded") {
+    if (
+      message.method === "Runtime.consoleAPICalled" ||
+      message.method === "Log.entryAdded"
+    ) {
       consoleEvents.push(message);
     }
 
     if (message.method?.startsWith("Network.")) {
       networkEvents.push(message);
 
-      if (options.networkBodies && message.method === "Network.loadingFinished") {
+      if (
+        options.networkBodies &&
+        message.method === "Network.loadingFinished"
+      ) {
         const requestId = message.params?.requestId;
         bodyPromises.push(
           client
@@ -458,10 +479,12 @@ export async function collectMobileCdp(options) {
     await Promise.allSettled(bodyPromises);
 
     const performance = options.performance
-      ? await collectPerformance(client, options.performanceLimit).catch((error) => {
-          errors.push({ source: "performance", message: error.message });
-          return null;
-        })
+      ? await collectPerformance(client, options.performanceLimit).catch(
+          (error) => {
+            errors.push({ source: "performance", message: error.message });
+            return null;
+          },
+        )
       : null;
 
     const heapUsage = options.heap
@@ -472,10 +495,12 @@ export async function collectMobileCdp(options) {
       : null;
 
     const heapSnapshot = options.heapSnapshotOut
-      ? await writeHeapSnapshot(client, options.heapSnapshotOut).catch((error) => {
-          errors.push({ source: "heap-snapshot", message: error.message });
-          return null;
-        })
+      ? await writeHeapSnapshot(client, options.heapSnapshotOut).catch(
+          (error) => {
+            errors.push({ source: "heap-snapshot", message: error.message });
+            return null;
+          },
+        )
       : null;
 
     return {

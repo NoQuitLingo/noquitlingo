@@ -1,6 +1,6 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
-- openLink: "lumoralingo://auth/add-account"
+- openLink: "noquitlingo://auth/add-account"
 - extendedWaitUntil:
     visible:
       id: "login-add-account-heading"

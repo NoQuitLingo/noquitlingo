@@ -1,9 +1,9 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
 - extendedWaitUntil:
-    visible: "Continue|Close|Sign in|LumoraLingo"
+    visible: "Continue|Close|Sign in|NoQuitLingo"
     timeout: 30000
 - tapOn:
     text: "Continue"
@@ -19,7 +19,7 @@ appId: com.lumoralingo.practice
       id: "login-normal-heading"
     timeout: 30000
 
-- openLink: "lumoralingo://auth/register"
+- openLink: "noquitlingo://auth/register"
 - extendedWaitUntil:
     visible: "EMAIL \\*"
     timeout: 30000
@@ -33,7 +33,7 @@ appId: com.lumoralingo.practice
     text: "PASSWORD \\*"
 - assertVisible:
     text: "CONFIRM PASSWORD \\*"
-- openLink: "lumoralingo://auth/login"
+- openLink: "noquitlingo://auth/login"
 - extendedWaitUntil:
     visible:
       id: "login-normal-heading"

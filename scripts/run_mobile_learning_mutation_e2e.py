@@ -39,7 +39,7 @@ if str(REPO_ROOT) not in sys.path:
 
 MOBILE_ROOT = REPO_ROOT / "apps" / "mobile"
 MUTATION_FLOW = MOBILE_ROOT / "maestro" / "authenticated-learning-mutation.yaml"
-APP_ID = "com.lumoralingo.practice"
+APP_ID = "com.noquitlingo.practice"
 FIXTURE_TITLE = "Mobile E2E Reading Fixture"
 FIXTURE_CATALOG_TITLE = "mobile-e2e-reading"
 FIXTURE_ITEM_FILENAME = "mobile-e2e-reading.epub"

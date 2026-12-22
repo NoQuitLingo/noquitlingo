@@ -1,6 +1,6 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
-- openLink: "lumoralingo://settings/preferences"
+- openLink: "noquitlingo://settings/preferences"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-preferences"
@@ -13,7 +13,7 @@ appId: com.lumoralingo.practice
     visible:
       id: "settings-screen-preferences|mobile-tab-home"
     timeout: 30000
-- openLink: "lumoralingo://nav"
+- openLink: "noquitlingo://nav"
 - extendedWaitUntil:
     visible:
       id: "mobile-tab-home"

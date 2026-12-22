@@ -1,11 +1,11 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
 - runFlow: flows/login-dev-admin.yaml
 - runFlow: flows/set-ui-locale-english.yaml
 
-- openLink: "lumoralingo://settings"
+- openLink: "noquitlingo://settings"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-index"
@@ -15,7 +15,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     id: "settings-category-preferences"
 
-- openLink: "lumoralingo://settings/account"
+- openLink: "noquitlingo://settings/account"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-account"
@@ -23,7 +23,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Account"
 
-- openLink: "lumoralingo://settings/preferences"
+- openLink: "noquitlingo://settings/preferences"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-preferences"
@@ -39,7 +39,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Daily reminder"
 
-- openLink: "lumoralingo://settings/learning"
+- openLink: "noquitlingo://settings/learning"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-learning"
@@ -49,7 +49,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Prepare AI explanations when marking"
 
-- openLink: "lumoralingo://settings/wordbooks"
+- openLink: "noquitlingo://settings/wordbooks"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-wordbooks"
@@ -57,7 +57,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Import File|Working"
 
-- openLink: "lumoralingo://settings/dictionaries"
+- openLink: "noquitlingo://settings/dictionaries"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-dictionaries"
@@ -65,7 +65,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Dictionaries"
 
-- openLink: "lumoralingo://settings/podcast"
+- openLink: "noquitlingo://settings/podcast"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-podcast"
@@ -75,7 +75,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Play and download podcast audio through the server"
 
-- openLink: "lumoralingo://settings/backend"
+- openLink: "noquitlingo://settings/backend"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-backend"

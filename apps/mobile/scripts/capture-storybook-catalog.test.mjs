@@ -275,11 +275,11 @@ describe("Mobile Storybook catalog options and recovery", () => {
   });
 
   it("builds deterministic dev-client and Design System links", () => {
-    expect(buildDevClientUrl("lumoralingo-mobile", 8081)).toBe(
-      "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081",
+    expect(buildDevClientUrl("noquitlingo", 8081)).toBe(
+      "exp+noquitlingo://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081",
     );
-    expect(buildDesignSystemUrl("lumoralingo")).toBe(
-      "lumoralingo://debug/design-system",
+    expect(buildDesignSystemUrl("noquitlingo")).toBe(
+      "noquitlingo://debug/design-system",
     );
   });
 
@@ -365,8 +365,8 @@ describe("Mobile Storybook catalog options and recovery", () => {
       device: { platform: "ios", udid: "test-ios-simulator" },
       appConfig: {
         expo: {
-          slug: "lumoralingo-mobile",
-          scheme: "lumoralingo",
+          slug: "noquitlingo",
+          scheme: "noquitlingo",
         },
       },
       options: {

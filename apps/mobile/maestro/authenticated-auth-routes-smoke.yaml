@@ -1,4 +1,4 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
@@ -8,7 +8,7 @@ appId: com.lumoralingo.practice
     visible: "Home|Library|Review|Stats|Settings"
     timeout: 30000
 
-- openLink: "lumoralingo://auth/login"
+- openLink: "noquitlingo://auth/login"
 - extendedWaitUntil:
     visible: "Home|Library|Review|Stats|Settings|Continue Learning"
     timeout: 30000
@@ -17,7 +17,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Library"
 
-- openLink: "lumoralingo://auth/register"
+- openLink: "noquitlingo://auth/register"
 - extendedWaitUntil:
     visible: "Home|Library|Review|Stats|Settings|Continue Learning"
     timeout: 30000
@@ -26,7 +26,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Settings"
 
-- openLink: "lumoralingo://auth/login?mode=add-account"
+- openLink: "noquitlingo://auth/login?mode=add-account"
 - extendedWaitUntil:
     visible:
       id: "login-add-account-heading"
@@ -34,7 +34,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Back to account manager"
 
-- openLink: "lumoralingo://auth/add-account"
+- openLink: "noquitlingo://auth/add-account"
 - extendedWaitUntil:
     visible:
       id: "login-add-account-heading"

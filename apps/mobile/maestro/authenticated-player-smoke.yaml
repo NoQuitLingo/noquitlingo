@@ -1,4 +1,4 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
@@ -8,7 +8,7 @@ appId: com.lumoralingo.practice
     visible: "Settings|Home|Review|Library"
     timeout: 30000
 
-- openLink: "lumoralingo://player/podcast/mobile-e2e-episode"
+- openLink: "noquitlingo://player/podcast/mobile-e2e-episode"
 - extendedWaitUntil:
     visible: "Podcast"
     timeout: 30000
@@ -35,7 +35,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "No transcript segments available"
 
-- openLink: "lumoralingo://player/audiobook/mobile-e2e-missing-audiobook"
+- openLink: "noquitlingo://player/audiobook/mobile-e2e-missing-audiobook"
 - extendedWaitUntil:
     visible:
       id: "player-unavailable-screen"

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, request as httpRequest } from "node:http";
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -13,6 +14,11 @@ import {
 
 // Opt-in real-device journey. Use a test-owned forwarding origin/account profile,
 // never clear app data or modify the real backend's content/learning records.
+const { android, scheme, slug } = createRequire(import.meta.url)(
+  "../app.json",
+).expo;
+const appId = android.package;
+const homeUrl = `${scheme}://nav`;
 const device = process.env.LL_CACHE_E2E_DEVICE;
 const debuggerDevice = process.env.LL_CACHE_E2E_DEBUGGER_DEVICE ?? device;
 const natural = process.env.LL_CACHE_E2E_POPULATION === "natural";
@@ -228,7 +234,7 @@ async function captureStartup() {
     ),
   );
   const currentPid = (
-    await adb("shell", "pidof", "com.lumoralingo.practice").catch(() => "")
+    await adb("shell", "pidof", appId).catch(() => "")
   ).trim();
   if (currentPid && currentPid !== pid && /^\d+$/.test(currentPid)) {
     launch.unexpectedProcessReplacement = true;
@@ -249,18 +255,16 @@ async function captureStartup() {
   activeLaunch = undefined;
 }
 async function restartApp(allowAnonymous = false) {
-  await adb("shell", "am", "force-stop", "com.lumoralingo.practice");
+  await adb("shell", "am", "force-stop", appId);
   if (releaseInstalled) {
     const hostStartMs = Date.now();
     const timing = await adb(
       "shell",
-      "date +%s%3N; am start -W -a android.intent.action.VIEW -d lumoralingo://nav com.lumoralingo.practice",
+      `date +%s%3N; am start -W -a android.intent.action.VIEW -d ${homeUrl} ${appId}`,
     );
     const hostEndMs = Date.now();
     if (startup) {
-      const pid = (
-        await adb("shell", "pidof", "com.lumoralingo.practice")
-      ).trim();
+      const pid = (await adb("shell", "pidof", appId)).trim();
       assert(
         /^\d+$/.test(pid),
         "Expected one app process for scoped startup logs",
@@ -277,13 +281,7 @@ async function restartApp(allowAnonymous = false) {
     // Launch the native dev-client shell before handing it the Metro URL. A
     // cold deep-link launch can race Expo's activity/context creation, including
     // when restoring the dev APK after a successful release journey.
-    await adb(
-      "shell",
-      "am",
-      "start",
-      "-n",
-      "com.lumoralingo.practice/.MainActivity",
-    );
+    await adb("shell", "am", "start", "-n", `${appId}/.MainActivity`);
     const shell = await waitFor(
       allowAnonymous
         ? /mobile-tab-home|login-submit-button|Development Build/
@@ -295,7 +293,7 @@ async function restartApp(allowAnonymous = false) {
     )
       await argent("open-url", {
         udid: device,
-        url: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081",
+        url: `exp+${slug}://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081`,
       });
   }
   // Semantic native readiness before attaching any JavaScript debugger.
@@ -305,7 +303,7 @@ async function restartApp(allowAnonymous = false) {
   markUi("shell-observed");
   if (!releaseInstalled) {
     await argent("debugger-connect", { device_id: debuggerDevice });
-    await argent("open-url", { udid: device, url: "lumoralingo://nav" });
+    await argent("open-url", { udid: device, url: homeUrl });
   }
 }
 const held = new Set();
@@ -431,18 +429,15 @@ try {
       ),
       "Test-scoped disposable clear failed",
     );
-    await adb("shell", "am", "force-stop", "com.lumoralingo.practice");
+    await adb("shell", "am", "force-stop", appId);
     await adb("install", "-r", releaseApk);
     releaseInstalled = true;
     assert(
-      !/\bDEBUGGABLE\b/.test(
-        await adb("shell", "dumpsys", "package", "com.lumoralingo.practice"),
-      ),
+      !/\bDEBUGGABLE\b/.test(await adb("shell", "dumpsys", "package", appId)),
       "Qualification APK must not be debuggable",
     );
     await restartApp();
-  } else if (natural)
-    await argent("open-url", { udid: device, url: "lumoralingo://nav" });
+  } else if (natural) await argent("open-url", { udid: device, url: homeUrl });
   else await restartApp();
   await waitFor(/ViewGroup "(?:AUDIOBOOK|PODCAST|READING), .+\[clickable\]/);
   await waitForReadingSummary();
@@ -494,7 +489,7 @@ try {
       : await evaluate(
           `${moduleExpression("src/lib/mobileClientCache.ts")}.getMobileClientCacheDiagnostics().persistenceSnapshot()`,
         );
-    await adb("shell", "am", "force-stop", "com.lumoralingo.practice");
+    await adb("shell", "am", "force-stop", appId);
     observations.push({
       scenario: "natural-population-cutoff",
       opportunityMs,
@@ -504,7 +499,7 @@ try {
     // Read only process-scoped, sanitized timing logs AFTER termination.
     await captureStartup();
   } else {
-    await argent("open-url", { udid: device, url: "lumoralingo://nav" });
+    await argent("open-url", { udid: device, url: homeUrl });
     await waitFor(/Pick up where you left off\./);
     await waitForJsonIdle();
     observations.push({
@@ -599,7 +594,7 @@ try {
   await adb("shell", "input", "keyevent", "KEYCODE_HOME");
   await argent("launch-app", {
     udid: device,
-    bundleId: "com.lumoralingo.practice",
+    bundleId: appId,
   });
   await waitFor(/Study Modes/);
   observations.push({
@@ -651,7 +646,7 @@ try {
     try {
       if (releaseInstalled) {
         restorationStage = "install-original-apk";
-        await adb("shell", "am", "force-stop", "com.lumoralingo.practice");
+        await adb("shell", "am", "force-stop", appId);
         await adb("install", "-r", restoreApk);
         releaseInstalled = false;
         restorationStage = "start-original-dev-client";
@@ -687,7 +682,7 @@ try {
       restored = await job(
         `const r=await ${platform}.readMobileAccountRegistry(); return r.activeAccountId===${JSON.stringify(restore.activeAccountId)} && JSON.stringify(r.accounts.map(a=>a.id).sort())===${JSON.stringify(JSON.stringify([...restore.accountIds].sort()))};`,
       );
-      await argent("open-url", { udid: device, url: "lumoralingo://nav" });
+      await argent("open-url", { udid: device, url: homeUrl });
       await evaluate(
         "delete globalThis.__cacheE2EJob; delete globalThis.__cacheE2ERestore; true",
       );

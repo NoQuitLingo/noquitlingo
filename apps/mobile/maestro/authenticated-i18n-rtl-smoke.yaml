@@ -1,11 +1,11 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
 - runFlow: flows/login-dev-admin.yaml
 - runFlow: flows/set-ui-locale-english.yaml
 
-- openLink: "lumoralingo://settings/preferences"
+- openLink: "noquitlingo://settings/preferences"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-preferences"
@@ -28,7 +28,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "الرئيسية"
 
-- openLink: "lumoralingo://settings/preferences"
+- openLink: "noquitlingo://settings/preferences"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-preferences"
@@ -61,7 +61,7 @@ appId: com.lumoralingo.practice
     timeout: 60000
 - assertVisible:
     text: "Home"
-- openLink: "lumoralingo://settings/preferences"
+- openLink: "noquitlingo://settings/preferences"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-preferences"

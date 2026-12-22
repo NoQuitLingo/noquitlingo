@@ -14,7 +14,7 @@ describe("mobile-cdp-collect", () => {
         "--metro",
         "http://127.0.0.1:8081",
         "--app-id",
-        "com.lumoralingo.practice",
+        "com.noquitlingo.practice.linkeddev",
         "--out",
         "report.json",
         "--duration-ms",
@@ -26,7 +26,7 @@ describe("mobile-cdp-collect", () => {
       ]),
     ).toMatchObject({
       metro: "http://127.0.0.1:8081",
-      appId: "com.lumoralingo.practice",
+      appId: "com.noquitlingo.practice.linkeddev",
       out: "report.json",
       durationMs: 2500,
       reload: true,
@@ -37,18 +37,21 @@ describe("mobile-cdp-collect", () => {
 
   it("selects the app target by app id before using React Native fallback", () => {
     const targets = [
-      { title: "other", type: "node", reactNative: {}, webSocketDebuggerUrl: "ws://other" },
       {
-        title: "com.lumoralingo.practice (emulator)",
-        appId: "com.lumoralingo.practice",
+        title: "other",
+        type: "node",
+        reactNative: {},
+        webSocketDebuggerUrl: "ws://other",
+      },
+      {
+        title: "com.noquitlingo.practice (emulator)",
+        appId: "com.noquitlingo.practice",
         type: "node",
         webSocketDebuggerUrl: "ws://selected",
       },
     ];
 
-    expect(
-      selectReactNativeTarget(targets, { appId: "com.lumoralingo.practice" }),
-    ).toEqual(targets[1]);
+    expect(selectReactNativeTarget(targets, parseArgs([]))).toEqual(targets[1]);
   });
 
   it("redacts sensitive headers, bearer tokens, and token query params", () => {

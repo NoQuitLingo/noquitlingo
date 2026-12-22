@@ -1,4 +1,4 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
@@ -8,7 +8,7 @@ appId: com.lumoralingo.practice
     visible: "Settings|Home|Review|Library"
     timeout: 30000
 
-- openLink: "lumoralingo://performance/analytics-debug"
+- openLink: "noquitlingo://performance/analytics-debug"
 - extendedWaitUntil:
     visible: "Analytics Debug|Tracker State|Sample|Flush|Clear"
     timeout: 30000
@@ -30,7 +30,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Apply|No server events found|Total"
 
-- openLink: "lumoralingo://podcast/opml"
+- openLink: "noquitlingo://podcast/opml"
 - extendedWaitUntil:
     visible:
       id: "podcast-opml-screen"

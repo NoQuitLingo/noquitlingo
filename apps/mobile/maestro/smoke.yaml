@@ -1,11 +1,11 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - runFlow: flows/open-dev-client.yaml
 - extendedWaitUntil:
     visible:
       id: "mobile-tab-home|login-submit-button"
     timeout: 30000
-- openLink: "lumoralingo://auth/add-account"
+- openLink: "noquitlingo://auth/add-account"
 - runFlow: flows/accept-ios-open-link.yaml
 - extendedWaitUntil:
     visible:

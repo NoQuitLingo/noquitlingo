@@ -1,4 +1,4 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 # One development-client launch per flow. Launching the remembered project and
 # immediately reopening its Expo URL can initialize overlapping iOS runtimes.
@@ -9,7 +9,7 @@ appId: com.lumoralingo.practice
       platform: Android
     commands:
       - launchApp
-- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- openLink: "exp+noquitlingo://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
 - runFlow: accept-ios-open-link.yaml
 - tapOn:
     text: "Continue"
