@@ -75,14 +75,15 @@ describe("api/auth multi-account routing", () => {
     expect(initializeAuthBaseUrlFromStorage(storage)).toBe("");
   });
 
-  it("pins pre-registry credentials to their old same-origin address", async () => {
+  it("starts without adopting or erasing credentials outside an account", async () => {
     const storage = pilotRenderer();
     storage.setItem("access_token", "old-session");
-    expect(initializeAuthBaseUrlFromStorage(storage)).toBe("https://web.test");
-    expect(readAccountRegistry(storage).accounts[0]?.backendBaseUrl).toBe(
-      "https://web.test",
+    expect(initializeAuthBaseUrlFromStorage(storage)).toBe(
+      "https://native.test",
     );
-    expect(await authService.getAccessToken()).toBe("old-session");
+    expect(readAccountRegistry(storage).accounts).toEqual([]);
+    expect(await authService.getAccessToken()).toBeNull();
+    expect(storage.getItem("access_token")).toBe("old-session");
   });
 
   it("preserves old scopes and rejects stale HTTP and sockets across switch and logout", async () => {

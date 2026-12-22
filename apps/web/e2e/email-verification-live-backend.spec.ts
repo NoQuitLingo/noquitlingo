@@ -83,7 +83,7 @@ test("signup verifies email and opens Home without a reload or retry", async ({
       timeout: 25_000,
     });
     await expect(target.getByText("Home unavailable")).toHaveCount(0);
-    await expect(target.getByText("LumoraLingo needs to reload")).toHaveCount(
+    await expect(target.getByText("NoQuitLingo needs to reload")).toHaveCount(
       0,
     );
     for (const pathname of homePaths) {
@@ -147,7 +147,7 @@ test("signup verifies email and opens Home without a reload or retry", async ({
       await readFile(path.join(root!, "email-message.json"), "utf8"),
     );
     expect(delivery.to).toEqual([email]);
-    expect(delivery.from).toBe("LumoraLingo <no-reply@auth.example.com>");
+    expect(delivery.from).toBe("NoQuitLingo <no-reply@auth.example.com>");
     const code = /code is ([0-9]{6})\./.exec(delivery.text)?.[1];
     expect(Boolean(code), "local mail capture contains a six-digit code").toBe(
       true,

@@ -110,7 +110,7 @@ it("waits for a safe stop, holds the cross-tab lock through the choice, and does
     releases.push(webUsageActivity.beginStoppingPoint(() => true));
   });
   expect(
-    await screen.findByRole("dialog", { name: "Help improve LumoraLingo" }),
+    await screen.findByRole("dialog", { name: "Help improve NoQuitLingo" }),
   ).toBeVisible();
   expect(h.held()).toBe(true);
   expect(

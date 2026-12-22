@@ -79,9 +79,9 @@ const localizedPwaManifests = {
 };
 
 const appIcons = [
-  { src: "/lumoralingo-icon-bubble.svg", sizes: "any", type: "image/svg+xml" },
+  { src: "/noquitlingo-icon-bubble.svg", sizes: "any", type: "image/svg+xml" },
   {
-    src: "/lumoralingo-icon-maskable.png",
+    src: "/noquitlingo-icon-maskable.png",
     sizes: "512x512",
     type: "image/png",
     purpose: "maskable",
@@ -90,8 +90,8 @@ const appIcons = [
 
 function buildLocalizedPwaManifest(locale) {
   return {
-    name: "LumoraLingo",
-    short_name: "LumoraLingo",
+    name: "NoQuitLingo",
+    short_name: "NoQuitLingo",
     description: localizedPwaManifests[locale].description,
     lang: locale,
     dir: RTL_PWA_LOCALES.has(locale) ? "rtl" : "ltr",
@@ -195,12 +195,12 @@ if (!isStorybook) {
       // makes native PDF startup download the entire offline app unnecessarily.
       injectRegister: false,
       includeAssets: [
-        "lumoralingo-icon-bubble.svg",
-        "lumoralingo-icon-maskable.png",
+        "noquitlingo-icon-bubble.svg",
+        "noquitlingo-icon-maskable.png",
       ],
       manifest: {
-        name: "LumoraLingo",
-        short_name: "LumoraLingo",
+        name: "NoQuitLingo",
+        short_name: "NoQuitLingo",
         description:
           "English learning with reading, listening, speaking, and vocabulary practice",
         theme_color: pwaThemeColor,

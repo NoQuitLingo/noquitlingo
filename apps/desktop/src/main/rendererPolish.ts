@@ -200,7 +200,7 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
       drag.id = 'lumoralingo-desktop-shell-drag';
 
       const icon = document.createElement('img');
-      icon.src = '/lumoralingo-icon-bubble.svg';
+      icon.src = '/noquitlingo-icon-bubble.svg';
       icon.alt = '';
       icon.setAttribute('aria-hidden', 'true');
       drag.appendChild(icon);

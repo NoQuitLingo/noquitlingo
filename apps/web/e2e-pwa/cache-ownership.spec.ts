@@ -4,7 +4,7 @@ test("production worker retires implicit caches, keeps explicit downloads and ne
   page,
 }) => {
   // A static document lets us seed a previous installation before registration.
-  await page.goto("/lumoralingo-icon-bubble.svg");
+  await page.goto("/noquitlingo-icon-bubble.svg");
   await page.evaluate(async () => {
     for (const name of [
       "podcast-api-cache",

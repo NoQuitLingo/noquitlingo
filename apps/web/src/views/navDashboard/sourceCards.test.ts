@@ -155,7 +155,7 @@ describe("buildComicSourceCards", () => {
         stat: "Needs attention",
         isProblem: true,
         problemDetail:
-          "LumoraLingo found this comic, but it does not contain readable image pages.",
+          "NoQuitLingo found this comic, but it does not contain readable image pages.",
       },
     ]);
   });

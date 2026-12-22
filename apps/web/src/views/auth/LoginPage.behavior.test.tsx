@@ -251,10 +251,10 @@ describe("LoginPage behavior", () => {
         name: new RegExp(provider, "i"),
       });
       const terms = screen.getByRole("link", { name: "Terms of Use" });
-      expect(terms).toHaveAttribute("href", "https://lumoralingo.com/terms");
+      expect(terms).toHaveAttribute("href", "https://noquitlingo.com/terms");
       expect(
         screen.getByRole("link", { name: "Privacy Policy" }),
-      ).toHaveAttribute("href", "https://lumoralingo.com/privacy");
+      ).toHaveAttribute("href", "https://noquitlingo.com/privacy");
       expect(
         terms.compareDocumentPosition(providerButton) &
           Node.DOCUMENT_POSITION_FOLLOWING,
@@ -737,7 +737,7 @@ describe("LoginPage behavior", () => {
         } else {
           expect(
             await screen.findByText(
-              "LumoraLingo Cloud isn't available in this desktop build.",
+              "NoQuitLingo Cloud isn't available in this desktop build.",
             ),
           ).toBeVisible();
           expect(authMocks.beginLoginAccountAttempt).not.toHaveBeenCalled();
@@ -762,12 +762,12 @@ describe("LoginPage behavior", () => {
     );
 
     const titlebar = screen
-      .getByRole("button", { name: "LumoraLingo" })
+      .getByRole("button", { name: "NoQuitLingo" })
       .closest("nav");
 
     expect(titlebar).toHaveAttribute("data-lumoralingo-app-top-nav", "true");
     expect(titlebar?.querySelector("img")?.getAttribute("src")).toBe(
-      "/lumoralingo-icon-bubble.svg",
+      "/noquitlingo-icon-bubble.svg",
     );
     expect(
       screen.getByRole("button", { name: "Minimize window" }),
@@ -812,7 +812,7 @@ describe("LoginPage behavior", () => {
     ).not.toBeInTheDocument();
 
     const brandRail = screen
-      .getByRole("button", { name: "LumoraLingo" })
+      .getByRole("button", { name: "NoQuitLingo" })
       .closest("[data-lumoralingo-top-nav-brand]");
     expect(brandRail?.className ?? "").toContain("right-3");
     expect(brandRail?.className ?? "").not.toContain("left-3");
@@ -826,9 +826,9 @@ describe("LoginPage behavior", () => {
     );
 
     expect(
-      screen.queryByText("LumoraLingo English Platform"),
+      screen.queryByText("NoQuitLingo English Platform"),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText(/^LumoraLingo$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^NoQuitLingo$/)).not.toBeInTheDocument();
     expect(screen.queryByText(/SYSTEM_READY/i)).not.toBeInTheDocument();
   });
 

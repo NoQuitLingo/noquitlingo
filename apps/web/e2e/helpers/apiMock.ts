@@ -214,14 +214,40 @@ export async function readJsonBody<T extends Record<string, unknown>>(
   }
 }
 
-export async function installAuthenticatedSession(page: Page) {
-  await page.addInitScript((accessToken) => {
-    window.localStorage.setItem("access_token", accessToken);
-    window.localStorage.setItem(
-      "token_expiry",
-      String(Date.now() + 60 * 60 * 1000),
-    );
-  }, e2eAccessToken);
+export async function installAuthenticatedSession(
+  page: Page,
+  session: {
+    email: string;
+    accessToken: string;
+    refreshToken?: string;
+    expiresIn?: number;
+    origin?: string;
+  } = { email: e2eUser.email, accessToken: e2eAccessToken },
+) {
+  await page.addInitScript(
+    ({ id, email, accessToken, refreshToken, expiresIn, origin }) => {
+      if (window !== window.top || (origin && location.origin !== origin))
+        return;
+      const key = "auth_account_registry_v1";
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          version: 1,
+          activeAccountId: id,
+          accounts: [{ id, email, backendBaseUrl: location.origin }],
+          tokensByAccountId: {
+            [id]: {
+              accessToken,
+              refreshToken,
+              tokenExpiry: Date.now() + (expiresIn ?? 3600) * 1000,
+            },
+          },
+        }),
+      );
+    },
+    { ...session, id: randomUUID() },
+  );
 }
 
 export async function enableBetaFeatures(page: Page) {

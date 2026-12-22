@@ -18,7 +18,7 @@ vi.mock("idb-keyval", () => ({
   keys: vi.fn(),
 }));
 
-const directory = "D:/appdata/lumoralingo/client-content/podcast-clips";
+const directory = "D:/appdata/noquitlingo/client-content/podcast-clips";
 const scopeHash = "a".repeat(64),
   otherScope = "b".repeat(64),
   assetHash = "c".repeat(64);

@@ -24,7 +24,6 @@ import {
   getRuntimeOrigin,
 } from "../utils/runtimeOrigin";
 import {
-  migrateLegacySingleAccount,
   readAccountRegistry,
   removeAccountProfile,
   setActiveAccount,
@@ -359,8 +358,10 @@ export function initializeAuthBaseUrlFromStorage(
   }
 
   bindAccountTokenStorage(resolvedStorage);
-  if (getDesktopLocalAuthRuntime() === undefined) {
-    migrateLegacySingleAccount(resolvedStorage);
+  if (
+    getDesktopLocalAuthRuntime() === undefined &&
+    readAccountRegistry(resolvedStorage).activeAccountId
+  ) {
     syncLegacyTokenFromActiveAccount(resolvedStorage);
   }
 

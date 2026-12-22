@@ -430,7 +430,7 @@ describe("runPodcastLocalTranscriptionFlow", () => {
         resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),
       }),
     ).rejects.toThrow(
-      "Local transcription isn't installed on this device. Install the local ASR dependencies or configure a transcription worker, restart LumoraLingo, and retry.",
+      "Local transcription isn't installed on this device. Install the local ASR dependencies or configure a transcription worker, restart NoQuitLingo, and retry.",
     );
 
     expect(failPodcastTranscriptionJob).toHaveBeenCalledWith({

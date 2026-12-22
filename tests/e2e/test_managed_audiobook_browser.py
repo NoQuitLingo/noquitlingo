@@ -144,7 +144,7 @@ def _run_managed_content_browser(tmp_path: Path, spec_name: str):
         env.update(
             AUTH_EMAIL_VERIFICATION_ENABLED="true",
             RESEND_API_KEY="re_synthetic_browser_fixture",
-            AUTH_EMAIL_FROM="LumoraLingo <no-reply@auth.example.com>",
+            AUTH_EMAIL_FROM="NoQuitLingo <no-reply@auth.example.com>",
             LUMORALINGO_MANAGED_EMAIL_PROVIDER="1",
         )
     if spec_name == "pdf-delivery-managed-live-backend.spec.ts":

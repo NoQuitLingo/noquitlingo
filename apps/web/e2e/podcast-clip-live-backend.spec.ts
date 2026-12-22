@@ -8,6 +8,7 @@ import type {
   PodcastReviewInventoryResponse,
 } from "@lumoralingo/api";
 import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
+import { installAuthenticatedSession } from "./helpers/apiMock";
 import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";
 
 // tests/helpers/managed_audiobook_browser_server.py owns the disposable DB,
@@ -86,25 +87,13 @@ test("Web UI completes Podcast Clip against real FastAPI and FFmpeg", async ({
     refresh_token?: string;
   };
 
-  await page.addInitScript(
-    (auth) => {
-      if (location.origin !== auth.origin || window !== window.top) return;
-      window.localStorage.setItem("access_token", auth.accessToken);
-      window.localStorage.setItem(
-        "token_expiry",
-        String(Date.now() + auth.expiresIn * 1000),
-      );
-      if (auth.refreshToken) {
-        window.localStorage.setItem("refresh_token", auth.refreshToken);
-      }
-    },
-    {
-      origin: baseURL,
-      accessToken: tokens.access_token,
-      expiresIn: tokens.expires_in || 900,
-      refreshToken: tokens.refresh_token,
-    },
-  );
+  await installAuthenticatedSession(page, {
+    origin: new URL(baseURL!).origin,
+    email,
+    accessToken: tokens.access_token,
+    expiresIn: tokens.expires_in || 900,
+    refreshToken: tokens.refresh_token,
+  });
   await seedPodcastOfflineFixture(page, episodeId, {
     audioBase64: readFileSync(
       new URL("./fixtures/podcast-clip-source.webm.base64", import.meta.url),

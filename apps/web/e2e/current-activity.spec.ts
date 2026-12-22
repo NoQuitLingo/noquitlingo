@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { createPcmS16leWavHeader } from "../../../packages/api/src/endpoints/speechSynthesis";
 import {
+  installAuthenticatedSession,
   fulfillNavBootstrapRoute as fulfillPassiveBootstrapRoute,
   fulfillDictionaryRoute,
   fulfillReadingResponse,
@@ -192,12 +193,9 @@ async function fulfillSse(route: Route) {
 }
 
 async function installAuth(page: Page) {
-  await page.addInitScript(() => {
-    window.localStorage.setItem("access_token", "current-activity-token");
-    window.localStorage.setItem(
-      "token_expiry",
-      String(Date.now() + 60 * 60 * 1000),
-    );
+  await installAuthenticatedSession(page, {
+    email: smokeUser.email,
+    accessToken: "current-activity-token",
   });
 }
 

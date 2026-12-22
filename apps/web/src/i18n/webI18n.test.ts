@@ -110,6 +110,6 @@ describe("web i18n bootstrap", () => {
 
     expect(resolution.locale).toBe("zh-CN");
     expect(document.documentElement.lang).toBe("zh-CN");
-    expect(document.title).toBe("LumoraLingo");
+    expect(document.title).toBe("NoQuitLingo");
   });
 });

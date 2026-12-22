@@ -944,7 +944,7 @@ describe("SettingsPage Storybook opener", () => {
         : sectionNamed("About");
       expect(about.getByRole("heading", { name: "About" })).toBeInTheDocument();
       expect(about.getByText(`Version ${webVersion}`)).toBeInTheDocument();
-      expect(about.queryByText("LumoraLingo", { exact: true })).toBeNull();
+      expect(about.queryByText("NoQuitLingo", { exact: true })).toBeNull();
       const feedbackButton = await about.findByRole("button", {
         name: "Send feedback",
       });
@@ -1003,17 +1003,17 @@ describe("SettingsPage Storybook opener", () => {
     );
     expect(copyVersion).toHaveTextContent("Copy version");
     expect(await navigator.clipboard.readText()).toBe(
-      `LumoraLingo (Web)\nVersion ${webVersion}`,
+      `NoQuitLingo (Web)\nVersion ${webVersion}`,
     );
 
     expect(about.queryByText("Help Center")).not.toBeInTheDocument();
     expect(about.getByRole("link", { name: "Terms of Use" })).toHaveAttribute(
       "href",
-      "https://lumoralingo.com/terms",
+      "https://noquitlingo.com/terms",
     );
     expect(about.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute(
       "href",
-      "https://lumoralingo.com/privacy",
+      "https://noquitlingo.com/privacy",
     );
   });
 
@@ -1040,7 +1040,7 @@ describe("SettingsPage Storybook opener", () => {
     await user.click(legal.getByRole("link", { name: "Open-source licenses" }));
 
     const licensesPage = within(screen.getByRole("main"));
-    expect(licensesPage.queryByText("LumoraLingo")).not.toBeInTheDocument();
+    expect(licensesPage.queryByText("NoQuitLingo")).not.toBeInTheDocument();
 
     const notices = within(
       screen.getByRole("region", { name: "Selected third-party notices" }),
@@ -1401,7 +1401,7 @@ describe("SettingsPage Storybook opener", () => {
         "Copied",
       );
       expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(
-        "LumoraLingo (Desktop)\nVersion 1.2.3",
+        "NoQuitLingo (Desktop)\nVersion 1.2.3",
       );
       writeClipboardText.mockRejectedValueOnce(
         new Error("Clipboard unavailable"),
@@ -1612,7 +1612,7 @@ describe("SettingsPage Storybook opener", () => {
     });
     expect(
       await screen.findByText(
-        "Local service settings saved. Restart LumoraLingo Desktop to apply them.",
+        "Local service settings saved. Restart NoQuitLingo Desktop to apply them.",
       ),
     ).toBeInTheDocument();
   });

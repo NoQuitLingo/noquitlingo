@@ -20,7 +20,7 @@ const validKey = (key: string) =>
 async function root() {
   const path = await getDesktopAppDataFilePath(
     "podcast-clips",
-    "lumoralingo/client-content",
+    "noquitlingo/client-content",
   );
   if (!path) throw new Error("Clip storage unavailable");
   return path;

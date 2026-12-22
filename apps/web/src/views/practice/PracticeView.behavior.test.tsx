@@ -533,7 +533,9 @@ describe("PracticeView", () => {
     await waitFor(() => {
       expect(practiceMocks.getPracticeSessionContext).toHaveBeenCalledWith(2);
     });
-    expect(await screen.findByText(/what lumora is using now/i)).toBeVisible();
+    expect(
+      await screen.findByText(/what noquitlingo is using now/i),
+    ).toBeVisible();
     expect(screen.getByText("Current recommendation")).toBeVisible();
     expect(screen.getByText("Uses today's quick-start goal.")).toBeVisible();
   });

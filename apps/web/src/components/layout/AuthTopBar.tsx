@@ -1,7 +1,5 @@
-import {
-  AppTitlebarBrand,
-  DesktopWindowControls,
-} from "./AppTitlebarChrome";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { AppTitlebarBrand, DesktopWindowControls } from "./AppTitlebarChrome";
 import {
   desktopDragRegionStyle,
   desktopNoDragRegionStyle,
@@ -10,6 +8,7 @@ import {
 } from "./desktopTitlebar";
 
 export function AuthTopBar() {
+  const { t } = useI18n();
   if (!getDesktopWindowControls()) {
     return null;
   }
@@ -30,7 +29,7 @@ export function AuthTopBar() {
           }`}
           style={desktopNoDragRegionStyle}
         >
-          <AppTitlebarBrand ariaLabel="LumoraLingo" />
+          <AppTitlebarBrand ariaLabel={t("common:appName")} />
         </div>
 
         {!isMacDesktop ? (

@@ -118,7 +118,7 @@ async function getDesktopMapFilePath(scope: string): Promise<string | null> {
   const scopeHash = await getDesktopAudioScopeDigest();
   const filePath = await getDesktopAppDataFilePath(
     `${DESKTOP_AUDIO_MAP_FILE_BASE}_${scopeHash}.json`,
-    "lumoralingo",
+    "noquitlingo",
   );
   if (filePath) cachedDesktopMapFilePathByScope.set(scope, filePath);
   return filePath;
@@ -917,7 +917,7 @@ export async function purgeDesktopExportedAudioIndex(
     ).join("");
     const path = await getDesktopAppDataFilePath(
       `${DESKTOP_AUDIO_MAP_FILE_BASE}_${hash}.json`,
-      "lumoralingo",
+      "noquitlingo",
     );
     if (!path) throw new Error("Audio index cleanup unavailable");
     const info = await statDesktopPath(path);

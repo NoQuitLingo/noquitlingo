@@ -17,7 +17,7 @@ export function AppTitlebarBrand({
       aria-label={ariaLabel}
     >
       <img
-        src="/lumoralingo-icon-bubble.svg"
+        src="/noquitlingo-icon-bubble.svg"
         alt=""
         aria-hidden="true"
         className="h-9 w-9 transition-transform duration-200 hover:scale-105"

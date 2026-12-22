@@ -1463,7 +1463,7 @@ const SettingsPage = () => {
       const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
       const exported = await saveBlobWithDesktopDialog({
         title: t("settings:web.desktop.backup.dialogTitle"),
-        defaultFileName: `lumoralingo-local-backup-${timestamp}.json`,
+        defaultFileName: `noquitlingo-local-backup-${timestamp}.json`,
         filters: [
           {
             name: t("settings:web.desktop.backup.jsonFiles"),
