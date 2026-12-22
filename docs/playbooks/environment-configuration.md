@@ -61,7 +61,7 @@ Replace the example below with that exact ID (32 lowercase letters, `a`–`p`).
 The default `{}` disables pairing.
 
 ```dotenv
-AUTH_EXTENSION_PAIRING_CLIENTS='{"lumoralingo-extension":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}'
+AUTH_EXTENSION_PAIRING_CLIENTS='{"noquitlingo-extension":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}'
 ```
 
 Use the same server in the extension and the mobile app. On your phone, open
