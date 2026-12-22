@@ -7,9 +7,9 @@ import {
   useState,
   type ComponentProps,
 } from "react";
-import { authService } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -26,18 +26,18 @@ import {
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
-import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
-import { getVisualReaderNotice, type LookupOrigin } from "@lumoralingo/shared";
+import { lexicalFields, materialLanguage } from "@noquitlingo/language-core";
+import { getVisualReaderNotice, type LookupOrigin } from "@noquitlingo/shared";
 import {
   refreshCapabilitiesOnRejection,
   useClientCapabilities,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
 import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 import {
   createVisualTextRegionActivityContribution,
   pdfActivity,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import AppTopNav from "../../components/layout/AppTopNav";
 import CachedImage from "../../components/CachedImage";
@@ -85,7 +85,7 @@ import {
 } from "./usePdfContinuousNavigation";
 import { usePdfDocumentResource } from "./usePdfDocumentResource";
 import { waitForPdfOcrTerminal } from "./pdfOcrPolling";
-import { useOcrReadRefresh } from "@lumoralingo/shared";
+import { useOcrReadRefresh } from "@noquitlingo/shared";
 import { getWebClientCache } from "../../lib/webClientCache";
 import {
   reportWebActionFailure,

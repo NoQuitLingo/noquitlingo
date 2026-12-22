@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { useSettingsStore } from "@lumoralingo/store";
+import { useSettingsStore } from "@noquitlingo/store";
 
 import {
   applySyncedPreferencesToSettingsStore,

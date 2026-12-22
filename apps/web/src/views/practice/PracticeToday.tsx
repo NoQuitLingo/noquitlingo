@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { recommendPracticeSession } from "../../api/practice";
 import type {

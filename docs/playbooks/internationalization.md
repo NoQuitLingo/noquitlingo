@@ -81,10 +81,10 @@ Rules:
 After changing locale files:
 
 ```bash
-pnpm --filter @lumoralingo/i18n generate
-pnpm --filter @lumoralingo/i18n lint
-pnpm --filter @lumoralingo/i18n typecheck
-pnpm --filter @lumoralingo/i18n test
+pnpm --filter @noquitlingo/i18n generate
+pnpm --filter @noquitlingo/i18n lint
+pnpm --filter @noquitlingo/i18n typecheck
+pnpm --filter @noquitlingo/i18n test
 ```
 
 The catalog lint checks namespace and semantic-key parity, placeholders, locale-specific plural categories, empty values, HTML, reviewed source-equal values, generated output, and product-copy guardrails.
@@ -123,7 +123,7 @@ Important mappings:
 
 ### Web
 
-`apps/web/src/i18n/webI18n.ts` owns browser negotiation, bootstrap persistence, runtime synchronization, and `<html lang/dir>` metadata. Vite emits one localized PWA manifest per production locale. Catalogs remain bundled for offline startup, so `pnpm --filter @lumoralingo/web build` is also the service-worker precache size gate.
+`apps/web/src/i18n/webI18n.ts` owns browser negotiation, bootstrap persistence, runtime synchronization, and `<html lang/dir>` metadata. Vite emits one localized PWA manifest per production locale. Catalogs remain bundled for offline startup, so `pnpm --filter @noquitlingo/web build` is also the service-worker precache size gate.
 
 Use logical Tailwind utilities such as `start-*`, `end-*`, `ms-*`, `me-*`, `ps-*`, `pe-*`, `border-s-*`, and `border-e-*` for semantic layout. Use `apps/web/src/components/ui/DirectionalIcons.tsx` for semantic back, forward, and disclosure controls.
 
@@ -188,9 +188,9 @@ A locale change is incomplete until all applicable steps land together:
 Main locale and Backend contracts:
 
 ```bash
-pnpm --filter @lumoralingo/i18n lint
-pnpm --filter @lumoralingo/i18n typecheck
-pnpm --filter @lumoralingo/i18n test
+pnpm --filter @noquitlingo/i18n lint
+pnpm --filter @noquitlingo/i18n typecheck
+pnpm --filter @noquitlingo/i18n test
 pnpm check:api-types
 uv run pytest tests/test_language_schemas.py tests/test_practice_ai_service.py tests/integration/test_preferences_api.py
 ```
@@ -198,15 +198,15 @@ uv run pytest tests/test_language_schemas.py tests/test_practice_ai_service.py t
 Web, Mobile, and Desktop:
 
 ```bash
-pnpm --filter @lumoralingo/web typecheck
-pnpm --filter @lumoralingo/web lint
-pnpm --filter @lumoralingo/web test
-pnpm --filter @lumoralingo/web test:ui
-pnpm --filter @lumoralingo/web build
-pnpm --filter @lumoralingo/mobile typecheck
-pnpm --filter @lumoralingo/mobile lint
-pnpm --filter @lumoralingo/mobile test
-pnpm --filter @lumoralingo/mobile test:jest
+pnpm --filter @noquitlingo/web typecheck
+pnpm --filter @noquitlingo/web lint
+pnpm --filter @noquitlingo/web test
+pnpm --filter @noquitlingo/web test:ui
+pnpm --filter @noquitlingo/web build
+pnpm --filter @noquitlingo/mobile typecheck
+pnpm --filter @noquitlingo/mobile lint
+pnpm --filter @noquitlingo/mobile test
+pnpm --filter @noquitlingo/mobile test:jest
 ```
 
 Before final cross-frontend handoff, run `pnpm test:ci`. Run Web Playwright, Mobile Maestro, Desktop smoke/E2E, and native-device checks according to the changed behavior and the frontend/mobile testing playbook.

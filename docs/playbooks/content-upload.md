@@ -663,8 +663,8 @@ uv run pytest \
 uv run pytest tests/integration/test_content_upload_api.py -m integration -v
 uv run pytest tests/test_managed_bulk_import.py tests/integration/test_managed_bulk_import.py
 pnpm check:api-types
-pnpm --filter @lumoralingo/api typecheck
-pnpm --filter @lumoralingo/shared test -- contentUploadQueue.test.ts
+pnpm --filter @noquitlingo/api typecheck
+pnpm --filter @noquitlingo/shared test -- contentUploadQueue.test.ts
 ```
 
 For a release, also run the Reading and Audiobook regression surfaces and the

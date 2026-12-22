@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { localInputDigest } from "../localData/identity";
 
 /** A deterministic UUIDv8 lets the existing evidence owner deduplicate a

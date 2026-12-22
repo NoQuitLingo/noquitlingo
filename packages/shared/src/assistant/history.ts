@@ -1,4 +1,4 @@
-import type { LiveAssistantProviderId } from "@lumoralingo/api";
+import type { LiveAssistantProviderId } from "@noquitlingo/api";
 import { assistantName, type Call, type Outcome } from "./domain";
 import { newLocalEvidenceId } from "../localData/identity";
 

@@ -6,7 +6,7 @@ import {
   authService,
   getLocalLearningAccess,
   subscribeApiMutations,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   createReadingBookmarkController,
   readingBookmarkIdentity,

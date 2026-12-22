@@ -4,8 +4,8 @@ import {
   type StudyBasketLookupItem,
   type StudyBasketSentenceItem,
   type StudyBasketUnclearMarkItem,
-} from "@lumoralingo/api";
-import type { LearningLanguage } from "@lumoralingo/language-core";
+} from "@noquitlingo/api";
+import type { LearningLanguage } from "@noquitlingo/language-core";
 import { apiGet, apiPut } from "../../api/auth";
 import {
   buildAudiobookStudyScopeId,
@@ -14,7 +14,7 @@ import {
   buildAudiobookStudySourceId,
   type AudiobookStudyCollections,
   type AudiobookStudyIdentity,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { trackEvent } from "../../utils/analyticsTracker";
 import {

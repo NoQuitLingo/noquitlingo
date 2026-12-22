@@ -10,7 +10,7 @@ import {
   localScope,
   localString,
   type LocalChange,
-} from "@lumoralingo/shared/local-data/sqlite";
+} from "@noquitlingo/shared/local-data/sqlite";
 import { MAIN_IPC_CHANNELS } from "../shared/mainIpcChannels";
 import type { DesktopLocalDataStore } from "./localDataStore";
 

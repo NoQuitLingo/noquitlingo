@@ -4,7 +4,7 @@ import type {
   AudioPlayerActions,
   AudioPlayerErrorCode,
   AudioPlayerState,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { ApplicationRecoveryState } from "../../components/LogErrorBoundary";
 import { AudioPlayerUI } from "../../components/content/renderers/AudioContentRenderer";

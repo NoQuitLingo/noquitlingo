@@ -1,4 +1,4 @@
-import { getMathImageCompanion } from "@lumoralingo/shared";
+import { getMathImageCompanion } from "@noquitlingo/shared";
 import type { ContentBlock } from "../types";
 
 export function sliceBlocksForVisibleCount(

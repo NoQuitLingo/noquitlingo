@@ -1,5 +1,5 @@
-import { audiobookApi } from "@lumoralingo/api";
-import { createOfflineAudiobookBook } from "@lumoralingo/shared";
+import { audiobookApi } from "@noquitlingo/api";
+import { createOfflineAudiobookBook } from "@noquitlingo/shared";
 
 import { audiobookDownloadService } from "../../services/AudiobookDownloadService";
 import { audiobookPlaybackService } from "../../services/AudiobookPlaybackService";

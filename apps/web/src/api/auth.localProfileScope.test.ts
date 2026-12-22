@@ -3,15 +3,15 @@ import {
   authService,
   AuthRuntimeChangedError,
   subscribeApiMutations,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
   navigationContinueResource,
   podcastRecentResource,
-} from "@lumoralingo/shared/client-cache";
-import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import { snapshotLocalResource } from "@noquitlingo/shared/local-data";
 import { createWebLocalFixture } from "../test/localDataFixture";
 import { createOrUpdateAccountProfile } from "../auth/accountProfiles";
 import { getWebClientCache } from "../lib/webClientCache";

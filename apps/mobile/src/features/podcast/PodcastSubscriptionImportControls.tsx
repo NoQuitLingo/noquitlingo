@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { ActivityIndicator, Modal, Platform, Text, View } from "react-native";
 import { Upload } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { IconButton } from "../../components/ui/IconButton";
-import { modalSupportedOrientations, useModalInsets } from "../../components/ui/modalLayout";
+import {
+  modalSupportedOrientations,
+  useModalInsets,
+} from "../../components/ui/modalLayout";
 import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";

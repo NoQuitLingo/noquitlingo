@@ -19,7 +19,7 @@ import {
   type AiConsentChoice,
   type AiConsentFeature,
   type AiConsentRead,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { AiConsentStore } from "./aiConsentStore";
 import { useCacheAdmission } from "./useCacheAdmission";
 

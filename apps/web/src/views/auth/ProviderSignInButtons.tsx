@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
-import type { SocialProvider } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { SocialProvider } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import google from "../../../../../packages/ui-tokens/assets/provider-sign-in/google.png";
 import appleOnBlack from "../../../../../packages/ui-tokens/assets/provider-sign-in/apple-on-black.png";
 import appleOnWhite from "../../../../../packages/ui-tokens/assets/provider-sign-in/apple-on-white.png";

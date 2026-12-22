@@ -1,13 +1,13 @@
-import { authService, type LearningSnapshot } from "@lumoralingo/api";
+import { authService, type LearningSnapshot } from "@noquitlingo/api";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   registerLearning,
   registerPodcastLists,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import { vi } from "vitest";
 import { createWebLocalFixture } from "../../../test/localDataFixture";
 

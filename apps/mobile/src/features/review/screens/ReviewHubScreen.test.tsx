@@ -6,14 +6,14 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
-import { reviewWorkspaceResource } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
+import { reviewWorkspaceResource } from "@noquitlingo/shared/local-data";
 import {
   authService,
   publishApiMutation,
   type ReviewWorkspaceUnit,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   act,
   cleanupAsync,
@@ -44,8 +44,8 @@ const mocks = vi.hoisted(() => ({
   uploadListeners: new Set<() => void>(),
   retryUploads: vi.fn(),
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   authFetch: (...args: unknown[]) => mocks.request(...args),
 }));
 vi.mock("../../../lib/mobileClientCache", () => ({

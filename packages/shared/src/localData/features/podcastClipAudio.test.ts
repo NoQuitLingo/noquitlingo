@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
-import type { PodcastClipAudio } from "@lumoralingo/api";
+import type { PodcastClipAudio } from "@noquitlingo/api";
 import { createCacheScope } from "../../clientCache/identity";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
 import type { LocalReadContext } from "../contracts";

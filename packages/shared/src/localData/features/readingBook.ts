@@ -1,4 +1,4 @@
-import type { SourceOpenResponse, SourceShelfItem } from "@lumoralingo/api";
+import type { SourceOpenResponse, SourceShelfItem } from "@noquitlingo/api";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
 import { sourceLibraryPageResource } from "../../clientCache/resources/sourceLibrary";
 import { LocalDataError, type LocalResource } from "../contracts";

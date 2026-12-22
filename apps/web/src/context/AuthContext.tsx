@@ -19,16 +19,16 @@ import {
   type ProviderSession,
   type SocialProvider,
   type VerifiedUserAdmission,
-} from "@lumoralingo/api";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/api";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
 import {
   adoptProfileCapabilities,
   setVerificationOnlyClientScope,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 import type { ReactNode } from "react";
 import {
   getCurrentUserWithAdmission,

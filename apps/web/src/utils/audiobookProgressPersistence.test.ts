@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LocalAudiobookProgressRecord } from "@lumoralingo/shared";
+import type { LocalAudiobookProgressRecord } from "@noquitlingo/shared";
 
 const mocks = vi.hoisted(() => ({
   activeScope: "account-a",
@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   eventId: vi.fn(() => "event-1"),
 }));
 
-vi.mock("@lumoralingo/api", () => {
+vi.mock("@noquitlingo/api", () => {
   class MockApiError extends Error {
     status: number;
 
@@ -47,7 +47,7 @@ vi.mock("./audiobookDownloads", () => ({
   storeServerAudiobookProgress: mocks.storeServer,
 }));
 
-import { ApiError } from "@lumoralingo/api";
+import { ApiError } from "@noquitlingo/api";
 import {
   loadAudiobookProgress,
   persistAudiobookProgress,

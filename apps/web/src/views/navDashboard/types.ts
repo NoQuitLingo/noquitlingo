@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import type {
   EpubContinueStackTransition,
   EpubNextChapterHandoff,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import type {
   AudiobookAvailability,
@@ -11,10 +11,7 @@ import type {
 
 export type DashboardView = "home" | "collection" | "source";
 export type CollectionId =
-  | "reading"
-  | "podcast"
-  | "audiobook"
-  | "visual-reading";
+  "reading" | "podcast" | "audiobook" | "visual-reading";
 export type SourceType = "epub" | "pdf" | "podcast" | "audiobook" | "comic";
 
 export interface DownloadItem {

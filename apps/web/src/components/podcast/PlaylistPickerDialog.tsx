@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError } from "@lumoralingo/api";
+import { ApiError } from "@noquitlingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Check, ListPlus, Plus } from "lucide-react";
 import { Dialog, DialogButton, Input, useToast } from "../ui";
 import { ToastNotice } from "../ui/Toast";

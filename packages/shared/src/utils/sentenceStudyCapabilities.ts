@@ -1,4 +1,4 @@
-import { materialLanguage } from "@lumoralingo/language-core";
+import { materialLanguage } from "@noquitlingo/language-core";
 
 export interface SentenceStudyCapabilities {
   supports_sentence_study?: boolean | null;

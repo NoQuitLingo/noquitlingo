@@ -688,7 +688,7 @@ async function run() {
   assert(existsSync(mainEntry), `Desktop main entry is missing: ${mainEntry}`);
   assert(
     existsSync(join(webDistRoot, "index.html")),
-    `Web build is missing. Run pnpm --filter @lumoralingo/web build first: ${webDistRoot}`,
+    `Web build is missing. Run pnpm --filter @noquitlingo/web build first: ${webDistRoot}`,
   );
 
   const { server, state, baseUrl } = await startWebMockServer();

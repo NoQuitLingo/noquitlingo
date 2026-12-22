@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, User } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { useAuth } from "../../context/AuthContext";
 import { AccountMenu } from "./AccountMenu";

@@ -1,10 +1,10 @@
-import { ApiError, authService, subscribeApiMutations } from "@lumoralingo/api";
+import { ApiError, authService, subscribeApiMutations } from "@noquitlingo/api";
 import { applyWebTheme } from "../theme/webTheme";
 import {
   pdfReaderSessionDeadline,
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 import { getWebClientCache } from "./webClientCache";
 import {
   activateNativePdfSession,

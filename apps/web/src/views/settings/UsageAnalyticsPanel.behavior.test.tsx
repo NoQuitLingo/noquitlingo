@@ -6,7 +6,7 @@ import { UsageAnalyticsPanel } from "./UsageAnalyticsPanel";
 import type {
   AnalyticsConfiguration,
   AnalyticsStorage,
-} from "@lumoralingo/shared/telemetry";
+} from "@noquitlingo/shared/telemetry";
 
 const config: AnalyticsConfiguration = {
   mode: "cloud",

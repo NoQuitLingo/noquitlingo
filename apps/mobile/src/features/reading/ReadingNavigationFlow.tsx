@@ -14,15 +14,15 @@ import {
   useGlobalSearchParams,
   useNavigation,
 } from "expo-router";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   getAdjacentNavigableEpubTocItems,
   type EpubTocItem,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   createReadingNavigationIntent,
   type ReadingNavigationIntent,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import type { CachedMobileReader } from "./ReadingCacheBoundary";
 

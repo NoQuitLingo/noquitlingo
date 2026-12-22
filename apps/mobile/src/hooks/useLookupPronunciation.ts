@@ -6,27 +6,27 @@ import {
   useState,
 } from "react";
 import { AppState } from "react-native";
-import { isUsageErrorCode } from "@lumoralingo/api";
-import type { MessageDescriptor } from "@lumoralingo/i18n";
+import { isUsageErrorCode } from "@noquitlingo/api";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
 import {
   claimShortAudio,
   getActionFailureFeedback,
   lookupPronunciationCapability,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   DEFAULT_NANO_VOICE,
   type NanoVoiceId,
-} from "@lumoralingo/shared/speech/nano/catalog";
-import { useSettingsStore } from "@lumoralingo/store";
+} from "@noquitlingo/shared/speech/nano/catalog";
+import { useSettingsStore } from "@noquitlingo/store";
 import {
   NanoPlaybackSession,
   nativeNanoPreparation,
 } from "../services/NanoSpeechService";
-import { useNanoPreparationStatus } from "@lumoralingo/shared/speech/nano/use-preparation";
+import { useNanoPreparationStatus } from "@noquitlingo/shared/speech/nano/use-preparation";
 import { TtsPlaybackSession } from "../utils/ttsAudio";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 

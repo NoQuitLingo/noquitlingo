@@ -1,4 +1,4 @@
-import type { PodcastClipShakeStrength } from "@lumoralingo/shared";
+import type { PodcastClipShakeStrength } from "@noquitlingo/shared";
 import { describe, expect, it } from "vitest";
 import { createPodcastClipShakeDetector } from "./podcastClipShakeDetector";
 

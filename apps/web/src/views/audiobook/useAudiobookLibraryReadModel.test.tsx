@@ -7,22 +7,22 @@ import {
   notifyContentUploadBatchCompleted,
   publishApiMutation,
   type AudiobookLibraryItem,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   useAudiobookLibraryReadModel as useSharedAudiobookLibrary,
   useContentUploadShelfRefresh,
   useComicLibraryReadModel,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   audiobookShelfLocalResource,
   LocalDataError,
   registerLibraryPreparation,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createWebLocalFixture,
   type WebLocalFixture,
@@ -36,7 +36,7 @@ const transport = vi.hoisted(() => ({
   downloads: vi.fn(),
   localOnly: false,
 }));
-vi.mock("@lumoralingo/i18n/react", () => ({
+vi.mock("@noquitlingo/i18n/react", () => ({
   useI18n: () => ({ locale: "en-US" }),
 }));
 vi.mock("../../api/auth", () => ({ authFetch: transport.route }));

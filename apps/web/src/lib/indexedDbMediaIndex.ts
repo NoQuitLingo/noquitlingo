@@ -4,7 +4,7 @@ import {
   isMediaEntry,
   type MediaEntry,
   type MediaIndex,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 export const WEB_MEDIA_DATABASE = "lumoralingo-client-media-index";
 const req = <T>(request: IDBRequest<T>): Promise<T> =>

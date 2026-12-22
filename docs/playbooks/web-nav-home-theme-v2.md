@@ -94,7 +94,7 @@ description: Use when changing /nav information architecture, no-history onboard
 
 ## Feature Release Status
 
-- `@lumoralingo/shared/feature-release` owns `hidden / beta / public` and the single
+- `@noquitlingo/shared/feature-release` owns `hidden / beta / public` and the single
   availability predicate. Comics starts as Beta. Web/Desktop uses the device-local
   `GlobalContext.betaFeaturesEnabled` preference, default false in every build;
   the Preferences setting opts into all Beta features and does not sync to the server.
@@ -138,4 +138,4 @@ description: Use when changing /nav information architecture, no-history onboard
 - Nav cover/thumbnail URLs from backend payloads (especially relative `/api/content/asset?...`) must be resolved with backend-origin helpers so desktop/web backend override does not fall back to local dev origin and trigger `404`.
 - For cross-origin desktop override over plain HTTP IP origins, nav cover asset URLs should include access-token query fallback (`token=...`) because refresh-token cookies may be unavailable on subresource requests; otherwise `/api/content/asset` can fail with `401`.
 - Content asset token-query fallback policy is centralized: `mediaUrl` uses `accessTokenFallback: auto` for `/api/content/asset` and `never` for non-asset endpoints (e.g. podcast session beacon/audio playback URLs).
-- Guardrail via `apps/web/scripts/check-content-asset-url.mjs` (`pnpm --filter @lumoralingo/web run lint:asset-url`) blocks new hardcoded `/api/content/asset?...` usage outside `mediaUrl.ts`.
+- Guardrail via `apps/web/scripts/check-content-asset-url.mjs` (`pnpm --filter @noquitlingo/web run lint:asset-url`) blocks new hardcoded `/api/content/asset?...` usage outside `mediaUrl.ts`.

@@ -7,11 +7,11 @@ import {
   CacheReadError,
   CacheStorageNotStartedError,
   type ClientReadCache,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   getLocalDataRuntime,
   LocalDataError,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   beginPreviewDiagnostics,
   PREVIEW_DIAGNOSTICS_ENABLED,

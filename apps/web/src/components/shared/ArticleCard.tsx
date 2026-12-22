@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { BookOpen, GraduationCap, CheckCircle, Clock } from "lucide-react";
 
 type ArticleStatus = "not_started" | "in_progress" | "completed";

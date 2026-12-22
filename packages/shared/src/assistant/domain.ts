@@ -1,5 +1,5 @@
-import type { LiveAssistantProviderId } from "@lumoralingo/api";
-import type { components } from "@lumoralingo/api/src/assistant-v2";
+import type { LiveAssistantProviderId } from "@noquitlingo/api";
+import type { components } from "@noquitlingo/api/src/assistant-v2";
 
 type S = components["schemas"];
 const assistantNames: Record<LiveAssistantProviderId, string> = {

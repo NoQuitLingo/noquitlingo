@@ -12,7 +12,7 @@ Production sidecar backend mode (`LUMORALINGO_DESKTOP_BACKEND_MODE=sidecar`) loo
 Recommended release flow:
 
 1. Run desktop package command (`pnpm dist:desktop:win` or desktop app `dist:*` scripts).
-2. Packaging runs `pnpm --filter @lumoralingo/desktop build:sidecar:backend` automatically.
+2. Packaging runs `pnpm --filter @noquitlingo/desktop build:sidecar:backend` automatically.
 3. Build script compiles `scripts/desktop_sidecar_backend.py` with PyInstaller and writes:
    - Windows: `lumoralingo-backend.exe`
    - macOS/Linux: `lumoralingo-backend`

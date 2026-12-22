@@ -1,9 +1,9 @@
 import { AppState } from "react-native";
-import { analyticsApi } from "@lumoralingo/api";
+import { analyticsApi } from "@noquitlingo/api";
 import {
   sanitizeAnalyticsAttributes,
   sanitizeAnalyticsErrorCode,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   migrateLegacyStorageKey,
   resolveScopedPersistenceKey,
@@ -126,8 +126,7 @@ const pushFlushHistoryEntry = (entry: AnalyticsTrackerDebugFlushEntry) => {
 
 const newEventId = (): string => {
   const cryptoRef = globalThis.crypto as
-    | { randomUUID?: () => string }
-    | undefined;
+    { randomUUID?: () => string } | undefined;
   if (cryptoRef?.randomUUID) {
     return cryptoRef.randomUUID();
   }

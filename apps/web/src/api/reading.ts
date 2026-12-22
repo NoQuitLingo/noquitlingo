@@ -1,5 +1,5 @@
 import { apiGet, apiPut } from "./auth";
-import { readingApi } from "@lumoralingo/api";
+import { readingApi } from "@noquitlingo/api";
 
 export const getEpubCatalog = async () => {
   return apiGet("/api/content/catalog/epub");

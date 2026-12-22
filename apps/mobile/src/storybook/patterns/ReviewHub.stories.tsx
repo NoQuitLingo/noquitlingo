@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { ReviewHubLoadingState } from "../../features/review/screens/ReviewHubScreen";
 

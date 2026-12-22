@@ -1,4 +1,4 @@
-import type { ContentAnchor } from "@lumoralingo/api";
+import type { ContentAnchor } from "@noquitlingo/api";
 
 export type AudiobookProgressSegment = {
   startTime: number;
@@ -80,7 +80,8 @@ export function buildAudiobookProgressAnchor(
   const safePosition = Math.max(0, positionSeconds);
   const activeIndex = segments.findIndex(
     (segment) =>
-      safePosition >= segment.startTime && safePosition <= segment.endTime + 0.2,
+      safePosition >= segment.startTime &&
+      safePosition <= segment.endTime + 0.2,
   );
   if (activeIndex >= 0) {
     return { kind: "sentence", index: activeIndex };

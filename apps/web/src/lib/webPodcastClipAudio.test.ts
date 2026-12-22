@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPodcastClipAudioOwner,
   type LocalReadContext,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import type {
   DesktopDirectoryEntry,
   DesktopDirectoryPage,

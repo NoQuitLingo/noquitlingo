@@ -1,7 +1,7 @@
 import { Linking, Text } from "react-native";
-import { LEGAL_DOCUMENTS, type LegalDocument } from "@lumoralingo/api";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { LEGAL_DOCUMENTS, type LegalDocument } from "@noquitlingo/api";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { showNativeNotice } from "../ui/nativeNotice";
 
 export function LegalDocumentLink({

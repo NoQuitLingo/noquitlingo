@@ -15,8 +15,8 @@ import { resolveDictionaryWebTheme } from "../../theme/dictionaryWebTheme";
 import type {
   LocalDictionaryRequest,
   LocalDictionaryResponse,
-} from "@lumoralingo/shared/local-dictionaries";
-import { presentationAssetBase } from "@lumoralingo/shared/local-dictionaries/presentation";
+} from "@noquitlingo/shared/local-dictionaries";
+import { presentationAssetBase } from "@noquitlingo/shared/local-dictionaries/presentation";
 vi.mock("../../api/client", () => ({
   getWordContexts: vi.fn().mockResolvedValue([]),
   getWordUsages: vi.fn().mockResolvedValue([]),

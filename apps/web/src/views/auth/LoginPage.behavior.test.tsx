@@ -4,7 +4,7 @@ import {
   ApiError,
   authService,
   REGISTRATION_CHALLENGE_MESSAGE,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "../../components/ui/Toast";
 import { MemoryRouter } from "react-router-dom";
@@ -71,8 +71,8 @@ vi.mock("../../context/GlobalContext", () => ({
   }),
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   getSocialSignInOptions: authMocks.getSocialSignInOptions,
   finishSocialLogin: authMocks.finishSocialLogin,
 }));

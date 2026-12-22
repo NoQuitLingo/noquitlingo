@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { ChevronDown, Download, Heart, ListPlus } from "lucide-react";
-import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
+import type { PodcastDiscoveryEntry } from "@noquitlingo/api";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";

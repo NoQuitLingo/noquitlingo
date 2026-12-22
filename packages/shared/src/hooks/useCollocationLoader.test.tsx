@@ -15,8 +15,8 @@ const apiMocks = vi.hoisted(() => ({
   prefetchCollocations: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   sentenceStudyApi: {
     detectCollocationsBatch: apiMocks.detectCollocationsBatch,
     prefetchCollocations: apiMocks.prefetchCollocations,

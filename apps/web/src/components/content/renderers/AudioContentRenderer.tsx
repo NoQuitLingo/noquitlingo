@@ -8,7 +8,7 @@ import React, {
   useEffect,
   useLayoutEffect,
 } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
 import {
   Play,
@@ -30,7 +30,7 @@ import {
   type AudioSegment,
   type AudioPlayerState,
   type AudioPlayerActions,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type {
   ContentRenderer,
   ContentRendererProps,

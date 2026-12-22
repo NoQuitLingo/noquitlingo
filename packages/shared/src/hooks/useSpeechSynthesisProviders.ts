@@ -1,4 +1,4 @@
-import { authService, type SpeechSynthesisProviderId } from "@lumoralingo/api";
+import { authService, type SpeechSynthesisProviderId } from "@noquitlingo/api";
 import {
   getClientCapabilitiesSnapshot,
   useClientCapabilities,

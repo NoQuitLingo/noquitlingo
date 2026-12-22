@@ -1,7 +1,12 @@
 import { useRef } from "react";
-import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import {
+  ScrollView,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
 import { ChromeText as Text } from "../../components/ui/ChromeText";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -29,9 +34,12 @@ export function PodcastLiveCaptionStage({
   const followLatest = () => {
     if (following.current) viewport.current?.scrollToEnd({ animated: false });
   };
-  const checkPosition = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+  const checkPosition = ({
+    nativeEvent,
+  }: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentSize, contentOffset, layoutMeasurement } = nativeEvent;
-    following.current = contentSize.height - contentOffset.y - layoutMeasurement.height <= 8;
+    following.current =
+      contentSize.height - contentOffset.y - layoutMeasurement.height <= 8;
   };
   const { contextSegments, currentCaption } = getMobileLiveCaptionDisplay(
     liveCaptions,
@@ -63,7 +71,9 @@ export function PodcastLiveCaptionStage({
         scrollsToTop={false}
         onLayout={followLatest}
         onContentSizeChange={followLatest}
-        onScrollBeginDrag={() => { following.current = false; }}
+        onScrollBeginDrag={() => {
+          following.current = false;
+        }}
         onScrollEndDrag={checkPosition}
         onMomentumScrollEnd={checkPosition}
       >

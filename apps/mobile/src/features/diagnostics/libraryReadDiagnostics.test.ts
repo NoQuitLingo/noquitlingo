@@ -4,8 +4,8 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createStorageDeadline,
-} from "@lumoralingo/shared/client-cache";
-import { libraryPageLocalResource } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import { libraryPageLocalResource } from "@noquitlingo/shared/local-data";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindMobileLibraryReadDiagnostics } from "./libraryReadDiagnostics";
 import {

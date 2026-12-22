@@ -20,14 +20,14 @@ import {
 } from "react-native";
 import Animated from "react-native-reanimated";
 import { Mic, Send, Square } from "lucide-react-native";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getActionFailureFeedback,
   type ContextualLookupConversationViewModel,
   type RealtimeDictationPhase,
-} from "@lumoralingo/shared";
-import { isUsageErrorCode } from "@lumoralingo/api";
+} from "@noquitlingo/shared";
+import { isUsageErrorCode } from "@noquitlingo/api";
 
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";

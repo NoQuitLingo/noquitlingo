@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { mobileMMKV } from "../../lib/mmkvStorage";
 import {
   startHomeSetup,

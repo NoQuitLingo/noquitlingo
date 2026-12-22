@@ -133,7 +133,7 @@ function startVite() {
   const pnpmCli = process.env.npm_execpath;
   const pnpmArguments = [
     "--filter",
-    "@lumoralingo/web",
+    "@noquitlingo/web",
     "exec",
     "vite",
     "--host",

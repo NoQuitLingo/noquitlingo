@@ -48,24 +48,24 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Lint desktop
-        run: pnpm --filter @lumoralingo/desktop lint
+        run: pnpm --filter @noquitlingo/desktop lint
 
       - name: Typecheck desktop
-        run: pnpm --filter @lumoralingo/desktop typecheck
+        run: pnpm --filter @noquitlingo/desktop typecheck
 
       - name: Build desktop bundles
-        run: pnpm --filter @lumoralingo/desktop build
+        run: pnpm --filter @noquitlingo/desktop build
 
       - name: Run desktop smoke test
-        run: pnpm --filter @lumoralingo/desktop test:smoke
+        run: pnpm --filter @noquitlingo/desktop test:smoke
 
       - name: Run desktop runtime E2E
-        run: pnpm --filter @lumoralingo/desktop test:e2e
+        run: pnpm --filter @noquitlingo/desktop test:e2e
 
       - name: Package Windows installer
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: pnpm --filter @lumoralingo/desktop dist:win
+        run: pnpm --filter @noquitlingo/desktop dist:win
 
       - name: Verify Windows installer and blockmap names
         id: windows-installer
@@ -204,17 +204,17 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Lint desktop
-        run: pnpm --filter @lumoralingo/desktop lint
+        run: pnpm --filter @noquitlingo/desktop lint
 
       - name: Typecheck desktop
-        run: pnpm --filter @lumoralingo/desktop typecheck
+        run: pnpm --filter @noquitlingo/desktop typecheck
 
       - name: Build desktop bundles
-        run: pnpm --filter @lumoralingo/desktop build
+        run: pnpm --filter @noquitlingo/desktop build
 
       - name: Package desktop installer
         run: |
-          pnpm --filter @lumoralingo/desktop dist:mac
+          pnpm --filter @noquitlingo/desktop dist:mac
           test -s apps/desktop/release/noquitlingo-desktop-*.dmg
 
       - name: Upload desktop artifacts
@@ -274,18 +274,18 @@ jobs:
 
       - name: Lint and typecheck desktop
         run: |
-          pnpm --filter @lumoralingo/desktop lint
-          pnpm --filter @lumoralingo/desktop typecheck
+          pnpm --filter @noquitlingo/desktop lint
+          pnpm --filter @noquitlingo/desktop typecheck
 
       - name: Build and verify Linux .deb
-        run: pnpm --filter @lumoralingo/desktop dist:linux
+        run: pnpm --filter @noquitlingo/desktop dist:linux
 
       - name: Verify published checksum
         working-directory: apps/desktop/release
         run: sha256sum --check noquitlingo-desktop-*.deb.sha256
 
       - name: Verify packaged Chromium sandbox runtime
-        run: xvfb-run -a pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required
+        run: xvfb-run -a pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime:required
 
       - name: Upload verified Linux artifacts
         uses: actions/upload-artifact@v4

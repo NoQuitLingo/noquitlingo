@@ -1,4 +1,4 @@
-import type { ReadingProgressStorage } from "@lumoralingo/shared";
+import type { ReadingProgressStorage } from "@noquitlingo/shared";
 import { createIndexedDbReadingLock } from "./indexedDbReadingLock";
 
 const wrappers = new WeakMap<Storage, ReadingProgressStorage>();

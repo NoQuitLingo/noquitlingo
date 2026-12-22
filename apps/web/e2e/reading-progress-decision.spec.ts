@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import type { ReadingProgressReplayRequest } from "@lumoralingo/api";
+import type { ReadingProgressReplayRequest } from "@noquitlingo/api";
 import {
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,

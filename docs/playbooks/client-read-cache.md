@@ -105,9 +105,9 @@ owned by that admission/resource identity, not inherited by a new runtime.
 
 ## First-paint automation
 
-- Browser: `pnpm --filter @lumoralingo/web test:e2e e2e/client-cache-first-paint.spec.ts e2e/client-cache-home.spec.ts e2e/client-cache-library.spec.ts --workers=1 --retries=0`.
-- Electron + production Web + real main-process SQLite: `pnpm --filter @lumoralingo/desktop test:e2e:cache`.
-- Android dev-client + real local backend + OP-SQLite: set `LL_CACHE_E2E_DEVICE`, `LL_CACHE_E2E_EMAIL`, and `LL_CACHE_E2E_PASSWORD`, then run `pnpm --filter @lumoralingo/mobile test:e2e:cache`. Metro must already serve current code on 8081, with the device's port reverse configured. With multiple attached devices, set `LL_CACHE_E2E_DEBUGGER_DEVICE` to the exact logical target returned by Argent. Use an English local test account with Continue history and Books; never production credentials.
+- Browser: `pnpm --filter @noquitlingo/web test:e2e e2e/client-cache-first-paint.spec.ts e2e/client-cache-home.spec.ts e2e/client-cache-library.spec.ts --workers=1 --retries=0`.
+- Electron + production Web + real main-process SQLite: `pnpm --filter @noquitlingo/desktop test:e2e:cache`.
+- Android dev-client + real local backend + OP-SQLite: set `LL_CACHE_E2E_DEVICE`, `LL_CACHE_E2E_EMAIL`, and `LL_CACHE_E2E_PASSWORD`, then run `pnpm --filter @noquitlingo/mobile test:e2e:cache`. Metro must already serve current code on 8081, with the device's port reverse configured. With multiple attached devices, set `LL_CACHE_E2E_DEBUGGER_DEVICE` to the exact logical target returned by Argent. Use an English local test account with Continue history and Books; never production credentials.
 - Native automation creates a test-owned loopback forwarding origin/profile, saves a non-token restoration record before switching, and restores the exact original account set in `finally`. It never clears app data or alters learning records. Artifacts default to `.local/cache-first-paint/`; keep them untracked.
 - Release Android: build a non-debuggable APK from the candidate and save the exact installed dev-client APK first. Set `LL_CACHE_E2E_RELEASE_APK` and `LL_CACHE_E2E_RESTORE_APK` with natural mode. Dev tools provision verified auth, retire mounted owners and clear only the test-owned scope before installing with `adb install -r`. The journey then uses native UI only; no Metro/debugger dependency until teardown restores the original APK and account. Never uninstall or wipe app data to bypass signing incompatibility. Require a populated Books count and actual Home preview, not only a static collection header. When returning to the dev client, start its native launcher before the Metro URL to avoid Expo context-creation races. One recorded clean-relaunch recovery is allowed only during teardown; never rerun the measured release journey into a pass. Preserve failed/interrupted artifacts and verify the exact saved account set after manual recovery.
 - Packaged Desktop: set `LL_CACHE_E2E_EXECUTABLE` to a newly built candidate, not an old installed artifact. The natural journey kills the complete test-owned process tree and inspects SQLite read-only only after termination. Provision and gracefully close the authentication-only wait document before the first measured SPA visit, then assert the same saved account identity on restart. Do not seed another account/token on the second launch. Otherwise abrupt early exit can lose newly migrated Chromium auth storage and test a different scope despite intact SQLite rows. The fixture uses current externally served production Web assets; this does not qualify packaged asset delivery or the sidecar.
@@ -715,9 +715,9 @@ cross-client gates for shared impact or uncertain coverage; the commands below a
 available gates, not a mandatory sequence for every edit:
 
 ```bash
-pnpm --filter @lumoralingo/shared test
-pnpm --filter @lumoralingo/web test
-pnpm --filter @lumoralingo/mobile test
+pnpm --filter @noquitlingo/shared test
+pnpm --filter @noquitlingo/web test
+pnpm --filter @noquitlingo/mobile test
 pnpm test:desktop:smoke
 pnpm test:desktop:e2e
 ```

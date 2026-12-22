@@ -24,9 +24,9 @@ import {
 } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import { Link, useGlobalSearchParams, useRouter } from "expo-router";
-import { authService } from "@lumoralingo/api";
-import { useSettingsStore } from "@lumoralingo/store";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@noquitlingo/api";
+import { useSettingsStore } from "@noquitlingo/store";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   ActivityAssistant,
   createAssistantSession,
@@ -34,8 +34,8 @@ import {
   useAssistantConnect,
   type View as AssistantView,
   type Target,
-} from "@lumoralingo/shared/assistant";
-import { subscribeCurrentActivity } from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/assistant";
+import { subscribeCurrentActivity } from "@noquitlingo/shared/current-activity";
 import { PlayerDockViewport } from "../../../../modules/mini-player-edge";
 import {
   getMiniPlayerDockPose,

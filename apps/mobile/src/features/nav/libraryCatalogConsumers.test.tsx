@@ -1,5 +1,5 @@
 import React from "react";
-import type { AudiobookLibraryItem } from "@lumoralingo/api";
+import type { AudiobookLibraryItem } from "@noquitlingo/api";
 import { FlatList } from "react-native";
 import {
   act,
@@ -15,7 +15,7 @@ import {
   createMemoryCacheStorage,
   createCacheScope,
   CLIENT_CACHE_LIMITS,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 import { createConsumerLocalDataFixture } from "../../test/consumerLocalDataFixture";
 import {
@@ -25,7 +25,7 @@ import {
   AUDIOBOOK_SHELF_ID,
   COMIC_SHELF_ID,
   COMIC_DISPLAY_STATE_ID,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 
 let business:
   Awaited<ReturnType<typeof createConsumerLocalDataFixture>> | undefined;
@@ -37,8 +37,8 @@ const mocks = vi.hoisted(() => ({
   token: vi.fn(),
   chooseUploadFiles: vi.fn(),
 }));
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   authFetch: async (path: string, init: RequestInit) => {
     const response: Response = await mocks.request(path, init);
     if (response.ok && path.startsWith("/api/content/local-source-library?")) {
@@ -181,7 +181,7 @@ import {
   getActiveNativeNotice,
   resetNativeNoticesForTests,
 } from "../../components/ui/nativeNotice";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 
 const books: AudiobookLibraryItem[] = [
   {

@@ -3,7 +3,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { useActiveMobilePersistenceScopeKey } from "./useActiveMobilePersistenceScopeKey";
 const fixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
@@ -18,7 +18,7 @@ vi.mock("./persistenceScope", () => ({
   getActiveMobilePersistenceScope: fixture.resolve,
 }));
 vi.mock("expo-router", () => ({ useSegments: () => fixture.segments }));
-vi.mock("@lumoralingo/store", () => ({
+vi.mock("@noquitlingo/store", () => ({
   useCurrentUser: () => fixture.user,
 }));
 const a = JSON.stringify(["https://a.test", "a"]);

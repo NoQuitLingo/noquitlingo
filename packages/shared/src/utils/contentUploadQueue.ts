@@ -5,7 +5,7 @@ import type {
   ContentUploadSession,
   ContentUploadStatus,
   ContentUploadWaitOptions,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 export interface ContentUploadQueueSource {
   name: string;

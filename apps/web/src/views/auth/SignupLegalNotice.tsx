@@ -1,5 +1,5 @@
-import { LEGAL_DOCUMENTS, type LegalDocument } from "@lumoralingo/api";
-import { SignupLegalNoticeText, useI18n } from "@lumoralingo/i18n/react";
+import { LEGAL_DOCUMENTS, type LegalDocument } from "@noquitlingo/api";
+import { SignupLegalNoticeText, useI18n } from "@noquitlingo/i18n/react";
 
 export function LegalDocumentLink({ document }: { document: LegalDocument }) {
   const { t } = useI18n();

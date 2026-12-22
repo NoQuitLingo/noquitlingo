@@ -2,7 +2,7 @@ import * as React from "react";
 import { setImmediate } from "node:timers/promises";
 import { act, create as createRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 
 const { apiGet, apiPost, authFetch } = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -17,8 +17,8 @@ vi.mock("../../../api/src/auth", async (importOriginal) => ({
   authFetch,
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   apiGet,
   apiPost,
   authFetch,

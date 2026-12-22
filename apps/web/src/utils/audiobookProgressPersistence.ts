@@ -1,9 +1,9 @@
-import { ApiError, authService } from "@lumoralingo/api";
+import { ApiError, authService } from "@noquitlingo/api";
 import type {
   AudiobookProgressOrigin,
   AudiobookProgressSnapshot,
   LocalAudiobookProgressRecord,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { getAudiobookProgress, saveAudiobookProgress } from "../api/audiobook";
 import {

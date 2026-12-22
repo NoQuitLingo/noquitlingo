@@ -17,7 +17,7 @@ Current-list timing depends on the start path. A normal downloaded episode with 
 
 ```powershell
 # Start CDP capture FIRST, then tap play
-pnpm --filter @lumoralingo/mobile debug:mobile:cdp `
+pnpm --filter @noquitlingo/mobile debug:mobile:cdp `
   -- --out "$env:TEMP\lumoralingo\rn-cdp-current-list.json" `
   --duration-ms 30000 --network-bodies --body-limit 32768
 

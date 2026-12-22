@@ -1,7 +1,7 @@
 import { StrictMode, useState, type ComponentProps } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { usePodcastClipPlan } from "@lumoralingo/shared";
+import { usePodcastClipPlan } from "@noquitlingo/shared";
 import { ClipReviewSeekControls } from "./ClipReviewSeekControls";
 
 const planApiMocks = vi.hoisted(() => ({
@@ -9,10 +9,10 @@ const planApiMocks = vi.hoisted(() => ({
   confirmPlan: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", async () => {
+vi.mock("@noquitlingo/api", async () => {
   const actual =
-    await vi.importActual<typeof import("@lumoralingo/api")>(
-      "@lumoralingo/api",
+    await vi.importActual<typeof import("@noquitlingo/api")>(
+      "@noquitlingo/api",
     );
   return {
     ...actual,

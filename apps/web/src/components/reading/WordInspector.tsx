@@ -9,10 +9,10 @@ import {
   useCallback,
 } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { Button } from "../ui";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   Volume2,
   Download,
@@ -36,7 +36,7 @@ import { DictionarySourceTabs } from "../Dictionary/DictionarySourceTabs";
 import type {
   DictionaryHtmlBody,
   DictionarySourceRef,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import {
   useLookupReviewToggle,
   type ContextualLookupConversationViewModel,
@@ -45,12 +45,12 @@ import {
   type LookupOrigin,
   type LookupReviewAction,
   type useSentenceHelp,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { getWordContexts, getWordUsages } from "../../api/client";
 import {
   DEFAULT_LEARNING_LANGUAGE,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { WORD_INSPECTOR_Z_CLASS } from "./reviewState";
 import {
   scheduleWordInspectorBackgroundFetch,
@@ -74,7 +74,7 @@ import { useLookupPronunciation } from "../../hooks/useLookupPronunciation";
 import {
   isNanoPreparing,
   nanoPreparationMessage,
-} from "@lumoralingo/shared/speech/nano/preparation";
+} from "@noquitlingo/shared/speech/nano/preparation";
 import { useOptionalGlobalState } from "../../context/GlobalContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 

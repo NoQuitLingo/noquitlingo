@@ -7,7 +7,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { focusManager, onlineManager } from "@tanstack/react-query";
-import { preferencesApi as defaultApi } from "@lumoralingo/api";
+import { preferencesApi as defaultApi } from "@noquitlingo/api";
 import type { StorageAdapter } from "../platform/adapter";
 import { getPlatformAdapter } from "../platform/adapter";
 import {

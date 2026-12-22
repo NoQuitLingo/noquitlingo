@@ -1,4 +1,4 @@
-import { createSqliteCacheStorage } from "@lumoralingo/shared/client-cache";
+import { createSqliteCacheStorage } from "@noquitlingo/shared/client-cache";
 import { createDesktopCacheDatabase } from "./cacheDatabase";
 
 /** Owns a separate rebuildable database; never opens the local business/profile DB. */

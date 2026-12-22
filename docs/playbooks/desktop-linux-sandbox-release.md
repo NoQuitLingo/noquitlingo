@@ -77,8 +77,8 @@ a complete replacement sandbox for the application.
    detail:
 
    ```bash
-   pnpm --filter @lumoralingo/desktop sandbox:doctor
-   pnpm --filter @lumoralingo/desktop sandbox:doctor --json
+   pnpm --filter @noquitlingo/desktop sandbox:doctor
+   pnpm --filter @noquitlingo/desktop sandbox:doctor --json
    ```
 
 5. Interpret the result:
@@ -96,9 +96,9 @@ a complete replacement sandbox for the application.
    path-specific development profile, then rerun doctor:
 
    ```bash
-   pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor
-   pnpm --filter @lumoralingo/desktop sandbox:doctor
-   pnpm --filter @lumoralingo/desktop dev
+   pnpm --filter @noquitlingo/desktop sandbox:setup:apparmor
+   pnpm --filter @noquitlingo/desktop sandbox:doctor
+   pnpm --filter @noquitlingo/desktop dev
    ```
 
    The setup helper validates and loads the profile through an explicit `sudo`
@@ -109,7 +109,7 @@ a complete replacement sandbox for the application.
 7. Remove the development profile explicitly when no longer needed:
 
    ```bash
-   pnpm --filter @lumoralingo/desktop sandbox:remove:apparmor
+   pnpm --filter @noquitlingo/desktop sandbox:remove:apparmor
    ```
 
 The development profile identity includes the UID and workspace hash and binds
@@ -140,7 +140,7 @@ host terminal before changing the host.
 ### Unsafe development fallback
 
 ```bash
-pnpm --filter @lumoralingo/desktop dev:unsafe-linux
+pnpm --filter @noquitlingo/desktop dev:unsafe-linux
 ```
 
 This command is Linux-only, explicit, and warning-heavy. Use it only to prove a
@@ -198,7 +198,7 @@ commit a developer's private Git email as a fallback.
 ```bash
 export LUMORALINGO_DESKTOP_LINUX_MAINTAINER='LumoraLingo Team <maintainer@example.com>'
 export LUMORALINGO_ELECTRON_DOWNLOAD_CACHE=/absolute/cache/path  # optional
-pnpm --filter @lumoralingo/desktop dist:linux
+pnpm --filter @noquitlingo/desktop dist:linux
 ```
 
 `dist:linux` builds the Electron bundles and both native sidecars, creates the
@@ -219,7 +219,7 @@ it is not the primary user instruction.
 Run independently when reviewing an existing artifact:
 
 ```bash
-pnpm --filter @lumoralingo/desktop verify:linux-package
+pnpm --filter @noquitlingo/desktop verify:linux-package
 ```
 
 The verifier must check at least:
@@ -262,7 +262,7 @@ ready.
 ### Chromium renderer
 
 ```bash
-pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime
+pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime
 ```
 
 The runtime report is test-only and written to a fixed filename under isolated
@@ -283,7 +283,7 @@ only when doctor independently reports that the managed host cannot launch the
 positive control. Release CI uses:
 
 ```bash
-pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required
+pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime:required
 ```
 
 and must never skip the positive control.

@@ -1,4 +1,4 @@
-import type { I18nRuntime, MessageKey } from "@lumoralingo/i18n";
+import type { I18nRuntime, MessageKey } from "@noquitlingo/i18n";
 import type { DesktopLocalRecoveryResult } from "../shared/ipc";
 
 interface RecoveryDesktopApi {

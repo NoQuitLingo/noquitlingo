@@ -1,4 +1,4 @@
-import { useAiConsentEditor } from "@lumoralingo/shared";
+import { useAiConsentEditor } from "@noquitlingo/shared";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import { mobilePolicy, useAiPermissions } from "./useAiPermissions";
 

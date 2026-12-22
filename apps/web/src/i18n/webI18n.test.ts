@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { UI_LOCALE_BOOTSTRAP_STORAGE_KEY } from "@lumoralingo/i18n";
+import { UI_LOCALE_BOOTSTRAP_STORAGE_KEY } from "@noquitlingo/i18n";
 import { WEB_SETTINGS_STORAGE_KEY } from "../theme";
 import {
   initializeWebI18n,

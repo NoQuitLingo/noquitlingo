@@ -20,13 +20,13 @@ import Sortable, {
 } from "react-native-sortables";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
-import { dictionaryRequestId } from "@lumoralingo/shared/local-dictionaries/reader";
-import type { DeviceSource } from "@lumoralingo/shared/local-dictionaries";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useDeviceDictionaryCatalog } from "@noquitlingo/shared/local-dictionaries/view-model";
+import { dictionaryRequestId } from "@noquitlingo/shared/local-dictionaries/reader";
+import type { DeviceSource } from "@noquitlingo/shared/local-dictionaries";
 import {
   localDictionaryPort,
   isLocalDictionaryAvailable,

@@ -48,7 +48,7 @@ export async function withDesktopSession(
   );
   assert(
     existsSync(desktopMain),
-    "Build @lumoralingo/desktop before recording",
+    "Build @noquitlingo/desktop before recording",
   );
 
   const originalDirectory = process.cwd();

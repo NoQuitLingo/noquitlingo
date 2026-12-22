@@ -1,5 +1,5 @@
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useStagedPreview } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useStagedPreview } from "@noquitlingo/shared";
 import { useEffect, type ReactNode } from "react";
 import {
   NativeModules,

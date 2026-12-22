@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 import { PodcastEpisodeRow } from "../../components/podcast/PodcastDetailView";
 import { SurfaceCard } from "../../components/ui";
@@ -32,7 +32,7 @@ const baseEpisode = {
 } as PodcastEpisode;
 
 const makeEpisode = (overrides: Partial<PodcastEpisode>): PodcastEpisode =>
-  ({ ...baseEpisode, ...overrides } as PodcastEpisode);
+  ({ ...baseEpisode, ...overrides }) as PodcastEpisode;
 
 export const EpisodeRowPlaybackStates = {
   render: () => (
@@ -41,7 +41,11 @@ export const EpisodeRowPlaybackStates = {
         Playback, progress, transcript, and favorite actions
       </Text>
       <PodcastEpisodeRow
-        item={makeEpisode({ id: 4201, position_seconds: 210, progress_percent: 35 })}
+        item={makeEpisode({
+          id: 4201,
+          position_seconds: 210,
+          progress_percent: 35,
+        })}
         feedImageUrl={localArtworkDataUri}
         transcriptStatus="completed"
         isCurrentEpisode

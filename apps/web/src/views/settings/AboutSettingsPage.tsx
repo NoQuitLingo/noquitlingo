@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import AppTopNav from "../../components/layout/AppTopNav";
 import { BackIconButton } from "../../components/ui/BackIconButton";
 import {

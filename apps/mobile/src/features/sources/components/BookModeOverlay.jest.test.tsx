@@ -6,8 +6,8 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import type { SourceShelfItem } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import type { SourceShelfItem } from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
 import { renderWithProviders as render } from "../../../test/renderWithProviders";
 import { BookModeOverlay, type BookModeOverlayProps } from "./BookModeOverlay";
 

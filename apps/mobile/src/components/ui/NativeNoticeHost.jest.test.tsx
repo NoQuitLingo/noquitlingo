@@ -24,17 +24,17 @@ jest.mock("expo-router", () => ({
   useRouter: () => mockRouter,
 }));
 
-jest.mock("@lumoralingo/shared", () => ({
+jest.mock("@noquitlingo/shared", () => ({
   useReauthenticationEpisode: () => 1,
 }));
 
-jest.mock("@lumoralingo/store", () => ({
-  ...jest.requireActual("@lumoralingo/store"),
+jest.mock("@noquitlingo/store", () => ({
+  ...jest.requireActual("@noquitlingo/store"),
   useAuthStore: () => true,
 }));
 
 import { withTiming } from "react-native-reanimated";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { mobileRoutes } from "../../navigation/routes";
 import { NativeNoticeCard, NativeNoticeHost } from "./NativeNoticeHost";
 import { ReauthenticationNoticeHost } from "../../features/auth/reauthentication-notice-host";

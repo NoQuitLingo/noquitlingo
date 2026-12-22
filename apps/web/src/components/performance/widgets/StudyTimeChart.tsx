@@ -7,8 +7,8 @@ import {
   type MouseEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { type LocaleFormatter, type MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { type LocaleFormatter, type MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { getStudyTimeTooltipPosition } from "./studyTimeTooltipPosition";
 import { StatsChartReveal } from "../StatsChartReveal";

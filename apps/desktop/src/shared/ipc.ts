@@ -1,10 +1,10 @@
-import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
-import type { ThemePreference } from "@lumoralingo/shared/theme";
-import type { UpdateCommand, UpdateState } from "@lumoralingo/shared/updates";
+import type { SupportedUiLocale, UiLocalePreference } from "@noquitlingo/i18n";
+import type { ThemePreference } from "@noquitlingo/shared/theme";
+import type { UpdateCommand, UpdateState } from "@noquitlingo/shared/updates";
 import type {
   LocalCommit,
   LocalDataStorage,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import type {
   CacheEntry,
   CacheDomain,
@@ -16,12 +16,12 @@ import type {
   CacheUsage,
   MediaEntry,
   MediaInvalidation,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import type {
   ActivityHubSnapshotV1,
   ActivityNarrationItemV1,
   ActivityProducerFrameV1,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { CONTEXT_INSPECTOR_IPC_CHANNELS } from "./contextInspectorIpcChannels";
 import { MAIN_IPC_CHANNELS } from "./mainIpcChannels";
 
@@ -385,7 +385,7 @@ export type LumoraDesktopApi = {
     dispatch(command: UpdateCommand): Promise<UpdateState | null>;
     subscribe(listener: (state: UpdateState) => void): () => void;
   };
-  localDictionaries: import("@lumoralingo/shared/local-dictionaries").LocalDictionaryPort;
+  localDictionaries: import("@noquitlingo/shared/local-dictionaries").LocalDictionaryPort;
   mediaCache: {
     read(
       scope: string,

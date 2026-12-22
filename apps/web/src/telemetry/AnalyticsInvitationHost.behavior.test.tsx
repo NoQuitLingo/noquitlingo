@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   UsageAnalytics,
   type AnalyticsConfiguration,
-} from "@lumoralingo/shared/telemetry";
+} from "@noquitlingo/shared/telemetry";
 import { AnalyticsInvitationHost } from "./AnalyticsInvitationHost";
 import { webUsageActivity } from "./invitationActivity";
 import { webAudioOwnership } from "../services/WebAudioOwnership";

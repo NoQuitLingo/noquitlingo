@@ -35,7 +35,7 @@ const pdfjsMocks = vi.hoisted(() => ({
 
 vi.mock("../../api/auth", () => authMocks);
 vi.mock("../../lib/nativePdfSession", () => nativeMocks);
-vi.mock("@lumoralingo/api", () => ({ authService: requestMocks }));
+vi.mock("@noquitlingo/api", () => ({ authService: requestMocks }));
 vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
 vi.mock("pdfjs-dist", () => pdfjsMocks);
 

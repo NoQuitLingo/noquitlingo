@@ -9,7 +9,7 @@ const { contentProgressApi } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", async () => ({
+vi.mock("@noquitlingo/api", async () => ({
   contentProgressApi,
   ...(await import("../../../api/src/requestDeadline")),
 }));

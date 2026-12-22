@@ -55,31 +55,31 @@ import {
   lexicalMasteryApi,
   runWithRequestDeadline,
   usageFailureFromPayload,
-} from "@lumoralingo/api";
-import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { message as describeMessage, type MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   useActiveLearning,
   useLearningAttempt,
 } from "../../telemetry/useActiveLearning";
 
-import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
+import { useReaderChrome } from "@noquitlingo/shared/reader-chrome";
 import {
   ContentActivityBuffer,
   getVisualReaderNotice,
   useOcrReadRefresh,
   type LookupOrigin,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   isOriginalImageDeliveryCandidate,
   retainOcrPages,
   waitForOcrPoll,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   comicActivity,
   createVisualTextRegionActivityContribution,
   pdfActivity,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { CompactHeaderButton } from "../../components/ui/CompactHeaderButton";
@@ -88,7 +88,7 @@ import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { ToolsToggleButton } from "../../components/ui/ToolsToggleButton";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
-import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
+import { lexicalFields, materialLanguage } from "@noquitlingo/language-core";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import {
   getMobileClientCache,
@@ -96,8 +96,8 @@ import {
 } from "../../lib/mobileClientCache";
 import { mobileWifiSignal } from "../../lib/queryLifecycle";
 import { mobilePdfPageResource } from "../pdf-webview/mobilePdfPages";
-import { schedulePdfPageCache } from "@lumoralingo/shared/pdf-reader";
-import { getLocalDataRuntime } from "@lumoralingo/shared/pdf-annotations";
+import { schedulePdfPageCache } from "@noquitlingo/shared/pdf-reader";
+import { getLocalDataRuntime } from "@noquitlingo/shared/pdf-annotations";
 import {
   useMobileComicReadModel,
   useMobilePdfReadModel,

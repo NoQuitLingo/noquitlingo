@@ -1,6 +1,6 @@
-import { message as describeMessage } from "@lumoralingo/i18n";
+import { message as describeMessage } from "@noquitlingo/i18n";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useAnalyticsStoppingPoint } from "../../../telemetry/useActiveLearning";
 import {
   memo,
@@ -48,14 +48,14 @@ import {
   useRouter,
 } from "expo-router";
 import { focusManager, onlineManager } from "@tanstack/react-query";
-import { authFetch, authService } from "@lumoralingo/api";
+import { authFetch, authService } from "@noquitlingo/api";
 import {
   assertReadRefreshSucceeded,
   useContentUploadShelfRefresh,
   useNavigationReadModel,
   useStablePreviewSources,
   type ReadRefreshOutcome,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { Download, RefreshCw, Settings } from "lucide-react-native";
 
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
@@ -116,7 +116,7 @@ import {
   filterNavigationContinueItems,
   filterNavigationSummary,
   isNavigationCollectionEnabled,
-} from "@lumoralingo/shared/feature-release";
+} from "@noquitlingo/shared/feature-release";
 import { useBetaFeaturesEnabled } from "../../../hooks/useFeatureEnabled";
 
 const COLLECTION_IDS: CollectionId[] = [

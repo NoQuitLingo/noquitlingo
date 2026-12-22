@@ -2,14 +2,14 @@ import {
   createI18nRuntime,
   type I18nRuntime,
   type SupportedUiLocale,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 import {
   formatCompanionActivityMessage,
   formatOngoingActivityMessage,
   formatRecentActivityItemMessage,
   type ActivitySnapshotV1,
   type RecentActivityItemV1,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import type {
   ContextInspectorCursorPoint,
   CurrentActivityInspectorStateV1,

@@ -291,7 +291,7 @@ async function settingsFixture(t, { reads = [], renames = [] }) {
         },
       },
       "./outboundNetworkPolicy": {},
-      "@lumoralingo/i18n": {
+      "@noquitlingo/i18n": {
         normalizeUiLocalePreference: () => "system",
         isSupportedUiLocale: () => false,
         resolveUiLocale: () => ({ locale: "en-US" }),

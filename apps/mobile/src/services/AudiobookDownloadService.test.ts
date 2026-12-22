@@ -79,7 +79,7 @@ vi.mock("expo-file-system/legacy", () => ({
   writeAsStringAsync: mocks.writeAsStringAsync,
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   audiobookApi: {
     getTrackMediaAccess: mocks.getTrackMediaAccess,
     refreshTrackMedia: mocks.refreshTrackMedia,

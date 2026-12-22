@@ -813,7 +813,7 @@
       "sectionTitle": "Система",
       "customDescription": "Подключите NoQuitLingo к другому серверу вместо сервера этой установки по умолчанию.",
       "designSystemTitle": "Система дизайна",
-      "designSystemDescription": "Откройте локальную область проверки Storybook. Сначала выполните pnpm --filter @lumoralingo/web storybook.",
+      "designSystemDescription": "Откройте локальную область проверки Storybook. Сначала выполните pnpm --filter @noquitlingo/web storybook.",
       "openDesignSystem": "Открыть систему дизайна"
     },
     "desktop": {

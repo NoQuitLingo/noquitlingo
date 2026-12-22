@@ -3,8 +3,8 @@
  */
 
 import { useNavigate, useSearchParams } from "react-router-dom";
-import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { PodcastDiscoveryEntry } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import * as podcastApi from "../../api/podcast";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastChannelDiscovery from "../../components/podcast/PodcastChannelDiscovery";

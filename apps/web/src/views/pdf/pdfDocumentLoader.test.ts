@@ -33,7 +33,7 @@ vi.mock("../../api/auth", () => ({
   getAccessToken: mocks.getAccessToken,
   subscribeAuthSessionScope: mocks.subscribe,
 }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: {
     authFetch: mocks.authFetch,
     captureRuntimeGuard: mocks.captureRuntimeGuard,

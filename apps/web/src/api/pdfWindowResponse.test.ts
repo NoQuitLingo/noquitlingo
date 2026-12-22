@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PDF_TEXT_WINDOW_LIMITS } from "@lumoralingo/shared";
+import { PDF_TEXT_WINDOW_LIMITS } from "@noquitlingo/shared";
 import { readPdfWindowResponse } from "./pdfWindowResponse";
 
 describe("PDF native-text response bounds", () => {

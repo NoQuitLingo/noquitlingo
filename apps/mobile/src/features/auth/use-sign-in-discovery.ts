@@ -7,8 +7,8 @@ import {
   authService,
   getSocialSignInOptions,
   type SocialSignInOptions,
-} from "@lumoralingo/api";
-import { getActionFailureDiagnostics } from "@lumoralingo/shared";
+} from "@noquitlingo/api";
+import { getActionFailureDiagnostics } from "@noquitlingo/shared";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import {
   mobileSocialChannel,

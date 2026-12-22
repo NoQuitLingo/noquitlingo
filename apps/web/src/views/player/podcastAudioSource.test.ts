@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
-import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
+import { authService } from "@noquitlingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
 import { getPodcastEpisodeOfflineKey } from "../../utils/podcastOfflineIdentity";
 
 import {
@@ -39,7 +39,7 @@ const localStorageMock = {
   },
 } as Storage;
 
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@noquitlingo/shared/client-policy", () => ({
   ensurePodcastAudioRelayAllowed: vi.fn(),
 }));
 

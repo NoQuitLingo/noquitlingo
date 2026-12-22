@@ -1,10 +1,10 @@
 import { QueryClient, CancelledError } from "@tanstack/react-query";
-import { clientReadQueryMeta } from "@lumoralingo/shared";
+import { clientReadQueryMeta } from "@noquitlingo/shared";
 import {
   CacheReadError,
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindMobileClientReadDiagnostics } from "./clientReadDiagnostics";
 

@@ -15,17 +15,17 @@ import {
   authService,
   SIGNUP_TERMS_VERSION,
   type RegistrationStatus,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { focusManager, onlineManager } from "@tanstack/react-query";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useAuthStore, useSettingsStore } from "@noquitlingo/store";
 import {
   signupInviteErrorKey,
   useRetryCountdown,
   type LoginAccountAttempt,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RegistrationChallenge } from "../../components/auth/RegistrationChallenge";
 import { NativeNoticeCard } from "../../components/ui/NativeNoticeHost";

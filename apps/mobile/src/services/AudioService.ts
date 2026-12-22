@@ -5,15 +5,15 @@ import {
   useSettingsStore,
   isPodcastPlaybackErrorCategory,
   type PodcastPlaybackErrorCategory,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 import {
   isPodcastPlaybackNearCompletion,
   notifyContentProgressChanged,
   PODCAST_SESSION_HEARTBEAT_MS,
   type RecentPodcastAudioWindow,
-} from "@lumoralingo/shared";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
-import { isInsecurePodcastAudioError } from "@lumoralingo/shared/podcast-media";
+} from "@noquitlingo/shared";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
+import { isInsecurePodcastAudioError } from "@noquitlingo/shared/podcast-media";
 import {
   authService,
   podcastApi,
@@ -24,15 +24,15 @@ import {
   type PodcastPlaybackContext,
   type PodcastPositionState,
   type PositionSyncResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   captureMobilePodcastPositionWriter,
   getLocalDataRuntime,
   readIosPodcastDownloadResumeEpisode,
   saveNativePodcastActivity,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import * as Crypto from "expo-crypto";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import { message as describeMessage } from "@noquitlingo/i18n";
 import { AppState, InteractionManager, Platform } from "react-native";
 import {
   getActiveMobilePersistenceScope,

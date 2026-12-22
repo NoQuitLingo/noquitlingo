@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import type { ReviewWorkspaceEntry } from "@lumoralingo/api";
+import type { ReviewWorkspaceEntry } from "@noquitlingo/api";
 import { ReviewChapterSidebar } from "./ReviewChapterSidebar";
 
 jest.mock("../reading/native/ReadingDrawer", () => ({

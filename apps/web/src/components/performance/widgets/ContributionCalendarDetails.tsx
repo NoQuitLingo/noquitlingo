@@ -16,7 +16,7 @@ import {
   shift,
   useFloating,
 } from "@floating-ui/react-dom";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import type { ContributionActivity } from "./contributionGraph";
 
 // Mounted only for the inspected day: no positioning controllers or detailed

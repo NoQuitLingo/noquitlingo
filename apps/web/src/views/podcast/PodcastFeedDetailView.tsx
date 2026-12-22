@@ -15,23 +15,23 @@ import {
   authService,
   podcastApi as domainPodcastApi,
   runWithRequestDeadline,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   assertReadRefreshSucceeded,
   usePodcastFeedReadModel,
   usePodcastFeedJobs,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
 } from "../../lib/webClientCache";
-import { CacheReadError } from "@lumoralingo/shared/client-cache";
+import { CacheReadError } from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 import { podcastDescriptionText } from "./podcastDescription";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import CachedImage from "../../components/CachedImage";
 import {
   Link,

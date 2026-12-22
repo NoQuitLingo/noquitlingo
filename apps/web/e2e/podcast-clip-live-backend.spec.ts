@@ -6,7 +6,7 @@ import type {
   PodcastClipPlanRequest,
   PodcastReviewAssetUploadResponse,
   PodcastReviewInventoryResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
 import { installAuthenticatedSession } from "./helpers/apiMock";
 import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";

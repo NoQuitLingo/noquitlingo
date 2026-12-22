@@ -847,7 +847,7 @@
       "sectionTitle": "النظام",
       "customDescription": "صِل NoQuitLingo بخادم مختلف بدلًا من الخادم الافتراضي لهذا التثبيت.",
       "designSystemTitle": "نظام التصميم",
-      "designSystemDescription": "افتح واجهة مراجعة Storybook المحلية. شغّل أولًا pnpm --filter @lumoralingo/web storybook.",
+      "designSystemDescription": "افتح واجهة مراجعة Storybook المحلية. شغّل أولًا pnpm --filter @noquitlingo/web storybook.",
       "openDesignSystem": "فتح نظام التصميم"
     },
     "desktop": {

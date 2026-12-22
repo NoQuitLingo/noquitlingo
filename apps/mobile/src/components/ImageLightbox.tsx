@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import React from "react";
 import {
   Modal,
@@ -75,7 +75,10 @@ export default function ImageLightbox({
           style={[
             themedStyles.closeButton,
             sidePadding
-              ? { top: Math.max(48, top), end: Math.max(24, sidePadding.paddingEnd) }
+              ? {
+                  top: Math.max(48, top),
+                  end: Math.max(24, sidePadding.paddingEnd),
+                }
               : { top: 48, right: 24 },
           ]}
         >
@@ -93,7 +96,12 @@ export default function ImageLightbox({
             className="rounded-xl"
             style={[
               themedStyles.captionShell,
-              { maxHeight: "32%", flexGrow: 0, marginHorizontal: 24, marginBottom: 16 },
+              {
+                maxHeight: "32%",
+                flexGrow: 0,
+                marginHorizontal: 24,
+                marginBottom: 16,
+              },
             ]}
             contentContainerStyle={{ padding: 12 }}
           >

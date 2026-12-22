@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { AppState, Platform, type AppStateStatus } from "react-native";
-import type { RealtimeCaptionClientCallbacks } from "@lumoralingo/shared";
+import type { RealtimeCaptionClientCallbacks } from "@noquitlingo/shared";
 
 import { useRealtimeDictation } from "./useRealtimeDictation";
 
@@ -10,8 +10,8 @@ const streaming = {
   mode: "streaming",
   max_seconds: 60,
 };
-jest.mock("@lumoralingo/shared/client-policy", () => ({
-  ...jest.requireActual("@lumoralingo/shared/client-policy"),
+jest.mock("@noquitlingo/shared/client-policy", () => ({
+  ...jest.requireActual("@noquitlingo/shared/client-policy"),
   useClientCapabilities: () => mockCapabilities(),
   getClientCapabilitiesSnapshot: () => mockCapabilities(),
 }));

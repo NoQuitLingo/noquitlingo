@@ -26,9 +26,9 @@ versions incompatible with the installed Expo/React Native binary.
 Inspect resolution before changing dependencies:
 
 ```bash
-pnpm --filter @lumoralingo/mobile why react
-pnpm --filter @lumoralingo/mobile why react-dom
-pnpm --filter @lumoralingo/mobile exec expo install --check
+pnpm --filter @noquitlingo/mobile why react
+pnpm --filter @noquitlingo/mobile why react-dom
+pnpm --filter @noquitlingo/mobile exec expo install --check
 ```
 
 Align the Mobile manifest, shared-package peer/dev dependencies and the existing
@@ -56,11 +56,11 @@ Check the existing integration points rather than introducing another palette:
 - `apps/mobile/global.css` imports generated token CSS before NativeWind directives:
 
   ```css
-  @import "@lumoralingo/ui-tokens/generated/css/variables.css";
+  @import "@noquitlingo/ui-tokens/generated/css/variables.css";
   ```
 
 - `tailwind.config.js` scans both `app/` and `src/`, and composes `nativewind/preset`
-  with `@lumoralingo/ui-tokens/generated/nativewind/preset`.
+  with `@noquitlingo/ui-tokens/generated/nativewind/preset`.
 - Preserve the current Babel and Metro wrappers, including `withNativeWind`'s
   `global.css` input. Their other native, cache and Storybook configuration still
   applies; a minimal replacement config can remove required behavior.
@@ -122,7 +122,7 @@ message does not mean all notification functionality was removed.
 Use the installed development client for this app's native integrations:
 
 ```bash
-pnpm --filter @lumoralingo/mobile dev
+pnpm --filter @noquitlingo/mobile dev
 ```
 
 When a new native binary is needed, use the platform build script (`android` or
@@ -148,7 +148,7 @@ with the current Expo SDK. When repairing that dependency, use Expo's version
 selection from the Mobile package:
 
 ```bash
-pnpm --filter @lumoralingo/mobile exec expo install react-native-safe-area-context
+pnpm --filter @noquitlingo/mobile exec expo install react-native-safe-area-context
 ```
 
 A native dependency change requires a matching platform build and installed
@@ -195,7 +195,7 @@ Restart Metro after bundler configuration changes. If extraction still serves
 stale styles, start the development client with a cleared Metro cache:
 
 ```bash
-pnpm --filter @lumoralingo/mobile dev --clear
+pnpm --filter @noquitlingo/mobile dev --clear
 ```
 
 Cache clearing does not update native code or repair a mismatched installed binary.
@@ -237,9 +237,9 @@ The Mobile `dev`/`start` scripts target a **development client**. Build a matchi
 client when native dependencies or configuration change:
 
 ```bash
-pnpm --filter @lumoralingo/mobile android
+pnpm --filter @noquitlingo/mobile android
 # On an iOS build host:
-pnpm --filter @lumoralingo/mobile ios
+pnpm --filter @noquitlingo/mobile ios
 ```
 
 The optional `dev:go` script is for compatible prototypes; it cannot qualify this
@@ -252,16 +252,16 @@ and native-module procedures in their existing owners.
 
 ```bash
 # From the repository root: start the installed development client
-pnpm --filter @lumoralingo/mobile dev
+pnpm --filter @noquitlingo/mobile dev
 
 # Clear stale Metro transforms when required
-pnpm --filter @lumoralingo/mobile dev --clear
+pnpm --filter @noquitlingo/mobile dev --clear
 
 # Build a matching Android client after native changes
-pnpm --filter @lumoralingo/mobile android
+pnpm --filter @noquitlingo/mobile android
 
 # Inspect dependency compatibility
-pnpm --filter @lumoralingo/mobile exec expo install --check
+pnpm --filter @noquitlingo/mobile exec expo install --check
 ```
 
 ---
@@ -596,7 +596,7 @@ static `nativeWindFallbacks` export must not return.
 
 ### Regression Tests
 
-Run `pnpm --filter @lumoralingo/mobile lint:styles` and the relevant existing
+Run `pnpm --filter @noquitlingo/mobile lint:styles` and the relevant existing
 style guardrails. Component behavior belongs in the formal Jest/RNTL lane;
 source audits alone do not prove native border paint. Verify affected themes
 on the native platform when making visual claims.

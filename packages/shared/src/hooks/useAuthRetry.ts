@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, authService } from "@lumoralingo/api";
+import { ApiError, authService } from "@noquitlingo/api";
 
 /** Countdown is advisory; backend counters remain authoritative across reloads. */
 export function useRetryCountdown(scope: string, initialSeconds = 0) {

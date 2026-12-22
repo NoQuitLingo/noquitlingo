@@ -3,12 +3,12 @@ import type {
   DictionaryEntry,
   DictionaryMultiLookupResponse,
   DictionarySourceListResponse,
-} from "@lumoralingo/api";
-import { dictionaryLanguagePath } from "@lumoralingo/api";
+} from "@noquitlingo/api";
+import { dictionaryLanguagePath } from "@noquitlingo/api";
 import {
   DEFAULT_LEARNING_LANGUAGE,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { CacheReadError } from "../errors";
 import { localInputDigest } from "../../localData/identity";
 import { fetchConditionalCacheJson } from "../conditionalJson";

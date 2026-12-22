@@ -115,7 +115,7 @@ import {
   quarantineLocalReadCaches,
 } from "./localRecoveryCommand";
 import { createLocalRecoveryController } from "./localRecoveryController";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
 import {
   createDesktopSettingsStore,
   normalizeDictionaryArtifactDirFromSettings,
@@ -128,7 +128,7 @@ import {
   synchronizeDesktopI18n,
   translateDesktopMessage,
 } from "./i18n";
-import { resolveUiLocale } from "@lumoralingo/i18n";
+import { resolveUiLocale } from "@noquitlingo/i18n";
 import {
   createDesktopProfileStore,
   type DesktopProfileStore,

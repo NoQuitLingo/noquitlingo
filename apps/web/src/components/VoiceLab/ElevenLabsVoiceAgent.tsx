@@ -2,8 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Card, Button, Select } from "../ui";
 import { Mic, MicOff, Bot, User } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";

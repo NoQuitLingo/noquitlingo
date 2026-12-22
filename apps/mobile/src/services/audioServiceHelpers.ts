@@ -1,5 +1,5 @@
 import type { AudioMetadata } from "expo-audio";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 import { resolvePodcastArtworkDescriptor } from "../features/podcast/podcastArtworkMetadata";
 import {

@@ -9,12 +9,12 @@ import {
   type ReactNode,
 } from "react";
 import { Loader2, Mic, RefreshCw, Send, Square } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getActionFailureFeedback,
   type ContextualLookupConversationViewModel,
-} from "@lumoralingo/shared";
-import { isUsageErrorCode } from "@lumoralingo/api";
+} from "@noquitlingo/shared";
+import { isUsageErrorCode } from "@noquitlingo/api";
 
 import { useRealtimeDictation } from "../../contextualLookup/useRealtimeDictation";
 import { useToast } from "../ui/Toast";

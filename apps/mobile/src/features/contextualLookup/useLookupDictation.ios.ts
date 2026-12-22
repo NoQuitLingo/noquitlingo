@@ -1,5 +1,5 @@
-import { isSupportedUiLocale } from "@lumoralingo/i18n";
-import { useSettingsStore } from "@lumoralingo/store";
+import { isSupportedUiLocale } from "@noquitlingo/i18n";
+import { useSettingsStore } from "@noquitlingo/store";
 
 import { useAiFeaturePermission } from "../ai-consent/useAiPermissions";
 import { useNativeDictation } from "./useNativeDictation";

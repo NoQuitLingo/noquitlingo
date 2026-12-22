@@ -1,5 +1,5 @@
 import { focusManager, onlineManager } from "@tanstack/react-query";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import type { LocalDataRuntime } from "./runtime";
 
 /** Reuse the application's existing focus/connectivity owners. The sidecar is

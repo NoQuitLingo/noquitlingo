@@ -7,7 +7,7 @@ import {
   useParams,
 } from "react-router-dom";
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
-import { useSemanticBackgroundActivitySources } from "@lumoralingo/shared/current-activity";
+import { useSemanticBackgroundActivitySources } from "@noquitlingo/shared/current-activity";
 import { GlobalProvider } from "./context/GlobalContext";
 import { NanoPreparationHost } from "./services/NanoPreparationHost";
 import { BookFinaleProvider } from "./components/reading/BookFinaleProvider";

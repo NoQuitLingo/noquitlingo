@@ -2,7 +2,7 @@ import {
   AuthRuntimeChangedError,
   type TokenStorage,
   type UserProfile,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { createCacheScope } from "../clientCache/identity";
 import {
   ACCOUNT_REGISTRY_STORAGE_KEY,

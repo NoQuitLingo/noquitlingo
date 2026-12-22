@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import type { CacheEntry } from "@lumoralingo/shared/client-cache";
+import type { CacheEntry } from "@noquitlingo/shared/client-cache";
 
 /** Observe optional persistence, without creating or changing the app's cache. */
 export async function readPersistedClientCacheEntries(

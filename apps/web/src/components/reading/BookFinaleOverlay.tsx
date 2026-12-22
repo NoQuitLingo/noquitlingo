@@ -1,8 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import confetti from "canvas-confetti";
-import type { SourceShelfItem } from "@lumoralingo/api";
-import { BOOK_FINALE_HOLD_MS, bookCloseDuration } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { SourceShelfItem } from "@noquitlingo/api";
+import { BOOK_FINALE_HOLD_MS, bookCloseDuration } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { CoverArtwork } from "../../views/navDashboard/coverCard";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useModalFocus } from "../../hooks/useModalFocus";

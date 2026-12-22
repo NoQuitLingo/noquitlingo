@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
-import { apiGet, type LearningSnapshot } from "@lumoralingo/api";
+import { apiGet, type LearningSnapshot } from "@noquitlingo/api";
 import { ClientReadCache } from "../../clientCache/clientReadCache";
 import { createCacheScope } from "../../clientCache/identity";
 import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
@@ -17,8 +17,8 @@ import {
   requestReadingProgressPreparationRefresh,
 } from "./reading";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
 }));
 const cleanup: Array<() => void> = [];

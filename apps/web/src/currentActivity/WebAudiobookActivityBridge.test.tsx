@@ -8,7 +8,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AudiobookBook } from "@lumoralingo/api";
+import type { AudiobookBook } from "@noquitlingo/api";
 
 const mocks = vi.hoisted(() => ({
   scope: "account-a",
@@ -23,8 +23,8 @@ const mocks = vi.hoisted(() => ({
   localOnly: false,
   sameBackend: vi.fn(),
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   audiobookApi: { fetchBookDetails: mocks.getBook },
   authService: {
     getSessionScope: () => mocks.scope,
@@ -39,7 +39,7 @@ vi.mock("@lumoralingo/api", async (original) => ({
     signal: AbortSignal,
   ) => operation(signal),
 }));
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   useCacheAdmission: () => mocks.admission,
 }));
 vi.mock("../api/auth", () => ({
@@ -47,7 +47,7 @@ vi.mock("../api/auth", () => ({
   getAuthSessionScope: () => mocks.scope,
   subscribeAuthSessionScope: () => () => {},
 }));
-vi.mock("@lumoralingo/shared/local-data", async (original) => {
+vi.mock("@noquitlingo/shared/local-data", async (original) => {
   const runtime = {
     getAdmission: () => mocks.admission,
     requestResourceRefresh: mocks.requestResourceRefresh,
@@ -55,7 +55,7 @@ vi.mock("@lumoralingo/shared/local-data", async (original) => {
     synchronize: mocks.synchronize,
   };
   return {
-    ...(await original<typeof import("@lumoralingo/shared/local-data")>()),
+    ...(await original<typeof import("@noquitlingo/shared/local-data")>()),
     getLocalDataRuntime: () => runtime,
   };
 });
@@ -81,7 +81,7 @@ vi.mock("../lib/webClientCache", () => {
 vi.mock("../api/audiobookLocalContent", () => ({
   desktopLocalAudiobookSharesActiveBackend: mocks.sameBackend,
 }));
-vi.mock("@lumoralingo/shared/current-activity", async (load) => ({
+vi.mock("@noquitlingo/shared/current-activity", async (load) => ({
   ...(await load<object>()),
   useActivitySource: vi.fn(),
 }));
@@ -89,7 +89,7 @@ vi.mock("@lumoralingo/shared/current-activity", async (load) => ({
 import {
   getAudiobookBackgroundTasks,
   resetAudiobookBackgroundTasks,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { registerAudiobookTranscriptionTask } from "../utils/audiobookBackgroundTasks";
 import { WebAudiobookActivityBridge } from "./WebAudiobookActivityBridge";
 

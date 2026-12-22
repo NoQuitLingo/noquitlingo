@@ -1,8 +1,8 @@
-import { UsageActivityBridge } from "@lumoralingo/shared/telemetry/activity";
+import { UsageActivityBridge } from "@noquitlingo/shared/telemetry/activity";
 import type {
   ActiveUseClock,
   LearningAnalytics,
-} from "@lumoralingo/shared/telemetry";
+} from "@noquitlingo/shared/telemetry";
 
 // This entry imports only the timer-free bridge, never the optional runtime/SDK.
 export const mobileUsageActivity = new UsageActivityBridge();

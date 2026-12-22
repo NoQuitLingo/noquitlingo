@@ -1,9 +1,9 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import type { MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { createReadingLexicalGesture } from "@lumoralingo/shared";
+import type { MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { createReadingLexicalGesture } from "@noquitlingo/shared";
 import WordInspector from "./WordInspector";
 import type {
   ReadingGuidePractice,

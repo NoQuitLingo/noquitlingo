@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useSecurityRetry } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useSecurityRetry } from "@noquitlingo/shared";
 import {
   isRegistrationChallengeDocument,
   isRegistrationChallengeMessageSource,
@@ -12,7 +12,7 @@ import {
   TURNSTILE_NORMAL_WIDTH,
   type RegistrationStatus,
   type TurnstileSize,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { RetryIconButton } from "../ui/RetryIconButton";
 

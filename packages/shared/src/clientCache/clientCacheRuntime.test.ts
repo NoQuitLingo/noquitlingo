@@ -4,7 +4,7 @@ import { createMemoryCacheStorage } from "./memoryStorage";
 import { readingCoreResource } from "./resources/readingCore";
 import type { CacheDomain, CacheInvalidation, CacheResource } from "./types";
 import type { MediaStorage } from "./media/types";
-import { publishApiMutation } from "@lumoralingo/api";
+import { publishApiMutation } from "@noquitlingo/api";
 import {
   bindClientCacheMutations,
   cacheDomainsForMutation,

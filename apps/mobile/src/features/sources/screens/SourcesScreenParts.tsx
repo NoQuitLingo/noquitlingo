@@ -1,7 +1,7 @@
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Plus } from "lucide-react-native";
-import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { isMessageDescriptor, type MessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { styles } from "./SourcesScreen.styles";
 import {

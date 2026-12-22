@@ -7,7 +7,7 @@ import {
   startSocialLogin,
   type SocialChannel,
   type SocialProvider,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { requireOptionalNativeModule } from "expo";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Crypto from "expo-crypto";

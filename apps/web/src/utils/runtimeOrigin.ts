@@ -1,7 +1,7 @@
 import {
   normalizeBackendOrigin,
   validateBackendOriginInput,
-} from "@lumoralingo/shared/accounts";
+} from "@noquitlingo/shared/accounts";
 
 export function getRuntimeOrigin(): string {
   const locationHref =

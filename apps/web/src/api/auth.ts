@@ -10,14 +10,14 @@ import {
   ApiError,
   AuthRuntimeChangedError,
   RequestTimeoutError,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   createAccountAwareTokenStorage,
   createBackendResolver,
   normalizeBackendOrigin,
   resolveVerifiedAccountOwner,
-} from "@lumoralingo/shared/accounts";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/accounts";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
 import { getWebClientCache } from "../lib/webClientCache";
 import {
   getOfficialCloudApiOrigin,

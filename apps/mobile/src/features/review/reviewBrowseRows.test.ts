@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ReviewWorkspaceUnit } from "@lumoralingo/api";
+import type { ReviewWorkspaceUnit } from "@noquitlingo/api";
 import { reviewBrowseRows } from "./reviewBrowseRows";
 
 function chapter(sourceId: string, index: number): ReviewWorkspaceUnit {

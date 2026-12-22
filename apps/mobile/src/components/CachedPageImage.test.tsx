@@ -22,7 +22,7 @@ import {
   type CacheSqlDatabase,
   type MediaEntry,
   type MediaStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { CachedPageImage } from "./CachedPageImage";
 import { prefetchMobilePageImage } from "../lib/prefetchMobilePageImage";
 import { createMobileMediaFiles } from "../lib/mobileMediaFiles";
@@ -114,8 +114,8 @@ vi.mock("expo-file-system/legacy", async () => {
     },
   };
 });
-vi.mock("@lumoralingo/api", async (load) => ({
-  ...(await load<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (load) => ({
+  ...(await load<typeof import("@noquitlingo/api")>()),
   authService: {
     getBaseUrl: () => "https://backend.test/prefix",
     captureRuntimeGuard: () => {

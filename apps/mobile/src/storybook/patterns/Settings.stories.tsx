@@ -1,4 +1,4 @@
-import type { DictionarySourceSummary } from "@lumoralingo/api";
+import type { DictionarySourceSummary } from "@noquitlingo/api";
 
 import {
   SettingsAccountsSurface,

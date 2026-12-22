@@ -1,6 +1,6 @@
 import { createMMKV } from "react-native-mmkv";
 import { Platform } from "react-native";
-import type { DownloadedEpisode } from "@lumoralingo/store";
+import type { DownloadedEpisode } from "@noquitlingo/store";
 
 const IOS_PODCAST_DOWNLOAD_PATH =
   /^file:\/\/\/(?:[^?#]*\/)?Containers\/Data\/Application\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/Documents\/(podcasts\/[a-z0-9]+\/([1-9]\d*)\.mp3)$/i;

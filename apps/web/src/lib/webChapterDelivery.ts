@@ -1,7 +1,7 @@
 import {
   CacheReadError,
   type ChapterDeliveryTransport,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 /** The loader supplies its original runtime/route owner, never a fresh scope. */
 export function createWebChapterDelivery(

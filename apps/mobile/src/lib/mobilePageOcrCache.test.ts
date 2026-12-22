@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 const fixture = vi.hoisted(() => ({
   transport: vi.fn(),
@@ -12,7 +12,7 @@ vi.mock("expo/fetch", () => ({ fetch: fixture.transport }));
 vi.mock("./mobileClientCache", () => ({
   getMobileClientCache: () => fixture.cache,
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
+vi.mock("@noquitlingo/api", async (original) => ({
   ...(await original<object>()),
   authService: {
     authFetch: async (

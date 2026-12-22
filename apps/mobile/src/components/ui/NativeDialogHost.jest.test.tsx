@@ -1,6 +1,6 @@
 import React from "react";
 import { AppState, type AppStateStatus } from "react-native";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import {
   act,
   fireEvent,

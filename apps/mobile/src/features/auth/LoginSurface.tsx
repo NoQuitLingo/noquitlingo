@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StatusBar } from "expo-status-bar";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getServerHostLabel,
   validateBackendOriginInput,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   ActivityIndicator,
   AccessibilityInfo,
@@ -25,7 +25,10 @@ import {
 } from "react-native-safe-area-context";
 import { Check, Eye, EyeOff, Settings2, X } from "lucide-react-native";
 
-import { modalSupportedOrientations, useModalInsets } from "../../components/ui/modalLayout";
+import {
+  modalSupportedOrientations,
+  useModalInsets,
+} from "../../components/ui/modalLayout";
 import { getSafeSidePadding } from "../../lib/mobileWindowInsets";
 import { rgbaToken } from "../../styles/tokens";
 import {

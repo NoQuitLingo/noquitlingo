@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AuthRuntimeChangedError, type TokenStorage } from "@lumoralingo/api";
+import { AuthRuntimeChangedError, type TokenStorage } from "@noquitlingo/api";
 import { createCacheScope } from "../clientCache/identity";
 import {
   beginLoginAccountAttempt,

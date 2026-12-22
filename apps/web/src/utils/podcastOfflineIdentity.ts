@@ -1,4 +1,4 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 
 /** Full runtime identity, not a provider URL, credential, or 32-bit resource hash. */
 export function getPodcastEpisodeOfflineKey(episodeId: number): string | null {

@@ -14,23 +14,23 @@ import {
   authService,
   userSettingsApi,
   type AiConsentChoice,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   bindClientPolicyAdmission,
   refreshClientCapabilities,
   usePodcastAudioRelayAllowed,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
   dictionarySourcesResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   registerVocabulary,
   snapshotLocalResource,
   type PreparationRecipe,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createWebLocalFixture,
   businessJson,
@@ -68,16 +68,16 @@ async function prepareEntries() {
 }
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { UiLocalePreference } from "@lumoralingo/i18n";
+import type { UiLocalePreference } from "@noquitlingo/i18n";
 import type {
   DeviceSource,
   LocalDictionaryRequest,
   LocalDictionaryResponse,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import {
   setDictionarySourceSelectionEnabled,
   type ExplanationLocale,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { version as webVersion } from "../../package.json";
 import SettingsPage from "./SettingsPage";
@@ -89,8 +89,8 @@ import { ToastProvider } from "../components/ui/Toast";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
-vi.mock("@lumoralingo/shared/client-policy", async (load) => ({
-  ...(await load<typeof import("@lumoralingo/shared/client-policy")>()),
+vi.mock("@noquitlingo/shared/client-policy", async (load) => ({
+  ...(await load<typeof import("@noquitlingo/shared/client-policy")>()),
   useBetaOptInAvailable: () => false,
   usePodcastAudioRelayAllowed: vi.fn(),
 }));

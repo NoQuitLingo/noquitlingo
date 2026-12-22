@@ -1,7 +1,7 @@
 import type {
   ActivityResourceRef,
   ActivityContributionV1,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import routeRegistryJson from "./productActivityRoutes.json";
 import { getActivityPlatform } from "./platform";

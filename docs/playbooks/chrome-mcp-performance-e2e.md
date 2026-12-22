@@ -90,7 +90,7 @@ Use Chrome MCP for discovery and attribution. When the same Desktop route needs 
 - Remote account scenarios remain diagnostic; only controlled fixtures should enforce CI budgets.
 
 ```powershell
-pnpm --filter @lumoralingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
+pnpm --filter @noquitlingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
 ```
 
 Retain the generated JSON report when comparing before and after behavior. It includes summary percentiles and a sanitized request timeline, including requests that began before the measured action.

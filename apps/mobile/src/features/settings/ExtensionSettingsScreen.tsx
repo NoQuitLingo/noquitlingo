@@ -28,10 +28,10 @@ import {
   authService,
   extensionPairing,
   type ExtensionDevice,
-} from "@lumoralingo/api";
-import { message, type MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useAuthStore } from "@lumoralingo/store";
+} from "@noquitlingo/api";
+import { message, type MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useAuthStore } from "@noquitlingo/store";
 
 import { AuthMethodDivider } from "../../components/auth/AuthMethodDivider";
 import { ChromeText as Text } from "../../components/ui/ChromeText";

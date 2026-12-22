@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getLocalDataRuntime,
   type LocalChange,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   synchronize: vi.fn(),
@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   admitted: true,
   subscribe: vi.fn(),
 }));
-vi.mock("@lumoralingo/store", () => ({
+vi.mock("@noquitlingo/store", () => ({
   useSettingsStore: {
     getState: () => ({
       setActiveWordbookWords: mocks.setWords,
@@ -20,9 +20,9 @@ vi.mock("@lumoralingo/store", () => ({
     }),
   },
 }));
-vi.mock("@lumoralingo/shared/local-data", async (importOriginal) => {
+vi.mock("@noquitlingo/shared/local-data", async (importOriginal) => {
   const { canChangeHighlightSnapshot, highlightsLocalResource } =
-    await importOriginal<typeof import("@lumoralingo/shared/local-data")>();
+    await importOriginal<typeof import("@noquitlingo/shared/local-data")>();
   return {
     canChangeHighlightSnapshot,
     getLocalDataRuntime: () => ({

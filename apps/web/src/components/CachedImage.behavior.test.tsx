@@ -6,7 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import CachedImage from "./CachedImage";
 import {
   CacheReadError,
@@ -14,7 +14,7 @@ import {
   type MediaReadCache,
   type MediaReadResult,
   type MediaResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 const fixture = vi.hoisted(() => ({
   scope: "alice" as string | null,
@@ -25,7 +25,7 @@ const fixture = vi.hoisted(() => ({
   warm: undefined as MediaReadCache["warm"] | undefined,
 }));
 vi.mock("../lib/webClientCache", async () => {
-  const { MediaReadCache } = await import("@lumoralingo/shared/client-cache");
+  const { MediaReadCache } = await import("@noquitlingo/shared/client-cache");
   fixture.warm = new MediaReadCache({} as never).warm;
   let admission = { scope: fixture.scope, epoch: 0 };
   const cache = {

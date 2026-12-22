@@ -1,10 +1,5 @@
 import { useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  Platform,
-  View,
-} from "react-native";
+import { ActivityIndicator, FlatList, Platform, View } from "react-native";
 import { LayoutText as Text } from "../../../components/ui/ChromeText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -15,8 +10,8 @@ import {
   Trash2,
   X,
 } from "lucide-react-native";
-import type { AudiobookBook, AudiobookChapter } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { AudiobookBook, AudiobookChapter } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { StateTransition } from "../../../components/ui/StateTransition";
 
 import { useAudiobookChapterDownloads } from "../useAudiobookChapterDownloads";
@@ -66,7 +61,8 @@ export function AudiobookChaptersSheet({
   const insets = useSafeAreaInsets();
   const windowInsets = useMobileWindowInsets();
   const { height, width, fontScale } = useMobileWindowFrame();
-  const bottomInset = Platform.OS === "ios" ? windowInsets.bottom : insets.bottom;
+  const bottomInset =
+    Platform.OS === "ios" ? windowInsets.bottom : insets.bottom;
   const { data: downloads, actions: downloadActions } =
     useAudiobookChapterDownloads(book);
   const chapters = book.chapters;
@@ -78,7 +74,8 @@ export function AudiobookChaptersSheet({
   const headingHeight = 44 + 8 + 1;
   const rowHeight = Math.max(MIN_CHAPTER_ROW_HEIGHT, 20 * scale + 28) + 1;
   const shortListHeight =
-    CHAPTER_SHEET_HANDLE_PADDING + headingHeight +
+    CHAPTER_SHEET_HANDLE_PADDING +
+    headingHeight +
     (chapters.length + (downloads.supported ? 1 : 0)) * rowHeight;
   const iosDetentHeight = Math.round(
     Math.min(
@@ -90,13 +87,22 @@ export function AudiobookChaptersSheet({
   // A reverse turn puts the camera at the bottom, in the path of the last
   // row's download control. Inset the controls, not the selected background.
   const { left, right } = windowInsets;
-  const fullBleed = usesFixedIosHeight && Platform.OS === "ios" &&
-    !Platform.isPad && onRequestClose && (left > 0 || right > 0);
+  const fullBleed =
+    usesFixedIosHeight &&
+    Platform.OS === "ios" &&
+    !Platform.isPad &&
+    onRequestClose &&
+    (left > 0 || right > 0);
   const topCorner = width > height ? left > right : right > left;
-  const protectHeading = fullBleed && (left === right ||
-    (topCorner && height - bottomInset - iosDetentHeight < 2 * Math.max(left, right)));
+  const protectHeading =
+    fullBleed &&
+    (left === right ||
+      (topCorner &&
+        height - bottomInset - iosDetentHeight < 2 * Math.max(left, right)));
   const protectRows = fullBleed && (!topCorner || protectHeading);
-  const rowInset = protectRows ? getSafeSidePadding(windowInsets, 8) : undefined;
+  const rowInset = protectRows
+    ? getSafeSidePadding(windowInsets, 8)
+    : undefined;
   const initialChapterCount = usesFixedIosHeight
     ? Math.max(12, Math.ceil(iosDetentHeight / MIN_CHAPTER_ROW_HEIGHT))
     : 12;
@@ -111,7 +117,12 @@ export function AudiobookChaptersSheet({
 
   const content = (
     <>
-      <View style={[styles.header, protectHeading && getSafeSidePadding(windowInsets, 16)]}>
+      <View
+        style={[
+          styles.header,
+          protectHeading && getSafeSidePadding(windowInsets, 16),
+        ]}
+      >
         <Text
           accessibilityRole="header"
           style={styles.heading}
@@ -174,7 +185,10 @@ export function AudiobookChaptersSheet({
       ) : null}
       {downloads.supported && downloads.readFailed ? (
         <View style={[styles.readFailure, rowInset]}>
-          <Text style={[styles.downloadStatus, { flexShrink: 1 }]} maxFontSizeMultiplier={1.8}>
+          <Text
+            style={[styles.downloadStatus, { flexShrink: 1 }]}
+            maxFontSizeMultiplier={1.8}
+          >
             {t("content:audiobook.loadFailed")}
           </Text>
           <StyledPressable
@@ -219,7 +233,13 @@ export function AudiobookChaptersSheet({
                   )
                 : t("content:audiobook.notDownloaded");
           return (
-            <View style={[styles.row, rowInset, selected ? styles.selectedRow : null]}>
+            <View
+              style={[
+                styles.row,
+                rowInset,
+                selected ? styles.selectedRow : null,
+              ]}
+            >
               <StyledPressable
                 accessibilityRole="button"
                 accessibilityState={{ selected, disabled, busy }}

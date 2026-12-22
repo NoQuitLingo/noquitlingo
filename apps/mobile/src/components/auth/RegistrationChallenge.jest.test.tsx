@@ -6,7 +6,7 @@ import {
   TURNSTILE_LAYOUT_MESSAGE,
   authService,
   type RegistrationStatus,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { RegistrationChallenge } from "./RegistrationChallenge";
 
 jest.mock("react-native-webview", () => {

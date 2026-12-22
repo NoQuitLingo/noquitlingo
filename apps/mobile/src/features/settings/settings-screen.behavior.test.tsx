@@ -11,23 +11,23 @@ import {
 } from "@testing-library/react-native/pure";
 import { Linking, Platform, StyleSheet } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
-import { createI18nRuntime, type UiLocalePreference } from "@lumoralingo/i18n";
-import type { ExplanationLocale } from "@lumoralingo/shared";
+import { createI18nRuntime, type UiLocalePreference } from "@noquitlingo/i18n";
+import type { ExplanationLocale } from "@noquitlingo/shared";
 import {
   bindClientPolicyAdmission,
   refreshClientCapabilities,
   useBetaOptInAvailable,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import type {
   DeviceCatalog,
   DeviceSource,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
   dictionarySourcesResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   authFetch,
   authService,
@@ -35,13 +35,13 @@ import {
   type DictionaryRuntimeState,
   type DictionarySourceSummary,
   type WordbookSummary,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   registerVocabulary,
   wordbooksLocalResource,
   snapshotLocalResource,
   type PreparationRecipe,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -60,8 +60,8 @@ import { getDocumentAsync } from "expo-document-picker";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 import * as assistantEntry from "../voice/mobileLiveAssistantEntry";
 
-vi.mock("@lumoralingo/shared/client-policy", async (load) => ({
-  ...(await load<typeof import("@lumoralingo/shared/client-policy")>()),
+vi.mock("@noquitlingo/shared/client-policy", async (load) => ({
+  ...(await load<typeof import("@noquitlingo/shared/client-policy")>()),
   useBetaOptInAvailable: vi.fn(),
   useClientPolicyReady: () => true,
   usePodcastAudioRelayAllowed: () => false,
@@ -172,7 +172,7 @@ vi.mock("./ClientCacheSettingsPanel", () => ({
 // these Settings composition checks. Download/integrity behavior has shared tests.
 vi.mock("../../services/NanoSpeechService", async () => {
   const { NanoPreparationController } =
-    await import("@lumoralingo/shared/speech/nano/preparation");
+    await import("@noquitlingo/shared/speech/nano/preparation");
   return {
     nativeNanoPreparation: new NanoPreparationController(0, async () => ({
       persistent: true,
@@ -903,8 +903,8 @@ vi.mock("@expo/ui/community/menu", async () => {
   return { default: MenuView, MenuView };
 });
 
-vi.mock("@lumoralingo/api", async (original) => {
-  const actual = await original<typeof import("@lumoralingo/api")>();
+vi.mock("@noquitlingo/api", async (original) => {
+  const actual = await original<typeof import("@noquitlingo/api")>();
   return {
     ...actual,
     apiGet: vi.fn(async (path: string, options?: { signal?: AbortSignal }) => {
@@ -983,7 +983,7 @@ vi.mock("../../lib/activeWordbookSnapshot", () => ({
   refreshActiveWordbookSnapshot: () => settingsMocks.getActiveWordbookEntries(),
 }));
 
-vi.mock("@lumoralingo/store", async () => {
+vi.mock("@noquitlingo/store", async () => {
   const ReactModule = await import("react");
 
   const authState = {
@@ -1194,7 +1194,7 @@ vi.mock("../../../modules/local-dictionaries", () => ({
 // title and account-owned source slot in these Settings composition checks.
 vi.mock("./DeviceDictionarySettings", async () => {
   const { Text } = await import("react-native");
-  const { useI18n } = await import("@lumoralingo/i18n/react");
+  const { useI18n } = await import("@noquitlingo/i18n/react");
   return {
     DeviceDictionarySettings: ({
       onlineSources,

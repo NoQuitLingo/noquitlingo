@@ -11,7 +11,7 @@ import type {
   DeviceCatalog,
   LocalDictionaryRequest,
   LocalDictionaryResponse,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
 import DeviceDictionarySettingsPage from "./DeviceDictionarySettingsPage";
 const makeCatalog = (): DeviceCatalog => ({

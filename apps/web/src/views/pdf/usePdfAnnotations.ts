@@ -6,10 +6,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { visualActivity } from "@lumoralingo/shared/current-activity";
+import { visualActivity } from "@noquitlingo/shared/current-activity";
 
-import { useI18n } from "@lumoralingo/i18n/react";
-import { message, type MessageDescriptor } from "@lumoralingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { message, type MessageDescriptor } from "@noquitlingo/i18n";
 import {
   usePdfAnnotationState,
   annotationFailureMessage,

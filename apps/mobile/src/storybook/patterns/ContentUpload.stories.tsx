@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { RotateCcw } from "lucide-react-native";
-import type { ContentUpload } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { ContentUpload } from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import type {
   ContentUploadDestinationChoice,
   ContentUploadQueueItem,
   ContentUploadQueueSnapshot,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { MobileLibraryToolbar } from "../../components/library/MobileLibraryToolbar";
 import { IconButton, NativeNoticeCard, SurfaceCard } from "../../components/ui";

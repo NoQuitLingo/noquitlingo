@@ -1,9 +1,9 @@
 import type { Preview } from "@storybook/react-vite";
 import { MINIMAL_VIEWPORTS } from "storybook/viewport";
-import { resolveThemeId } from "@lumoralingo/shared/theme";
-import { I18nProvider } from "@lumoralingo/i18n/react";
+import { resolveThemeId } from "@noquitlingo/shared/theme";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 
-import "@lumoralingo/ui-tokens/generated/css";
+import "@noquitlingo/ui-tokens/generated/css";
 import "../src/index.css";
 import { WebThemeScope } from "../src/theme";
 import { initializeWebI18n } from "../src/i18n/webI18n";

@@ -1,8 +1,8 @@
 import { useId } from "react";
 import { Link } from "react-router-dom";
 import { BookOpen, Brain, Headphones } from "lucide-react";
-import type { MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import {
   REVIEW_MODE_ORDER,

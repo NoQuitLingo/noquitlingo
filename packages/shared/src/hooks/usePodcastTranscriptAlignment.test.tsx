@@ -7,7 +7,7 @@ import {
   authService,
   podcastApi,
   type PodcastAlignmentResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import { useAiFeaturePermission } from "./useAiPermissions";

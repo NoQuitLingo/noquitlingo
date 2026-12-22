@@ -1,6 +1,6 @@
 import { createWorkletRuntime, runOnRuntimeAsync } from "react-native-worklets";
-import type { NanoEnglishPasses } from "@lumoralingo/shared/speech/nano";
-import type { NanoEnglishLexicon } from "@lumoralingo/shared/speech/nano/english-lexicon";
+import type { NanoEnglishPasses } from "@noquitlingo/shared/speech/nano";
+import type { NanoEnglishLexicon } from "@noquitlingo/shared/speech/nano/english-lexicon";
 
 /** The worker owns the tables for this engine's lifetime. ONNX stays on its
  * native adapter; only the lexical passes, not async inference, are worklets. */

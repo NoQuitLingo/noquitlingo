@@ -1,4 +1,4 @@
-import { isLiveAssistantModel } from "@lumoralingo/api";
+import { isLiveAssistantModel } from "@noquitlingo/api";
 import {
   CONTEXTUAL_LOOKUP_MAX_TURNS,
   CONTEXTUAL_LOOKUP_MIN_TURNS,
@@ -7,7 +7,7 @@ import {
 import {
   DEFAULT_UI_LOCALE_PREFERENCE,
   isUiLocalePreference,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 import {
   isExplanationLocale,
   type ExplanationLocale,

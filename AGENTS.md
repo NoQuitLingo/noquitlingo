@@ -36,7 +36,7 @@ and full Playbook Index in this file; do not delete or relocate them when trimmi
 
 ## Project Map
 
-LumoraLingo is an AI-powered English learning platform with hybrid dictionaries, Sentence Study, voice practice, scenario roleplay, podcast and audiobook playback, spaced review, content subscriptions, comics, and content OCR.
+NoQuitLingo is an AI-powered English learning platform with hybrid dictionaries, Sentence Study, voice practice, scenario roleplay, podcast and audiobook playback, spaced review, content subscriptions, comics, and content OCR.
 
 - Backend: `app/` — FastAPI, SQLAlchemy 2.0 async, Alembic; production PostgreSQL. Read `app/AGENTS.md` before backend changes.
 - Clients: `apps/web/` (React/Vite), `apps/mobile/` (Expo/React Native), `apps/desktop/` (Electron).
@@ -50,8 +50,8 @@ LumoraLingo is an AI-powered English learning platform with hybrid dictionaries,
 ```bash
 pnpm install
 uv sync
-pnpm turbo dev --filter=@lumoralingo/web
-pnpm turbo dev --filter=@lumoralingo/backend
+pnpm turbo dev --filter=@noquitlingo/web
+pnpm turbo dev --filter=@noquitlingo/backend
 pnpm dev:desktop
 ```
 

@@ -1,10 +1,4 @@
-import {
-  memo,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useState,
-} from "react";
+import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -24,8 +18,8 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { Pause, Play, Plus } from "lucide-react-native";
-import type { AudiobookLibraryItem } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { AudiobookLibraryItem } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
 import { GeneratedCover } from "../../../components/GeneratedCover";
@@ -36,7 +30,10 @@ import { MobileLibraryGridSkeleton } from "../../../components/library/MobileLib
 import { CoverArtworkSkeleton } from "../../../components/library/CoverArtworkSkeleton";
 import { MobileLibraryToolbar } from "../../../components/library/MobileLibraryToolbar";
 import { useTabScrollPadding } from "../../../navigation/MobileTabScreen";
-import { useCoverGridLayout, useCoverGridRows } from "../../../components/library/useCoverGridLayout";
+import {
+  useCoverGridLayout,
+  useCoverGridRows,
+} from "../../../components/library/useCoverGridLayout";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { useEventCallback } from "../../../hooks/useEventCallback";
@@ -177,13 +174,19 @@ export function AudiobookLibraryContent({
   const { t } = useI18n();
   const styles = useThemedStyles(audiobookLibraryStyles);
   const paddingBottom = useTabScrollPadding(142);
-  const { columnCount, rowWidth, rows, listProps, onHeadingLayout, onFirstRowLayout } =
-    useCoverGridRows(books, {
-      itemKey: "id",
-      paddingTop: 16,
-      rowGap: 18,
-      aspectRatio: 2 / 3,
-    });
+  const {
+    columnCount,
+    rowWidth,
+    rows,
+    listProps,
+    onHeadingLayout,
+    onFirstRowLayout,
+  } = useCoverGridRows(books, {
+    itemKey: "id",
+    paddingTop: 16,
+    rowGap: 18,
+    aspectRatio: 2 / 3,
+  });
 
   return (
     <AudiobookLibraryShell embeddedInLibraryPager={embeddedInLibraryPager}>
@@ -252,7 +255,8 @@ export function AudiobookLibraryContent({
                 }
                 onToggleMenu={
                   onToggleMenu
-                    ? () => onToggleMenu(menuBookId === item.id ? null : item.id)
+                    ? () =>
+                        onToggleMenu(menuBookId === item.id ? null : item.id)
                     : undefined
                 }
               />

@@ -4,7 +4,7 @@ import {
   liveAssistantProviderForModel,
   type ClientCapabilities,
   type LiveAssistantModelId,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   getClientCapabilitiesSnapshot,
   refreshClientCapabilities,

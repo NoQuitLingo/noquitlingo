@@ -779,7 +779,7 @@
       "sectionTitle": "System",
       "customDescription": "Connect NoQuitLingo to a different server instead of this installation's default.",
       "designSystemTitle": "Design System",
-      "designSystemDescription": "Open the local Storybook review surface. Run pnpm --filter @lumoralingo/web storybook first.",
+      "designSystemDescription": "Open the local Storybook review surface. Run pnpm --filter @noquitlingo/web storybook first.",
       "openDesignSystem": "Open Design System"
     },
     "desktop": {

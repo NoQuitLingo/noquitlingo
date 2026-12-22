@@ -3,10 +3,10 @@ import {
   apiPost,
   authService,
   bindPodcastRecordIngestion,
-} from "@lumoralingo/api";
-import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
 
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@noquitlingo/shared/client-policy", () => ({
   ensurePodcastAudioRelayAllowed: vi.fn(),
 }));
 

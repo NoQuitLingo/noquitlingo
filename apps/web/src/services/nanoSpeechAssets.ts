@@ -1,7 +1,7 @@
 import {
   NANO_ARTIFACTS,
   NANO_ENGLISH_FRONTEND,
-} from "@lumoralingo/shared/speech/nano/catalog";
+} from "@noquitlingo/shared/speech/nano/catalog";
 
 // Must match the exact onnxruntime-web 1.24.3 binary imported by the worker.
 export const NANO_WASM_INTEGRITY = {

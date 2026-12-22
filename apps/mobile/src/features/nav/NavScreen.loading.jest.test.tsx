@@ -15,8 +15,8 @@ import {
   createCacheScope,
   createMemoryCacheStorage,
   navigationSummaryResource,
-} from "@lumoralingo/shared/client-cache";
-import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import { snapshotLocalResource } from "@noquitlingo/shared/local-data";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -35,8 +35,8 @@ jest.mock("../../components/ui/nativeNotice", () => ({
   showNativeNotice: jest.fn(),
   showRefreshNotice: (...args: unknown[]) => mockShowRefreshNotice(...args),
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   authFetch: (...args: unknown[]) => mockRequest(...args),
   aiConsentApi: {
     read: (...args: unknown[]) => mockConsentRead(...args),

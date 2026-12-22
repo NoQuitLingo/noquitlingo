@@ -1,6 +1,6 @@
 import { useCallback, useId } from "react";
 import type { ReactNode, MouseEvent } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useModalFocus } from "../../hooks/useModalFocus";

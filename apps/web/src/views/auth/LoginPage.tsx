@@ -15,15 +15,15 @@ import {
   isSocialCancellation,
   type ProviderSession,
   type SocialProvider,
-} from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getReturningLoginBackend,
   getSignInErrorFeedback,
   readAccountOwnerSubject,
   socialSignInErrorKey,
   validateBackendOriginInput,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { AuthTopBar } from "../../components/layout/AuthTopBar";
 import { getDesktopWindowControls } from "../../components/layout/desktopTitlebar";

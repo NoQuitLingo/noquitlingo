@@ -13,11 +13,11 @@ import {
   type PodcastReviewInventoryResponse,
   type PodcastReviewEvidenceInput,
   type PodcastClipAudioLease,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
 import type { ClipTimedSpans } from "../../utils/clipTranscriptTiming";
 import { getPodcastClipPlanScopeKey } from "../../utils/podcastClipPlan";
-import { isLearningLanguage } from "@lumoralingo/language-core";
+import { isLearningLanguage } from "@noquitlingo/language-core";
 import { newLocalEvidenceId } from "../identity";
 import { HELD_CLIP_SESSION_REVISION } from "../languageUpgrade";
 import {

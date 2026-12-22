@@ -2,7 +2,7 @@
 import { StrictMode, Suspense, startTransition, useLayoutEffect } from "react";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { libraryEntriesApi, LibraryEntryRemoval } from "@lumoralingo/api";
+import type { libraryEntriesApi, LibraryEntryRemoval } from "@noquitlingo/api";
 import type { CacheAdmission } from "../clientCache/admission";
 import type {
   CacheChange,
@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
   runtime: 0,
   remove: vi.fn<typeof libraryEntriesApi.remove>(),
 }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   libraryEntriesApi: { remove: api.remove },
   authService: {
     captureRuntimeGuard: () => {

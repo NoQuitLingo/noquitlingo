@@ -1,12 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -94,11 +89,15 @@ async function confirm(question, assumeYes) {
     return true;
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    throw new Error("Interactive confirmation is unavailable; re-run with --yes.");
+    throw new Error(
+      "Interactive confirmation is unavailable; re-run with --yes.",
+    );
   }
   const readline = createInterface({ input, output });
   try {
-    const answer = (await readline.question(`${question} [y/N] `)).trim().toLowerCase();
+    const answer = (await readline.question(`${question} [y/N] `))
+      .trim()
+      .toLowerCase();
     return answer === "y" || answer === "yes";
   } finally {
     readline.close();
@@ -110,7 +109,8 @@ function getProfilePlan(electronBinary) {
   if (!existsSync(paths.binary)) {
     throw new Error(`Electron binary does not exist: ${paths.binary}`);
   }
-  const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
+  const uid =
+    typeof process.getuid === "function" ? process.getuid() : undefined;
   const profileName = buildDevProfileIdentity({ root: workspaceRoot, uid });
   const destination = `/etc/apparmor.d/${profileName}`;
   const content = createDevAppArmorProfile({
@@ -141,8 +141,12 @@ async function setup(options) {
     throw new Error("AppArmor is not enabled; no profile was installed.");
   }
   if (report.readiness.ready && !options.force) {
-    console.log(`Secure sandbox path already available: ${report.readiness.reason}`);
-    console.log("No AppArmor changes were made. Use --force only when intentional.");
+    console.log(
+      `Secure sandbox path already available: ${report.readiness.reason}`,
+    );
+    console.log(
+      "No AppArmor changes were made. Use --force only when intentional.",
+    );
     return;
   }
 
@@ -150,11 +154,7 @@ async function setup(options) {
   const temporaryProfile = join(temporaryRoot, plan.profileName);
   try {
     writeFileSync(temporaryProfile, plan.content, { mode: 0o600 });
-    run("apparmor_parser", [
-      "--skip-kernel-load",
-      "--debug",
-      temporaryProfile,
-    ]);
+    run("apparmor_parser", ["--skip-kernel-load", "--debug", temporaryProfile]);
 
     const approved = await confirm(
       `Install and load ${plan.destination} with sudo?`,
@@ -194,7 +194,7 @@ async function setup(options) {
     verifyLoadedProfile(plan.profileName);
     console.log("AppArmor profile installed; kernel load verified.");
     console.log(
-      "Run `pnpm --filter @lumoralingo/desktop dev` to start the sandboxed app.",
+      "Run `pnpm --filter @noquitlingo/desktop dev` to start the sandboxed app.",
     );
     console.log(
       "The unprivileged doctor may report the load state as unverified when Ubuntu hides the kernel profile set.",

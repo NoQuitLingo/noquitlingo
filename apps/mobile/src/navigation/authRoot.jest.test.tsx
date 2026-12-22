@@ -2,8 +2,8 @@ import React, { useEffect, useRef } from "react";
 import { Pressable, Text } from "react-native";
 import { Stack, Tabs, router, useSegments } from "expo-router";
 import { useRoute } from "expo-router/react-navigation";
-import { authService } from "@lumoralingo/api";
-import { useAuthStore } from "@lumoralingo/store";
+import { authService } from "@noquitlingo/api";
+import { useAuthStore } from "@noquitlingo/store";
 import {
   act,
   fireEvent,

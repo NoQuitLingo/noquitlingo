@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMemoryCacheStorage } from "@lumoralingo/shared/client-cache";
+import { createMemoryCacheStorage } from "@noquitlingo/shared/client-cache";
 
 // Transform the real owner graph during collection. Each case still resets its
 // module lifetime; the deadline measures native admission, not cold TS transforms.

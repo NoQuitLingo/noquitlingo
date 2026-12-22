@@ -1,20 +1,20 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { analyticsApi, authService } from "@lumoralingo/api";
+import { analyticsApi, authService } from "@noquitlingo/api";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   registerReviewActivity,
   type SavedReviewActivity,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import type {
   ReviewActivityItem,
   ReviewActivityMode,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   createWebLocalFixture,
   type WebLocalFixture,

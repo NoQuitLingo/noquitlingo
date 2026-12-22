@@ -19,14 +19,14 @@ import {
   lexicalMasteryIdentity,
   matchesLexicalMasteryReceipt,
   publishApiMutation,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   DEFAULT_LEARNING_LANGUAGE,
   enabledLanguages,
   isLearningLanguage,
   type LearningLanguage,
   type LexicalIdentity,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import {
   LocalDataError,

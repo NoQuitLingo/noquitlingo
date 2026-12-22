@@ -1,13 +1,13 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import type { PodcastRecentClipRequest } from "@lumoralingo/api";
+import type { PodcastRecentClipRequest } from "@noquitlingo/api";
 import type {
   RecentPodcastReplayAudio,
   RecentPodcastSegment,
 } from "../hooks/usePodcastRecentTranscription";
 import type { OpenLookupInput } from "../contextualLookup/contracts";
 import type { EffectiveHighlightSets } from "./highlightState";
-import { tokenize } from "@lumoralingo/language-core";
+import { tokenize } from "@noquitlingo/language-core";
 import { subtitleLanguage, subtitleLookupSource } from "./mediaLanguage";
 
 export function recentPodcastLanguage(segment: RecentPodcastSegment | null) {

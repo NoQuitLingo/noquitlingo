@@ -12,17 +12,17 @@ import {
   useFavoriteEpisodeIds,
   usePodcastMutations,
   usePodcastPreview,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   authService,
   type PodcastEpisode,
   type PodcastEpisodeProgressFilter,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { PodcastSubscribeButton } from "../../src/features/podcast/PodcastSubscribeButton";

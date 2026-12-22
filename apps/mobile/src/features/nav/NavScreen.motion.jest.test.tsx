@@ -88,7 +88,7 @@ jest.mock("../../lib/mobileClientCache", () => ({
 jest.mock("../../lib/platform-init", () => ({
   getApiBaseUrl: () => "https://backend.test",
 }));
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   authService: {
     getAccessToken: jest.fn().mockResolvedValue(null),
     captureRuntimeGuard: () => () => true,
@@ -100,7 +100,7 @@ jest.mock("@lumoralingo/api", () => ({
     },
   },
 }));
-jest.mock("@lumoralingo/shared", () => ({
+jest.mock("@noquitlingo/shared", () => ({
   hideContinueBook: (sourceId: string) => mockHideBook(sourceId),
   applyEpubNextChapterHandoff: (_record: unknown, item: unknown) => item,
   groupEpubContinueItems: (_records: unknown[], items: unknown[]) => items,

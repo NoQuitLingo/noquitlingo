@@ -13,7 +13,7 @@ import {
   resolveContentLanguage,
   resolveLanguageContext,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 function requireLanguage(language: LearningLanguage) {
   if (!isLearningLanguage(language))

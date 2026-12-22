@@ -6,7 +6,7 @@ import {
   focusManager,
   onlineManager,
 } from "@tanstack/react-query";
-import { useAuthStore } from "@lumoralingo/store";
+import { useAuthStore } from "@noquitlingo/store";
 import {
   mobileWifiSignal,
   refreshMobileQueryConnectivity,

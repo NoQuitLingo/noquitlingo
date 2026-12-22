@@ -18,7 +18,7 @@ import {
   vi,
   type Mock,
 } from "vitest";
-import { authService, type ReviewWorkspaceEntry } from "@lumoralingo/api";
+import { authService, type ReviewWorkspaceEntry } from "@noquitlingo/api";
 import {
   createClientReadQueryClient,
   setPlatformAdapter,
@@ -28,7 +28,7 @@ import {
   observeReadingBookmark,
   saveReadingBookmark,
   type ReadingBookmarkOwner,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createCacheScope,
@@ -36,7 +36,7 @@ import {
   readingCoreResource,
   type ReadingCore,
   type ReadingNavigationIntent,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   ReadingCacheBoundary,
   type CachedMobileReader,
@@ -75,8 +75,8 @@ vi.mock("../../lib/mobileClientCache", () => ({
 vi.mock("../../lib/platform-init", () => ({
   getApiBaseUrl: () => "https://reader.test",
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   authFetch: fixture.request,
   contentProgressApi: {
     putProgress: fixture.put,

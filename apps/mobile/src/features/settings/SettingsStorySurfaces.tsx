@@ -6,8 +6,8 @@ import {
   Text,
   View,
 } from "react-native";
-import { getServerHostLabel } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { getServerHostLabel } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   ArrowLeftRight,
   Bell,

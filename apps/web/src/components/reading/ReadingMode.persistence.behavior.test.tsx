@@ -3,21 +3,21 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService, contentProgressApi } from "@lumoralingo/api";
+import { authService, contentProgressApi } from "@noquitlingo/api";
 import {
   createReadingProgressBinding,
   readReadingProgressOutbox,
   writeReadingProgressOutbox,
   readReadingBookmark,
   readingBookmarkIdentity,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   ClientReadCache,
   CLIENT_CACHE_LIMITS,
   createCacheScope,
   createMemoryCacheStorage,
   readingCoreResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import type ReadingTracker from "../../utils/ReadingTracker";
 import { getWebReadingProgressStorage } from "../../utils/webReadingProgressStorage";
 import { ToastProvider } from "../ui";
@@ -177,8 +177,8 @@ vi.mock("../../hooks/useWordExplainer", () => ({
     closeInspector: vi.fn(),
   }),
 }));
-vi.mock("@lumoralingo/shared", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/shared")>()),
+vi.mock("@noquitlingo/shared", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/shared")>()),
   reopenContinueBook: cacheFixture.reopenContinueBook,
   // Library artwork ownership is separate from this content/progress fixture.
   useReadingBookItem: () => undefined,

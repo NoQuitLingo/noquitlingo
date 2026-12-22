@@ -17,8 +17,8 @@ import {
   type DictionaryRuntimeBounds,
   type DeviceDocument,
   type LocalDictionaryErrorCode,
-} from "@lumoralingo/shared/local-dictionaries";
-import { canonicalDictionaryLogicalPath } from "@lumoralingo/shared/local-dictionaries/presentation";
+} from "@noquitlingo/shared/local-dictionaries";
+import { canonicalDictionaryLogicalPath } from "@noquitlingo/shared/local-dictionaries/presentation";
 import { DesktopDictionaryCatalog } from "./catalog";
 import { DictionaryHostError } from "./helper";
 import { dictionaryRuntimeEnabled } from "./runtimeGate";

@@ -1,5 +1,5 @@
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useLiveAssistantModels } from "@lumoralingo/shared/assistant";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useLiveAssistantModels } from "@noquitlingo/shared/assistant";
 import { useGlobalState } from "../../context/GlobalContext";
 import { Select, SettingsRow } from "./SettingsControls";
 

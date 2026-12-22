@@ -1,11 +1,11 @@
-import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { I18nRuntime, LocaleFormatter } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   isUsageErrorCode,
   type LocalSourceLibrarySource,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   MAX_AI_PREVIEW_BOOKS,
   getActionFailureFeedback,
@@ -15,7 +15,7 @@ import {
   itemCountForSource,
   pendingItemCount,
   pendingItemIdsFromPreview,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import {
   libraryCollectionAI,

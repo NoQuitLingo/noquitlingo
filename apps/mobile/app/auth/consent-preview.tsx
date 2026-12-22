@@ -3,7 +3,7 @@ import type { ComponentType } from "react";
 import {
   isExplanationLocale,
   type ExplanationLocale,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 declare const require: (path: string) => {
   default: ComponentType<{ sampleExplanationLocale: ExplanationLocale | null }>;

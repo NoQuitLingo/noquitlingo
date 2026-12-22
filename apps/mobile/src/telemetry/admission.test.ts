@@ -3,12 +3,12 @@ import {
   authService,
   type AccessTokenListener,
   type UserProfile,
-} from "@lumoralingo/api";
-import { useAuthStore } from "@lumoralingo/store";
+} from "@noquitlingo/api";
+import { useAuthStore } from "@noquitlingo/store";
 import {
   UsageAnalytics,
   type AnalyticsConfiguration,
-} from "@lumoralingo/shared/telemetry";
+} from "@noquitlingo/shared/telemetry";
 import { readMobileAnalyticsConfiguration } from "./configuration";
 import { startMobileUsageAnalytics } from "./admission";
 import {

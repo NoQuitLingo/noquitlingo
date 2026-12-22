@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
 import { getWebClientCache } from "../lib/webClientCache";
 import {
   createOrUpdateAccountProfile,
@@ -11,7 +11,7 @@ import { getRuntimeOrigin, isWebsiteAuthBackend } from "../utils/runtimeOrigin";
 
 vi.mock("../lib/webClientCache", async () => {
   const { ClientReadCache, createMemoryCacheStorage } =
-    await import("@lumoralingo/shared/client-cache");
+    await import("@noquitlingo/shared/client-cache");
   const cache = new ClientReadCache(createMemoryCacheStorage());
   return { getWebClientCache: () => cache };
 });

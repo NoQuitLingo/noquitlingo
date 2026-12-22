@@ -2,13 +2,16 @@ import {
   getMathImageCompanion,
   getSourceTextLayout,
   type ContentBlock,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type {
   NativeReadingArticle,
   NativeReadingNode,
   NormalizedArticleNodes,
 } from "./types";
-import { formatReadingMetaLine, type ReadingMetaLocalization } from "../readingHeader";
+import {
+  formatReadingMetaLine,
+  type ReadingMetaLocalization,
+} from "../readingHeader";
 import { buildNativeBlockSentenceInlineSpans } from "./inlineSemantics";
 
 const AUTHORED_SPACING_RE =
@@ -80,7 +83,10 @@ const isDuplicateTitleHeading = (
 
 export const normalizeArticleNodes = (
   article?: NativeReadingArticle | null,
-  { continuousProse = false, localization }: {
+  {
+    continuousProse = false,
+    localization,
+  }: {
     continuousProse?: boolean;
     localization?: ReadingMetaLocalization;
   } = {},

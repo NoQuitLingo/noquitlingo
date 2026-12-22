@@ -7,7 +7,7 @@ import {
   parseUpdateInfo,
   type ProviderRuntimeOptions,
 } from "electron-updater/out/providers/Provider.js";
-import type { UpdateOffer } from "@lumoralingo/shared/updates";
+import type { UpdateOffer } from "@noquitlingo/shared/updates";
 
 type Artifact = UpdateOffer["installer"];
 type Location = "url" | "fallback_url";

@@ -7,7 +7,7 @@ import {
   type ReviewWorkspaceTask,
   type ReviewWorkspaceScope,
   type ReviewWorkspaceView,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import {

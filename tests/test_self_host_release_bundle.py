@@ -338,7 +338,7 @@ def test_self_host_gateway_serves_baked_web_assets_without_app_proxy() -> None:
     assert dockerfile.count("FROM node:22-slim AS web-builder") == 1
     assert "AS app" in dockerfile
     assert "AS gateway" in dockerfile
-    assert "turbo build --filter=@lumoralingo/web" in dockerfile
+    assert "turbo build --filter=@noquitlingo/web" in dockerfile
     assert (
         "COPY --from=web-builder /app/apps/web/dist /usr/share/nginx/html" in dockerfile
     )

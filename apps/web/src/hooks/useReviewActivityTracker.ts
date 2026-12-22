@@ -4,8 +4,8 @@ import {
   ReviewActivityTracker,
   type ReviewActivityFlushReason,
   type ReviewActivityItem,
-} from "@lumoralingo/shared";
-import { createReviewActivityWriter } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared";
+import { createReviewActivityWriter } from "@noquitlingo/shared/local-data";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 interface UseReviewActivityTrackerOptions {

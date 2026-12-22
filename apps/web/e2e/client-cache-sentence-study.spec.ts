@@ -4,7 +4,7 @@ import {
   type Frame,
   type Request as PlaywrightRequest,
 } from "@playwright/test";
-import type { ReadingProgressReplayRequest } from "@lumoralingo/api";
+import type { ReadingProgressReplayRequest } from "@noquitlingo/api";
 import {
   retainedReadingHeaders,
   readRetainedContent,

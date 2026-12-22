@@ -12,15 +12,15 @@ import {
   type ReadingTarget,
   type ReadingTargetHelpKind,
   type ReadingTargetReviewState,
-} from "@lumoralingo/api";
-import type { LearningLanguage } from "@lumoralingo/language-core";
+} from "@noquitlingo/api";
+import type { LearningLanguage } from "@noquitlingo/language-core";
 import { LocalDataError } from "../localData/contracts";
 import { newLocalEvidenceId } from "../localData/identity";
 import { getLocalDataRuntime } from "../localData/runtime";
 import { learningSubjectResource } from "../localData/features/learning";
 import { localChangeAffectsResource } from "../localData/changes";
 
-export type { ReadingTargetHelpKind } from "@lumoralingo/api";
+export type { ReadingTargetHelpKind } from "@noquitlingo/api";
 
 export interface ReadingTargetReviewData {
   target: ReadingTarget | null;

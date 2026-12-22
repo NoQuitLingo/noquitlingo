@@ -4,7 +4,7 @@ import {
   type RealtimeCaptionClientCallbacks,
   type RealtimeDictationCaptureAdapter,
   type RealtimeDictationPhase,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   getRecordingPermissionsAsync,
   requestRecordingPermissionsAsync,

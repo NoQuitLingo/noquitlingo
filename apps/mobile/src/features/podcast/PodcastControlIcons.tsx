@@ -1,4 +1,4 @@
-import { PODCAST_DOWNLOADED_ICON } from "@lumoralingo/shared";
+import { PODCAST_DOWNLOADED_ICON } from "@noquitlingo/shared";
 import {
   BookOpen,
   BookOpenCheck,

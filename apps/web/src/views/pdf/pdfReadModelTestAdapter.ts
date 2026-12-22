@@ -4,14 +4,14 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { authService } from "@lumoralingo/api";
+} from "@noquitlingo/shared/client-cache";
+import { authService } from "@noquitlingo/api";
 import { clearPdfAnnotationApiTestState } from "./pdfAnnotationApiTestAdapter";
 import {
   createClientReadQueryClient,
   usePdfReadModel,
   createPageProgressStore,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { getPdfBundle, getPdfProgress, putPdfProgress } from "../../api/pdf";
 
 let bookmarks = new Map<string, string>();

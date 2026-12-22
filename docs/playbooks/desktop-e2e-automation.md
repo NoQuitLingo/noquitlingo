@@ -52,7 +52,7 @@ Set both temporary directory variables. Isolating only Electron `userData` does 
 
 Sandboxed preload must remain self-contained apart from Electron's supported
 imports. A TypeScript-only contract import is safe; an external runtime
-`require("@lumoralingo/...")` is not. Keep payload validation in the trusted main
+`require("@noquitlingo/...")` is not. Keep payload validation in the trusted main
 owner or bundle a genuinely self-contained helper. The desktop smoke gate checks
 the compiled preload, then writes/reads a scoped cover through real SQLite IPC,
 decodes the private image scheme in Chromium, reloads and verifies invalidation.
@@ -79,10 +79,10 @@ Start the local Web app first. The default scenario and Catalog use deterministi
 
 ```powershell
 $env:LL_ACTIVITY_APP_URL = "http://127.0.0.1:5173"
-pnpm --filter @lumoralingo/desktop diagnose:activity-journey
+pnpm --filter @noquitlingo/desktop diagnose:activity-journey
 
 # Run another scenario.
-pnpm --filter @lumoralingo/desktop diagnose:activity-journey -- scripts/activity-journeys/<scenario>.mjs
+pnpm --filter @noquitlingo/desktop diagnose:activity-journey -- scripts/activity-journeys/<scenario>.mjs
 ```
 
 A separately approved scenario may set `credentialsRequired: true`. Inject its local diagnostic account only through `LL_ACTIVITY_EMAIL` and `LL_ACTIVITY_PASSWORD`; never place credentials in a scenario, command line, Electron child environment, or artifact.
@@ -148,18 +148,18 @@ The Orchestrator runs implemented scenarios sequentially, with a fresh Electron 
 
 ```powershell
 # Inspect all implemented and planned scenarios without launching Electron.
-pnpm --filter @lumoralingo/desktop list:activity-journeys
+pnpm --filter @noquitlingo/desktop list:activity-journeys
 
 # Run all implemented safe scenarios (also the default with no selector).
-pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --all
+pnpm --filter @noquitlingo/desktop diagnose:activity-journeys -- --all
 
 # Run one domain or one scenario.
-pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --domain review
-pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --scenario review.home-to-hub
+pnpm --filter @noquitlingo/desktop diagnose:activity-journeys -- --domain review
+pnpm --filter @noquitlingo/desktop diagnose:activity-journeys -- --scenario review.home-to-hub
 
 # Resume the latest failed/interrupted run, or name its directory.
-pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --resume
-pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --resume .tmp/desktop-activity-orchestrations/<run>
+pnpm --filter @noquitlingo/desktop diagnose:activity-journeys -- --resume
+pnpm --filter @noquitlingo/desktop diagnose:activity-journeys -- --resume .tmp/desktop-activity-orchestrations/<run>
 ```
 
 Safe scenarios run by default. Account-mutating scenarios require `--include-mutations` and a cataloged seeded/reset contract. `external` and `destructive` scenarios are never selected automatically; user approval and a separately designed boundary are required before changing that policy.
@@ -243,7 +243,7 @@ $env:LL_PERF_PASSWORD = "<password>"
 $env:LL_PERF_CONTENT_ROOT = "C:\content"
 $env:LL_PERF_PODCAST_AUDIO_MAP = "C:\temp\desktop_exported_audio_map_scope.json"
 $env:LL_PERF_EXPECTED_DOWNLOADS = "7"
-pnpm --filter @lumoralingo/desktop diagnose:podcast-downloads
+pnpm --filter @noquitlingo/desktop diagnose:podcast-downloads
 ```
 
 The scenario measures cold direct loading plus Library to Downloads navigation and waits for the expected offline episode count. Export a current `desktop_exported_audio_map_v2_<sha256>.json` envelope (`version`, full `scope`, `records`), not a retired bare map. `LL_PERF_ACCOUNT_ID` must be the saved client profile ID from that scope, not the JWT user ID; the probe uses it for the isolated account registry, checks the account/backend scope, and seeds that same v2 envelope. Every audio-map path must stay under `LL_PERF_CONTENT_ROOT`. It is diagnostic by default. Set `LL_PERF_ENFORCE_BUDGET=true` only with a controlled backend and calibrated `LL_PERF_BUDGET_MS`. Reports default to the system temporary directory; set `LL_PERF_OUTPUT` when a stable path is needed.
@@ -269,17 +269,17 @@ to run a registered scenario with a fresh Electron profile and local renderer.
 
 ### Run A Recording Scenario
 
-List the available scenarios with `pnpm --filter @lumoralingo/desktop record:journey --list`.
+List the available scenarios with `pnpm --filter @noquitlingo/desktop record:journey --list`.
 For a recording, install the Electron runtime and make `ffmpeg` and `ffprobe`
 available on `PATH`. Set `LL_DESKTOP_RECORDING_BACKEND_URL`. For password
 sign-in, supply `LL_DESKTOP_RECORDING_EMAIL` and
 `LL_DESKTOP_RECORDING_PASSWORD` through the local credential loader.
 
 ```powershell
-pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
-pnpm --filter @lumoralingo/desktop build
-pnpm --filter @lumoralingo/desktop record:journey login
-pnpm --filter @lumoralingo/desktop record:journey login-to-podcasts
+pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
+pnpm --filter @noquitlingo/desktop build
+pnpm --filter @noquitlingo/desktop record:journey login
+pnpm --filter @noquitlingo/desktop record:journey login-to-podcasts
 ```
 
 `record:login-podcasts` is a shortcut for `record:journey login-to-podcasts`.
@@ -327,7 +327,7 @@ either field for a row without that kind of attachment. The generator uses the
 root on Windows.
 
 ```powershell
-pnpm --filter @lumoralingo/desktop record:review-table ".local/runtime-behavior-audits/<run-id>/sanitized-export"
+pnpm --filter @noquitlingo/desktop record:review-table ".local/runtime-behavior-audits/<run-id>/sanitized-export"
 ```
 
 Open `Open-Electron-QA.exe` in the export directory. Use the Status filter or
@@ -438,13 +438,13 @@ pnpm build && node scripts/<feature>-fixture.e2e.mjs
 Full-page example:
 
 ```powershell
-pnpm --filter @lumoralingo/web build && pnpm build && node scripts/<feature>-full-page.e2e.mjs
+pnpm --filter @noquitlingo/web build && pnpm build && node scripts/<feature>-full-page.e2e.mjs
 ```
 
 Performance probe example:
 
 ```powershell
-pnpm --filter @lumoralingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
+pnpm --filter @noquitlingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
 ```
 
 Keep these as separate package scripts so fast gates and release/nightly gates can choose the right layer intentionally.

@@ -3,8 +3,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { createI18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider } from "@lumoralingo/i18n/react";
+import { createI18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AppTopNav from "./AppTopNav";

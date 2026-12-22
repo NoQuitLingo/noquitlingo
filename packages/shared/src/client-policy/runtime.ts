@@ -13,7 +13,7 @@ import {
   readClientCapabilities,
   SpeechSynthesisApiError,
   type ClientCapabilities,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 type Admission = { readonly scope: string | null; readonly epoch: number };
 

@@ -17,7 +17,7 @@ const mockCalendar = {
   dateKey: "2026-10-07",
   utcDateKey: "2026-10-07",
 };
-jest.mock("@lumoralingo/shared", () => ({
+jest.mock("@noquitlingo/shared", () => ({
   usePerformanceStatsWarmup: (...args: unknown[]) => mockWarmup(...args),
   usePerformanceSwipeRangesWarmup: (...args: unknown[]) =>
     mockSwipeWarmup(...args),

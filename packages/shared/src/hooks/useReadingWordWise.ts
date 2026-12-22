@@ -8,8 +8,8 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import type { LearningLanguage } from "@lumoralingo/language-core";
-import { requestReadingWordWise } from "@lumoralingo/api";
+import type { LearningLanguage } from "@noquitlingo/language-core";
+import { requestReadingWordWise } from "@noquitlingo/api";
 import {
   createReadingWordWise,
   type ReadingWordWiseController,

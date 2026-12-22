@@ -1,14 +1,14 @@
 import { memo, useEffect, useState } from "react";
 import { Platform } from "react-native";
-import { authFetch } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authFetch } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   usePerformanceStatsWarmup,
   usePerformanceSwipeRangesWarmup,
   type PerformanceReadRuntime,
   useReviewBrowseWarmup,
   useStatisticsCalendar,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { SavedLibraryEntryWarmup } from "./SavedLibraryEntryWarmup";
 

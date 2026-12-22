@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import type {
   LibraryCollectionAIBook,
   LibraryCollectionAIPendingPreviewResponse,
@@ -8,7 +8,7 @@ import type {
 import {
   libraryCollectionOrganizerExamples,
   pendingItemIdsFromPreview,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   Check,
   ChevronDown,

@@ -11,7 +11,7 @@ import {
   isUsageErrorCode,
   type CollocationBatchFailure,
   type CollocationBatchResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 import type { AiFeaturePermission } from "./useAiPermissions";
 
@@ -84,7 +84,7 @@ interface CollocationScopeState {
 export interface UseCollocationLoaderOptions {
   /** Automatic extraction currently has resources only for English. */
   learningLanguage?:
-    import("@lumoralingo/language-core").LearningLanguage | null;
+    import("@noquitlingo/language-core").LearningLanguage | null;
   /** Number of sentences to prefetch ahead */
   prefetchAhead?: number;
   /** Enable/disable the loader */

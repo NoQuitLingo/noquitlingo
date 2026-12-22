@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   libraryCollectionOrganizerTitle,
   MAX_AI_PREVIEW_BOOKS,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type {
   LibraryCollectionAIBook,

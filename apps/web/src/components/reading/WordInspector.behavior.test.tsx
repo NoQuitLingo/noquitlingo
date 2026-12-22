@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import type { ContextualLookupConversationViewModel } from "@noquitlingo/shared";
 
 import { getWordContexts, getWordUsages } from "../../api/client";
 import * as auth from "../../api/auth";

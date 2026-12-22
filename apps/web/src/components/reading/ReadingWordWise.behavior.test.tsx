@@ -6,8 +6,8 @@ import {
   createReadingWordWise,
   filterCollocationsByLevel,
   ReadingWordWiseContext,
-} from "@lumoralingo/shared";
-import type { WordWiseClient } from "@lumoralingo/api";
+} from "@noquitlingo/shared";
+import type { WordWiseClient } from "@noquitlingo/api";
 import { SentenceBlock } from "../content/shared/SentenceBlock";
 import ReaderView from "./ReaderView";
 

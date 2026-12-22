@@ -11,9 +11,9 @@ export default defineConfig({
       outDir: "out/main",
       externalizeDeps: {
         exclude: [
-          "@lumoralingo/i18n",
-          "@lumoralingo/shared",
-          "@lumoralingo/language-core",
+          "@noquitlingo/i18n",
+          "@noquitlingo/shared",
+          "@noquitlingo/language-core",
         ],
       },
       rollupOptions: {

@@ -1,7 +1,7 @@
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 
 import type {
   PdfReaderErrorCode,

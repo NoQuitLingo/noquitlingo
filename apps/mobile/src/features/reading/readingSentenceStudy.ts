@@ -1,4 +1,4 @@
-import { isSentenceStudyCapableBundle } from "@lumoralingo/shared";
+import { isSentenceStudyCapableBundle } from "@noquitlingo/shared";
 
 type ReadingArticleLike = {
   id?: string | number;

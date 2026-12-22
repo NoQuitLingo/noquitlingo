@@ -6,7 +6,7 @@ import {
   type MediaFiles,
   type MediaInvalidation,
   isMediaInvalidation,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { createIndexedDbMediaIndex } from "./indexedDbMediaIndex";
 
 const FILE_CACHE = "lumoralingo-client-media-files-v1";

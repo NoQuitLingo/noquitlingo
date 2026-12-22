@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getUsageAnalyticsDataExample,
   type AnalyticsInvitationOffer,
   type UsageAnalytics,
-} from "@lumoralingo/shared/telemetry";
+} from "@noquitlingo/shared/telemetry";
 import { Dialog, DialogButton } from "../components/ui/Dialog";
 import { useToast } from "../components/ui/Toast";
 import { webAudioOwnership } from "../services/WebAudioOwnership";
@@ -190,7 +190,9 @@ export function AnalyticsInvitationHost() {
             className="mt-2 max-h-44 overflow-auto rounded-md bg-surface-raised p-2 text-xs"
           >
             {JSON.stringify(
-              getUsageAnalyticsDataExample(isDesktopRuntime() ? "desktop" : "web"),
+              getUsageAnalyticsDataExample(
+                isDesktopRuntime() ? "desktop" : "web",
+              ),
               null,
               2,
             )}

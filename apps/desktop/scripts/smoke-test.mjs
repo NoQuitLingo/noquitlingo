@@ -17,7 +17,7 @@ const desktopRoot = join(__dirname, "..");
 const mainEntry = join(desktopRoot, "out", "main", "index.js");
 assert.doesNotMatch(
   readFileSync(join(desktopRoot, "out", "preload", "index.js"), "utf8"),
-  /require\(["']@lumoralingo\//,
+  /require\(["']@noquitlingo\//,
   "Sandboxed preload cannot load external workspace packages",
 );
 

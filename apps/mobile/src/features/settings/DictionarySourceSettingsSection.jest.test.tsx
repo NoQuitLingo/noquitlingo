@@ -1,6 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import type { DictionarySourceSummary } from "@lumoralingo/api";
+import type { DictionarySourceSummary } from "@noquitlingo/api";
 
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
 

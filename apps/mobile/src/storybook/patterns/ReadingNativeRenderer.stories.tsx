@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import type { Collocation } from "@lumoralingo/shared";
+import type { Collocation } from "@noquitlingo/shared";
 
 import { NativeReadingRenderer } from "../../features/reading/native/NativeReadingRenderer";
 import type { NativeReadingNode } from "../../features/reading/native/types";

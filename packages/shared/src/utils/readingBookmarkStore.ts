@@ -2,7 +2,7 @@ import type {
   ContentAnchor,
   ContentProgressResponse,
   ReadingProgressResolution,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { CacheReadError } from "../clientCache/errors";
 import type { ReadingProgressBinding } from "./readingProgressBinding";
 import {

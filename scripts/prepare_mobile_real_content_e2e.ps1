@@ -19,4 +19,4 @@ uv run python scripts/rebuild_content_index.py --scope all
 "Prepared mobile real-content E2E fixtures."
 "CONTENT_ROOT=$resolvedContentRoot"
 "This command rebuilt the shared content index for that CONTENT_ROOT."
-"Start or restart the backend with the same CONTENT_ROOT before running pnpm --filter @lumoralingo/mobile test:e2e:authenticated-real-content."
+"Start or restart the backend with the same CONTENT_ROOT before running pnpm --filter @noquitlingo/mobile test:e2e:authenticated-real-content."

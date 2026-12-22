@@ -1,4 +1,4 @@
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
@@ -55,8 +55,8 @@ vi.mock("../lib/mobileClientCache", () => ({
   getMobileClientCache: () => ({}),
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   authFetch: vi.fn(),
   authService: { captureRuntimeGuard: () => () => true },
   lexicalMasteryApi: { set: vi.fn() },
@@ -73,7 +73,7 @@ vi.mock("react", async (importOriginal) => {
   };
 });
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   createCachedDictionaryReader: lookupCaptureMocks.createDictionaryReader,
   buildLookupObservationAnalyticsEvent: lookupCaptureMocks.buildAnalytics,
   useWordExplainer: vi.fn(),
@@ -88,7 +88,7 @@ const deviceMocks = vi.hoisted(() => ({
   supported: false,
   catalog: undefined as undefined | { sources: Array<{ enabled: boolean }> },
 }));
-vi.mock("@lumoralingo/shared/local-dictionaries/view-model", () => ({
+vi.mock("@noquitlingo/shared/local-dictionaries/view-model", () => ({
   useDeviceDictionaryCatalog: () => ({
     data: { ...deviceMocks, lookupPolicy: "selected-online" },
   }),
@@ -105,7 +105,7 @@ const analyticsMocks = vi.hoisted(() => ({
   trackEvent: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/store", () => ({
+vi.mock("@noquitlingo/store", () => ({
   useSettingsStore: (selector: (state: any) => unknown) =>
     selector({
       enabledDictionarySourceIds: storeMockState.enabledDictionarySourceIds,
@@ -156,8 +156,8 @@ import {
   createStoreBackedExplanationStreamer,
   useWordExplainer,
 } from "./useWordExplainer";
-import { authFetch, lexicalMasteryApi } from "@lumoralingo/api";
-import { useWordExplainer as useSharedWordExplainer } from "@lumoralingo/shared";
+import { authFetch, lexicalMasteryApi } from "@noquitlingo/api";
+import { useWordExplainer as useSharedWordExplainer } from "@noquitlingo/shared";
 import {
   buildAuthenticatedSseOptions,
   buildCachedAuthenticatedSseOptions,

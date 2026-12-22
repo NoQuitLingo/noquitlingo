@@ -18,15 +18,15 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
-import { authService } from "@lumoralingo/api";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
+import { authService } from "@noquitlingo/api";
 import {
   podcastSubscriptionsLocalResource,
   registerPodcastPreparation,
   unsubscribePodcastFeed,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createWebLocalFixture,
   businessJson,

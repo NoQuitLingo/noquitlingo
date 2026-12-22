@@ -1,16 +1,16 @@
 import { useEffect, useRef } from "react";
-import type { RuntimeLocale } from "@lumoralingo/i18n";
+import type { RuntimeLocale } from "@noquitlingo/i18n";
 import {
   apiGet,
   authService,
   dictionaryApi,
   studyBasketApi,
   type components,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   canonicalizeText,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { studyBasketLexicalIdentity } from "../utils/audiobookStudyBasket";
 import { getCurrentActivityContext } from "../currentActivity";
 import { activityContext } from "./activity";

@@ -112,16 +112,16 @@ importers:
 
   apps/desktop:
     dependencies:
-      "@lumoralingo/i18n":
+      "@noquitlingo/i18n":
         specifier: workspace:*
         version: link:../../packages/i18n
-      "@lumoralingo/language-core":
+      "@noquitlingo/language-core":
         specifier: workspace:*
         version: link:../../packages/language-core
-      "@lumoralingo/shared":
+      "@noquitlingo/shared":
         specifier: workspace:*
         version: link:../../packages/shared
-      "@lumoralingo/ui-tokens":
+      "@noquitlingo/ui-tokens":
         specifier: workspace:*
         version: link:../../packages/ui-tokens
       electron-updater:
@@ -179,27 +179,27 @@ importers:
       "@legendapp/list":
         specifier: 3.3.3
         version: 3.3.3(patch_hash=e2c48d2323380074c76746f59c93673a17cc906f5983784b5520736a0d74b462)(react-dom@19.2.3(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
-      "@lumoralingo/api":
-        specifier: workspace:*
-        version: link:../../packages/api
-      "@lumoralingo/i18n":
-        specifier: workspace:*
-        version: link:../../packages/i18n
-      "@lumoralingo/language-core":
-        specifier: workspace:*
-        version: link:../../packages/language-core
-      "@lumoralingo/shared":
-        specifier: workspace:*
-        version: link:../../packages/shared
-      "@lumoralingo/store":
-        specifier: workspace:*
-        version: link:../../packages/store
-      "@lumoralingo/ui-tokens":
-        specifier: workspace:^
-        version: link:../../packages/ui-tokens
       "@noble/hashes":
         specifier: 2.3.0
         version: 2.3.0
+      "@noquitlingo/api":
+        specifier: workspace:*
+        version: link:../../packages/api
+      "@noquitlingo/i18n":
+        specifier: workspace:*
+        version: link:../../packages/i18n
+      "@noquitlingo/language-core":
+        specifier: workspace:*
+        version: link:../../packages/language-core
+      "@noquitlingo/shared":
+        specifier: workspace:*
+        version: link:../../packages/shared
+      "@noquitlingo/store":
+        specifier: workspace:*
+        version: link:../../packages/store
+      "@noquitlingo/ui-tokens":
+        specifier: workspace:^
+        version: link:../../packages/ui-tokens
       "@op-engineering/op-sqlite":
         specifier: 18.2.5
         version: 18.2.5(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
@@ -417,21 +417,21 @@ importers:
       "@floating-ui/react-dom":
         specifier: ^2.1.9
         version: 2.1.9(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
-      "@lumoralingo/i18n":
-        specifier: workspace:*
-        version: link:../../packages/i18n
-      "@lumoralingo/language-core":
-        specifier: workspace:*
-        version: link:../../packages/language-core
-      "@lumoralingo/ui-tokens":
-        specifier: workspace:^
-        version: link:../../packages/ui-tokens
       "@mediabunny/aac-encoder":
         specifier: 1.55.2
         version: 1.55.2(mediabunny@1.55.2(patch_hash=eb31e15f7182e4c82c50cc1a4fc7493ccde5e0b14a051d985cf4e02821722d83))
       "@noble/hashes":
         specifier: 2.3.0
         version: 2.3.0
+      "@noquitlingo/i18n":
+        specifier: workspace:*
+        version: link:../../packages/i18n
+      "@noquitlingo/language-core":
+        specifier: workspace:*
+        version: link:../../packages/language-core
+      "@noquitlingo/ui-tokens":
+        specifier: workspace:^
+        version: link:../../packages/ui-tokens
       canvas-confetti:
         specifier: 1.9.4
         version: 1.9.4
@@ -481,10 +481,10 @@ importers:
       "@eslint/js":
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.10.0(jiti@2.7.0))
-      "@lumoralingo/api":
+      "@noquitlingo/api":
         specifier: workspace:*
         version: link:../../packages/api
-      "@lumoralingo/shared":
+      "@noquitlingo/shared":
         specifier: workspace:*
         version: link:../../packages/shared
       "@playwright/test":
@@ -589,7 +589,7 @@ importers:
 
   packages/api:
     dependencies:
-      "@lumoralingo/language-core":
+      "@noquitlingo/language-core":
         specifier: workspace:*
         version: link:../language-core
     devDependencies:
@@ -630,18 +630,18 @@ importers:
 
   packages/shared:
     dependencies:
-      "@lumoralingo/api":
-        specifier: workspace:*
-        version: link:../api
-      "@lumoralingo/i18n":
-        specifier: workspace:*
-        version: link:../i18n
-      "@lumoralingo/language-core":
-        specifier: workspace:*
-        version: link:../language-core
       "@noble/hashes":
         specifier: ^2.3.0
         version: 2.3.0
+      "@noquitlingo/api":
+        specifier: workspace:*
+        version: link:../api
+      "@noquitlingo/i18n":
+        specifier: workspace:*
+        version: link:../i18n
+      "@noquitlingo/language-core":
+        specifier: workspace:*
+        version: link:../language-core
       "@posthog/core":
         specifier: 1.64.0
         version: 1.64.0
@@ -682,16 +682,16 @@ importers:
 
   packages/store:
     dependencies:
-      "@lumoralingo/api":
+      "@noquitlingo/api":
         specifier: workspace:*
         version: link:../api
-      "@lumoralingo/i18n":
+      "@noquitlingo/i18n":
         specifier: workspace:*
         version: link:../i18n
-      "@lumoralingo/language-core":
+      "@noquitlingo/language-core":
         specifier: workspace:*
         version: link:../language-core
-      "@lumoralingo/shared":
+      "@noquitlingo/shared":
         specifier: workspace:*
         version: link:../shared
       react:
@@ -3579,9 +3579,6 @@ packages:
       react-native:
         optional: true
 
-  "@lumoralingo/glob-compat@file:patches/glob-compat":
-    resolution: { directory: patches/glob-compat, type: directory }
-
   "@malept/cross-spawn-promise@2.0.0":
     resolution:
       {
@@ -3778,6 +3775,9 @@ packages:
         integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==,
       }
     engines: { node: ">= 8" }
+
+  "@noquitlingo/glob-compat@file:patches/glob-compat":
+    resolution: { directory: patches/glob-compat, type: directory }
 
   "@nozbe/microfuzz@1.0.0":
     resolution:
@@ -16291,7 +16291,7 @@ snapshots:
   "@electron/asar@3.4.1":
     dependencies:
       commander: 5.1.0
-      glob: "@lumoralingo/glob-compat@file:patches/glob-compat"
+      glob: "@noquitlingo/glob-compat@file:patches/glob-compat"
       minimatch: 3.1.5
 
   "@electron/fuses@1.8.0":
@@ -17183,7 +17183,7 @@ snapshots:
       chalk: 4.1.2
       collect-v8-coverage: 1.0.3
       exit: 0.1.2
-      glob: "@lumoralingo/glob-compat@file:patches/glob-compat"
+      glob: "@noquitlingo/glob-compat@file:patches/glob-compat"
       graceful-fs: 4.2.11
       istanbul-lib-coverage: 3.2.2
       istanbul-lib-instrument: 6.0.3
@@ -17437,10 +17437,6 @@ snapshots:
       react-dom: 19.2.3(react@19.2.3)
       react-native: 0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3)
 
-  "@lumoralingo/glob-compat@file:patches/glob-compat":
-    dependencies:
-      glob: 14.0.9
-
   "@malept/cross-spawn-promise@2.0.0":
     dependencies:
       cross-spawn: 7.1.2
@@ -17544,6 +17540,10 @@ snapshots:
     dependencies:
       "@nodelib/fs.scandir": 2.1.5
       fastq: 1.20.1
+
+  "@noquitlingo/glob-compat@file:patches/glob-compat":
+    dependencies:
+      glob: 14.0.9
 
   "@nozbe/microfuzz@1.0.0": {}
 
@@ -21660,7 +21660,7 @@ snapshots:
       chalk: 4.1.2
       ci-info: 3.9.0
       deepmerge: 4.3.1
-      glob: "@lumoralingo/glob-compat@file:patches/glob-compat"
+      glob: "@noquitlingo/glob-compat@file:patches/glob-compat"
       graceful-fs: 4.2.11
       jest-circus: 29.7.0
       jest-environment-node: 29.7.0
@@ -21877,7 +21877,7 @@ snapshots:
       chalk: 4.1.2
       cjs-module-lexer: 1.4.3
       collect-v8-coverage: 1.0.3
-      glob: "@lumoralingo/glob-compat@file:patches/glob-compat"
+      glob: "@noquitlingo/glob-compat@file:patches/glob-compat"
       graceful-fs: 4.2.11
       jest-haste-map: 29.7.0
       jest-message-util: 29.7.0
@@ -24071,7 +24071,7 @@ snapshots:
 
   rimraf@2.6.3:
     dependencies:
-      glob: "@lumoralingo/glob-compat@file:patches/glob-compat"
+      glob: "@noquitlingo/glob-compat@file:patches/glob-compat"
 
   roarr@2.15.4:
     dependencies:
@@ -24671,7 +24671,7 @@ snapshots:
   test-exclude@6.0.0:
     dependencies:
       "@istanbuljs/schema": 0.1.6
-      glob: "@lumoralingo/glob-compat@file:patches/glob-compat"
+      glob: "@noquitlingo/glob-compat@file:patches/glob-compat"
       minimatch: 3.1.5
 
   thenify-all@1.6.0:

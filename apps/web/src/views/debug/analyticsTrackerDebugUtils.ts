@@ -1,4 +1,4 @@
-import type { AnalyticsEventRecord } from "@lumoralingo/api";
+import type { AnalyticsEventRecord } from "@noquitlingo/api";
 
 export function toDisplayEvents(
   events: AnalyticsEventRecord[],

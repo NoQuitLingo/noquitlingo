@@ -1,16 +1,16 @@
 import { useCallback, useRef } from "react";
 import { useFocusEffect } from "expo-router";
 import { focusManager, onlineManager } from "@tanstack/react-query";
-import { authFetch, podcastApi } from "@lumoralingo/api";
-import { useCacheAdmission } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authFetch, podcastApi } from "@noquitlingo/api";
+import { useCacheAdmission } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   podcastFavoritesResource,
   podcastRecentResource,
   podcastCategoriesResource,
   podcastTrendingResource,
   type CacheResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { loadOnlinePodcastPreview } from "./podcastReadNetwork";
 import type { PodcastTopTab } from "./podcastHomeHelpers";

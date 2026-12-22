@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, type AppStateStatus } from "react-native";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 
 export type ProtectedImageAuthService = Pick<
   typeof authService,

@@ -18,8 +18,8 @@ uv sync
 Or start individual Turbo packages:
 
 ```bash
-pnpm turbo dev --filter=@lumoralingo/web
-pnpm turbo dev --filter=@lumoralingo/backend
+pnpm turbo dev --filter=@noquitlingo/web
+pnpm turbo dev --filter=@noquitlingo/backend
 ```
 
 Keep local application settings in the root `.env`; see

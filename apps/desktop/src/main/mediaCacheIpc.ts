@@ -6,7 +6,7 @@ import {
   type MediaEntry,
   type MediaInvalidation,
   isMediaInvalidation,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   validateClientCacheGeneration,
   validateClientCacheScope,

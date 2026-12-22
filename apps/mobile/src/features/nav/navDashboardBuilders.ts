@@ -1,15 +1,15 @@
-import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
+import type { I18nRuntime, LocaleFormatter } from "@noquitlingo/i18n";
 import {
   applyEpubNextChapterHandoff,
   getContinueDisplayText,
   getContentDisplayTitle,
   getEpubContinueChapterDisplay,
   groupEpubContinueItems,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type {
   SourceSummaryPreviewItem,
   SourceSummaryResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   BookOpen,
   FileText,

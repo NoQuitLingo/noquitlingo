@@ -3,12 +3,12 @@ import { act, render, screen } from "@testing-library/react-native";
 import { AppState, Text, View, type AppStateStatus } from "react-native";
 import { Skia, type SkImage } from "@shopify/react-native-skia";
 import { fetch as nativeFetch } from "expo/fetch";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { Freeze } from "react-freeze";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import * as navHelpers from "../utils/navHelpers";
 import { ProtectedAvatarImage } from "./ProtectedAvatarImage";
 
@@ -27,7 +27,7 @@ jest.mock("@shopify/react-native-skia", () => ({
     Image: { MakeImageFromEncoded: jest.fn() },
   },
 }));
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   runWithRequestDeadline: jest.requireActual(
     "../../../../packages/api/src/requestDeadline",
   ).runWithRequestDeadline,

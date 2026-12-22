@@ -1,4 +1,4 @@
-import { runWithRequestDeadline } from "@lumoralingo/api";
+import { runWithRequestDeadline } from "@noquitlingo/api";
 export type PageProgressTransport = (
   path: string,
   init: RequestInit & {

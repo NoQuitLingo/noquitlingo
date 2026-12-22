@@ -106,11 +106,11 @@ function printHumanReport(report) {
       report.kernel.appArmorRestrictUnprivilegedUserns === "1"
     ) {
       console.log(
-        "Recommended secure setup: pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor",
+        "Recommended secure setup: pnpm --filter @noquitlingo/desktop sandbox:setup:apparmor",
       );
     }
     console.log(
-      "Explicit unsafe development fallback: pnpm --filter @lumoralingo/desktop dev:unsafe-linux",
+      "Explicit unsafe development fallback: pnpm --filter @noquitlingo/desktop dev:unsafe-linux",
     );
     console.log(
       "Never use the unsafe fallback for packaged or production builds.",

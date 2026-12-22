@@ -1,5 +1,5 @@
 import { Navigate, Link } from "react-router-dom";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
 /** A capability-scoped device-only recovery route, not an auth bypass into
  * account/server settings. No remote-source discovery is mounted here. */

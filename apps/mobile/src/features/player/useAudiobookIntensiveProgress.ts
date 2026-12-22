@@ -6,11 +6,11 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   notifyContentProgressChanged,
   type LocalAudiobookProgressRecord,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { audiobookProgressService } from "../../services/AudiobookProgressService";
 import { audiobookDownloadService } from "../../services/AudiobookDownloadService";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";

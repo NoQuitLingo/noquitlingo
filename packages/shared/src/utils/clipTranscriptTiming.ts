@@ -1,4 +1,4 @@
-import type { PodcastReviewClipResponse } from "@lumoralingo/api";
+import type { PodcastReviewClipResponse } from "@noquitlingo/api";
 
 export type ClipTimedSpans = PodcastReviewClipResponse["timed_spans"];
 

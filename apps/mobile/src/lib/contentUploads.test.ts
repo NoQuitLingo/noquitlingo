@@ -1,4 +1,4 @@
-import { authService, type ContentUploadSession } from "@lumoralingo/api";
+import { authService, type ContentUploadSession } from "@noquitlingo/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -41,8 +41,8 @@ vi.mock("expo-file-system", () => ({
 
 vi.mock("expo/fetch", () => ({ fetch: mocks.expoFetch }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@lumoralingo/api")>();
+vi.mock("@noquitlingo/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@noquitlingo/api")>();
   return {
     ...actual,
     contentUploadsApi: {

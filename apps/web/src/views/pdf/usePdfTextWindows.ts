@@ -5,8 +5,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPdfTextWindows } from "@lumoralingo/shared/pdf-reader";
-import type { PdfManifestTextLayer } from "@lumoralingo/shared/client-cache";
+import { createPdfTextWindows } from "@noquitlingo/shared/pdf-reader";
+import type { PdfManifestTextLayer } from "@noquitlingo/shared/client-cache";
 import { getPdfBundle } from "../../api/pdf";
 import { getWebClientCache } from "../../lib/webClientCache";
 

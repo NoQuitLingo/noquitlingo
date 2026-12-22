@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getConsentPhraseExplanation,
   useWordExplainer,
@@ -8,7 +8,7 @@ import {
   consentSampleQuestions,
   type DictionaryLookupClient,
   type WordExplanationStreamer,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { SentenceBlock } from "../../components/content/shared/SentenceBlock";
 import WordInspector from "../../components/reading/WordInspector";
 import { useGlobalState } from "../../context/GlobalContext";

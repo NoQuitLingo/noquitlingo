@@ -2,7 +2,7 @@ import type {
   ContentBlock,
   ContentInlineSpan,
   ContentSentenceSpan,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type { NativeSentenceTokenSpan } from "./types";
 
 export interface NativeInlineTextRun {

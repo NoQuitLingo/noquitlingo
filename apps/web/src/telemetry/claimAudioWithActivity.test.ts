@@ -4,7 +4,7 @@ import { webUsageActivity } from "./invitationActivity";
 import { webAudioOwnership } from "../services/WebAudioOwnership";
 
 const auth = vi.hoisted(() => ({ generation: 0 }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: {
     captureLocalAdmissionGuard: () => {
       const generation = auth.generation;

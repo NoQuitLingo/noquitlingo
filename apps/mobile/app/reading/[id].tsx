@@ -1,4 +1,4 @@
-import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
+import { lexicalFields, materialLanguage } from "@noquitlingo/language-core";
 import { playMobileHaptic } from "../../src/lib/mobileHaptics";
 import {
   useActiveLearning,
@@ -19,7 +19,7 @@ import {
   normalizeReadingLookupText,
   resolveReadingReviewTarget,
   type SentenceHelpTarget,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { ReadingFinale } from "../../src/features/reading/native/ReadingFinale";
 import { ReserveStackedHints } from "../../src/features/reading/native/proseLayout";
 import {
@@ -48,8 +48,8 @@ import {
   useRouter,
 } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   useReadingWordWise,
   getActionFailureFeedback,
@@ -67,12 +67,12 @@ import {
   type EpubTocItem,
   type LookupOrigin,
   type ReviewActivityItem,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   createReadingActivityContribution,
   reviewActivity,
   selectLatestReadingLookupHistory,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import {
   recordMobileReadingAssistanceActivity,
   recordMobileReadingLookupActivity,
@@ -80,7 +80,7 @@ import {
 import { useEventCallback } from "../../src/hooks/useEventCallback";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
 import { useAiFeaturePermission } from "../../src/features/ai-consent/useAiPermissions";
-import { vocabularyApi, type ReviewWorkspaceEntry } from "@lumoralingo/api";
+import { vocabularyApi, type ReviewWorkspaceEntry } from "@noquitlingo/api";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
 import {
   lexicalMasteryApi,
@@ -91,9 +91,9 @@ import {
   contentProgressApi,
   readingApi,
   type ContentAnchor,
-} from "@lumoralingo/api";
-import { useSettingsStore, useAuthStore } from "@lumoralingo/store";
-import { useReaderNanoWarmup } from "@lumoralingo/shared/speech/nano/use-preparation";
+} from "@noquitlingo/api";
+import { useSettingsStore, useAuthStore } from "@noquitlingo/store";
+import { useReaderNanoWarmup } from "@noquitlingo/shared/speech/nano/use-preparation";
 import {
   nativeNanoPreparation,
   warmNativeNanoSpeech,
@@ -211,7 +211,7 @@ import {
 } from "../../src/features/reading/native/ReadingGuide";
 import { CollapsibleReadingToolbar } from "../../src/features/reading/native/CollapsibleReadingToolbar";
 import { ArrowUp } from "lucide-react-native";
-import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
+import { useReaderChrome } from "@noquitlingo/shared/reader-chrome";
 import { MobileReadingLoadState } from "../../src/features/reading/native/MobileReadingLoadState";
 import {
   NativePageReadingRenderer,

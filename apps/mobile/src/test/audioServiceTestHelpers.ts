@@ -74,8 +74,8 @@ export function configureAudioApiDefaults({
   getPendingMedia3PodcastProgressSnapshots,
   ackMedia3PodcastProgressSnapshots,
 }: {
-  podcastApi: typeof import("@lumoralingo/api").podcastApi;
-  authService: typeof import("@lumoralingo/api").authService;
+  podcastApi: typeof import("@noquitlingo/api").podcastApi;
+  authService: typeof import("@noquitlingo/api").authService;
   getPendingMedia3PodcastProgressSnapshots: typeof import("../features/podcast/media3Audio").getPendingMedia3PodcastProgressSnapshots;
   ackMedia3PodcastProgressSnapshots: typeof import("../features/podcast/media3Audio").ackMedia3PodcastProgressSnapshots;
 }) {

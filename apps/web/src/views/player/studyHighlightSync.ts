@@ -1,4 +1,4 @@
-export { mergeLookupItemsIntoStudyHighlights } from "@lumoralingo/shared";
+export { mergeLookupItemsIntoStudyHighlights } from "@noquitlingo/shared";
 
 export function applyLookupToStudyHighlights(
   text: string,

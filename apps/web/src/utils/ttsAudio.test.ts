@@ -4,8 +4,8 @@ const { synthesizeMock } = vi.hoisted(() => ({
   synthesizeMock: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   speechSynthesisApi: { synthesize: synthesizeMock },
 }));
 

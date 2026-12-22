@@ -17,14 +17,14 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
-import { audiobookApi, authService } from "@lumoralingo/api";
-import type { AudiobookChapter } from "@lumoralingo/api";
-import { getActionFailureFeedback } from "@lumoralingo/shared";
+import { audiobookApi, authService } from "@noquitlingo/api";
+import type { AudiobookChapter } from "@noquitlingo/api";
+import { getActionFailureFeedback } from "@noquitlingo/shared";
 import type {
   AudioDownloadRecord,
   AudioDownloadTaskState,
-} from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";

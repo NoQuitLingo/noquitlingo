@@ -3,7 +3,7 @@ import {
   normalizeBackendOrigin,
   readAccountRegistry,
   type AccountRegistry,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { mobileStorageAsync } from "./mmkvStorage";
 
 type MobilePersistenceScope = {

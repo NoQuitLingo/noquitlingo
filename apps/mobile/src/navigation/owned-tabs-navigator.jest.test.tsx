@@ -33,7 +33,7 @@ jest.mock("expo-router/react-navigation", () => ({
 jest.mock("expo-router/js-tabs", () => ({
   BottomTabBarHeightContext: require("react").createContext(0),
 }));
-jest.mock("@lumoralingo/i18n/react", () => ({
+jest.mock("@noquitlingo/i18n/react", () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }));
 jest.mock("react-native-safe-area-context", () => ({

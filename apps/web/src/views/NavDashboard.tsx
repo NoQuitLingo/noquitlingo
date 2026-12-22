@@ -15,18 +15,18 @@ import {
   filterNavigationContinueItems,
   filterNavigationSummary,
   isNavigationCollectionEnabled,
-} from "@lumoralingo/shared/feature-release";
+} from "@noquitlingo/shared/feature-release";
 import { useBetaFeaturesEnabled } from "../hooks/useFeatureEnabled";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useAnalyticsStoppingPoint } from "../telemetry/useActiveLearning";
-import { subscribeContentUploadBatchCompletions } from "@lumoralingo/api";
+import { subscribeContentUploadBatchCompletions } from "@noquitlingo/api";
 import { HomePreviewCard } from "./navDashboard/HomePreviewCard";
 import "../components/ui/navigationEntrance.css";
 import {
   useCacheAdmission,
   useNavigationReadModel,
   useStablePreviewSources,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   BookOpen,
   Download,

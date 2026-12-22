@@ -2,7 +2,7 @@ import {
   identifyLexicalItem,
   isLearningLanguage,
   type LexicalIdentity,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { ApiError, apiPut, authService } from "../auth";
 import { publishApiMutation } from "../apiMutations";
 import { createUsageIdempotencyKey } from "../usageErrors";

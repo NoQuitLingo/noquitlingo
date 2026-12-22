@@ -1,4 +1,4 @@
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 
 declare global {
   interface Window {

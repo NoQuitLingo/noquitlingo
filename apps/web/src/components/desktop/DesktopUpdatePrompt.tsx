@@ -1,8 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
-import { DEFAULT_UI_LOCALE } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { UpdateState } from "@lumoralingo/shared/updates";
+import { DEFAULT_UI_LOCALE } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { UpdateState } from "@noquitlingo/shared/updates";
 import { webAudioOwnership } from "../../services/WebAudioOwnership";
 import { webUsageActivity } from "../../telemetry/invitationActivity";
 import { ReleaseHighlights } from "../ReleaseHighlights";

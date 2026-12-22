@@ -1,6 +1,6 @@
-import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
-import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
-import type { ThemePreference } from "@lumoralingo/shared/theme";
+import type { SupportedUiLocale, UiLocalePreference } from "@noquitlingo/i18n";
+import type { ActivityProducerFrameV1 } from "@noquitlingo/shared/current-activity";
+import type { ThemePreference } from "@noquitlingo/shared/theme";
 import type {
   LumoraDesktopApi,
   DesktopDirectoryEntry,

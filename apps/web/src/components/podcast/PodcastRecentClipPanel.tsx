@@ -6,9 +6,9 @@ import {
   lexicalMasteryApi,
   podcastApi,
   type PodcastRecentQuestionRequest,
-} from "@lumoralingo/api";
-import { lexicalFields } from "@lumoralingo/language-core";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { lexicalFields } from "@noquitlingo/language-core";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   buildRecentPodcastLookup,
   recentPodcastLanguage,
@@ -17,7 +17,7 @@ import {
   useRecentPodcastClipSave,
   useRecentPodcastQuestions,
   type PodcastRecentTranscription,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { useHighlightState } from "../../hooks/useHighlightState";

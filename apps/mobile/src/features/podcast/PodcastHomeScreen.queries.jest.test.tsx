@@ -21,8 +21,8 @@ import {
   apiPost,
   type PodcastEpisode,
   type PodcastFeed,
-} from "@lumoralingo/api";
-import { usePodcastStore } from "@lumoralingo/store";
+} from "@noquitlingo/api";
+import { usePodcastStore } from "@noquitlingo/store";
 import { getDocumentAsync } from "expo-document-picker";
 import {
   dismissActiveNativeDialog,
@@ -45,13 +45,13 @@ import {
   podcastLibraryEpisodesLocalResource,
   readPodcastLibraryEpisodes,
   snapshotLocalResource,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
   podcastRecentResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { useMobilePodcastRecentlyPlayed } from "./recentlyPlayedQueries";
 import { HomeSetupPodcasts } from "../nav/components/HomeSetupPodcasts";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
@@ -128,8 +128,8 @@ jest.mock("expo-router", () => ({
     mockFocusEffects.add(effect);
   },
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   authFetch: jest.fn(),
   apiGet: jest.fn(),
   apiPost: jest.fn(),
@@ -148,7 +148,7 @@ jest.mock("@lumoralingo/api", () => ({
     getEpisodesBatch: jest.fn(async () => []),
   },
 }));
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   useDownloadStore: Object.assign(
     (selector: (state: typeof mockDownloads) => unknown) =>
       selector(mockDownloads),

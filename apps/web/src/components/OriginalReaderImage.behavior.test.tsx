@@ -11,13 +11,13 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactNode, SyntheticEvent } from "react";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   ClientReadCache,
   MediaReadCache,
   createMemoryCacheStorage,
   type MediaStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import CachedImage from "./CachedImage";
 import OriginalReaderImage from "./OriginalReaderImage";
 import { ImageBlock } from "./content/shared/ImageBlock";

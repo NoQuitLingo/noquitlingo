@@ -1,10 +1,10 @@
 import { useCallback, useState } from "react";
-import { usePodcastSubscriptionsReadModel } from "@lumoralingo/shared";
+import { usePodcastSubscriptionsReadModel } from "@noquitlingo/shared";
 import {
   CacheReadError,
   cacheReadErrorForStatus,
-} from "@lumoralingo/shared/client-cache";
-import { authFetch } from "@lumoralingo/api";
+} from "@noquitlingo/shared/client-cache";
+import { authFetch } from "@noquitlingo/api";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 
 // Presentation denial survives observer remounts, but not a retired admission.

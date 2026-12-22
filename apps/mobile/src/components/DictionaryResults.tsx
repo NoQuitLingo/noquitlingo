@@ -14,9 +14,9 @@ import {
 } from "expo-audio";
 import { Image } from "expo-image";
 import { Volume2, ChevronDown } from "lucide-react-native";
-import { authService } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import type {
   DictionaryDisplayAsset,
   DictionaryDisplayAudio,
@@ -25,7 +25,7 @@ import type {
   DictionaryDisplayPhrase,
   DictionaryDisplayRelatedTerm,
   LookupOrigin,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { getApiBaseUrl } from "../lib/platform-init";
 import { rgbaToken } from "../styles/tokens";
 import { resolveAssetUrl } from "../utils/navHelpers";

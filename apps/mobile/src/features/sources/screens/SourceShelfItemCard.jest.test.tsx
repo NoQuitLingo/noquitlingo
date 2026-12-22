@@ -12,7 +12,7 @@ import {
   useReducedMotion,
   withTiming,
 } from "react-native-reanimated";
-import type { SourceShelfItem } from "@lumoralingo/api";
+import type { SourceShelfItem } from "@noquitlingo/api";
 import { motionTokens } from "../../../styles/tokens";
 import { SourceShelfItemCard } from "./SourceShelfItemCard";
 import * as shelfHelpers from "./SourcesScreen.helpers";

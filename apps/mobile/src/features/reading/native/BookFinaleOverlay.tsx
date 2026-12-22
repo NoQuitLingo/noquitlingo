@@ -36,9 +36,9 @@ import {
   CannonConfetti,
   type CannonConfettiMethods,
 } from "react-native-fast-confetti";
-import type { SourceShelfItem } from "@lumoralingo/api";
-import { BOOK_FINALE_HOLD_MS, bookCloseDuration } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { SourceShelfItem } from "@noquitlingo/api";
+import { BOOK_FINALE_HOLD_MS, bookCloseDuration } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { AnimatedBook } from "../../sources/components/AnimatedBook";
 import {
   getBookCoverIdentity,

@@ -34,8 +34,8 @@ import {
   canShowPodcastTranscriptAction,
   classifyPodcastSearchInput,
   usePodcastSearch,
-} from "@lumoralingo/shared";
-import { readAcknowledgedPodcastPositions } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared";
+import { readAcknowledgedPodcastPositions } from "@noquitlingo/shared/local-data";
 import { useMobilePodcastSubscriptions } from "../subscriptionQueries";
 import {
   useMobilePodcastCategories as usePodcastCategories,
@@ -53,16 +53,16 @@ import {
   type PodcastEpisode,
   type PodcastFavoriteItem,
   type PodcastFeed,
-} from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   selectCurrentEpisode,
   useDownloadStore,
   usePodcastStore,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 import { downloadService } from "../../../services/DownloadService";
-import { usePodcastMutations } from "@lumoralingo/shared";
+import { usePodcastMutations } from "@noquitlingo/shared";
 import {
   addEpisodeToPlaylist,
   createPlaylist,

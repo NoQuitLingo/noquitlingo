@@ -2,7 +2,7 @@ import {
   AuthRuntimeChangedError,
   authService,
   type FetchImplementation,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 // Expo's default fetch serializes multipart into JS bytes and rejects native URI
 // parts. Use the same XHR fetch implementation that React Native uses so native

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, Platform } from "react-native";
-import { authService, podcastApi } from "@lumoralingo/api";
-import { message, type MessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService, podcastApi } from "@noquitlingo/api";
+import { message, type MessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getPodcastImportIssueLabel,
   getPodcastImportIssueMessage,
-} from "@lumoralingo/shared";
-import { podcastActivity } from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared";
+import { podcastActivity } from "@noquitlingo/shared/current-activity";
 import {
   getDocumentAsync,
   type DocumentPickerAsset,

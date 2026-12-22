@@ -2,7 +2,7 @@ import {
   ProviderNeutralRealtimeCaptionClient,
   type RealtimeCaptionClientCallbacks,
   type RealtimeCaptionSocket,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { resolveAuthenticatedVoiceWebSocketUrl } from "./voiceWebSocket";
 
@@ -15,8 +15,8 @@ export type {
   RealtimeCaptionClientCallbacks,
   RealtimeCaptionConnectionState,
   RealtimeCaptionMode,
-} from "@lumoralingo/shared";
-export { RealtimeCaptionClientError } from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
+export { RealtimeCaptionClientError } from "@noquitlingo/shared";
 
 interface RealtimeCaptionClientDependencies {
   canUse?: () => boolean;

@@ -14,10 +14,10 @@ import {
   REGISTRATION_CHALLENGE_MESSAGE,
   authService,
   getSocialSignInOptions,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { focusManager } from "@tanstack/react-query";
-import { message } from "@lumoralingo/i18n";
-import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
+import { message } from "@noquitlingo/i18n";
+import { useAuthStore, useSettingsStore } from "@noquitlingo/store";
 import { mobileStorage } from "../lib/mmkvStorage";
 import {
   getActiveNativeDialog,
@@ -59,8 +59,8 @@ jest.mock("../lib/platform-init", () => ({
     mockRollbackAccount(...args),
   syncMobilePreferencesOnce: async () => undefined,
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   getSocialSignInOptions: jest.fn(),
 }));
 jest.mock("../features/auth/mobileProviderSignIn", () => ({

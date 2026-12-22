@@ -21,7 +21,7 @@ import {
   type UpdateCommand,
   type UpdateController,
   type UpdatePreferences,
-} from "@lumoralingo/shared/updates";
+} from "@noquitlingo/shared/updates";
 import { lumoralingo } from "../../package.json";
 import { UPDATE_IPC_CHANNELS } from "../shared/ipc";
 import { translateDesktopMessage } from "./i18n";

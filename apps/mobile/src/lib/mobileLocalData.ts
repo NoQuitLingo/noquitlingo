@@ -1,7 +1,7 @@
 import {
   createSqliteLocalDataStorage,
   type LocalDataStorage,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import { openMobileSqlite } from "./mobileSqliteDriver";
 import { observeLibraryStorage } from "../features/diagnostics/libraryReadTrace";
 

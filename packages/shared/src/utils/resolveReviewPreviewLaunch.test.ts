@@ -9,7 +9,7 @@ import {
   getLocalPodcastClipAccess,
   type PodcastClipPreparation,
   type ReadingReviewItem,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createCacheScope } from "../clientCache/identity";
 import { chapterContentKey } from "../clientCache/localRetention";
@@ -34,8 +34,8 @@ import { resolveReviewPreviewLaunch } from "./resolveReviewPreviewLaunch";
 
 // Transport fixtures only: bindings, normalized projections, SQL transactions,
 // evidence journal, material retention and session selection are real owners.
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
 }));

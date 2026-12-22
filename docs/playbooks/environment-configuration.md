@@ -128,9 +128,9 @@ Focused checks:
 
 ```bash
 uv run pytest tests/test_registration_challenge.py tests/test_core_auth_router.py tests/integration/test_auth_api_flow.py -m "not external and not manual"
-pnpm --filter @lumoralingo/api test src/auth.registration.test.ts
-pnpm --filter @lumoralingo/web test:ui src/main.bootstrap.behavior.test.tsx src/views/auth/RegistrationChallenge.behavior.test.tsx src/views/auth/TurnstileChallengePage.behavior.test.tsx
-pnpm --filter @lumoralingo/mobile test:jest --runTestsByPath src/components/auth/RegistrationChallenge.jest.test.tsx
+pnpm --filter @noquitlingo/api test src/auth.registration.test.ts
+pnpm --filter @noquitlingo/web test:ui src/main.bootstrap.behavior.test.tsx src/views/auth/RegistrationChallenge.behavior.test.tsx src/views/auth/TurnstileChallengePage.behavior.test.tsx
+pnpm --filter @noquitlingo/mobile test:jest --runTestsByPath src/components/auth/RegistrationChallenge.jest.test.tsx
 ```
 
 ## Optional business policies

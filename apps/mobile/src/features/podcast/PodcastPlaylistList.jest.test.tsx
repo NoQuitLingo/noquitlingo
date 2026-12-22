@@ -9,16 +9,16 @@ import {
 } from "@testing-library/react-native";
 import { setupUser } from "../../test/renderWithProviders";
 
-import { podcastApi } from "@lumoralingo/api";
+import { podcastApi } from "@noquitlingo/api";
 import { audioService } from "../../services/AudioService";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
-import { CacheReadError } from "@lumoralingo/shared/client-cache";
+import { CacheReadError } from "@noquitlingo/shared/client-cache";
 jest.mock("./resolvePodcastReadAction", () => ({
   resolvePodcastReadAction: jest.fn(),
 }));
 jest.mock("./libraryQueries", () => ({
   readMobilePodcastLibraryEpisodes: async (ids: number[]) => ({
-    data: await require("@lumoralingo/api").podcastApi.getEpisodesBatch(ids),
+    data: await require("@noquitlingo/api").podcastApi.getEpisodesBatch(ids),
     source: "disk",
     refreshFailed: true,
   }),
@@ -46,7 +46,7 @@ jest.mock("../../components/ui/nativeDialog", () => ({
   showNativeAlert: jest.fn(),
 }));
 
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   authService: { captureRuntimeGuard: () => () => true },
   podcastApi: {
     getEpisodesBatch: jest.fn(),

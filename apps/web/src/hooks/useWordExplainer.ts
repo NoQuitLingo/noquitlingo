@@ -1,10 +1,10 @@
-import { lexicalFields } from "@lumoralingo/language-core";
+import { lexicalFields } from "@noquitlingo/language-core";
 import { useCallback, useMemo } from "react";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { ApiError, contextualLookupApi } from "@lumoralingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { ApiError, contextualLookupApi } from "@noquitlingo/api";
 import { useOptionalToast } from "../components/ui/Toast";
-import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
+import { createLinkedDictionaryReader } from "@noquitlingo/shared/local-dictionaries/reader";
 import {
   buildLookupObservationAnalyticsEvent,
   createCachedDictionaryReader,
@@ -15,7 +15,7 @@ import {
   type UseWordExplainerOptions,
   type WordExplanationPrefetcher,
   type WordExplanationStreamer,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { useGlobalState } from "../context/GlobalContext";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
@@ -34,7 +34,7 @@ import { useActivitySource } from "../utils/currentActivity";
 import {
   recordLookupObservationActivity,
   type ActivityContributionV1,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { getActivityPlatform } from "../currentActivity/platform";
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {

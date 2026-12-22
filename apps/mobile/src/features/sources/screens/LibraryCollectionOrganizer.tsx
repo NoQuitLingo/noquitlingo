@@ -3,8 +3,8 @@ import {
   message as describeMessage,
   type I18nRuntime,
   type LocaleFormatter,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import {
@@ -15,7 +15,7 @@ import {
   type LibraryCollectionAIPreviewResponse,
   type LocalSourceLibrarySource,
   sourcesApi,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   MAX_AI_PREVIEW_BOOKS,
   getActionFailureFeedback,
@@ -25,7 +25,7 @@ import {
   itemCountForSource,
   pendingItemCount,
   pendingItemIdsFromPreview,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { mobileRoutes } from "../../../navigation/routes";
 import { useAiFeaturePermission } from "../../ai-consent/useAiPermissions";

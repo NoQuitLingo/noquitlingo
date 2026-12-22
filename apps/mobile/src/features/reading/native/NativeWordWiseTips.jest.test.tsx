@@ -5,8 +5,8 @@ import {
   createReadingWordWise,
   filterCollocationsByLevel,
   ReadingWordWiseContext,
-} from "@lumoralingo/shared";
-import type { WordWiseTarget } from "@lumoralingo/api";
+} from "@noquitlingo/shared";
+import type { WordWiseTarget } from "@noquitlingo/api";
 import { recordWordWisePlacement } from "../../diagnostics/wordWiseTrace";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
 import { NativeSentence, type NativeSentenceProps } from "./NativeSentence";

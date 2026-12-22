@@ -12,7 +12,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 
 vi.mock("../../utils/desktopBridge", () => ({

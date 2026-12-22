@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { DictionaryPresentationSession } from "@lumoralingo/shared/local-dictionaries/presentation";
-import type { DictionaryViewerCommand } from "@lumoralingo/shared/local-dictionaries/presentation-view-model";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { DictionaryPresentationSession } from "@noquitlingo/shared/local-dictionaries/presentation";
+import type { DictionaryViewerCommand } from "@noquitlingo/shared/local-dictionaries/presentation-view-model";
 
 /** Sandboxed opaque-origin frame. Never use srcdoc or publisher markup here,
  * and never accept messages solely because they contain a known capability. */

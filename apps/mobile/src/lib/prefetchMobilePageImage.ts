@@ -1,4 +1,4 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { getMobilePageImageCache } from "./mobileClientCache";
 import { createMobileImageResource } from "./mobileImageResource";
 

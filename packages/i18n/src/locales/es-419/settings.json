@@ -796,7 +796,7 @@
       "sectionTitle": "Sistema",
       "customDescription": "Conecta NoQuitLingo a un servidor diferente del predeterminado de esta instalación.",
       "designSystemTitle": "Sistema de diseño",
-      "designSystemDescription": "Abre la interfaz local de revisión de Storybook. Primero ejecuta pnpm --filter @lumoralingo/web storybook.",
+      "designSystemDescription": "Abre la interfaz local de revisión de Storybook. Primero ejecuta pnpm --filter @noquitlingo/web storybook.",
       "openDesignSystem": "Abrir sistema de diseño"
     },
     "desktop": {

@@ -13,7 +13,7 @@ module.exports = function buildNanoEnglishWorklet() {
     stdin: {
       resolveDir: mobileRoot,
       contents: `import "fast-text-encoding";
-        export { NanoEnglishLexicon } from "@lumoralingo/shared/speech/nano/english-lexicon";`,
+        export { NanoEnglishLexicon } from "@noquitlingo/shared/speech/nano/english-lexicon";`,
     },
     platform: "browser",
     format: "iife",

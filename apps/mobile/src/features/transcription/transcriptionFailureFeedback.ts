@@ -1,9 +1,9 @@
-import { getActionFailureFeedback } from "@lumoralingo/shared";
-import { isUsageErrorCode } from "@lumoralingo/api";
+import { getActionFailureFeedback } from "@noquitlingo/shared";
+import { isUsageErrorCode } from "@noquitlingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 
 export interface TranscriptionFailureFeedback {
   title: MessageDescriptor;

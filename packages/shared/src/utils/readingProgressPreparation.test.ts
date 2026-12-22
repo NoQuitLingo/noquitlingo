@@ -4,7 +4,7 @@ import type {
   ReadingProgressResolution,
   ReadingProgressResolutionRequest,
   ReadingProgressReplayRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { createCacheScope } from "../clientCache/identity";
 import { CacheReadError } from "../clientCache/errors";
 import { createReadingProgressBinding } from "./readingProgressBinding";

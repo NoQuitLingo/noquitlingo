@@ -6,7 +6,7 @@ import {
   type MessageKey,
   type MessageValues,
   type UiLocalePreference,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 
 let desktopI18nRuntime: I18nRuntime | null = null;
 let desktopLocaleResolution: LocaleResolution | null = null;

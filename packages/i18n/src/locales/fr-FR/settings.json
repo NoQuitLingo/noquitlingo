@@ -796,7 +796,7 @@
       "sectionTitle": "Système",
       "customDescription": "Connectez NoQuitLingo à un autre serveur au lieu du serveur par défaut de cette installation.",
       "designSystemTitle": "Système de design",
-      "designSystemDescription": "Ouvrez l’espace de vérification Storybook local. Exécutez d’abord pnpm --filter @lumoralingo/web storybook.",
+      "designSystemDescription": "Ouvrez l’espace de vérification Storybook local. Exécutez d’abord pnpm --filter @noquitlingo/web storybook.",
       "openDesignSystem": "Ouvrir le système de design"
     },
     "desktop": {

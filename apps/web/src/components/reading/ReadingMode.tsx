@@ -1,4 +1,4 @@
-import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
+import { lexicalFields, materialLanguage } from "@noquitlingo/language-core";
 import React, {
   useState,
   useEffect,
@@ -10,7 +10,7 @@ import React, {
 } from "react";
 import type { RefObject } from "react";
 import { useActiveLearning } from "../../telemetry/useActiveLearning";
-import { useReaderNanoWarmup } from "@lumoralingo/shared/speech/nano/use-preparation";
+import { useReaderNanoWarmup } from "@noquitlingo/shared/speech/nano/use-preparation";
 import {
   warmWebNanoSpeech,
   webNanoPreparation,
@@ -20,13 +20,13 @@ import { getWebReadingProgressStorage } from "../../utils/webReadingProgressStor
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ReadingTracker from "../../utils/ReadingTracker";
 import { ReadingEntryState } from "./ReadingEntryState";
 import { authFetch } from "../../api/auth";
-import { authService, subscribeApiMutations } from "@lumoralingo/api";
+import { authService, subscribeApiMutations } from "@noquitlingo/api";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
@@ -38,7 +38,7 @@ import {
   epubStudyCatalogResource,
   type ReadingCore,
   type ReadingNavigationIntent,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { createContentProgressApiClient } from "../../utils/contentProgressAdapter";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import ArticleListView from "./ArticleListView";
@@ -68,12 +68,12 @@ import {
   isFinalBookChapter,
   type LookupOrigin,
   type ReviewActivityItem,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   readingActivity,
   reviewActivity,
   type LookupSelectionActivityState,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
 import { getActiveAccountProfile } from "../../auth/accountProfiles";
@@ -90,9 +90,9 @@ import {
   getReadingUnitsWithStatus,
   markReadingUnitCompleted,
 } from "../../utils/readingContentAdapter";
-import { vocabularyApi, runWithRequestDeadline } from "@lumoralingo/api";
-import { learningContentRevision } from "@lumoralingo/shared/local-data";
-import type { Target } from "@lumoralingo/shared/assistant";
+import { vocabularyApi, runWithRequestDeadline } from "@noquitlingo/api";
+import { learningContentRevision } from "@noquitlingo/shared/local-data";
+import type { Target } from "@noquitlingo/shared/assistant";
 import { trackEvent } from "../../utils/analyticsTracker";
 import { resolveReadingBootstrapTarget } from "./bootstrap";
 import {
@@ -138,9 +138,9 @@ import {
   type ReadingProgressBinding,
   type CollocationBootstrapSnapshot,
   parseResumeAnchor,
-} from "@lumoralingo/shared";
-import type { EpubTocItem } from "@lumoralingo/shared";
-import { selectLatestReadingLookupHistory } from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared";
+import type { EpubTocItem } from "@noquitlingo/shared";
+import { selectLatestReadingLookupHistory } from "@noquitlingo/shared/current-activity";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { useReviewActivityTracker } from "../../hooks/useReviewActivityTracker";
@@ -165,7 +165,7 @@ import {
   normalizeContextualLookupSentence,
   resolveReadingReviewTarget,
   type SentenceHelpTarget,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   ReviewChapterWorkspace,
   ReviewChapterAgenda,

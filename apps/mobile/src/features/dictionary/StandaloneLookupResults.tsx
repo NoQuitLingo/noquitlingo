@@ -6,7 +6,7 @@ import {
   type NativeScrollEvent,
 } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import type { StandaloneLookupState } from "@lumoralingo/shared";
+import type { StandaloneLookupState } from "@noquitlingo/shared";
 import type { MobileTopTabLayout } from "../../components/ui/MobileTopTabPager";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { useThemedStyles } from "../../theme/mobileThemeContext";

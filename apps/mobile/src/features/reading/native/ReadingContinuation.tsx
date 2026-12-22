@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import React, {
   useCallback,
   useEffect,
@@ -385,9 +385,16 @@ export function ReadingContinuationFooter({
             {isLoading ? (
               <ActivityIndicator color={colors.text.inverse} size="small" />
             ) : didFail ? (
-              <Text maxFontSizeMultiplier={1.2} style={themedStyles.errorIcon}>!</Text>
+              <Text maxFontSizeMultiplier={1.2} style={themedStyles.errorIcon}>
+                !
+              </Text>
             ) : (
-              <Text maxFontSizeMultiplier={1.2} style={themedStyles.pullIconText}>↑</Text>
+              <Text
+                maxFontSizeMultiplier={1.2}
+                style={themedStyles.pullIconText}
+              >
+                ↑
+              </Text>
             )}
           </PullProgressAffordance>
           <View style={themedStyles.sectionCopy}>

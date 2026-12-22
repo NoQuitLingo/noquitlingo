@@ -5,7 +5,7 @@ import {
   type ContentNote,
   type ContentNoteCreate,
   type LocalNoteCommand,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   LocalDataError,
   type LocalReadContext,

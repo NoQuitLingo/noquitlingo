@@ -3,7 +3,7 @@ import { expect, test, type JSHandle, type Page } from "@playwright/test";
 import type {
   ReadingProgressSnapshot,
   ReadingProgressStorage,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 const moduleUrl = (relative: string) =>
   `/@fs/${fileURLToPath(new URL(relative, import.meta.url)).replaceAll("\\", "/")}`;

@@ -69,7 +69,7 @@ describe("pre-commit gate planner", () => {
       [
         "pnpm",
         "--filter",
-        "@lumoralingo/mobile",
+        "@noquitlingo/mobile",
         "run",
         "test:jest",
         "--findRelatedTests",
@@ -406,7 +406,7 @@ describe("pre-commit gate planner", () => {
     assert.deepEqual(related.command, [
       "pnpm",
       "--filter",
-      "@lumoralingo/web",
+      "@noquitlingo/web",
       "exec",
       "vitest",
       "related",
@@ -443,12 +443,12 @@ describe("pre-commit gate planner", () => {
 
   it("wraps Windows package-manager commands through cmd.exe", () => {
     assert.deepEqual(
-      getSpawnInvocation(["pnpm", "--filter", "@lumoralingo/web", "test"], {
+      getSpawnInvocation(["pnpm", "--filter", "@noquitlingo/web", "test"], {
         platform: "win32",
       }),
       {
         command: "cmd.exe",
-        args: ["/d", "/s", "/c", "pnpm --filter @lumoralingo/web test"],
+        args: ["/d", "/s", "/c", "pnpm --filter @noquitlingo/web test"],
       },
     );
   });

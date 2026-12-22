@@ -6,7 +6,7 @@ import {
   authService,
   userSettingsApi,
   type WordbookSummary,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { createCacheScope } from "../../clientCache/identity";
 import type { PreparationRecipe } from "../contracts";
 import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";
@@ -14,8 +14,8 @@ import { LocalDataRuntime } from "../runtime";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import { registerVocabulary, wordbooksLocalResource } from "./vocabulary";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
 }));
 const cleanup: Array<() => void> = [];

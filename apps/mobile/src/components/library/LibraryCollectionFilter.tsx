@@ -3,7 +3,7 @@ import { useContext, type ReactNode } from "react";
 import { View } from "react-native";
 import { ChromeFontScale, ChromeText as Text } from "../ui/ChromeText";
 import { ScrollView } from "react-native-gesture-handler";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { useThemedStyles } from "../../theme/mobileThemeContext";

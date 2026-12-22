@@ -17,7 +17,7 @@ vi.mock("./auth", () => ({
 }));
 vi.mock("../lib/webClientCache", async () => {
   const { ClientReadCache, createMemoryCacheStorage, createCacheScope } =
-    await import("@lumoralingo/shared/client-cache");
+    await import("@noquitlingo/shared/client-cache");
   const cache = new ClientReadCache(createMemoryCacheStorage());
   cache.setScope(createCacheScope("https://comic.test", "reader"));
   return { getWebClientCache: () => cache };

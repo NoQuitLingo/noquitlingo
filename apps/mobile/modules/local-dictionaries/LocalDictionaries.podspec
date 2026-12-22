@@ -12,10 +12,10 @@ Pod::Spec.new do |s|
   s.summary = 'Read-only linked MDict dictionaries for Expo'
   s.description = 'Device-only dictionaries with security-scoped Files access and bounded native rendering.'
   s.license = { :type => 'AGPL-3.0-only' }
-  s.author = 'LumoraLingo'
-  s.homepage = 'https://github.com/ahggg/lumoralingo'
+  s.author = 'NoQuitLingo'
+  s.homepage = 'https://github.com/NoQuitLingo/noquitlingo'
   s.platforms = { :ios => '16.4' }
-  s.source = { :git => 'https://github.com/ahggg/lumoralingo.git' }
+  s.source = { :git => 'https://github.com/NoQuitLingo/noquitlingo.git' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.source_files = 'ios/*.swift', 'ios/Core/*.swift', 'build/include/MdictReader.h'

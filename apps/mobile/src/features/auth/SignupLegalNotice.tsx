@@ -1,5 +1,5 @@
 import { Text } from "react-native";
-import { SignupLegalNoticeText } from "@lumoralingo/i18n/react";
+import { SignupLegalNoticeText } from "@noquitlingo/i18n/react";
 import { LegalDocumentLink } from "../../components/auth/LegalDocumentLink";
 
 export function SignupLegalNotice() {

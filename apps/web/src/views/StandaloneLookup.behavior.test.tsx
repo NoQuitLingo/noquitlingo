@@ -12,7 +12,7 @@ import type {
   DeviceCatalog,
   LocalDictionaryRequest,
   LocalDictionaryResponse,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import StandaloneLookup from "./StandaloneLookup";
 
 const settings = vi.hoisted(() => ({

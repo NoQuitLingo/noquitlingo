@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useCacheAdmission } from "./useCacheAdmission";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { ChapterDeliveryTransport } from "../clientCache/chapterDelivery";

@@ -8,7 +8,7 @@ import {
   screen,
   within,
 } from "@testing-library/react-native";
-import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
+import { useDownloadStore, usePodcastStore } from "@noquitlingo/store";
 import { ListMusic, X } from "lucide-react-native";
 
 const mockRouter = {

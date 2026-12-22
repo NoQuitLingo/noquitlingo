@@ -1,4 +1,4 @@
-import type { ContentOcrResponse } from "@lumoralingo/api";
+import type { ContentOcrResponse } from "@noquitlingo/api";
 
 /** Disk owns visited pages. The native scroll renderer retains at most five
  * nearby OCR projections; large books must not accumulate an in-memory copy. */

@@ -2,7 +2,7 @@ import {
   runWithRequestDeadline,
   type ContentAnchor,
   type ContentProgressRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { CacheReadError, cacheReadErrorForStatus } from "../clientCache/errors";
 import type { ReadingCore } from "../clientCache/resources/readingCore";
 import { getEpubClientReaderMode } from "./contentReaderMode";

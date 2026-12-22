@@ -31,8 +31,8 @@ import {
   AuthSessionExpiredError,
   lexicalMasteryApi,
   runWithRequestDeadline,
-} from "@lumoralingo/api";
-import { useAuthStore } from "@lumoralingo/store";
+} from "@noquitlingo/api";
+import { useAuthStore } from "@noquitlingo/store";
 import { randomUUID } from "expo-crypto";
 import {
   DEFAULT_UI_LOCALE,
@@ -40,8 +40,8 @@ import {
   message as describeMessage,
   type MessageDescriptor,
   type SupportedUiLocale,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   parsePdfReaderSession,
   isPdfReaderSessionAdmitted,
@@ -51,17 +51,17 @@ import {
   type PdfReaderSession,
   createPdfPageProgressHost,
   type LookupOrigin,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   createLocalPdfAnnotationsPort,
   createPdfAnnotationsHost,
   getLocalDataRuntime,
   type PdfAnnotationsPort,
-} from "@lumoralingo/shared/pdf-annotations";
+} from "@noquitlingo/shared/pdf-annotations";
 import {
   createVisualTextRegionActivityContribution,
   pdfActivity,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { showNativeAlert } from "../../components/ui/nativeDialog";
@@ -70,7 +70,7 @@ import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
-import { lexicalFields } from "@lumoralingo/language-core";
+import { lexicalFields } from "@noquitlingo/language-core";
 import {
   getMobileClientCache,
   openMobileCacheStorage,
@@ -82,7 +82,7 @@ import {
   cacheDomainsForMutation,
   pdfManifestResource,
   PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { mobilePageProgressStore } from "../../lib/mobilePageProgress";
 import { subscribeMobileWifiRecovery } from "../../lib/queryLifecycle";
 import {

@@ -1,4 +1,4 @@
-import { contentReviewApi, type LocalLearningSaved } from "@lumoralingo/api";
+import { contentReviewApi, type LocalLearningSaved } from "@noquitlingo/api";
 import type { DesktopSettingsSnapshot } from "./desktopBridge";
 
 export type ContentReviewType = "podcast_episode";

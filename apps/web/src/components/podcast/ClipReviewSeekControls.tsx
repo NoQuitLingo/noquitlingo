@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { SkipBack, SkipForward, X } from "lucide-react";
 import { formatTime } from "../content/renderers/audioContentRendererHelpers";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ABLoopIcon } from "../ui/ABLoopIcon";
 import { useOptionalToast } from "../ui/Toast";
 import {

@@ -7,13 +7,13 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import type { DictionarySourceSummary } from "@lumoralingo/api";
+import type { DictionarySourceSummary } from "@noquitlingo/api";
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
 import type {
   LocalDictionaryRequest,
   LocalDictionaryResponse,
   DeviceCatalog,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
 import { localDictionaryPort } from "../../../modules/local-dictionaries";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";

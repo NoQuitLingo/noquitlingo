@@ -10,23 +10,23 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { authService } from "@lumoralingo/api";
-import { DEFAULT_UI_LOCALE, message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
-import { useAuthStore } from "@lumoralingo/store";
+import { authService } from "@noquitlingo/api";
+import { DEFAULT_UI_LOCALE, message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useClientCapabilities } from "@noquitlingo/shared/client-policy";
+import { useAuthStore } from "@noquitlingo/store";
 import {
   getAudiobookBackgroundTasks,
   getPodcastBackgroundTasks,
   subscribeAudiobookBackgroundTasks,
   subscribePodcastBackgroundTasks,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import {
   createUpdateController,
   type UpdateCommand,
   type UpdateController,
   type UpdateState,
-} from "@lumoralingo/shared/updates";
+} from "@noquitlingo/shared/updates";
 import {
   checkApkUpdate,
   installApk,

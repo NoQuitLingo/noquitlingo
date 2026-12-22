@@ -3,7 +3,7 @@ import {
   type ContentAnchor,
   type ContentProgressRequest,
   type ContentProgressResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   ContentActivityBuffer,
   notifyContentProgressChanged,
@@ -15,7 +15,7 @@ import {
   type ContentProgressSourceType,
   type StorageAdapter,
   type ReadingBookmarkWriter,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { reportWebActionFailure } from "./actionFailureReporting";
 import { trackEvent } from "./analyticsTracker";

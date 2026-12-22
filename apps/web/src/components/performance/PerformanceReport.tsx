@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { useToast } from "../ui/Toast";
 import {
   Clock,
@@ -18,9 +18,9 @@ import {
   useCacheAdmission,
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
-} from "@lumoralingo/shared";
-import { type MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared";
+import { type MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import Card from "./cards/Card";
 import StudyTimeChart from "./widgets/StudyTimeChart";
 import PodcastChannelRanking from "./widgets/PodcastChannelRanking";

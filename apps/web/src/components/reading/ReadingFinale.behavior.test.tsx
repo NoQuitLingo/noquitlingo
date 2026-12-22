@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { ReadingFinale, ReadingFinaleFooter } from "./ReadingFinale";
 import { BookFinaleProvider } from "./BookFinaleProvider";
 

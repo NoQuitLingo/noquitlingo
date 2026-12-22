@@ -4,7 +4,7 @@ import {
   identifyLexicalItem,
   resolveLanguageContext,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { ApiError, apiGet, apiPost, authService } from "../auth";
 import { publishApiMutation } from "../apiMutations";
 import type { components } from "../schema";

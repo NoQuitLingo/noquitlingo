@@ -1,4 +1,4 @@
-import type { components } from "@lumoralingo/api";
+import type { components } from "@noquitlingo/api";
 
 import { apiPost } from "./auth";
 

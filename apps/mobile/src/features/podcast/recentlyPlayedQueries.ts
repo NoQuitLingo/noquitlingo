@@ -1,7 +1,7 @@
-import { authFetch } from "@lumoralingo/api";
-import { useLocalSnapshotQuery } from "@lumoralingo/shared";
-import { podcastRecentResource } from "@lumoralingo/shared/client-cache";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authFetch } from "@noquitlingo/api";
+import { useLocalSnapshotQuery } from "@noquitlingo/shared";
+import { podcastRecentResource } from "@noquitlingo/shared/client-cache";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 
 export function useMobilePodcastRecentlyPlayed(

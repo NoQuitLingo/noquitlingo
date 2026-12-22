@@ -5,7 +5,7 @@
 
 import type { ReactNode } from "react";
 import { useState, useEffect, useRef } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   Headphones,

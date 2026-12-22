@@ -2,7 +2,7 @@ import { createStore, get, set, del, keys } from "idb-keyval";
 import {
   type PodcastClipAudioStorage,
   PODCAST_CLIP_MAX_BYTES,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createDesktopLocalMediaUrl,
   deleteDesktopPath,

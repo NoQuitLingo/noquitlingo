@@ -1,4 +1,4 @@
-import type { components } from "@lumoralingo/api";
+import type { components } from "@noquitlingo/api";
 
 export type PdfPageTreeNode = components["schemas"]["PdfPageTreeNode"];
 export type PdfLoadPolicy =

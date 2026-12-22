@@ -1,6 +1,6 @@
 import { createHash, webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FetchImplementation } from "@lumoralingo/api";
+import type { FetchImplementation } from "@noquitlingo/api";
 import {
   mobileChapterDelivery,
   mobileReadingRequest,
@@ -30,7 +30,7 @@ vi.mock("expo-crypto", () => ({
   digest: fixture.digest,
   digestStringAsync: fixture.digestStringAsync,
 }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: {
     captureRuntimeGuard: () => {
       const epoch = fixture.epoch;

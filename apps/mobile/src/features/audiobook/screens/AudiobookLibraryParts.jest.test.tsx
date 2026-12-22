@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react-native";
 import { renderWithProviders as render } from "../../../test/renderWithProviders";
 import { ReduceMotion, withTiming } from "react-native-reanimated";
-import type { AudiobookLibraryItem } from "@lumoralingo/api";
+import type { AudiobookLibraryItem } from "@noquitlingo/api";
 import { motionTokens } from "../../../styles/tokens";
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
 

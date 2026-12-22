@@ -10,7 +10,7 @@ import {
   ReadingWordWiseContext,
   type Collocation,
   type CollocationStore,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   NATIVE_PARAGRAPH_GAP,
   NativeSentence,
@@ -325,8 +325,12 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   // annotation arrives. Keep the stacked row's own metrics and expansion.
   const reservedHintGap = wordWiseFlow
     ? Math.ceil(NATIVE_FLOW_HINT_LINE_HEIGHT * fontScale) + 2
-    : reserveStacked && hasWordWise && !lightweight &&
-        !onReviewSelect && !node.listKind && interactiveLookupScope === "all"
+    : reserveStacked &&
+        hasWordWise &&
+        !lightweight &&
+        !onReviewSelect &&
+        !node.listKind &&
+        interactiveLookupScope === "all"
       ? Math.ceil(16 * fontScale) + 3
       : undefined;
   const flowRowRef = React.useRef<View>(null);
@@ -379,7 +383,11 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         flowRowRef={flowSeparators ? flowRowRef : undefined}
         wordWiseFlow={wordWiseFlow}
         reservedHintGap={reservedHintGap}
-        tokenScale={Platform.OS === "ios" && reservedHintGap != null ? fontScale : undefined}
+        tokenScale={
+          Platform.OS === "ios" && reservedHintGap != null
+            ? fontScale
+            : undefined
+        }
         paragraphContinues={
           !onReviewSelect &&
           !node.listKind &&

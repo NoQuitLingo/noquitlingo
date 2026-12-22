@@ -2,8 +2,8 @@
 import { useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { Download } from "lucide-react-native";
-import type { PodcastEpisode } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { PodcastEpisode } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { PodcastEpisodeRow } from "../../components/podcast/PodcastDetailView";
 import {
@@ -97,7 +97,10 @@ function DownloadedEpisodesFixture() {
               icon: isOffline ? (
                 <PodcastDownloadedIcon />
               ) : (
-                <Download size={episodeActionIconSize} color={colors.text.muted} />
+                <Download
+                  size={episodeActionIconSize}
+                  color={colors.text.muted}
+                />
               ),
               onPress: () =>
                 setSaved((current) =>

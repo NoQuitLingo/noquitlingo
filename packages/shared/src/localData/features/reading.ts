@@ -2,7 +2,7 @@ import {
   bindReadingUnitsReader,
   type ApiMutation,
   type ReadingUnitsOptions,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
 import type { ReadingCore } from "../../clientCache/resources/readingCore";
 import type { ClientReadCache } from "../../clientCache/clientReadCache";

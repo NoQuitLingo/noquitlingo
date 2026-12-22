@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { podcastApi, runWithRequestDeadline } from "@lumoralingo/api";
-import { cacheReadErrorForStatus } from "@lumoralingo/shared/client-cache";
+import { podcastApi, runWithRequestDeadline } from "@noquitlingo/api";
+import { cacheReadErrorForStatus } from "@noquitlingo/shared/client-cache";
 import { getWebClientCache } from "../../lib/webClientCache";
-import { InsecurePodcastAudioError } from "@lumoralingo/shared/podcast-media";
+import { InsecurePodcastAudioError } from "@noquitlingo/shared/podcast-media";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { onDesktopPodcastMediaFailure } from "../../utils/desktopBridge";
 import {

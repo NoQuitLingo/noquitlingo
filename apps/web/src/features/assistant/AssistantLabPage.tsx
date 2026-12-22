@@ -36,13 +36,13 @@ import {
   type CameraGroup,
   type ToolUse,
   type View as AssistantView,
-} from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/shared/assistant";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   useClientCapabilities,
   useContinuingClientOffer,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useAuth } from "../../context/AuthContext";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";

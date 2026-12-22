@@ -16,13 +16,13 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useAssistantPlayback } from "@lumoralingo/shared/assistant";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useAssistantPlayback } from "@noquitlingo/shared/assistant";
 import {
   INSECURE_PODCAST_AUDIO,
   isInsecurePodcastAudioError,
-} from "@lumoralingo/shared/podcast-media";
-import { authService, type PodcastSessionIdentity } from "@lumoralingo/api";
+} from "@noquitlingo/shared/podcast-media";
+import { authService, type PodcastSessionIdentity } from "@noquitlingo/api";
 import { useGlobalState } from "./GlobalContext";
 import { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import * as podcastApi from "../api/podcast";
@@ -51,14 +51,14 @@ import {
   usePodcastRecentTranscription,
   type PodcastRecentTranscription,
   type RecentPodcastAudioWindow,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   createPodcastTasksActivityContribution,
   mediaActivity,
   podcastActivity,
   usePodcastBackgroundTasks,
   type ActivityResourceRef,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import {
   createPodcastPlaybackRecoveryController,
   shouldAttemptAutoResume,

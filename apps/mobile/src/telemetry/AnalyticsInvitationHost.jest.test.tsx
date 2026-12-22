@@ -8,7 +8,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { UsageAnalytics } from "@lumoralingo/shared/telemetry";
+import { UsageAnalytics } from "@noquitlingo/shared/telemetry";
 import { AnalyticsInvitationHost } from "./AnalyticsInvitationHost";
 import { mobileUsageActivity } from "./invitationActivity";
 import { mobileAudioOwnership } from "../services/MobileAudioOwnership";

@@ -13,7 +13,7 @@ import {
   audiobookApi,
   authService,
   type AudiobookLibraryItem,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   buildLibraryCatalogCollectionOptions,
   libraryCatalogItemMatchesCollection,
@@ -22,11 +22,11 @@ import {
   useAudiobookLibraryReadModel,
   useLibraryCollectionsReadModel,
   useLibraryEntryRemoval,
-} from "@lumoralingo/shared";
-import { useCurrentUser } from "@lumoralingo/store";
+} from "@noquitlingo/shared";
+import { useCurrentUser } from "@noquitlingo/store";
 import { useQuery } from "@tanstack/react-query";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { message } from "@lumoralingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { message } from "@noquitlingo/i18n";
 
 import { confirmNativeDialog } from "../../../components/ui/nativeDialog";
 import {

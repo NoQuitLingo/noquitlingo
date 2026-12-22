@@ -13,7 +13,7 @@ import {
   usePodcastFeedJobs,
   usePodcastMutations,
   useFavoriteEpisodeIds,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   podcastApi,
   authService,
@@ -21,12 +21,12 @@ import {
   runWithRequestDeadline,
   type FeedDetailResponse,
   type PodcastEpisodeProgressFilter,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { PodcastSubscribeButton } from "../../src/features/podcast/PodcastSubscribeButton";
 import { audioService } from "../../src/services/AudioService";
@@ -43,7 +43,7 @@ import {
   usePodcastStore,
   selectCurrentEpisode,
   selectIsPlaying,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 import {
   addEpisodeToPlaylist,
   createPlaylistWithEpisode,
@@ -68,7 +68,7 @@ import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import { resolvePodcastReadAction } from "../../src/features/podcast/resolvePodcastReadAction";
 import { downloadService } from "../../src/services/DownloadService";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
-import { CacheReadError } from "@lumoralingo/shared/client-cache";
+import { CacheReadError } from "@noquitlingo/shared/client-cache";
 
 export default function PodcastDetailScreen() {
   const { STYLE_BORDER_DEFAULT } = usePodcastStyles();

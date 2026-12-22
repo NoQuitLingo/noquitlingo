@@ -41,7 +41,7 @@ const dictionaryApiMocks = vi.hoisted(() => ({
   lookupSources: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   createCachedDictionaryReader: cacheMocks.create,
   useActivitySource: sharedMocks.useActivitySource,
   useWordExplainer: sharedMocks.useWordExplainer,

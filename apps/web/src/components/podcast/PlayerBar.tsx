@@ -3,11 +3,11 @@
  * Enhanced with playback speed control and improved styling.
  */
 
-import type { PodcastRecentTranscription } from "@lumoralingo/shared";
+import type { PodcastRecentTranscription } from "@noquitlingo/shared";
 import {
   useSeekTapSequence,
   type SeekTapDirection,
-} from "@lumoralingo/shared/seek-tap-sequence";
+} from "@noquitlingo/shared/seek-tap-sequence";
 import { PodcastRecentClipPanel } from "./PodcastRecentClipPanel";
 import {
   NarrowAudioPlayer,
@@ -29,8 +29,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   shouldRenderPlayerBar,
   shouldReservePlayerNoticeClearance,

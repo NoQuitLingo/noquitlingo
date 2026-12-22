@@ -762,7 +762,7 @@
       "sectionTitle": "ระบบ",
       "customDescription": "เชื่อมต่อ NoQuitLingo กับเซิร์ฟเวอร์อื่นแทนค่าเริ่มต้นของการติดตั้งนี้",
       "designSystemTitle": "ระบบออกแบบ",
-      "designSystemDescription": "เปิดพื้นที่ตรวจสอบ Storybook ภายในเครื่อง เรียกใช้ pnpm --filter @lumoralingo/web storybook ก่อน",
+      "designSystemDescription": "เปิดพื้นที่ตรวจสอบ Storybook ภายในเครื่อง เรียกใช้ pnpm --filter @noquitlingo/web storybook ก่อน",
       "openDesignSystem": "เปิดระบบออกแบบ"
     },
     "desktop": {

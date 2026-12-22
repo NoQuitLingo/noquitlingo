@@ -5,7 +5,7 @@ import {
   fetchConditionalCacheJson,
   type CacheResource,
   type NavigationRequest,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 type Core = Pick<
   AudiobookLibraryItem,

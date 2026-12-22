@@ -16,62 +16,62 @@ module.exports = {
   setupFilesAfterEnv: ["<rootDir>/src/test/jestSetup.ts"],
   testMatch: ["<rootDir>/src/**/*.jest.test.ts?(x)"],
   moduleNameMapper: {
-    "^@lumoralingo/language-core$":
+    "^@noquitlingo/language-core$":
       "<rootDir>/../../packages/language-core/src/index.ts",
-    "^@lumoralingo/language-core/contracts$":
+    "^@noquitlingo/language-core/contracts$":
       "<rootDir>/../../packages/language-core/src/contracts.js",
-    "^@lumoralingo/shared/speech/nano/use-preparation$":
+    "^@noquitlingo/shared/speech/nano/use-preparation$":
       "<rootDir>/../../packages/shared/src/speech/nano/usePreparation.ts",
-    "^@lumoralingo/shared/local-dictionaries/presentation-view-model$":
+    "^@noquitlingo/shared/local-dictionaries/presentation-view-model$":
       "<rootDir>/../../packages/shared/src/hooks/useDictionaryPresentation.ts",
-    "^@lumoralingo/shared/local-dictionaries/entries-view-model$":
+    "^@noquitlingo/shared/local-dictionaries/entries-view-model$":
       "<rootDir>/../../packages/shared/src/hooks/useDeviceDictionaryEntries.ts",
-    "^@lumoralingo/shared/local-dictionaries/view-model$":
+    "^@noquitlingo/shared/local-dictionaries/view-model$":
       "<rootDir>/../../packages/shared/src/hooks/useDeviceDictionaryCatalog.ts",
-    "^@lumoralingo/shared/local-dictionaries/(.*)$":
+    "^@noquitlingo/shared/local-dictionaries/(.*)$":
       "<rootDir>/../../packages/shared/src/localDictionaries/$1",
-    "^@lumoralingo/shared/local-dictionaries$":
+    "^@noquitlingo/shared/local-dictionaries$":
       "<rootDir>/../../packages/shared/src/localDictionaries/index.ts",
-    "^@lumoralingo/shared/feature-release$":
+    "^@noquitlingo/shared/feature-release$":
       "<rootDir>/../../packages/shared/src/featureRelease.ts",
-    "^@lumoralingo/shared/release-notes$":
+    "^@noquitlingo/shared/release-notes$":
       "<rootDir>/../../packages/shared/src/releaseNotes/index.ts",
-    "^@lumoralingo/shared/open-source-licenses$":
+    "^@noquitlingo/shared/open-source-licenses$":
       "<rootDir>/../../packages/shared/src/openSourceLicenses/index.ts",
-    "^@lumoralingo/shared/seek-tap-sequence$":
+    "^@noquitlingo/shared/seek-tap-sequence$":
       "<rootDir>/../../packages/shared/src/hooks/useSeekTapSequence.ts",
-    "^@lumoralingo/shared/reader-chrome$":
+    "^@noquitlingo/shared/reader-chrome$":
       "<rootDir>/../../packages/shared/src/hooks/useReaderChrome.ts",
-    "^@lumoralingo/shared/podcast-media$":
+    "^@noquitlingo/shared/podcast-media$":
       "<rootDir>/../../packages/shared/src/podcastMedia.ts",
-    "^@lumoralingo/shared/feedback$":
+    "^@noquitlingo/shared/feedback$":
       "<rootDir>/../../packages/shared/src/utils/actionFailureFeedback.ts",
-    "^@lumoralingo/shared/navigation-icon-motion$":
+    "^@noquitlingo/shared/navigation-icon-motion$":
       "<rootDir>/../../packages/shared/src/navigationIconMotion.ts",
-    "^@lumoralingo/shared/mini-player-bloom$":
+    "^@noquitlingo/shared/mini-player-bloom$":
       "<rootDir>/../../packages/shared/src/miniPlayerBloom.ts",
-    "^@lumoralingo/shared/page-progress$":
+    "^@noquitlingo/shared/page-progress$":
       "<rootDir>/../../packages/shared/src/pageProgress.ts",
-    "^@lumoralingo/shared/pdf-reader$":
+    "^@noquitlingo/shared/pdf-reader$":
       "<rootDir>/../../packages/shared/src/pdfReader.ts",
-    "^@lumoralingo/shared/current-activity$":
+    "^@noquitlingo/shared/current-activity$":
       "<rootDir>/../../packages/shared/src/currentActivity/index.ts",
-    "^@lumoralingo/shared/client-cache$":
+    "^@noquitlingo/shared/client-cache$":
       "<rootDir>/../../packages/shared/src/clientCache/index.ts",
-    "^@lumoralingo/shared/client-cache/react-query$":
+    "^@noquitlingo/shared/client-cache/react-query$":
       "<rootDir>/../../packages/shared/src/hooks/clientReadQueryLifecycle.ts",
-    "^@lumoralingo/shared/local-data$":
+    "^@noquitlingo/shared/local-data$":
       "<rootDir>/../../packages/shared/src/localData/index.ts",
-    "^@lumoralingo/shared/pdf-annotations$":
+    "^@noquitlingo/shared/pdf-annotations$":
       "<rootDir>/../../packages/shared/src/pdfAnnotations/index.ts",
-    "^@lumoralingo/api/(?:src/)?(.*)$": "<rootDir>/../../packages/api/src/$1",
-    "^@lumoralingo/shared/(.*)$": "<rootDir>/../../packages/shared/src/$1",
-    "^@lumoralingo/store/(.*)$": "<rootDir>/../../packages/store/src/$1",
-    "^@lumoralingo/ui-tokens/generated/nativewind/preset$":
+    "^@noquitlingo/api/(?:src/)?(.*)$": "<rootDir>/../../packages/api/src/$1",
+    "^@noquitlingo/shared/(.*)$": "<rootDir>/../../packages/shared/src/$1",
+    "^@noquitlingo/store/(.*)$": "<rootDir>/../../packages/store/src/$1",
+    "^@noquitlingo/ui-tokens/generated/nativewind/preset$":
       "<rootDir>/../../packages/ui-tokens/generated/nativewind/preset.cjs",
-    "^@lumoralingo/ui-tokens/generated/(.*)$":
+    "^@noquitlingo/ui-tokens/generated/(.*)$":
       "<rootDir>/../../packages/ui-tokens/generated/$1",
-    "^@lumoralingo/ui-tokens$":
+    "^@noquitlingo/ui-tokens$":
       "<rootDir>/../../packages/ui-tokens/generated/js/index.js",
     "^react-native-mmkv$": "<rootDir>/src/test/reactNativeMMKVMock.ts",
   },

@@ -8,7 +8,7 @@ import {
   authService,
   contentProgressApi,
   type LearningSnapshot,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import { createCacheScope } from "../clientCache/identity";
@@ -27,8 +27,8 @@ import {
 import type { ReadingProgressStorage } from "./readingProgressOutbox";
 import { loadSentenceStudyContent } from "./loadSentenceStudyContent";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
 }));
 const scope = createCacheScope("https://loader.test", "a"),

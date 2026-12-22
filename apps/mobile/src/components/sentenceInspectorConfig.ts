@@ -1,4 +1,4 @@
-import type { MessageKey } from "@lumoralingo/i18n";
+import type { MessageKey } from "@noquitlingo/i18n";
 
 export const SENTENCE_INSPECTOR_STAGES = [1, 2, 3] as const;
 

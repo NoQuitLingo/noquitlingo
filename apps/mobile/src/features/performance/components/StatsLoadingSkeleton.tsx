@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Animated, View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { rgbaToken } from "../../../styles/tokens";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";

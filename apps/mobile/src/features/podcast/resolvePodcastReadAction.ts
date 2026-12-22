@@ -2,13 +2,13 @@ import {
   podcastApi,
   runWithRequestDeadline,
   type PodcastEpisode,
-} from "@lumoralingo/api";
-import { useDownloadStore } from "@lumoralingo/store";
+} from "@noquitlingo/api";
+import { useDownloadStore } from "@noquitlingo/store";
 import { getInfoAsync } from "expo-file-system/legacy";
 import { getActiveMobilePersistenceScope } from "../../lib/persistenceScope";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import { getScopedPodcastDownload } from "./downloadScope";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
 
 function assertActive(signal: AbortSignal) {
   if (signal.aborted)

@@ -14,19 +14,19 @@ import {
   authService,
   type ClientCapabilities,
   type LiveAssistantModelId,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   bindClientPolicyAdmission,
   ensureClientCapabilities,
   refreshClientCapabilities,
-} from "@lumoralingo/shared/client-policy";
-import { eraseAccountStorageKeys } from "@lumoralingo/shared";
+} from "@noquitlingo/shared/client-policy";
+import { eraseAccountStorageKeys } from "@noquitlingo/shared";
 import {
   AssistantController,
   useAssistantConnect,
   useLiveAssistantModels,
-} from "@lumoralingo/shared/assistant";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/assistant";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
 import { ToastProvider } from "../../components/ui/Toast";
 import { AssistantBetaSettings } from "../../views/settings/AssistantBetaSettings";
 import {

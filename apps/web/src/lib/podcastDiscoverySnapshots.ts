@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { apiErrorFromResponse, type PodcastCategory } from "@lumoralingo/api";
-import { useCacheAdmission } from "@lumoralingo/shared";
+import { apiErrorFromResponse, type PodcastCategory } from "@noquitlingo/api";
+import { useCacheAdmission } from "@noquitlingo/shared";
 import {
   CacheReadError,
   cacheReadErrorForStatus,
   type CacheResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { authFetch, apiGet } from "../api/auth";
 import { isDesktopRuntime } from "../utils/desktopBridge";
 import { getWebClientCache } from "./webClientCache";
@@ -91,7 +91,8 @@ export async function loadPodcastDiscovery<Live, Saved>(
   if (!cache.getAdmission().scope) return apiGet<Live>(path, { signal });
   const live = Promise.resolve().then(async () => {
     const response = await authFetch(path, { signal });
-    if (!response.ok) throw await apiErrorFromResponse(response, "Read failed.");
+    if (!response.ok)
+      throw await apiErrorFromResponse(response, "Read failed.");
     return {
       data: (await response.json()) as Live,
       cacheable: !/(?:^|,)\s*no-store\b/i.test(
@@ -150,7 +151,9 @@ export function usePodcastDiscoverySnapshot<T>(
       .catch(() => {});
     return () => lifetime.abort();
   }, [admission, cache, enabled, snapshot]);
-  return enabled && saved?.admission === admission && saved.snapshot === snapshot
+  return enabled &&
+    saved?.admission === admission &&
+    saved.snapshot === snapshot
     ? saved.data
     : undefined;
 }

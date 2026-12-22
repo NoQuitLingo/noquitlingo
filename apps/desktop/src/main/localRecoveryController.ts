@@ -1,4 +1,4 @@
-import type { MessageKey, MessageValues } from "@lumoralingo/i18n";
+import type { MessageKey, MessageValues } from "@noquitlingo/i18n";
 import type {
   OpenDialogOptions,
   SaveDialogOptions,

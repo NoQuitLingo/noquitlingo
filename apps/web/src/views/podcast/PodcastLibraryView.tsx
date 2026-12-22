@@ -4,21 +4,21 @@
 
 import { useEffect, useState, useMemo } from "react";
 import type { ChangeEvent } from "react";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { podcastRecentResource } from "@lumoralingo/shared/client-cache";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { podcastRecentResource } from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import {
   assertReadRefreshSucceeded,
   useLocalSnapshotModel,
   type ReadRefreshOutcome,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
 } from "../../lib/webClientCache";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import "../../components/ui/navigationEntrance.css";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   usePodcastSubscriptionsReadModel,
@@ -26,7 +26,7 @@ import {
   getPodcastFeedHost,
   getPodcastImportIssueLabel,
   getPodcastImportIssueMessage,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   RefreshCw,
   Upload,

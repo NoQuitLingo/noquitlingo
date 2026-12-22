@@ -9,7 +9,7 @@ RUN turbo_version="$(node -p 'require("./package.json").devDependencies.turbo')"
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY --parents apps/*/package.json packages/*/package.json ./
 COPY patches ./patches
-RUN TURBO_TELEMETRY_DISABLED=1 turbo prune @lumoralingo/web --docker
+RUN TURBO_TELEMETRY_DISABLED=1 turbo prune @noquitlingo/web --docker
 
 FROM node:22-slim AS web-builder
 ENV PNPM_HOME="/pnpm"
@@ -29,7 +29,7 @@ COPY --parents apps/web packages/api packages/i18n packages/language-core packag
 # refresh manifest metadata, so don't let pnpm reinstall during the build.
 # Vite's chunk rendering exceeds 1 GiB. Bound the builder heap only; neither
 # the application container nor the gateway runs this Node process.
-RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=2048" pnpm --config.verify-deps-before-run=false turbo build --filter=@lumoralingo/web --concurrency=2
+RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=2048" pnpm --config.verify-deps-before-run=false turbo build --filter=@noquitlingo/web --concurrency=2
 
 # Self-host Gateway target. It shares the exact Web artifact used by the App
 # target while keeping the final Nginx image independent from the Python runtime.

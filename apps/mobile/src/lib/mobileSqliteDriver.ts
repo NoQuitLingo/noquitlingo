@@ -5,7 +5,7 @@ import {
   type CacheSqlDatabase,
   type CacheSqlValue,
   type CacheStorageOperation,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   createNativeSqliteTrace,
   type MobileSqliteObservation,

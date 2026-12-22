@@ -14,19 +14,19 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 pnpm dev:desktop
 pnpm test:desktop:smoke
 pnpm test:desktop:e2e
-pnpm --filter @lumoralingo/desktop test:audio-network # isolated proxy, media and download IPC
+pnpm --filter @noquitlingo/desktop test:audio-network # isolated proxy, media and download IPC
 pnpm dist:desktop:win
 ```
 
 Linux-specific commands:
 
 ```bash
-pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
-pnpm --filter @lumoralingo/desktop sandbox:doctor
-pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor
-pnpm --filter @lumoralingo/desktop dist:linux
-pnpm --filter @lumoralingo/desktop verify:linux-package
-pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime
+pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
+pnpm --filter @noquitlingo/desktop sandbox:doctor
+pnpm --filter @noquitlingo/desktop sandbox:setup:apparmor
+pnpm --filter @noquitlingo/desktop dist:linux
+pnpm --filter @noquitlingo/desktop verify:linux-package
+pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime
 ```
 
 Linux sandbox diagnosis, official electron-builder `.deb` behavior, artifact
@@ -79,7 +79,7 @@ clearing are separate operations.
   automation-connection cleanup. A forced test cleanup remains a failed normal
   exit; preserve its original error and bounded process/pipe diagnostics instead
   of replacing it with a secondary cleanup or dead-page inspection error.
-- Desktop `dist:*` scripts auto-run `pnpm --filter @lumoralingo/desktop build:sidecar:backend`.
+- Desktop `dist:*` scripts auto-run `pnpm --filter @noquitlingo/desktop build:sidecar:backend`.
 - The pinned `app-builder-lib` patch selects its existing declared-dependency
   traversal collector for our pnpm 11 hoisted workspace. CLI listing can both
   exhaust Windows file handles while scanning unused packages and report virtual
@@ -137,8 +137,8 @@ clearing are separate operations.
 - Verification commands:
   - `pnpm test:desktop:smoke`
   - `pnpm test:desktop:e2e`
-  - `pnpm --filter @lumoralingo/desktop verify:linux-package`
-  - `pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required` (release CI only)
+  - `pnpm --filter @noquitlingo/desktop verify:linux-package`
+  - `pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime:required` (release CI only)
 
 ### Windows release detection
 
@@ -370,7 +370,7 @@ independently administered; see
 
 - NSIS creates desktop/start-menu shortcuts and can auto-run app after install.
 - Window/tray icons come from `apps/desktop/assets/icons` and are packaged to runtime `resources/icons`.
-- Tray artwork stays in `tray-icon.svg` and `tray-icon-win.svg`. After editing either source, run `pnpm --filter @lumoralingo/desktop icons:generate` with the pinned Electron runtime and commit the generated assets.
+- Tray artwork stays in `tray-icon.svg` and `tray-icon-win.svg`. After editing either source, run `pnpm --filter @noquitlingo/desktop icons:generate` with the pinned Electron runtime and commit the generated assets.
 - Windows prefers the file-backed `tray-icon-win.ico`, with directly rendered frames at 16–64px (4px steps) plus 256px. Generation also refreshes the 64px `tray-icon-win.png` fallback. Electron selects the system small-icon size from the ICO; do not resize or PNG-round-trip that `NativeImage`, which discards its ICO path.
 - Keep the Windows tray tile flat: no tinted outline or inset border, which reads as a blurry rim at notification-area sizes. Regression tests must check that straight perimeter pixels equal the tile fill, not only that generated assets match the SVG. Normal antialiasing at rounded corners and logo curves should remain.
 - macOS prefers `tray-iconTemplate.png` (18px) with `tray-iconTemplate@2x.png` (36px). Preserve both representations and the template flag; normalizing to a single 18px PNG makes Retina menu bars blurry. The existing PNG normalization is an emergency fallback only for these platforms; Linux retains its existing path.

@@ -4,7 +4,7 @@ import {
   authService,
   type EmailVerificationStatus,
   type RegistrationStatus,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 type Feedback =
   "sent" | "invalid" | "exhausted" | "failed" | "unavailable" | "wait";

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
-import { apiGet, apiPost, ApiError } from "@lumoralingo/api";
+import { apiGet, apiPost, ApiError } from "@noquitlingo/api";
 import { createSqliteLocalDataStorage } from "../sqliteStorage";
 import type { LocalReadContext } from "../contracts";
 import type { CacheSqlConnection } from "../../clientCache/sqliteStorage";
@@ -17,8 +17,8 @@ import {
   synchronizeStatistics,
 } from "./statistics";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
 }));

@@ -14,8 +14,8 @@ import {
   authService,
   type ReviewWorkspaceEntry,
   type ReviewWorkspaceUnit,
-} from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   parseReviewBrowseLocation,
   reviewBrowseHref,
@@ -25,7 +25,7 @@ import {
   useReviewBrowseReadModel,
   type ReviewBrowseLocation,
   useCacheAdmission,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import AppTopNav from "../components/layout/AppTopNav";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
@@ -38,7 +38,7 @@ import {
   listPendingPodcastClipUploads,
   subscribePendingPodcastClipUploads,
 } from "../utils/podcastClipUploadQueue";
-import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
+import { isMessageDescriptor, type MessageDescriptor } from "@noquitlingo/i18n";
 
 export function ReviewWorkspaceLoading() {
   const { t } = useI18n();

@@ -7,10 +7,10 @@ import {
   FEEDBACK_IMAGE_ACCEPT,
   FEEDBACK_LIMITS,
   isFeedbackImageError,
-} from "@lumoralingo/api";
-import { refreshCapabilitiesOnRejection } from "@lumoralingo/shared/client-policy";
-import { useCacheAdmission, useFeedbackCapability } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { refreshCapabilitiesOnRejection } from "@noquitlingo/shared/client-policy";
+import { useCacheAdmission, useFeedbackCapability } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Dialog, DialogButton } from "../../components/ui/Dialog";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { useAuth } from "../../context/AuthContext";

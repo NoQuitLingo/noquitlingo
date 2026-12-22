@@ -6,7 +6,7 @@ import {
   type NormalizedMediaSegmentInput,
   type PlaybackActivityState,
   type StudyBasketItemActivityState,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { getActivityPlatform } from "./platform";
 
 interface MediaContentInput {

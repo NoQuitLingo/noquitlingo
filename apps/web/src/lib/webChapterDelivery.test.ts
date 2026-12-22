@@ -1,4 +1,4 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWebChapterDelivery } from "./webChapterDelivery";
 

@@ -53,8 +53,8 @@ vi.mock("../../api/auth", () => ({
   apiPut: apiPutMock,
 }));
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   sentenceStudyApi: sharedStudyMock,
   readingApi: readingApiMock,
 }));

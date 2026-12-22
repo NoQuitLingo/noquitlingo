@@ -1,4 +1,4 @@
-import type { PodcastClipPlanConfirmResponse } from "@lumoralingo/api";
+import type { PodcastClipPlanConfirmResponse } from "@noquitlingo/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -59,7 +59,7 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   AuthRuntimeChangedError: class extends Error {},
   authService: {
     captureRuntimeGuard: () => {

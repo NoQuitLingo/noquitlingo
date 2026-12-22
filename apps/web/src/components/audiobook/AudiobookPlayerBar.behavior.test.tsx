@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { AudiobookBook } from "@lumoralingo/api";
+import type { AudiobookBook } from "@noquitlingo/api";
 
 const mocks = vi.hoisted(() => ({
   playback: vi.fn(),

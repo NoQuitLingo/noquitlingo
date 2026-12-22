@@ -411,7 +411,7 @@ function typecheck(client) {
       "turbo",
       "run",
       "typecheck",
-      `--filter=@lumoralingo/${client}`,
+      `--filter=@noquitlingo/${client}`,
       "--concurrency=1",
     ],
     [client],
@@ -434,7 +434,7 @@ function vitestCheck(id, owner, files, extra = []) {
     [
       "pnpm",
       "--filter",
-      `@lumoralingo/${owner}`,
+      `@noquitlingo/${owner}`,
       "exec",
       "vitest",
       ...args,
@@ -499,7 +499,7 @@ export function planPreCommitCommands(
         [
           "pnpm",
           "--filter",
-          "@lumoralingo/web",
+          "@noquitlingo/web",
           "exec",
           "eslint",
           "--cache",
@@ -534,7 +534,7 @@ export function planPreCommitCommands(
       add(
         command(
           "web:" + script.replace(":", "-"),
-          ["pnpm", "--filter", "@lumoralingo/web", "run", script],
+          ["pnpm", "--filter", "@noquitlingo/web", "run", script],
           script === "lint:local-network" ? ["web", "shared"] : ["web"],
         ),
       );
@@ -559,7 +559,7 @@ export function planPreCommitCommands(
         [
           "pnpm",
           "--filter",
-          "@lumoralingo/mobile",
+          "@noquitlingo/mobile",
           "run",
           "test:jest",
           direct ? "--runTestsByPath" : "--findRelatedTests",
@@ -574,7 +574,7 @@ export function planPreCommitCommands(
     add(
       command(
         "mobile:lint",
-        ["pnpm", "--filter", "@lumoralingo/mobile", "lint"],
+        ["pnpm", "--filter", "@noquitlingo/mobile", "lint"],
         ["mobile"],
       ),
     );
@@ -611,7 +611,7 @@ export function planPreCommitCommands(
     add(
       command(
         "language-core:test",
-        ["pnpm", "--filter", "@lumoralingo/language-core", "test"],
+        ["pnpm", "--filter", "@noquitlingo/language-core", "test"],
         ["shared"],
       ),
     );
@@ -634,7 +634,7 @@ export function planPreCommitCommands(
       add(
         command(
           script,
-          ["pnpm", "--filter", "@lumoralingo/ui-tokens", "run", script],
+          ["pnpm", "--filter", "@noquitlingo/ui-tokens", "run", script],
           ["tokens"],
         ),
       );
@@ -741,7 +741,7 @@ export function planPreCommitCommands(
         [
           "pnpm",
           "--filter",
-          "@lumoralingo/web",
+          "@noquitlingo/web",
           "exec",
           "playwright",
           "test",
@@ -758,7 +758,7 @@ export function planPreCommitCommands(
     add(
       command(
         "web:pwa-build",
-        ["pnpm", "--filter", "@lumoralingo/web", "build"],
+        ["pnpm", "--filter", "@noquitlingo/web", "build"],
         ["web"],
       ),
     );
@@ -768,7 +768,7 @@ export function planPreCommitCommands(
         [
           "pnpm",
           "--filter",
-          "@lumoralingo/web",
+          "@noquitlingo/web",
           "exec",
           "playwright",
           "test",
@@ -785,7 +785,7 @@ export function planPreCommitCommands(
     add(
       command(
         "web:test-e2e-bootstrap",
-        ["pnpm", "--filter", "@lumoralingo/web", "test:e2e:bootstrap"],
+        ["pnpm", "--filter", "@noquitlingo/web", "test:e2e:bootstrap"],
         ["web"],
       ),
     );
@@ -802,7 +802,7 @@ export function planPreCommitCommands(
     add(
       command(
         "desktop:typecheck",
-        ["pnpm", "--filter", "@lumoralingo/desktop", "typecheck"],
+        ["pnpm", "--filter", "@noquitlingo/desktop", "typecheck"],
         ["desktop"],
       ),
     );
@@ -1158,10 +1158,10 @@ export async function runPreCommitGate({ cwd = process.cwd() } = {}) {
   )
     broaderChecks.push("pnpm test:ci");
   if (impact.browser)
-    broaderChecks.push("pnpm --filter @lumoralingo/web test:e2e");
+    broaderChecks.push("pnpm --filter @noquitlingo/web test:e2e");
   if (impact.pwa)
     broaderChecks.push(
-      "pnpm --filter @lumoralingo/web build && pnpm --filter @lumoralingo/web exec playwright test --config playwright.pwa.config.ts",
+      "pnpm --filter @noquitlingo/web build && pnpm --filter @noquitlingo/web exec playwright test --config playwright.pwa.config.ts",
     );
   const followup = broaderChecks.length
     ? `pre-commit: broad frontend change; only focused checks run here. Verify the final revision separately: ${broaderChecks.join("; ")}`

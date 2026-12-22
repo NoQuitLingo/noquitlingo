@@ -4,8 +4,8 @@ import {
   createCacheScope,
   createMemoryCacheStorage,
   epubStudyCatalogResource,
-} from "@lumoralingo/shared/client-cache";
-import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import { snapshotLocalResource } from "@noquitlingo/shared/local-data";
 import {
   businessJson,
   createWebLocalFixture,

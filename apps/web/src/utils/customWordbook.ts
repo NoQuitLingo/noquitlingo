@@ -1,4 +1,4 @@
-import { canonicalizeWordbookEntry } from "@lumoralingo/shared";
+import { canonicalizeWordbookEntry } from "@noquitlingo/shared";
 
 export {
   canonicalizeWordbookEntry,
@@ -6,7 +6,7 @@ export {
   extractCustomWordbookPhraseHighlights,
   toCustomWordbookSet,
   WordbookMatcher,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export const parseCustomWordbookText = (text: string): string[] => {
   return Array.from(

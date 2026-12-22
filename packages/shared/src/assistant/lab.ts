@@ -4,8 +4,8 @@ import {
   liveAssistantApi,
   type ClientCapabilities,
   type LiveAssistantModelId,
-} from "@lumoralingo/api";
-import type { I18nRuntime } from "@lumoralingo/i18n";
+} from "@noquitlingo/api";
+import type { I18nRuntime } from "@noquitlingo/i18n";
 import {
   getClientCapabilitiesSnapshot,
   watchClientOffer,

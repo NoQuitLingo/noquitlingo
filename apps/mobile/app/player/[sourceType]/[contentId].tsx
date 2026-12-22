@@ -37,8 +37,8 @@ import {
 import {
   lexicalFields,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
-import { useAssistantPlayback } from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/language-core";
+import { useAssistantPlayback } from "@noquitlingo/shared/assistant";
 import { useMutation } from "@tanstack/react-query";
 import {
   audiobookApi,
@@ -46,10 +46,10 @@ import {
   lexicalMasteryApi,
   podcastReviewApi,
   reviewApi,
-} from "@lumoralingo/api";
-import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { usePodcastStore, useSettingsStore } from "@noquitlingo/store";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   buildActiveSegmentLookup,
   buildAudiobookStudySourceId,
@@ -69,13 +69,13 @@ import {
   usePodcastClipPractice,
   usePodcastTranscriptAlignment,
   type LookupOrigin,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   createMediaActivityContribution,
   mediaActivity,
   type ActivityResourceRef,
   type MediaReplayTrigger,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import {
   trackEvent,
   trackScreenView,

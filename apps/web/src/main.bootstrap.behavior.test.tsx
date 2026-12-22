@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-dom/client", () => ({
   createRoot: () => ({ render: mocks.render }),
 }));
-vi.mock("@lumoralingo/i18n/react", () => ({ I18nProvider: () => null }));
+vi.mock("@noquitlingo/i18n/react", () => ({ I18nProvider: () => null }));
 vi.mock("./i18n/webI18n", () => ({ initializeWebI18n: mocks.locale }));
 vi.mock("./api/auth", () => ({
   initializeAuthBaseUrlFromStorage: mocks.bindBrowser,

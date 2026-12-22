@@ -1,7 +1,7 @@
 import {
   DEFAULT_LEARNING_LANGUAGE,
   isLearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { unsupportedDictionaryLookup } from "./dictionaryLookupReader";
 import type {
   DictionaryLookupOptions,

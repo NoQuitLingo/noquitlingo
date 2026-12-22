@@ -6,8 +6,8 @@ import {
   AuthSessionExpiredError,
   CACHED_SESSION_LEASE_MS,
   type VerifiedUserAdmission,
-} from "@lumoralingo/api";
-import { adoptProfileCapabilities } from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/api";
+import { adoptProfileCapabilities } from "@noquitlingo/shared/client-policy";
 import { zustandStorage } from "../../lib/storage";
 import type { AuthState, User } from "./types";
 

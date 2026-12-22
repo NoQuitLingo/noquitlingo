@@ -9,20 +9,20 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
+} from "@noquitlingo/shared/client-cache";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
 import {
   authService,
   publishApiMutation,
   notifyContentUploadBatchCompleted,
   type LocalSourceLibrarySource,
   type SourceShelfItem,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 import {
   createWebLocalFixture,
@@ -32,7 +32,7 @@ import {
   libraryPageLocalResource,
   synchronizeLibraryPage,
   registerLibraryPreparation,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 let business: WebLocalFixture;
 let removePreparation: (() => void) | undefined;
 const activityProbe = createCurrentActivityTestProbe();

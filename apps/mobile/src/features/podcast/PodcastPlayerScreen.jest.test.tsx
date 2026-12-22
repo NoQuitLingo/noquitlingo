@@ -20,8 +20,8 @@ import {
   highlightStateApi,
   podcastApi,
   type PodcastEpisode,
-} from "@lumoralingo/api";
-import { useSettingsStore } from "@lumoralingo/store";
+} from "@noquitlingo/api";
+import { useSettingsStore } from "@noquitlingo/store";
 
 import PodcastPlayerScreen from "../../../app/podcast/player";
 import { audioService } from "../../services/AudioService";
@@ -53,12 +53,12 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   highlightsLocalResource,
   podcastEpisodeLocalResource,
   synchronizePodcastFeed,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -132,13 +132,13 @@ const streaming = {
   mode: "streaming",
   max_seconds: 60,
 };
-jest.mock("@lumoralingo/shared/client-policy", () => ({
-  ...jest.requireActual("@lumoralingo/shared/client-policy"),
+jest.mock("@noquitlingo/shared/client-policy", () => ({
+  ...jest.requireActual("@noquitlingo/shared/client-policy"),
   useClientCapabilities: () => mockCapabilities(),
   getClientCapabilitiesSnapshot: () => mockCapabilities(),
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   authService: {
     captureRuntimeGuard: () => () => true,
     getSessionScope: () => mockScopeKey,
@@ -166,8 +166,8 @@ jest.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (uri?: string | null) =>
     uri?.startsWith("/") ? `https://api.test${uri}` : uri || undefined,
 }));
-jest.mock("@lumoralingo/shared", () => ({
-  ...jest.requireActual("@lumoralingo/shared"),
+jest.mock("@noquitlingo/shared", () => ({
+  ...jest.requireActual("@noquitlingo/shared"),
   useFavoriteEpisodeIds: () => ({ ids: mockFavoriteIds }),
   usePodcastMutations: () => ({
     addFavorite: mockAddFavorite,
@@ -179,7 +179,7 @@ jest.mock("@lumoralingo/shared", () => ({
     forwardSeconds: 30,
   }),
 }));
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   usePodcastStore: Object.assign(
     (selector: (state: typeof mockPodcastState) => unknown) =>
       require("react").useSyncExternalStore(

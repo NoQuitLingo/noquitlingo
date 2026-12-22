@@ -7,9 +7,9 @@ import {
   authService,
   AuthRuntimeChangedError,
   podcastApi,
-} from "@lumoralingo/api";
-import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
-import { assertSecurePodcastAudioUrl } from "@lumoralingo/shared/podcast-media";
+} from "@noquitlingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
+import { assertSecurePodcastAudioUrl } from "@noquitlingo/shared/podcast-media";
 import { resolveApiUrl } from "./backendEndpoint";
 import { reportWebActionFailure } from "./actionFailureReporting";
 import {

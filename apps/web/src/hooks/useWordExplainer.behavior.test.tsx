@@ -1,6 +1,6 @@
 import React from "react";
 import { render } from "@testing-library/react";
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
@@ -44,7 +44,7 @@ const analyticsMocks = vi.hoisted(() => ({
   trackEvent: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   createCachedDictionaryReader: cacheMocks.create,
   buildLookupObservationAnalyticsEvent: sharedMocks.buildLookupAnalytics,
   useWordExplainer: sharedMocks.useWordExplainer,

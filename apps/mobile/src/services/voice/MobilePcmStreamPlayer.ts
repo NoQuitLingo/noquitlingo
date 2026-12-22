@@ -1,4 +1,4 @@
-import { createPcmS16leWavHeader } from "@lumoralingo/api";
+import { createPcmS16leWavHeader } from "@noquitlingo/api";
 import {
   createAudioPlaylist,
   setAudioModeAsync,

@@ -1,4 +1,4 @@
-import { PODCAST_CLIP_MAX_BYTES } from "@lumoralingo/shared/local-data";
+import { PODCAST_CLIP_MAX_BYTES } from "@noquitlingo/shared/local-data";
 
 export const PODCAST_CLIP_WAVEFORM_PEAKS = 64;
 

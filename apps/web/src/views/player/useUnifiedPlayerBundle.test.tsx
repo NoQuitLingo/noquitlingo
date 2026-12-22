@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createClientReadQueryClient,
   useAudioPlayer,
-} from "@lumoralingo/shared";
-import { audiobookApi, authService } from "@lumoralingo/api";
+} from "@noquitlingo/shared";
+import { audiobookApi, authService } from "@noquitlingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
   playerCoreResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 const mocks = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
@@ -65,8 +65,8 @@ vi.mock("../../utils/localProgress", () => ({
 vi.mock("./podcastAudioSource", () => ({
   resolvePodcastAudioSource: mocks.resolvePodcastAudioSource,
 }));
-vi.mock("@lumoralingo/api", async (original) => {
-  const actual = await original<typeof import("@lumoralingo/api")>();
+vi.mock("@noquitlingo/api", async (original) => {
+  const actual = await original<typeof import("@noquitlingo/api")>();
   return {
     ...actual,
     audiobookApi: {
@@ -85,7 +85,7 @@ import {
   bindLocalDataRuntime,
   registerAudioContent,
   rememberActiveAudio,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import { createLocalSqliteFixture } from "../../../../../packages/shared/src/localData/testing/sqliteFixture";
 
 let disposePreparation: (() => void) | undefined;

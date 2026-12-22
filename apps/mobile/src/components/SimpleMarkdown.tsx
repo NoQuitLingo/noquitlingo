@@ -15,7 +15,7 @@ import {
   STREAMING_FADE_INITIAL_OPACITY,
   splitStreamingRevealPieces,
   type StreamingRevealRange,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { rgbaToken } from "../styles/tokens";
 import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";

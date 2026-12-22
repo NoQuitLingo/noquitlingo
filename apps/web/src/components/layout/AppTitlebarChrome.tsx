@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Maximize2, Minus, X } from "lucide-react";
 import { getCustomDesktopWindowControls } from "./desktopTitlebar";
 

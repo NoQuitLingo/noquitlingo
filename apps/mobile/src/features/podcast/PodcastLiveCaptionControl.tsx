@@ -1,7 +1,7 @@
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { LayoutText as Text } from "../../components/ui/ChromeText";
 import { Minus, Plus, Square } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import {

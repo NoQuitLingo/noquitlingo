@@ -17,20 +17,20 @@ import {
   screen,
   within,
 } from "@testing-library/react-native";
-import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
+import { useDownloadStore, useSettingsStore } from "@noquitlingo/store";
 import {
   aiConsentApi,
   podcastApi,
   podcastReviewApi,
   type AiConsentRead,
   type PodcastAlignmentResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
-import { createI18nRuntime, type I18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared/client-cache";
+import { createI18nRuntime, type I18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 import { LegendList } from "@legendapp/list/react-native";
 
 import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
@@ -243,8 +243,8 @@ jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
   useIsFocused: () => true,
 }));
-jest.mock("@lumoralingo/shared/client-policy", () => ({
-  ...jest.requireActual("@lumoralingo/shared/client-policy"),
+jest.mock("@noquitlingo/shared/client-policy", () => ({
+  ...jest.requireActual("@noquitlingo/shared/client-policy"),
   useClientCapabilities: () => ({
     features: mockAlignmentOffered
       ? {
@@ -257,8 +257,8 @@ jest.mock("@lumoralingo/shared/client-policy", () => ({
       : {},
   }),
 }));
-jest.mock("@lumoralingo/shared", () => ({
-  ...jest.requireActual("@lumoralingo/shared"),
+jest.mock("@noquitlingo/shared", () => ({
+  ...jest.requireActual("@noquitlingo/shared"),
   useLocalHighlights: () => ({ data: undefined }),
   useCollocationLoader: () => ({
     collocationStore: mockCollocationStore,
@@ -270,8 +270,8 @@ jest.mock("@lumoralingo/shared", () => ({
     actions: { load: jest.fn() },
   }),
 }));
-jest.mock("@lumoralingo/shared/current-activity", () => ({
-  ...jest.requireActual("@lumoralingo/shared/current-activity"),
+jest.mock("@noquitlingo/shared/current-activity", () => ({
+  ...jest.requireActual("@noquitlingo/shared/current-activity"),
   mediaActivity: {
     lookupOpened: jest.fn(),
     unclearMarked: jest.fn(),
@@ -355,12 +355,12 @@ jest.mock("../../currentActivity/useFocusedActivitySource", () => ({
 }));
 jest.mock("../ai-consent/useAiPermissions", () => ({
   useAiFeaturePermission: (
-    feature: import("@lumoralingo/shared").AiPermissionUse,
+    feature: import("@noquitlingo/shared").AiPermissionUse,
     active: boolean,
   ) =>
     jest
-      .requireActual<typeof import("@lumoralingo/shared")>(
-        "@lumoralingo/shared",
+      .requireActual<typeof import("@noquitlingo/shared")>(
+        "@noquitlingo/shared",
       )
       .useAiFeaturePermission(
         mockSubtitleCache,

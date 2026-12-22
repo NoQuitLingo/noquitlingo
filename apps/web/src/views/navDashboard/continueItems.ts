@@ -1,9 +1,9 @@
-import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
+import type { I18nRuntime, LocaleFormatter } from "@noquitlingo/i18n";
 import {
   applyEpubNextChapterHandoff,
   getContinueDisplayText,
   groupEpubContinueItems,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   BookOpen,
   FileText,

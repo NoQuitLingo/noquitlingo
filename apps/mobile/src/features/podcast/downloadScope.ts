@@ -1,4 +1,4 @@
-import type { ActiveDownload, DownloadedEpisode } from "@lumoralingo/store";
+import type { ActiveDownload, DownloadedEpisode } from "@noquitlingo/store";
 
 type ScopedItem = {
   scopeId?: string | null;

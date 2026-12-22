@@ -1,5 +1,5 @@
 {
-  "name": "@lumoralingo/glob-compat",
+  "name": "@noquitlingo/glob-compat",
   "version": "1.0.0",
   "private": true,
   "description": "Glob 7 call shapes still used by Jest 29 and Electron packaging tools",

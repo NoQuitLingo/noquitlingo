@@ -1,4 +1,4 @@
-import type { PodcastReviewClipResponse } from "@lumoralingo/api";
+import type { PodcastReviewClipResponse } from "@noquitlingo/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -27,7 +27,7 @@ vi.mock("idb-keyval", () => ({
   }),
 }));
 
-vi.mock("@lumoralingo/api", () => {
+vi.mock("@noquitlingo/api", () => {
   class ApiError extends Error {
     readonly status: number;
 
@@ -75,7 +75,7 @@ vi.mock("./podcastClipAudio", () => {
   };
 });
 
-import { ApiError } from "@lumoralingo/api";
+import { ApiError } from "@noquitlingo/api";
 import { PodcastClipAudioError } from "./podcastClipAudio";
 import {
   flushPendingPodcastClipUploads,

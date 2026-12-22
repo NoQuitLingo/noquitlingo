@@ -1,10 +1,10 @@
 import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet } from "react-native";
-import { authService, type PodcastFeed } from "@lumoralingo/api";
-import { usePodcastMutations } from "@lumoralingo/shared";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService, type PodcastFeed } from "@noquitlingo/api";
+import { usePodcastMutations } from "@noquitlingo/shared";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Plus, RefreshCw } from "lucide-react-native";
 
 import { IconButton } from "../../components/ui/IconButton";

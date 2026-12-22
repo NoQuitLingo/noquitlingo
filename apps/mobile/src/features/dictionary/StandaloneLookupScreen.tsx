@@ -11,12 +11,12 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
 import { Mic, Square, X } from "lucide-react-native";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   STANDALONE_LOOKUP_MAX_CHARACTERS,
   shouldLookupStandaloneDictionaries,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivitySource";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { StyledPressable } from "../../components/ui/StyledPressable";

@@ -8,7 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import type { AudiobookBook } from "@lumoralingo/api";
+import type { AudiobookBook } from "@noquitlingo/api";
 import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
 
 const mockRouter = {

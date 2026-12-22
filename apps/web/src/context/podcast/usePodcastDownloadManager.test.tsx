@@ -9,7 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
+import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
 
 const mocks = vi.hoisted(() => ({
   downloadEpisodeForRuntime: vi.fn(),

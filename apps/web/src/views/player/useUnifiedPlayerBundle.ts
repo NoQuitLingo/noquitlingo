@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { getActionFailureFeedback } from "@lumoralingo/shared/feedback";
-import { isInsecurePodcastAudioError } from "@lumoralingo/shared/podcast-media";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { getActionFailureFeedback } from "@noquitlingo/shared/feedback";
+import { isInsecurePodcastAudioError } from "@noquitlingo/shared/podcast-media";
 import {
   getAudiobookProgress,
   type AudiobookContentOrigin,

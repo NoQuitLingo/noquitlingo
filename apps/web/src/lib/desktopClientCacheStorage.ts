@@ -1,4 +1,4 @@
-import type { ClientCacheStorage } from "@lumoralingo/shared/client-cache";
+import type { ClientCacheStorage } from "@noquitlingo/shared/client-cache";
 import type { getDesktopClientCache } from "../utils/desktopBridge";
 
 /** Only transportable options cross preload. Signals and publication guards

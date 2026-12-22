@@ -50,7 +50,7 @@ try {
     console.error(
       `Generated token files are stale:\n${stale.map((file) => `- ${file}`).join("\n")}`,
     );
-    console.error("Run: pnpm --filter @lumoralingo/ui-tokens tokens:build");
+    console.error("Run: pnpm --filter @noquitlingo/ui-tokens tokens:build");
     process.exitCode = 1;
   } else {
     console.log("ui-tokens generated outputs are fresh");

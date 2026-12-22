@@ -2,7 +2,7 @@ import {
   buildReadingSentenceSpans,
   normalizePhrase,
   type ReadingSentenceOptions,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type { NativeSentenceTokenSpan } from "./types";
 
 /** Keep source geometry and host keys stable when decorations arrive. */

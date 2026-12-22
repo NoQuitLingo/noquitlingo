@@ -8,17 +8,17 @@ import {
   userEvent,
   waitFor,
 } from "@testing-library/react-native";
-import { useLibraryEntryRemoval } from "@lumoralingo/shared";
+import { useLibraryEntryRemoval } from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { LibraryEntryRemovalSheet } from "./LibraryEntryRemovalSheet";
 
 const mockRemove = jest.fn();
 let mockRuntime = 0;
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   authService: {
     captureRuntimeGuard: () => {
       const epoch = mockRuntime;

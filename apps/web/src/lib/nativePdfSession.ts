@@ -3,7 +3,7 @@ import {
   parsePdfReaderSession,
   pdfReaderSessionDeadline,
   type PdfReaderSession,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 
 let session: PdfReaderSession | null = null;
 let active = false;

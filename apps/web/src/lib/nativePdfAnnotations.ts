@@ -15,14 +15,14 @@ import {
   PDF_ANNOTATION_MAX_PENDING,
   type PdfAnnotationsErrorCode,
   type PdfAnnotationsPort,
-} from "@lumoralingo/shared/pdf-annotations";
+} from "@noquitlingo/shared/pdf-annotations";
 import {
   isPdfReaderSessionAdmitted,
   pdfReaderSessionDeadline,
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
   type PdfReaderSession,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 import {
   getNativePdfSession,
   isNativePdfSessionActive,

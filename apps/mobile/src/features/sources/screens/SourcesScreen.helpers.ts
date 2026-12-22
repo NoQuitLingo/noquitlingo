@@ -2,8 +2,8 @@ import { BookOpen, Headphones, Images } from "lucide-react-native";
 import type {
   LocalSourceLibraryCollection,
   SourceShelfItem,
-} from "@lumoralingo/api";
-import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
+} from "@noquitlingo/api";
+import type { I18nRuntime, LocaleFormatter } from "@noquitlingo/i18n";
 
 import type { ColorTokens } from "../../../styles/tokens";
 

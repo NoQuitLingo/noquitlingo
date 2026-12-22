@@ -1,13 +1,13 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
 import {
   getComicOcrItemJob,
   startComicOcrItemJob,
   subscribeComicOcrItemJob,
   type ContentOcrJobResponse,
 } from "../../api/comic";
-import { refreshCapabilitiesOnRejection } from "@lumoralingo/shared/client-policy";
+import { refreshCapabilitiesOnRejection } from "@noquitlingo/shared/client-policy";
 import { ConfirmDialog } from "../../components/ui";
 import { useToast } from "../../components/ui/Toast";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";

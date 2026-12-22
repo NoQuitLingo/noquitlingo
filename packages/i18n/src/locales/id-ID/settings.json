@@ -762,7 +762,7 @@
       "sectionTitle": "Sistem",
       "customDescription": "Hubungkan NoQuitLingo ke server lain, bukan server bawaan instalasi ini.",
       "designSystemTitle": "Sistem Desain",
-      "designSystemDescription": "Buka area ulasan Storybook lokal. Jalankan pnpm --filter @lumoralingo/web storybook terlebih dahulu.",
+      "designSystemDescription": "Buka area ulasan Storybook lokal. Jalankan pnpm --filter @noquitlingo/web storybook terlebih dahulu.",
       "openDesignSystem": "Buka Sistem Desain"
     },
     "desktop": {

@@ -2,10 +2,10 @@ import { playMobileHaptic } from "../../lib/mobileHaptics";
 import {
   type DictionaryRuntimeState,
   type DictionarySourceSummary,
-} from "@lumoralingo/api";
-import type { MessageDescriptor } from "@lumoralingo/i18n";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Cloud, Check, GripVertical } from "lucide-react-native";
 import {
   memo,

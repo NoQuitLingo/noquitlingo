@@ -1,4 +1,4 @@
-import { ApiError, isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
+import { ApiError, isUsageErrorCode, safeUsageParams } from "@noquitlingo/api";
 
 export interface SSEHandlers {
   onChunk?: (content: string) => void;

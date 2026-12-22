@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PodcastEpisode } from "@lumoralingo/api";
-import type { DownloadedEpisode } from "@lumoralingo/store";
+import type { PodcastEpisode } from "@noquitlingo/api";
+import type { DownloadedEpisode } from "@noquitlingo/store";
 
 import {
   resolvePodcastPlaybackSource,

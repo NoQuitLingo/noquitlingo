@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { Button } from "../../components/ui";
 import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";

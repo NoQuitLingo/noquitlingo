@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useHelpDisclosure } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useHelpDisclosure } from "@noquitlingo/shared";
 
 export function ReviewHelpDisclosure({
   identity,

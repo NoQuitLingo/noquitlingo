@@ -7,8 +7,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { SourceShelfItem } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { SourceShelfItem } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useBookFinale } from "./bookFinaleContext";
 import { BookFinaleOverlay } from "./BookFinaleOverlay";
 import "./readingFinale.css";

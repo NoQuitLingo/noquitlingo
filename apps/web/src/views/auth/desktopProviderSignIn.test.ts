@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { AuthRuntimeChangedError, RequestTimeoutError } from "@lumoralingo/api";
+import { AuthRuntimeChangedError, RequestTimeoutError } from "@noquitlingo/api";
 import { setDesktopLocalAuthRuntime } from "../../utils/desktopLocalAuthRuntime";
 import { signInWithDesktopProvider } from "./desktopProviderSignIn";
 

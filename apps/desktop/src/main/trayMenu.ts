@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions } from "electron";
-import type { MessageKey, MessageValues } from "@lumoralingo/i18n";
+import type { MessageKey, MessageValues } from "@noquitlingo/i18n";
 import type { DesktopTaskSummary } from "../shared/ipc";
 
 export const TRAY_CONTEXT_INSPECTOR_MENU_ID = "tray-context-inspector";

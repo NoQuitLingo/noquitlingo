@@ -2,12 +2,12 @@ import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
   PodcastClipShakeStrength,
-} from "@lumoralingo/shared";
-import type { LiveAssistantModelId } from "@lumoralingo/api";
-import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
-import type { ExplanationLocale } from "@lumoralingo/shared/language";
-import type { ThemePreference } from "@lumoralingo/shared/theme";
-import type { NanoVoiceId } from "@lumoralingo/shared/speech/nano/catalog";
+} from "@noquitlingo/shared";
+import type { LiveAssistantModelId } from "@noquitlingo/api";
+import type { SupportedUiLocale, UiLocalePreference } from "@noquitlingo/i18n";
+import type { ExplanationLocale } from "@noquitlingo/shared/language";
+import type { ThemePreference } from "@noquitlingo/shared/theme";
+import type { NanoVoiceId } from "@noquitlingo/shared/speech/nano/catalog";
 
 export interface SettingsState {
   betaFeaturesEnabled: boolean;

@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { normalizeBackendOrigin } from "@lumoralingo/shared";
+import { normalizeBackendOrigin } from "@noquitlingo/shared";
 import {
   initializeAuthBaseUrlFromSettings,
   persistStoredBackendOverrideSettings,

@@ -1,4 +1,4 @@
-import { PLAYBACK_RATES } from "@lumoralingo/shared";
+import { PLAYBACK_RATES } from "@noquitlingo/shared";
 
 export type PlaybackRateDirection = "decrease" | "increase";
 

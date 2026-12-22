@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AppState, Platform, type AppStateStatus } from "react-native";
-import type { PodcastClipShakeStrength } from "@lumoralingo/shared";
+import type { PodcastClipShakeStrength } from "@noquitlingo/shared";
 import { createPodcastClipShakeDetector } from "./podcastClipShakeDetector";
 
 // Expo's Android throttle uses elapsed > interval. Leave margin below the

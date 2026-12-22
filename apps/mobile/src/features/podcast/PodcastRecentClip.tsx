@@ -21,11 +21,11 @@ import {
   authService,
   lexicalMasteryApi,
   type PodcastRecentQuestionRequest,
-} from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { lexicalFields } from "@lumoralingo/language-core";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
+} from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { lexicalFields } from "@noquitlingo/language-core";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { usePodcastStore, useSettingsStore } from "@noquitlingo/store";
 import {
   buildRecentPodcastLookup,
   recentPodcastLanguage,
@@ -35,7 +35,7 @@ import {
   useRecentPodcastClipSave,
   useRecentPodcastQuestions,
   type PodcastRecentTranscription,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useModalSheetMotion } from "../../components/ui/useModalSheetMotion";
 import { DictionaryModal } from "../../components/DictionaryModal";
 import {

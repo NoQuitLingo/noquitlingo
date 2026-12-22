@@ -11,12 +11,12 @@ jest.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: (...args: unknown[]) => mockPick(...args),
 }));
 let mockEpoch = 1;
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   authService: { captureRuntimeGuard: () => () => true },
   feedbackApi: { submit: (...args: unknown[]) => mockSubmit(...args) },
 }));
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   useAuthStore: () => ({
     sessionScope: "a",
     user: {
@@ -26,7 +26,7 @@ jest.mock("@lumoralingo/store", () => ({
     },
   }),
 }));
-jest.mock("@lumoralingo/shared", () => ({
+jest.mock("@noquitlingo/shared", () => ({
   useCacheAdmission: () => ({ epoch: mockEpoch }),
   useFeedbackCapability: () => ({
     data: { enabled: true },

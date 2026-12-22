@@ -3,7 +3,7 @@ import type {
   components,
   LearningReceipt,
   VocabularyLogWriteResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { expect, type Page, type Route } from "@playwright/test";
 import {
   fulfillClientCapabilitiesRoute,

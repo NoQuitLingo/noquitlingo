@@ -7,7 +7,7 @@ import {
   CacheReadError,
   CLIENT_CACHE_LIMITS,
   type ClientReadCache,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   beginPreviewDiagnostics,
   PREVIEW_DIAGNOSTICS_ENABLED,

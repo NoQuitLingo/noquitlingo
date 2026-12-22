@@ -1,6 +1,6 @@
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { UsageAnalytics } from "@lumoralingo/shared/telemetry";
+import { UsageAnalytics } from "@noquitlingo/shared/telemetry";
 import { AnalyticsRuntimeHost } from "./AnalyticsRuntimeHost";
 import { webUsageActivity } from "./invitationActivity";
 

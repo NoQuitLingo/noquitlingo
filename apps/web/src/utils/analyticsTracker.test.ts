@@ -29,7 +29,7 @@ const {
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   analyticsApi: {
     batchEvents: batchEventsMock,
   },

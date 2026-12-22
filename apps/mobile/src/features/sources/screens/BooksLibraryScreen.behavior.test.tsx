@@ -13,27 +13,27 @@ import {
   notifyContentUploadBatchCompleted,
   publishApiMutation,
   type LocalSourceLibrarySource,
-} from "@lumoralingo/api";
-import { useAuthStore } from "@lumoralingo/store";
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/api";
+import { useAuthStore } from "@noquitlingo/store";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 import { QueryClientProvider, notifyManager } from "@tanstack/react-query";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 import { renderWithProviders as renderNativeProviders } from "../../../test/renderWithProviders";
 import { colorTokensByTheme } from "../../../styles/tokens";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
-import { aiConsentApi } from "@lumoralingo/api";
+import { aiConsentApi } from "@noquitlingo/api";
 import {
   dismissActiveNativeNotice,
   getActiveNativeNotice,
   resetNativeNoticesForTests,
 } from "../../../components/ui/nativeNotice";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import {
   subscribeLibraryReadTrace,
   type LibraryViewObservation,
@@ -333,8 +333,8 @@ vi.mock("../../content-upload/MobileContentUploadProvider", () => ({
   }),
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   authFetch: cacheFixture.request,
   localStorageAdapter: {
     getItem: vi.fn(async () => null),
@@ -364,12 +364,12 @@ vi.mock("@lumoralingo/api", async (importOriginal) => ({
   },
   aiConsentApi: { read: vi.fn() },
   libraryEntriesApi: {
-    ...(await importOriginal<typeof import("@lumoralingo/api")>())
+    ...(await importOriginal<typeof import("@noquitlingo/api")>())
       .libraryEntriesApi,
     remove: sourcesScreenMocks.removeLibraryEntry,
   },
   sourcesApi: {
-    ...(await importOriginal<typeof import("@lumoralingo/api")>()).sourcesApi,
+    ...(await importOriginal<typeof import("@noquitlingo/api")>()).sourcesApi,
     applyLibraryCollectionAI: sourcesScreenMocks.applyLibraryCollectionAI,
     applyPendingLibraryCollectionAI:
       sourcesScreenMocks.applyPendingLibraryCollectionAI,

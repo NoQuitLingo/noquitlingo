@@ -19,7 +19,7 @@ vi.mock("./auth", () => ({
 const DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
 vi.mock("../lib/webClientCache", async () => {
   const { ClientReadCache, createMemoryCacheStorage, createCacheScope } =
-    await import("@lumoralingo/shared/client-cache");
+    await import("@noquitlingo/shared/client-cache");
   const cache = new ClientReadCache(createMemoryCacheStorage());
   cache.setScope(createCacheScope("https://pdf.test", "reader"));
   return { getWebClientCache: () => cache };

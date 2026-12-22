@@ -4,8 +4,8 @@ import {
   useLabEpisodes,
   type LabWorkbench,
   type Name,
-} from "@lumoralingo/shared/assistant";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared/assistant";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Button, Input, Select } from "../../components/ui";
 
 function Panel({

@@ -1,16 +1,16 @@
-import { podcastApi } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { podcastApi } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   useClientReadQuery,
   usePodcastFavoritesReadModel,
   podcastQueryKeys,
   type UsePodcastSearchOptions,
   type PodcastQueryScopeOptions,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   podcastTrendingResource,
   podcastCategoriesResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { loadOnlinePodcastPreview } from "./podcastReadNetwork";
 
@@ -98,4 +98,4 @@ export function useMobilePodcastFavorites(
   };
 }
 
-export { readPodcastLibraryEpisodes as readMobilePodcastLibraryEpisodes } from "@lumoralingo/shared/local-data";
+export { readPodcastLibraryEpisodes as readMobilePodcastLibraryEpisodes } from "@noquitlingo/shared/local-data";

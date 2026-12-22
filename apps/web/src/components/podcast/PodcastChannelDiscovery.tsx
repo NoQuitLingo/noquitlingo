@@ -13,10 +13,10 @@ import {
   authService,
   type PodcastCategory,
   type PodcastDiscoveryEntry,
-} from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { classifyPodcastSearchInput } from "@lumoralingo/shared";
+} from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { classifyPodcastSearchInput } from "@noquitlingo/shared";
 
 import * as podcastApi from "../../api/podcast";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";

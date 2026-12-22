@@ -3,7 +3,7 @@ import {
   isLearningLanguage,
   resolveLanguageContext,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { apiGet, apiPost, ApiError, authService } from "../auth";
 import { publishApiMutation } from "../apiMutations";
 import type { components } from "../schema";

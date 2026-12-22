@@ -1,12 +1,12 @@
 import { router } from "expo-router";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import {
   aiConsentPromptCopy,
   useAiPermissions as useScopedAiPermissions,
   useAiFeaturePermission as useScopedFeaturePermission,
   type AiPermissionUse,
   type AiConsentPolicy,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { getMobileI18nRuntime } from "../../i18n/mobileI18n";
@@ -14,7 +14,7 @@ import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { mobileRoutes } from "../../navigation/routes";
 import { mobileConsent } from "./offlineAiConsent";
 
-export type { AiFeaturePermission } from "@lumoralingo/shared";
+export type { AiFeaturePermission } from "@noquitlingo/shared";
 
 export const mobilePolicy: AiConsentPolicy = {
   store: mobileConsent,

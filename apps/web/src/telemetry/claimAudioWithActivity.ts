@@ -1,4 +1,4 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { webAudioOwnership } from "../services/WebAudioOwnership";
 import { observeWebActualAudio } from "./webActualAudio";
 

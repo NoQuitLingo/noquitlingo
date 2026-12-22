@@ -1,6 +1,6 @@
 import type { AppStateStatus } from "react-native";
-import type { SyncedPreferencesSnapshot } from "@lumoralingo/api";
-import type { ClientReadCache } from "@lumoralingo/shared/client-cache";
+import type { SyncedPreferencesSnapshot } from "@noquitlingo/api";
+import type { ClientReadCache } from "@noquitlingo/shared/client-cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Transform the real adapter/SQL graph during collection, not within a
@@ -55,13 +55,13 @@ async function createRuntime() {
   // All adapters belong to this module lifetime, including the global business
   // owner used by root hooks. Native storage/Media3 are not opened by this test.
   const { AppState } = await import("react-native");
-  const { authService, preferencesApi } = await import("@lumoralingo/api");
+  const { authService, preferencesApi } = await import("@noquitlingo/api");
   const { ACCOUNT_REGISTRY_STORAGE_KEY, buildSyncedPreferencesStorageKey } =
-    await import("@lumoralingo/shared");
+    await import("@noquitlingo/shared");
   const { ClientReadCache, createMemoryCacheStorage, createCacheScope } =
-    await import("@lumoralingo/shared/client-cache");
+    await import("@noquitlingo/shared/client-cache");
   const { useSettingsStore, useAuthStore, waitForSettingsStoreHydration } =
-    await import("@lumoralingo/store");
+    await import("@noquitlingo/store");
   const { mobileStorageAsync, mobileMMKV } = await import("./mmkvStorage");
   const { createMobileLocalFixture } = await import("../test/localDataFixture");
   const {
@@ -342,7 +342,7 @@ describe("mobile account preference synchronization", () => {
         uiLocalePreference: { id: expect.any(String), value: "ar-SA" },
       },
     });
-    const { preferenceJournal } = await import("@lumoralingo/shared");
+    const { preferenceJournal } = await import("@noquitlingo/shared");
     const reopened = preferenceJournal(
       { ...runtime.storage },
       { backendOrigin: account.backendBaseUrl, userId: account.id },

@@ -4,7 +4,7 @@ import type {
   UpdateCheckRequest,
   UpdateCheckResponse,
   UpdateOffer,
-} from "@lumoralingo/shared/updates";
+} from "@noquitlingo/shared/updates";
 
 // Update discovery stays pinned even when sign-in uses a self-hosted server.
 export const OFFICIAL_UPDATE_ORIGIN = "https://api.noquitlingo.net";

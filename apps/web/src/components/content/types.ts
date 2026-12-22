@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import type { SourceTextLayout, ReadingTextLayout } from "@lumoralingo/shared";
+import type { SourceTextLayout, ReadingTextLayout } from "@noquitlingo/shared";
 
 // ============================================================
 // Source & Block Types (Mirror backend enums)

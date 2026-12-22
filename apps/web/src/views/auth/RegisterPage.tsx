@@ -11,11 +11,11 @@ import {
   AuthRuntimeChangedError,
   SIGNUP_TERMS_VERSION,
   type RegistrationStatus,
-} from "@lumoralingo/api";
-import { signupInviteErrorKey, useRetryCountdown } from "@lumoralingo/shared";
+} from "@noquitlingo/api";
+import { signupInviteErrorKey, useRetryCountdown } from "@noquitlingo/shared";
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import { message, type MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message, type MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   AuthPageFrame,
   AuthPanel,

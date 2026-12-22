@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useLocation } from "react-router-dom";
 import { useDesktopSessionRecovery } from "../../hooks/useDesktopSessionRecovery";
 import { useToast } from "../ui/Toast";

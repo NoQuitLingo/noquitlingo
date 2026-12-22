@@ -3,9 +3,9 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
-import { podcastPlaylistsLocalResource } from "@lumoralingo/shared/local-data";
-import type { ClientReadCache } from "@lumoralingo/shared/client-cache";
+import { authService } from "@noquitlingo/api";
+import { podcastPlaylistsLocalResource } from "@noquitlingo/shared/local-data";
+import type { ClientReadCache } from "@noquitlingo/shared/client-cache";
 import {
   createPodcastBusinessFixture,
   podcastTestCache,
@@ -18,8 +18,8 @@ const mocks = vi.hoisted(() => ({
   apiPost: vi.fn(),
   playEpisode: vi.fn(),
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: mocks.apiGet,
   apiPost: mocks.apiPost,
 }));

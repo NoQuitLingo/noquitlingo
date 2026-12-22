@@ -3,14 +3,14 @@ import {
   getLocalLearningAccess,
   runWithRequestDeadline,
   type components,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { getPlatformAdapter } from "../platform/adapter";
 import { materialLanguage } from "../language/learningLanguage";
 import {
   DEFAULT_LEARNING_LANGUAGE,
   isLearningLanguage,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import {
   createReadingBookmarkController,
   readingBookmarkIdentity,

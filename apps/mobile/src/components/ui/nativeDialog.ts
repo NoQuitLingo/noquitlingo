@@ -1,4 +1,4 @@
-import type { MessageDescriptor } from "@lumoralingo/i18n";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
 
 export type NativeDialogRole = "default" | "destructive";
 export type NativeDialogText = string | MessageDescriptor;

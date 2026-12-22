@@ -1,5 +1,5 @@
-import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
-import { useSettingsStore } from "@lumoralingo/store";
+import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
+import { useSettingsStore } from "@noquitlingo/store";
 
 export async function canUsePodcastAudioRelay(isCurrent: () => boolean) {
   const optedIn = () =>

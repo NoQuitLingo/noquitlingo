@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react-native";
 
 import PodcastPlaylistDetailScreen from "../../../app/podcast/playlist/[playlistId]";
-import { podcastApi } from "@lumoralingo/api";
+import { podcastApi } from "@noquitlingo/api";
 import { audioService } from "../../services/AudioService";
 import {
   getPlaylistById,
@@ -23,7 +23,7 @@ import {
 const mockEpisodeSource = { source: "network", refreshFailed: false };
 jest.mock("./libraryQueries", () => ({
   readMobilePodcastLibraryEpisodes: async (ids: number[]) => ({
-    data: await require("@lumoralingo/api").podcastApi.getEpisodesBatch(ids),
+    data: await require("@noquitlingo/api").podcastApi.getEpisodesBatch(ids),
     ...mockEpisodeSource,
   }),
 }));
@@ -59,7 +59,7 @@ jest.mock("lucide-react-native", () => {
 
 jest.mock("react-native-sortables");
 
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   authService: { captureRuntimeGuard: () => () => true },
   podcastApi: {
     getEpisodesBatch: jest.fn(),

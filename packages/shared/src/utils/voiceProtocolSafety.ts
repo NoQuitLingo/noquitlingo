@@ -1,4 +1,4 @@
-import { isUsageErrorCode } from "@lumoralingo/api";
+import { isUsageErrorCode } from "@noquitlingo/api";
 
 const SAFE_VOICE_ERROR_CODES = new Set([
   "unauthorized",

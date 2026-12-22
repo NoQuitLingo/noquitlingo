@@ -1,5 +1,5 @@
 import type { StyleProp, TextStyle } from "react-native";
-import { usePacedStreamingTextReveal } from "@lumoralingo/shared";
+import { usePacedStreamingTextReveal } from "@noquitlingo/shared";
 
 import { SimpleMarkdown } from "./SimpleMarkdown";
 

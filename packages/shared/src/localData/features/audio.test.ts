@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
-import { audiobookApi } from "@lumoralingo/api";
+import { audiobookApi } from "@noquitlingo/api";
 import { bindLocalDataRuntime, LocalDataRuntime } from "../runtime";
 import type { PreparationRecipe } from "../contracts";
 import {

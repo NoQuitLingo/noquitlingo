@@ -2,8 +2,8 @@ import {
   PAGE_IMAGE_CACHE_LIMITS,
   PDF_PAGE_PART_BYTES,
   type PdfPagePart,
-} from "@lumoralingo/shared/client-cache";
-import type { PdfReaderSession } from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/client-cache";
+import type { PdfReaderSession } from "@noquitlingo/shared/pdf-reader";
 import { getMobilePageImageCache } from "../../lib/mobileClientCache";
 import { createMobileImageResource } from "../../lib/mobileImageResource";
 import { buildMobileContentAssetUrl } from "../visual-reading/comicAssetUrl";

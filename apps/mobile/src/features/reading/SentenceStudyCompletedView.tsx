@@ -1,7 +1,7 @@
 import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { CheckCircle } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { SentenceStudyCompletionState } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { SentenceStudyCompletionState } from "@noquitlingo/shared";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 export function SentenceStudyCompletedView({

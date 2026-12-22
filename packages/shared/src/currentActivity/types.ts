@@ -1,4 +1,4 @@
-import type { MessageDescriptor } from "@lumoralingo/i18n";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
 
 export type ActivityPlatform = "web" | "mobile" | "desktop";
 
@@ -17,7 +17,7 @@ export type ActivityAttention = "focused" | "visible" | "background" | "stale";
 
 export interface ActivityResourceRef {
   learningLanguage?:
-    import("@lumoralingo/language-core").LearningLanguage | null;
+    import("@noquitlingo/language-core").LearningLanguage | null;
   type:
     | "article"
     | "source"

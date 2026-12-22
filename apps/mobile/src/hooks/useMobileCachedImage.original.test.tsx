@@ -12,7 +12,7 @@ import {
   MediaReadCache,
   PAGE_IMAGE_CACHE_LIMITS,
   type MediaStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { CachedPageImage } from "../components/CachedPageImage";
 import { createMobileImageResource } from "../lib/mobileImageResource";
 import { createMobileTransientCover } from "../lib/mobileTransientCover";
@@ -35,8 +35,8 @@ vi.mock("expo-crypto", async () => {
   };
 });
 vi.mock("expo/fetch", () => ({ fetch: fixture.fetch }));
-vi.mock("@lumoralingo/api", async (load) => ({
-  ...(await load<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (load) => ({
+  ...(await load<typeof import("@noquitlingo/api")>()),
   authService: {
     getBaseUrl: () => "https://backend.test",
     captureRuntimeGuard: () => {

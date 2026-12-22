@@ -1,5 +1,5 @@
 {
-  "name": "@lumoralingo/desktop",
+  "name": "@noquitlingo/desktop",
   "version": "1.0.0",
   "lumoralingo": {
     "minimumServerVersion": null
@@ -21,7 +21,7 @@
     "desktop:runtime:ensure": "node scripts/ensure-electron-runtime.mjs",
     "desktop:dev:preflight": "node scripts/desktop-dev-preflight.mjs",
     "dev": "pnpm run desktop:dev:preflight && electron-vite dev",
-    "dev:full": "pnpm run desktop:dev:preflight && concurrently -k \"pnpm --filter @lumoralingo/backend dev\" \"pnpm --filter @lumoralingo/web exec vite --host 127.0.0.1 --port 5173 --strictPort\" \"wait-on tcp:5173 tcp:8000 && electron-vite dev\"",
+    "dev:full": "pnpm run desktop:dev:preflight && concurrently -k \"pnpm --filter @noquitlingo/backend dev\" \"pnpm --filter @noquitlingo/web exec vite --host 127.0.0.1 --port 5173 --strictPort\" \"wait-on tcp:5173 tcp:8000 && electron-vite dev\"",
     "dev:unsafe-linux": "pnpm run desktop:runtime:ensure && node scripts/linux-unsafe-dev.mjs",
     "sandbox:doctor": "node scripts/linux-sandbox-doctor.mjs",
     "sandbox:setup:apparmor": "pnpm run desktop:runtime:ensure && node scripts/linux-sandbox-apparmor.mjs setup",
@@ -40,7 +40,7 @@
     "test:runtime": "node --test scripts/windows-release-check.test.mjs scripts/desktop-settings.test.mjs && pnpm run desktop:runtime:ensure && pnpm build && node scripts/audio-network.e2e.mjs && node scripts/smoke-test.mjs",
     "test:smoke": "pnpm run test:runtime",
     "test:e2e:local-recovery": "node scripts/local-recovery.e2e.mjs",
-    "test:e2e:cache": "pnpm run desktop:runtime:ensure && pnpm --filter @lumoralingo/web build && pnpm build && node scripts/client-cache-first-paint.e2e.mjs",
+    "test:e2e:cache": "pnpm run desktop:runtime:ensure && pnpm --filter @noquitlingo/web build && pnpm build && node scripts/client-cache-first-paint.e2e.mjs",
     "verify:linux-package": "node scripts/verify-linux-package.mjs --runtime",
     "test:linux-sandbox-runtime": "node scripts/verify-linux-sandbox-runtime.mjs --allow-blocked-host",
     "test:linux-sandbox-runtime:required": "node scripts/verify-linux-sandbox-runtime.mjs --require",
@@ -54,8 +54,8 @@
     "test:e2e:reading-lookup": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/activity-journey-runner.mjs activity-journeys/reading-lookup-feedback.mjs",
     "test:audio-network": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/audio-network.e2e.mjs",
     "test:e2e:podcast-intensive": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/podcast-intensive-analytics.e2e.mjs",
-    "test:e2e:podcast-intensive:full": "pnpm run desktop:runtime:ensure && pnpm --filter @lumoralingo/web build && pnpm build && node scripts/podcast-intensive-full-player.e2e.mjs",
-    "test:e2e:podcast-clip": "pnpm run desktop:runtime:ensure && pnpm --filter @lumoralingo/web build && pnpm build && node scripts/podcast-clip-v1.e2e.mjs",
+    "test:e2e:podcast-intensive:full": "pnpm run desktop:runtime:ensure && pnpm --filter @noquitlingo/web build && pnpm build && node scripts/podcast-intensive-full-player.e2e.mjs",
+    "test:e2e:podcast-clip": "pnpm run desktop:runtime:ensure && pnpm --filter @noquitlingo/web build && pnpm build && node scripts/podcast-clip-v1.e2e.mjs",
     "diagnose:activity-journey": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/activity-journey-runner.mjs",
     "diagnose:activity-journeys": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/activity-journey-orchestrator.mjs",
     "list:activity-journeys": "node scripts/activity-journey-orchestrator.mjs --list",
@@ -65,10 +65,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@lumoralingo/language-core": "workspace:*",
-    "@lumoralingo/i18n": "workspace:*",
-    "@lumoralingo/shared": "workspace:*",
-    "@lumoralingo/ui-tokens": "workspace:*",
+    "@noquitlingo/language-core": "workspace:*",
+    "@noquitlingo/i18n": "workspace:*",
+    "@noquitlingo/shared": "workspace:*",
+    "@noquitlingo/ui-tokens": "workspace:*",
     "electron-updater": "^6.8.9"
   },
   "devDependencies": {

@@ -67,7 +67,7 @@ function main() {
 
   const dataSeparator = isWin ? ";" : ":";
 
-  runCommand("pnpm", ["--filter", "@lumoralingo/web", "build"]);
+  runCommand("pnpm", ["--filter", "@noquitlingo/web", "build"]);
   if (!existsSync(webDistDir)) {
     throw new Error(`Web dist directory not found at ${webDistDir}`);
   }

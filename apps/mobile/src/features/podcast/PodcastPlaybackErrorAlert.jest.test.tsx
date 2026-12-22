@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { type PodcastPlaybackError, usePodcastStore } from "@lumoralingo/store";
+import { type PodcastPlaybackError, usePodcastStore } from "@noquitlingo/store";
 
 jest.mock("../../services/AudioService", () => ({
   audioService: {

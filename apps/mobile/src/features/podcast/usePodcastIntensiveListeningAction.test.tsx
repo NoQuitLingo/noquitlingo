@@ -41,8 +41,8 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@lumoralingo/shared/client-policy", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/shared/client-policy")>()),
+vi.mock("@noquitlingo/shared/client-policy", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/shared/client-policy")>()),
   useClientCapabilities: mocks.capabilities,
   ensureClientCapabilities: async () => mocks.capabilities(),
 }));
@@ -72,8 +72,8 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   authService: {
     captureRuntimeGuard: () => {
       const runtime = mocks.runtime;
@@ -89,14 +89,14 @@ vi.mock("@lumoralingo/api", async (importOriginal) => ({
   },
 }));
 
-vi.mock("@lumoralingo/store", () => {
+vi.mock("@noquitlingo/store", () => {
   const useDownloadStore = (selector: (state: unknown) => unknown) =>
     selector(mocks.storeState);
   useDownloadStore.getState = () => mocks.storeState;
   return { useDownloadStore };
 });
 
-vi.mock("@lumoralingo/shared/current-activity", () => ({
+vi.mock("@noquitlingo/shared/current-activity", () => ({
   podcastTaskActivity: {
     transcriptionStarted: mocks.transcriptionStarted,
     transcriptionStage: mocks.transcriptionStage,

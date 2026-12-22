@@ -15,14 +15,14 @@ import {
   type PodcastDiscoveryEntry,
   type PodcastFeed,
   type ApiRequestInit,
-} from "@lumoralingo/api";
-import { podcastActivity } from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/api";
+import { podcastActivity } from "@noquitlingo/shared/current-activity";
 import {
   expirePodcastPositionPreviews,
   getLocalDataRuntime,
   refreshPodcastRecentlyPlayedAfterCompletion,
   unsubscribePodcastFeed,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import { isDesktopRuntime } from "../utils/desktopBridge";
 import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
 import { readPodcastPreview } from "../lib/podcastPreviewRead";

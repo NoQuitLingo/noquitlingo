@@ -3,21 +3,21 @@ import {
   colorTokensByTheme as generatedColorTokensByTheme,
   defaultThemeId as generatedDefaultThemeId,
   themeIds as generatedThemeIds,
-} from "@lumoralingo/ui-tokens/generated/rn";
-import { shadowTokensByTheme as generatedShadowTokensByTheme } from "@lumoralingo/ui-tokens/generated/rn/shadows";
-import { themeVariablesByTheme as generatedThemeVariablesByTheme } from "@lumoralingo/ui-tokens/generated/nativewind/theme-vars";
+} from "@noquitlingo/ui-tokens/generated/rn";
+import { shadowTokensByTheme as generatedShadowTokensByTheme } from "@noquitlingo/ui-tokens/generated/rn/shadows";
+import { themeVariablesByTheme as generatedThemeVariablesByTheme } from "@noquitlingo/ui-tokens/generated/nativewind/theme-vars";
 import {
   DEFAULT_THEME_ID,
   THEME_IDS,
   type ThemeId,
-} from "@lumoralingo/shared/theme";
+} from "@noquitlingo/shared/theme";
 
 export {
   motionTokens,
   radiusTokens,
   rgbaToken,
   spacingTokens,
-} from "@lumoralingo/ui-tokens/generated/rn";
+} from "@noquitlingo/ui-tokens/generated/rn";
 
 export type ColorTokens = (typeof generatedColorTokensByTheme)[ThemeId];
 

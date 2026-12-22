@@ -3,7 +3,7 @@ import type { UpsertLookupInput } from "./lookupItems";
 import type {
   OpenLookupInput,
   ReadingWordWiseController,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export type ReadingMarkerTapMode = {
   markerModeEnabled: boolean;

@@ -1,4 +1,4 @@
-import { ApiError, authService, setContinueVisibility } from "@lumoralingo/api";
+import { ApiError, authService, setContinueVisibility } from "@noquitlingo/api";
 import type {
   NavigationContinueItem,
   NavigationContinueResponse,

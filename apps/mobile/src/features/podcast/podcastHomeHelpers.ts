@@ -1,5 +1,5 @@
-import type { PodcastEpisode, PodcastFavoriteItem } from "@lumoralingo/api";
-import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
+import type { PodcastEpisode, PodcastFavoriteItem } from "@noquitlingo/api";
+import type { I18nRuntime, LocaleFormatter } from "@noquitlingo/i18n";
 
 export const PODCAST_DISCOVERY_LIMIT = 100;
 

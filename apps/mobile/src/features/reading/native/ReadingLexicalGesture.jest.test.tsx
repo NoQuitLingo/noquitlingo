@@ -4,7 +4,7 @@ import { StyleSheet, Text } from "react-native";
 import {
   createReadingWordWise,
   ReadingWordWiseContext,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { applyReadingMarkerTap } from "../markerMode";
 import { useReadingLookupCount } from "../useReadingLookupCount";
 import {

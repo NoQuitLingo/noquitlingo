@@ -1,4 +1,4 @@
-import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+import { createTestI18nRuntime } from "@noquitlingo/i18n/testing";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {

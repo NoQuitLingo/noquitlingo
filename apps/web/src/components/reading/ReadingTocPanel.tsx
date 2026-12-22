@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import {
@@ -6,7 +6,7 @@ import {
   findActiveEpubTocItem,
   flattenEpubToc,
   type EpubTocItem,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export type ReadingTocItemAction =
   | {

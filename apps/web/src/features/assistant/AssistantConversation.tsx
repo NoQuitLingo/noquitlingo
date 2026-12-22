@@ -7,12 +7,12 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUp, Square, X } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   type AssistantController,
   type Target,
   type ToolUse,
-} from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/shared/assistant";
 
 export type StudyReport = {
   target: Extract<Target, { kind: "statistics" }>;

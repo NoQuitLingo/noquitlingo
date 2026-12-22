@@ -6,15 +6,15 @@ import {
   type PanGesture,
 } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useHelpDisclosure } from "@lumoralingo/shared";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useHelpDisclosure } from "@noquitlingo/shared";
 import type {
   DictionaryHtmlBody,
   LocalDictionaryErrorCode,
-} from "@lumoralingo/shared/local-dictionaries";
-import { dictionaryRequestId } from "@lumoralingo/shared/local-dictionaries/reader";
-import { useDeviceDictionaryEntries } from "@lumoralingo/shared/local-dictionaries/entries-view-model";
+} from "@noquitlingo/shared/local-dictionaries";
+import { dictionaryRequestId } from "@noquitlingo/shared/local-dictionaries/reader";
+import { useDeviceDictionaryEntries } from "@noquitlingo/shared/local-dictionaries/entries-view-model";
 import { localDictionaryPort } from "../../modules/local-dictionaries";
 import { getLocalDictionaryView } from "../../modules/local-dictionaries/src/LocalDictionaryView";
 import { useMobileTheme } from "../theme/mobileThemeContext";

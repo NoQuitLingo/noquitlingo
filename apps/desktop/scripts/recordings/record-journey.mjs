@@ -165,9 +165,9 @@ async function main() {
   });
   if (values.help) {
     console.log(`Usage
-  pnpm --filter @lumoralingo/desktop record:journey <scenario> [--output-dir PATH]
-  pnpm --filter @lumoralingo/desktop record:journey --list
-  pnpm --filter @lumoralingo/desktop record:login-podcasts [--output-dir PATH]
+  pnpm --filter @noquitlingo/desktop record:journey <scenario> [--output-dir PATH]
+  pnpm --filter @noquitlingo/desktop record:journey --list
+  pnpm --filter @noquitlingo/desktop record:login-podcasts [--output-dir PATH]
 
 Set ${backendVariable}. Password sign-in scenarios also need ${emailVariable} and ${passwordVariable}.
 The default output base is ${defaultOutputRoot}.`);

@@ -1,6 +1,6 @@
 import { Icon } from "lucide-react";
-import { PODCAST_DOWNLOADED_ICON } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { PODCAST_DOWNLOADED_ICON } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import {
   PODCAST_EPISODE_ACTION_BUTTON_CLASS,

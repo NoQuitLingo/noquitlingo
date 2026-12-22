@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
-import type { NanoRuntime } from "@lumoralingo/shared/speech/nano";
+import type { NanoRuntime } from "@noquitlingo/shared/speech/nano";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { NanoSpeechRequest } from "./nanoSpeechProtocol";
 
 const engine = vi.hoisted(() => ({ prepare: vi.fn(), synthesize: vi.fn() }));
-vi.mock("@lumoralingo/shared/speech/nano", () => ({
+vi.mock("@noquitlingo/shared/speech/nano", () => ({
   NanoSpeechEngine: class {
     constructor(private readonly runtime: NanoRuntime) {}
     prepare = () => engine.prepare(this.runtime);

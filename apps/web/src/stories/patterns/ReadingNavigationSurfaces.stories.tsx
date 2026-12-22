@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { EpubTocItem } from "@lumoralingo/shared";
+import type { EpubTocItem } from "@noquitlingo/shared";
 
 import { ReadingConfirmDialog } from "../../components/reading/ReadingConfirmDialog";
 import ReadingTocPanel from "../../components/reading/ReadingTocPanel";
@@ -22,7 +22,11 @@ const toc: EpubTocItem[] = [
     source_id: "chapter-1",
     children: [
       { id: "chapter-1", title: "1. A Quiet Signal", source_id: "chapter-1" },
-      { id: "chapter-2", title: "2. Listening Under Pressure", source_id: "chapter-2" },
+      {
+        id: "chapter-2",
+        title: "2. Listening Under Pressure",
+        source_id: "chapter-2",
+      },
       { id: "appendix", title: "Appendix", source_id: null },
     ],
   },
@@ -31,7 +35,11 @@ const toc: EpubTocItem[] = [
     title: "Part Two: Practice",
     source_id: "chapter-3",
     children: [
-      { id: "chapter-3", title: "3. Repetition And Recall", source_id: "chapter-3" },
+      {
+        id: "chapter-3",
+        title: "3. Repetition And Recall",
+        source_id: "chapter-3",
+      },
     ],
   },
 ];

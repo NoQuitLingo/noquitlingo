@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react-native";
-import type { AudiobookBook } from "@lumoralingo/api";
+import type { AudiobookBook } from "@noquitlingo/api";
 
 import { useAudiobookChapterDownloads } from "./useAudiobookChapterDownloads";
 
@@ -13,13 +13,13 @@ const mockBook = {
   chapters: [{ track_id: "one", display_order: 0, availability: "available" }],
 } as unknown as AudiobookBook;
 
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   authService: { captureRuntimeGuard: () => () => true },
 }));
 jest.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: [], isSuccess: true, refetch: mockRefetch }),
 }));
-jest.mock("@lumoralingo/shared/current-activity", () => ({
+jest.mock("@noquitlingo/shared/current-activity", () => ({
   subscribeAudiobookBackgroundTasks: () => () => undefined,
   getAudiobookBackgroundTasks: () => mockTasks,
 }));

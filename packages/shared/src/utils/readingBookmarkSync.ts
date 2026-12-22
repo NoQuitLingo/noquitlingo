@@ -1,4 +1,4 @@
-import { contentProgressApi, runWithRequestDeadline } from "@lumoralingo/api";
+import { contentProgressApi, runWithRequestDeadline } from "@noquitlingo/api";
 import { CacheReadError } from "../clientCache/errors";
 import {
   acknowledgeReadingBookmark,

@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRoute } from "expo-router";
-import { parseReviewPodcastLocation } from "@lumoralingo/shared";
-import { useAuthStore } from "@lumoralingo/store";
+import { parseReviewPodcastLocation } from "@noquitlingo/shared";
+import { useAuthStore } from "@noquitlingo/store";
 import {
   PodcastEpisodeReviewScreen,
   ReturnFromUnavailableClip,

@@ -2,7 +2,7 @@ import type {
   ReviewWorkspaceBook,
   ReviewWorkspaceTask,
   ReviewWorkspaceUnit,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 export function reviewBookFixture(
   units: ReviewWorkspaceUnit[],

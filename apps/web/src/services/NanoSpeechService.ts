@@ -1,11 +1,11 @@
 import {
   NANO_LANGUAGE,
   type NanoVoiceId,
-} from "@lumoralingo/shared/speech/nano/catalog";
+} from "@noquitlingo/shared/speech/nano/catalog";
 import {
   NanoPreparationController,
   type NanoPreparationProgress,
-} from "@lumoralingo/shared/speech/nano/preparation";
+} from "@noquitlingo/shared/speech/nano/preparation";
 import { NANO_WEB_PREPARATION_BYTES } from "./nanoSpeechAssets";
 import type {
   NanoSpeechRequest,

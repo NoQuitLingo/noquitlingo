@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import type { PodcastDiscoveryEntry, PodcastFeed } from "@lumoralingo/api";
+import type { PodcastDiscoveryEntry, PodcastFeed } from "@noquitlingo/api";
 
 import { PodcastArtworkImage } from "../../features/podcast/PodcastArtworkImage";
 import {

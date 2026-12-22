@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import { useIsFocused } from "expo-router";
-import { contentProgressApi, runWithRequestDeadline } from "@lumoralingo/api";
-import { ContentActivityBuffer } from "@lumoralingo/shared";
+import { contentProgressApi, runWithRequestDeadline } from "@noquitlingo/api";
+import { ContentActivityBuffer } from "@noquitlingo/shared";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 
 const IDLE_MS = 30_000;

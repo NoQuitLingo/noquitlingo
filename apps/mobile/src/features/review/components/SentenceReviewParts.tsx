@@ -7,7 +7,7 @@ import {
   Volume2,
   Zap,
 } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   ActivityIndicator,
   Pressable,
@@ -20,7 +20,7 @@ import {
 import {
   normalizeStudyHighlights,
   type Collocation,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import {
   SentenceReviewHelpActions,

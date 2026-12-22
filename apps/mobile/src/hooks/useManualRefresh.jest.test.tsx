@@ -7,8 +7,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { authService } from "@lumoralingo/api";
-import type { ReadRefreshOutcome } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import type { ReadRefreshOutcome } from "@noquitlingo/shared";
 import { useManualRefresh } from "./useManualRefresh";
 
 function Harness({

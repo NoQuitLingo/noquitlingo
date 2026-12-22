@@ -1,7 +1,7 @@
 import type {
   LocalSourceLibrarySource,
   SourceShelfItem,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCacheAdmission } from "./useCacheAdmission";
 import type { ClientReadCache } from "../clientCache/clientReadCache";

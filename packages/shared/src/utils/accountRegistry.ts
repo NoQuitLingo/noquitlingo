@@ -1,4 +1,4 @@
-import type { TokenStorage } from "@lumoralingo/api";
+import type { TokenStorage } from "@noquitlingo/api";
 import { normalizeBackendOrigin } from "./backendEndpointResolver";
 
 export const ACCOUNT_REGISTRY_STORAGE_KEY = "auth_account_registry_v1";

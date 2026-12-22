@@ -4,17 +4,17 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ProtectedRoute from "./ProtectedRoute";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   bindClientPolicyAdmission,
   ensureClientCapabilities,
   setVerificationOnlyClientScope,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import { getWebClientCache } from "../lib/webClientCache";
 
 vi.mock("../lib/webClientCache", async () => {
   const { ClientReadCache, createMemoryCacheStorage } =
-    await import("@lumoralingo/shared/client-cache");
+    await import("@noquitlingo/shared/client-cache");
   const cache = new ClientReadCache(createMemoryCacheStorage());
   return { getWebClientCache: () => cache };
 });

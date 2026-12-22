@@ -31,8 +31,8 @@ import {
   type DictionarySourceSummary,
   type WordbookImportResponse,
   type WordbookSummary,
-} from "@lumoralingo/api";
-import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
+} from "@noquitlingo/api";
+import { useAuthStore, useSettingsStore } from "@noquitlingo/store";
 import {
   SUPPORTED_UI_LOCALES,
   UI_LOCALE_NAME_MESSAGE_KEYS,
@@ -41,8 +41,8 @@ import {
   type MessageKey,
   type UiLocalePreference,
   type SupportedUiLocale,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { notificationService } from "../../services/NotificationService";
 import { NanoPreparationRow } from "./NanoPreparationRow";
 import { PodcastClipShakeCalibrationSheet } from "./PodcastClipShakeCalibrationSheet";
@@ -118,17 +118,17 @@ import {
   type CollocationDisplayLevel,
   type ExplanationLocale,
   type ThemePreference,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   allTools,
   clientTools,
   canUseLiveAssistant,
   serverTools,
   useLiveAssistantModels,
-} from "@lumoralingo/shared/assistant";
-import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
-import { featureReleaseStatus } from "@lumoralingo/shared/feature-release";
-import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
+} from "@noquitlingo/shared/assistant";
+import { dictionarySourcesResource } from "@noquitlingo/shared/client-cache";
+import { featureReleaseStatus } from "@noquitlingo/shared/feature-release";
+import { useDeviceDictionaryCatalog } from "@noquitlingo/shared/local-dictionaries/view-model";
 import {
   isLocalDictionaryAvailable,
   localDictionaryPort,
@@ -138,12 +138,12 @@ import {
   useClientCapabilities,
   useClientPolicyReady,
   usePodcastAudioRelayAllowed,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import {
   NANO_VOICES,
   DEFAULT_NANO_VOICE,
   isNanoVoice,
-} from "@lumoralingo/shared/speech/nano/catalog";
+} from "@noquitlingo/shared/speech/nano/catalog";
 import {
   activateMobileAccountById,
   readMobileAccountRegistry,

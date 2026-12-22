@@ -8,12 +8,12 @@ import {
   within,
 } from "@testing-library/react-native";
 import { FlatList, StyleSheet } from "react-native";
-import { contentProgressApi, sentenceStudyApi } from "@lumoralingo/api";
+import { contentProgressApi, sentenceStudyApi } from "@noquitlingo/api";
 import {
   notifyContentProgressChanged,
   subscribeContentProgressChanged,
   type ContentProgressChangedEvent,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import UnifiedArticleListMobile, {
   type UnifiedArticleListMobileDataSource,
@@ -22,7 +22,7 @@ import UnifiedArticleListMobile, {
 const focusEffects: Array<() => void | (() => void)> = [];
 const focusCleanups = new Set<() => void>();
 
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   sentenceStudyApi: {
     getBooks: jest.fn(),
     getArticles: jest.fn(),

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useCacheAdmission } from "./useCacheAdmission";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { runWithRequestDeadline } from "@lumoralingo/api";
+import { runWithRequestDeadline } from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
 import { clientReadQueryMeta } from "./clientReadQueryLifecycle";

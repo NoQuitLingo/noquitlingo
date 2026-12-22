@@ -777,7 +777,7 @@
       "sectionTitle": "システム",
       "customDescription": "このインストールの既定サーバーではなく、別のサーバーにNoQuitLingoを接続します。",
       "designSystemTitle": "デザインシステム",
-      "designSystemDescription": "ローカルのStorybook確認画面を開きます。先に pnpm --filter @lumoralingo/web storybook を実行してください。",
+      "designSystemDescription": "ローカルのStorybook確認画面を開きます。先に pnpm --filter @noquitlingo/web storybook を実行してください。",
       "openDesignSystem": "デザインシステムを開く"
     },
     "desktop": {

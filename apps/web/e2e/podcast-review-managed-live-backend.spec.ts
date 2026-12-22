@@ -19,7 +19,7 @@ import type {
   PodcastReviewEvidenceResponse,
   PodcastReviewInventoryResponse,
   PodcastReviewSessionResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";
 import { readCommittedBusinessRows } from "./helpers/interactionLocalData";
 

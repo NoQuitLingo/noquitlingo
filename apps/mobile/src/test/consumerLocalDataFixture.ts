@@ -1,4 +1,4 @@
-import type { ClientReadCache } from "@lumoralingo/shared/client-cache";
+import type { ClientReadCache } from "@noquitlingo/shared/client-cache";
 import { createMobileLocalFixture } from "./localDataFixture";
 
 /** Feature-consumer fixtures close and reopen the real SQLite connection, not

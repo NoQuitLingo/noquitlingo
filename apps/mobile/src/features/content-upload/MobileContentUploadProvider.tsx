@@ -12,11 +12,11 @@ import {
   type ReactNode,
 } from "react";
 import * as DocumentPicker from "expo-document-picker";
-import { authService, type ContentUploadKind } from "@lumoralingo/api";
+import { authService, type ContentUploadKind } from "@noquitlingo/api";
 import { MobileContentUploadDestinationSheet } from "./MobileContentUploadDestinationSheet";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useAuthStore } from "@lumoralingo/store";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useAuthStore } from "@noquitlingo/store";
 import {
   ContentUploadQueue,
   getAvailableContentUploadDestinations,
@@ -25,7 +25,7 @@ import {
   type ContentUploadQueueExecutor,
   type ContentUploadQueueItem,
   type ContentUploadQueueSnapshot,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import {
   cancelContentUploadSession,

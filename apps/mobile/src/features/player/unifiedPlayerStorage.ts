@@ -1,4 +1,4 @@
-import { restoreStudyBasketLookup } from "@lumoralingo/shared";
+import { restoreStudyBasketLookup } from "@noquitlingo/shared";
 import type {
   BookmarkedSentence,
   LookupItem,

@@ -4,7 +4,7 @@ import { Card, Button } from "../../ui";
 import { Loader2, CheckCircle2, XCircle, RefreshCw } from "lucide-react";
 import { useAUI } from "../AUIContext";
 import { authFetch } from "../../../api/auth";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 type DemoStatus =
   "processing" | "waiting_input" | "success" | "cancelled" | "error";

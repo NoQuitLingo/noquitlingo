@@ -3,13 +3,13 @@
  * Uses Cache API for audio storage and IndexedDB for metadata.
  */
 
-import { authService } from "@lumoralingo/api";
-import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
+import { authService } from "@noquitlingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
 import {
   assertSecurePodcastAudioUrl,
   InsecurePodcastAudioError,
   isInsecurePodcastAudioError,
-} from "@lumoralingo/shared/podcast-media";
+} from "@noquitlingo/shared/podcast-media";
 import { getPodcastEpisodeOfflineKey } from "./podcastOfflineIdentity";
 import {
   buildScopedCacheKey,

@@ -1,4 +1,4 @@
-import type { LiveAssistantProviderId } from "@lumoralingo/api";
+import type { LiveAssistantProviderId } from "@noquitlingo/api";
 
 // Camera and history hints only. These edges never control provider VAD,
 // microphone streaming or turn boundaries. Do not retain the PCM.

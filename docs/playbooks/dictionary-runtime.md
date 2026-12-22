@@ -37,7 +37,7 @@ product default, not release qualification: catalogs remain `qualified: false`. 
 - Native hosts under `apps/desktop/src/main/localDictionaries/` and
   `apps/mobile/modules/local-dictionaries/` own read-only folder grants, private
   catalogs, bounded upstream indexes and original-file resource access.
-- `@lumoralingo/shared/local-dictionaries/*` owns client contracts and independent
+- `@noquitlingo/shared/local-dictionaries/*` owns client contracts and independent
   progressive lookup composition. Android's native viewer reads original HTML
   directly; it does not use the prepared/sanitized-document bridge.
 - Mobile folder linking configures ordinary dictionary resources automatically.

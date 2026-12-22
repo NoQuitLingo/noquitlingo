@@ -1,7 +1,7 @@
 import {
   runWithRequestDeadline,
   type ReadingProgressResolution,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { ReadingProgressBinding } from "./readingProgressBinding";
 import {
   listReadingProgressOutbox,

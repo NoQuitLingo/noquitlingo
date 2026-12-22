@@ -35,7 +35,7 @@ def test_web_image_copies_only_required_workspace_source() -> None:
         for path in Path(".").glob(pattern)
     }
     required_sources = set()
-    pending = ["@lumoralingo/web"]
+    pending = ["@noquitlingo/web"]
     while pending:
         manifest_path = workspace_manifests[pending.pop()]
         source = manifest_path.parent.as_posix()
@@ -56,7 +56,7 @@ def test_web_image_copies_only_required_workspace_source() -> None:
 
 def test_web_image_copies_root_typescript_config_before_build() -> None:
     dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
-    web_build_layers = dockerfile.split("turbo build --filter=@lumoralingo/web", 1)[0]
+    web_build_layers = dockerfile.split("turbo build --filter=@noquitlingo/web", 1)[0]
     assert re.search(r"^COPY [^\n]*\btsconfig\.json \.\/$", web_build_layers, re.M), (
         "Workspace tsconfigs extend the root config; the Web image must copy it"
     )

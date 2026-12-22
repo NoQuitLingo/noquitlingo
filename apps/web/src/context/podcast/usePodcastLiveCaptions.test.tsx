@@ -2,22 +2,22 @@
 
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
 import {
   ClientReadCache,
   CLIENT_CACHE_LIMITS,
   createMemoryCacheStorage,
   playerCoreResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 import { usePodcastLiveCaptions } from "./usePodcastLiveCaptions";
 
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   bindClientPolicyAdmission,
   ensureClientCapabilities,
   refreshClientCapabilities,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 
 let unbind: (() => void) | undefined;
 vi.mock("../../hooks/useAiPermissions", () => ({

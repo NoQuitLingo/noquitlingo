@@ -1,11 +1,11 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { Platform } from "react-native";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   parseActualPlayingSnapshot,
   type ActualPlayingSnapshot,
-} from "@lumoralingo/shared/telemetry";
-import type { PodcastPlaybackErrorCategory } from "@lumoralingo/store";
+} from "@noquitlingo/shared/telemetry";
+import type { PodcastPlaybackErrorCategory } from "@noquitlingo/store";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import type {
   LumoraMedia3AudioAppendQueueResult,

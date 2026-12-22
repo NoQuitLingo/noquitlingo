@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useEffect, useState, type SyntheticEvent } from "react";
 
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";

@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { createThemedStyles } from "../../theme/mobileTheme";

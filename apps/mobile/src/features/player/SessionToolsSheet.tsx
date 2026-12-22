@@ -7,7 +7,7 @@ import {
   View,
 } from "react-native";
 import { ScanLine, X } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { NativeDialogHost } from "../../components/ui/NativeDialogHost";

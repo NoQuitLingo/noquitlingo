@@ -1,4 +1,4 @@
-import type { DictionaryRuntimeState } from "@lumoralingo/api";
+import type { DictionaryRuntimeState } from "@noquitlingo/api";
 import type {
   DictionaryHtmlBody,
   DictionarySourceRef,
@@ -14,7 +14,7 @@ import {
   resolveCapability,
   type CapabilityReason,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import {
   getDefaultDictionarySourceIds,
   matchesDictionaryLanguage,

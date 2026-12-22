@@ -1,5 +1,5 @@
-import { ClientReadCache } from "@lumoralingo/shared/client-cache";
-import { createClientReadQueryClient } from "@lumoralingo/shared/client-cache/react-query";
+import { ClientReadCache } from "@noquitlingo/shared/client-cache";
+import { createClientReadQueryClient } from "@noquitlingo/shared/client-cache/react-query";
 import { getNativePdfSession } from "./nativePdfSession";
 import { createNativePdfCacheStorage } from "./nativePdfCacheStorage";
 

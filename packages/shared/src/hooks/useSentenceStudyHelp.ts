@@ -1,9 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { sentenceStudyApi, type StudyLearningInput } from "@lumoralingo/api";
+import { sentenceStudyApi, type StudyLearningInput } from "@noquitlingo/api";
 import {
   DEFAULT_LEARNING_LANGUAGE,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { resolveTeachingLanguage } from "../language/learningLanguage";
 import type { SentenceHelpMode, SentenceHelpTarget } from "./useSentenceHelp";
 

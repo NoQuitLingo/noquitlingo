@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useAuth } from "../../context/AuthContext";
 import { getAuthSessionScope } from "../../api/auth";
 import { EmailVerificationCard } from "./EmailVerificationCard";

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, type SetStateAction } from "react";
-import { usePodcastPlaylistsReadModel } from "@lumoralingo/shared";
+import { usePodcastPlaylistsReadModel } from "@noquitlingo/shared";
 import { useManualRefresh } from "../../hooks/useManualRefresh";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";

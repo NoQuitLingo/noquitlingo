@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
+import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
 import {
   INSECURE_PODCAST_AUDIO,
   isInsecurePodcastAudioError,
-} from "@lumoralingo/shared/podcast-media";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared/podcast-media";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   podcastActivity,
   podcastTaskActivity,
   removePodcastBackgroundTask,
   type ActivityResourceRef,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import { getStorageEstimate } from "../../utils/offline";
 import {

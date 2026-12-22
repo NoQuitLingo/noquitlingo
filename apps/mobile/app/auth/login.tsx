@@ -13,9 +13,9 @@ import {
   authService,
   SIGNUP_TERMS_VERSION,
   type SocialProvider,
-} from "@lumoralingo/api";
-import { message, type MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { message, type MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getReturningLoginBackend,
   getSignInErrorFeedback,
@@ -23,8 +23,8 @@ import {
   socialSignInErrorKey,
   type AccountRegistry,
   type LoginAccountAttempt,
-} from "@lumoralingo/shared";
-import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
+} from "@noquitlingo/shared";
+import { useAuthStore, useSettingsStore } from "@noquitlingo/store";
 
 import {
   dismissNativeNotice,

@@ -12,8 +12,8 @@ import {
   type FetchImplementation,
   type SpeechSynthesisPlaybackFormat,
   type SpeechSynthesisRequest,
-} from "@lumoralingo/api";
-import { refreshCapabilitiesOnRejection } from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/api";
+import { refreshCapabilitiesOnRejection } from "@noquitlingo/shared/client-policy";
 
 const MAX_TTS_AUDIO_BYTES = 32 * 1024 * 1024;
 const mobileStreamingFetch = expoFetch as FetchImplementation;

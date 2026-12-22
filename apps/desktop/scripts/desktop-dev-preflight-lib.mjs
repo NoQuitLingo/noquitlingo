@@ -43,13 +43,13 @@ export function evaluateDesktopDevPreflight(report) {
     messages.push(
       "Ubuntu AppArmor restricts unprivileged user namespaces.",
       "Run this one-time secure setup:",
-      "  pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor",
+      "  pnpm --filter @noquitlingo/desktop sandbox:setup:apparmor",
       "Then rerun the normal desktop command.",
     );
   } else {
     messages.push(
       "Inspect the host with:",
-      "  pnpm --filter @lumoralingo/desktop sandbox:doctor",
+      "  pnpm --filter @noquitlingo/desktop sandbox:doctor",
     );
   }
   messages.push(

@@ -1,6 +1,6 @@
-import { authFetch } from "@lumoralingo/api";
-import { useNavigationReadModel } from "@lumoralingo/shared";
-import type { NavigationContinueItem } from "@lumoralingo/shared/client-cache";
+import { authFetch } from "@noquitlingo/api";
+import { useNavigationReadModel } from "@noquitlingo/shared";
+import type { NavigationContinueItem } from "@noquitlingo/shared/client-cache";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useRouter } from "expo-router";
 import { Beaker, BookOpen, Mic, Zap } from "lucide-react-native";
@@ -13,7 +13,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { mobileRoutes } from "../../../navigation/routes";
 import { trackEvent } from "../../../utils/analyticsTracker";
@@ -26,7 +26,7 @@ import {
   voicePracticeActivity,
   type ActivityContributionV1,
   type ActivityResourceRef,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
 import MobileRealtimeConversationPanel, {
   type ConversationPhase,

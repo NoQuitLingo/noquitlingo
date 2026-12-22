@@ -8,7 +8,7 @@ import {
   nextCapabilityRequestId,
   type ClientCapabilities,
   type VerifiedUserAdmission,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useFeedbackCapability } from "../hooks/useFeedbackCapability";

@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { ChromeText as Text } from "../../../components/ui/ChromeText";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   cancelAnimation,
   Easing,
@@ -150,7 +150,9 @@ export const StatsMetricValue = memo(function StatsMetricValue({
       ? value
       : reading.target === value
         ? reading.value
-        : reading.target === null ? 0 : value;
+        : reading.target === null
+          ? 0
+          : value;
   return (
     <Text
       numberOfLines={1}

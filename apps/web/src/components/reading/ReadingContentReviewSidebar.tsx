@@ -1,7 +1,7 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { CheckCircle2, ChevronDown, ChevronUp, Loader2, X } from "lucide-react";
 
-import type { ReadingReviewAgendaItem } from "@lumoralingo/shared";
+import type { ReadingReviewAgendaItem } from "@noquitlingo/shared";
 import { READING_REVIEW_SIDEBAR_Z_CLASS } from "./reviewState";
 
 type ReadingContentReviewSidebarProps = {

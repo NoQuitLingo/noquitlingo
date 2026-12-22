@@ -1,7 +1,7 @@
 import { expect, type Page, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import type { ClientCapabilities } from "@lumoralingo/api";
-import { getCalendarDateKey } from "@lumoralingo/i18n";
+import type { ClientCapabilities } from "@noquitlingo/api";
+import { getCalendarDateKey } from "@noquitlingo/i18n";
 import { retainedReadingHeaders } from "./retainedContent";
 
 export const e2eUser = {

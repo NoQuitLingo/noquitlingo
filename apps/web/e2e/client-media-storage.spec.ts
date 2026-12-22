@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
-import type { MediaStorage } from "@lumoralingo/shared/client-cache";
+import type { MediaStorage } from "@noquitlingo/shared/client-cache";
 
 type MediaWindow = typeof window & {
   mediaStorage: MediaStorage & { close(): void };

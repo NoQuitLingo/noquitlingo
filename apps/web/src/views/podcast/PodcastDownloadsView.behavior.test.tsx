@@ -7,19 +7,19 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import * as api from "@lumoralingo/api";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import * as api from "@noquitlingo/api";
+import { notifyContentProgressChanged } from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWebLocalFixture } from "../../test/localDataFixture";
 
-vi.mock("@lumoralingo/shared/client-policy", async (importOriginal) => ({
+vi.mock("@noquitlingo/shared/client-policy", async (importOriginal) => ({
   ...(await importOriginal<
-    typeof import("@lumoralingo/shared/client-policy")
+    typeof import("@noquitlingo/shared/client-policy")
   >()),
   useClientCapabilities: () => ({
     features: {
@@ -70,8 +70,8 @@ vi.mock("../../context/GlobalContext", () => ({
   }),
 }));
 
-vi.mock("@lumoralingo/shared/local-data", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/shared/local-data")>()),
+vi.mock("@noquitlingo/shared/local-data", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/shared/local-data")>()),
   readPodcastLibraryEpisodes: mocks.readPodcastLibraryEpisodes,
 }));
 
@@ -478,8 +478,8 @@ describe("PodcastDownloadsView", () => {
 
   it("follows saved, refreshed and late completion progress without reopening Downloads", async () => {
     const local = await vi.importActual<
-      typeof import("@lumoralingo/shared/local-data")
-    >("@lumoralingo/shared/local-data");
+      typeof import("@noquitlingo/shared/local-data")
+    >("@noquitlingo/shared/local-data");
     mocks.readPodcastLibraryEpisodes.mockImplementation(
       local.readPodcastLibraryEpisodes,
     );

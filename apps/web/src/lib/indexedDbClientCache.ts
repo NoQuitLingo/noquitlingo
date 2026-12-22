@@ -14,7 +14,7 @@ import {
   planCachePageWrite,
   reserveCachePageRevision,
   type ClientCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 const DATABASE_NAME = "lumoralingo-client-read-cache";
 const DATABASE_VERSION = CLIENT_CACHE_STORAGE_VERSION;

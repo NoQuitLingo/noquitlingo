@@ -1,5 +1,5 @@
-import { createI18nRuntime } from "@lumoralingo/i18n";
-import { installDefaultReactI18nRuntime } from "@lumoralingo/i18n/react";
+import { createI18nRuntime } from "@noquitlingo/i18n";
+import { installDefaultReactI18nRuntime } from "@noquitlingo/i18n/react";
 import React from "react";
 
 const defaultTestI18nRuntime = createI18nRuntime({ locale: "en-US" });

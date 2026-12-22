@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Text } from "react-native";
-import type { AudiobookLibraryItem } from "@lumoralingo/api";
+import type { AudiobookLibraryItem } from "@noquitlingo/api";
 
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import {

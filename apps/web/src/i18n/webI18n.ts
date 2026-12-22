@@ -9,7 +9,7 @@ import {
   type LocaleResolution,
   type UiLocalePreference,
   type UiLocalePreferenceStorage,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 
 import { WEB_SETTINGS_STORAGE_KEY } from "../theme";
 

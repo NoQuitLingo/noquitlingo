@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { getActiveMobilePersistenceScope } from "./persistenceScope";
 import { getMobileClientCache } from "./mobileClientCache";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
 
 // The admission object changes on every runtime transition, including A→B→A.
 // Reuse only a scope already verified in this exact runtime, never by account ID.

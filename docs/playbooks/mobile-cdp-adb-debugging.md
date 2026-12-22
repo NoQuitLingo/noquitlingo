@@ -175,7 +175,7 @@ Use this explicit route step when the dev client opens a loading screen, launche
 ## 3. Capture RN DevTools CDP Data
 
 ```powershell
-pnpm --filter @lumoralingo/mobile debug:mobile:cdp -- --out "$env:TEMP\lumoralingo\rn-cdp-report.json" --duration-ms 15000 --reload --network-bodies --body-limit 65536
+pnpm --filter @noquitlingo/mobile debug:mobile:cdp -- --out "$env:TEMP\lumoralingo\rn-cdp-report.json" --duration-ms 15000 --reload --network-bodies --body-limit 65536
 ```
 
 The command above is the known Windows/PowerShell shape. On Linux with pnpm v11, verify argument forwarding before assuming the extra `--` is stripped; if the script receives `--` as a literal option, run the script directly instead:
@@ -318,7 +318,7 @@ Do not report Web-only metrics such as `LCP`, `CLS`, `FCP`, `INP`, or browser Na
 
 Use only after CDP/ADB data is insufficient.
 
-- package name: `@lumoralingo/mobile-devtools-plugin`
+- package name: `@noquitlingo/mobile-devtools-plugin`
 - plugin id: `lumoralingo-diagnostics`
 - API: `useDevToolsPluginClient` from `expo/devtools`
 - likely location: `packages/mobile-devtools-plugin`

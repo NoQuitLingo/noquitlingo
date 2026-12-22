@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
   getNextClipReviewSpeed,
   type ClipReviewRate,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import {
   Bookmark,

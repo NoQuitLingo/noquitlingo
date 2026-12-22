@@ -1,5 +1,5 @@
 import React from "react";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import { act, renderHook } from "@testing-library/react-native/pure";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +7,7 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { useUnifiedPlayerContent } from "./useUnifiedPlayerContent";
 import {
   createMobileLocalFixture,
@@ -36,15 +36,15 @@ const mocks = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
   downloads: {} as Record<string, unknown>,
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   authFetch: (path: string, init: RequestInit) =>
     path === "/api/podcast/transcription-jobs/batch" ||
     path.includes("/transcription?")
       ? mocks.statusRequest(path, init)
       : mocks.request(path, init),
   audiobookApi: {
-    ...(await original<typeof import("@lumoralingo/api")>()).audiobookApi,
+    ...(await original<typeof import("@noquitlingo/api")>()).audiobookApi,
     getMediaAccess: mocks.audiobookPlayback,
     getBookDetails: mocks.rssBook,
     getTrackMediaAccess: mocks.rssTrackPlayback,
@@ -53,7 +53,7 @@ vi.mock("@lumoralingo/api", async (original) => ({
     selectTranscript: mocks.selectTranscript,
   },
   podcastApi: {
-    ...(await original<typeof import("@lumoralingo/api")>()).podcastApi,
+    ...(await original<typeof import("@noquitlingo/api")>()).podcastApi,
     getEpisode: mocks.playback,
   },
 }));
@@ -67,12 +67,12 @@ vi.mock("../../services/AudiobookProgressService", () => ({
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mocks.cache,
 }));
-vi.mock("@lumoralingo/store", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/store")>()),
+vi.mock("@noquitlingo/store", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/store")>()),
   useDownloadStore: (selector: (state: object) => unknown) =>
     selector({ downloads: mocks.downloads }),
 }));
-vi.mock("@lumoralingo/i18n/react", () => ({
+vi.mock("@noquitlingo/i18n/react", () => ({
   useI18n: () => ({ locale: "en-US" }),
 }));
 let renderer:

@@ -8,13 +8,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useNavigate } from "react-router-dom";
 import {
   useReviewChapterSession,
   useReadingTargetReview,
   parseReviewChapterLocation,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { browseButton, BrowseMore } from "./ReviewBrowseParts";
 

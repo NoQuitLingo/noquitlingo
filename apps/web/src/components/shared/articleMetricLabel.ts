@@ -1,5 +1,5 @@
-import type { I18nRuntime } from "@lumoralingo/i18n";
-import { getEpubUnitMetricLabel } from "@lumoralingo/shared";
+import type { I18nRuntime } from "@noquitlingo/i18n";
+import { getEpubUnitMetricLabel } from "@noquitlingo/shared";
 
 type ArticleProgress = {
   anchor?: { kind: "sentence" | "page"; index: number } | null;

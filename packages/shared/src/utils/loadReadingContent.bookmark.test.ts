@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReadingProgressResolution } from "@lumoralingo/api";
+import type { ReadingProgressResolution } from "@noquitlingo/api";
 import {
   CACHE_RESTORE_HEAD_START_MS,
   ClientReadCache,

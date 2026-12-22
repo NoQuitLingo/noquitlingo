@@ -24,7 +24,7 @@ import {
   getBloomTextureSize,
   MINI_PLAYER_BLOOM_INITIAL_TIME,
   MINI_PLAYER_BLOOM_STRENGTH,
-} from "@lumoralingo/shared/mini-player-bloom";
+} from "@noquitlingo/shared/mini-player-bloom";
 
 let bloomEffect: ReturnType<typeof Skia.RuntimeEffect.Make> | undefined;
 function getEffect() {

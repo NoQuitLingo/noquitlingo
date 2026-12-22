@@ -3,9 +3,9 @@ import type {
   LocalDictionaryImportJobResponse,
   LocalDictionaryImportPlanResponse,
   LocalDictionaryImportPlanSource,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { FileUp, FolderOpen, RefreshCw } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { SettingsRow } from "./SettingsControls";
 

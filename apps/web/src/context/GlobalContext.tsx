@@ -11,13 +11,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
-import type { LiveAssistantModelId } from "@lumoralingo/api";
+import type { LiveAssistantModelId } from "@noquitlingo/api";
 import {
   DEFAULT_UI_LOCALE_PREFERENCE,
   normalizeUiLocalePreference,
   resolveInitialExplanationLocale,
   type UiLocalePreference,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 import {
   DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
   DEFAULT_THEME_PREFERENCE,
@@ -33,7 +33,7 @@ import {
   useSyncedPreferences,
   type ExplanationLocale,
   type ThemePreference,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { ToastProvider } from "../components/ui/Toast";
 import { useDeferDesktopUpdate } from "./desktopUpdates";
 import {
@@ -55,7 +55,7 @@ import {
   DEFAULT_NANO_VOICE,
   isNanoVoice,
   type NanoVoiceId,
-} from "@lumoralingo/shared/speech/nano/catalog";
+} from "@noquitlingo/shared/speech/nano/catalog";
 import {
   readWebPreferredLanguages,
   resolveWebUiLocale,

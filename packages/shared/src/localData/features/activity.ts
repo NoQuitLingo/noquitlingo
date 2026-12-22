@@ -3,7 +3,7 @@ import {
   bindContentActivityWriter,
   contentProgressApi,
   type ContentActivityRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import { LocalDataError, type LocalReadContext } from "../contracts";
 import { projectedRecord, readRecord } from "../records";

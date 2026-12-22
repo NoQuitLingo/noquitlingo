@@ -4,18 +4,18 @@ import {
   podcastApi,
   runWithRequestDeadline,
   type ClientCapabilities,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   ensureClientCapabilities,
   refreshCapabilitiesOnRejection,
   useClientCapabilities,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import {
   getPodcastBackgroundTasks,
   podcastTaskActivity,
   removePodcastBackgroundTask,
   type PodcastBackgroundTaskActivity,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { subscribeAuthSessionScope } from "../../api/auth";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import {

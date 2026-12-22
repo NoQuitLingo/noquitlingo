@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createI18nRuntime } from "@lumoralingo/i18n";
+import { createI18nRuntime } from "@noquitlingo/i18n";
 import type {
   LibraryCollectionAIPendingPreviewResponse,
   LocalSourceLibrarySource,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 import {
   supportsLibraryCollectionOrganizer,

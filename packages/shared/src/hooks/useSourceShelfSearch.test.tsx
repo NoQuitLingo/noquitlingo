@@ -1,7 +1,7 @@
 import * as React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LocalSourceLibrarySource } from "@lumoralingo/api";
+import type { LocalSourceLibrarySource } from "@noquitlingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import {

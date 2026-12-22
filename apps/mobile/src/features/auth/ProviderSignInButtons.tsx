@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import type { SocialProvider } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { SocialProvider } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useFonts } from "expo-font";
 import {
   I18nManager,

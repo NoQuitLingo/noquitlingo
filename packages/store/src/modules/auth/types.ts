@@ -6,7 +6,7 @@ import type {
   ProviderSession,
   SocialProvider,
   UserRegistration,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 export interface User {
   id: string;

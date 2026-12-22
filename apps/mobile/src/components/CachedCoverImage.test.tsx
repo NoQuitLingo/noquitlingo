@@ -18,7 +18,7 @@ import {
   type MediaReadCache,
   type MediaReadResult,
   type MediaResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 const fixture = vi.hoisted(() => ({
   scope: "alice" as string | null,
@@ -31,7 +31,7 @@ const fixture = vi.hoisted(() => ({
   warm: undefined as MediaReadCache["warm"] | undefined,
 }));
 vi.mock("../lib/mobileClientCache", async () => {
-  const { MediaReadCache } = await import("@lumoralingo/shared/client-cache");
+  const { MediaReadCache } = await import("@noquitlingo/shared/client-cache");
   fixture.warm = new MediaReadCache({} as never).warm;
   let admission = { scope: fixture.scope, epoch: 0 };
   const cache = {
@@ -55,8 +55,8 @@ vi.mock("expo-crypto", () => ({
   digestStringAsync: fixture.hash,
 }));
 vi.mock("expo/fetch", () => ({ fetch: fixture.fetch }));
-vi.mock("@lumoralingo/api", async (load) => ({
-  ...(await load<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (load) => ({
+  ...(await load<typeof import("@noquitlingo/api")>()),
   authService: {
     getBaseUrl: () => "https://backend.test",
     captureRuntimeGuard: () => {
@@ -388,7 +388,7 @@ it.each([false, true])(
   "reuses unchanged image inputs when the final lease has transient=%s",
   async (transient) => {
     const descriptor = vi.spyOn(
-      await import("@lumoralingo/shared/client-cache"),
+      await import("@noquitlingo/shared/client-cache"),
       "createMediaDescriptor",
     );
     let finish!: (result: MediaReadResult) => void;

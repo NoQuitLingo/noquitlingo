@@ -10,8 +10,8 @@ import {
   View,
 } from "react-native";
 import { modalSupportedOrientations, useModalInsets } from "../ui/modalLayout";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { useLibraryEntryRemoval } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { useLibraryEntryRemoval } from "@noquitlingo/shared";
 
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";

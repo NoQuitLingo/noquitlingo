@@ -9,7 +9,7 @@ import {
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 

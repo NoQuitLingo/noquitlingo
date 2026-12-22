@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import { Bug, Database, Mic, PencilLine, Radio } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";

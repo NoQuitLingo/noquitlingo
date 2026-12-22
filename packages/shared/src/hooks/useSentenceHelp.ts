@@ -12,8 +12,8 @@ import {
   authService,
   type ReadingTargetHelpKind,
   type SentenceSimplifyInput,
-} from "@lumoralingo/api";
-import type { LearningLanguage } from "@lumoralingo/language-core";
+} from "@noquitlingo/api";
+import type { LearningLanguage } from "@noquitlingo/language-core";
 import { resolveTeachingLanguage } from "../language/learningLanguage";
 import type { ExplanationLocale } from "../language/explanationLanguage";
 import type {

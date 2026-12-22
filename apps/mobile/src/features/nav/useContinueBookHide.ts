@@ -3,9 +3,9 @@ import type {
   AccessibilityActionEvent,
   GestureResponderEvent,
 } from "react-native";
-import { authService } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { hideContinueBook } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { hideContinueBook } from "@noquitlingo/shared";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";

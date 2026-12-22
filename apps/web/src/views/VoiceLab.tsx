@@ -5,12 +5,12 @@ import {
   message as describeMessage,
   type MessageDescriptor,
   type MessageKey,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useCacheAdmission } from "@lumoralingo/shared";
-import { liveAssistantFeature } from "@lumoralingo/shared/assistant";
-import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
-import { authService } from "@lumoralingo/api";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useCacheAdmission } from "@noquitlingo/shared";
+import { liveAssistantFeature } from "@noquitlingo/shared/assistant";
+import { useClientCapabilities } from "@noquitlingo/shared/client-policy";
+import { authService } from "@noquitlingo/api";
 import { getWebClientCache } from "../lib/webClientCache";
 
 import { apiGet } from "../api/auth";

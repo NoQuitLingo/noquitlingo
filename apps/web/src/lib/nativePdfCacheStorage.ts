@@ -3,7 +3,7 @@ import {
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
   type PdfReaderSession,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 import {
   PDF_CACHE_BRIDGE_DEADLINE_MS,
   PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS,
@@ -16,7 +16,7 @@ import {
   type CacheStorageSnapshot,
   type ClientCacheStorage,
   type PdfCacheHostMessage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   getNativePdfSession,
   isNativePdfSessionActive,

@@ -1,23 +1,23 @@
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 import frontendUrl from "../../../../packages/shared/src/speech/nano/assets/english-frontend.bin?url";
-import { verifyNanoArtifact } from "@lumoralingo/shared/speech/nano/integrity";
+import { verifyNanoArtifact } from "@noquitlingo/shared/speech/nano/integrity";
 import {
   createNanoProgressTracker,
   withNanoDownloadFallback,
   type NanoPreparationProgress,
-} from "@lumoralingo/shared/speech/nano/preparation";
+} from "@noquitlingo/shared/speech/nano/preparation";
 import {
   NANO_ARTIFACTS,
   NANO_LANGUAGE,
   NANO_ENGLISH_FRONTEND,
   type NanoModelId,
-} from "@lumoralingo/shared/speech/nano/catalog";
+} from "@noquitlingo/shared/speech/nano/catalog";
 import type {
   NanoRuntime,
   NanoTensor,
   NanoInferenceSession,
   NanoSpeechEngine,
-} from "@lumoralingo/shared/speech/nano";
+} from "@noquitlingo/shared/speech/nano";
 import { NANO_WASM_INTEGRITY } from "./nanoSpeechAssets";
 import type {
   NanoSpeechRequest,
@@ -184,7 +184,7 @@ const sessions = new Map<NanoModelId, Promise<NanoInferenceSession>>();
 const runtime: NanoRuntime = {
   async loadEnglish() {
     const [{ NanoEnglishLexicon }, bytes] = await Promise.all([
-      import("@lumoralingo/shared/speech/nano/english-lexicon"),
+      import("@noquitlingo/shared/speech/nano/english-lexicon"),
       requireAsset({ url: frontendUrl, ...NANO_ENGLISH_FRONTEND }),
     ]);
     return new NanoEnglishLexicon(bytes);
@@ -241,7 +241,7 @@ const runtime: NanoRuntime = {
 let engineJob: Promise<NanoSpeechEngine> | null = null;
 // A tap during reader warm-up joins this same initialization.
 const getPreparedEngine = () =>
-  (engineJob ??= import("@lumoralingo/shared/speech/nano")
+  (engineJob ??= import("@noquitlingo/shared/speech/nano")
     .then(async ({ NanoSpeechEngine }) => {
       const engine = new NanoSpeechEngine(runtime);
       await engine.prepare();

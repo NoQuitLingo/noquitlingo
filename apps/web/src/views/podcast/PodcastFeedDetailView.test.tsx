@@ -13,18 +13,18 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PodcastFeedDetailView from "./PodcastFeedDetailView";
-import { authService, podcastApi as domainPodcastApi } from "@lumoralingo/api";
+import { authService, podcastApi as domainPodcastApi } from "@noquitlingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
+} from "@noquitlingo/shared/client-cache";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 import {
   podcastFeedLocalResource,
   registerPodcastPreparation,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createWebLocalFixture,
   businessJson,
@@ -111,9 +111,9 @@ const finishedFeedDetailResponse = {
   })),
 };
 
-vi.mock("@lumoralingo/shared/client-policy", async (importOriginal) => ({
+vi.mock("@noquitlingo/shared/client-policy", async (importOriginal) => ({
   ...(await importOriginal<
-    typeof import("@lumoralingo/shared/client-policy")
+    typeof import("@noquitlingo/shared/client-policy")
   >()),
   useClientCapabilities: () => ({
     features: {

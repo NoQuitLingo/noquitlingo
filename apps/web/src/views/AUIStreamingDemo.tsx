@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { BackChevronIcon } from "../components/ui/DirectionalIcons";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import AUIStreamHydrator from "../components/aui/AUIStreamHydrator";
 import { apiGet } from "../api/auth";
 import { navigateBackOr } from "../utils/navigation";

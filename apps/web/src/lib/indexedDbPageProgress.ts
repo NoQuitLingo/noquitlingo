@@ -2,7 +2,7 @@ import {
   PAGE_PROGRESS_PREFIX,
   parsePageBookmark,
   type PageProgressStore,
-} from "@lumoralingo/shared/page-progress";
+} from "@noquitlingo/shared/page-progress";
 
 const DATABASE = "lumoralingo-page-progress";
 const STORE = "bookmarks";

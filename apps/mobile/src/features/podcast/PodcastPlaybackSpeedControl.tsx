@@ -8,7 +8,7 @@ import {
   PODCAST_ACTION_OUTLINE,
   PODCAST_ACTION_TARGET,
 } from "./playerLayout";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import {
   createThemedStyles,
@@ -103,7 +103,12 @@ export function PodcastPlaybackSpeedControl({
         <View style={s.icon}>
           <PodcastSpeedIcon rate={rate} />
         </View>
-        <Text className="font-mono" style={s.label} maxFontSizeMultiplier={1.7} numberOfLines={1}>
+        <Text
+          className="font-mono"
+          style={s.label}
+          maxFontSizeMultiplier={1.7}
+          numberOfLines={1}
+        >
           {compact || rateOnly
             ? rateLabel
             : t("podcast:player.speedWithRate", { rate: rateLabel })}
@@ -151,7 +156,12 @@ export function PodcastPlaybackSpeedControl({
         <PodcastSpeedIcon rate={rate} />
       </View>
       {!compact && (
-        <Text className="font-mono" style={s.label} maxFontSizeMultiplier={1.7} numberOfLines={1}>
+        <Text
+          className="font-mono"
+          style={s.label}
+          maxFontSizeMultiplier={1.7}
+          numberOfLines={1}
+        >
           {inActionRail ? rateLabel : t("podcast:player.speed")}
         </Text>
       )}

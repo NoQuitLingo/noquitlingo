@@ -10,12 +10,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   createClientReadQueryClient,
   useNavigationReadModel,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import { useDesktopNavigationSummary } from "./useDesktopNavigationSummary";
 import { emptySourceSummary } from "../../api/navDashboard";

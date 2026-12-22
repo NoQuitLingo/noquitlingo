@@ -10,8 +10,8 @@ import {
   type MessageDescriptor,
   type MessageKey,
   type UiLocalePreference,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   DndContext,
   KeyboardSensor,
@@ -50,21 +50,21 @@ import type {
   LocalDictionaryImportJobResponse,
   LocalDictionaryImportPlanResponse,
   DictionarySourceSummary,
-} from "@lumoralingo/api";
-import { authService } from "@lumoralingo/api";
+} from "@noquitlingo/api";
+import { authService } from "@noquitlingo/api";
 import { dictionaryApi } from "../api/dictionary";
-import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
-import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
+import { dictionarySourcesResource } from "@noquitlingo/shared/client-cache";
+import { useDeviceDictionaryCatalog } from "@noquitlingo/shared/local-dictionaries/view-model";
 import {
   useBetaOptInAvailable,
   usePodcastAudioRelayAllowed,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import {
   NANO_VOICES,
   DEFAULT_NANO_VOICE,
   isNanoVoice,
   type NanoVoiceId,
-} from "@lumoralingo/shared/speech/nano/catalog";
+} from "@noquitlingo/shared/speech/nano/catalog";
 import { getWebClientCache } from "../lib/webClientCache";
 import { DeviceDictionarySettings } from "./settings/DeviceDictionarySettings";
 import {
@@ -85,7 +85,7 @@ import {
   type CollocationDisplayLevel,
   type ExplanationLocale,
   type ThemePreference,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useGlobalState } from "../context/GlobalContext";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import { authFetch, getAuthBaseUrl } from "../api/auth";

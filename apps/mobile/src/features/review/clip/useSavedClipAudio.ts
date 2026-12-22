@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useIsFocused } from "expo-router";
-import type { ClipReviewRate } from "@lumoralingo/shared";
-import { useSeekTapSequence } from "@lumoralingo/shared/seek-tap-sequence";
+import type { ClipReviewRate } from "@noquitlingo/shared";
+import { useSeekTapSequence } from "@noquitlingo/shared/seek-tap-sequence";
 import {
   createAudioPlayer,
   type AudioPlayer,
@@ -12,7 +12,7 @@ import {
   authService,
   getLocalPodcastClipAccess,
   type PodcastReviewClipResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   mobileAudioOwnership,
   type MobileAudioOwnershipLease,

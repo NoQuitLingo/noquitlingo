@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useAuthStore } from "@lumoralingo/store";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useAuthStore } from "@noquitlingo/store";
 import { EmailVerificationCard } from "../../src/features/settings/EmailVerificationCard";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 

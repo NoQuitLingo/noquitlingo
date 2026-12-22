@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Image } from "expo-image";
-import type { PdfResumePreview } from "@lumoralingo/shared/pdf-reader";
-import { useMobileTheme, useThemedStyles } from "../../theme/mobileThemeContext";
+import type { PdfResumePreview } from "@noquitlingo/shared/pdf-reader";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
 
 /** Loading-only image. Never advertises lookup/selection or reader readiness. */

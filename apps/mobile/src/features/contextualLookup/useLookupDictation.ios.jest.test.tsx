@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import {
   useSettingsStore,
   waitForSettingsStoreHydration,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 
 import { useLookupDictation } from "./useLookupDictation.ios";
 import { useNativeDictation } from "./useNativeDictation";

@@ -18,7 +18,7 @@ import {
   contentProgressApi,
   runWithRequestDeadline,
   usageFailureFromPayload,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   ChevronLeft,
   ChevronRight,
@@ -30,8 +30,8 @@ import {
   message as describeMessage,
   type LocaleFormatter,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   RenderedLearningActivity,
   useLearningAttempt,
@@ -42,21 +42,21 @@ import {
   getVisualReaderNotice,
   type LookupOrigin,
   type VisualReaderNotice,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   refreshCapabilitiesOnRejection,
   useClientCapabilities,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import {
   comicActivity,
   createVisualTextRegionActivityContribution,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import { ApiError, authFetch } from "../../api/auth";
 import { useWebComicReadModel } from "./useWebComicReadModel";
 import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 import { getWebClientCache } from "../../lib/webClientCache";
-import { useOcrReadRefresh } from "@lumoralingo/shared";
+import { useOcrReadRefresh } from "@noquitlingo/shared";
 import { BackIconButton } from "../../components/ui";
 import { setLexicalMastery } from "../../api/client";
 import {
@@ -75,7 +75,7 @@ import OriginalReaderImage from "../../components/OriginalReaderImage";
 import { navigateBackOr } from "../../utils/navigation";
 import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
-import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
+import { lexicalFields, materialLanguage } from "@noquitlingo/language-core";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { useActivitySource } from "../../utils/currentActivity";
 import { getActivityPlatform } from "../../currentActivity/platform";

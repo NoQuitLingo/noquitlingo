@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   observeMobileActualAudio,
   mobileUsageActivity,
   type MobileActiveAudio,
 } from "../../telemetry/invitationActivity";
 import { readExpoActualPlaying } from "../../telemetry/nativePlayingTime";
-import type { PodcastAlignmentWindow } from "@lumoralingo/shared";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import type { PodcastAlignmentWindow } from "@noquitlingo/shared";
+import { message as describeMessage } from "@noquitlingo/i18n";
 import {
   createAudioPlayer,
   type AudioPlayer,

@@ -1,4 +1,4 @@
-# LumoraLingo Desktop
+# NoQuitLingo Desktop
 
 Electron desktop shell for the existing web app.
 
@@ -17,9 +17,9 @@ the sandbox automatically.
 
 This command starts:
 
-- backend (`@lumoralingo/backend`) on `http://127.0.0.1:8000`
-- web (`@lumoralingo/web`) on fixed `http://127.0.0.1:5173` (strict port)
-- desktop shell (`@lumoralingo/desktop`)
+- backend (`@noquitlingo/backend`) on `http://127.0.0.1:8000`
+- web (`@noquitlingo/web`) on fixed `http://127.0.0.1:5173` (strict port)
+- desktop shell (`@noquitlingo/desktop`)
 
 ### Linux Chromium sandbox
 
@@ -30,16 +30,16 @@ namespaces, a matching AppArmor `userns` grant, or a correctly installed SUID
 helper. Diagnose the host before changing permissions:
 
 ```bash
-pnpm --filter @lumoralingo/desktop sandbox:doctor
-pnpm --filter @lumoralingo/desktop sandbox:doctor --json
+pnpm --filter @noquitlingo/desktop sandbox:doctor
+pnpm --filter @noquitlingo/desktop sandbox:doctor --json
 ```
 
 On Ubuntu 24.04+ hosts where AppArmor restricts unprivileged user namespaces,
 install a path-specific development profile and rerun the normal `dev` command:
 
 ```bash
-pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor
-pnpm --filter @lumoralingo/desktop dev
+pnpm --filter @noquitlingo/desktop sandbox:setup:apparmor
+pnpm --filter @noquitlingo/desktop dev
 ```
 
 Some Ubuntu hosts prevent unprivileged processes from reading the kernel's
@@ -53,7 +53,7 @@ Electron binary path. Re-run setup after moving the repository or replacing the
 Electron binary. Remove it explicitly when it is no longer needed:
 
 ```bash
-pnpm --filter @lumoralingo/desktop sandbox:remove:apparmor
+pnpm --filter @noquitlingo/desktop sandbox:remove:apparmor
 ```
 
 Do not run `sudo pnpm install`, globally disable AppArmor's user-namespace
@@ -61,7 +61,7 @@ restriction, or turn the dependency-tree helper into a permanent `4755` file.
 For short-lived diagnosis only, Linux has an explicit unsafe entry point:
 
 ```bash
-pnpm --filter @lumoralingo/desktop dev:unsafe-linux
+pnpm --filter @noquitlingo/desktop dev:unsafe-linux
 ```
 
 That command disables Chromium's OS sandbox and must never be used for a
@@ -70,7 +70,7 @@ packaged build, release artifact, or normal development workflow.
 To validate or repair only the Electron runtime without starting the app:
 
 ```bash
-pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
+pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
 ```
 
 ## Environment Variables
@@ -160,7 +160,7 @@ Desktop icon assets live in `apps/desktop/assets/icons`.
 After editing a tray SVG, regenerate the assets:
 
 ```bash
-pnpm --filter @lumoralingo/desktop icons:generate
+pnpm --filter @noquitlingo/desktop icons:generate
 ```
 
 Generation uses the pinned Electron renderer without additional image-tool dependencies. Windows passes its file-backed ICO through unchanged so Electron can select the native size. macOS preserves both PNG scale representations for Retina menu bars. Do not resize or PNG-round-trip these primary images; the older PNG assets remain fallbacks (and the existing Linux path).
@@ -195,7 +195,7 @@ This builds Electron main/preload bundles under `apps/desktop/out`.
 To build packaged sidecar backend binary only:
 
 ```bash
-pnpm --filter @lumoralingo/desktop build:sidecar:backend
+pnpm --filter @noquitlingo/desktop build:sidecar:backend
 ```
 
 This compiles `scripts/desktop_sidecar_backend.py` into `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and bundles `apps/web/dist` for packaged startup.
@@ -211,7 +211,7 @@ The smoke command builds the desktop shell, runs the audio network journey, and 
 ## Runtime E2E Regression
 
 ```bash
-pnpm --filter @lumoralingo/desktop test:e2e
+pnpm --filter @noquitlingo/desktop test:e2e
 ```
 
 This Playwright Electron test validates preload IPC runtime access, settings snapshot persistence, tray task-summary IPC, and deep-link routing (`lumoralingo://...`).
@@ -221,10 +221,10 @@ This Playwright Electron test validates preload IPC runtime access, settings sna
 Desktop route performance journeys use a generic Electron runner with isolated `userData` and `appData`, repeated timings, semantic readiness checks, sanitized request timelines, and optional budgets.
 
 ```bash
-pnpm --filter @lumoralingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
+pnpm --filter @noquitlingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
 ```
 
-The Podcast Downloads scenario runs with `pnpm --filter @lumoralingo/desktop diagnose:podcast-downloads` after setting the `LL_PERF_*` environment variables documented in `docs/playbooks/desktop-e2e-automation.md`. Real remote scenarios are diagnostic by default; enforce budgets only against controlled fixtures.
+The Podcast Downloads scenario runs with `pnpm --filter @noquitlingo/desktop diagnose:podcast-downloads` after setting the `LL_PERF_*` environment variables documented in `docs/playbooks/desktop-e2e-automation.md`. Real remote scenarios are diagnostic by default; enforce budgets only against controlled fixtures.
 
 ## Package Installer
 
@@ -263,9 +263,9 @@ Set a real maintainer identity in the process environment; do not commit a
 developer's private email address:
 
 ```bash
-export LUMORALINGO_DESKTOP_LINUX_MAINTAINER='LumoraLingo Team <maintainer@example.com>'
+export LUMORALINGO_DESKTOP_LINUX_MAINTAINER='NoQuitLingo Team <maintainer@example.com>'
 export LUMORALINGO_ELECTRON_DOWNLOAD_CACHE=/absolute/path/to/electron-cache  # optional
-pnpm --filter @lumoralingo/desktop dist:linux
+pnpm --filter @noquitlingo/desktop dist:linux
 ```
 
 `dist:linux` builds both PyInstaller sidecars, creates only a `.deb`, then fails
@@ -283,7 +283,7 @@ the build unless all of the following pass:
 The recommended end-user installation command is:
 
 ```bash
-sudo apt install ./lumoralingo-desktop-*-linux-amd64.deb
+sudo apt install ./noquitlingo-desktop-*-linux-amd64.deb
 ```
 
 `apt install ./...` resolves dependencies. `sudo dpkg -i ...` also executes the
@@ -292,19 +292,19 @@ the recommended user instruction.
 
 The package delegates Linux sandbox installation to the pinned
 `electron-builder 26.15.6` templates. The archive ships
-`/opt/LumoraLingo/chrome-sandbox` root-owned at `0755`; during installation the
+`/opt/NoQuitLingo/chrome-sandbox` root-owned at `0755`; during installation the
 official `postinst` probes user namespaces, keeps `0755` when they work, and may
 set root-owned `4755` as Chromium's official SUID sandbox fallback when they do
 not. On AppArmor ABI 4 hosts (including Ubuntu 24.04+), the same official
 template installs `/etc/apparmor.d/lumoralingo`, granting `userns` to the exact
-`/opt/LumoraLingo/lumoralingo` path. Removing the package uses builder's
+`/opt/NoQuitLingo/noquitlingo` path. Removing the package uses builder's
 official `postrm` to unload and remove that profile.
 
 Manual artifact verification is available independently of the build wrapper:
 
 ```bash
-pnpm --filter @lumoralingo/desktop verify:linux-package
-pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime
+pnpm --filter @noquitlingo/desktop verify:linux-package
+pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime
 ```
 
 The second command runs a `--no-sandbox` negative control. Its positive control

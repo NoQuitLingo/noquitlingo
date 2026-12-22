@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { memo, useEffect } from "react";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { ChromeText as Text } from "../ui/ChromeText";
@@ -172,7 +172,11 @@ export const CoverCard = memo(function CoverCard({
               showBorder ? nativeWindFallbacks.borderSubtle : undefined,
             ]}
           >
-            <Text className="text-text-primary text-[9px] font-semibold uppercase" numberOfLines={1} maxFontSizeMultiplier={1.2}>
+            <Text
+              className="text-text-primary text-[9px] font-semibold uppercase"
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+            >
               {badgeLabel}
             </Text>
           </View>
@@ -187,7 +191,11 @@ export const CoverCard = memo(function CoverCard({
                 className="mb-1 rounded-full border px-2 py-1"
                 style={themedNavCardStyles.problemBadge}
               >
-                <Text className="text-text-inverse text-[9px] font-black uppercase" numberOfLines={1} maxFontSizeMultiplier={1.2}>
+                <Text
+                  className="text-text-inverse text-[9px] font-black uppercase"
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.2}
+                >
                   {problemLabel}
                 </Text>
               </View>
@@ -200,7 +208,11 @@ export const CoverCard = memo(function CoverCard({
                   showBorder ? nativeWindFallbacks.borderSubtle : undefined,
                 ]}
               >
-                <Text className="text-text-primary text-[9px] font-semibold uppercase" numberOfLines={1} maxFontSizeMultiplier={1.2}>
+                <Text
+                  className="text-text-primary text-[9px] font-semibold uppercase"
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.2}
+                >
                   {modeBadge}
                 </Text>
               </View>
@@ -213,7 +225,11 @@ export const CoverCard = memo(function CoverCard({
                   showBorder ? nativeWindFallbacks.borderSubtle : undefined,
                 ]}
               >
-                <Text className="text-text-primary text-[9px] font-semibold uppercase" numberOfLines={1} maxFontSizeMultiplier={1.2}>
+                <Text
+                  className="text-text-primary text-[9px] font-semibold uppercase"
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.2}
+                >
                   {chapterBadge}
                 </Text>
               </View>
@@ -228,7 +244,11 @@ export const CoverCard = memo(function CoverCard({
             className="rounded-full px-2 py-1"
             style={themedNavCardStyles.pillSurface}
           >
-            <Text className="text-text-primary text-[10px] font-semibold" numberOfLines={1} maxFontSizeMultiplier={1.4}>
+            <Text
+              className="text-text-primary text-[10px] font-semibold"
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.4}
+            >
               {progressLabel}
             </Text>
           </View>

@@ -1,7 +1,14 @@
-import type { ReadingChapterCompletionRequest } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { ReadingChapterCompletionRequest } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import React, { useCallback, useMemo, useState } from "react";
-import { FlatList, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import {
+  FlatList,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 import {
@@ -9,11 +16,15 @@ import {
   findActiveEpubTocItem,
   flattenEpubToc,
   type EpubTocItem,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { rgbaToken } from "../../../styles/tokens";
 import { LayoutText as TocText } from "../../../components/ui/ChromeText";
 import { useBoundedViewport } from "../../../lib/mobileWindowInsets";
-import { canAnchorRow, ReadingAnchor, ReflowBoundary } from "../../../../modules/reading-end-anchor";
+import {
+  canAnchorRow,
+  ReadingAnchor,
+  ReflowBoundary,
+} from "../../../../modules/reading-end-anchor";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
 import { NativeNoticeHost } from "../../../components/ui/NativeNoticeHost";
 import {
@@ -130,13 +141,23 @@ function OpenReadingTocSheet({
   // Keep the current chapter in view until a drag gives the reader
   // control. Don't restart the list for new row heights or TOC enrichment
   // after the reader starts browsing.
-  const [browsingFromIndex, setBrowsingFromIndex] = useState<number | null>(null);
+  const [browsingFromIndex, setBrowsingFromIndex] = useState<number | null>(
+    null,
+  );
   const openingIndex = browsingFromIndex ?? Math.max(0, activeFlatIndex);
   const bounded = useBoundedViewport();
   const reflow = bounded || stacked;
-  const viewOffset = stacked ? 0 : bounded ? REFLOW_TOP_OFFSET : AUTO_SCROLL_TOP_OFFSET;
-  const anchorOpeningRow = canAnchorRow && browsingFromIndex === null && openingIndex > 0;
-  const firstOpeningRow = Math.max(0, Math.min(openingIndex - 3, flatItems.length - INITIAL_TOC_ROWS));
+  const viewOffset = stacked
+    ? 0
+    : bounded
+      ? REFLOW_TOP_OFFSET
+      : AUTO_SCROLL_TOP_OFFSET;
+  const anchorOpeningRow =
+    canAnchorRow && browsingFromIndex === null && openingIndex > 0;
+  const firstOpeningRow = Math.max(
+    0,
+    Math.min(openingIndex - 3, flatItems.length - INITIAL_TOC_ROWS),
+  );
 
   const renderTocItem = useCallback(
     ({ item: { item, depth } }: { item: (typeof flatItems)[number] }) => {
@@ -351,22 +372,29 @@ function OpenReadingTocSheet({
     onEndReached: hasMore && !isLoadingMore ? onLoadMore : undefined,
     ListEmptyComponent: (
       <View testID="toc-empty-state" style={themedStyles.emptyState}>
-        <TocText style={themedStyles.emptyText}>{t("reading:toc.empty")}</TocText>
+        <TocText style={themedStyles.emptyText}>
+          {t("reading:toc.empty")}
+        </TocText>
       </View>
     ),
-    ListFooterComponent: hasMore || isLoadingMore ? (
-      <Pressable
-        testID="toc-load-more"
-        accessibilityRole="button"
-        disabled={isLoadingMore}
-        onPress={onLoadMore}
-        style={themedStyles.loadMore}
-      >
-        <TocText style={themedStyles.loadMoreText}>
-          {t(isLoadingMore ? "reading:toc.loadingMore" : "reading:toc.loadMore")}
-        </TocText>
-      </Pressable>
-    ) : null,
+    ListFooterComponent:
+      hasMore || isLoadingMore ? (
+        <Pressable
+          testID="toc-load-more"
+          accessibilityRole="button"
+          disabled={isLoadingMore}
+          onPress={onLoadMore}
+          style={themedStyles.loadMore}
+        >
+          <TocText style={themedStyles.loadMoreText}>
+            {t(
+              isLoadingMore
+                ? "reading:toc.loadingMore"
+                : "reading:toc.loadMore",
+            )}
+          </TocText>
+        </Pressable>
+      ) : null,
   };
 
   return (
@@ -384,7 +412,12 @@ function OpenReadingTocSheet({
     >
       <View style={themedStyles.sheet}>
         <View style={themedStyles.header}>
-          <View style={[themedStyles.headerTextBlock, stacked && themedStyles.compactHeader]}>
+          <View
+            style={[
+              themedStyles.headerTextBlock,
+              stacked && themedStyles.compactHeader,
+            ]}
+          >
             <TocText accessibilityRole="header" style={themedStyles.eyebrow}>
               {t("reading:toc.contents")}
             </TocText>
@@ -406,10 +439,18 @@ function OpenReadingTocSheet({
             {...listProps}
             key={openingIndex}
             ListHeaderComponent={ReflowBoundary}
-            retainedCellRange={anchorOpeningRow ? {
-              first: firstOpeningRow,
-              last: Math.min(flatItems.length, firstOpeningRow + INITIAL_TOC_ROWS) - 1,
-            } : undefined}
+            retainedCellRange={
+              anchorOpeningRow
+                ? {
+                    first: firstOpeningRow,
+                    last:
+                      Math.min(
+                        flatItems.length,
+                        firstOpeningRow + INITIAL_TOC_ROWS,
+                      ) - 1,
+                  }
+                : undefined
+            }
             removeClippedSubviews={false}
             windowSize={7}
           />
@@ -417,7 +458,9 @@ function OpenReadingTocSheet({
           <LegendList
             {...listProps}
             key={openingIndex}
-            initialScrollIndex={openingIndex > 0 ? { index: openingIndex, viewOffset } : undefined}
+            initialScrollIndex={
+              openingIndex > 0 ? { index: openingIndex, viewOffset } : undefined
+            }
             recycleItems
             estimatedItemSize={56}
           />

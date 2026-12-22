@@ -4,7 +4,7 @@ import {
   runWithRequestDeadline,
   startSocialLogin,
   type SocialProvider,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { getDesktopLocalAuthRuntime } from "../../utils/desktopLocalAuthRuntime";
 import { createProviderAttemptProof } from "./browserProviderSignIn";
 

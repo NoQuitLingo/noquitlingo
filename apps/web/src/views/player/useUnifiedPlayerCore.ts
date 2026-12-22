@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { playerCoreResource } from "@lumoralingo/shared/client-cache";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { playerCoreResource } from "@noquitlingo/shared/client-cache";
 import {
   useAudiobookSubtitleUpdates,
   useAudiobookTranscriptChoices,
   useCacheAdmission,
   usePodcastSubtitleUpdates,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   audiobookApi,
   authService,
   runWithRequestDeadline,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { authFetch } from "../../api/auth";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import {
@@ -31,12 +31,12 @@ import {
   listAudiobookDownloads,
   subscribeAudiobookDownloads,
 } from "../../utils/audiobookDownloads";
-import type { AudioDownloadRecord } from "@lumoralingo/shared";
+import type { AudioDownloadRecord } from "@noquitlingo/shared";
 
 import {
   rememberActiveAudio,
   retryActiveAudioPreparation,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { getSegmentSentences } from "./segmentText";
 

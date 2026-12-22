@@ -1,6 +1,6 @@
 import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { afterEach, expect, it, vi } from "vitest";
-import type { MediaEntry } from "@lumoralingo/shared/client-cache";
+import type { MediaEntry } from "@noquitlingo/shared/client-cache";
 import { createIndexedDbMediaIndex } from "./indexedDbMediaIndex";
 
 const cleanup: Array<() => void> = [];

@@ -779,7 +779,7 @@
       "sectionTitle": "सिस्टम",
       "customDescription": "NoQuitLingo को इस इंस्टॉलेशन के डिफ़ॉल्ट सर्वर के बजाय किसी दूसरे सर्वर से जोड़ें।",
       "designSystemTitle": "डिज़ाइन सिस्टम",
-      "designSystemDescription": "स्थानीय Storybook समीक्षा दृश्य खोलें। पहले pnpm --filter @lumoralingo/web storybook चलाएँ।",
+      "designSystemDescription": "स्थानीय Storybook समीक्षा दृश्य खोलें। पहले pnpm --filter @noquitlingo/web storybook चलाएँ।",
       "openDesignSystem": "डिज़ाइन सिस्टम खोलें"
     },
     "desktop": {

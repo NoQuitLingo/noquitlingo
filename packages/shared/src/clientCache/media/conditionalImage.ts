@@ -1,4 +1,4 @@
-import { runWithRequestDeadline } from "@lumoralingo/api";
+import { runWithRequestDeadline } from "@noquitlingo/api";
 import { CacheReadError, cacheReadErrorForStatus } from "../errors";
 import type { CacheValidators } from "../types";
 import { readContentRetention } from "../localRetention";

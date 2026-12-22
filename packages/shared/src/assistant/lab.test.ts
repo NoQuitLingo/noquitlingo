@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import * as api from "@lumoralingo/api";
+import * as api from "@noquitlingo/api";
 import { canUseLiveAssistant, createAssistantSession } from "./lab";
 import { AssistantLesson } from "./lesson";
 import {

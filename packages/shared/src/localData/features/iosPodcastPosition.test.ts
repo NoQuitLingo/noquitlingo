@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { podcastApi, type PodcastEpisode } from "@noquitlingo/api";
 import { navigationContinueResource } from "../../clientCache/resources/navigation";
 import { podcastRecentResource } from "../../clientCache/resources/podcastRecent";
 import { ClientReadCache } from "../../clientCache/clientReadCache";

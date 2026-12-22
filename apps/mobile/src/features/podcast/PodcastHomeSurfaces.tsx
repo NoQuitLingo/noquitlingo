@@ -21,7 +21,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { memo, useCallback, useContext } from "react";
 import { FlatList as GestureFlatList } from "react-native-gesture-handler";
 import { useEventCallback } from "../../hooks/useEventCallback";

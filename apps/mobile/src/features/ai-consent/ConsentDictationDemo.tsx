@@ -46,7 +46,7 @@ import {
   consentSampleQuestions,
   consentSampleQuestion as sampleQuestion,
   useFollowUpConversation,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useConsentSampleAutoplay } from "./useConsentSampleAutoplay";
 
 const ignore = () => {};

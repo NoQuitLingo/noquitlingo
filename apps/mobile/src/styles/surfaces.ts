@@ -1,6 +1,6 @@
 import type { ViewStyle } from "react-native";
-import { surfaceStylesByTheme as generatedSurfaceStylesByTheme } from "@lumoralingo/ui-tokens/generated/rn/surfaces";
-import { THEME_IDS, type ThemeId } from "@lumoralingo/shared/theme";
+import { surfaceStylesByTheme as generatedSurfaceStylesByTheme } from "@noquitlingo/ui-tokens/generated/rn/surfaces";
+import { THEME_IDS, type ThemeId } from "@noquitlingo/shared/theme";
 
 import { colorTokensByTheme, rgbaToken } from "./tokens";
 

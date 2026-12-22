@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   removeTasks: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/shared/current-activity", () => ({
+vi.mock("@noquitlingo/shared/current-activity", () => ({
   removeAudiobookBackgroundTasksForOwner: mocks.removeTasks,
 }));
 

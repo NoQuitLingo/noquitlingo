@@ -1,9 +1,9 @@
 import * as Device from "expo-device";
 import type * as ExpoNotifications from "expo-notifications";
 import { Appearance, Platform } from "react-native";
-import { resolveThemePreference } from "@lumoralingo/shared/theme";
-import { useSettingsStore } from "@lumoralingo/store";
-import type { MessageKey } from "@lumoralingo/i18n";
+import { resolveThemePreference } from "@noquitlingo/shared/theme";
+import { useSettingsStore } from "@noquitlingo/store";
+import type { MessageKey } from "@noquitlingo/i18n";
 import { mobileRoutes } from "../navigation/routes";
 import { getMobileTheme } from "../theme/mobileTheme";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";

@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { toDictionaryDisplayEntry } from "@lumoralingo/shared";
+import { toDictionaryDisplayEntry } from "@noquitlingo/shared";
 
 import DictionaryResults from "./DictionaryResults";
 

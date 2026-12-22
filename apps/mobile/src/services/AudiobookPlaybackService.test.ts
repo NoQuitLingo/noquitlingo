@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { onlineManager } from "@tanstack/react-query";
-import type { AudiobookBook } from "@lumoralingo/api";
+import type { AudiobookBook } from "@noquitlingo/api";
 
 const mocks = vi.hoisted(() => ({
   runtimeCurrent: true,
@@ -67,7 +67,7 @@ vi.mock("./AudiobookDownloadService", () => ({
   audiobookDownloadService: { get: mocks.getDownload },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   audiobookApi: { getTrackMediaAccess: mocks.getTrackMediaAccess },
   localStorageAdapter: {
     getItem: vi.fn(() => null),
@@ -81,7 +81,7 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   notifyContentProgressChanged: vi.fn(),
 }));
 

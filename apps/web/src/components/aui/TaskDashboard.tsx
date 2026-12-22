@@ -1,6 +1,6 @@
 import { Activity, Cpu, Server } from "lucide-react";
-import type { MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 type DashboardStatus = "running" | "completed" | "pending" | "idle";
 type TaskStatus = "running" | "completed" | "pending" | "idle";

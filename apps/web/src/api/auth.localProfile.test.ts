@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   ApiError: class ApiError extends Error {},
   apiDelete: vi.fn(async () => ({ ok: true })),
   apiGet: mocks.sharedApiGet,
@@ -57,7 +57,7 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   createAccountAwareTokenStorage: vi.fn(),
   normalizeBackendOrigin: (value: string) => value,
 }));

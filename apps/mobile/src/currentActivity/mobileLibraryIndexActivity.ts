@@ -2,12 +2,12 @@ import {
   sourcesApi,
   type ContentIndexRefreshResponse,
   type ContentIndexStatusResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   getSemanticBackgroundTasks,
   libraryActivity,
   type ActivityResourceRef,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 type IndexActivityRef = {
   taskId: string;

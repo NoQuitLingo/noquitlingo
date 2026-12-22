@@ -1,7 +1,20 @@
-import { createElement, useCallback, useLayoutEffect, useMemo, useState } from "react";
+import {
+  createElement,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 import { scheduleOnRN } from "react-native-worklets";
-import { canAnchorViewport, ReadingAnchor } from "../../../modules/reading-end-anchor";
-import { Platform, type LayoutChangeEvent, type ScrollView } from "react-native";
+import {
+  canAnchorViewport,
+  ReadingAnchor,
+} from "../../../modules/reading-end-anchor";
+import {
+  Platform,
+  type LayoutChangeEvent,
+  type ScrollView,
+} from "react-native";
 import {
   runOnUI,
   scrollTo,
@@ -13,7 +26,7 @@ import {
 import {
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 const ios = Platform.OS === "ios";
 const PERIODS = PERFORMANCE_GRANULARITY_OPTIONS.map(({ value }) => value);
@@ -97,7 +110,12 @@ export function useStatsScrollContinuity(activePeriod: PerformanceGranularity) {
       const y = targetOffset(current, page.sections.value);
       // Compare the same section when switching periods. The bottom of
       // a four-row report is not the bottom of a ten-row report.
-      position.value = { ...current, period: activePeriod, y, endGap: undefined };
+      position.value = {
+        ...current,
+        period: activePeriod,
+        y,
+        endGap: undefined,
+      };
       if (page.ref()) scrollTo(page.ref, 0, y, false);
       sync();
     })();
@@ -123,34 +141,43 @@ export function useStatsPeriodScroll(
   useLayoutEffect(() => {
     if (!active) setGap(undefined);
   }, [active]);
-  const record = useCallback((event: ScrollEvent) => {
-    "worklet";
-    if (!active || position.value.period !== period) return;
-    const y = Math.max(0, event.contentOffset.y);
-    const maxY = event.contentSize?.height - event.layoutMeasurement?.height;
-    const current = position.value;
-    if (ios && !moving.value) {
-      // Neither a viewport clamp nor our own restoration is a gesture.
-      if (Math.abs(y - current.y) < 1 ||
+  const record = useCallback(
+    (event: ScrollEvent) => {
+      "worklet";
+      if (!active || position.value.period !== period) return;
+      const y = Math.max(0, event.contentOffset.y);
+      const maxY = event.contentSize?.height - event.layoutMeasurement?.height;
+      const current = position.value;
+      if (ios && !moving.value) {
+        // Neither a viewport clamp nor our own restoration is a gesture.
+        if (
+          Math.abs(y - current.y) < 1 ||
           (y >= maxY - 1 && y < current.y - 1) ||
-          (current.endGap !== undefined && (y > 0 || maxY <= 0))) return;
-    }
-    const next = capturePosition(period, y, page.sections.value);
-    if (ios && moving.value && maxY > 0 && y > 0 && maxY - y < 96) {
-      next.endGap = Math.max(0, maxY - y);
-    }
-    position.value = next;
-    sync();
-  }, [active, moving, page, period, position, sync]);
-  const finish = useCallback((event: ScrollEvent) => {
-    "worklet";
-    if (!moving.value) return;
-    record(event);
-    moving.value = false;
-    if (ios && active && position.value.period === period) {
-      scheduleOnRN(setGap, position.value.endGap);
-    }
-  }, [active, moving, period, position, record]);
+          (current.endGap !== undefined && (y > 0 || maxY <= 0))
+        )
+          return;
+      }
+      const next = capturePosition(period, y, page.sections.value);
+      if (ios && moving.value && maxY > 0 && y > 0 && maxY - y < 96) {
+        next.endGap = Math.max(0, maxY - y);
+      }
+      position.value = next;
+      sync();
+    },
+    [active, moving, page, period, position, sync],
+  );
+  const finish = useCallback(
+    (event: ScrollEvent) => {
+      "worklet";
+      if (!moving.value) return;
+      record(event);
+      moving.value = false;
+      if (ios && active && position.value.period === period) {
+        scheduleOnRN(setGap, position.value.endGap);
+      }
+    },
+    [active, moving, period, position, record],
+  );
   const onScroll = useAnimatedScrollHandler(
     {
       onBeginDrag: () => {
@@ -158,7 +185,9 @@ export function useStatsPeriodScroll(
         if (ios) scheduleOnRN(setGap, undefined);
       },
       onEndDrag: finish,
-      onMomentumBegin: () => { moving.value = true; },
+      onMomentumBegin: () => {
+        moving.value = true;
+      },
       onMomentumEnd: finish,
       onScroll: record,
     },
@@ -180,12 +209,18 @@ export function useStatsPeriodScroll(
   const realign = useCallback(() => {
     "worklet";
     const current = position.value;
-    if (ios && !moving.value && current.period === period && page.ref() &&
-        (current.y > 0 || current.endGap !== undefined || current.section)) {
+    if (
+      ios &&
+      !moving.value &&
+      current.period === period &&
+      page.ref() &&
+      (current.y > 0 || current.endGap !== undefined || current.section)
+    ) {
       const { content, viewport } = size.value;
-      const target = current.endGap !== undefined && content > 0 && viewport > 0
-        ? Math.max(0, content - viewport - current.endGap)
-        : targetOffset(current, page.sections.value);
+      const target =
+        current.endGap !== undefined && content > 0 && viewport > 0
+          ? Math.max(0, content - viewport - current.endGap)
+          : targetOffset(current, page.sections.value);
       if (current.endGap !== undefined) {
         // A growing ranking or a taller panel changes the distance from
         // the calendar. Mirror the *displayed* section, not the old drag.
@@ -208,8 +243,11 @@ export function useStatsPeriodScroll(
       runOnUI(() => {
         "worklet";
         page.sections.value = { ...page.sections.value, [section]: top };
-        if (position.value.period === period &&
-            (!ios || (!position.value.section && position.value.endGap === undefined))) {
+        if (
+          position.value.period === period &&
+          (!ios ||
+            (!position.value.section && position.value.endGap === undefined))
+        ) {
           position.value = capturePosition(
             period,
             position.value.y,
@@ -231,41 +269,58 @@ export function useStatsPeriodScroll(
   );
   // An early scrollTo can be clamped while a neighboring report is loading.
   // Retry when its real content/viewport geometry arrives, without animating.
-  const restore = useCallback((layout: LayoutChangeEvent | number, height?: number) => {
-    const viewport = typeof layout === "number" ? undefined : layout.nativeEvent.layout.height;
-    runOnUI(() => {
-      "worklet";
-      const resized = viewport !== undefined && viewport !== size.value.viewport;
-      size.value = {
-        viewport: viewport ?? size.value.viewport,
-        content: height ?? size.value.content,
-      };
-      realign();
-      if (resized && ios && position.value.period === period) {
-        // Closing a player can expose another widget without changing
-        // scrollY or any widget's own bounds. Recheck the visible area.
-        position.value = { ...position.value };
-      }
-    })();
-  }, [period, position, realign, size]);
+  const restore = useCallback(
+    (layout: LayoutChangeEvent | number, height?: number) => {
+      const viewport =
+        typeof layout === "number"
+          ? undefined
+          : layout.nativeEvent.layout.height;
+      runOnUI(() => {
+        "worklet";
+        const resized =
+          viewport !== undefined && viewport !== size.value.viewport;
+        size.value = {
+          viewport: viewport ?? size.value.viewport,
+          content: height ?? size.value.content,
+        };
+        realign();
+        if (resized && ios && position.value.period === period) {
+          // Closing a player can expose another widget without changing
+          // scrollY or any widget's own bounds. Recheck the visible area.
+          position.value = { ...position.value };
+        }
+      })();
+    },
+    [period, position, realign, size],
+  );
   return useMemo(
     () => ({
       ref: page.ref,
-      endAnchor: active && ReadingAnchor && gap !== undefined
-        ? createElement(ReadingAnchor, {
-            pointerEvents: "none",
-            accessible: false,
-            style: { position: "absolute", width: 1, height: 1 },
-            ...(canAnchorViewport ? { followViewport: true } : {}),
-            endGap: gap,
-          })
-        : null,
+      endAnchor:
+        active && ReadingAnchor && gap !== undefined
+          ? createElement(ReadingAnchor, {
+              pointerEvents: "none",
+              accessible: false,
+              style: { position: "absolute", width: 1, height: 1 },
+              ...(canAnchorViewport ? { followViewport: true } : {}),
+              endGap: gap,
+            })
+          : null,
       onScroll,
       onScrollToTop,
       onTrendsLayout,
       onActivityLayout,
       restore,
     }),
-    [active, gap, page.ref, onScroll, onScrollToTop, onTrendsLayout, onActivityLayout, restore],
+    [
+      active,
+      gap,
+      page.ref,
+      onScroll,
+      onScrollToTop,
+      onTrendsLayout,
+      onActivityLayout,
+      restore,
+    ],
   );
 }

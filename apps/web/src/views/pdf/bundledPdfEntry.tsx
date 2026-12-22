@@ -1,12 +1,12 @@
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { I18nProvider } from "@lumoralingo/i18n/react";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 import { initializeWebI18n } from "../../i18n/webI18n";
-import { isSupportedUiLocale } from "@lumoralingo/i18n";
+import { isSupportedUiLocale } from "@noquitlingo/i18n";
 import {
   createCacheKey,
   pdfManifestResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import {
   getWebClientReadQueryClient,

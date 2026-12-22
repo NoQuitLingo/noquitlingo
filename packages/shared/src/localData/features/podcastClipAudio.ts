@@ -3,7 +3,7 @@ import {
   runWithRequestDeadline,
   type PodcastClipAudio,
   type PodcastClipAudioLease,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   readContentRetention,
   validContentRetention,

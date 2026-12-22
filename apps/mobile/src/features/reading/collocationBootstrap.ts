@@ -1,7 +1,7 @@
 import type {
   ArticleDetail,
   InitialCollocationEntry,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 type BootstrapEntry = NonNullable<
   NonNullable<ArticleDetail["collocation_bootstrap"]>["entries"]

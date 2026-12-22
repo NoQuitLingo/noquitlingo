@@ -32,7 +32,7 @@ import {
   validateDictionaryResourceAssignments,
   DictionaryWorkBudget,
   DictionaryWorkLimitError,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import { DictionaryHostError, runDictionaryHelper } from "./helper";
 
 type Folder = DeviceCatalog["folders"][number] & {
@@ -773,7 +773,9 @@ export class DesktopDictionaryCatalog {
     this.invalidate(source, "source-changed");
     source.mdx = observed;
     source.contentBytes = (
-      BigInt(contentBytes) - BigInt(previous.size) + BigInt(observed.size)
+      BigInt(contentBytes) -
+      BigInt(previous.size) +
+      BigInt(observed.size)
     ).toString();
     try {
       await this.prepareIndex(source, signal);

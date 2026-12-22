@@ -68,27 +68,27 @@ def write_lock(repo, spec, data):
 importers:
   .:
     dependencies:
-      '@lumoralingo/language-core':
+      '@noquitlingo/language-core':
         specifier: {spec}
         version: {spec}
 packages:
-  '@lumoralingo/language-core@{spec}':
+  '@noquitlingo/language-core@{spec}':
     resolution: {{integrity: sha512-{integrity}, tarball: {spec}}}
     version: 0.1.0
 snapshots:
-  '@lumoralingo/language-core@{spec}': {{}}
+  '@noquitlingo/language-core@{spec}': {{}}
 """)
 
 
 def stage(repo, data):
     digest = hashlib.sha256(data).hexdigest()[:12]
-    path = f"vendor/lumoralingo-language-core-0.1.0-{digest}.tgz"
+    path = f"vendor/noquitlingo-language-core-0.1.0-{digest}.tgz"
     (repo / path).write_bytes(data)
     (repo / "package.json").write_text(
         json.dumps(
             {
-                "name": "lumoralingo-browser-word-highlighter",
-                "dependencies": {"@lumoralingo/language-core": f"file:{path}"},
+                "name": "noquitlingo-browser-word-highlighter",
+                "dependencies": {"@noquitlingo/language-core": f"file:{path}"},
             }
         )
     )
@@ -130,12 +130,12 @@ def test_failed_extension_tests_restore_the_clean_pin(extension, monkeypatch):
     def pnpm(repo, *args):
         if "--lockfile-only" in args:
             manifest = json.loads((repo / "package.json").read_bytes())
-            spec = manifest["dependencies"]["@lumoralingo/language-core"]
+            spec = manifest["dependencies"]["@noquitlingo/language-core"]
             write_lock(repo, spec, candidate)
         elif "vitest" in args:
             raise subprocess.CalledProcessError(1, "vitest")
 
     monkeypatch.setattr(language, "pnpm", pnpm)
     with pytest.raises(subprocess.CalledProcessError, match="vitest"):
-        language.sync(extension, "lumoralingo-language-core-0.1.0", candidate)
+        language.sync(extension, "noquitlingo-language-core-0.1.0", candidate)
     assert not git(extension, "status", "--porcelain")

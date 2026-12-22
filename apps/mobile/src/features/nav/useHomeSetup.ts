@@ -1,6 +1,6 @@
 import { usePathname } from "expo-router";
 import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
-import { useCacheAdmission } from "@lumoralingo/shared";
+import { useCacheAdmission } from "@noquitlingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { mobileMMKV, mobileStorage } from "../../lib/mmkvStorage";
 import { mobileRoutes } from "../../navigation/routes";

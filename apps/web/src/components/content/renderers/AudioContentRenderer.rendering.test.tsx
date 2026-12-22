@@ -3,7 +3,7 @@
 import React from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AudioPlayerActions, AudioPlayerState } from "@lumoralingo/shared";
+import type { AudioPlayerActions, AudioPlayerState } from "@noquitlingo/shared";
 
 let virtuosoRenderCount = 0;
 const virtuosoScrollToIndex = vi.fn();

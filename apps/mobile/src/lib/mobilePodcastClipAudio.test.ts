@@ -13,12 +13,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   createCacheScope,
   type NavigationRequest,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   LocalDataRuntime,
   clipAudioIdentity,
   createPodcastClipAudioOwner,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import { createLocalSqliteFixture } from "../../../../packages/shared/src/localData/testing/sqliteFixture";
 import { createMobilePodcastClipAudioStorage } from "./mobilePodcastClipAudio";
 

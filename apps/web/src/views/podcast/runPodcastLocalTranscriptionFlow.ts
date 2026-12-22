@@ -2,7 +2,7 @@ import {
   podcastTaskActivity,
   type ActivityPlatform,
   type ActivityResourceRef,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import {
   getDesktopRuntimeInfo,

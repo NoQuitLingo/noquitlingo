@@ -8,7 +8,7 @@ import {
   STREAMING_FADE_INITIAL_OPACITY,
   STREAMING_REVEAL_INTERVAL_MS,
   STREAMING_TAIL_SETTLE_STEPS,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { StreamingMarkdown } from "./StreamingMarkdown";
 

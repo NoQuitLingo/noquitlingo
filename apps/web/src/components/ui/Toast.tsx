@@ -9,7 +9,7 @@ import React, {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ChevronRight, X } from "lucide-react";
 import { RetryIconButton } from "./RetryIconButton";
 

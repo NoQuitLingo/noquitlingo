@@ -58,7 +58,7 @@ transport and release-overhead qualification are separate gates; source wiring o
 an earlier successful build is not proof of their completion. No live capture
 destination is enabled.
 
-- Import through `@lumoralingo/shared/telemetry`, not the general shared barrel.
+- Import through `@noquitlingo/shared/telemetry`, not the general shared barrel.
   Vendor code is dynamically imported only after a durably saved, current grant.
 - `AnalyticsConsent` owns local installation/account/backend/reporting-destination/
   environment/policy consent. Auth/runtime admission must precede `enter`; a cached

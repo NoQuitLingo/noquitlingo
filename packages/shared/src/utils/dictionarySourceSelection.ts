@@ -1,7 +1,7 @@
 import {
   DEFAULT_LEARNING_LANGUAGE,
   isLearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 export type DictionarySourceSelectionSummary = {
   source_id: string;

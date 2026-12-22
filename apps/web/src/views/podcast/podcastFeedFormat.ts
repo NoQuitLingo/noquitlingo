@@ -2,8 +2,8 @@ import {
   message as describeMessage,
   type LocaleFormatter,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import type { ActionFailureFallback } from "@lumoralingo/shared";
+} from "@noquitlingo/i18n";
+import type { ActionFailureFallback } from "@noquitlingo/shared";
 
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import type { EpisodeProgressFilter } from "./podcastFeedProgressFilter";

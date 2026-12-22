@@ -1,10 +1,10 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { Linking, Pressable, Text, View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import type {
   ConsentSnapshot,
   UsageAnalytics,
-} from "@lumoralingo/shared/telemetry";
+} from "@noquitlingo/shared/telemetry";
 import { getMobileUsageAnalytics } from "../../telemetry/usageAnalytics";
 import { ExpoSettingsSwitch } from "./ExpoSettingsControls";
 

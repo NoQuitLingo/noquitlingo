@@ -7,7 +7,7 @@
 
 import { AppState, AppStateStatus } from "react-native";
 import { getLocales } from "expo-localization";
-import { resolveInitialExplanationLocale } from "@lumoralingo/i18n";
+import { resolveInitialExplanationLocale } from "@noquitlingo/i18n";
 import {
   beginLoginAccountAttempt as beginSharedLoginAccountAttempt,
   createAccountAwareTokenStorage,
@@ -23,18 +23,18 @@ import {
   setPlatformAdapter,
   type AccountRegistry,
   type LoginAccountAttempt,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   authService,
   AuthRuntimeChangedError,
   preferencesApi,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   setStorageAdapter,
   useAuthStore,
   useSettingsStore,
   waitForSettingsStoreHydration,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 import { resolveSignInServer } from "../features/auth/signInServer";
 export { detectExpoApiBaseUrl } from "../features/auth/signInServer";
 import {
@@ -51,8 +51,8 @@ import { mobileStorageAsync } from "./mmkvStorage";
 import { flushPendingPreviewDiagnostics } from "../features/diagnostics/previewDiagnostics";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 import { getResolvedMobileUiLocale } from "../i18n/mobileI18n";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
-import { setVerificationOnlyClientScope } from "@lumoralingo/shared/client-policy";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
+import { setVerificationOnlyClientScope } from "@noquitlingo/shared/client-policy";
 import { getMobileClientCache } from "./mobileClientCache";
 import { bindPodcastPlaybackCacheOwner } from "../features/podcast/podcastPlaybackCache";
 import {
@@ -60,7 +60,7 @@ import {
   STARTUP_TIMELINE_ENABLED,
 } from "../features/diagnostics/startupTimeline";
 import { mobileAudioOwnership } from "../services/MobileAudioOwnership";
-import { removeAudiobookBackgroundTasksForOwner } from "@lumoralingo/shared/current-activity";
+import { removeAudiobookBackgroundTasksForOwner } from "@noquitlingo/shared/current-activity";
 import {
   holdNativeLookupProjection,
   refreshNativeLookupProjection,

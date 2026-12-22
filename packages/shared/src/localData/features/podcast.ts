@@ -5,7 +5,7 @@ import {
   subscribeApiMutations,
   type PodcastRecordInput,
   type PodcastEpisodeProgressFilter,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
 import { CacheReadError } from "../../clientCache/errors";
 import {

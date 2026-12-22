@@ -6,15 +6,15 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 import {
   pageProgressKey,
   type PageBookmark,
-} from "@lumoralingo/shared/page-progress";
+} from "@noquitlingo/shared/page-progress";
 import {
   wrapPdfReaderMessage,
   type PdfReaderSession,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components/ui/Toast";

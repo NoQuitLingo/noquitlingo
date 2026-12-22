@@ -13,7 +13,7 @@ import {
   type TextDirection,
   type UiLocalePreference,
   type UiLocalePreferenceStorage,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 
 import { mobileStorage } from "../lib/mmkvStorage";
 

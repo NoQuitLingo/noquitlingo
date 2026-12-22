@@ -31,7 +31,7 @@ jest.mock("expo-linking", () => ({
   openURL: jest.fn(),
 }));
 
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   useDownloadStore: (selector: (state: unknown) => unknown) =>
     selector({ downloads: {}, activeDownloads: {} }),
   usePodcastStore: (selector: (state: unknown) => unknown) =>

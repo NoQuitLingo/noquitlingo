@@ -1,11 +1,11 @@
-import type { ContentNote, ContentNoteCreate } from "@lumoralingo/api";
+import type { ContentNote, ContentNoteCreate } from "@noquitlingo/api";
 import {
   fromCodePointRange,
   resolveSelection,
   ruleVersion,
   toCodePointRange,
   type SourceRange,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 interface ReadingSentenceSource {
   sentenceIndex: number;

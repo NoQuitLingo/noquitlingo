@@ -1,7 +1,7 @@
 import {
   normalizeVisualPages,
   type VisualPageBundleLike,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export const normalizeComicPages = <T extends VisualPageBundleLike>(
   bundle: T,

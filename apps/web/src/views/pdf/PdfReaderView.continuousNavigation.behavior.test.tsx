@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import {
   pageProgressKey,
   type PageBookmark,
-} from "@lumoralingo/shared/page-progress";
+} from "@noquitlingo/shared/page-progress";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pdfApiMocks = vi.hoisted(() => ({

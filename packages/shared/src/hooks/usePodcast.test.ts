@@ -61,7 +61,7 @@ vi.mock("@tanstack/react-query", () => ({
   })),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   ApiError: ApiErrorMock,
   authService: { captureRuntimeGuard: () => () => true },
   podcastApi: {

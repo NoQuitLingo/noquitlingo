@@ -9,12 +9,12 @@ import {
   CLIENT_CACHE_LIMITS,
   PDF_PAGE_PART_BYTES,
   type CacheEntry,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
   type PdfReaderSession,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 import { createNativePdfCacheStorage } from "./nativePdfCacheStorage";
 
 const native = vi.hoisted(() => ({

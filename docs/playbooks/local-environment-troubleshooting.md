@@ -12,7 +12,7 @@ Keep new entries concise and structured:
 
 ## Windows Vite exits with EBUSY while another process builds or edits files
 
-- Symptom: `pnpm --filter @lumoralingo/web dev` exits with
+- Symptom: `pnpm --filter @noquitlingo/web dev` exits with
   `EBUSY: resource busy or locked, watch .../storybook-static/favicon.svg`
   and an unhandled `FSWatcher` error.
 - Cause: Vite recursively watches the app root. Git ignore rules do not define
@@ -26,13 +26,13 @@ Keep new entries concise and structured:
   config. Do not delete output repeatedly as a permanent workaround.
 - If the same error subsequently names a required source file, try polling for
   that Web invocation (higher CPU cost):
-  `pnpm exec cross-env CHOKIDAR_USEPOLLING=1 CHOKIDAR_INTERVAL=300 pnpm --filter @lumoralingo/web dev`.
+  `pnpm exec cross-env CHOKIDAR_USEPOLLING=1 CHOKIDAR_INTERVAL=300 pnpm --filter @noquitlingo/web dev`.
   This selects stat polling instead of native watch registration; it does not
   make a persistently unreadable file readable.
 - Do not swallow all watcher/uncaught errors: the server may stay alive with
   broken HMR. `awaitWriteFinish` delays change notifications, and
   `ignorePermissionErrors` handles EPERM/EACCES, not EBUSY.
-- Verification: `pnpm --filter @lumoralingo/web test scripts/vite-watch.test.mjs`
+- Verification: `pnpm --filter @noquitlingo/web test scripts/vite-watch.test.mjs`
   injects EBUSY at the real native-watch boundary for disposable output and
   verifies that source edits still produce change notifications.
 - Mobile uses Metro, not Vite/Chokidar: `CHOKIDAR_USEPOLLING` is not a Metro fix.
@@ -48,7 +48,7 @@ Keep new entries concise and structured:
   changes. This is distinct from a missing worker in a production build.
 - Fix: restart the user-owned dev server with permission, or run verification on
   a fresh test-owned server without stopping the user's process:
-  `LUMORALINGO_WEB_E2E_PORT=5181 pnpm --filter @lumoralingo/web test:e2e`.
+  `LUMORALINGO_WEB_E2E_PORT=5181 pnpm --filter @noquitlingo/web test:e2e`.
   The existing Playwright config owns and stops this isolated-port server.
   Do not clear account storage/downloads or replace Canvas assertions with
   fallback-image assertions to hide the worker failure.
@@ -183,7 +183,7 @@ com.lumoralingo.practice` followed by relaunch can recover stale process state
   preserves completed screenshots, detects the runtime/log failure, performs a
   bounded Metro restart, reopens Storybook, and resumes only pending IDs. It
   never restarts or stops a Metro process that it did not start.
-- Verification: `pnpm --filter @lumoralingo/mobile test scripts/metro-config.test.mjs scripts/metro-cache-store.test.mjs`
+- Verification: `pnpm --filter @noquitlingo/mobile test scripts/metro-config.test.mjs scripts/metro-cache-store.test.mjs`
   checks watch/resolution boundaries, the configured concurrency limit, a real
   Expo cache with 9,000 simultaneous read requests, mixed reads/writes, and slot
   recovery after failures. A catalog run must finish with all expected IDs in
@@ -192,7 +192,7 @@ com.lumoralingo.practice` followed by relaunch can recover stale process state
   recovery makes the review command bounded and resumable; it is not proof that
   the remaining Windows handle leak has been eliminated.
 - Controlled-test containment: use a test-owned no-watch Metro with
-  `CI=1 pnpm --filter @lumoralingo/mobile exec expo start --dev-client --lan --max-workers 2`.
+  `CI=1 pnpm --filter @noquitlingo/mobile exec expo start --dev-client --lan --max-workers 2`.
   Keep development debugging enabled; this is not `--no-dev` or a production fix.
   Explicitly restart Metro and the app after edits, then verify the loaded bundle
   and reader route. Preserve accounts, downloads, bookmarks, database evidence

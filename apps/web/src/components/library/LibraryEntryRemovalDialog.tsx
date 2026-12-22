@@ -1,5 +1,5 @@
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { useLibraryEntryRemoval } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { useLibraryEntryRemoval } from "@noquitlingo/shared";
 import { ConfirmDialog } from "../ui";
 
 /** Platform presentation only; the shared owner retains the exact selection. */

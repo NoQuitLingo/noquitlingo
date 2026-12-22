@@ -1,4 +1,4 @@
-import type { LearningLanguage } from "@lumoralingo/language-core";
+import type { LearningLanguage } from "@noquitlingo/language-core";
 import { apiPost } from "./auth";
 import type { components } from "./schema";
 

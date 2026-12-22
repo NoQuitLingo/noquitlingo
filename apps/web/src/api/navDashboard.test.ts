@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { NavigationContinueItem } from "@lumoralingo/shared/client-cache";
+import type { NavigationContinueItem } from "@noquitlingo/shared/client-cache";
 import {
   emptySourceSummary,
   loadDesktopNavigationCatalog,

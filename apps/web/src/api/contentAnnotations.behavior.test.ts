@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
   apiPost: vi.fn(),
   apiDelete: vi.fn(),
 }));
-vi.mock("@lumoralingo/shared/pdf-annotations", () => ({
+vi.mock("@noquitlingo/shared/pdf-annotations", () => ({
   createLocalPdfAnnotationsPort: mocks.createLocalPdfAnnotationsPort,
   getLocalDataRuntime: mocks.getLocalDataRuntime,
   newPdfAnnotationClientId: mocks.newPdfAnnotationClientId,

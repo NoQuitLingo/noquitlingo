@@ -1,5 +1,5 @@
 {
-  "name": "@lumoralingo/language-core",
+  "name": "@noquitlingo/language-core",
   "version": "0.1.0",
   "description": "Offline language decisions, lexical identity and source ranges",
   "license": "AGPL-3.0-only",

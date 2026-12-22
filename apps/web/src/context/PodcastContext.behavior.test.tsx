@@ -1,19 +1,19 @@
 import { act, render, screen } from "@testing-library/react";
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
-import { authService } from "@lumoralingo/api";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
+import { authService } from "@noquitlingo/api";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { useEffect } from "react";
 import type { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
-vi.mock("@lumoralingo/shared/client-policy", async (importOriginal) => ({
+vi.mock("@noquitlingo/shared/client-policy", async (importOriginal) => ({
   ...(await importOriginal<
-    typeof import("@lumoralingo/shared/client-policy")
+    typeof import("@noquitlingo/shared/client-policy")
   >()),
   useClientCapabilities: () => ({
     features: {
@@ -115,8 +115,8 @@ vi.mock("../api/auth", async (original) => ({
         }),
 }));
 
-vi.mock("@lumoralingo/shared", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
+vi.mock("@noquitlingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/shared")>()),
   notifyContentProgressChanged: mocks.notifyContentProgressChanged,
 }));
 

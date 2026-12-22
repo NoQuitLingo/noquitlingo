@@ -24,13 +24,13 @@ import {
   podcastApi,
   type PodcastCurrentListItem,
   type PodcastCurrentListResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   message as describeMessage,
   type LocaleFormatter,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { StateTransition } from "../../src/components/ui/StateTransition";
 import { useDelayedPending } from "../../src/components/ui/useDelayedPending";
 import {
@@ -53,23 +53,23 @@ import {
   useFavoriteEpisodeIds,
   usePodcastMutations,
   usePodcastEpisodeReadModel,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   getClientCapabilitiesSnapshot,
   useClientCapabilities,
   useContinuingClientOffer,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import { useEventCallback } from "../../src/hooks/useEventCallback";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
-import type { ActivityContributionV1 } from "@lumoralingo/shared/current-activity";
+import type { ActivityContributionV1 } from "@noquitlingo/shared/current-activity";
 import {
   usePodcastStore,
   selectCurrentEpisode,
   useDownloadStore,
   useSettingsStore,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 import { audioService } from "../../src/services/AudioService";
-import { useAssistantPlayback } from "@lumoralingo/shared/assistant";
+import { useAssistantPlayback } from "@noquitlingo/shared/assistant";
 import { downloadService } from "../../src/services/DownloadService";
 import { confirmPodcastDownloadDeletion } from "../../src/features/podcast/downloadDeletion";
 import {
@@ -105,7 +105,7 @@ import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylist
 import { upsertPodcastPlaylist } from "../../src/features/podcast/podcastPlaylistState";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { refreshMobileQueryConnectivity } from "../../src/lib/queryLifecycle";
-import { getIosPodcastResumeEpisode } from "@lumoralingo/shared/local-data";
+import { getIosPodcastResumeEpisode } from "@noquitlingo/shared/local-data";
 import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,

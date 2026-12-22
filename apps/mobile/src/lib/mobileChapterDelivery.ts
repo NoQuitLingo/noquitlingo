@@ -1,9 +1,9 @@
-import { authService, type FetchImplementation } from "@lumoralingo/api";
+import { authService, type FetchImplementation } from "@noquitlingo/api";
 import {
   CacheReadError,
   type ChapterDeliveryTransport,
   type NavigationRequest,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 async function request(
   url: string,

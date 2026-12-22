@@ -3,7 +3,7 @@ import {
   subscribeCurrentActivity,
   type ActivityProducerFrameV1,
   type CurrentActivityTransportSnapshotV1,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import type { DesktopApi } from "../utils/desktopBridge";
 
 export type DesktopActivityPublisherApi = Required<

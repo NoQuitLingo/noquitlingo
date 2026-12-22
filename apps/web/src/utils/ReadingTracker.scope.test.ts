@@ -4,8 +4,8 @@ import {
   writeReadingProgressOutbox,
   prepareReadingProgressReplay,
   subscribeContentProgressChanged,
-} from "@lumoralingo/shared";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
 import ReadingTracker from "./ReadingTracker";
 import { getWebReadingProgressStorage } from "./webReadingProgressStorage";
 

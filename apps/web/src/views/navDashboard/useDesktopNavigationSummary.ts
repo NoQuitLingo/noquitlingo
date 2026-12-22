@@ -5,11 +5,11 @@ import {
   useCacheAdmission,
   useClientReadModel,
   type useNavigationReadModel,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   CacheReadError,
   navigationSummaryResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import {
   emptySourceSummary,

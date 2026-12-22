@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { useClientPolicyReady } from "@lumoralingo/shared/client-policy";
+import { useClientPolicyReady } from "@noquitlingo/shared/client-policy";
 import {
   featureReleaseStatus,
   type FeatureId,
-} from "@lumoralingo/shared/feature-release";
+} from "@noquitlingo/shared/feature-release";
 import { useFeatureEnabled } from "../hooks/useFeatureEnabled";
 
 export function FeatureRoute({

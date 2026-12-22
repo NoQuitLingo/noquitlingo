@@ -4,7 +4,7 @@ import {
   type ContentActivityRequest,
   type ContentProgressRequest,
   type ContentProgressResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { apiGet, apiPut } from "../api/auth";
 import type { DesktopSettingsSnapshot } from "./desktopBridge";
 

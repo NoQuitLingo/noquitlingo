@@ -414,7 +414,7 @@ Focused verification:
 ```powershell
 uv run pytest tests/test_podcast_download_routes_unit.py tests/test_podcast_nginx_slice_config.py -q
 uv run pytest tests/test_podcast_nginx_slice_cache_e2e.py -m manual -v
-pnpm --filter @lumoralingo/mobile typecheck
+pnpm --filter @noquitlingo/mobile typecheck
 ```
 
 On a Mac after installing the patched dependencies, run the standalone range, disk, and AVFoundation checks from the repo root:

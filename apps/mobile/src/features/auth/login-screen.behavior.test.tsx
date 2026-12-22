@@ -1,9 +1,9 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, type SocialProvider } from "@lumoralingo/api";
+import { ApiError, type SocialProvider } from "@noquitlingo/api";
 import { onlineManager } from "@tanstack/react-query";
 import { Pressable, Text } from "react-native";
-import { useSettingsStore } from "@lumoralingo/store";
+import { useSettingsStore } from "@noquitlingo/store";
 
 import {
   act,
@@ -134,8 +134,8 @@ vi.mock("./mobileProviderSignIn", () => ({
   supportsMobileProvider: async () => true,
 }));
 
-vi.mock("@lumoralingo/store", async (importOriginal) => {
-  const stores = await importOriginal<typeof import("@lumoralingo/store")>();
+vi.mock("@noquitlingo/store", async (importOriginal) => {
+  const stores = await importOriginal<typeof import("@noquitlingo/store")>();
   const authState = {
     login: loginMocks.login,
     reauthenticate: loginMocks.reauthenticate,

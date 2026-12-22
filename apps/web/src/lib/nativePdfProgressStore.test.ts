@@ -5,12 +5,12 @@ import {
   wrapPdfReaderMessage,
   unwrapPdfReaderMessage,
   type PdfReaderSession,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 import {
   createPageProgressStore,
   pageProgressKey,
   type PageBookmark,
-} from "@lumoralingo/shared/page-progress";
+} from "@noquitlingo/shared/page-progress";
 import { createNativePdfProgressStore } from "./nativePdfProgressStore";
 const native = vi.hoisted(() => ({
   active: true,

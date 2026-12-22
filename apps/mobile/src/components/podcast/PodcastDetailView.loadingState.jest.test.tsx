@@ -1,9 +1,9 @@
 import React from "react";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
-import { createI18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider } from "@lumoralingo/i18n/react";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import { createI18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider } from "@noquitlingo/i18n/react";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 import { PodcastEpisodeRow } from "./PodcastDetailView";
 import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
@@ -51,7 +51,7 @@ jest.mock("../../features/podcast/PodcastArtworkImage", () => {
   };
 });
 
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   useDownloadStore: (selector: any) =>
     selector({ downloads: {}, activeDownloads: {} }),
   usePodcastStore: (selector: any) =>

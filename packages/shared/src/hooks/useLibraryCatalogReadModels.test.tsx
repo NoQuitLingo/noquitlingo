@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   authService,
   notifyContentUploadBatchCompleted,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createCacheScope } from "../clientCache/identity";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";

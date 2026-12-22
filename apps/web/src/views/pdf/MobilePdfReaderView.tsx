@@ -25,9 +25,9 @@ import { CollapsibleReaderChrome } from "../../components/reading/CollapsibleRea
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { visualActivity } from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { visualActivity } from "@noquitlingo/shared/current-activity";
 import {
   usePdfAnnotationState,
   annotationFailureMessage,
@@ -50,8 +50,8 @@ import {
 import {
   isReadingLookupEligible,
   unwrapPdfReaderMessage,
-} from "@lumoralingo/shared/pdf-reader";
-import { CacheReadError } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/pdf-reader";
+import { CacheReadError } from "@noquitlingo/shared/client-cache";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
 import { usePdfResumeGuard } from "./usePdfContinuousNavigation";
@@ -97,7 +97,7 @@ import {
 } from "./mobilePdfBridge";
 import { classifyPdfReaderError } from "./pdfReaderErrors";
 import { normalizePdfPages } from "./pdfReaderState";
-import { pdfActivity } from "@lumoralingo/shared/current-activity";
+import { pdfActivity } from "@noquitlingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import {
   applyWebLocaleMetadata,

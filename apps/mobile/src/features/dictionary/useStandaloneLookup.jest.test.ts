@@ -1,4 +1,4 @@
-import { dictionaryApi } from "@lumoralingo/api";
+import { dictionaryApi } from "@noquitlingo/api";
 import { onlineManager } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
@@ -17,7 +17,7 @@ const mockAuth: {
   isInitialized: true,
   remoteAdmission: null,
 };
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   useAuthStore: { getState: () => mockAuth, subscribe: () => () => {} },
   useSettingsStore: {
     getState: () => ({
@@ -39,8 +39,8 @@ jest.mock("./streamStandaloneExplanation", () => ({
     .fn()
     .mockResolvedValue({ stage: "brief", explanation: "A greeting." }),
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   authService: {
     getSessionScope: () => "https://backend.test/account-a",
     captureLocalAdmissionGuard: () => {

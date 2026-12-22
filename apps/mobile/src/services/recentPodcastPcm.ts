@@ -1,5 +1,5 @@
 import { Buffer } from "buffer";
-import type { PodcastAlignmentWindow } from "@lumoralingo/shared";
+import type { PodcastAlignmentWindow } from "@noquitlingo/shared";
 import type { Media3PcmChunk } from "../features/podcast/media3Audio";
 
 type Chunk = { start: number; end: number; bytes: Uint8Array };

@@ -4,7 +4,7 @@ import {
   normalizeThemePreference,
   resolveThemePreference,
   type ThemePreference,
-} from "@lumoralingo/shared/theme";
+} from "@noquitlingo/shared/theme";
 
 import { applyWebTheme, webThemesById } from "./webTheme";
 import { useWebSystemColorScheme } from "./webSystemTheme";

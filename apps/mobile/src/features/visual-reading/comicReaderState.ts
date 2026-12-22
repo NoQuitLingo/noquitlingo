@@ -1,14 +1,14 @@
 import type {
   ContentOcrResult,
   ContentProgressRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   normalizeVisualPages,
   splitVisualTextSegments,
   type VisualPageBundleLike,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
-export { buildVisualReadingActivityRequest } from "@lumoralingo/shared";
+export { buildVisualReadingActivityRequest } from "@noquitlingo/shared";
 
 export const normalizeComicPages = <T extends VisualPageBundleLike>(
   bundle: T,

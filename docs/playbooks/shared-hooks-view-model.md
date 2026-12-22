@@ -19,7 +19,7 @@ Use this playbook when extracting reusable Web/Mobile business logic.
 
 - Per-domain owners project `ongoing` state and confirmed `recent` facts; the
   Context projection does not replace authoritative domain state.
-- Consumers import this contract only from `@lumoralingo/shared/current-activity`,
+- Consumers import this contract only from `@noquitlingo/shared/current-activity`,
   not the root shared barrel or internal `src/currentActivity/*` paths.
 - Runtime ownership and shape follow the accepted, implemented
   [Current Activity Context architecture](../plans/2026-08-24-current-activity-context-architecture.md).
@@ -70,4 +70,4 @@ Use this playbook when extracting reusable Web/Mobile business logic.
 
 - Do not move app-only UI side effects into shared hooks just to reduce duplication.
 - Do not make shared hooks import from `apps/*`.
-- Preserve API-client type contracts from `@lumoralingo/api` when hook data depends on backend schemas.
+- Preserve API-client type contracts from `@noquitlingo/api` when hook data depends on backend schemas.

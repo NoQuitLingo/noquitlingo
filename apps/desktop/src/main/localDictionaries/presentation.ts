@@ -2,7 +2,7 @@ import { randomBytes, randomUUID, createHash } from "node:crypto";
 import {
   validateLocalDictionaryRequest,
   type LocalDictionaryResponse,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import {
   createDictionaryPage,
   dictionaryPresentationCsp,
@@ -14,7 +14,7 @@ import {
   type DictionaryPresentationSession,
   type PreparedDictionaryDocument,
   type DictionaryPresentationRequest,
-} from "@lumoralingo/shared/local-dictionaries/presentation";
+} from "@noquitlingo/shared/local-dictionaries/presentation";
 import { DesktopDictionaryCatalog } from "./catalog";
 import { DictionaryHostError } from "./helper";
 

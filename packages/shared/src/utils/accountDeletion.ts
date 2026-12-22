@@ -1,4 +1,4 @@
-import { ApiError, type TokenStorage } from "@lumoralingo/api";
+import { ApiError, type TokenStorage } from "@noquitlingo/api";
 import { createCacheScope } from "../clientCache/identity";
 
 /** A saved profile may have been rebound to a different backend during cleanup. */

@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, Text } from "react-native";
 import { act, cleanup, fireEvent, render } from "@testing-library/react-native";
-import { ActiveUseClock } from "@lumoralingo/shared/telemetry";
+import { ActiveUseClock } from "@noquitlingo/shared/telemetry";
 import {
   useActiveLearning,
   useAnalyticsStoppingPoint,
@@ -11,10 +11,10 @@ import { mobileUsageActivity } from "./invitationActivity";
 
 let mockFocused = true;
 jest.mock("expo-router", () => ({ useIsFocused: () => mockFocused }));
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   authService: { captureLocalAdmissionGuard: () => () => true },
 }));
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   useAuthStore: (select: (state: { sessionScope: string }) => unknown) =>
     select({ sessionScope: "scope-a" }),
 }));

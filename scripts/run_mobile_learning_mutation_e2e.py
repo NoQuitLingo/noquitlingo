@@ -1069,7 +1069,7 @@ def run_suite(args: argparse.Namespace) -> int:
                 [
                     pnpm,
                     "--filter",
-                    "@lumoralingo/mobile",
+                    "@noquitlingo/mobile",
                     "exec",
                     "expo",
                     "start",

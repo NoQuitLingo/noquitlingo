@@ -2,8 +2,8 @@
  * Protected Route - Redirects to login if not authenticated
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { authService } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useDesktopRuntime } from "../context/DesktopRuntimeContext";
@@ -183,7 +183,8 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
             ? undefined
             : {
                 returnTo: `${location.pathname}${location.search}${location.hash}`,
-                reauthenticate: authService.getReauthenticationEpisode() !== null,
+                reauthenticate:
+                  authService.getReauthenticationEpisode() !== null,
               }
         }
       />

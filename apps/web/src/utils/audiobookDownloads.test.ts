@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   revoke: vi.fn(),
   cancel: vi.fn(),
 }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: {
     getSessionScope: () => "owner-a",
     captureRuntimeGuard: () => {
@@ -31,7 +31,7 @@ vi.mock("@lumoralingo/api", () => ({
 }));
 // Keep the real manifest/progress/study rules without cold-loading every UI hook
 // through the shared barrel inside the per-test IndexedDB reset deadline.
-vi.mock("@lumoralingo/shared", async () => ({
+vi.mock("@noquitlingo/shared", async () => ({
   ...(await import("../../../../packages/shared/src/utils/audioDownloadManifest")),
   ...(await import("../../../../packages/shared/src/utils/audiobookOffline")),
   ...(await import("../../../../packages/shared/src/utils/audiobookProgress")),

@@ -9,8 +9,8 @@ import {
   createPdfResumePreview,
   type PdfReaderSession,
   type PdfResumePreview,
-} from "@lumoralingo/shared/pdf-reader";
-import type { createPdfReaderCacheHost } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/pdf-reader";
+import type { createPdfReaderCacheHost } from "@noquitlingo/shared/client-cache";
 import {
   getMobileClientCache,
   getMobilePageImageCache,

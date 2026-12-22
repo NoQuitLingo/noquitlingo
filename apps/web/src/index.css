@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Token variables are imported from @lumoralingo/ui-tokens in main.tsx. */
+/* Token variables are imported from @noquitlingo/ui-tokens in main.tsx. */
 
 @layer base {
   body {

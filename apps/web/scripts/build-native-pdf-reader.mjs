@@ -184,7 +184,7 @@ const styles = await postcss([
 const {
   outputFiles: [tokens],
 } = await build({
-  entryPoints: [require.resolve("@lumoralingo/ui-tokens/generated/css")],
+  entryPoints: [require.resolve("@noquitlingo/ui-tokens/generated/css")],
   bundle: true,
   write: false,
   minify: true,

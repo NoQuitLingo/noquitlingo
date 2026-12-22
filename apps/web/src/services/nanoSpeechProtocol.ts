@@ -1,5 +1,5 @@
-import type { NanoVoiceId } from "@lumoralingo/shared/speech/nano/catalog";
-import type { NanoPreparationPhase } from "@lumoralingo/shared/speech/nano/preparation";
+import type { NanoVoiceId } from "@noquitlingo/shared/speech/nano/catalog";
+import type { NanoPreparationPhase } from "@noquitlingo/shared/speech/nano/preparation";
 
 export type NanoSpeechRequest =
   | { type: "prepare"; id: number }

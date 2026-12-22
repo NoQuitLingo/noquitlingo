@@ -2,11 +2,11 @@ import React from "react";
 import { StyleSheet } from "react-native";
 import { fireEvent, screen } from "@testing-library/react-native";
 import { renderWithProviders as render } from "../../test/renderWithProviders";
-import type { ContentUpload } from "@lumoralingo/api";
+import type { ContentUpload } from "@noquitlingo/api";
 import type {
   ContentUploadQueueItem,
   ContentUploadQueueSnapshot,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { colorTokensByTheme } from "../../styles/tokens";
 

@@ -181,7 +181,7 @@ The Web Settings page shows a development-only `Design System` button when the n
 Start the normal Web app separately if needed:
 
 ```powershell
-pnpm --filter @lumoralingo/web dev
+pnpm --filter @noquitlingo/web dev
 ```
 
 ## Web Batch Capture
@@ -274,13 +274,13 @@ Settings -> Design System
 If the dev client is not installed, or if native dependencies changed, build/install it first:
 
 ```powershell
-pnpm --filter @lumoralingo/mobile storybook:android
+pnpm --filter @noquitlingo/mobile storybook:android
 ```
 
 For iOS:
 
 ```powershell
-pnpm --filter @lumoralingo/mobile storybook:ios
+pnpm --filter @noquitlingo/mobile storybook:ios
 ```
 
 After the app is installed, day-to-day Storybook review normally only needs:
@@ -760,7 +760,7 @@ The scripts set both flags:
 Normal Mobile development uses:
 
 ```powershell
-pnpm --filter @lumoralingo/mobile dev
+pnpm --filter @noquitlingo/mobile dev
 ```
 
 That normal command should not show the `Design System` entry and should not load Storybook.
@@ -778,8 +778,8 @@ Guardrails:
 - Verify autolinking when changing Mobile Storybook dependencies:
 
 ```powershell
-pnpm --filter @lumoralingo/mobile exec expo-modules-autolinking react-native-config --platform android --json
-pnpm --filter @lumoralingo/mobile exec expo-modules-autolinking react-native-config --platform ios --json
+pnpm --filter @noquitlingo/mobile exec expo-modules-autolinking react-native-config --platform android --json
+pnpm --filter @noquitlingo/mobile exec expo-modules-autolinking react-native-config --platform ios --json
 ```
 
 The output must not include `@gorhom/bottom-sheet`, `@react-native-community/datetimepicker`, or `@react-native-community/slider` unless the release binary impact has been explicitly accepted.
@@ -794,8 +794,8 @@ To restore on-device controls/actions later, make it an explicit production-size
 1. Add the packages back:
 
 ```powershell
-pnpm --filter @lumoralingo/mobile add -D @storybook/addon-ondevice-controls @storybook/addon-ondevice-actions
-pnpm --filter @lumoralingo/mobile add @gorhom/bottom-sheet @react-native-community/datetimepicker @react-native-community/slider
+pnpm --filter @noquitlingo/mobile add -D @storybook/addon-ondevice-controls @storybook/addon-ondevice-actions
+pnpm --filter @noquitlingo/mobile add @gorhom/bottom-sheet @react-native-community/datetimepicker @react-native-community/slider
 ```
 
 2. Re-add `deviceAddons` in `apps/mobile/.rnstorybook/main.ts`:
@@ -810,7 +810,7 @@ deviceAddons: [
 3. Run:
 
 ```powershell
-pnpm --filter @lumoralingo/mobile storybook-generate
+pnpm --filter @noquitlingo/mobile storybook-generate
 ```
 
 4. Update or remove the package-size guard in `apps/mobile/src/utils/noExpoAvDependency.test.ts` only after accepting the release binary impact or adding a proven production autolinking exclusion.
@@ -828,7 +828,7 @@ apps/mobile/.rnstorybook/storybook.requires.ts
 Regenerate it after adding, removing, or renaming Mobile stories:
 
 ```powershell
-pnpm --filter @lumoralingo/mobile storybook-generate
+pnpm --filter @noquitlingo/mobile storybook-generate
 ```
 
 Commit the generated file when it changes. Do not hand-edit it.
@@ -836,7 +836,7 @@ Commit the generated file when it changes. Do not hand-edit it.
 Check that the committed generated file is fresh without leaving local modifications:
 
 ```powershell
-pnpm --filter @lumoralingo/mobile storybook:check-generated
+pnpm --filter @noquitlingo/mobile storybook:check-generated
 ```
 
 Mobile fonts are loaded through the normal Expo root in `app/_layout.tsx`. Do not duplicate font loading in `.rnstorybook/preview.tsx` unless Storybook is mounted outside the app root.
@@ -848,17 +848,17 @@ For Storybook-related changes, run the relevant checks:
 ```powershell
 pnpm lint:design-system
 pnpm test:storybook
-pnpm --filter @lumoralingo/web build-storybook
-pnpm --filter @lumoralingo/web typecheck
-pnpm --filter @lumoralingo/web lint
-pnpm --filter @lumoralingo/mobile storybook-generate
-pnpm --filter @lumoralingo/mobile storybook:check-generated
-pnpm --filter @lumoralingo/mobile typecheck
-pnpm --filter @lumoralingo/mobile lint:routes
-pnpm --filter @lumoralingo/mobile lint:styles
-pnpm --filter @lumoralingo/mobile exec vitest run src/utils/noExpoAvDependency.test.ts
-pnpm --filter @lumoralingo/mobile exec jest --config jest.config.cjs --runInBand src/navigation/routes.jest.test.ts src/navigation/routeFiles.jest.test.ts
-pnpm --filter @lumoralingo/mobile exec vitest run src/features/settings/DesignSystemSettingsRow.test.ts
+pnpm --filter @noquitlingo/web build-storybook
+pnpm --filter @noquitlingo/web typecheck
+pnpm --filter @noquitlingo/web lint
+pnpm --filter @noquitlingo/mobile storybook-generate
+pnpm --filter @noquitlingo/mobile storybook:check-generated
+pnpm --filter @noquitlingo/mobile typecheck
+pnpm --filter @noquitlingo/mobile lint:routes
+pnpm --filter @noquitlingo/mobile lint:styles
+pnpm --filter @noquitlingo/mobile exec vitest run src/utils/noExpoAvDependency.test.ts
+pnpm --filter @noquitlingo/mobile exec jest --config jest.config.cjs --runInBand src/navigation/routes.jest.test.ts src/navigation/routeFiles.jest.test.ts
+pnpm --filter @noquitlingo/mobile exec vitest run src/features/settings/DesignSystemSettingsRow.test.ts
 git diff --check
 ```
 
@@ -875,7 +875,7 @@ If Mobile Settings does not show `Design System`, make sure Metro was started wi
 If Mobile Storybook does not list a new story, run:
 
 ```powershell
-pnpm --filter @lumoralingo/mobile storybook-generate
+pnpm --filter @noquitlingo/mobile storybook-generate
 ```
 
 If Mobile Storybook still does not load after changing native dependencies, rebuild the dev client with `storybook:android` or `storybook:ios`.

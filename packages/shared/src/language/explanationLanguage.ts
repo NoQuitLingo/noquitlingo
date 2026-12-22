@@ -3,7 +3,7 @@ import {
   SUPPORTED_UI_LOCALES,
   isSupportedUiLocale,
   type SupportedUiLocale,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 
 /**
  * Locale used for support-language teaching content. It is intentionally

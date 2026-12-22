@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { publishApiMutation, setContinueVisibility } from "@lumoralingo/api";
+import { publishApiMutation, setContinueVisibility } from "@noquitlingo/api";
 import { ClientReadCache } from "../../clientCache/clientReadCache";
 import { createCacheScope } from "../../clientCache/identity";
 import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
@@ -26,8 +26,8 @@ import { readingDirectoryMembership } from "./readingDirectoryRefresh";
 import { hideContinueBook, reopenContinueBook } from "./continueVisibility";
 import { registerLibraryPreparation, synchronizeLibraryPage } from "./library";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   setContinueVisibility: vi.fn(),
 }));
 

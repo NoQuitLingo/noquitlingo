@@ -2,14 +2,14 @@ import {
   authService,
   type AccountDeletionResult,
   type TokenStorage,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   accountProfileMatchesScope,
   eraseAccountStorageKeys,
   forgetVerifiedAccountOwner,
   removeAccountProfile,
-} from "@lumoralingo/shared/accounts";
-import { getLocalDataRuntime } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/accounts";
+import { getLocalDataRuntime } from "@noquitlingo/shared/local-data";
 import { getWebClientCache } from "./webClientCache";
 import { createWebPodcastClipAudioStorage } from "./webPodcastClipAudio";
 import { removeAccountById } from "../api/auth";

@@ -1,6 +1,6 @@
-import { authService } from "@lumoralingo/api";
-import { validateBackendOriginInput } from "@lumoralingo/shared";
-import { useAuthStore, type AuthState } from "@lumoralingo/store";
+import { authService } from "@noquitlingo/api";
+import { validateBackendOriginInput } from "@noquitlingo/shared";
+import { useAuthStore, type AuthState } from "@noquitlingo/store";
 
 export function canManageExtensions(state: AuthState): boolean {
   const { user, sessionScope } = state;

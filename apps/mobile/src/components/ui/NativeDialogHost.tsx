@@ -5,8 +5,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { AppState, type AppStateStatus, StyleSheet, View } from "react-native";
-import { isMessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { isMessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { NativeDialogRenderer } from "./NativeDialogRenderer";
 import {

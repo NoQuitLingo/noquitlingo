@@ -1,5 +1,5 @@
-import { projectOriginalImageDeliveryUrls } from "@lumoralingo/shared/client-cache";
-export { isOriginalImageDeliveryCandidate as isOriginalImageDeliverySource } from "@lumoralingo/shared/client-cache";
+import { projectOriginalImageDeliveryUrls } from "@noquitlingo/shared/client-cache";
+export { isOriginalImageDeliveryCandidate as isOriginalImageDeliverySource } from "@noquitlingo/shared/client-cache";
 import { resolveApiUrl } from "./backendEndpoint";
 import { getNativePdfSession } from "../lib/nativePdfSession";
 import { getDesktopLocalAuthRuntime } from "./desktopLocalAuthRuntime";

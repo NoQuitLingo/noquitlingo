@@ -8,7 +8,7 @@ import {
   getLocalLearningAccess,
   type ReadingTargetPrepared,
   type LearningReceipt,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { createCacheScope } from "../../clientCache/identity";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";
@@ -22,8 +22,8 @@ import {
   registerLearning,
 } from "./learning";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
 }));

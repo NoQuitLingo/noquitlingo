@@ -15,7 +15,7 @@ import type {
   FeedDetailResponse,
   PodcastEpisode,
   PodcastEpisodeProgressFilter,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   Heart,
   ExternalLink,
@@ -24,8 +24,8 @@ import {
   Download,
   RotateCcw,
 } from "lucide-react-native";
-import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useDownloadStore, usePodcastStore } from "@noquitlingo/store";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { StateTransition } from "../ui/StateTransition";
 import { downloadService } from "../../services/DownloadService";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
@@ -49,7 +49,7 @@ import { resolveAssetUrl } from "../../utils/navHelpers";
 import { usePodcastEpisodeTitleStyle, usePodcastStyles } from "./podcastStyles";
 import { usePodcastEpisodeFinished } from "../../features/podcast/usePodcastEpisodeFinished";
 import { rgbaToken } from "../../styles/tokens";
-import { canShowPodcastTranscriptAction } from "@lumoralingo/shared";
+import { canShowPodcastTranscriptAction } from "@noquitlingo/shared";
 import {
   getPodcastTranscriptAction,
   isPodcastTranscriptActionPressDisabled,

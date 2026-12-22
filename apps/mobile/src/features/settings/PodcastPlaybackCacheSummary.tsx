@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 import { Cloud } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import type { PodcastPlaybackCacheInfo } from "../podcast/podcastPlaybackCache";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {

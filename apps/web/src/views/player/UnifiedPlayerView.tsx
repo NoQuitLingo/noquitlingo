@@ -26,10 +26,10 @@ import {
   lexicalFields,
   canonicalizeText,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
-import { authService, podcastReviewApi } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/language-core";
+import { authService, podcastReviewApi } from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { setLexicalMastery } from "../../api/client";
 import {
   getAudiobookScopedContentId,
@@ -58,12 +58,12 @@ import {
   usePodcastClipPlan,
   usePodcastClipPractice,
   usePodcastTranscriptAlignment,
-} from "@lumoralingo/shared";
-import type { AudioLoopReplayEvent, LookupOrigin } from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
+import type { AudioLoopReplayEvent, LookupOrigin } from "@noquitlingo/shared";
 import {
   mediaActivity,
   type LookupSelectionActivityState,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { filterCollocationsByLevel } from "../../components/content/shared/collocationDifficulty";
@@ -150,7 +150,7 @@ import { useDesktopPodcastAlignmentOffset } from "./useDesktopPodcastAlignmentOf
 import { AudiobookTranscriptPicker } from "../../components/audiobook/AudiobookTranscriptPicker";
 import { buildMediaActivityContribution } from "../../currentActivity/buildMediaActivityContribution";
 import { useActivitySource } from "../../utils/currentActivity";
-import { useAssistantPlayback } from "@lumoralingo/shared/assistant";
+import { useAssistantPlayback } from "@noquitlingo/shared/assistant";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import {
   PodcastClipPlanControllerView,

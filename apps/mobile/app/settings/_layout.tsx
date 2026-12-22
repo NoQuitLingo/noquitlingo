@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import { Platform } from "react-native";
 
-import { useAuthStore } from "@lumoralingo/store";
+import { useAuthStore } from "@noquitlingo/store";
 import { canManageExtensions } from "../../src/features/settings/extension-pairing";
 import { settingsTransition } from "../../src/navigation/settingsTransition";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";

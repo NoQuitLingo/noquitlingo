@@ -10,7 +10,7 @@ import {
   runWithRequestDeadline,
   type ContentAnchor,
   type ContentProgressRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { ContentActivityBuffer } from "../utils/contentActivityBuffer";
 import { getPlatformAdapter, type StorageAdapter } from "../platform/adapter";
 import { notifyContentProgressChanged } from "../utils/contentProgressEvents";

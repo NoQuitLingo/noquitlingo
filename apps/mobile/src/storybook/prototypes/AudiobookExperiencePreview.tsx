@@ -42,7 +42,7 @@ import {
 } from "../../features/podcast/PodcastListenLayout";
 import { AudioCurrentListRow } from "../../features/podcast/AudioCurrentListRow";
 import { usePodcastPlayerAdjustment } from "../../features/podcast/usePodcastPlayerAdjustment";
-import { getPodcastSkipStepsForPlaybackRate } from "@lumoralingo/shared";
+import { getPodcastSkipStepsForPlaybackRate } from "@noquitlingo/shared";
 import {
   createThemedStyles,
   useMobileTheme,

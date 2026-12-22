@@ -3,7 +3,7 @@ import type {
   CacheEntry,
   CacheInvalidation,
   ClientCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 type StorageWindow = typeof window & {
   cacheTestStorage: ClientCacheStorage & { close(): void };

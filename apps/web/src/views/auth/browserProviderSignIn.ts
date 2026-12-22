@@ -3,7 +3,7 @@ import {
   isSocialReceipt,
   startSocialLogin,
   type SocialProvider,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
 
 const KEY = "lumora-provider-sign-in-v1";

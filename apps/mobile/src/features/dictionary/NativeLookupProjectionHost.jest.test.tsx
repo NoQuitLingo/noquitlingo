@@ -13,11 +13,11 @@ const mockSettings = {
 jest.mock("./nativeLookupProjection", () => ({
   startNativeLookupProjection: (...args: unknown[]) => mockStart(...args),
 }));
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   useSettingsStore: (selector: (state: typeof mockSettings) => unknown) =>
     selector(mockSettings),
 }));
-jest.mock("@lumoralingo/i18n/react", () => ({
+jest.mock("@noquitlingo/i18n/react", () => ({
   useI18n: () => ({
     locale: "en-US",
     t: (key: string) => key,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
-import { getPodcastBackgroundTasks } from "@lumoralingo/shared/current-activity";
+import { authService } from "@noquitlingo/api";
+import { getPodcastBackgroundTasks } from "@noquitlingo/shared/current-activity";
 import { getDesktopLocalTranscriptionJobRecords } from "./podcastTranscriptionJobs";
 import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
 import {
@@ -35,8 +35,8 @@ function input(localOnly = false) {
 }
 
 const ensure = vi.hoisted(() => vi.fn());
-vi.mock("@lumoralingo/shared/client-policy", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/shared/client-policy")>()),
+vi.mock("@noquitlingo/shared/client-policy", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/shared/client-policy")>()),
   ensureClientCapabilities: ensure,
 }));
 function capabilities(desktop_executor: string, state = "available") {

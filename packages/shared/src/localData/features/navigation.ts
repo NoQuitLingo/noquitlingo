@@ -1,4 +1,4 @@
-import { subscribeApiMutations, type SourceShelfItem } from "@lumoralingo/api";
+import { subscribeApiMutations, type SourceShelfItem } from "@noquitlingo/api";
 import {
   navigationContinueResource,
   navigationSummaryResource,

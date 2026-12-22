@@ -5,7 +5,7 @@ import {
   normalizeThemePreference,
   resolveThemePreference,
   type ThemePreference,
-} from "@lumoralingo/shared/theme";
+} from "@noquitlingo/shared/theme";
 
 import {
   MobileThemeScope,

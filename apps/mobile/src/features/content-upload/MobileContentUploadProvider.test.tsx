@@ -14,12 +14,12 @@ import {
   type ContentUploadKind,
   type ContentUploadSession,
   type ContentUploadWaitOptions,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type {
   ContentUploadQueueExecutionOptions,
   ContentUploadQueueExecutor,
   ContentUploadQueueSnapshot,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type { DocumentPickerResult } from "expo-document-picker";
 import type { MobileContentUploadSource } from "../../lib/contentUploads";
 import {
@@ -29,7 +29,7 @@ import {
 import * as actionFailure from "../../utils/mobileActionFailure";
 import * as safeArea from "react-native-safe-area-context";
 import { setupUser } from "../../test/renderWithProviders";
-import { useAuthStore } from "@lumoralingo/store";
+import { useAuthStore } from "@noquitlingo/store";
 
 const uploadMocks = vi.hoisted(() => ({
   cancelSession: vi.fn(),

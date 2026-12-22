@@ -1,5 +1,5 @@
-import type { MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ForwardArrowIcon } from "../../components/ui/DirectionalIcons";
 import books from "./artwork/books.webp";
 import listening from "./artwork/listening.webp";

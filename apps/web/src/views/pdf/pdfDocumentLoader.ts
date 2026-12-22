@@ -2,7 +2,7 @@ import * as pdfjsLib from "pdfjs-dist";
 import { version as pdfjsVersion } from "pdfjs-dist/package.json";
 import pdfWorkerUrl from "./pdfWorkerCompat.mjs?worker&url";
 
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { getAccessToken, subscribeAuthSessionScope } from "../../api/auth";
 import {
   getNativePdfSession,
@@ -14,7 +14,7 @@ import {
   PdfDeliverySession,
   projectPdfDeliveryUrl,
   type PdfLoadPolicy,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 import {
   buildContentAssetUrl,
   resolveBackendResourceUrl,

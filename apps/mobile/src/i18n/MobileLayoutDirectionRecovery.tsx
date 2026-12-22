@@ -1,7 +1,7 @@
 import { reloadAppAsync } from "expo";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { useMobileTheme } from "../theme";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";

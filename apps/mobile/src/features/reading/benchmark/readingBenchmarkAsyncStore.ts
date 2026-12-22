@@ -3,7 +3,7 @@ import {
   type Collocation,
   type CollocationDisplayLevel,
   type CollocationStore,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import type { ReadingBenchmarkData } from "./readingBenchmarkData";
 
@@ -68,9 +68,11 @@ export function createReadingBenchmarkAsyncCollocationStore({
   level?: CollocationDisplayLevel;
 }): ReadingBenchmarkAsyncCollocationStore {
   const collocationIndex = new Map<string, Collocation[]>();
-  Object.entries(data.collocationsBySentence).forEach(([sentence, collocations]) => {
-    collocationIndex.set(normalizeSentence(sentence), collocations);
-  });
+  Object.entries(data.collocationsBySentence).forEach(
+    ([sentence, collocations]) => {
+      collocationIndex.set(normalizeSentence(sentence), collocations);
+    },
+  );
 
   let version = 0;
   let nextBatchId = 1;
@@ -81,7 +83,9 @@ export function createReadingBenchmarkAsyncCollocationStore({
   const notifySentences = (sentences: string[]): number => {
     const uniqueListeners = new Set<() => void>();
     sentences.forEach((sentence) => {
-      listeners.get(sentence)?.forEach((listener) => uniqueListeners.add(listener));
+      listeners
+        .get(sentence)
+        ?.forEach((listener) => uniqueListeners.add(listener));
     });
     uniqueListeners.forEach((listener) => listener());
     return uniqueListeners.size;
@@ -94,7 +98,9 @@ export function createReadingBenchmarkAsyncCollocationStore({
         return undefined;
       }
       const collocations = collocationIndex.get(normalized);
-      return collocations ? filterCollocationsByLevel(collocations, level) : undefined;
+      return collocations
+        ? filterCollocationsByLevel(collocations, level)
+        : undefined;
     },
     getSentencesSnapshot: (sentences: string[]) =>
       sentences
@@ -111,7 +117,8 @@ export function createReadingBenchmarkAsyncCollocationStore({
         new Set(sentences.map(normalizeSentence).filter(Boolean)),
       );
       normalizedSentences.forEach((sentence) => {
-        const sentenceListeners = listeners.get(sentence) || new Set<() => void>();
+        const sentenceListeners =
+          listeners.get(sentence) || new Set<() => void>();
         sentenceListeners.add(listener);
         listeners.set(sentence, sentenceListeners);
       });
@@ -133,7 +140,9 @@ export function createReadingBenchmarkAsyncCollocationStore({
       const batchId = metadata.batchId ?? nextBatchId;
       nextBatchId = Math.max(nextBatchId, batchId + 1);
       burnCpu(metadata.cpuBurnMs ?? 0);
-      normalizedSentences.forEach((sentence) => availableSentences.add(sentence));
+      normalizedSentences.forEach((sentence) =>
+        availableSentences.add(sentence),
+      );
       version += 1;
       const listenerCount = notifySentences(normalizedSentences);
       return {

@@ -3,8 +3,8 @@ import { act, renderHook, screen } from "@testing-library/react-native";
 import { Platform, StyleSheet, type View, type ViewStyle } from "react-native";
 import type { AnimatedRef } from "react-native-reanimated";
 import * as Worklets from "react-native-worklets";
-import { authService, type PodcastEpisode } from "@lumoralingo/api";
-import { usePodcastStore } from "@lumoralingo/store";
+import { authService, type PodcastEpisode } from "@noquitlingo/api";
+import { usePodcastStore } from "@noquitlingo/store";
 import {
   PlayerCoverTransitionProvider,
   PlayerSurfaceHost,

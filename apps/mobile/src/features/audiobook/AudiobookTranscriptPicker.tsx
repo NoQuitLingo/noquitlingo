@@ -1,7 +1,10 @@
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
-import { modalSupportedOrientations, useModalInsets } from "../../components/ui/modalLayout";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { AudiobookTranscriptChoicesModel } from "@lumoralingo/shared";
+import {
+  modalSupportedOrientations,
+  useModalInsets,
+} from "../../components/ui/modalLayout";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { AudiobookTranscriptChoicesModel } from "@noquitlingo/shared";
 import { Check, X } from "lucide-react-native";
 import { CompactHeaderButton } from "../../components/ui/CompactHeaderButton";
 import { IconButton } from "../../components/ui/IconButton";

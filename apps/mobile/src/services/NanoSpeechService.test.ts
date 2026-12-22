@@ -1,7 +1,7 @@
 import { createRequire, Module } from "node:module";
 import { AppState } from "react-native";
 import { afterEach, expect, it, vi } from "vitest";
-import type { NanoRuntime } from "@lumoralingo/shared/speech/nano";
+import type { NanoRuntime } from "@noquitlingo/shared/speech/nano";
 import {
   getNativeNanoEngine,
   nativeNanoPreparation,
@@ -36,7 +36,7 @@ vi.mock("expo-asset", () => ({
 vi.mock("./nativeNanoEnglish", () => ({
   openNativeNanoEnglish: native.openEnglish,
 }));
-vi.mock("@lumoralingo/shared/speech/nano/catalog", () => {
+vi.mock("@noquitlingo/shared/speech/nano/catalog", () => {
   // Pinned SHA-256 of the single byte 0x01.
   const asset = {
     bytes: 1,
@@ -75,7 +75,7 @@ vi.mock("expo-file-system", () => ({
   Paths: { document: "file:///local" },
 }));
 // Exercise the native adapter, not the English frontend, ORT kernels or audio device.
-vi.mock("@lumoralingo/shared/speech/nano", () => ({
+vi.mock("@noquitlingo/shared/speech/nano", () => ({
   NanoSpeechEngine: class {
     constructor(private runtime: NanoRuntime) {}
     prepare() {

@@ -29,13 +29,13 @@ import {
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getActionFailureFeedback,
   type ContentUploadQueueItem,
   type ContentUploadQueueSnapshot,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -259,7 +259,9 @@ function UploadTransferRing({
           transform={`rotate(-90 ${UPLOAD_RING_SIZE / 2} ${UPLOAD_RING_SIZE / 2})`}
         />
       </Svg>
-      <Text maxFontSizeMultiplier={1.4} style={themedStyles.queueRingCount}>{position}</Text>
+      <Text maxFontSizeMultiplier={1.4} style={themedStyles.queueRingCount}>
+        {position}
+      </Text>
     </View>
   );
 }
@@ -373,7 +375,11 @@ export function MobileContentUploadProgressCard({
           accessibilityValue={{ text: statusWithPosition }}
           style={themedStyles.copy}
         >
-          <Text maxFontSizeMultiplier={1.7} numberOfLines={failed ? 2 : 1} style={themedStyles.filename}>
+          <Text
+            maxFontSizeMultiplier={1.7}
+            numberOfLines={failed ? 2 : 1}
+            style={themedStyles.filename}
+          >
             {displayItem.name}
           </Text>
           {inline || transferProgress === null ? (
@@ -509,7 +515,9 @@ export function MobileContentUploadProgressBubbleView({
     <Animated.View
       // The iOS transport takes back this space in the same layout pass.
       // Don't leave an exiting copy over its newly accessible controls.
-      exiting={Platform.OS === "ios" && reportHeight ? undefined : uploadFeedbackExit}
+      exiting={
+        Platform.OS === "ios" && reportHeight ? undefined : uploadFeedbackExit
+      }
       onLayout={(event) => reportHeight?.(event.nativeEvent.layout.height)}
       pointerEvents="box-none"
       style={[

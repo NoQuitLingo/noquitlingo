@@ -2,8 +2,8 @@ import {
   composeDictationDraft,
   stopShortAudio,
   type RealtimeDictationPhase,
-} from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   ExpoSpeechRecognitionModule,
   type SetCategoryOptions,

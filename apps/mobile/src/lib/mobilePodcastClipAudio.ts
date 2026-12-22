@@ -5,7 +5,7 @@ import { CryptoDigestAlgorithm, digest, randomUUID } from "expo-crypto";
 import {
   type PodcastClipAudioStorage,
   PODCAST_CLIP_MAX_BYTES,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 
 const validKey = (key: string) =>
   /^[a-f0-9]{64}-[1-9][0-9]{0,15}-[a-f0-9]{64}\.m4a$/.test(key);

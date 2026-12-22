@@ -2,9 +2,9 @@ import { contextBridge, ipcRenderer } from "electron";
 import type {
   CacheInvalidation,
   MediaInvalidation,
-} from "@lumoralingo/shared/client-cache";
-import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
-import type { LocalChange } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import type { ActivityProducerFrameV1 } from "@noquitlingo/shared/current-activity";
+import type { LocalChange } from "@noquitlingo/shared/local-data";
 import type {
   DesktopRendererLogPayload,
   DesktopDirectoryEntry,
@@ -53,7 +53,7 @@ const updates: LumoraDesktopApi["updates"] =
         subscribe: (listener) => {
           const handler = (
             _event: Electron.IpcRendererEvent,
-            state: import("@lumoralingo/shared/updates").UpdateState,
+            state: import("@noquitlingo/shared/updates").UpdateState,
           ) => listener(state);
           ipcRenderer.on(UPDATE_IPC_CHANNELS.changed, handler);
           return () => {
@@ -74,7 +74,7 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       subscribe: (listener) => {
         const handler = (
           _event: Electron.IpcRendererEvent,
-          value: import("@lumoralingo/shared/local-dictionaries").DictionaryRuntimeEvent,
+          value: import("@noquitlingo/shared/local-dictionaries").DictionaryRuntimeEvent,
         ) => listener(value);
         ipcRenderer.on(IPC_CHANNELS.dictionaryRuntimeEvent, handler);
         return () =>

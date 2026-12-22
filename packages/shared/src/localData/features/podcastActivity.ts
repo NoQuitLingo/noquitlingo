@@ -7,8 +7,8 @@ import {
   type ListeningSnapshotIngestV2Request,
   type ListeningMode,
   type PodcastSessionIdentity,
-} from "@lumoralingo/api";
-import { getCalendarDateKey, resolveTimeZone } from "@lumoralingo/i18n";
+} from "@noquitlingo/api";
+import { getCalendarDateKey, resolveTimeZone } from "@noquitlingo/i18n";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import { LocalDataError } from "../contracts";
 import { projectedRecord, readRecord } from "../records";

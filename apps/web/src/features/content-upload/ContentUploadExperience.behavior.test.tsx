@@ -8,17 +8,17 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import type {
   ContentUpload,
   ContentUploadKind,
   ContentUploadSession,
   ContentUploadWaitOptions,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type {
   ContentUploadQueueExecutionOptions,
   ContentUploadQueueExecutor,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 const contentUploadAdapterMocks = vi.hoisted(() => ({
   cancelSession: vi.fn(),

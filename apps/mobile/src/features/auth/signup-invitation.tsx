@@ -9,8 +9,8 @@ import {
 } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Keyboard } from "react-native";
-import { message } from "@lumoralingo/i18n";
-import { useSettingsStore } from "@lumoralingo/store";
+import { message } from "@noquitlingo/i18n";
+import { useSettingsStore } from "@noquitlingo/store";
 
 import { promptNativeSecret } from "../../components/ui/nativeDialog";
 import { resolveSignInServer } from "./signInServer";

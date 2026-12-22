@@ -8,11 +8,11 @@ import {
   useState,
 } from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
-import { authService } from "@lumoralingo/api";
-import { subscribePodcastLists } from "@lumoralingo/shared/local-data";
+import { authService } from "@noquitlingo/api";
+import { subscribePodcastLists } from "@noquitlingo/shared/local-data";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { useNavigate } from "react-router-dom";
 import { Virtuoso } from "react-virtuoso";

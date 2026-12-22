@@ -5,11 +5,11 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
-import { authService } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { subscribeContentProgressChanged } from "@lumoralingo/shared";
-import { readPodcastLibraryEpisodes } from "@lumoralingo/shared/local-data";
+import { authService } from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { subscribeContentProgressChanged } from "@noquitlingo/shared";
+import { readPodcastLibraryEpisodes } from "@noquitlingo/shared/local-data";
 import { useNavigate } from "react-router-dom";
 import {
   Trash2,

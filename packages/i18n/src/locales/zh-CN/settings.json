@@ -762,7 +762,7 @@
       "sectionTitle": "系统",
       "customDescription": "让 NoQuitLingo 连接到其他服务器，而不是当前安装的默认服务器。",
       "designSystemTitle": "设计系统",
-      "designSystemDescription": "打开本地 Storybook 检查界面。请先运行 pnpm --filter @lumoralingo/web storybook。",
+      "designSystemDescription": "打开本地 Storybook 检查界面。请先运行 pnpm --filter @noquitlingo/web storybook。",
       "openDesignSystem": "打开设计系统"
     },
     "desktop": {

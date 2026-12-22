@@ -1,11 +1,11 @@
 import { randomUUID } from "expo-crypto";
 import { onlineManager } from "@tanstack/react-query";
-import { ApiError, audiobookApi, authService } from "@lumoralingo/api";
+import { ApiError, audiobookApi, authService } from "@noquitlingo/api";
 import type {
   AudiobookProgressOrigin,
   AudiobookProgressSnapshot,
   LocalAudiobookProgressRecord,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import {

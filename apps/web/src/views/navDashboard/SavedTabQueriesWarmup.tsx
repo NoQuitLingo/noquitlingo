@@ -4,8 +4,8 @@ import {
   usePerformanceStatsWarmup,
   useReviewBrowseWarmup,
   useStatisticsCalendar,
-} from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { authFetch } from "../../api/auth";
 import {
   getWebClientCache,

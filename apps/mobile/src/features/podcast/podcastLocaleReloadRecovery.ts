@@ -1,7 +1,7 @@
 import { reloadAppAsync } from "expo";
 import { Platform } from "react-native";
-import { message } from "@lumoralingo/i18n";
-import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
+import { message } from "@noquitlingo/i18n";
+import { useDownloadStore, usePodcastStore } from "@noquitlingo/store";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { mobileStorage } from "../../lib/mmkvStorage";

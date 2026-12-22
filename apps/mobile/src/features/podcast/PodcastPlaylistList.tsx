@@ -9,12 +9,12 @@ import {
 } from "react-native";
 import { FlatList } from "react-native-gesture-handler";
 import { useRouter } from "expo-router";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { readMobilePodcastLibraryEpisodes } from "./libraryQueries";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ListMusic } from "lucide-react-native";
 
 import { audioService } from "../../services/AudioService";

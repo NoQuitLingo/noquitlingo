@@ -152,13 +152,13 @@ RN dimension-like outputs must be numbers where React Native expects numbers. RN
 Web imports generated CSS before local CSS in `apps/web/src/main.tsx`:
 
 ```ts
-import "@lumoralingo/ui-tokens/generated/css";
+import "@noquitlingo/ui-tokens/generated/css";
 import "./index.css";
 ```
 
 `variables.css` imports `variables.rgb.css`, so Web should not import a second RGB-only CSS entrypoint.
 
-`apps/web/tailwind.config.js` consumes `@lumoralingo/ui-tokens/generated/tailwind/preset` and should not define app-local design-token color, font, shadow, spacing, or radius scales.
+`apps/web/tailwind.config.js` consumes `@noquitlingo/ui-tokens/generated/tailwind/preset` and should not define app-local design-token color, font, shadow, spacing, or radius scales.
 
 `apps/web/vite.config.js` derives PWA manifest colors from generated TS tokens. Do not hardcode manifest colors.
 
@@ -270,17 +270,17 @@ If freshness still fails, inspect the generator or token source. Do not manually
 1. Replace hardcoded production colors with generated token values.
 2. Replace high-risk alpha utilities with module-level RN styles or generated `nativeWindFallbacks`.
 3. Preserve independent literal test expectations when they guard exact visual behavior.
-4. Run `pnpm --filter @lumoralingo/mobile run lint:styles` and require zero production hardcoded-color failures.
+4. Run `pnpm --filter @noquitlingo/mobile run lint:styles` and require zero production hardcoded-color failures.
 
 ## Commands
 
 ```powershell
-pnpm --filter @lumoralingo/ui-tokens run test:tokens
-pnpm --filter @lumoralingo/ui-tokens tokens:validate
-pnpm --filter @lumoralingo/ui-tokens tokens:build
-pnpm --filter @lumoralingo/ui-tokens tokens:check-generated
-pnpm --filter @lumoralingo/web lint:colors
-pnpm --filter @lumoralingo/mobile run lint:styles
+pnpm --filter @noquitlingo/ui-tokens run test:tokens
+pnpm --filter @noquitlingo/ui-tokens tokens:validate
+pnpm --filter @noquitlingo/ui-tokens tokens:build
+pnpm --filter @noquitlingo/ui-tokens tokens:check-generated
+pnpm --filter @noquitlingo/web lint:colors
+pnpm --filter @noquitlingo/mobile run lint:styles
 pnpm lint:design-system
 pnpm test:ci
 ```

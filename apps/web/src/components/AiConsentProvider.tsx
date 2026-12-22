@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   aiConsentPromptCopy,
   type AiConsentPrompt,
   type AiConsentPolicy,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { ConsentContext } from "../hooks/useAiPermissions";
 import { webConsent } from "../hooks/webAiConsent";
 import {

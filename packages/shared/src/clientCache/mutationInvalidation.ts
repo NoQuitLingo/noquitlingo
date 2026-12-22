@@ -1,4 +1,4 @@
-import { subscribeApiMutations, type ApiMutation } from "@lumoralingo/api";
+import { subscribeApiMutations, type ApiMutation } from "@noquitlingo/api";
 import type { ClientReadCache } from "./clientReadCache";
 import type { CacheDomain } from "./types";
 

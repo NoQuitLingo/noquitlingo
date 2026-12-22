@@ -6,9 +6,9 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { type PodcastDiscoveryEntry, type PodcastFeed } from "@lumoralingo/api";
-import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { type PodcastDiscoveryEntry, type PodcastFeed } from "@noquitlingo/api";
+import type { I18nRuntime, LocaleFormatter } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Check, Plus } from "lucide-react-native";
 
 import {
@@ -190,7 +190,11 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
           >
             {item.title}
           </Text>
-          <Text className="mt-1 text-text-muted text-xs" maxFontSizeMultiplier={1.7} numberOfLines={1}>
+          <Text
+            className="mt-1 text-text-muted text-xs"
+            maxFontSizeMultiplier={1.7}
+            numberOfLines={1}
+          >
             {item.author || t("podcast:labels.unknownAuthor")}
           </Text>
           {episodeCountLabel || isExplicit ? (
@@ -302,10 +306,18 @@ const LibraryFeedCardBody = memo(function LibraryFeedCardBody({
         className="p-3"
         onPress={openFeed}
       >
-        <Text className="text-text-primary text-sm font-bold" maxFontSizeMultiplier={1.8} numberOfLines={1}>
+        <Text
+          className="text-text-primary text-sm font-bold"
+          maxFontSizeMultiplier={1.8}
+          numberOfLines={1}
+        >
           {item.title}
         </Text>
-        <Text className="mt-1 text-text-muted text-xs" maxFontSizeMultiplier={1.7} numberOfLines={1}>
+        <Text
+          className="mt-1 text-text-muted text-xs"
+          maxFontSizeMultiplier={1.7}
+          numberOfLines={1}
+        >
           {item.author || t("podcast:labels.unknownAuthor")}
         </Text>
         <Chip

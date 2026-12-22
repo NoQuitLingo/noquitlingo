@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
-import type { LocalAudiobookProgressRecord } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import type { LocalAudiobookProgressRecord } from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { useAudiobookIntensiveProgress } from "./useAudiobookIntensiveProgress";
 
 const mocks = vi.hoisted(() => ({

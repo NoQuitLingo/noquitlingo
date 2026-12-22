@@ -5,7 +5,7 @@ import {
   THEME_IDS,
   getThemeDescriptor,
   type ThemeId,
-} from "@lumoralingo/shared/theme";
+} from "@noquitlingo/shared/theme";
 
 import { nativeWindFallbacksByTheme } from "../styles/nativeWindFallbacks";
 import {

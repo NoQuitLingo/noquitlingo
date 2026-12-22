@@ -7,7 +7,7 @@ import {
   type LearningLanguage,
   type SourceRange,
   type TextOrigin,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 /** Validate the entire page before reducing item counts or known-word sets.
  * Dropping individual foreign rows would also corrupt the next page offset. */

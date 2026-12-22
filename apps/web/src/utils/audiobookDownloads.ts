@@ -1,5 +1,5 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import type {
   AudioDownloadRecord,
   DownloadableAudiobookChapter,
@@ -13,7 +13,7 @@ import type {
   LocalAudiobookProgressRecord,
   LocalAudiobookStudyDocument,
   OfflineTranscriptSegment,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   AUDIO_DOWNLOAD_SCHEMA_VERSION,
   audiobookDownloadChapterMetadata,
@@ -28,11 +28,11 @@ import {
   isLocalAudiobookProgressRecord,
   restoreAudiobookStudyDocument,
   stageAudiobookStudyMutation,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   removeAudiobookBackgroundTask,
   upsertAudiobookBackgroundTask,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import {
   getRssAudiobookTranscript,

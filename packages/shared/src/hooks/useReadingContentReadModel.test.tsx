@@ -1,7 +1,7 @@
 import * as React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as api from "@lumoralingo/api";
+import * as api from "@noquitlingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createHookLocalDataFixture } from "./testing/localDataFixture";
 import { learningSubjectResource } from "../localData/features/learning";

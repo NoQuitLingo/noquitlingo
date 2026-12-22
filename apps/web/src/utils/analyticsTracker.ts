@@ -1,8 +1,8 @@
-import { analyticsApi, authService } from "@lumoralingo/api";
+import { analyticsApi, authService } from "@noquitlingo/api";
 import {
   sanitizeAnalyticsAttributes,
   sanitizeAnalyticsErrorCode,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { resolveApiUrl } from "./backendEndpoint";
 
 type AnalyticsSource = "web" | "mobile" | "desktop";

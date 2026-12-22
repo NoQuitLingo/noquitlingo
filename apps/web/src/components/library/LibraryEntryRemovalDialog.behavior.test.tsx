@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
-import { useLibraryEntryRemoval } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import { useLibraryEntryRemoval } from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { getWebI18nRuntime } from "../../i18n/webI18n";
 import { LibraryEntryRemovalDialog } from "./LibraryEntryRemovalDialog";
 

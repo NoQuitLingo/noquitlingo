@@ -16,7 +16,7 @@ import { localDictionariesEnabled } from "./runtimeGate";
 import {
   validateLocalDictionaryRequest,
   type LocalDictionaryRequest,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import { IPC_CHANNELS } from "../../shared/ipc";
 
 // Included in the single pre-ready registration call. Repeated calls can

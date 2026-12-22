@@ -27,8 +27,8 @@ import {
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   ContentUploadQueue,
   getActionFailureFeedback,
@@ -38,9 +38,9 @@ import {
   type ContentUploadQueueExecutor,
   type ContentUploadQueueItem,
   type ContentUploadQueueSnapshot,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
-import { authService, type ContentUploadKind } from "@lumoralingo/api";
+import { authService, type ContentUploadKind } from "@noquitlingo/api";
 import {
   audiobookShelfLocalResource,
   comicDisplayStateLocalResource,
@@ -48,7 +48,7 @@ import {
   getLocalDataRuntime,
   libraryDirectoryLocalResource,
   libraryPageLocalResource,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import { ContentUploadDestinationDialog } from "./ContentUploadDestinationDialog";
 import {
   CONTENT_UPLOAD_ACCEPT,

@@ -18,9 +18,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = Path("packages/language-core")
-PACKAGE = "@lumoralingo/language-core"
+PACKAGE = "@noquitlingo/language-core"
 GENERATOR = "scripts/generate-language-core.py"
-PIN = re.compile(r"file:vendor/lumoralingo-language-core-[\w.+-]+-[a-f0-9]{12}\.tgz")
+PIN = re.compile(r"file:vendor/noquitlingo-language-core-[\w.+-]+-[a-f0-9]{12}\.tgz")
 
 
 def git(repo, *args):
@@ -95,8 +95,8 @@ def read_pin(repo, revision=None):
         )
 
     manifest = json.loads(read("package.json"))
-    if manifest["name"] != "lumoralingo-browser-word-highlighter":
-        raise ValueError(f"Not the LumoraLingo extension: {repo}")
+    if manifest["name"] != "noquitlingo-browser-word-highlighter":
+        raise ValueError(f"Not the NoQuitLingo extension: {repo}")
     spec = manifest["dependencies"][PACKAGE]
     if not PIN.fullmatch(spec):
         raise ValueError(f"Expected a checksum-named vendor archive for {PACKAGE}")
@@ -110,7 +110,7 @@ def read_pin(repo, revision=None):
     integrity = "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
     if not (
         spec
-        == f"file:vendor/lumoralingo-language-core-{package['version']}-{digest}.tgz"
+        == f"file:vendor/noquitlingo-language-core-{package['version']}-{digest}.tgz"
         and dep["specifier"] == dep["version"] == resolution["tarball"] == spec
         and resolution["integrity"] == integrity
         and key in lock["snapshots"]
@@ -140,7 +140,7 @@ def verify_extension(repo):
         "run",
         "tests/unit/core-highlighter.test.ts",
         "tests/unit/local-wordbook.test.ts",
-        "tests/unit/lumoralingo-api.test.ts",
+        "tests/unit/noquitlingo-api.test.ts",
         "tests/unit/build-extension.test.ts",
     )
 

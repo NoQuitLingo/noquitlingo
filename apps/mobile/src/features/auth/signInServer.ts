@@ -2,7 +2,7 @@ import Constants from "expo-constants";
 import {
   validateBackendOriginInput,
   type BackendOriginInputResult,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 // A build override can select a server for new sign-ins, never retarget saved accounts.
 export const OFFICIAL_MOBILE_API_ORIGIN = "https://api.noquitlingo.net";

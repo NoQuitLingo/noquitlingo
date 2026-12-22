@@ -2,12 +2,12 @@
  * StudyingView - Main sentence-by-sentence study interface
  * Shows the current sentence and the two learner actions.
  */
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { BackChevronIcon } from "../../ui/DirectionalIcons";
 import { useMemo } from "react";
 import type { RefObject } from "react";
 import { CheckCircle, HelpCircle, RotateCcw, BookOpen } from "lucide-react";
-import { identifyLexicalItem } from "@lumoralingo/language-core";
+import { identifyLexicalItem } from "@noquitlingo/language-core";
 import MemoizedSentence from "../../reading/MemoizedSentence";
 import { usePodcast } from "../../../context/PodcastContext";
 import { useGlobalState } from "../../../context/GlobalContext";

@@ -5,12 +5,12 @@ import {
   nextCapabilityRequestId,
   type UserProfile,
   type VerifiedUserAdmission,
-} from "@lumoralingo/api";
-import { useAuthStore } from "@lumoralingo/store";
+} from "@noquitlingo/api";
+import { useAuthStore } from "@noquitlingo/store";
 import {
   bindClientPolicyAdmission,
   ensureClientCapabilities,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 
 const user: UserProfile = {
   id: "reader",

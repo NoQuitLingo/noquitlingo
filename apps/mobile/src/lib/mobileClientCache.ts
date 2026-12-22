@@ -8,8 +8,8 @@ import {
   bindClientCacheMutations,
   type ClientCacheStorage,
   type CacheInvalidation,
-} from "@lumoralingo/shared/client-cache";
-import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-cache";
+import { bindClientPolicyAdmission } from "@noquitlingo/shared/client-policy";
 import { createMobileCacheDatabase } from "./mobileCacheDatabase";
 import { buildMobileContentAssetUrl } from "../features/visual-reading/comicAssetUrl";
 import { bindActiveWordbookSnapshot } from "./activeWordbookSnapshot";
@@ -32,7 +32,7 @@ import {
   registerLearning,
   registerVisualPreparation,
   registerAudioContent,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   mobileReadingRequest,
   mobileChapterDelivery,
@@ -43,12 +43,12 @@ import {
   productFeatureRegistry,
   registerPodcastClips,
   registerPdfAnnotations,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   bindPageProgressSync,
   bindReadingBookmarkSync,
-} from "@lumoralingo/shared";
-import { authFetch, authService } from "@lumoralingo/api";
+} from "@noquitlingo/shared";
+import { authFetch, authService } from "@noquitlingo/api";
 import { createMobileImageResource } from "./mobileImageResource";
 import { mobilePageProgressStore } from "./mobilePageProgress";
 import { mobileStorageAsync } from "./mmkvStorage";

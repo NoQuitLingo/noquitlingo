@@ -21,12 +21,12 @@ import {
   type PodcastCurrentListItem,
   type PodcastCurrentListResponse,
   type PodcastPlaybackContext,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { LayoutText as Text } from "../../components/ui/ChromeText";
@@ -406,7 +406,12 @@ export function PodcastCurrentListModal({
               {t("podcast:currentList.title")}
             </Text>
             {sourceLabel ? (
-              <Text className="mt-1 text-text-muted" style={{ fontSize: 12.25, lineHeight: 17.5 }} maxFontSizeMultiplier={1.8} numberOfLines={1}>
+              <Text
+                className="mt-1 text-text-muted"
+                style={{ fontSize: 12.25, lineHeight: 17.5 }}
+                maxFontSizeMultiplier={1.8}
+                numberOfLines={1}
+              >
                 {sourceLabel}
               </Text>
             ) : null}

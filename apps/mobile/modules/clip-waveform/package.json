@@ -1,5 +1,5 @@
 {
-  "name": "@lumoralingo/clip-waveform",
+  "name": "@noquitlingo/clip-waveform",
   "version": "0.1.0",
   "private": true,
   "main": "index.ts"

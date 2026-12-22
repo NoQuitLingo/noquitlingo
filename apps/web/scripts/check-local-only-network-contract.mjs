@@ -278,7 +278,7 @@ async function main() {
     );
   }
   console.error(
-    "Use apps/web/src/api/auth.ts, @lumoralingo/api, or a centralized resource URL helper so Desktop Local-Only auth headers/fallbacks are preserved.",
+    "Use apps/web/src/api/auth.ts, @noquitlingo/api, or a centralized resource URL helper so Desktop Local-Only auth headers/fallbacks are preserved.",
   );
   console.error(
     "If a raw fetch is truly required, add a narrow allowlist entry with a reason in check-local-only-network-contract.mjs.",

@@ -762,7 +762,7 @@
       "sectionTitle": "Hệ thống",
       "customDescription": "Kết nối NoQuitLingo với một máy chủ khác thay vì máy chủ mặc định của bản cài đặt này.",
       "designSystemTitle": "Hệ thống Thiết kế",
-      "designSystemDescription": "Mở giao diện đánh giá Storybook cục bộ. Trước tiên hãy chạy pnpm --filter @lumoralingo/web storybook.",
+      "designSystemDescription": "Mở giao diện đánh giá Storybook cục bộ. Trước tiên hãy chạy pnpm --filter @noquitlingo/web storybook.",
       "openDesignSystem": "Mở Hệ thống Thiết kế"
     },
     "desktop": {
