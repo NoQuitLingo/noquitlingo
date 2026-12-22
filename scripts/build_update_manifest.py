@@ -120,7 +120,7 @@ def windows_assets(
     if (
         config.get("provider") != "generic"
         or config.get("url")
-        != f"https://github.com/lumoralingo/releases/releases/download/desktop-v{version}/"
+        != f"https://github.com/lumoralingo/lumoralingo/releases/download/desktop-v{version}/"
         or config.get("channel") != "latest"
         or config.get("publisherName")
         or not config.get("updaterCacheDirName")

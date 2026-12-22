@@ -12,7 +12,7 @@ from app.core.db import get_db
 from app.models.core.update_schemas import UpdateCheckRequest, UpdateManifest
 from app.services.core.update_selection import PublishedRelease, select_update
 
-MIRROR = "lumoralingo/releases"
+MIRROR = "lumoralingo/lumoralingo"
 ANDROID = dict(platform="android", arch="universal", distribution="apk")
 INSTALLED = dict(
     **ANDROID, installed_version="1.2.0", installed_build=20, deployment="self_hosted"
@@ -120,6 +120,10 @@ async def test_publication_requires_separate_authority_and_never_reuses_a_withdr
         assert (await client.post("check", json=INSTALLED)).status_code == 404
         monkeypatch.setattr(settings, "UPDATE_CENTER_ENABLED", True)
         assert (await client.post("publish", json=payload)).status_code == 401
+        wrong_mirror = headers | {"X-Update-Mirror": "lumoralingo/releases"}
+        assert (
+            await client.post("preflight", json=payload, headers=wrong_mirror)
+        ).status_code == 409
         assert (await client.post("preflight", json=payload, headers=headers)).json()[
             "status"
         ] == "ready"
@@ -136,7 +140,7 @@ async def test_publication_requires_separate_authority_and_never_reuses_a_withdr
         ).status_code == 409
         offer = (await client.post("check", json=INSTALLED)).json()["recommended"]
         assert offer["installer"]["fallback_url"] == (
-            "https://github.com/lumoralingo/releases/releases/download/android-v1.3.0/lumoralingo-android-v1.3.0-30.apk"
+            "https://github.com/lumoralingo/lumoralingo/releases/download/android-v1.3.0/lumoralingo-android-v1.3.0-30.apk"
         )
         withdrawn = await client.post(
             "withdraw", json={"tag": "android-v1.3.0"}, headers=headers

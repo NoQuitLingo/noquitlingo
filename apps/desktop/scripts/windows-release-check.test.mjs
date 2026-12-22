@@ -11,7 +11,7 @@ import { loadDesktopTs } from "./test-helpers/typescript-runtime.mjs";
 const primary =
   "https://downloads.lumoralingo.com/windows/x64/preview/2.0.0-beta.2/";
 const mirror =
-  "https://github.com/lumoralingo/releases/releases/download/desktop-v2.0.0-beta.2/";
+  "https://github.com/lumoralingo/lumoralingo/releases/download/desktop-v2.0.0-beta.2/";
 function artifact(name, bytes) {
   return {
     name,

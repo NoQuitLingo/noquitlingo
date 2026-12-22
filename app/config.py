@@ -84,7 +84,7 @@ class Settings(BaseSettings):
     UPDATE_ENABLED_CHANNELS: list[Literal["stable", "preview"]] = ["stable", "preview"]
     UPDATE_MIRROR_REPOSITORY: Literal[
         "lumoralingo/releases", "lumoralingo/lumoralingo"
-    ] = "lumoralingo/releases"
+    ] = "lumoralingo/lumoralingo"
 
     @model_validator(mode="after")
     def validate_update_channels(self):

@@ -28,7 +28,7 @@ function artifact(name: string) {
     sha256: "a".repeat(64),
     sha512: "A".repeat(86) + "==",
     url: `https://downloads.lumoralingo.com/android/universal/stable/1.6.1/${name}`,
-    fallback_url: `https://github.com/lumoralingo/releases/releases/download/android-v1.6.1/${name}`,
+    fallback_url: `https://github.com/lumoralingo/lumoralingo/releases/download/android-v1.6.1/${name}`,
   };
 }
 const offer: UpdateOffer = {
