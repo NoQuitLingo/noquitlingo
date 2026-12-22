@@ -107,7 +107,7 @@ def test_mdict_import_dependencies_are_offline_only():
     )
 
     assert root_data["project"]["optional-dependencies"]["dictionary-build"] == [
-        "lumoralingo-dictionary[mdict-import,parquet-import]"
+        "noquitlingo-dictionary[mdict-import,parquet-import]"
     ]
     assert package_data["project"]["optional-dependencies"]["mdict-import"] == [
         "lzokay>=2.1.0,<3",

@@ -4,14 +4,14 @@ Standalone dictionary microservice for source-driven structured lookups.
 
 ## Ownership Boundary
 
-- The shared publishable unit is `lumoralingo-dictionary` under `packages/python/lumoralingo_dictionary/`.
+- The shared publishable unit is `noquitlingo-dictionary` under `packages/python/lumoralingo_dictionary/`.
 - The package now uses a standard `src/lumoralingo_dictionary/` layout.
 - The package owns the canonical dictionary contracts, schemas, parsers, and artifact runtime implementation.
 - `apps/services/dictionary-service/` remains an in-repo runtime application that depends on that package; it is not the publishable unit.
 
 ## Run Locally
 
-Run from the repository root. The root `pyproject.toml` now installs the shared package dependency `lumoralingo-dictionary` from `packages/python/lumoralingo_dictionary`.
+Run from the repository root. The root `pyproject.toml` now installs the shared package dependency `noquitlingo-dictionary` from `packages/python/lumoralingo_dictionary`.
 
 ```bash
 uv run uvicorn dictionary_service.main:app --app-dir apps/services/dictionary-service --host 127.0.0.1 --port 8011

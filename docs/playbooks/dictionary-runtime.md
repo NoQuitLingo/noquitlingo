@@ -23,7 +23,7 @@ WordNet/OpenGloss conversion, and isolated progressive rebuilds, use
 - Raw MDX/MDD files and legacy SQLite HTML DBs under `resources/dictionaries/` are compile-time inputs only. Install `dictionary-build` only in a dedicated build environment; runtime startup ignores raw MDX/MDD files and never scans or parses them for requests, and local-import jobs return `503` when that build extra is absent.
 - Legacy Collins/LDOCE SQLite HTML DBs should be compiled into structured artifact DBs with `scripts/compile_legacy_sqlite_structured_artifact.py`; use `scripts/compile_legacy_sqlite_html_artifact.py` only for generic local HTML preservation when no source-specific parser exists.
 - Shared dictionary contracts, schemas, and parsers live under `packages/python/lumoralingo_dictionary/`.
-- The shared package is installed as `lumoralingo-dictionary` and imported in code as `lumoralingo_dictionary`.
+- The shared package is installed as `noquitlingo-dictionary` and imported in code as `lumoralingo_dictionary`.
 
 ## Linked device originals (client-only path)
 

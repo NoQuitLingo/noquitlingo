@@ -96,7 +96,7 @@ From repository root, Rust 1.98.1:
 ```powershell
 cargo test --locked --manifest-path packages/native/mdict-reader/Cargo.toml --workspace --all-targets
 cargo clippy --locked --manifest-path packages/native/mdict-reader/Cargo.toml --all-targets -- -D warnings
-cargo fmt --manifest-path packages/native/mdict-reader/Cargo.toml --package lumoralingo-mdict-reader --check
+cargo fmt --manifest-path packages/native/mdict-reader/Cargo.toml --package noquitlingo-mdict-reader --check
 ```
 
 Synthetic fixtures are authored in `tests/`, including an independent LZO v2 writer. They test raw/zlib/UTF-8/UTF-16LE, exact `A/a`/`US/us`, duplicates, redirects, StyleSheet, checksum/corruption, bounded materialization, cancellation, handle ownership and no source writes. Upstream's three pre-existing private-corpus tests remain explicitly ignored; real compatibility is tested separately, not misrepresented as CI coverage.

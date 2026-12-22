@@ -1,5 +1,5 @@
 [project]
-name = "lumoralingo-practices"
+name = "noquitlingo-practices"
 version = "0.1.0"
 description = "English Tense Practice Web App"
 readme = "README.md"
@@ -7,7 +7,7 @@ license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = [
-    "lumoralingo-dictionary",
+    "noquitlingo-dictionary",
     "openai>=2.8.1",
     "python-dotenv>=1.2.4",
     "fastapi>=0.138.0",
@@ -65,7 +65,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dictionary-build = [
-    "lumoralingo-dictionary[mdict-import,parquet-import]",
+    "noquitlingo-dictionary[mdict-import,parquet-import]",
 ]
 # Prefer the engine-specific extra when only one local engine is needed.
 local-asr-faster-whisper = [
@@ -161,7 +161,7 @@ conflicts = [
 ]
 
 [tool.uv.sources]
-lumoralingo-dictionary = { path = "packages/python/lumoralingo_dictionary", editable = true }
+noquitlingo-dictionary = { path = "packages/python/lumoralingo_dictionary", editable = true }
 torch = [
     { index = "pytorch-cu130", marker = "sys_platform == 'win32'" },
 ]

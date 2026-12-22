@@ -3,9 +3,9 @@ requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "lumoralingo-dictionary"
+name = "noquitlingo-dictionary"
 version = "0.1.0"
-description = "Shared dictionary schemas, parsers, and HTML helpers for LumoraLingo"
+description = "Shared dictionary schemas, parsers, and HTML helpers for NoQuitLingo"
 license = "AGPL-3.0-only"
 requires-python = ">=3.13"
 dependencies = [
