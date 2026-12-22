@@ -34,7 +34,7 @@
   },
   "tray": {
     "summary": "Tâches : {{running}} en cours, {{failed}} en échec",
-    "tooltip": "LumoraLingo ({{running}} en cours, {{failed}} en échec)",
+    "tooltip": "NoQuitLingo ({{running}} en cours, {{failed}} en échec)",
     "showApp": "Afficher l’application",
     "openTaskCenter": "Ouvrir le centre des tâches",
     "retryLoad": "Réessayer le chargement",
@@ -49,18 +49,18 @@
   "updater": {
     "unavailableTitle": "Mises à jour indisponibles",
     "unavailableMessage": "Cette installation ne peut pas rechercher automatiquement les mises à jour.",
-    "unavailableDetail": "Installez la dernière version depuis le même emplacement que celui utilisé pour installer LumoraLingo.",
+    "unavailableDetail": "Installez la dernière version depuis le même emplacement que celui utilisé pour installer NoQuitLingo.",
     "checkFailedTitle": "Impossible de rechercher les mises à jour",
-    "checkFailedMessage": "LumoraLingo n’a pas pu rechercher les mises à jour.",
+    "checkFailedMessage": "NoQuitLingo n’a pas pu rechercher les mises à jour.",
     "checkFailedDetail": "Vérifiez votre connexion, puis réessayez.",
     "updateFoundTitle": "Mise à jour trouvée",
-    "releaseAvailableMessage": "LumoraLingo {{version}} est disponible.",
-    "updateFoundMessage": "LumoraLingo {{version}} est en cours de téléchargement en arrière-plan.",
+    "releaseAvailableMessage": "NoQuitLingo {{version}} est disponible.",
+    "updateFoundMessage": "NoQuitLingo {{version}} est en cours de téléchargement en arrière-plan.",
     "updateFoundDetail": "Vous pouvez continuer à utiliser l’application pendant le téléchargement.",
-    "upToDateTitle": "LumoraLingo est à jour",
+    "upToDateTitle": "NoQuitLingo est à jour",
     "upToDateMessage": "Vous utilisez la dernière version disponible.",
     "readyTitle": "Mise à jour prête",
-    "readyMessage": "LumoraLingo {{version}} est prêt à être installé.",
+    "readyMessage": "NoQuitLingo {{version}} est prêt à être installé.",
     "readyDetail": "Si vous choisissez « Plus tard », la mise à jour s’installera automatiquement quand vous quitterez l’app.",
     "actions": {
       "close": "Fermer",
@@ -72,23 +72,23 @@
     }
   },
   "startup": {
-    "title": "LumoraLingo n’a pas pu démarrer",
-    "serviceMissing": "Un service local requis est manquant. Réinstallez LumoraLingo, puis réessayez. Vos données d’apprentissage restent sur cet appareil.",
-    "serviceTimeout": "Un service local a mis trop de temps à démarrer. Réessayez. Si le problème persiste, redémarrez LumoraLingo.",
-    "connectionFailed": "LumoraLingo n’a pas pu se connecter. Vérifiez votre connexion, puis réessayez. Vos données d’apprentissage locales restent sur cet appareil.",
+    "title": "NoQuitLingo n’a pas pu démarrer",
+    "serviceMissing": "Un service local requis est manquant. Réinstallez NoQuitLingo, puis réessayez. Vos données d’apprentissage restent sur cet appareil.",
+    "serviceTimeout": "Un service local a mis trop de temps à démarrer. Réessayez. Si le problème persiste, redémarrez NoQuitLingo.",
+    "connectionFailed": "NoQuitLingo n’a pas pu se connecter. Vérifiez votre connexion, puis réessayez. Vos données d’apprentissage locales restent sur cet appareil.",
     "restart": {
-      "title": "LumoraLingo doit redémarrer",
-      "message": "LumoraLingo a rencontré un problème.",
+      "title": "NoQuitLingo doit redémarrer",
+      "message": "NoQuitLingo a rencontré un problème.",
       "detail": "Relancez l’application pour continuer. Les modifications non enregistrées sur l’écran actuel devront peut-être être saisies à nouveau.",
       "relaunch": "Relancer",
       "closeApp": "Fermer l’application"
     }
   },
   "recovery": {
-    "documentTitle": "Récupération du démarrage de LumoraLingo",
+    "documentTitle": "Récupération du démarrage de NoQuitLingo",
     "eyebrow": "Récupération du démarrage",
-    "defaultTitle": "LumoraLingo n’a pas pu démarrer",
-    "defaultMessage": "LumoraLingo n’a pas pu terminer son démarrage. Réessayez pour continuer.",
+    "defaultTitle": "NoQuitLingo n’a pas pu démarrer",
+    "defaultMessage": "NoQuitLingo n’a pas pu terminer son démarrage. Réessayez pour continuer.",
     "dataSafeStrong": "Vos données d’apprentissage locales restent sur cet appareil.",
     "guidance": "Commencez par réessayer. Si le problème persiste, ouvrez les journaux locaux ou exportez un paquet de diagnostics pour l’assistance.",
     "actionsLabel": "Actions de récupération du démarrage",
@@ -98,10 +98,10 @@
     "exporting": "Exportation…",
     "openLogs": "Ouvrir les journaux locaux",
     "close": "Fermer la fenêtre",
-    "privacy": "L’exportation crée un fichier sur votre appareil. LumoraLingo ne le téléverse pas automatiquement.",
+    "privacy": "L’exportation crée un fichier sur votre appareil. NoQuitLingo ne le téléverse pas automatiquement.",
     "status": {
-      "retrying": "Nouvelle tentative de démarrage de LumoraLingo. Cela peut prendre un moment.",
-      "retryFailed": "LumoraLingo n’a pas pu réessayer. Fermez l’application, rouvrez-la et réessayez.",
+      "retrying": "Nouvelle tentative de démarrage de NoQuitLingo. Cela peut prendre un moment.",
+      "retryFailed": "NoQuitLingo n’a pas pu réessayer. Fermez l’application, rouvrez-la et réessayez.",
       "diagnosticsUnavailable": "Les diagnostics ne sont pas disponibles dans cette installation. Ouvrez plutôt les journaux locaux.",
       "diagnosticsSaved": "Les diagnostics ont été enregistrés dans le dossier choisi. Rien n’a été téléversé.",
       "diagnosticsCancelled": "Aucun paquet de diagnostics n’a été enregistré. Réessayez ou ouvrez les journaux locaux.",
@@ -113,11 +113,11 @@
   },
   "firstRun": {
     "eyebrow": "Configuration de l’application de bureau",
-    "title": "Choisissez où LumoraLingo conserve vos données d’apprentissage",
+    "title": "Choisissez où NoQuitLingo conserve vos données d’apprentissage",
     "description": "Vous pouvez utiliser le service hébergé ou connecter votre propre serveur. Les fonctions d’IA, de lecture d’images, de transcription et de voix deviennent disponibles après la configuration de leurs services dans les Paramètres.",
     "recommended": "Recommandé",
     "cloud": {
-      "title": "Utiliser LumoraLingo Cloud",
+      "title": "Utiliser NoQuitLingo Cloud",
       "description": "Synchronisez les données d’apprentissage prises en charge après la connexion. Les livres importés et les contenus téléchargés restent en local, sauf si un téléversement séparé est confirmé.",
       "hint": "Connectez-vous pour synchroniser vos appareils"
     },
@@ -128,12 +128,12 @@
     },
     "server": {
       "title": "Me connecter à mon serveur",
-      "description": "Utilisez votre serveur LumoraLingo auto-hébergé tout en conservant le contenu pris en charge disponible hors ligne.",
+      "description": "Utilisez votre serveur NoQuitLingo auto-hébergé tout en conservant le contenu pris en charge disponible hors ligne.",
       "address": "Adresse du serveur",
       "connect": "Me connecter à mon serveur"
     },
     "errors": {
-      "cloudBuild": "LumoraLingo Cloud n’est pas disponible dans cette version de l’application de bureau.",
+      "cloudBuild": "NoQuitLingo Cloud n’est pas disponible dans cette version de l’application de bureau.",
       "cloudTitle": "Configuration Cloud indisponible",
       "cloudMessage": "Impossible de démarrer la configuration Cloud. Réessayez.",
       "localTitle": "Configuration locale indisponible",
@@ -145,7 +145,7 @@
   },
   "offline": {
     "defaultTitle": "Connectez-vous à un serveur pour utiliser cette fonction",
-    "defaultDescription": "Cette fonction n’est pas encore disponible avec le stockage local uniquement. Connectez-vous à LumoraLingo Cloud ou à un serveur auto-hébergé pour continuer.",
+    "defaultDescription": "Cette fonction n’est pas encore disponible avec le stockage local uniquement. Connectez-vous à NoQuitLingo Cloud ou à un serveur auto-hébergé pour continuer.",
     "setupTitle": "Configuration du service requise",
     "setupDescription": "Configurez le service d’IA, de parole, de lecture d’images ou de transcription requis dans les Paramètres de l’application de bureau pour utiliser cette fonction.",
     "pendingTitle": "Indisponible en mode local uniquement",
@@ -175,12 +175,12 @@
       "voiceSetup": "L’entraînement oral nécessite la configuration de services d’IA, de parole ou de sous-titres en direct dans les Paramètres de l’application de bureau.",
       "voicePending": "L’entraînement oral n’est pas encore disponible avec le stockage local uniquement, même après la configuration des services vocaux.",
       "sourceLibrary": "Le contenu de lecture importé et les abonnements aux podcasts sont disponibles sur cet appareil. Les catalogues et la découverte en ligne nécessitent une connexion au serveur.",
-      "pdf": "La lecture de PDF et la lecture visuelle ne sont pas encore disponibles avec le stockage local uniquement. Connectez-vous à LumoraLingo Cloud ou à un serveur auto-hébergé pour continuer.",
-      "audiobook": "Les livres audio ne sont pas encore disponibles avec le stockage local uniquement. Connectez-vous à LumoraLingo Cloud ou à un serveur auto-hébergé pour continuer.",
-      "comic": "Les bandes dessinées ne sont pas encore disponibles avec le stockage local uniquement. Connectez-vous à LumoraLingo Cloud ou à un serveur auto-hébergé pour continuer.",
+      "pdf": "La lecture de PDF et la lecture visuelle ne sont pas encore disponibles avec le stockage local uniquement. Connectez-vous à NoQuitLingo Cloud ou à un serveur auto-hébergé pour continuer.",
+      "audiobook": "Les livres audio ne sont pas encore disponibles avec le stockage local uniquement. Connectez-vous à NoQuitLingo Cloud ou à un serveur auto-hébergé pour continuer.",
+      "comic": "Les bandes dessinées ne sont pas encore disponibles avec le stockage local uniquement. Connectez-vous à NoQuitLingo Cloud ou à un serveur auto-hébergé pour continuer.",
       "podcastTranscript": "Les épisodes enregistrés, la progression d’écoute et les transcriptions existantes restent sur cet appareil. La création d’une nouvelle transcription nécessite un service de transcription.",
       "podcastTranscriptConfigured": "L’écoute des podcasts, la progression et la création de transcriptions sont disponibles avec le service de transcription configuré.",
-      "contentSource": "Cette source de contenu n’est pas encore disponible avec le stockage local uniquement. Connectez-vous à LumoraLingo Cloud ou à un serveur auto-hébergé pour continuer.",
+      "contentSource": "Cette source de contenu n’est pas encore disponible avec le stockage local uniquement. Connectez-vous à NoQuitLingo Cloud ou à un serveur auto-hébergé pour continuer.",
       "analytics": "Les statistiques sont calculées à partir de l’activité d’apprentissage, des révisions, des podcasts et de la progression du contenu stockés sur cet appareil.",
       "debug": "Cet outil de débogage n’est pas disponible avec le stockage local uniquement.",
       "sentenceStudy": "Le contenu, la progression et les révisions de l’Étude de phrases sont stockés sur cet appareil. Les explications par IA et l’aide aux collocations nécessitent un service d’IA configuré dans les Paramètres."
@@ -203,9 +203,9 @@
     "zipFiles": "Fichiers ZIP"
   },
   "inspector": {
-    "documentTitle": "Inspecteur de l’activité actuelle de Lumora",
+    "documentTitle": "Inspecteur de l’activité actuelle de NoQuitLingo",
     "panelLabel": "Activité d’apprentissage et diagnostics",
-    "eyebrow": "LUMORA · LOCAL UNIQUEMENT",
+    "eyebrow": "NoQuitLingo · LOCAL UNIQUEMENT",
     "title": "Activité d’apprentissage",
     "close": "Fermer l’Inspecteur de l’activité actuelle",
     "ongoing": "En cours",
@@ -231,7 +231,7 @@
     "noIssues": "Aucun problème",
     "waiting": "L’Inspecteur de l’activité actuelle attend de se connecter",
     "toggle": "Afficher ou masquer l’inspecteur de l’activité d’apprentissage",
-    "lumenLabel": "Lumière abstraite Lumen Aurora",
+    "lumenLabel": "Icône d’activité de NoQuitLingo",
     "resource": "ressource",
     "payload": "données"
   }

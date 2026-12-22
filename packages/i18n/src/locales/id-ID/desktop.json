@@ -34,7 +34,7 @@
   },
   "tray": {
     "summary": "Tugas: {{running}} berjalan, {{failed}} gagal",
-    "tooltip": "LumoraLingo ({{running}} berjalan, {{failed}} gagal)",
+    "tooltip": "NoQuitLingo ({{running}} berjalan, {{failed}} gagal)",
     "showApp": "Tampilkan aplikasi",
     "openTaskCenter": "Buka pusat tugas",
     "retryLoad": "Coba muat lagi",
@@ -49,18 +49,18 @@
   "updater": {
     "unavailableTitle": "Pembaruan tidak tersedia",
     "unavailableMessage": "Instalasi ini tidak dapat memeriksa pembaruan secara otomatis.",
-    "unavailableDetail": "Instal versi terbaru dari tempat yang sama saat Anda menginstal LumoraLingo.",
+    "unavailableDetail": "Instal versi terbaru dari tempat yang sama saat Anda menginstal NoQuitLingo.",
     "checkFailedTitle": "Tidak dapat memeriksa pembaruan",
-    "checkFailedMessage": "LumoraLingo tidak dapat memeriksa pembaruan.",
+    "checkFailedMessage": "NoQuitLingo tidak dapat memeriksa pembaruan.",
     "checkFailedDetail": "Periksa koneksi Anda, lalu coba lagi.",
     "updateFoundTitle": "Pembaruan ditemukan",
-    "releaseAvailableMessage": "LumoraLingo {{version}} tersedia.",
-    "updateFoundMessage": "LumoraLingo {{version}} sedang diunduh di latar belakang.",
+    "releaseAvailableMessage": "NoQuitLingo {{version}} tersedia.",
+    "updateFoundMessage": "NoQuitLingo {{version}} sedang diunduh di latar belakang.",
     "updateFoundDetail": "Anda dapat terus menggunakan aplikasi selagi unduhan selesai.",
-    "upToDateTitle": "LumoraLingo sudah terbaru",
+    "upToDateTitle": "NoQuitLingo sudah terbaru",
     "upToDateMessage": "Anda menggunakan versi terbaru yang tersedia.",
     "readyTitle": "Pembaruan siap",
-    "readyMessage": "LumoraLingo {{version}} siap diinstal.",
+    "readyMessage": "NoQuitLingo {{version}} siap diinstal.",
     "readyDetail": "Jika Anda memilih “Nanti”, pembaruan akan terinstal otomatis saat Anda menutup aplikasi.",
     "actions": {
       "close": "Tutup",
@@ -72,23 +72,23 @@
     }
   },
   "startup": {
-    "title": "LumoraLingo tidak dapat dimulai",
-    "serviceMissing": "Layanan lokal yang diperlukan tidak ditemukan. Instal ulang LumoraLingo, lalu coba lagi. Data belajar Anda tetap ada di perangkat ini.",
-    "serviceTimeout": "Layanan lokal membutuhkan waktu terlalu lama untuk dimulai. Coba lagi. Jika terus terjadi, mulai ulang LumoraLingo.",
-    "connectionFailed": "LumoraLingo tidak dapat terhubung. Periksa koneksi Anda, lalu coba lagi. Data belajar lokal Anda tetap ada di perangkat ini.",
+    "title": "NoQuitLingo tidak dapat dimulai",
+    "serviceMissing": "Layanan lokal yang diperlukan tidak ditemukan. Instal ulang NoQuitLingo, lalu coba lagi. Data belajar Anda tetap ada di perangkat ini.",
+    "serviceTimeout": "Layanan lokal membutuhkan waktu terlalu lama untuk dimulai. Coba lagi. Jika terus terjadi, mulai ulang NoQuitLingo.",
+    "connectionFailed": "NoQuitLingo tidak dapat terhubung. Periksa koneksi Anda, lalu coba lagi. Data belajar lokal Anda tetap ada di perangkat ini.",
     "restart": {
-      "title": "LumoraLingo perlu dimulai ulang",
-      "message": "LumoraLingo mengalami masalah.",
+      "title": "NoQuitLingo perlu dimulai ulang",
+      "message": "NoQuitLingo mengalami masalah.",
       "detail": "Buka kembali untuk melanjutkan. Perubahan yang belum disimpan pada layar saat ini mungkin perlu dimasukkan lagi.",
       "relaunch": "Buka kembali",
       "closeApp": "Tutup aplikasi"
     }
   },
   "recovery": {
-    "documentTitle": "Pemulihan startup LumoraLingo",
+    "documentTitle": "Pemulihan startup NoQuitLingo",
     "eyebrow": "Pemulihan startup",
-    "defaultTitle": "LumoraLingo tidak dapat dimulai",
-    "defaultMessage": "LumoraLingo tidak dapat menyelesaikan proses awal. Coba lagi untuk melanjutkan.",
+    "defaultTitle": "NoQuitLingo tidak dapat dimulai",
+    "defaultMessage": "NoQuitLingo tidak dapat menyelesaikan proses awal. Coba lagi untuk melanjutkan.",
     "dataSafeStrong": "Data belajar lokal Anda tetap ada di perangkat ini.",
     "guidance": "Coba lagi terlebih dahulu. Jika masalah berlanjut, Anda dapat membuka log lokal atau mengekspor paket diagnostik untuk dukungan.",
     "actionsLabel": "Tindakan pemulihan startup",
@@ -98,10 +98,10 @@
     "exporting": "Mengekspor…",
     "openLogs": "Buka log lokal",
     "close": "Tutup jendela",
-    "privacy": "Ekspor membuat berkas di perangkat Anda. LumoraLingo tidak mengunggahnya secara otomatis.",
+    "privacy": "Ekspor membuat berkas di perangkat Anda. NoQuitLingo tidak mengunggahnya secara otomatis.",
     "status": {
-      "retrying": "Mencoba memulai LumoraLingo lagi. Ini mungkin memerlukan waktu.",
-      "retryFailed": "LumoraLingo tidak dapat mencoba lagi. Tutup aplikasi, buka kembali, lalu coba sekali lagi.",
+      "retrying": "Mencoba memulai NoQuitLingo lagi. Ini mungkin memerlukan waktu.",
+      "retryFailed": "NoQuitLingo tidak dapat mencoba lagi. Tutup aplikasi, buka kembali, lalu coba sekali lagi.",
       "diagnosticsUnavailable": "Diagnostik tidak tersedia pada instalasi ini. Buka log lokal sebagai gantinya.",
       "diagnosticsSaved": "Diagnostik disimpan ke folder yang Anda pilih. Tidak ada yang diunggah.",
       "diagnosticsCancelled": "Tidak ada paket diagnostik yang disimpan. Coba lagi atau buka log lokal.",
@@ -113,11 +113,11 @@
   },
   "firstRun": {
     "eyebrow": "Penyiapan desktop",
-    "title": "Pilih tempat LumoraLingo menyimpan data belajar Anda",
+    "title": "Pilih tempat NoQuitLingo menyimpan data belajar Anda",
     "description": "Anda dapat menggunakan layanan ter-host atau menghubungkan server sendiri. Fitur AI, pembacaan gambar, transkripsi, dan suara tersedia setelah layanannya disiapkan di Pengaturan.",
     "recommended": "Disarankan",
     "cloud": {
-      "title": "Gunakan LumoraLingo Cloud",
+      "title": "Gunakan NoQuitLingo Cloud",
       "description": "Sinkronkan data belajar yang didukung setelah masuk. Buku yang diimpor dan media yang diunduh tetap lokal kecuali Anda mengonfirmasi unggahan terpisah.",
       "hint": "Masuk untuk menyinkronkan antarperangkat"
     },
@@ -128,12 +128,12 @@
     },
     "server": {
       "title": "Hubungkan ke server saya",
-      "description": "Gunakan server LumoraLingo yang Anda host sendiri sambil menjaga konten yang didukung tetap tersedia offline.",
+      "description": "Gunakan server NoQuitLingo yang Anda host sendiri sambil menjaga konten yang didukung tetap tersedia offline.",
       "address": "Alamat server",
       "connect": "Hubungkan ke server saya"
     },
     "errors": {
-      "cloudBuild": "LumoraLingo Cloud tidak tersedia dalam build desktop ini.",
+      "cloudBuild": "NoQuitLingo Cloud tidak tersedia dalam build desktop ini.",
       "cloudTitle": "Penyiapan Cloud tidak tersedia",
       "cloudMessage": "Kami tidak dapat memulai penyiapan Cloud. Coba lagi.",
       "localTitle": "Penyiapan hanya-perangkat tidak tersedia",
@@ -145,7 +145,7 @@
   },
   "offline": {
     "defaultTitle": "Hubungkan ke server untuk menggunakan fitur ini",
-    "defaultDescription": "Fitur ini belum tersedia dengan penyimpanan hanya-perangkat. Hubungkan ke LumoraLingo Cloud atau server yang Anda host sendiri untuk melanjutkan.",
+    "defaultDescription": "Fitur ini belum tersedia dengan penyimpanan hanya-perangkat. Hubungkan ke NoQuitLingo Cloud atau server yang Anda host sendiri untuk melanjutkan.",
     "setupTitle": "Penyiapan layanan diperlukan",
     "setupDescription": "Siapkan layanan AI, suara, pembacaan gambar, atau transkripsi yang diperlukan di Pengaturan Desktop untuk menggunakan fitur ini.",
     "pendingTitle": "Belum tersedia dalam mode hanya-perangkat",
@@ -175,12 +175,12 @@
       "voiceSetup": "Latihan suara memerlukan layanan AI, suara, atau teks langsung yang disiapkan di Pengaturan Desktop.",
       "voicePending": "Latihan suara belum tersedia dengan penyimpanan hanya-perangkat, bahkan setelah layanan suara disiapkan.",
       "sourceLibrary": "Konten bacaan yang diimpor dan langganan podcast tersedia di perangkat ini. Katalog dan penemuan online memerlukan koneksi server.",
-      "pdf": "PDF dan pembacaan visual belum tersedia dengan penyimpanan hanya-perangkat. Hubungkan ke LumoraLingo Cloud atau server yang Anda host sendiri untuk melanjutkan.",
-      "audiobook": "Buku audio belum tersedia dengan penyimpanan hanya-perangkat. Hubungkan ke LumoraLingo Cloud atau server yang Anda host sendiri untuk melanjutkan.",
-      "comic": "Komik belum tersedia dengan penyimpanan hanya-perangkat. Hubungkan ke LumoraLingo Cloud atau server yang Anda host sendiri untuk melanjutkan.",
+      "pdf": "PDF dan pembacaan visual belum tersedia dengan penyimpanan hanya-perangkat. Hubungkan ke NoQuitLingo Cloud atau server yang Anda host sendiri untuk melanjutkan.",
+      "audiobook": "Buku audio belum tersedia dengan penyimpanan hanya-perangkat. Hubungkan ke NoQuitLingo Cloud atau server yang Anda host sendiri untuk melanjutkan.",
+      "comic": "Komik belum tersedia dengan penyimpanan hanya-perangkat. Hubungkan ke NoQuitLingo Cloud atau server yang Anda host sendiri untuk melanjutkan.",
       "podcastTranscript": "Episode tersimpan, progres mendengarkan, dan transkrip yang ada tetap di perangkat ini. Membuat transkrip baru memerlukan layanan transkripsi.",
       "podcastTranscriptConfigured": "Mendengarkan podcast, progres, dan pembuatan transkrip tersedia dengan layanan transkripsi yang Anda konfigurasi.",
-      "contentSource": "Sumber konten ini belum tersedia dengan penyimpanan hanya-perangkat. Hubungkan ke LumoraLingo Cloud atau server yang Anda host sendiri untuk melanjutkan.",
+      "contentSource": "Sumber konten ini belum tersedia dengan penyimpanan hanya-perangkat. Hubungkan ke NoQuitLingo Cloud atau server yang Anda host sendiri untuk melanjutkan.",
       "analytics": "Statistik dihitung dari aktivitas belajar, ulasan, podcast, dan progres konten yang tersimpan di perangkat ini.",
       "debug": "Alat debug ini tidak tersedia dengan penyimpanan hanya-perangkat.",
       "sentenceStudy": "Konten, progres, dan ulasan Studi Kalimat disimpan di perangkat ini. Penjelasan AI dan bantuan kolokasi memerlukan layanan AI yang dikonfigurasi di Pengaturan."
@@ -203,9 +203,9 @@
     "zipFiles": "Berkas ZIP"
   },
   "inspector": {
-    "documentTitle": "Pemeriksa Aktivitas Saat Ini Lumora",
+    "documentTitle": "Pemeriksa Aktivitas Saat Ini NoQuitLingo",
     "panelLabel": "Aktivitas belajar dan diagnostik",
-    "eyebrow": "LUMORA · HANYA LOKAL",
+    "eyebrow": "NoQuitLingo · HANYA LOKAL",
     "title": "Aktivitas belajar",
     "close": "Tutup Pemeriksa Aktivitas Saat Ini",
     "ongoing": "Sedang berlangsung",
@@ -231,7 +231,7 @@
     "noIssues": "Tidak ada masalah",
     "waiting": "Pemeriksa Aktivitas Saat Ini menunggu untuk terhubung",
     "toggle": "Alihkan pemeriksa aktivitas belajar",
-    "lumenLabel": "Cahaya abstrak Lumen Aurora",
+    "lumenLabel": "Ikon aktivitas NoQuitLingo",
     "resource": "sumber daya",
     "payload": "payload"
   }
