@@ -13,7 +13,7 @@ Place the following on the **backend** (`.env` or your service’s secret store)
 ```dotenv
 AUTH_SOCIAL_PUBLIC_ORIGIN=https://app.example.com
 AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN=
-AUTH_SOCIAL_MOBILE_SCHEME=lumoralingo
+AUTH_SOCIAL_MOBILE_SCHEME=noquitlingo
 AUTH_SOCIAL_ALLOW_REGISTRATION=false
 AUTH_SOCIAL_GOOGLE_CLIENT_ID=
 AUTH_SOCIAL_GOOGLE_CLIENT_SECRET=''
@@ -31,7 +31,7 @@ Generate `AUTH_SOCIAL_TOKEN_KEY` once for any enabled provider. It encrypts brow
 uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-The mobile scheme must match the installed build (`lumoralingo` for the normal build; for an isolated variant, check `pnpm --dir apps/mobile exec expo config --type public` with that variant’s environment). Do not point a publicly authorized client at a local or ephemeral callback. Use separate provider credentials and a stable HTTPS hostname for staging when possible.
+The mobile scheme must match the installed build (`noquitlingo` for the normal build; for an isolated variant, check `pnpm --dir apps/mobile exec expo config --type public` with that variant’s environment). Do not point a publicly authorized client at a local or ephemeral callback. Use separate provider credentials and a stable HTTPS hostname for staging when possible.
 
 ## 2. Google Cloud / Google Auth Platform
 
@@ -44,8 +44,8 @@ Reference: [Google OpenID Connect](https://developers.google.com/identity/openid
 
 ## 3. Apple Developer
 
-1. Enable **Sign in with Apple** on your iOS App ID and make it the primary App ID for this group (or use your established primary app group). For the normal app the bundle ID is `com.lumoralingo.practice`; use the actual bundle ID if different. Set `AUTH_SOCIAL_APPLE_IOS_CLIENT_ID` to that ID for native iOS.
-2. To enable Web, Android, and Desktop, create a **Services ID**, turn on Sign in with Apple, and associate it with the same primary App ID. In its Web Authentication configuration, register the HTTPS domain without its scheme and the exact return URL `https://app.example.com/api/auth/social/apple/callback`. Set `AUTH_SOCIAL_APPLE_SERVICES_ID` to the Services ID. Apple’s Web callback is a form POST; Apple does not accept localhost or an IP address as this return host. Keep the iOS App ID and Services ID grouped so the same Apple account identifies the same LumoraLingo account across platforms.
+1. Enable **Sign in with Apple** on your iOS App ID and make it the primary App ID for this group (or use your established primary app group). For the normal app the bundle ID is `com.noquitlingo.practice`; use the actual bundle ID if different. Set `AUTH_SOCIAL_APPLE_IOS_CLIENT_ID` to that ID for native iOS.
+2. To enable Web, Android, and Desktop, create a **Services ID**, turn on Sign in with Apple, and associate it with the same primary App ID. In its Web Authentication configuration, register the HTTPS domain without its scheme and the exact return URL `https://app.example.com/api/auth/social/apple/callback`. Set `AUTH_SOCIAL_APPLE_SERVICES_ID` to the Services ID. Apple’s Web callback is a form POST; Apple does not accept localhost or an IP address as this return host. Keep the iOS App ID and Services ID grouped so the same Apple account identifies the same NoQuitLingo account across platforms.
 3. Create a **Sign in with Apple key** associated with the primary App ID. Set `AUTH_SOCIAL_APPLE_TEAM_ID` to your Apple Developer Team ID and `AUTH_SOCIAL_APPLE_KEY_ID` to that key’s ID. Download the `.p8` once and keep the original in a secret store. Encode the whole file (including the PEM markers) on a single line and set `AUTH_SOCIAL_APPLE_PRIVATE_KEY_B64`:
 
    ```sh

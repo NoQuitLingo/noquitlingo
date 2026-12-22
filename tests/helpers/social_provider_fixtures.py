@@ -41,7 +41,7 @@ class SyntheticProviders:
         )
         return {
             "AUTH_SOCIAL_PUBLIC_ORIGIN": self.origin,
-            "AUTH_SOCIAL_MOBILE_SCHEME": "lumoralingo",
+            "AUTH_SOCIAL_MOBILE_SCHEME": "noquitlingo",
             "AUTH_SOCIAL_ALLOW_REGISTRATION": True,
             "ALLOW_REGISTRATION": True,
             "AUTH_SOCIAL_TOKEN_KEY": SecretStr(Fernet.generate_key().decode()),

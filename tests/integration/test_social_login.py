@@ -123,7 +123,7 @@ async def return_from_browser(
     assert response.headers["referrer-policy"] == "no-referrer"
     if channel == "desktop":
         assert response.status_code == 200
-        assert "Return to LumoraLingo" in response.text
+        assert "Return to NoQuitLingo" in response.text
         assert code not in response.text
         assert (
             "location" not in response.headers and "set-cookie" not in response.headers
@@ -132,7 +132,7 @@ async def return_from_browser(
     if channel == "android":
         assert response.status_code == 200
         match = re.search(
-            r'href="lumoralingo://auth/provider-return\?receipt=([\w-]{43})"',
+            r'href="noquitlingo://auth/provider-return\?receipt=([\w-]{43})"',
             response.text,
         )
         assert match and code not in response.text
@@ -142,7 +142,7 @@ async def return_from_browser(
     assert code not in response.headers["location"]
     if channel == "ios":
         assert (target.scheme, target.netloc, target.path) == (
-            "lumoralingo",
+            "noquitlingo",
             "auth",
             "/provider-return",
         )
@@ -620,7 +620,7 @@ def rejected_callback(response, *, native=True):
     assert response.headers["referrer-policy"] == "no-referrer"
     if native:
         assert "html" not in response.headers["content-type"]
-    assert "lumoralingo://" not in response.text
+    assert "noquitlingo://" not in response.text
 
 
 @pytest.mark.asyncio
@@ -687,7 +687,7 @@ async def test_wrong_surface_cannot_claim_web_or_native_desktop_after_restart(
         assert pending.status_code == 200 and pending.json() is None
         callback = await native.get(google, params=payload)
         assert callback.status_code == 303 and callback.content == b""
-        assert callback.headers["location"] == "lumoralingo://auth/complete"
+        assert callback.headers["location"] == "noquitlingo://auth/complete"
         assert "set-cookie" not in callback.headers
         assert "no-store" in callback.headers["cache-control"]
         rejected_callback(await native.get(google, params=payload))
@@ -737,7 +737,7 @@ async def test_native_mobile_requires_one_bound_receipt(
         )
         assert callback.status_code == 303 and callback.content == b""
         match = re.fullmatch(
-            r"lumoralingo://auth/provider-return\?receipt=([A-Za-z0-9_-]{43})",
+            r"noquitlingo://auth/provider-return\?receipt=([A-Za-z0-9_-]{43})",
             callback.headers["location"],
         )
         assert match and "no-store" in callback.headers["cache-control"]

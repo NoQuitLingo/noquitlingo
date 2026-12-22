@@ -617,7 +617,7 @@ class Settings(BaseSettings):
     # Provider sign-in is opt-in. Credentials and the encryption key are server-only.
     AUTH_SOCIAL_PUBLIC_ORIGIN: str = ""
     AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN: str = ""
-    AUTH_SOCIAL_MOBILE_SCHEME: str = "lumoralingo"
+    AUTH_SOCIAL_MOBILE_SCHEME: str = "noquitlingo"
     AUTH_SOCIAL_ALLOW_REGISTRATION: bool = False
     AUTH_SOCIAL_TOKEN_KEY: SecretStr = SecretStr("")
     AUTH_SOCIAL_GOOGLE_CLIENT_ID: str = ""

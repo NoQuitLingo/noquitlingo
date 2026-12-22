@@ -175,7 +175,7 @@ continues to require the durable `users.is_verified` flag.
 ```dotenv
 AUTH_EMAIL_VERIFICATION_ENABLED=true
 RESEND_API_KEY='your-domain-restricted-sending-key'
-AUTH_EMAIL_FROM='LumoraLingo <no-reply@auth.lumoralingo.com>'
+AUTH_EMAIL_FROM='NoQuitLingo <no-reply@auth.noquitlingo.com>'
 AUTH_EMAIL_IP_SENDS_PER_HOUR=30
 AUTH_EMAIL_GLOBAL_SENDS_PER_HOUR=1000
 ```

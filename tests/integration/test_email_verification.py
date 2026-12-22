@@ -41,7 +41,7 @@ def mail_config(monkeypatch):
     monkeypatch.setattr(settings, "AUTH_EMAIL_VERIFICATION_ENABLED", True)
     monkeypatch.setattr(settings, "RESEND_API_KEY", SecretStr("re_synthetic_test_key"))
     monkeypatch.setattr(
-        settings, "AUTH_EMAIL_FROM", "LumoraLingo <no-reply@auth.example.com>"
+        settings, "AUTH_EMAIL_FROM", "NoQuitLingo <no-reply@auth.example.com>"
     )
     monkeypatch.setattr(settings, "SECRET_KEY", "synthetic-email-test-secret-32-bytes")
 

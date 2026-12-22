@@ -18,7 +18,7 @@ from app.services.core.observability import ApplicationError
 def configured(monkeypatch):
     monkeypatch.setattr(settings, "AUTH_EMAIL_VERIFICATION_ENABLED", True)
     monkeypatch.setattr(
-        settings, "AUTH_EMAIL_FROM", "LumoraLingo <no-reply@auth.example.com>"
+        settings, "AUTH_EMAIL_FROM", "NoQuitLingo <no-reply@auth.example.com>"
     )
     monkeypatch.setattr(settings, "RESEND_API_KEY", SecretStr("re_synthetic"))
     monkeypatch.setattr(
@@ -79,5 +79,6 @@ async def test_resend_payload_receipt_and_safe_failures(
     assert request.headers["Idempotency-Key"] == "email-verification/synthetic-nonce"
     payload = json.loads(request.content)
     assert payload["to"] == ["person@example.com"]
-    assert payload["from"] == "LumoraLingo <no-reply@auth.example.com>"
+    assert payload["from"] == "NoQuitLingo <no-reply@auth.example.com>"
+    assert payload["subject"] == "Your NoQuitLingo verification code"
     assert "012345" in payload["text"]

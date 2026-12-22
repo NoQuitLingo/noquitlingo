@@ -100,15 +100,15 @@ async def deliver_verification_code(email: str, code: str, nonce: str) -> None:
                     "https://api.resend.com/emails",
                     headers={
                         "Authorization": f"Bearer {settings.RESEND_API_KEY.get_secret_value()}",
-                        "User-Agent": "LumoraLingo",
+                        "User-Agent": "NoQuitLingo",
                         "Idempotency-Key": f"email-verification/{nonce}",
                     },
                     json={
                         "from": settings.AUTH_EMAIL_FROM.strip(),
                         "to": [email],
-                        "subject": "Your LumoraLingo verification code",
+                        "subject": "Your NoQuitLingo verification code",
                         "text": (
-                            f"Your LumoraLingo verification code is {code}.\n\n"
+                            f"Your NoQuitLingo verification code is {code}.\n\n"
                             "It expires in 10 minutes. Enter it in the app to verify "
                             "your account email and start learning.\n\n"
                             "If you did not request this code, you can ignore this email."
