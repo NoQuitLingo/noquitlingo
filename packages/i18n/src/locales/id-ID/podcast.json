@@ -361,7 +361,7 @@
     "issues": {
       "secureConnection": "Koneksi aman podcast ini tidak dapat diverifikasi.",
       "network": "Podcast ini tidak dapat dijangkau. Coba impor lagi nanti.",
-      "access": "Podcast ini memerlukan akses yang tidak dimiliki LumoraLingo.",
+      "access": "Podcast ini memerlukan akses yang tidak dimiliki NoQuitLingo.",
       "notFound": "Podcast ini tidak ditemukan.",
       "invalidFormat": "Format langganan ini tidak dapat dibaca.",
       "default": "Podcast ini tidak dapat diimpor. Coba lagi nanti."

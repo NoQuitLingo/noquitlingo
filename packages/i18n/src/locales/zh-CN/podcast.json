@@ -361,7 +361,7 @@
     "issues": {
       "secureConnection": "无法验证这个播客的安全连接。",
       "network": "无法连接这个播客，请稍后重新导入。",
-      "access": "这个播客需要 LumoraLingo 当前没有的访问权限。",
+      "access": "这个播客需要 NoQuitLingo 当前没有的访问权限。",
       "notFound": "未找到这个播客。",
       "invalidFormat": "无法读取这个订阅格式。",
       "default": "无法导入这个播客，请稍后重试。"

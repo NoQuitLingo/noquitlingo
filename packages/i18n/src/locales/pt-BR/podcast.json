@@ -379,7 +379,7 @@
     "issues": {
       "secureConnection": "Não foi possível verificar a conexão segura deste podcast.",
       "network": "Não foi possível acessar este podcast. Tente importá-lo novamente mais tarde.",
-      "access": "Este podcast exige um acesso que o LumoraLingo não tem.",
+      "access": "Este podcast exige um acesso que o NoQuitLingo não tem.",
       "notFound": "Não foi possível encontrar este podcast.",
       "invalidFormat": "Não foi possível ler este formato de inscrição.",
       "default": "Não foi possível importar este podcast. Tente novamente mais tarde."

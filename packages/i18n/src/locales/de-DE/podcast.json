@@ -370,7 +370,7 @@
     "issues": {
       "secureConnection": "Die sichere Verbindung dieses Podcasts konnte nicht bestätigt werden.",
       "network": "Dieser Podcast war nicht erreichbar. Versuchen Sie später erneut, ihn zu importieren.",
-      "access": "Dieser Podcast erfordert einen Zugriff, über den LumoraLingo nicht verfügt.",
+      "access": "Dieser Podcast erfordert einen Zugriff, über den NoQuitLingo nicht verfügt.",
       "notFound": "Dieser Podcast wurde nicht gefunden.",
       "invalidFormat": "Dieses Abonnementformat konnte nicht gelesen werden.",
       "default": "Dieser Podcast konnte nicht importiert werden. Versuchen Sie es später erneut."

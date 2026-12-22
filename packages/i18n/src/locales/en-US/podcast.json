@@ -370,7 +370,7 @@
     "issues": {
       "secureConnection": "This podcast's secure connection couldn't be verified.",
       "network": "This podcast couldn't be reached. Try importing it again later.",
-      "access": "This podcast requires access that LumoraLingo doesn't have.",
+      "access": "This podcast requires access that NoQuitLingo doesn't have.",
       "notFound": "This podcast couldn't be found.",
       "invalidFormat": "This subscription format couldn't be read.",
       "default": "This podcast couldn't be imported. Try again later."

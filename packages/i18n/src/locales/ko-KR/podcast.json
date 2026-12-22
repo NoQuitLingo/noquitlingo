@@ -370,7 +370,7 @@
     "issues": {
       "secureConnection": "이 팟캐스트의 보안 연결을 확인하지 못했습니다.",
       "network": "이 팟캐스트에 연결하지 못했습니다. 나중에 다시 가져오세요.",
-      "access": "이 팟캐스트에는 LumoraLingo에 없는 접근 권한이 필요합니다.",
+      "access": "이 팟캐스트에는 NoQuitLingo에 없는 접근 권한이 필요합니다.",
       "notFound": "이 팟캐스트를 찾지 못했습니다.",
       "invalidFormat": "이 구독 형식을 읽지 못했습니다.",
       "default": "이 팟캐스트를 가져오지 못했습니다. 나중에 다시 시도하세요."

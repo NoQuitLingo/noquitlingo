@@ -361,7 +361,7 @@
     "issues": {
       "secureConnection": "無法驗證這個Podcast的安全連線。",
       "network": "無法連線這個Podcast，請稍後重新匯入。",
-      "access": "這個Podcast需要 LumoraLingo 目前沒有的存取權限。",
+      "access": "這個Podcast需要 NoQuitLingo 目前沒有的存取權限。",
       "notFound": "未找到這個Podcast。",
       "invalidFormat": "無法讀取這個訂閱格式。",
       "default": "無法匯入這個Podcast，請稍後重試。"

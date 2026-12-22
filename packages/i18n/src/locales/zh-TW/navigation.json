@@ -113,7 +113,7 @@
       "allEmptyTitle": "開始學習",
       "allEmptyDescription": "開始閱讀或收聽後，下次可以在這裡繼續。",
       "firstSessionTitle": "開始第一次 5 分鐘學習",
-      "firstSessionDescription": "選擇一個項目，LumoraLingo 會在這裡記住你的進度。",
+      "firstSessionDescription": "選擇一個項目，NoQuitLingo 會在這裡記住你的進度。",
       "oneTapDescription": "輕點一下即可開啟學習工作區。"
     },
     "actions": {
@@ -160,9 +160,9 @@
       "sourceNotFoundMessage": "這個資源可能已被移除，或不在目前集合中。",
       "sourceUnavailable": "資源暫不可用",
       "unreadableArchive": "無法讀取壓縮檔",
-      "unreadableArchiveMessage": "LumoraLingo 找到了這部漫畫，但其中沒有可讀取的圖片頁。",
+      "unreadableArchiveMessage": "NoQuitLingo 找到了這部漫畫，但其中沒有可讀取的圖片頁。",
       "sourceUnavailableMessage": "目前無法開啟這個資源。",
-      "archiveUnreadable": "LumoraLingo 找到了這個壓縮檔，但無法讀取。",
+      "archiveUnreadable": "NoQuitLingo 找到了這個壓縮檔，但無法讀取。",
       "readingSourceTitle": "閱讀資源暫不可用",
       "readingDetailsMessage": "無法載入這本書的詳情，請重試。",
       "readingSourcesMessage": "無法載入你的閱讀資源，請重試。",
@@ -217,7 +217,7 @@
       "untitledComic": "未命名漫畫",
       "comicFormat": "{{format}} 漫畫",
       "comicSummary": "圖片故事，支援儲存頁面進度。",
-      "comicUnavailableMessage": "LumoraLingo 找到了這個檔案，但無法將它作為可閱讀的視覺故事開啟。",
+      "comicUnavailableMessage": "NoQuitLingo 找到了這個檔案，但無法將它作為可閱讀的視覺故事開啟。",
       "needsAttention": "需要處理",
       "pageCount_other": "{{formattedCount}} 頁",
       "trackCount_other": "{{formattedCount}} 個音軌",
@@ -303,7 +303,7 @@
     },
     "visualReading": {
       "emptyTitle": "新增漫畫或圖片頁 EPUB，開始視覺閱讀。",
-      "emptyMessage": "LumoraLingo 會掃描你的本機資料庫，並在 Web 與行動版之間儲存頁面進度。",
+      "emptyMessage": "NoQuitLingo 會掃描你的本機資料庫，並在 Web 與行動版之間儲存頁面進度。",
       "formats": "支援格式：.cbz、.zip、.cbr、.rar、圖片頁 .epub",
       "unavailableTitle": "視覺閱讀暫不可用",
       "unavailableMessage": "無法載入你的視覺閱讀資源，請重試。",
