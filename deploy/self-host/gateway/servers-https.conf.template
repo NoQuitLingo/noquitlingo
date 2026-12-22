@@ -12,7 +12,7 @@ server {
         default_type text/plain;
         add_header Cache-Control "no-store" always;
         add_header Retry-After "60" always;
-        return 503 "LumoraLingo is temporarily unavailable for maintenance.\n";
+        return 503 "NoQuitLingo is temporarily unavailable for maintenance.\n";
     }
 
     include /etc/nginx/includes/acme-challenge.conf;
