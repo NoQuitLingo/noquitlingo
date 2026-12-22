@@ -26,7 +26,7 @@ function approvedFeed(offer: UpdateOffer): Artifact {
     !isUpdateVersion(version) ||
     offer.build !== null ||
     channel !== (version.includes("-beta.") ? "preview" : "stable") ||
-    installer.name !== `lumoralingo-desktop-${version}-win-x64.exe` ||
+    installer.name !== `noquitlingo-desktop-${version}-win-x64.exe` ||
     assets.length !== 2 ||
     !assets.some((file) => file.name === `${installer.name}.blockmap`) ||
     !feed ||
@@ -34,16 +34,10 @@ function approvedFeed(offer: UpdateOffer): Artifact {
   )
     throw new Error("Invalid Windows update target");
 
-  const primary = `https://downloads.lumoralingo.com/windows/x64/${channel}/${version}/`;
-  const mirror = ["lumoralingo", "releases"]
-    .map(
-      (repo) =>
-        `https://github.com/lumoralingo/${repo}/releases/download/desktop-v${version}/`,
-    )
-    .find((base) => installer.fallback_url === base + installer.name);
+  const primary = `https://downloads.noquitlingo.com/windows/x64/${channel}/${version}/`;
+  const mirror = `https://github.com/NoQuitLingo/noquitlingo/releases/download/desktop-v${version}/`;
   for (const file of [installer, ...assets]) {
     if (
-      !mirror ||
       file.url !== primary + file.name ||
       file.fallback_url !== mirror + file.name ||
       !Number.isSafeInteger(file.size) ||

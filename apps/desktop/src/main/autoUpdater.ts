@@ -29,7 +29,7 @@ import { isUpdateVersion, prepareWindowsUpdate } from "./windowsReleaseCheck";
 
 declare const __LUMORALINGO_OFFICIAL_UPDATES__: boolean;
 
-const CHECK_URL = "https://api.lumoralingo.net/api/updates/check";
+const CHECK_URL = "https://api.noquitlingo.net/api/updates/check";
 
 /** Deliberately separate from the account API, interceptor chain and user-selected origin. */
 async function checkWindowsUpdate(

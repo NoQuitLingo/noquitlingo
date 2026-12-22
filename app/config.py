@@ -82,9 +82,9 @@ class Settings(BaseSettings):
     UPDATE_PUBLISHER_KEY: SecretStr = SecretStr("")
     UPDATE_DEFAULT_CHANNEL: Literal["stable", "preview"] = "stable"
     UPDATE_ENABLED_CHANNELS: list[Literal["stable", "preview"]] = ["stable", "preview"]
-    UPDATE_MIRROR_REPOSITORY: Literal[
-        "lumoralingo/releases", "lumoralingo/lumoralingo"
-    ] = "lumoralingo/lumoralingo"
+    UPDATE_MIRROR_REPOSITORY: Literal["NoQuitLingo/noquitlingo"] = (
+        "NoQuitLingo/noquitlingo"
+    )
 
     @model_validator(mode="after")
     def validate_update_channels(self):

@@ -18,7 +18,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
-private const val PACKAGE = "com.lumoralingo.practice"
+private const val PACKAGE = "com.noquitlingo.practice"
 // Same release signer as android-release.yml. Never accept a catalog-supplied key.
 private const val CERTIFICATE = "0f1665ded7516261792c94ac7814065c318bf423d2ae61072bff76e9e41c94f8"
 
@@ -89,11 +89,9 @@ internal class ApkDownload(
     require(sha256.matches(Regex("[a-f0-9]{64}")))
     require(version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+(-beta\\.[1-9][0-9]*)?")))
     val channel = if (version.contains("-beta.")) "preview" else "stable"
-    val name = "lumoralingo-android-v${version}-${build}.apk"
-    require(primary == "https://downloads.lumoralingo.com/android/universal/$channel/$version/$name")
-    require(listOf("lumoralingo", "releases").any { repo ->
-      mirror == "https://github.com/lumoralingo/$repo/releases/download/android-v$version/$name"
-    })
+    val name = "noquitlingo-android-v${version}-${build}.apk"
+    require(primary == "https://downloads.noquitlingo.com/android/universal/$channel/$version/$name")
+    require(mirror == "https://github.com/NoQuitLingo/noquitlingo/releases/download/android-v$version/$name")
 
     try {
       fetch(primary)

@@ -43,7 +43,7 @@ win:
   # The running client supplies the approved target version's feed separately.
   publish:
     provider: generic
-    url: https://github.com/lumoralingo/lumoralingo/releases/download/desktop-v${version}/
+    url: https://github.com/NoQuitLingo/noquitlingo/releases/download/desktop-v${version}/
     channel: latest
   target:
     - nsis
