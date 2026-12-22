@@ -41,7 +41,7 @@ _DECODE_DURATION_ABSOLUTE_TOLERANCE_SECONDS = 30.0
 _DECODE_DURATION_RELATIVE_TOLERANCE = 0.05
 _FFMPEG_RECOVERY_REQUIRED_MESSAGE = (
     "This audio contains decode errors that PyAV cannot recover from. "
-    "Install FFmpeg, restart LumoraLingo, and retry transcription "
+    "Install FFmpeg, restart NoQuitLingo, and retry transcription "
     "(Windows: winget install --id Gyan.FFmpeg -e; "
     "Ubuntu/Debian: sudo apt install ffmpeg; macOS: brew install ffmpeg)."
 )

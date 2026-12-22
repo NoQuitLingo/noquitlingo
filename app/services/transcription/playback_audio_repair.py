@@ -31,7 +31,7 @@ _FFMPEG_PLAYBACK_REPAIR_REQUIRED_CODE = "ffmpeg_required_for_playback_repair"
 _FFMPEG_PLAYBACK_REPAIR_REQUIRED_MESSAGE = (
     "This compressed audio has an inconsistent playback timeline or decode "
     "errors and requires FFmpeg to repair. Install FFmpeg on the machine that "
-    "owns this local audio, restart LumoraLingo, and retry transcription "
+    "owns this local audio, restart NoQuitLingo, and retry transcription "
     "(Windows: winget install --id Gyan.FFmpeg -e; "
     "Ubuntu/Debian: sudo apt install ffmpeg; macOS: brew install ffmpeg)."
 )

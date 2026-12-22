@@ -212,7 +212,7 @@ def _voxtral(
         endpoint,
         profile.get("REALTIME_MODEL", "mistralai/Voxtral-Mini-4B-Realtime-2602"),
         "live_session",
-        "LumoraLingo",
+        "NoQuitLingo",
         api_key=profile.get("API_KEY"),
     )
 
@@ -259,7 +259,7 @@ def _local(
         f"local://transcription/{model}",
         model,
         "file_transcription",
-        "LumoraLingo",
+        "NoQuitLingo",
     )
 
 

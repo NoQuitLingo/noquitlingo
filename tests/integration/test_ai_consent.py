@@ -1105,7 +1105,7 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
     expanded_version = subtitle["disclosure_version"]
     assert set(choices) == set(prior)
     assert subtitle["enabled"] is False
-    assert subtitle["recipients"] == ["LumoraLingo"]
+    assert subtitle["recipients"] == ["NoQuitLingo"]
     assert subtitle["alignment_recipients"] == ["Alibaba Cloud"]
     # Discovery describes the configured route, not consent to submit audio.
     await check_capability(True)

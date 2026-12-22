@@ -1452,7 +1452,7 @@ def mount_frontend(app: FastAPI) -> None:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="LumoraLingo", lifespan=lifespan)
+    app = FastAPI(title="NoQuitLingo", lifespan=lifespan)
     register_exception_handlers(app)
     configure_cors(app)
     app.add_middleware(GZipMiddleware, minimum_size=1000)
