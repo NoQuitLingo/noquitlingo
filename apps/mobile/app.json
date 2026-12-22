@@ -121,9 +121,9 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow LumoraLingo to share camera frames when you enable the Live Assistant camera.",
+          "cameraPermission": "LumoraLingo uses the camera to scan extension QR codes or share images when you enable the Live Assistant camera.",
           "recordAudioAndroid": false,
-          "barcodeScannerEnabled": false
+          "barcodeScannerEnabled": true
         }
       ],
       "expo-image",

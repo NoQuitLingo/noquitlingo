@@ -1,6 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "LumoraLingo",
+    "NSCameraUsageDescription": "LumoraLingo एक्सटेंशन के क्यूआर कोड स्कैन करने के लिए कैमरे का इस्तेमाल करता है। लाइव असिस्टेंट का कैमरा चालू करने पर इसका इस्तेमाल तस्वीरें साझा करने के लिए भी होता है।",
     "NSMicrophoneUsageDescription": "हम आवाज़ से लिखने और बोलने का अभ्यास करने के लिए माइक्रोफ़ोन इस्तेमाल करते हैं।",
     "NSSpeechRecognitionUsageDescription": "LumoraLingo शब्दकोश में आपकी आवाज़ को टेक्स्ट में बदलने के लिए वाक् पहचान का इस्तेमाल करता है। Apple आपका ऑडियो ऑनलाइन प्रोसेस कर सकता है।",
     "NSPhotoLibraryUsageDescription": "LumoraLingo को प्रोफ़ाइल चित्र चुनने की अनुमति दें।"

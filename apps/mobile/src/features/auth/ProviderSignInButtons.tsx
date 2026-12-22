@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { providerBrandColors } from "../../../../../packages/ui-tokens/assets/provider-sign-in/brandColors";
+import { AuthMethodDivider } from "../../components/auth/AuthMethodDivider";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
@@ -193,19 +194,7 @@ export function ProviderSignInButtons({
           )}
         </StyledPressable>
       )}
-      {withPassword && (
-        <View style={styles.separator}>
-          <View
-            style={[styles.rule, { backgroundColor: colors.border.default }]}
-          />
-          <Text style={{ color: colors.text.muted, fontSize: 13 }}>
-            {t("auth:social.or")}
-          </Text>
-          <View
-            style={[styles.rule, { backgroundColor: colors.border.default }]}
-          />
-        </View>
-      )}
+      {withPassword && <AuthMethodDivider />}
     </View>
   );
 }
@@ -264,11 +253,4 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   dimmed: { opacity: 0.65 },
-  separator: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 3,
-  },
-  rule: { height: StyleSheet.hairlineWidth, flex: 1 },
 });

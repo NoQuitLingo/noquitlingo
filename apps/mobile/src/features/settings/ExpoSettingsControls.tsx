@@ -49,6 +49,7 @@ import {
 import type { LayoutChangeEvent } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 import { rgbaToken } from "../../styles/tokens";
+import { ChromeText } from "../../components/ui/ChromeText";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import {
@@ -841,7 +842,7 @@ export function SettingsActionButton({
         icon
       )}
       {label ? (
-        <Text
+        <ChromeText
           style={[
             themedStyles.actionButtonLabel,
             labelStyle,
@@ -849,7 +850,7 @@ export function SettingsActionButton({
           ]}
         >
           {label}
-        </Text>
+        </ChromeText>
       ) : null}
     </StyledPressable>
   );

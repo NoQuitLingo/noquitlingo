@@ -171,6 +171,7 @@ import { getIosDictationLanguages } from "../contextualLookup/iosDictationLangua
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 import { UsageAnalyticsPanel } from "./UsageAnalyticsPanel";
 import { DeleteOnlineAccount } from "./DeleteOnlineAccount";
+import { canManageExtensions } from "./extension-pairing";
 import { EmailVerificationStatus } from "./EmailVerificationCard";
 import {
   ExpoSettingsCheckbox,
@@ -1005,7 +1006,8 @@ function SettingsScreen({
       ? tabInset
       : 0;
   const themedStyles = useThemedStyles(styles);
-  const { logout, user, sessionScope, refreshUser } = useAuthStore();
+  const auth = useAuthStore();
+  const { logout, user, sessionScope, refreshUser } = auth;
   const betaCapabilities = useClientCapabilities(screen === "beta");
   // The runtime binds the API URL before publishing the account scope.
   // Do not show the device-wide sign-in override between account bindings.
@@ -2122,6 +2124,13 @@ function SettingsScreen({
               )
             }
             testID="settings-account-sign-in"
+          />
+        ) : null}
+        {canManageExtensions(auth) ? (
+          <Item
+            icon={Link2}
+            label={t("auth:extension.title")}
+            onPress={() => router.push(mobileRoutes.settingsExtensions())}
           />
         ) : null}
         <Item

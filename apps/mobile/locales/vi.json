@@ -1,6 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "LumoraLingo",
+    "NSCameraUsageDescription": "LumoraLingo dùng camera để quét mã QR của tiện ích hoặc chia sẻ hình ảnh khi bạn bật camera của trợ lý trực tiếp.",
     "NSMicrophoneUsageDescription": "Ứng dụng dùng micrô để nhập liệu bằng giọng nói và luyện nói.",
     "NSSpeechRecognitionUsageDescription": "LumoraLingo dùng tính năng nhận dạng giọng nói để chuyển lời nói của bạn thành văn bản trong từ điển. Apple có thể xử lý âm thanh trực tuyến.",
     "NSPhotoLibraryUsageDescription": "Cho phép LumoraLingo chọn ảnh hồ sơ."

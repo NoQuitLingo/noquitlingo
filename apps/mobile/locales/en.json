@@ -1,6 +1,7 @@
 {
   "ios": {
     "CFBundleDisplayName": "LumoraLingo",
+    "NSCameraUsageDescription": "LumoraLingo uses the camera to scan extension QR codes or share images when you enable the Live Assistant camera.",
     "NSMicrophoneUsageDescription": "We use the microphone for voice input and speaking practice.",
     "NSSpeechRecognitionUsageDescription": "LumoraLingo uses speech recognition to turn your voice into text in the dictionary. Apple may process your audio online.",
     "NSPhotoLibraryUsageDescription": "Allow LumoraLingo to choose a profile picture."

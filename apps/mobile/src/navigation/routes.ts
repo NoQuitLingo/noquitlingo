@@ -68,6 +68,7 @@ export const mobileRoutes = Object.freeze({
   tabSettings: () => tabNavigatorRoutes.settings,
   settingsAiConsent: () => "/settings/ai-consent",
   settingsChangePassword: () => "/settings/change-password" as const,
+  settingsExtensions: () => "/settings/extensions" as const,
   settingsAbout: () => "/settings/about",
   settingsWhatsNew: () => "/settings/whats-new",
   settingsOpenSourceLicenses: () => "/settings/open-source-licenses",
