@@ -33,7 +33,7 @@ export function evaluateDesktopDevPreflight(report) {
   }
 
   const messages = [
-    "LumoraLingo desktop cannot start with a verified Chromium sandbox on this host.",
+    "NoQuitLingo desktop cannot start with a verified Chromium sandbox on this host.",
     `Reason: ${report.readiness.reason}`,
   ];
   if (

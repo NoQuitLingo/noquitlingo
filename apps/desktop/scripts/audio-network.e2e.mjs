@@ -231,7 +231,7 @@ async function run() {
       );
       return;
     }
-    if (path === "/lumoralingo-icon-bubble.svg") {
+    if (path === "/noquitlingo-icon-bubble.svg") {
       res.writeHead(200, { "Content-Type": "image/svg+xml" });
       res.end('<svg xmlns="http://www.w3.org/2000/svg"/>');
       return;

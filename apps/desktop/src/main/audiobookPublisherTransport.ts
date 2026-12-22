@@ -162,7 +162,7 @@ function requestHop(
       referrerPolicy: "no-referrer",
       headers: {
         "Accept-Encoding": "identity",
-        "User-Agent": "LumoraLingo-Audiobook",
+        "User-Agent": "NoQuitLingo-Audiobook",
         ...(range ? { Range: range } : {}),
       },
     });

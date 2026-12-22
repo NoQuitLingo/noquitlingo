@@ -4,11 +4,12 @@
   "lumoralingo": {
     "minimumServerVersion": null
   },
-  "description": "LumoraLingo desktop shell",
-  "author": "LumoraLingo Team",
+  "productName": "NoQuitLingo",
+  "description": "NoQuitLingo desktop shell",
+  "author": "NoQuitLingo Team <support@noquitlingo.com>",
   "license": "AGPL-3.0-only",
-  "desktopName": "lumoralingo",
-  "homepage": "https://github.com/AHGGG/lumoralingo",
+  "desktopName": "noquitlingo",
+  "homepage": "https://noquitlingo.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/AHGGG/lumoralingo.git"

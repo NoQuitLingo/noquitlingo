@@ -13,7 +13,7 @@ export function normalizeMaintainer(value) {
   if (!normalized) {
     throw new Error(
       `${MAINTAINER_ENV} is required, for example ` +
-        `'LumoraLingo Team <maintainer@example.com>'.`,
+        `'NoQuitLingo Team <maintainer@example.com>'.`,
     );
   }
   if (/\r|\n|\0/.test(normalized)) {
@@ -34,17 +34,15 @@ export function normalizeElectronDownloadCache(value) {
     return null;
   }
   if (!isAbsolute(normalized) || /\r|\n|\0/.test(normalized)) {
-    throw new Error(`${ELECTRON_CACHE_ENV} must be a single-line absolute path.`);
+    throw new Error(
+      `${ELECTRON_CACHE_ENV} must be a single-line absolute path.`,
+    );
   }
   return normalized;
 }
 
 export function buildElectronBuilderArgs(maintainer, electronDownloadCache) {
-  const args = [
-    "--linux",
-    "deb",
-    `--config.linux.maintainer=${maintainer}`,
-  ];
+  const args = ["--linux", "deb", `--config.linux.maintainer=${maintainer}`];
   if (electronDownloadCache) {
     args.push(`--config.electronDownload.cache=${electronDownloadCache}`);
   }

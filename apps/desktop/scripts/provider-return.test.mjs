@@ -7,7 +7,7 @@ const { handleDeepLink, findDeepLinkFromArgs } = loadDesktopTs(
   {},
   { URL },
 );
-const complete = "lumoralingo://auth/complete";
+const complete = "noquitlingo://auth/complete";
 
 function deliver(rawDeepLink, window) {
   return handleDeepLink({
@@ -52,9 +52,10 @@ test("non-exact returns never reach focus, logs or navigation", async () => {
     `${complete}?code=fixture`,
     `${complete}#`,
     `${complete}/`,
-    "lumoralingo:///auth/complete",
-    "lumoralingo://user@auth/complete",
-    "lumoralingo://auth/provider-return?receipt=fixture",
+    "noquitlingo:///auth/complete",
+    "noquitlingo://user@auth/complete",
+    "noquitlingo://auth/provider-return?receipt=fixture",
+    "lumoralingo://auth/complete",
     "https://web.test/auth/complete",
   ]) {
     await deliver(link, { isDestroyed: () => false });

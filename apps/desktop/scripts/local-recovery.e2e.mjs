@@ -25,7 +25,7 @@ import { isolatedChildEnv } from "../src/main/isolatedChildEnv.mjs";
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const executable =
   process.env.LUMORA_RECOVERY_TEST_EXECUTABLE ||
-  join(desktopRoot, "release/win-unpacked/LumoraLingo.exe");
+  join(desktopRoot, "release/win-unpacked/NoQuitLingo.exe");
 assert.ok(
   existsSync(executable),
   "Build an unpacked desktop with both sidecars first",

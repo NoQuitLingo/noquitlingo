@@ -1,7 +1,7 @@
 import type { App, BrowserWindow } from "electron";
 
-export const DESKTOP_PROTOCOL = "lumoralingo";
-export const DESKTOP_PROVIDER_RETURN = "lumoralingo://auth/complete";
+export const DESKTOP_PROTOCOL = "noquitlingo";
+export const DESKTOP_PROVIDER_RETURN = `${DESKTOP_PROTOCOL}://auth/complete`;
 
 export function normalizeDeepLinkToAppUrl(
   rawDeepLink: string,

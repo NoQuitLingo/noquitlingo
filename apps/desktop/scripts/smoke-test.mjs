@@ -28,7 +28,7 @@ function startFixtureServer(port) {
       "Cache-Control": "no-store",
     });
     res.end(
-      "<!doctype html><title>LumoraLingo Smoke</title><h1>desktop smoke ok</h1>",
+      "<!doctype html><title>NoQuitLingo Smoke</title><h1>desktop smoke ok</h1>",
     );
   });
 

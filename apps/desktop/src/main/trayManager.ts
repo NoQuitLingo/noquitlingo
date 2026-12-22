@@ -192,7 +192,6 @@ export function createTrayManager({
     }
 
     tray = new Tray(trayIcon);
-    tray.setToolTip("LumoraLingo");
     rebuildTrayMenu();
     tray.on("double-click", () => {
       showMainWindow();

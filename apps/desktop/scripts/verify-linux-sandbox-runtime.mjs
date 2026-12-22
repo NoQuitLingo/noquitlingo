@@ -86,7 +86,10 @@ function startFixtureServer() {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
-      assert(typeof address === "object" && address, "Fixture port is unavailable");
+      assert(
+        typeof address === "object" && address,
+        "Fixture port is unavailable",
+      );
       resolveServer({
         server,
         url: `http://127.0.0.1:${address.port}`,
@@ -233,8 +236,11 @@ async function main() {
   const packageRoot = join(testRoot, "package");
   const debPath = resolveDebPath(options.debPath);
   runCommand("dpkg-deb", ["--extract", debPath, packageRoot]);
-  const executable = join(packageRoot, "opt", "LumoraLingo", "lumoralingo");
-  assert(existsSync(executable), `Packaged executable is missing: ${executable}`);
+  const executable = join(packageRoot, "opt", "NoQuitLingo", "noquitlingo");
+  assert(
+    existsSync(executable),
+    `Packaged executable is missing: ${executable}`,
+  );
   const doctor = collectSandboxReport({ electronBinary: executable });
   const fixture = await startFixtureServer();
 
@@ -296,6 +302,8 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error instanceof Error ? error.stack || error.message : String(error));
+  console.error(
+    error instanceof Error ? error.stack || error.message : String(error),
+  );
   process.exitCode = 1;
 });

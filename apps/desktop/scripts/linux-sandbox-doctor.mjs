@@ -36,7 +36,7 @@ function formatExecutable(info) {
 function printHumanReport(report) {
   const release =
     report.osRelease?.PRETTY_NAME || report.osRelease?.NAME || "unknown";
-  console.log("LumoraLingo Electron Linux Sandbox Doctor");
+  console.log("NoQuitLingo Electron Linux Sandbox Doctor");
   console.log(`Platform: ${report.platform}`);
   console.log(`OS: ${release}`);
 
@@ -73,7 +73,11 @@ function printHumanReport(report) {
   } else {
     for (const profile of report.appArmor.matchingProfiles) {
       const loaded =
-        profile.loaded == null ? "load state unknown" : profile.loaded ? "loaded" : "not loaded";
+        profile.loaded == null
+          ? "load state unknown"
+          : profile.loaded
+            ? "loaded"
+            : "not loaded";
       console.log(`Matching AppArmor profile: ${profile.path} (${loaded})`);
     }
   }
@@ -108,7 +112,9 @@ function printHumanReport(report) {
     console.log(
       "Explicit unsafe development fallback: pnpm --filter @lumoralingo/desktop dev:unsafe-linux",
     );
-    console.log("Never use the unsafe fallback for packaged or production builds.");
+    console.log(
+      "Never use the unsafe fallback for packaged or production builds.",
+    );
   }
 }
 

@@ -21,7 +21,7 @@ function startFixtureServer() {
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>LumoraLingo Desktop E2E</title>
+    <title>NoQuitLingo Desktop E2E</title>
   </head>
   <body>
     <main id="app">desktop-e2e-ready</main>
@@ -320,7 +320,7 @@ async function run() {
         },
         deepLink,
       );
-    }, "lumoralingo://player/podcast/123?from=e2e");
+    }, "noquitlingo://player/podcast/123?from=e2e");
 
     await delay(800);
     const currentUrl = await window.evaluate(() => window.location.href);

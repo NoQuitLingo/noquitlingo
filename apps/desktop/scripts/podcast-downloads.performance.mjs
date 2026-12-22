@@ -105,7 +105,7 @@ export default {
       .update(session.scope)
       .digest("hex");
     await writeAppDataJson(
-      `lumoralingo/desktop_exported_audio_map_v2_${scopeDigest}.json`,
+      `noquitlingo/desktop_exported_audio_map_v2_${scopeDigest}.json`,
       index,
     );
   },

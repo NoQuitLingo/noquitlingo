@@ -766,7 +766,7 @@ async function run() {
   writeFileSync(localAudioPath, sourceAudioBytes);
   // Downloads are account/backend-scoped; an arbitrary legacy filename is not
   // sufficient evidence that this profile owns playable local audio.
-  const indexDirectory = join(userDataDir, "lumoralingo");
+  const indexDirectory = join(userDataDir, "noquitlingo");
   mkdirSync(indexDirectory, { recursive: true });
   writeFileSync(
     join(indexDirectory, `desktop_exported_audio_map_v2_${scopeDigest}.json`),

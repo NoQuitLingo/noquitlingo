@@ -135,11 +135,11 @@ function collectLaunchSurfaceFiles(controlRoot, dataRoot) {
   }
 
   const payloadCandidates = [
-    join(dataRoot, "usr", "share", "applications", "lumoralingo.desktop"),
+    join(dataRoot, "usr", "share", "applications", "noquitlingo.desktop"),
     join(
       dataRoot,
       "opt",
-      "LumoraLingo",
+      "NoQuitLingo",
       "resources",
       "backend",
       "start-backend.sh",
@@ -147,7 +147,7 @@ function collectLaunchSurfaceFiles(controlRoot, dataRoot) {
     join(
       dataRoot,
       "opt",
-      "LumoraLingo",
+      "NoQuitLingo",
       "resources",
       "backend",
       "start-dictionary.sh",
@@ -186,18 +186,18 @@ export function verifyExtractedLinuxPackage({
   const homepage = requireControlField(fields, "Homepage");
   const license = requireControlField(fields, "License");
 
-  assert.equal(packageName, "lumoralingo");
+  assert.equal(packageName, "noquitlingo");
   assert.match(version, /^\d+\.\d+\.\d+(?:[-+~][0-9A-Za-z.+~:-]+)?$/);
   assert.match(architecture, /^(amd64|arm64)$/);
   assert.match(maintainer, /^.+\s<[^<>\s]+@[^<>\s]+>$/);
-  assert.equal(homepage, "https://github.com/AHGGG/lumoralingo");
+  assert.equal(homepage, "https://noquitlingo.com");
   assert.equal(license, "AGPL-3.0-only");
   assert.equal(requireControlField(fields, "Section"), "education");
   requireControlField(fields, "Depends");
   requireControlField(fields, "Description");
 
-  const appRoot = join(dataRoot, "opt", "LumoraLingo");
-  const mainExecutable = join(appRoot, "lumoralingo");
+  const appRoot = join(dataRoot, "opt", "NoQuitLingo");
+  const mainExecutable = join(appRoot, "noquitlingo");
   const chromeSandbox = join(appRoot, "chrome-sandbox");
   const backendSidecar = join(
     appRoot,
@@ -213,22 +213,22 @@ export function verifyExtractedLinuxPackage({
   );
   const appAsar = join(appRoot, "resources", "app.asar");
 
-  assertMode(mainExecutable, 0o755, "LumoraLingo executable");
+  assertMode(mainExecutable, 0o755, "NoQuitLingo executable");
   assertMode(chromeSandbox, 0o755, "Chromium sandbox helper");
   assertMode(backendSidecar, 0o755, "Backend sidecar");
   assertMode(dictionarySidecar, 0o755, "Dictionary sidecar");
   assert(statSync(appAsar).size > 0, "resources/app.asar must not be empty");
 
   const contents = parseDpkgContents(contentsText);
-  assertRootOwnedExecutable(contents, "opt/LumoraLingo/lumoralingo");
-  assertRootOwnedExecutable(contents, "opt/LumoraLingo/chrome-sandbox");
+  assertRootOwnedExecutable(contents, "opt/NoQuitLingo/noquitlingo");
+  assertRootOwnedExecutable(contents, "opt/NoQuitLingo/chrome-sandbox");
   assertRootOwnedExecutable(
     contents,
-    "opt/LumoraLingo/resources/backend/lumoralingo-backend",
+    "opt/NoQuitLingo/resources/backend/lumoralingo-backend",
   );
   assertRootOwnedExecutable(
     contents,
-    "opt/LumoraLingo/resources/backend/lumoralingo-dictionary-service",
+    "opt/NoQuitLingo/resources/backend/lumoralingo-dictionary-service",
   );
 
   const profilePath = join(appRoot, "resources", "apparmor-profile");
@@ -236,19 +236,19 @@ export function verifyExtractedLinuxPackage({
   assert.match(profile, /^abi <abi\/4\.0>,$/m);
   assert.match(
     profile,
-    /^profile "lumoralingo" "\/opt\/LumoraLingo\/lumoralingo" flags=\(unconfined\) \{$/m,
+    /^profile "noquitlingo" "\/opt\/NoQuitLingo\/noquitlingo" flags=\(unconfined\) \{$/m,
   );
   assert.match(profile, /^\s*userns\s*,$/m);
   assert.doesNotMatch(
     profile,
-    /\/opt\/LumoraLingo\/\*\*|profile\s+lumoralingo\s+\*+/,
+    /\/opt\/NoQuitLingo\/\*\*|profile\s+noquitlingo\s+\*+/,
     "AppArmor profile must remain scoped to the exact executable",
   );
 
   const postinst = readFileSync(join(controlRoot, "postinst"), "utf8");
   assert.match(postinst, /unshare --user true/);
-  assert.match(postinst, /chmod 4755 '\/opt\/LumoraLingo\/chrome-sandbox'/);
-  assert.match(postinst, /chmod 0755 '\/opt\/LumoraLingo\/chrome-sandbox'/);
+  assert.match(postinst, /chmod 4755 '\/opt\/NoQuitLingo\/chrome-sandbox'/);
+  assert.match(postinst, /chmod 0755 '\/opt\/NoQuitLingo\/chrome-sandbox'/);
   assert.match(postinst, /apparmor_status --enabled/);
   assert.match(postinst, /apparmor_parser --skip-kernel-load --debug/);
   assert.match(
@@ -257,23 +257,25 @@ export function verifyExtractedLinuxPackage({
   );
   assert.match(
     postinst,
-    /APPARMOR_PROFILE_TARGET='\/etc\/apparmor\.d\/lumoralingo'/,
+    /APPARMOR_PROFILE_TARGET='\/etc\/apparmor\.d\/noquitlingo'/,
   );
   assert.match(postinst, /apparmor_parser --replace/);
 
   const postrm = readFileSync(join(controlRoot, "postrm"), "utf8");
   assert.match(
     postrm,
-    /APPARMOR_PROFILE_DEST='\/etc\/apparmor\.d\/lumoralingo'/,
+    /APPARMOR_PROFILE_DEST='\/etc\/apparmor\.d\/noquitlingo'/,
   );
   assert.match(postrm, /apparmor_parser --remove "\$APPARMOR_PROFILE_DEST"/);
 
   const desktopEntry = readFileSync(
-    join(dataRoot, "usr", "share", "applications", "lumoralingo.desktop"),
+    join(dataRoot, "usr", "share", "applications", "noquitlingo.desktop"),
     "utf8",
   );
-  assert.match(desktopEntry, /^Name=LumoraLingo$/m);
-  assert.match(desktopEntry, /^Exec=\/opt\/LumoraLingo\/lumoralingo %U$/m);
+  assert.match(desktopEntry, /^Name=NoQuitLingo$/m);
+  assert.match(desktopEntry, /^Exec=\/opt\/NoQuitLingo\/noquitlingo %U$/m);
+  assert.match(desktopEntry, /^StartupWMClass=noquitlingo$/m);
+  assert.match(desktopEntry, /^MimeType=x-scheme-handler\/noquitlingo;$/m);
   assert.match(desktopEntry, /^Terminal=false$/m);
   assert.match(desktopEntry, /^Categories=Education;$/m);
   assertNoUnsafeSandboxLaunchFlag(controlRoot, dataRoot);

@@ -146,6 +146,9 @@ import {
 // might otherwise omit webPreferences.sandbox. A process-level --no-sandbox
 // switch still overrides Chromium's OS sandbox and remains testing-only.
 app.enableSandbox();
+if (process.platform === "win32") {
+  app.setAppUserModelId("com.noquitlingo.desktop");
+}
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
@@ -2041,7 +2044,7 @@ ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async (event) => {
     IPC_CHANNELS.exportDiagnosticsBundle,
   );
   const iso = new Date().toISOString().replace(/[:.]/g, "-");
-  const defaultFileName = `lumoralingo-diagnostics-${iso}.zip`;
+  const defaultFileName = `noquitlingo-diagnostics-${iso}.zip`;
 
   const saveDialogOptions = {
     title: translateDesktopMessage("desktop:diagnostics.exportTitle"),

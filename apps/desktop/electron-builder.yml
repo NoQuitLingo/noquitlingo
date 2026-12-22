@@ -1,7 +1,14 @@
-appId: com.lumoralingo.desktop
-productName: LumoraLingo
-artifactName: lumoralingo-desktop-${version}-${os}-${arch}.${ext}
-copyright: Copyright (c) LumoraLingo Team
+appId: com.noquitlingo.desktop
+productName: NoQuitLingo
+# Keep the installed package and updater cache distinct from the workspace name.
+extraMetadata:
+  name: noquitlingo
+artifactName: noquitlingo-desktop-${version}-${os}-${arch}.${ext}
+copyright: Copyright (c) NoQuitLingo Team
+protocols:
+  - name: NoQuitLingo
+    schemes:
+      - noquitlingo
 electronVersion: 44.9.1
 npmRebuild: false
 buildDependenciesFromSource: false
@@ -45,7 +52,7 @@ mac:
   target:
     - dmg
 linux:
-  executableName: lumoralingo
+  executableName: noquitlingo
   icon: assets/icons/app-icon.png
   category: Education
   packageCategory: education

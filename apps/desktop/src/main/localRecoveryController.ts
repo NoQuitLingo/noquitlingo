@@ -68,7 +68,7 @@ export function createLocalRecoveryController(options: {
         purpose === "backup"
           ? await options.dialogs.save({
               title: t("desktop:localRecovery.create"),
-              defaultPath: `lumoralingo-${new Date().toISOString().replace(/[:.]/g, "-")}.lumora-recovery`,
+              defaultPath: `noquitlingo-${new Date().toISOString().replace(/[:.]/g, "-")}.lumora-recovery`,
               filters: [
                 {
                   name: t("desktop:localRecovery.archive"),
