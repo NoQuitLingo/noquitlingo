@@ -116,33 +116,13 @@ describe("mobile account/cache runtime", () => {
     );
   });
 
-  it.each([
-    [false, "https://app.lumoralingo.com"],
-    [true, "https://web.test/old-mount"],
-  ] as const)(
-    "migrates an unscoped session before applying the pilot (override: %s)",
-    async (enabled, expected) => {
-      vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test");
-      const app = await runtime({
-        access_token: "legacy-fixture",
-        token_expiry: "123",
-        "lumoralingo-settings": JSON.stringify({
-          state: {
-            backendOverrideEnabled: enabled,
-            backendBaseUrl: "https://web.test/old-mount/",
-          },
-        }),
-      });
-      const registry = await app.readMobileAccountRegistry();
-      expect(registry.accounts).toHaveLength(1);
-      expect(registry.accounts[0]?.backendBaseUrl).toBe(expected);
-      expect(app.authService.getBaseUrl()).toBe(expected);
-      expect(app.authService.getSessionScope()).toBe(
-        JSON.stringify([expected, registry.activeAccountId]),
-      );
-      expect(await app.authService.getAccessToken()).toBe("legacy-fixture");
-    },
-  );
+  it("starts signed out when no account owns the stored session", async () => {
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test");
+    const app = await runtime({ access_token: "unowned-fixture" });
+    expect((await app.readMobileAccountRegistry()).accounts).toHaveLength(0);
+    expect(app.authService.getSessionScope()).toBeNull();
+    expect(await app.authService.getAccessToken()).toBeNull();
+  });
 
   it("keeps the saved deployment and retires old work across A → B → A", async () => {
     vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test");

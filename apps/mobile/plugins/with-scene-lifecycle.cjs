@@ -41,7 +41,7 @@ module.exports = function withSceneLifecycle(config) {
     const declaration = "class AppDelegate: ExpoAppDelegate {";
     if (!source.includes(declaration) || !source.includes(legacyBootstrap)) {
       throw new Error(
-        "LumoraLingo: review scene lifecycle for the new Expo AppDelegate template",
+        "Review scene lifecycle for the new Expo AppDelegate template",
       );
     }
     mod.modResults.contents = source

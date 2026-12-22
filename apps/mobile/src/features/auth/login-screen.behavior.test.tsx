@@ -371,7 +371,7 @@ describe("LoginScreen behavior", () => {
     );
     expect(await screen.findByRole("button", { name: "apple" })).toBeTruthy();
     expect(
-      screen.queryByText("Existing LumoraLingo accounts only."),
+      screen.queryByText("Existing NoQuitLingo accounts only."),
     ).toBeNull();
     expect(screen.queryByText("Create account")).toBeNull();
     expect(getActiveNativeDialog()).toBeNull();
@@ -389,7 +389,7 @@ describe("LoginScreen behavior", () => {
     expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
     expect(getActiveNativeDialog()).toBeNull();
     expect(loginMocks.fetch.mock.calls.map(([url]) => url)).toEqual([
-      "https://app.lumoralingo.com/api/auth/social/providers?channel=ios",
+      "https://api.noquitlingo.net/api/auth/social/providers?channel=ios",
       "https://self-hosted.example.com/api/auth/social/providers?channel=ios",
       "https://self-hosted.example.com/api/auth/registration-status",
     ]);
@@ -465,7 +465,7 @@ describe("LoginScreen behavior", () => {
       fireEvent.press(screen.getByRole("button", { name: "apple" })),
     );
     expect(loginMocks.signInWithMobileProvider).toHaveBeenCalledWith(
-      "https://app.lumoralingo.com",
+      "https://api.noquitlingo.net",
       "apple",
       expect.any(AbortSignal),
       {
@@ -508,7 +508,7 @@ describe("LoginScreen behavior", () => {
     );
     await act(async () => fireEvent.press(apple));
     expect(loginMocks.signInWithMobileProvider).toHaveBeenLastCalledWith(
-      "https://app.lumoralingo.com",
+      "https://api.noquitlingo.net",
       "apple",
       expect.any(AbortSignal),
       expect.objectContaining({ invitationCode: "replacement-code" }),
@@ -544,7 +544,7 @@ describe("LoginScreen behavior", () => {
     const apple = await screen.findByRole("button", { name: "apple" });
     await act(async () => fireEvent.press(apple));
     expect(loginMocks.signInWithMobileProvider).toHaveBeenCalledWith(
-      "https://app.lumoralingo.com",
+      "https://api.noquitlingo.net",
       "apple",
       expect.any(AbortSignal),
       expect.objectContaining({ invitationCode: undefined }),
@@ -589,18 +589,18 @@ describe("LoginScreen behavior", () => {
   it("renders the compact login shell and copy", () => {
     renderWithProviders(<LoginScreen />);
 
-    expect(screen.queryByText("LumoraLingo")).toBeNull();
+    expect(screen.queryByText("NoQuitLingo")).toBeNull();
     expect(screen.getByRole("header", { name: "Sign in" })).toBeTruthy();
     expect(screen.getByText("Email")).toBeTruthy();
     expect(screen.getByPlaceholderText("name@example.com")).toBeTruthy();
     expect(screen.getByLabelText(/Open sign-in options/)).toBeTruthy();
     expect(screen.queryByText("Server")).toBeNull();
-    expect(screen.queryByText("LumoraLingo English Platform")).toBeNull();
+    expect(screen.queryByText("NoQuitLingo English Platform")).toBeNull();
     expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
   });
 
   it.each([
-    ["LumoraLingo service", true, "https://app.lumoralingo.com"],
+    ["NoQuitLingo service", true, "https://api.noquitlingo.net"],
     ["Self-hosted server", false, "https://self-hosted.example.com"],
   ])(
     "signs in to the selected %s",

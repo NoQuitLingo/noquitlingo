@@ -85,7 +85,7 @@ export async function applyMobileLayoutDirection(
   pendingRtlPreference = shouldUseRtl;
   try {
     await reloadApp(
-      "Reloading LumoraLingo to apply the selected text direction",
+      "Reloading NoQuitLingo to apply the selected text direction",
     );
   } catch (error) {
     pendingRtlPreference = null;

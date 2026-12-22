@@ -223,7 +223,7 @@ describe("AudioService lock screen", () => {
         true,
         expect.objectContaining({
           title: "Status bar episode",
-          artist: "LumoraLingo Podcast",
+          artist: "NoQuitLingo Podcast",
           artworkUrl: "https://example.com/status.jpg",
         }),
         expect.objectContaining({

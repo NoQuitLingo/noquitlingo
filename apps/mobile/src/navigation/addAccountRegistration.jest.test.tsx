@@ -692,8 +692,8 @@ it("keeps an invalid username local and submits the corrected draft", async () =
     await fireEvent.press(screen.getByRole("link", { name: "Terms of Use" }));
     await fireEvent.press(screen.getByRole("link", { name: "Privacy Policy" }));
     expect(opened.mock.calls).toEqual([
-      ["https://lumoralingo.com/terms"],
-      ["https://lumoralingo.com/privacy"],
+      ["https://noquitlingo.com/terms"],
+      ["https://noquitlingo.com/privacy"],
     ]);
     expect(authService.register).not.toHaveBeenCalled();
   } finally {

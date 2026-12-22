@@ -1978,12 +1978,12 @@ describe("SettingsScreen saved accounts", () => {
 
     expect(screen.getByText("Version 2.4.6")).toBeTruthy();
     expect(screen.getByText("Build 314")).toBeTruthy();
-    expect(screen.queryByText("LumoraLingo", { exact: true })).toBeNull();
+    expect(screen.queryByText("NoQuitLingo", { exact: true })).toBeNull();
     expect(screen.queryByText("Copy version")).toBeNull();
     fireEvent.press(screen.getByRole("button", { name: "Copy version" }));
 
     expect(settingsMocks.copyVersion).toHaveBeenCalledExactlyOnceWith(
-      "LumoraLingo (iOS)\nVersion 2.4.6\nBuild 314",
+      "NoQuitLingo (iOS)\nVersion 2.4.6\nBuild 314",
     );
     expect(settingsMocks.showNativeNotice).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -2000,8 +2000,8 @@ describe("SettingsScreen saved accounts", () => {
       fireEvent.press(screen.getByRole("link", { name: "Terms of Use" }));
       fireEvent.press(screen.getByRole("link", { name: "Privacy Policy" }));
       expect(openURL.mock.calls).toEqual([
-        ["https://lumoralingo.com/terms"],
-        ["https://lumoralingo.com/privacy"],
+        ["https://noquitlingo.com/terms"],
+        ["https://noquitlingo.com/privacy"],
       ]);
     } finally {
       openURL.mockRestore();

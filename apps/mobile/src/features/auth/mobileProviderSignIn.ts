@@ -24,7 +24,7 @@ export function mobileSocialChannel(): SocialChannel | null {
 function callbackUrl(): string | null {
   const scheme = Constants.expoConfig?.scheme;
   return typeof scheme === "string" &&
-    /^lumoralingo(?:-[a-z0-9]{1,32})?$/.test(scheme)
+    /^noquitlingo(?:-[a-z0-9]{1,32})?$/.test(scheme)
     ? `${scheme}://auth/provider-return`
     : null;
 }

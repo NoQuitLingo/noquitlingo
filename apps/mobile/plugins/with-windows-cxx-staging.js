@@ -56,7 +56,7 @@ function withWindowsCxxStaging(config) {
   return withAppBuildGradle(config, (pluginConfig) => {
     if (pluginConfig.modResults.language !== "groovy") {
       throw new Error(
-        "Lumora Lingo's Windows CMake staging plugin requires a Groovy app/build.gradle.",
+        "The Windows CMake staging plugin requires a Groovy app/build.gradle.",
       );
     }
 

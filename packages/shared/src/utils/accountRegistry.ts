@@ -580,9 +580,7 @@ export function createAccountAwareTokenStorage(
       }
 
       const registry = await readAccountRegistry(storage);
-      if (!registry.activeAccountId) {
-        return registry.migratedLegacy ? null : storage.getItem(key);
-      }
+      if (!registry.activeAccountId) return null;
 
       // The legacy mirror may still belong to the previous selection.
       const tokenState = registry.tokensByAccountId[registry.activeAccountId];

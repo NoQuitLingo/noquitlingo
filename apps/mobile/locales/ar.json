@@ -1,12 +1,12 @@
 {
   "ios": {
-    "CFBundleDisplayName": "LumoraLingo",
-    "NSCameraUsageDescription": "يستخدم LumoraLingo الكاميرا لمسح رموز QR الخاصة بالإضافة أو لمشاركة الصور عند تشغيل كاميرا المساعد المباشر.",
+    "CFBundleDisplayName": "NoQuitLingo",
+    "NSCameraUsageDescription": "يستخدم NoQuitLingo الكاميرا لمسح رموز QR الخاصة بالإضافة أو لمشاركة الصور عند تشغيل كاميرا المساعد المباشر.",
     "NSMicrophoneUsageDescription": "نستخدم الميكروفون للإدخال الصوتي والتدرّب على التحدّث.",
-    "NSSpeechRecognitionUsageDescription": "يستخدم LumoraLingo التعرّف على الكلام لتحويل صوتك إلى نص في القاموس. قد تعالج Apple الصوت عبر الإنترنت.",
-    "NSPhotoLibraryUsageDescription": "اسمح لـ LumoraLingo باختيار صورة للملف الشخصي."
+    "NSSpeechRecognitionUsageDescription": "يستخدم NoQuitLingo التعرّف على الكلام لتحويل صوتك إلى نص في القاموس. قد تعالج Apple الصوت عبر الإنترنت.",
+    "NSPhotoLibraryUsageDescription": "اسمح لـ NoQuitLingo باختيار صورة للملف الشخصي."
   },
   "android": {
-    "app_name": "LumoraLingo"
+    "app_name": "NoQuitLingo"
   }
 }

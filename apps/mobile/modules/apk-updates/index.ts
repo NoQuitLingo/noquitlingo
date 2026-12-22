@@ -6,7 +6,8 @@ import type {
   UpdateOffer,
 } from "@lumoralingo/shared/updates";
 
-export const OFFICIAL_UPDATE_ORIGIN = "https://api.lumoralingo.net";
+// Update discovery stays pinned even when sign-in uses a self-hosted server.
+export const OFFICIAL_UPDATE_ORIGIN = "https://api.noquitlingo.net";
 
 export type InstalledApk = { version: string; build: number };
 

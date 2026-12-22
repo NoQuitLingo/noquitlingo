@@ -14,7 +14,6 @@ import {
   extractSyncableSettings,
   preferenceJournal,
   type PreferenceJournal,
-  migrateLegacySingleAccount,
   normalizeBackendOrigin,
   readAccountRegistry,
   resolveVerifiedAccountOwner,
@@ -36,10 +35,7 @@ import {
   useSettingsStore,
   waitForSettingsStoreHydration,
 } from "@lumoralingo/store";
-import {
-  LEGACY_MOBILE_API_ORIGIN,
-  resolveSignInServer,
-} from "../features/auth/signInServer";
+import { resolveSignInServer } from "../features/auth/signInServer";
 export { detectExpoApiBaseUrl } from "../features/auth/signInServer";
 import {
   getActiveMobilePersistenceScope,
@@ -76,7 +72,6 @@ type BackendOverrideSettingsLike = {
   backendBaseUrl?: string;
 };
 
-const SETTINGS_STORAGE_KEY = "lumoralingo-settings";
 const mobileStorageAdapter = mobileStorageAsync;
 
 function createPlatformRuntime() {
@@ -87,7 +82,6 @@ function createPlatformRuntime() {
     storage: mobileStorageAdapter,
     tokenStorage: createAccountAwareTokenStorage(mobileStorageAdapter),
     initialized: false,
-    accountMigration: null as Promise<void> | null,
     disposed: false,
     subscriptions: [] as Array<() => void>,
     settingsStoreUnsubscribe: null as (() => void) | null,
@@ -399,36 +393,6 @@ export function shouldSyncApiBaseUrlForSettingsChange({
   return nextBackendSettingsKey;
 }
 
-async function resolveLegacyBackendOriginFromStorage(): Promise<string> {
-  const raw = await mobileStorageAdapter.getItem(SETTINGS_STORAGE_KEY);
-  const settings = raw
-    ? (JSON.parse(raw) as { state?: BackendOverrideSettingsLike })?.state
-    : null;
-  // Unlike new input, an existing deployment may have a mount path. Never
-  // guess a different host for the legacy credentials if the override is invalid.
-  return settings?.backendOverrideEnabled
-    ? normalizeBackendOrigin(settings.backendBaseUrl ?? "")
-    : LEGACY_MOBILE_API_ORIGIN;
-}
-
-function ensureAccountMigration(): Promise<void> {
-  // Adapter hydration and the root auth bootstrap can race. Neither may bind
-  // the new default while unscoped legacy credentials are still readable.
-  runtime.accountMigration ??= migrateLegacySingleAccount(
-    mobileStorageAdapter,
-    {
-      defaultBackendOrigin: LEGACY_MOBILE_API_ORIGIN,
-      resolveLegacyBackendOrigin: resolveLegacyBackendOriginFromStorage,
-    },
-  )
-    .then(() => undefined)
-    .catch((error) => {
-      runtime.accountMigration = null;
-      throw error;
-    });
-  return runtime.accountMigration;
-}
-
 async function syncApiBaseUrlFromRuntime(
   settings: BackendOverrideSettingsLike = useSettingsStore.getState(),
 ): Promise<string> {
@@ -486,10 +450,7 @@ async function suspendMobileAuthRuntime() {
 }
 
 export async function initializeAuthRuntimeFromStorage(): Promise<string> {
-  await Promise.all([
-    ensureAccountMigration(),
-    waitForSettingsStoreHydration(),
-  ]);
+  await waitForSettingsStoreHydration();
   ensureMobileInitialExplanationLocale();
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
@@ -742,7 +703,7 @@ export function initializePlatformAdapters() {
 
   // 3. Hydrate device settings before subscribing, so startup hydration is
   // never mistaken for a user-authored synced preference change.
-  void Promise.all([ensureAccountMigration(), waitForSettingsStoreHydration()])
+  void waitForSettingsStoreHydration()
     .then(() => {
       if (runtime.disposed) return;
       ensureMobileInitialExplanationLocale();

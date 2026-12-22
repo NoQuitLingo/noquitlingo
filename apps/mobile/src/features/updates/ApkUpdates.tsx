@@ -43,7 +43,6 @@ import { mobileStorage } from "../../lib/mmkvStorage";
 import { mobileRoutes } from "../../navigation/routes";
 import { mobileAudioOwnership } from "../../services/MobileAudioOwnership";
 import { mobileUsageActivity } from "../../telemetry/invitationActivity";
-import { LEGACY_MOBILE_API_ORIGIN } from "../auth/signInServer";
 import { useMobileContentUploadSnapshot } from "../content-upload/MobileContentUploadProvider";
 import { useIsHomeSetupVisible } from "../nav/useHomeSetup";
 import { useMobileAssistantActive } from "../voice/mobileLiveAssistantEntry";
@@ -272,9 +271,7 @@ function ActiveHost({ session }: { session: ApkUpdateSession }) {
   const connected = admitted && capabilities !== undefined;
   const backend = capabilities?.backend_version ?? null;
   const minimum = capabilities?.minimum_client_versions?.android ?? null;
-  const origin = authService.getBaseUrl();
-  const hosted =
-    origin === LEGACY_MOBILE_API_ORIGIN || origin === OFFICIAL_UPDATE_ORIGIN;
+  const hosted = authService.getBaseUrl() === OFFICIAL_UPDATE_ORIGIN;
   useLayoutEffect(() => {
     const startup = connected && !session.started;
     if (startup) session.started = true;

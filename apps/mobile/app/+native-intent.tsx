@@ -14,7 +14,7 @@ export function redirectSystemPath({
   // and Settings use it too). Never route malformed or desktop returns either.
   // A cold return cannot resume an in-memory attempt.
   if (
-    /^lumoralingo(?:-[a-z0-9]{1,32})?:\/+auth\/+(?:provider-return|complete)/i.test(
+    /^noquitlingo(?:-[a-z0-9]{1,32})?:\/+auth\/+(?:provider-return|complete)/i.test(
       path,
     )
   )

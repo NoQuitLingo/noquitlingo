@@ -1688,7 +1688,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       )
       .setArtist(
         item.artist?.takeIf { it.isNotBlank() }
-          ?: if (isAudiobook) "LumoraLingo Audiobook" else "LumoraLingo Podcast"
+          ?: if (isAudiobook) "NoQuitLingo Audiobook" else "NoQuitLingo Podcast"
       )
       .setMediaType(
         if (isAudiobook) {

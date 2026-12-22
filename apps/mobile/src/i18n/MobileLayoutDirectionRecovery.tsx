@@ -23,7 +23,7 @@ export function MobileLayoutDirectionRecovery({
     try {
       // Only an explicit user action may retry an unapplied restart. The durable
       // guard stays in place until the next runtime verifies the native direction.
-      await reloadApp("Retrying the selected LumoraLingo text direction");
+      await reloadApp("Retrying the selected NoQuitLingo text direction");
     } catch (error) {
       reportMobileActionFailure(error, { operation: "app.i18n.restart" });
       setRestarting(false);
