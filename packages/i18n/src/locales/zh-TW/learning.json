@@ -304,7 +304,7 @@
   "practice": {
     "eyebrow": "口語表達練習",
     "title": "情境對話練習",
-    "description": "先自然表達。Lumora 會結合你的學習語境，選擇下一步最有幫助的練習。",
+    "description": "先自然表達。NoQuitLingo 會結合你的學習語境，選擇下一步最有幫助的練習。",
     "tabs": {
       "conversation": "對話",
       "history": "歷史",
@@ -339,7 +339,7 @@
     },
     "context": {
       "eyebrow": "weAI 語境",
-      "title": "Lumora 目前使用的資訊",
+      "title": "NoQuitLingo 目前使用的資訊",
       "description": "這裡展示注入語境的可讀摘要，而不是隱藏提示詞的原文。",
       "loading": "正在載入語境…",
       "summary": "摘要"
@@ -384,14 +384,14 @@
       "startFromThis": "從這裡開始新對話"
     },
     "conversation": {
-      "lumora": "Lumora",
+      "lumora": "NoQuitLingo",
       "you": "你",
       "fallback": "告訴我你今天想用英語表達什么。我會讓練習保持聚焦，並幫助你完成下一步最有用的表達。",
       "a11y": "練習對話",
-      "thinking": "Lumora 正在讀取語境並選擇下一步…",
+      "thinking": "NoQuitLingo 正在讀取語境並選擇下一步…",
       "composerA11y": "練習對話輸入區",
       "messageLabel": "消息",
-      "placeholder": "自然作答、尋求幫助，或告訴 Lumora 你想表達什么。",
+      "placeholder": "自然作答、尋求幫助，或告訴 NoQuitLingo 你想表達什么。",
       "sending": "正在發送…",
       "send": "發送"
     },

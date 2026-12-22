@@ -1,7 +1,7 @@
 {
-  "appName": "LumoraLingo",
+  "appName": "NoQuitLingo",
   "appMetadata": {
-    "title": "LumoraLingo",
+    "title": "NoQuitLingo",
     "description": "Belajar bahasa Inggris dengan latihan membaca, menyimak, berbicara, dan kosakata"
   },
   "refreshFailures": {
@@ -28,7 +28,7 @@
   },
   "status": {
     "loading": "Memuat…",
-    "loadingApp": "Memuat LumoraLingo…"
+    "loadingApp": "Memuat NoQuitLingo…"
   },
   "a11y": {
     "dialog": "Dialog",
@@ -37,13 +37,13 @@
     "dismissNotification": "Tutup notifikasi"
   },
   "recovery": {
-    "title": "LumoraLingo perlu dimuat ulang",
+    "title": "NoQuitLingo perlu dimuat ulang",
     "message": "Terjadi masalah tak terduga. Muat ulang aplikasi untuk melanjutkan dari progres terakhir yang tersimpan.",
-    "action": "Muat ulang LumoraLingo"
+    "action": "Muat ulang NoQuitLingo"
   },
   "desktopSetup": {
     "unavailableTitle": "Penyiapan desktop belum siap",
-    "unavailableMessage": "LumoraLingo tidak dapat membuka profil khusus perangkat ini. Buka Pengaturan untuk memeriksa penyiapan Desktop atau mengekspor diagnostik."
+    "unavailableMessage": "NoQuitLingo tidak dapat membuka profil khusus perangkat ini. Buka Pengaturan untuk memeriksa penyiapan Desktop atau mengekspor diagnostik."
   },
   "placeholders": {
     "learn": "Tampilan Belajar (Segera Hadir)",

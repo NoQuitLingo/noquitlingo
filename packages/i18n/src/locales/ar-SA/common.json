@@ -1,7 +1,7 @@
 {
-  "appName": "LumoraLingo",
+  "appName": "NoQuitLingo",
   "appMetadata": {
-    "title": "LumoraLingo",
+    "title": "NoQuitLingo",
     "description": "تعلّم الإنجليزية من خلال القراءة والاستماع والمحادثة وتدريب المفردات"
   },
   "refreshFailures": {
@@ -28,7 +28,7 @@
   },
   "status": {
     "loading": "جارٍ التحميل…",
-    "loadingApp": "جارٍ تحميل LumoraLingo…"
+    "loadingApp": "جارٍ تحميل NoQuitLingo…"
   },
   "a11y": {
     "dialog": "مربع حوار",
@@ -37,13 +37,13 @@
     "dismissNotification": "تجاهل الإشعار"
   },
   "recovery": {
-    "title": "يحتاج LumoraLingo إلى إعادة التحميل",
+    "title": "يحتاج NoQuitLingo إلى إعادة التحميل",
     "message": "حدثت مشكلة غير متوقعة. أعد تحميل التطبيق للمتابعة من أحدث تقدّم محفوظ.",
-    "action": "إعادة تحميل LumoraLingo"
+    "action": "إعادة تحميل NoQuitLingo"
   },
   "desktopSetup": {
     "unavailableTitle": "إعداد سطح المكتب غير جاهز",
-    "unavailableMessage": "تعذّر على LumoraLingo فتح ملفك الشخصي المحفوظ على هذا الجهاز فقط. افتح الإعدادات لمراجعة إعداد سطح المكتب أو تصدير بيانات التشخيص."
+    "unavailableMessage": "تعذّر على NoQuitLingo فتح ملفك الشخصي المحفوظ على هذا الجهاز فقط. افتح الإعدادات لمراجعة إعداد سطح المكتب أو تصدير بيانات التشخيص."
   },
   "placeholders": {
     "learn": "عرض التعلّم (قريبًا)",

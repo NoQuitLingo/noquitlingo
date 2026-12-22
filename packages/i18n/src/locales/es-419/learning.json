@@ -306,7 +306,7 @@
   "practice": {
     "eyebrow": "Práctica",
     "title": "Practicar conversación",
-    "description": "Primero, lenguaje natural. Lumora usa tu contexto para elegir el siguiente paso útil.",
+    "description": "Primero, lenguaje natural. NoQuitLingo usa tu contexto para elegir el siguiente paso útil.",
     "tabs": {
       "conversation": "Conversación",
       "history": "Historial",
@@ -341,7 +341,7 @@
     },
     "context": {
       "eyebrow": "Contexto de weAI",
-      "title": "Lo que Lumora usa ahora",
+      "title": "Lo que NoQuitLingo usa ahora",
       "description": "Este es un resumen legible del contexto inyectado, no el prompt oculto sin procesar.",
       "loading": "Cargando contexto…",
       "summary": "Resumen"
@@ -387,14 +387,14 @@
       "startFromThis": "Comenzar una nueva desde aquí"
     },
     "conversation": {
-      "lumora": "Lumora",
+      "lumora": "NoQuitLingo",
       "you": "Tú",
       "fallback": "Cuéntame qué quieres decir hoy en inglés. Mantendré la práctica enfocada y te ayudaré con un siguiente paso útil.",
       "a11y": "Conversación de práctica",
-      "thinking": "Lumora está leyendo el contexto y eligiendo el siguiente paso…",
+      "thinking": "NoQuitLingo está leyendo el contexto y eligiendo el siguiente paso…",
       "composerA11y": "Campo de conversación de práctica",
       "messageLabel": "Mensaje",
-      "placeholder": "Responde con naturalidad, pide ayuda o dile a Lumora qué quieres expresar.",
+      "placeholder": "Responde con naturalidad, pide ayuda o dile a NoQuitLingo qué quieres expresar.",
       "sending": "Enviando…",
       "send": "Enviar"
     },

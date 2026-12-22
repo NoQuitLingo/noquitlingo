@@ -302,7 +302,7 @@
   "practice": {
     "eyebrow": "Latihan",
     "title": "Latihan percakapan",
-    "description": "Utamakan bahasa alami. Lumora menggunakan konteks Anda untuk memilih langkah bermanfaat berikutnya.",
+    "description": "Utamakan bahasa alami. NoQuitLingo menggunakan konteks Anda untuk memilih langkah bermanfaat berikutnya.",
     "tabs": {
       "conversation": "Percakapan",
       "history": "Riwayat",
@@ -337,7 +337,7 @@
     },
     "context": {
       "eyebrow": "Konteks weAI",
-      "title": "Yang sedang digunakan Lumora",
+      "title": "Yang sedang digunakan NoQuitLingo",
       "description": "Ini adalah ringkasan yang mudah dibaca dari konteks yang disisipkan, bukan prompt mentah yang tersembunyi.",
       "loading": "Memuat konteks…",
       "summary": "Ringkasan"
@@ -381,14 +381,14 @@
       "startFromThis": "Mulai baru dari sini"
     },
     "conversation": {
-      "lumora": "Lumora",
+      "lumora": "NoQuitLingo",
       "you": "Anda",
       "fallback": "Beri tahu saya apa yang ingin Anda katakan dalam bahasa Inggris hari ini. Saya akan menjaga latihan tetap terarah dan membantu dengan satu langkah bermanfaat berikutnya.",
       "a11y": "Percakapan latihan",
-      "thinking": "Lumora sedang membaca konteks dan memilih langkah berikutnya…",
+      "thinking": "NoQuitLingo sedang membaca konteks dan memilih langkah berikutnya…",
       "composerA11y": "Kolom penulisan percakapan latihan",
       "messageLabel": "Pesan",
-      "placeholder": "Jawab secara alami, minta bantuan, atau beri tahu Lumora apa yang ingin Anda katakan.",
+      "placeholder": "Jawab secara alami, minta bantuan, atau beri tahu NoQuitLingo apa yang ingin Anda katakan.",
       "sending": "Mengirim…",
       "send": "Kirim"
     },

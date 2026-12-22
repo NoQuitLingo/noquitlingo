@@ -1,7 +1,7 @@
 {
-  "appName": "LumoraLingo",
+  "appName": "NoQuitLingo",
   "appMetadata": {
-    "title": "LumoraLingo",
+    "title": "NoQuitLingo",
     "description": "English learning with reading, listening, speaking, and vocabulary practice"
   },
   "refreshFailures": {
@@ -28,7 +28,7 @@
   },
   "status": {
     "loading": "Loading…",
-    "loadingApp": "Loading LumoraLingo…"
+    "loadingApp": "Loading NoQuitLingo…"
   },
   "a11y": {
     "dialog": "Dialog",
@@ -37,13 +37,13 @@
     "dismissNotification": "Dismiss notification"
   },
   "recovery": {
-    "title": "LumoraLingo needs to reload",
+    "title": "NoQuitLingo needs to reload",
     "message": "Something unexpected happened. Reload the app to continue from your most recently saved progress.",
-    "action": "Reload LumoraLingo"
+    "action": "Reload NoQuitLingo"
   },
   "desktopSetup": {
     "unavailableTitle": "Desktop setup isn't ready",
-    "unavailableMessage": "LumoraLingo couldn't open your device-only profile. Open Settings to review Desktop setup or export diagnostics."
+    "unavailableMessage": "NoQuitLingo couldn't open your device-only profile. Open Settings to review Desktop setup or export diagnostics."
   },
   "placeholders": {
     "learn": "Learn View (Coming Soon)",

@@ -1,7 +1,7 @@
 {
-  "appName": "LumoraLingo",
+  "appName": "NoQuitLingo",
   "appMetadata": {
-    "title": "LumoraLingo",
+    "title": "NoQuitLingo",
     "description": "Englisch lernen mit Lese-, Hör-, Sprech- und Wortschatzübungen"
   },
   "refreshFailures": {
@@ -28,7 +28,7 @@
   },
   "status": {
     "loading": "Wird geladen…",
-    "loadingApp": "LumoraLingo wird geladen…"
+    "loadingApp": "NoQuitLingo wird geladen…"
   },
   "a11y": {
     "dialog": "Dialogfeld",
@@ -37,13 +37,13 @@
     "dismissNotification": "Benachrichtigung schließen"
   },
   "recovery": {
-    "title": "LumoraLingo muss neu geladen werden",
+    "title": "NoQuitLingo muss neu geladen werden",
     "message": "Ein unerwartetes Problem ist aufgetreten. Lade die App neu, um beim zuletzt gespeicherten Fortschritt fortzufahren.",
-    "action": "LumoraLingo neu laden"
+    "action": "NoQuitLingo neu laden"
   },
   "desktopSetup": {
     "unavailableTitle": "Die Desktop-Einrichtung ist noch nicht bereit",
-    "unavailableMessage": "LumoraLingo konnte dein gerätespezifisches Profil nicht öffnen. Öffne die Einstellungen, um die Desktop-Einrichtung zu prüfen oder Diagnosedaten zu exportieren."
+    "unavailableMessage": "NoQuitLingo konnte dein gerätespezifisches Profil nicht öffnen. Öffne die Einstellungen, um die Desktop-Einrichtung zu prüfen oder Diagnosedaten zu exportieren."
   },
   "placeholders": {
     "learn": "Lernansicht (demnächst)",

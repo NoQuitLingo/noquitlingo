@@ -1,7 +1,7 @@
 {
-  "appName": "LumoraLingo",
+  "appName": "NoQuitLingo",
   "appMetadata": {
-    "title": "LumoraLingo",
+    "title": "NoQuitLingo",
     "description": "Apprenez l’anglais par la lecture, l’écoute, l’expression orale et le vocabulaire"
   },
   "refreshFailures": {
@@ -28,7 +28,7 @@
   },
   "status": {
     "loading": "Chargement…",
-    "loadingApp": "Chargement de LumoraLingo…"
+    "loadingApp": "Chargement de NoQuitLingo…"
   },
   "a11y": {
     "dialog": "Boîte de dialogue",
@@ -37,13 +37,13 @@
     "dismissNotification": "Ignorer la notification"
   },
   "recovery": {
-    "title": "LumoraLingo doit être rechargé",
+    "title": "NoQuitLingo doit être rechargé",
     "message": "Un problème inattendu est survenu. Rechargez l’application pour reprendre à partir de votre dernière progression enregistrée.",
-    "action": "Recharger LumoraLingo"
+    "action": "Recharger NoQuitLingo"
   },
   "desktopSetup": {
     "unavailableTitle": "La configuration de l’application de bureau n’est pas prête",
-    "unavailableMessage": "LumoraLingo n’a pas pu ouvrir votre profil réservé à cet appareil. Ouvrez les Paramètres pour vérifier la configuration de l’application de bureau ou exporter les diagnostics."
+    "unavailableMessage": "NoQuitLingo n’a pas pu ouvrir votre profil réservé à cet appareil. Ouvrez les Paramètres pour vérifier la configuration de l’application de bureau ou exporter les diagnostics."
   },
   "placeholders": {
     "learn": "Vue Apprentissage (bientôt disponible)",

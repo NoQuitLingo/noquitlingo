@@ -306,7 +306,7 @@
   "practice": {
     "eyebrow": "Entraînement",
     "title": "S’entraîner à converser",
-    "description": "La langue naturelle avant tout. Lumora utilise votre contexte pour choisir la prochaine étape utile.",
+    "description": "La langue naturelle avant tout. NoQuitLingo utilise votre contexte pour choisir la prochaine étape utile.",
     "tabs": {
       "conversation": "Conversation",
       "history": "Historique",
@@ -341,7 +341,7 @@
     },
     "context": {
       "eyebrow": "Contexte weAI",
-      "title": "Ce que Lumora utilise actuellement",
+      "title": "Ce que NoQuitLingo utilise actuellement",
       "description": "Ceci est un résumé lisible du contexte injecté, et non l’invite brute masquée.",
       "loading": "Chargement du contexte…",
       "summary": "Résumé"
@@ -387,14 +387,14 @@
       "startFromThis": "En créer une nouvelle à partir de celle-ci"
     },
     "conversation": {
-      "lumora": "Lumora",
+      "lumora": "NoQuitLingo",
       "you": "Vous",
       "fallback": "Dites-moi ce que vous voulez exprimer en anglais aujourd’hui. Je garderai l’exercice ciblé et vous aiderai à choisir une prochaine étape utile.",
       "a11y": "Conversation d’entraînement",
-      "thinking": "Lumora lit le contexte et choisit l’étape suivante…",
+      "thinking": "NoQuitLingo lit le contexte et choisit l’étape suivante…",
       "composerA11y": "Zone de saisie de la conversation d’entraînement",
       "messageLabel": "Message",
-      "placeholder": "Répondez naturellement, demandez de l’aide ou dites à Lumora ce que vous voulez exprimer.",
+      "placeholder": "Répondez naturellement, demandez de l’aide ou dites à NoQuitLingo ce que vous voulez exprimer.",
       "sending": "Envoi…",
       "send": "Envoyer"
     },

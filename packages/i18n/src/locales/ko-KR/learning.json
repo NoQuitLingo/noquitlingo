@@ -304,7 +304,7 @@
   "practice": {
     "eyebrow": "연습",
     "title": "대화 연습",
-    "description": "먼저 자연스럽게 말하세요. Lumora가 문맥을 바탕으로 다음에 유용한 단계를 선택합니다.",
+    "description": "먼저 자연스럽게 말하세요. NoQuitLingo가 문맥을 바탕으로 다음에 유용한 단계를 선택합니다.",
     "tabs": {
       "conversation": "대화",
       "history": "기록",
@@ -339,7 +339,7 @@
     },
     "context": {
       "eyebrow": "weAI 문맥",
-      "title": "Lumora가 현재 사용하는 정보",
+      "title": "NoQuitLingo가 현재 사용하는 정보",
       "description": "숨겨진 원본 프롬프트가 아니라, 주입된 문맥을 읽기 쉽게 요약한 내용입니다.",
       "loading": "문맥 불러오는 중…",
       "summary": "요약"
@@ -384,14 +384,14 @@
       "startFromThis": "여기서 새로 시작"
     },
     "conversation": {
-      "lumora": "Lumora",
+      "lumora": "NoQuitLingo",
       "you": "나",
       "fallback": "오늘 영어로 말하고 싶은 내용을 알려 주세요. 연습에 집중하도록 돕고 다음에 유용한 한 단계를 안내할게요.",
       "a11y": "연습 대화",
-      "thinking": "Lumora가 문맥을 읽고 다음 단계를 선택하고 있습니다…",
+      "thinking": "NoQuitLingo가 문맥을 읽고 다음 단계를 선택하고 있습니다…",
       "composerA11y": "연습 대화 입력란",
       "messageLabel": "메시지",
-      "placeholder": "자연스럽게 답하거나, 도움을 요청하거나, 말하고 싶은 내용을 Lumora에게 알려 주세요.",
+      "placeholder": "자연스럽게 답하거나, 도움을 요청하거나, 말하고 싶은 내용을 NoQuitLingo에게 알려 주세요.",
       "sending": "보내는 중…",
       "send": "보내기"
     },

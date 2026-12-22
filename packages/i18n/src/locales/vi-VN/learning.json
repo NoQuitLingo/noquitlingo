@@ -302,7 +302,7 @@
   "practice": {
     "eyebrow": "Luyện tập",
     "title": "Luyện hội thoại",
-    "description": "Ưu tiên ngôn ngữ tự nhiên. Lumora dùng ngữ cảnh của bạn để chọn bước hữu ích tiếp theo.",
+    "description": "Ưu tiên ngôn ngữ tự nhiên. NoQuitLingo dùng ngữ cảnh của bạn để chọn bước hữu ích tiếp theo.",
     "tabs": {
       "conversation": "Hội thoại",
       "history": "Lịch sử",
@@ -337,7 +337,7 @@
     },
     "context": {
       "eyebrow": "Ngữ cảnh weAI",
-      "title": "Thông tin Lumora đang dùng",
+      "title": "Thông tin NoQuitLingo đang dùng",
       "description": "Đây là bản tóm tắt dễ đọc của ngữ cảnh được đưa vào, không phải câu lệnh thô bị ẩn.",
       "loading": "Đang tải ngữ cảnh…",
       "summary": "Tóm tắt"
@@ -381,14 +381,14 @@
       "startFromThis": "Bắt đầu cuộc mới từ đây"
     },
     "conversation": {
-      "lumora": "Lumora",
+      "lumora": "NoQuitLingo",
       "you": "Bạn",
       "fallback": "Hãy cho tôi biết hôm nay bạn muốn nói gì bằng tiếng Anh. Tôi sẽ giữ vòng luyện tập tập trung và giúp bạn thực hiện một bước hữu ích tiếp theo.",
       "a11y": "Hội thoại luyện tập",
-      "thinking": "Lumora đang đọc ngữ cảnh và chọn bước tiếp theo…",
+      "thinking": "NoQuitLingo đang đọc ngữ cảnh và chọn bước tiếp theo…",
       "composerA11y": "Ô soạn hội thoại luyện tập",
       "messageLabel": "Tin nhắn",
-      "placeholder": "Trả lời tự nhiên, yêu cầu trợ giúp hoặc cho Lumora biết bạn muốn nói gì.",
+      "placeholder": "Trả lời tự nhiên, yêu cầu trợ giúp hoặc cho NoQuitLingo biết bạn muốn nói gì.",
       "sending": "Đang gửi…",
       "send": "Gửi"
     },
