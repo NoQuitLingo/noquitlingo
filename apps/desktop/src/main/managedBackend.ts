@@ -129,11 +129,11 @@ export function createManagedBackendController({
     const candidates =
       process.platform === "win32"
         ? [
-            join(process.resourcesPath, "backend", "lumoralingo-backend.exe"),
+            join(process.resourcesPath, "backend", "noquitlingo-backend.exe"),
             join(process.resourcesPath, "backend", "start-backend.cmd"),
           ]
         : [
-            join(process.resourcesPath, "backend", "lumoralingo-backend"),
+            join(process.resourcesPath, "backend", "noquitlingo-backend"),
             join(process.resourcesPath, "backend", "start-backend.sh"),
           ];
 

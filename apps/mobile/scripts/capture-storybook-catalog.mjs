@@ -217,7 +217,7 @@ export function defaultCatalogOutputPath({
     : path.join(temporaryDirectory, "lumoralingo-storybook");
   return path.join(
     parent,
-    `LumoraLingo-Mobile-Storybook-${timestampSlug(now)}`,
+    `NoQuitLingo-Mobile-Storybook-${timestampSlug(now)}`,
   );
 }
 

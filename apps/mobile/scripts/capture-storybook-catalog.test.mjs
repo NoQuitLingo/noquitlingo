@@ -239,7 +239,7 @@ describe("Mobile Storybook catalog options and recovery", () => {
       path.join(
         "/home/test",
         "Desktop",
-        "LumoraLingo-Mobile-Storybook-20260913T032649Z",
+        "NoQuitLingo-Mobile-Storybook-20260913T032649Z",
       ),
     );
     expect(
@@ -253,7 +253,7 @@ describe("Mobile Storybook catalog options and recovery", () => {
       path.join(
         "/tmp",
         "lumoralingo-storybook",
-        "LumoraLingo-Mobile-Storybook-20260913T032649Z",
+        "NoQuitLingo-Mobile-Storybook-20260913T032649Z",
       ),
     );
   });

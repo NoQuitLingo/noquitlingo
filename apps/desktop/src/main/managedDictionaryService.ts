@@ -99,7 +99,7 @@ export function createManagedDictionaryServiceController({
             join(
               process.resourcesPath,
               "backend",
-              "lumoralingo-dictionary-service.exe",
+              "noquitlingo-dictionary-service.exe",
             ),
             join(process.resourcesPath, "backend", "start-dictionary.cmd"),
           ]
@@ -107,7 +107,7 @@ export function createManagedDictionaryServiceController({
             join(
               process.resourcesPath,
               "backend",
-              "lumoralingo-dictionary-service",
+              "noquitlingo-dictionary-service",
             ),
             join(process.resourcesPath, "backend", "start-dictionary.sh"),
           ];

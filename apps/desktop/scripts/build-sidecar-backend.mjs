@@ -19,7 +19,7 @@ const uvRuntimeArgs = ["run", "--isolated", "--no-default-groups", "--locked"];
 
 const buildTargets = [
   {
-    name: "lumoralingo-backend",
+    name: "noquitlingo-backend",
     entryScript: join(repoRoot, "scripts", "desktop_sidecar_backend.py"),
     extraArgs: [
       "--paths",
@@ -37,7 +37,7 @@ const buildTargets = [
     ],
   },
   {
-    name: "lumoralingo-dictionary-service",
+    name: "noquitlingo-dictionary-service",
     entryScript: join(repoRoot, "scripts", "desktop_sidecar_dictionary.py"),
     extraArgs: [
       "--paths",
@@ -124,7 +124,7 @@ function main() {
       chmodSync(outputPath, 0o755);
     }
 
-    if (target.name === "lumoralingo-backend") {
+    if (target.name === "noquitlingo-backend") {
       runCommand(outputPath, ["--sqlite-runtime-probe"]);
     }
 

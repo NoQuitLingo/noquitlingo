@@ -707,7 +707,7 @@ describe("capture-storybook mobile runner", () => {
               result: {
                 status: "CONNECTED",
                 connected: false,
-                appName: "LumoraLingo",
+                appName: "NoQuitLingo",
               },
             }),
           );

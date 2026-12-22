@@ -12,7 +12,7 @@
   "homepage": "https://noquitlingo.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AHGGG/lumoralingo.git"
+    "url": "git+https://github.com/NoQuitLingo/noquitlingo.git"
   },
   "private": true,
   "type": "module",

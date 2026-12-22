@@ -203,13 +203,13 @@ export function verifyExtractedLinuxPackage({
     appRoot,
     "resources",
     "backend",
-    "lumoralingo-backend",
+    "noquitlingo-backend",
   );
   const dictionarySidecar = join(
     appRoot,
     "resources",
     "backend",
-    "lumoralingo-dictionary-service",
+    "noquitlingo-dictionary-service",
   );
   const appAsar = join(appRoot, "resources", "app.asar");
 
@@ -224,11 +224,11 @@ export function verifyExtractedLinuxPackage({
   assertRootOwnedExecutable(contents, "opt/NoQuitLingo/chrome-sandbox");
   assertRootOwnedExecutable(
     contents,
-    "opt/NoQuitLingo/resources/backend/lumoralingo-backend",
+    "opt/NoQuitLingo/resources/backend/noquitlingo-backend",
   );
   assertRootOwnedExecutable(
     contents,
-    "opt/NoQuitLingo/resources/backend/lumoralingo-dictionary-service",
+    "opt/NoQuitLingo/resources/backend/noquitlingo-dictionary-service",
   );
 
   const profilePath = join(appRoot, "resources", "apparmor-profile");

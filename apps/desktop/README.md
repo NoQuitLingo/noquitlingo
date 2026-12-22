@@ -132,9 +132,9 @@ Desktop app now provides native menus:
 
 ## Deep Link Protocol
 
-Desktop registers `lumoralingo://` protocol on startup.
+Desktop registers `noquitlingo://` protocol on startup.
 
-- Example: `lumoralingo://player/podcast/123`
+- Example: `noquitlingo://player/podcast/123`
 - App maps protocol URL to the configured web base URL and focuses existing window
 
 ## Tray Mode (Optional)
@@ -192,13 +192,13 @@ pnpm build:desktop
 
 This builds Electron main/preload bundles under `apps/desktop/out`.
 
-To build packaged sidecar backend binary only:
+To build the packaged backend and dictionary executables:
 
 ```bash
 pnpm --filter @noquitlingo/desktop build:sidecar:backend
 ```
 
-This compiles `scripts/desktop_sidecar_backend.py` into `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and bundles `apps/web/dist` for packaged startup.
+This writes `noquitlingo-backend` and `noquitlingo-dictionary-service` to `apps/desktop/resources/backend/` and bundles `apps/web/dist` with the backend. Windows adds `.exe` to both names.
 
 ## Smoke Test
 
@@ -214,7 +214,7 @@ The smoke command builds the desktop shell, runs the audio network journey, and 
 pnpm --filter @noquitlingo/desktop test:e2e
 ```
 
-This Playwright Electron test validates preload IPC runtime access, settings snapshot persistence, tray task-summary IPC, and deep-link routing (`lumoralingo://...`).
+This Playwright Electron test validates preload IPC runtime access, settings snapshot persistence, tray task-summary IPC, and deep-link routing (`noquitlingo://...`).
 
 ## Route Performance Diagnostics
 
@@ -296,7 +296,7 @@ The package delegates Linux sandbox installation to the pinned
 official `postinst` probes user namespaces, keeps `0755` when they work, and may
 set root-owned `4755` as Chromium's official SUID sandbox fallback when they do
 not. On AppArmor ABI 4 hosts (including Ubuntu 24.04+), the same official
-template installs `/etc/apparmor.d/lumoralingo`, granting `userns` to the exact
+template installs `/etc/apparmor.d/noquitlingo`, granting `userns` to the exact
 `/opt/NoQuitLingo/noquitlingo` path. Removing the package uses builder's
 official `postrm` to unload and remove that profile.
 
@@ -346,5 +346,5 @@ key-distribution policy before representing them as signed/trusted packages.
 
 Desktop packages include `apps/desktop/resources/backend` as sidecar runtime files.
 
-- Sidecar mode expects `lumoralingo-backend.exe` (Windows) or `lumoralingo-backend` (macOS/Linux).
+- Sidecar mode expects `noquitlingo-backend.exe` (Windows) or `noquitlingo-backend` (macOS/Linux).
 - If not present, fallback launcher scripts (`start-backend.cmd` / `start-backend.sh`) can dispatch `LUMORALINGO_DESKTOP_BACKEND_CMD`.

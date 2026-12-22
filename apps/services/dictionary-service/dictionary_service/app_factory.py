@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="LumoraLingo Dictionary Service", lifespan=_lifespan)
+    app = FastAPI(title="NoQuitLingo Dictionary Service", lifespan=_lifespan)
     _configure_rate_limit(app)
     app.include_router(api_router)
 

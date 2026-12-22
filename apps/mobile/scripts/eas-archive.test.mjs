@@ -58,7 +58,7 @@ describe("EAS source archive", () => {
       "packages/native/mdict-reader/target/aarch64-linux-android/release/liblumoralingo_mdict_reader.so",
       "apps/mobile/modules/local-dictionaries/android/src/main/jniLibs/arm64-v8a/liblumoralingo_mdict_reader.so",
       "apps/mobile/modules/local-dictionaries/android/build/intermediates/cache.bin",
-      "apps/desktop/resources/backend/lumoralingo-backend.exe",
+      "apps/desktop/resources/backend/noquitlingo-backend.exe",
       "apps/desktop/resources/mdict/mdict-host",
       "apps/desktop/.tmp/pyinstaller/archive.bin",
       "apps/web/storybook-static/index.html",

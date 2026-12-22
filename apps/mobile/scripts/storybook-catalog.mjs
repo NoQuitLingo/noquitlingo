@@ -710,7 +710,7 @@ function buildGalleryHtml({ manifest, verification, contactSheets }) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>LumoraLingo Mobile Storybook Catalog</title>
+  <title>NoQuitLingo Mobile Storybook Catalog</title>
   <style>
     :root { color-scheme: dark; font-family: Inter, Arial, sans-serif; background: #111318; color: #f4f6f8; }
     body { margin: 0; padding: 24px; }
@@ -734,7 +734,7 @@ function buildGalleryHtml({ manifest, verification, contactSheets }) {
 </head>
 <body>
 <header>
-  <h1>LumoraLingo Mobile Storybook Catalog</h1>
+  <h1>NoQuitLingo Mobile Storybook Catalog</h1>
   <p>${verification.valid}/${verification.expected} validated screenshots across ${categories.size} business areas. Machine status: <strong>${escapeMarkup(verification.status)}</strong>.</p>
   <p class="warning">Machine checks do not constitute visual approval. Review every contact sheet and open full-resolution PNGs for ambiguous tiles.</p>
   <p><a href="artifact-index.json">Artifact index</a> - <a href="verification.json">Verification report</a> - <a href="catalog-manifest.json">Capture manifest</a> - <a href="diagnostics/diagnostics.json">Diagnostics</a></p>
@@ -746,7 +746,7 @@ ${sections}
 }
 
 function buildReadme({ manifest, verification, contactSheets }) {
-  return `# LumoraLingo Mobile Storybook Capture Catalog
+  return `# NoQuitLingo Mobile Storybook Capture Catalog
 
 - Status: ${verification.status}
 - Expected stories: ${manifest.expected}

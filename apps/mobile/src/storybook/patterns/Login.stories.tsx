@@ -17,12 +17,12 @@ const savedAccounts: LoginSurfaceAccount[] = [
   {
     id: "account-1",
     email: "admin@test.com",
-    backendBaseUrl: "https://api.lumoralingo.local",
+    backendBaseUrl: "https://api.noquitlingo.example",
   },
   {
     id: "account-2",
     email: "learner@example.com",
-    backendBaseUrl: "https://staging.lumoralingo.local",
+    backendBaseUrl: "https://study.noquitlingo.example",
   },
   {
     id: "account-3",
@@ -32,7 +32,7 @@ const savedAccounts: LoginSurfaceAccount[] = [
   {
     id: "account-4",
     email: "self-hosted-reader@example.com",
-    backendBaseUrl: "https://lumoralingo.home.example.net",
+    backendBaseUrl: "https://noquitlingo.home.example.net",
   },
 ];
 
@@ -175,7 +175,7 @@ export const ExpandedPanelsLongPage = {
         ...baseState,
         activeSavedAccountId: "account-1",
         backendBaseUrl:
-          "https://a-long-self-hosted-lumoralingo-origin.internal.example.com",
+          "https://a-long-self-hosted-noquitlingo-origin.internal.example.com",
         backendOverrideEnabled: true,
         advancedOpen: true,
         email: "another-account-with-a-long-address@example.com",

@@ -25,8 +25,12 @@ extraResources:
       - "**/*"
   - from: resources/backend
     to: backend
+    # Do not ship stale binaries left by an earlier local build.
     filter:
-      - "**/*"
+      - "noquitlingo-backend{,.exe}"
+      - "noquitlingo-dictionary-service{,.exe}"
+      - "start-{backend,dictionary}.{cmd,sh}"
+      - "README.md"
   - from: assets/icons
     to: icons
     filter:

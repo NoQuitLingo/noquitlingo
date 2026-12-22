@@ -90,7 +90,7 @@ clearing are separate operations.
   Invoke it with `node --test` and default process isolation: `temp-file` can
   register an `async-exit-hook` that overwrites a direct Node test's failure exit
   with zero, even after explicit temporary-directory cleanup.
-- Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; backend output stays under `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and dictionary output is `lumoralingo-dictionary-service(.exe)` beside it.
+- Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; the executables are `apps/desktop/resources/backend/noquitlingo-backend(.exe)` and `noquitlingo-dictionary-service(.exe)` beside it.
   Build through `uv run --isolated --no-default-groups --locked`: only declared
   runtime dependencies plus the build tool are available. Reusing the developer's
   `.venv` can silently bundle optional local Torch/CUDA/OCR engines, adding
@@ -191,7 +191,7 @@ The Windows build runs its normal checks, confirms the installer is unsigned, an
 - Log rotation: `desktop-main.log` rotates to `desktop-main.log.1` around ~5MB.
 - Runtime options:
   - updates: `LUMORALINGO_DESKTOP_AUTO_UPDATE=false` disables the updater for isolated runs. A runtime flag cannot opt a community build in or select an alternate feed.
-  - deep links: `lumoralingo://`
+  - deep links: `noquitlingo://`
   - auto launch: `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`
   - tray mode: `LUMORALINGO_DESKTOP_TRAY=false` disables close-to-tray
 
@@ -313,7 +313,7 @@ independently administered; see
 - Optional external-link allowlist via `LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS`.
 - Privileged IPC validates sender origin + main frame.
 - Path-based file-system IPC only accepts absolute paths under approved roots
-  (`downloads/documents/desktop/temp/userData` and scoped `appData/lumoralingo`,
+  (`downloads/documents/desktop/temp/userData` and scoped `appData/noquitlingo`,
   not all of `home` or `appData`). Directory-page requests and each scanned child
   use that approval boundary; sender origin/main-frame validation remains required
   on every continuation. User-selected dialog operations are separate capabilities.

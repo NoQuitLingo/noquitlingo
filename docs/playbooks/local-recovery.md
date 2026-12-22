@@ -76,7 +76,7 @@ For a Local-Only profile with old Clip files, make and verify a complete Local
 Recovery archive first. Rehearse on a disposable restored copy; then quit the app
 and confirm that its sidecar and every Clip writer have exited before conversion.
 
-The installed `resources/backend/lumoralingo-backend` (with `.exe` on Windows)
+The installed `resources/backend/noquitlingo-backend` (with `.exe` on Windows)
 accepts `--migrate-local-podcast-review-assets --dry-run`. Set
 `LUMORALINGO_LOCAL_DATABASE_PATH` to that profile's existing absolute
 `local/lumoralingo.sqlite`, `DATABASE_URL` to the `sqlite+aiosqlite` URL for the
@@ -161,7 +161,7 @@ pnpm --filter @noquitlingo/desktop test:e2e:local-recovery --damaged-cache
 ```
 
 The packaged E2E requires a freshly built unpacked desktop (default Windows
-`release/win-unpacked/LumoraLingo.exe`, or `LUMORA_RECOVERY_TEST_EXECUTABLE`). Its
+`release/win-unpacked/NoQuitLingo.exe`, or `LUMORA_RECOVERY_TEST_EXECUTABLE`). Its
 temporary profiles, backend homes and dynamic service ports are separate from
 real user data. It runs both frozen backend and dictionary owners and drives
 the actual settings UI, substitutes only native chooser/confirmation responses,

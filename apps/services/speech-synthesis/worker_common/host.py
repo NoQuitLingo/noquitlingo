@@ -142,7 +142,7 @@ def create_worker_app(
             await runtime.close()
 
     app = FastAPI(
-        title=f"Lumora Speech Synthesis Worker ({engine.metadata.engine_id})",
+        title=f"NoQuitLingo Speech Synthesis Worker ({engine.metadata.engine_id})",
         lifespan=lifespan,
     )
     app.state.runtime = runtime
