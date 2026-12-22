@@ -5,7 +5,7 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 _DISCOVERY_ARTWORK_PATH = "/api/podcast/discovery/artwork"
-_SOCIAL_PATH = "/api/auth/social/"
+_PRIVATE_AUTH_PATHS = ("/api/auth/social/", "/api/auth/extension/")
 _FILTER_MARKER = "_lumoralingo_sensitive_query_filter"
 _DICTIONARY_SELECTION_PATH = re.compile(
     r"^(/api/dictionary/sources/(?:lookup|[^/]+/(?:lookup|html)))/"
@@ -25,8 +25,10 @@ def redact_sensitive_access_path(path_with_query: str) -> str:
         parts = urlsplit(path_with_query)
     except ValueError:
         return path_with_query
-    if parts.path.startswith(_SOCIAL_PATH):
-        # Upstream code/state may be sent in the query (Google callback).
+    if parts.path.startswith("/api/auth/extension/devices/"):
+        return "/api/auth/extension/devices/{id}"
+    if parts.path.startswith(_PRIVATE_AUTH_PATHS):
+        # Never log provider callbacks or misplaced pairing credentials.
         return parts.path
     if parts.path != _DISCOVERY_ARTWORK_PATH or not parts.query:
         return path_with_query
@@ -55,7 +57,7 @@ def redact_sensitive_validation_errors(
 ) -> list[dict]:
     """Remove a rejected capability from FastAPI validation log details."""
 
-    if path.startswith(_SOCIAL_PATH) or path in {
+    if path.startswith(_PRIVATE_AUTH_PATHS) or path in {
         "/api/auth/account-deletion",
         "/api/auth/register",
     }:

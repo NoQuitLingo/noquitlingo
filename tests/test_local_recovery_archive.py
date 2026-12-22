@@ -310,7 +310,7 @@ def _record_older_schema(database, revision):
             "VALUES (71, 'https://example.test/feed.xml', 'Retained podcast')"
         )
         if revision < 34:
-            db.execute("DROP TABLE extension_authorization_codes")
+            db.execute("DROP TABLE extension_pairing_requests")
             db.execute("DROP TABLE extension_sessions")
         if revision < 33:
             db.execute("ALTER TABLE source_items DROP COLUMN catalog_metadata_json")

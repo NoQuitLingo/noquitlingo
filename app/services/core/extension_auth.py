@@ -1,37 +1,38 @@
-"""First-party authorization-code + S256 PKCE and rotating extension sessions."""
+"""Mobile consent, one-use browser pairing and rotating extension sessions."""
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
 import re
 import secrets
+import string
 from datetime import timedelta
-from urllib.parse import urlencode
 from uuid import uuid4
 
 import jwt
-from pydantic import ValidationError
-from sqlalchemy import delete, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import and_, delete, or_, select, update
 
 from app.config import settings
-from app.core.db import open_async_session
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
-from app.db.upsert import with_for_update_if_supported
+from app.core.db import open_async_session
+from app.db.upsert import (
+    insert_for_session,
+    on_conflict_do_nothing_for_session,
+    with_for_update_if_supported,
+)
 from app.models.auth.auth_schemas import TokenData
 from app.models.auth.extension_auth_orm import (
-    ExtensionAuthorizationCode,
+    ExtensionPairingRequest as Pairing,
     ExtensionSession,
 )
-from app.models.auth.extension_auth_schemas import ExtensionAuthorizationRequest
+from app.models.auth.extension_auth_schemas import ExtensionDevice
 from app.models.auth.user_orm import User
 from app.services.core.auth import create_access_token, verify_token
+from app.services.core.auth_retry import AuthRetry, remaining_seconds
 
 SCOPE = "extension:learning"
-CONTEXT_SECONDS = 15 * 60
-CODE_SECONDS = 90
+PAIRING_SECONDS = 120
 SESSION_DAYS = 30
 
 
@@ -46,9 +47,23 @@ def digest(value: str) -> str:
     return hashlib.sha256(value.encode("ascii")).hexdigest()
 
 
-def require_client(client_id: str, redirect_uri: str | None = None) -> None:
-    redirects = settings.AUTH_EXTENSION_CLIENTS.get(client_id)
-    if not redirects or (redirect_uri is not None and redirect_uri not in redirects):
+def _code_digest(code: str) -> str:
+    # The human-readable code has a much smaller search space than the proofs.
+    return hmac.digest(
+        settings.SECRET_KEY.encode(),
+        f"extension-pairing:code:{code}".encode(),
+        "sha256",
+    ).hex()
+
+
+def _registered(client_id: str, extension_id: str) -> bool:
+    return extension_id in settings.AUTH_EXTENSION_PAIRING_CLIENTS.get(client_id, [])
+
+
+def require_client(client_id: str, extension_id: str | None = None) -> None:
+    if not settings.AUTH_EXTENSION_PAIRING_CLIENTS.get(client_id) or (
+        extension_id is not None and not _registered(client_id, extension_id)
+    ):
         raise ExtensionOAuthError("invalid_client")
 
 
@@ -95,66 +110,14 @@ async def extension_session_is_active(db, token: TokenData) -> bool:
         and session.token_version == token.token_version
         and session.revoked_at is None
         and ensure_utc_datetime(session.expires_at) > utc_now()
-        and session.redirect_uri
-        in settings.AUTH_EXTENSION_CLIENTS.get(session.client_id, [])
+        and _registered(session.client_id, session.extension_id)
     )
 
 
-def callback(uri: str, **params) -> str:
-    return uri + "?" + urlencode(params)
-
-
-class ExtensionAuthorization:
+class ExtensionAuth:
     def __init__(self, sessions, *, clock=utc_now):
         self.sessions = sessions
         self.clock = clock
-
-    def context(self, request: ExtensionAuthorizationRequest) -> dict:
-        require_client(request.client_id, request.redirect_uri)
-        now = self.clock()
-        expiry = int(now.timestamp()) + CONTEXT_SECONDS
-        payload = {
-            **request.model_dump(),
-            "type": "extension_authorization_request",
-            "jti": uuid4().hex,
-            "iat": int(now.timestamp()),
-            "exp": expiry,
-        }
-        return {
-            "request_token": jwt.encode(
-                payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM
-            ),
-            "expires_at": expiry,
-            "cancel_url": callback(
-                request.redirect_uri, error="access_denied", state=request.state
-            ),
-        }
-
-    def _request(self, token: str):
-        try:
-            claims = jwt.decode(
-                token,
-                settings.SECRET_KEY,
-                algorithms=[settings.ALGORITHM],
-                options={"require": ["exp", "iat", "jti", "type"]},
-            )
-            if claims["type"] != "extension_authorization_request" or not re.fullmatch(
-                r"[a-f0-9]{32}", claims["jti"]
-            ):
-                raise ValueError()
-            request = ExtensionAuthorizationRequest.model_validate(
-                {key: claims[key] for key in ExtensionAuthorizationRequest.model_fields}
-            )
-        except (
-            jwt.InvalidTokenError,
-            ValueError,
-            TypeError,
-            KeyError,
-            ValidationError,
-        ):
-            raise ExtensionOAuthError("invalid_request") from None
-        require_client(request.client_id, request.redirect_uri)
-        return request, claims["jti"]
 
     async def _user(self, db, user_id, version):
         user = await db.scalar(
@@ -174,44 +137,186 @@ class ExtensionAuthorization:
             raise ExtensionOAuthError()
         return user
 
-    async def approve(self, request_token: str, principal) -> dict:
-        request, request_id = self._request(request_token)
-        now = self.clock()
-        code = secrets.token_urlsafe(32)
+    def _remaining(self, pairing: Pairing | None) -> int:
+        # Check after acquiring any row locks, before committing a transition.
+        if not pairing or not _registered(pairing.client_id, pairing.extension_id):
+            raise ExtensionOAuthError()
+        seconds = remaining_seconds(pairing.expires_at, self.clock())
+        if not seconds:
+            raise ExtensionOAuthError()
+        return seconds
+
+    async def start(self, client_id: str, extension_id: str) -> dict:
+        require_client(client_id, extension_id)
         async with open_async_session(self.sessions) as db:
-            await self._user(db, principal.user_id, principal.token_version)
-            # Keep spent request IDs until every signed context has expired.
+            now = self.clock()
+            await db.execute(delete(Pairing).where(Pairing.expires_at <= now))
             await db.execute(
-                delete(ExtensionAuthorizationCode).where(
-                    ExtensionAuthorizationCode.expires_at
-                    < now - timedelta(seconds=CONTEXT_SECONDS)
+                delete(ExtensionSession).where(ExtensionSession.expires_at <= now)
+            )
+            secret = secrets.token_urlsafe(32)
+            for _ in range(4):
+                code = "".join(secrets.choice(string.ascii_uppercase) for _ in range(8))
+                insert = insert_for_session(db, Pairing).values(
+                    secret_digest=digest(secret),
+                    code_digest=_code_digest(code),
+                    client_id=client_id,
+                    extension_id=extension_id,
+                    expires_at=self.clock() + timedelta(seconds=PAIRING_SECONDS),
+                )
+                statement = on_conflict_do_nothing_for_session(
+                    insert, db, index_elements=["code_digest"]
+                )
+                if await db.scalar(statement.returning(Pairing.code_digest)):
+                    await db.commit()
+                    return {
+                        "code": code,
+                        "secret": secret,
+                        "expires_in": PAIRING_SECONDS,
+                    }
+            raise ExtensionOAuthError("temporarily_unavailable", 503)
+
+    async def inspect(self, code: str, principal) -> dict:
+        await AuthRetry(self.sessions, clock=self.clock).reserve_request(
+            "extension.pairing.code", str(principal.user_id), maximum=8
+        )
+        async with open_async_session(self.sessions) as db:
+            user = await self._user(db, principal.user_id, principal.token_version)
+            token = secrets.token_urlsafe(32)
+            # Only the same account generation can retry a lost inspection. A
+            # retry rotates the proof without extending the original deadline.
+            pairing = await db.scalar(
+                update(Pairing)
+                .where(
+                    Pairing.code_digest == _code_digest(code),
+                    Pairing.expires_at > self.clock(),
+                    Pairing.approved.is_(None),
+                    or_(
+                        Pairing.user_id.is_(None),
+                        and_(
+                            Pairing.user_id == user.id,
+                            Pairing.token_version == user.token_version,
+                        ),
+                    ),
+                )
+                .values(
+                    user_id=user.id,
+                    token_version=user.token_version,
+                    approval_digest=digest(token),
+                )
+                .returning(Pairing)
+            )
+            expires_in = self._remaining(pairing)
+            await db.commit()
+            return {"approval_token": token, "expires_in": expires_in}
+
+    async def decide(self, approval_token: str, principal, *, approve: bool) -> None:
+        async with open_async_session(self.sessions) as db:
+            user = await self._user(db, principal.user_id, principal.token_version)
+            pairing = await db.scalar(
+                update(Pairing)
+                .where(
+                    Pairing.approval_digest == digest(approval_token),
+                    Pairing.expires_at > self.clock(),
+                    Pairing.user_id == user.id,
+                    Pairing.token_version == user.token_version,
+                    Pairing.approved.is_(None),
+                )
+                .values(approved=approve, approval_digest=None)
+                .returning(Pairing)
+            )
+            self._remaining(pairing)
+            await db.commit()
+
+    async def claim(self, secret: str, *, confirm: bool = False) -> dict:
+        async with open_async_session(self.sessions) as db:
+            pairing = await db.get(Pairing, digest(secret))
+            self._remaining(pairing)
+            if pairing.approved is False:
+                raise ExtensionOAuthError("access_denied")
+            if pairing.user_id is None:
+                return {"status": "pending"}
+
+            user = await self._user(db, pairing.user_id, pairing.token_version)
+            if pairing.approved is None:
+                self._remaining(pairing)
+                return {"status": "pending"}
+
+            # Recheck after the account lock. Only an explicit confirmation
+            # consumes the grant, atomically with inserting its new session.
+            statement = (
+                delete(Pairing).returning(Pairing)
+                if confirm is True
+                else select(Pairing)
+            )
+            grant = await db.scalar(
+                statement.where(
+                    Pairing.secret_digest == pairing.secret_digest,
+                    Pairing.expires_at > self.clock(),
+                    Pairing.user_id == user.id,
+                    Pairing.token_version == user.token_version,
+                    Pairing.approved.is_(True),
                 )
             )
-            await db.execute(
-                delete(ExtensionSession).where(ExtensionSession.expires_at < now)
+            self._remaining(grant)
+            if confirm is not True:
+                return {"status": "approved", "email": user.email}
+
+            now = self.clock()
+            session = ExtensionSession(
+                id=uuid4().hex,
+                user_id=user.id,
+                token_version=user.token_version,
+                client_id=grant.client_id,
+                extension_id=grant.extension_id,
+                created_at=now,
+                expires_at=now + timedelta(days=SESSION_DAYS),
             )
-            db.add(
-                ExtensionAuthorizationCode(
-                    digest=digest(code),
-                    request_id=request_id,
-                    user_id=principal.user_id,
-                    token_version=principal.token_version,
-                    client_id=request.client_id,
-                    redirect_uri=request.redirect_uri,
-                    code_challenge=request.code_challenge,
-                    expires_at=now + timedelta(seconds=CODE_SECONDS),
+            tokens = self._tokens(user, session, now)
+            session.refresh_digest = digest(tokens["refresh_token"])
+            db.add(session)
+            await db.commit()
+            return tokens
+
+    async def devices(self, principal) -> list[ExtensionDevice]:
+        async with open_async_session(self.sessions) as db:
+            user = await self._user(db, principal.user_id, principal.token_version)
+            rows = await db.execute(
+                select(
+                    ExtensionSession.id,
+                    ExtensionSession.client_id,
+                    ExtensionSession.extension_id,
+                    ExtensionSession.created_at,
+                    ExtensionSession.expires_at,
                 )
+                .where(
+                    ExtensionSession.user_id == user.id,
+                    ExtensionSession.token_version == user.token_version,
+                    ExtensionSession.revoked_at.is_(None),
+                    ExtensionSession.expires_at > self.clock(),
+                )
+                .order_by(ExtensionSession.created_at.desc(), ExtensionSession.id)
             )
-            try:
-                await db.commit()
-            except IntegrityError:
-                await db.rollback()
-                raise ExtensionOAuthError("invalid_request") from None
-        return {
-            "redirect_url": callback(
-                request.redirect_uri, code=code, state=request.state
+            return [
+                ExtensionDevice.model_validate(row, from_attributes=True)
+                for row in rows
+                if _registered(row.client_id, row.extension_id)
+            ]
+
+    async def remove_device(self, device_id: str, principal) -> None:
+        async with open_async_session(self.sessions) as db:
+            user = await self._user(db, principal.user_id, principal.token_version)
+            await db.execute(
+                update(ExtensionSession)
+                .where(
+                    ExtensionSession.id == device_id,
+                    ExtensionSession.user_id == user.id,
+                    ExtensionSession.token_version == user.token_version,
+                    ExtensionSession.revoked_at.is_(None),
+                )
+                .values(revoked_at=self.clock())
             )
-        }
+            await db.commit()
 
     def _tokens(self, user, session, now):
         claims = {
@@ -251,68 +356,11 @@ class ExtensionAuthorization:
             "expires_in": max(0, int((access_expiry - now).total_seconds())),
         }
 
-    async def exchange(self, payload):
-        require_client(payload.client_id, payload.redirect_uri)
-        if not payload.code or not re.fullmatch(r"[A-Za-z0-9_-]{43}", payload.code):
-            raise ExtensionOAuthError()
-        if not payload.code_verifier or not re.fullmatch(
-            r"[A-Za-z0-9._~-]{43,128}", payload.code_verifier
-        ):
-            raise ExtensionOAuthError()
-        if not payload.redirect_uri or payload.refresh_token:
-            raise ExtensionOAuthError("invalid_request")
-        challenge = (
-            base64.urlsafe_b64encode(
-                hashlib.sha256(payload.code_verifier.encode("ascii")).digest()
-            )
-            .rstrip(b"=")
-            .decode()
-        )
-        now = self.clock()
-        async with open_async_session(self.sessions) as db:
-            grant = await db.get(ExtensionAuthorizationCode, digest(payload.code))
-            if grant is None:
-                raise ExtensionOAuthError()
-            user = await self._user(db, grant.user_id, grant.token_version)
-            result = await db.execute(
-                update(ExtensionAuthorizationCode)
-                .where(
-                    ExtensionAuthorizationCode.digest == grant.digest,
-                    ExtensionAuthorizationCode.client_id == payload.client_id,
-                    ExtensionAuthorizationCode.redirect_uri == payload.redirect_uri,
-                    ExtensionAuthorizationCode.code_challenge == challenge,
-                    ExtensionAuthorizationCode.expires_at > now,
-                    ExtensionAuthorizationCode.consumed_at.is_(None),
-                )
-                .values(consumed_at=now)
-            )
-            if result.rowcount != 1:
-                raise ExtensionOAuthError()
-            session = ExtensionSession(
-                id=uuid4().hex,
-                user_id=user.id,
-                token_version=user.token_version,
-                client_id=payload.client_id,
-                redirect_uri=payload.redirect_uri,
-                created_at=now,
-                expires_at=now + timedelta(days=SESSION_DAYS),
-            )
-            tokens = self._tokens(user, session, now)
-            session.refresh_digest = digest(tokens["refresh_token"])
-            db.add(session)
-            await db.commit()
-            return tokens
-
     async def refresh(self, payload):
         require_client(payload.client_id)
-        if payload.code or payload.code_verifier or payload.redirect_uri:
-            raise ExtensionOAuthError("invalid_request")
-        proof = verify_token(
-            payload.refresh_token or "", expected_type="extension_refresh"
-        )
+        proof = verify_token(payload.refresh_token, expected_type="extension_refresh")
         if not proof or not proof.session_id or proof.client_id != payload.client_id:
             raise ExtensionOAuthError()
-        now = self.clock()
         async with open_async_session(self.sessions) as db:
             user = await self._user(db, proof.user_id, proof.token_version)
             session = await db.scalar(
@@ -323,6 +371,7 @@ class ExtensionAuthorization:
                     db,
                 )
             )
+            now = self.clock()
             if (
                 not session
                 or session.user_id != user.id
@@ -332,7 +381,7 @@ class ExtensionAuthorization:
                 or ensure_utc_datetime(session.expires_at) <= now
             ):
                 raise ExtensionOAuthError()
-            require_client(session.client_id, session.redirect_uri)
+            require_client(session.client_id, session.extension_id)
             if not hmac.compare_digest(
                 session.refresh_digest, digest(payload.refresh_token)
             ):

@@ -54,6 +54,25 @@ approved live verification. Ordinary logs still use the existing local policy.
 
 See [Google and Apple sign-in](provider-sign-in.md) for backend variables, provider-console callback URLs, native build requirements, and the staging checklist. Both providers are off by default.
 
+## Chrome extension pairing
+
+For self-hosted installations, copy the ID from your browser’s extensions page.
+Replace the example below with that exact ID (32 lowercase letters, `a`–`p`).
+The default `{}` disables pairing.
+
+```dotenv
+AUTH_EXTENSION_PAIRING_CLIENTS='{"lumoralingo-extension":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}'
+```
+
+Use the same server in the extension and the mobile app. On your phone, open
+**Settings → Account → Connected extensions → Connect extension**. Scan the
+QR code or enter the eight letters within two minutes. Check that the codes
+match before approving. Confirm the email in the extension to start syncing.
+
+Only confirmed connections appear in **Connected extensions**. Revoke access
+there without signing out of the app. Removing an extension ID from the list
+also blocks its existing sessions.
+
 ## Public Signup Bot Protection
 
 Enable Turnstile on the hosted service with backend-owned configuration:

@@ -158,9 +158,8 @@ without account switching or local teardown; failure keeps local access, and suc
 or cancellation returns to Home or the originating Account screen.
 
 Ordinary Web may redirect to login, with the saved email and a same-origin return
-path; extension authorization retains priority. This does not extend browser session
-admission. Explicit logout/removal and confirmed revocation keep their existing
-stronger boundaries. Desktop retained-local admission is unchanged.
+path. This does not extend browser session admission. Explicit logout/removal
+and confirmed revocation keep their existing stronger boundaries. Desktop retained-local admission is unchanged.
 
 ## Destructive Copy
 

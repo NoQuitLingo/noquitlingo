@@ -587,7 +587,7 @@ def _validate_database(
             if revision < 38:
                 required["podcast_review_clips"].remove("origin")
             if revision < 34:
-                required.pop("extension_authorization_codes")
+                required.pop("extension_pairing_requests")
                 required.pop("extension_sessions")
             if revision < 33:
                 required["source_items"].remove("catalog_metadata_json")

@@ -384,24 +384,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/extension/authorization-context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Context */
-        get: operations["context_api_auth_extension_authorization_context_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/extension/authorize": {
+    "/api/auth/extension/pairing/start": {
         parameters: {
             query?: never;
             header?: never;
@@ -410,9 +393,111 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve */
-        post: operations["approve_api_auth_extension_authorize_post"];
+        /** Start Pairing */
+        post: operations["start_pairing_api_auth_extension_pairing_start_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/extension/pairing/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim Pairing */
+        post: operations["claim_pairing_api_auth_extension_pairing_claim_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/extension/pairing/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect Pairing */
+        post: operations["inspect_pairing_api_auth_extension_pairing_inspect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/extension/pairing/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Pairing */
+        post: operations["approve_pairing_api_auth_extension_pairing_approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/extension/pairing/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Pairing */
+        post: operations["reject_pairing_api_auth_extension_pairing_reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/extension/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Extension Devices */
+        get: operations["list_extension_devices_api_auth_extension_devices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/extension/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Extension Device */
+        delete: operations["remove_extension_device_api_auth_extension_devices__id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9136,24 +9221,83 @@ export interface components {
              */
             explanation_locale: "en-US" | "zh-CN" | "zh-TW" | "ja-JP" | "ko-KR" | "es-419" | "pt-BR" | "fr-FR" | "de-DE" | "ru-RU" | "ar-SA" | "hi-IN" | "id-ID" | "vi-VN" | "th-TH";
         };
-        /** ExtensionAuthorizationApproval */
-        ExtensionAuthorizationApproval: {
-            /** Request Token */
-            request_token: string;
+        /** ExtensionDevice */
+        ExtensionDevice: {
+            /** Id */
+            id: string;
+            /** Client Id */
+            client_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
-        /** ExtensionAuthorizationContext */
-        ExtensionAuthorizationContext: {
-            /** Request Token */
-            request_token: string;
-            /** Expires At */
-            expires_at: number;
-            /** Cancel Url */
-            cancel_url: string;
+        /** ExtensionPairingApproved */
+        ExtensionPairingApproved: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "approved";
+            /** Email */
+            email: string;
         };
-        /** ExtensionAuthorizationResult */
-        ExtensionAuthorizationResult: {
-            /** Redirect Url */
-            redirect_url: string;
+        /** ExtensionPairingClaimRequest */
+        ExtensionPairingClaimRequest: {
+            /** Secret */
+            secret: string;
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm: boolean;
+        };
+        /** ExtensionPairingDecisionRequest */
+        ExtensionPairingDecisionRequest: {
+            /** Approval Token */
+            approval_token: string;
+        };
+        /** ExtensionPairingInspectRequest */
+        ExtensionPairingInspectRequest: {
+            /** Code */
+            code: string;
+        };
+        /** ExtensionPairingInspectResponse */
+        ExtensionPairingInspectResponse: {
+            /** Approval Token */
+            approval_token: string;
+            /** Expires In */
+            expires_in: number;
+        };
+        /** ExtensionPairingPending */
+        ExtensionPairingPending: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "pending";
+        };
+        /** ExtensionPairingStartRequest */
+        ExtensionPairingStartRequest: {
+            /** Client Id */
+            client_id: string;
+            /** Extension Id */
+            extension_id: string;
+        };
+        /** ExtensionPairingStartResponse */
+        ExtensionPairingStartResponse: {
+            /** Code */
+            code: string;
+            /** Secret */
+            secret: string;
+            /** Expires In */
+            expires_in: number;
         };
         /** ExtensionRevocationRequest */
         ExtensionRevocationRequest: {
@@ -9166,19 +9310,13 @@ export interface components {
         ExtensionTokenRequest: {
             /**
              * Grant Type
-             * @enum {string}
+             * @constant
              */
-            grant_type: "authorization_code" | "refresh_token";
+            grant_type: "refresh_token";
             /** Client Id */
             client_id: string;
-            /** Code */
-            code?: string | null;
-            /** Redirect Uri */
-            redirect_uri?: string | null;
-            /** Code Verifier */
-            code_verifier?: string | null;
             /** Refresh Token */
-            refresh_token?: string | null;
+            refresh_token: string;
         };
         /** FailTranscriptionJobRequest */
         FailTranscriptionJobRequest: {
@@ -16277,21 +16415,18 @@ export interface operations {
             };
         };
     };
-    context_api_auth_extension_authorization_context_get: {
+    start_pairing_api_auth_extension_pairing_start_post: {
         parameters: {
-            query: {
-                client_id: string;
-                redirect_uri: string;
-                response_type: "code";
-                code_challenge: string;
-                code_challenge_method: "S256";
-                state: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtensionPairingStartRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -16299,7 +16434,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ExtensionAuthorizationContext"];
+                    "application/json": components["schemas"]["ExtensionPairingStartResponse"];
                 };
             };
             /** @description Validation Error */
@@ -16313,7 +16448,7 @@ export interface operations {
             };
         };
     };
-    approve_api_auth_extension_authorize_post: {
+    claim_pairing_api_auth_extension_pairing_claim_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -16322,7 +16457,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ExtensionAuthorizationApproval"];
+                "application/json": components["schemas"]["ExtensionPairingClaimRequest"];
             };
         };
         responses: {
@@ -16332,8 +16467,152 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ExtensionAuthorizationResult"];
+                    "application/json": components["schemas"]["ExtensionPairingPending"] | components["schemas"]["ExtensionPairingApproved"] | components["schemas"]["TokenResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_pairing_api_auth_extension_pairing_inspect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtensionPairingInspectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionPairingInspectResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_pairing_api_auth_extension_pairing_approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtensionPairingDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_pairing_api_auth_extension_pairing_reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtensionPairingDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_extension_devices_api_auth_extension_devices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionDevice"][];
+                };
+            };
+        };
+    };
+    remove_extension_device_api_auth_extension_devices__id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

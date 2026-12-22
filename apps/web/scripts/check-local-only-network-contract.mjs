@@ -23,24 +23,6 @@ const FIRST_PARTY_API_HINTS = [
 
 const ALLOWLIST = [
   {
-    file: "apps/web/src/views/auth/extensionAuthorization.ts",
-    contains: "`/api/auth/extension/authorization-context${search}`",
-    reason:
-      "Extension request validation is cookie-free and pinned to the authorizing website; saved-account and Desktop Local-Only routing must not redirect it.",
-  },
-  {
-    file: "apps/web/src/views/auth/extensionAuthorization.ts",
-    contains: '"/api/auth/registration-status"',
-    reason:
-      "Extension sign-in must read signup policy from the authorizing website without cookies or a different saved account's backend routing.",
-  },
-  {
-    file: "apps/web/src/views/auth/ExtensionAuthorizationPage.tsx",
-    contains: '"/api/auth/extension/authorize"',
-    reason:
-      "Explicit extension approval stays on the authorizing website and manually attaches the guarded website Bearer; cookies and cross-backend routing are forbidden.",
-  },
-  {
     file: "apps/web/src/utils/analyticsTracker.ts",
     contains: 'resolveApiUrl("/api/analytics/events/batch")',
     reason:

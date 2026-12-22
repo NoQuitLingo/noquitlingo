@@ -1,50 +1,69 @@
-"""First-party extension authorization contracts. No provider credentials here."""
+"""Browser pairing, device management and extension-only refresh contracts."""
 
-from typing import Literal
+from datetime import datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-
-class ExtensionAuthorizationRequest(BaseModel):
-    client_id: str = Field(pattern=r"^[a-zA-Z0-9._-]{1,80}$")
-    redirect_uri: str = Field(min_length=1, max_length=512)
-    response_type: Literal["code"]
-    code_challenge: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
-    code_challenge_method: Literal["S256"]
-    state: str = Field(pattern=r"^[A-Za-z0-9._~-]{16,256}$")
-
-    model_config = {"extra": "forbid"}
+ClientId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9._-]{1,80}$")]
+PairingProof = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{43}$", repr=False)]
 
 
-class ExtensionAuthorizationContext(BaseModel):
-    request_token: str
-    expires_at: int
-    cancel_url: str
+class _ExtensionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
 
 
-class ExtensionAuthorizationApproval(BaseModel):
-    request_token: str = Field(min_length=1, max_length=4096, repr=False)
-
-    model_config = {"extra": "forbid"}
-
-
-class ExtensionAuthorizationResult(BaseModel):
-    redirect_url: str
+class ExtensionPairingStartRequest(_ExtensionRequest):
+    client_id: ClientId
+    extension_id: str = Field(pattern=r"^[a-p]{32}$")
 
 
-class ExtensionTokenRequest(BaseModel):
-    grant_type: Literal["authorization_code", "refresh_token"]
-    client_id: str = Field(pattern=r"^[a-zA-Z0-9._-]{1,80}$")
-    code: str | None = Field(default=None, max_length=128, repr=False)
-    redirect_uri: str | None = Field(default=None, max_length=512)
-    code_verifier: str | None = Field(default=None, max_length=128, repr=False)
-    refresh_token: str | None = Field(default=None, max_length=4096, repr=False)
-
-    model_config = {"extra": "forbid"}
+class ExtensionPairingStartResponse(BaseModel):
+    code: str = Field(pattern=r"^[A-Z]{8}$", repr=False)
+    secret: PairingProof
+    expires_in: int
 
 
-class ExtensionRevocationRequest(BaseModel):
-    client_id: str = Field(pattern=r"^[a-zA-Z0-9._-]{1,80}$")
+class ExtensionPairingClaimRequest(_ExtensionRequest):
+    secret: PairingProof
+    confirm: bool = False
+
+
+class ExtensionPairingPending(BaseModel):
+    status: Literal["pending"]
+
+
+class ExtensionPairingApproved(BaseModel):
+    status: Literal["approved"]
+    email: str = Field(repr=False)
+
+
+class ExtensionPairingInspectRequest(_ExtensionRequest):
+    code: str = Field(pattern=r"^[A-Z]{8}$", repr=False)
+
+
+class ExtensionPairingInspectResponse(BaseModel):
+    approval_token: PairingProof
+    expires_in: int
+
+
+class ExtensionPairingDecisionRequest(_ExtensionRequest):
+    approval_token: PairingProof
+
+
+class ExtensionDevice(BaseModel):
+    id: str
+    client_id: str
+    created_at: datetime
+    expires_at: datetime
+
+
+class ExtensionTokenRequest(_ExtensionRequest):
+    grant_type: Literal["refresh_token"]
+    client_id: ClientId
+    refresh_token: str = Field(min_length=1, max_length=4096, repr=False)
+
+
+class ExtensionRevocationRequest(_ExtensionRequest):
+    client_id: ClientId
     token: str = Field(min_length=1, max_length=4096, repr=False)
-
-    model_config = {"extra": "forbid"}

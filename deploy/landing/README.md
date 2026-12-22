@@ -62,73 +62,7 @@ its own hostname; restore the previous `.conf` and reload if it fails. The
 apex can return 404 until the first site content publish. Website publishing
 does not change DNS or reload the Gateway.
 
-### Optional: a dedicated extension origin without the Web App
-
-Use [extension-only.conf.example](extension-only.conf.example) **instead of**
-the landing-site option below when native clients and the extension share one
-App/database but the extension needs a separate login and consent host. This
-file is not installed automatically. It needs no website checkout or homepage.
-
-1. Use a Gateway with the extension sign-in include and `dist/extension-auth/`.
-   Set `HTTPS_SERVER_NAME` to the native API host, `AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN`
-   to its HTTPS origin and `AUTH_SOCIAL_PUBLIC_ORIGIN` to the separate extension
-   HTTPS origin on the same deployment. Never use the extension host as the
-   default App server or configure two TLS sites for it.
-2. Register only the installed extension's exact callback under its client ID
-   in `AUTH_EXTENSION_CLIENTS`. Keep provider return URLs separate from the
-   extension callback; see [provider sign-in](../../docs/playbooks/provider-sign-in.md#optional-separate-native-api-origin).
-   Keep account admission, signup and the extension's client-side availability
-   controls unchanged. The example does not serve registration or a bot-check page.
-3. In a private copy replace `app.example.com` with the extension hostname
-   throughout. Prepare its own TLS files under `live/<host>/` in the mounted
-   TLS tree. Keep the site behind the deployment's admission controls. Validate
-   with the candidate Gateway **before** pointing any traffic at it. After
-   approval, install the file as `gateway/sites-enabled/extension-only.conf`
-   using the operator-owned directory above and reload the Gateway.
-4. Verify each hostname with its own TLS/SNI. On the extension host, `/login`
-   and `/auth/extension/authorize` must serve the isolated no-store document;
-   `/`, `/nav`, `/register`, `/sw.js`, `/api/auth/register` and unrelated APIs
-   must return 404. On the native host the two pages must return 404. Check the
-   same test account on native and through extension approval, then revoke the
-   extension session without signing the native account out. Test each provider
-   interactively before making it available.
-
-The method/path allowlist sends only sign-in and extension requests to the
-existing `lumora_backend` upstream. Keep it aligned with `extension_request_allowed`
-in `app/services/core/extension_auth.py`; it does not grant permissions. Before
-rollback, close traffic to the extension hostname, then restore the prior site
-and origin configuration together. Removing only this file could let the default
-App virtual host serve the website origin.
-
-### Optional: extension sign-in on the landing origin
-
-Use a Web/Gateway release containing `dist/extension-auth/` and the dedicated
-Gateway include (a backend-only update keeps the old Gateway). After release
-approval, add this line **inside the existing landing TLS server** only:
-
-```nginx
-include /etc/nginx/includes/extension-sign-in.conf;
-```
-
-Keep the homepage root, catch-all `404`, and existing same-origin `/api/`
-proxy unchanged. The include serves only `/login`, `/auth/extension/authorize`,
-and `/extension-auth/assets/`; it does not provide Web App routes, registration,
-or a service worker. `/login` needs an active extension request or a provider
-return from that request. Do not include the App's `server-locations.conf`.
-
-Verify the backend already allows the installed extension's exact redirect
-URI. If social sign-in is configured, its public origin and registered provider
-callback URLs must use the landing origin. No provider or signup configuration
-is changed by this release. If enabling Turnstile for email verification later,
-verify the configured challenge document is reachable; this include does not
-publish `/auth/bot-check`.
-
-Validate and reload with `sudo lumora reload-tls`. Check over HTTPS that `/`
-is unchanged, both sign-in pages and their assets load, `/readyz` stays healthy,
-and `/nav`, `/library` and `/register` still return `404`. On the installed
-extension, manually sign in and approve; test each advertised provider and
-email/password with existing accounts. Remove the include and reload (or
-restore the previous site config) before rolling back to an image without it.
+To [connect the Chrome extension](../../docs/playbooks/environment-configuration.md#chrome-extension-pairing), use the mobile app.
 
 ## Preview, publish or roll back
 

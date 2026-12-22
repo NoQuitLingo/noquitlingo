@@ -23,10 +23,7 @@ type ReauthenticateIntent = {
   returnTo: string;
 };
 type DeleteIntent = { kind: "delete"; subject: string; scope: string };
-type ExtensionIntent = { kind: "extension"; handle: string };
-type Intent = (
-  LoginIntent | ReauthenticateIntent | DeleteIntent | ExtensionIntent
-) & {
+type Intent = (LoginIntent | ReauthenticateIntent | DeleteIntent) & {
   previousAccount: string | null;
 };
 interface PendingSignIn {
@@ -64,9 +61,8 @@ export async function startBrowserProviderSignIn(
 ) {
   const { verifier, challenge } = await createProviderAttemptProof();
   if (!current() || signal?.aborted) throw new AuthRuntimeChangedError();
-  const origin = getRuntimeOrigin();
   const started = await startSocialLogin(
-    origin,
+    getRuntimeOrigin(),
     {
       channel: "web",
       challenge,
@@ -78,15 +74,6 @@ export async function startBrowserProviderSignIn(
   if (!current() || signal?.aborted) throw new AuthRuntimeChangedError();
   if (!("url" in started && started.url))
     throw new Error("Provider unavailable in browser.");
-  if (
-    intent.kind === "extension" &&
-    new URL(started.url).searchParams.get("redirect_uri") !==
-      `${origin}/api/auth/social/${provider}/callback`
-  ) {
-    throw new Error(
-      "Provider callback must return to the extension's website.",
-    );
-  }
   const pending: PendingSignIn = {
     attemptId: started.attemptId,
     verifier,
@@ -118,8 +105,6 @@ export function takeBrowserProviderSignIn(): PendingSignIn | null {
       Number.isFinite(pending.expires) &&
       pending.expires > Date.now() &&
       (pending.intent?.kind === "login" ||
-        (pending.intent?.kind === "extension" &&
-          typeof pending.intent.handle === "string") ||
         ((pending.intent?.kind === "delete" ||
           pending.intent?.kind === "reauthenticate") &&
           /^[1-9][0-9]*$/.test(pending.intent.subject) &&

@@ -627,39 +627,32 @@ class Settings(BaseSettings):
     AUTH_SOCIAL_APPLE_TEAM_ID: str = ""
     AUTH_SOCIAL_APPLE_KEY_ID: str = ""
     AUTH_SOCIAL_APPLE_PRIVATE_KEY_B64: SecretStr = SecretStr("")
-    # Public extension client IDs -> exact browser-generated callback URLs.
-    # Empty keeps extension authorization unavailable; never auto-register clients.
-    AUTH_EXTENSION_CLIENTS: Annotated[dict[str, list[str]], NoDecode] = Field(
+    # Public client name -> exact Chromium extension IDs. Empty disables pairing.
+    AUTH_EXTENSION_PAIRING_CLIENTS: Annotated[dict[str, list[str]], NoDecode] = Field(
         default_factory=dict
     )
 
-    @field_validator("AUTH_EXTENSION_CLIENTS", mode="before")
+    @field_validator("AUTH_EXTENSION_PAIRING_CLIENTS", mode="before")
     @classmethod
     def parse_extension_clients(cls, value):
         if isinstance(value, str):
             value = json.loads(value or "{}")
         if not isinstance(value, dict):
             raise ValueError("Extension clients must be a JSON object")
-        for client, redirects in value.items():
-            if not re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", client):
+        for client, ids in value.items():
+            if not isinstance(client, str) or not re.fullmatch(
+                r"[a-zA-Z0-9._-]{1,80}", client
+            ):
                 raise ValueError("Invalid extension client ID")
-            if not isinstance(redirects, list) or not redirects:
-                raise ValueError("Each extension client needs exact callback URLs")
-            for redirect in redirects:
-                if not isinstance(redirect, str):
-                    raise ValueError("Invalid extension callback")
-                parsed = urlsplit(redirect)
-                if (
-                    parsed.scheme != "https"
-                    or not re.fullmatch(r"[a-p]{32}\.chromiumapp\.org", parsed.netloc)
-                    or not re.fullmatch(r"/[A-Za-z0-9/_-]*", parsed.path)
-                    or parsed.query
-                    or parsed.fragment
-                    or parsed.geturl() != redirect
-                ):
-                    raise ValueError(
-                        "Extension callbacks must be exact HTTPS chromiumapp.org URLs"
-                    )
+            if (
+                not isinstance(ids, list)
+                or not ids
+                or not all(
+                    isinstance(item, str) and re.fullmatch(r"[a-p]{32}", item)
+                    for item in ids
+                )
+            ):
+                raise ValueError("Each client needs exact Chromium extension IDs")
         return value
 
     # Network Settings

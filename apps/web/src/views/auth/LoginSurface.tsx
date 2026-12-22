@@ -35,7 +35,6 @@ export type LoginServerSettings = {
 export type LoginSurfaceState = {
   activeSavedAccountId: string | null;
   advancedOpen: boolean;
-  extensionAuthorization?: boolean;
   backendBaseUrl: string;
   backendOverrideEnabled: boolean;
   connectionError: string | null;
@@ -224,11 +223,7 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
               {t("auth:login.options.title")}
             </h2>
             <p id={descriptionId} className="sr-only">
-              {t(
-                state.extensionAuthorization
-                  ? "auth:login.options.accountsDescription"
-                  : "auth:login.options.description",
-              )}
+              {t("auth:login.options.description")}
             </p>
           </div>
           <button
@@ -337,103 +332,98 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
             </section>
           ) : null}
 
-          {!state.extensionAuthorization && (
-            <section
-              className="space-y-3"
-              aria-labelledby={`${titleId}-server`}
+          <section className="space-y-3" aria-labelledby={`${titleId}-server`}>
+            <div className="space-y-1 px-0.5">
+              <h3
+                id={`${titleId}-server`}
+                className="text-[15px] font-bold leading-5 text-text-primary"
+              >
+                {t("auth:login.options.serverTitle")}
+              </h3>
+            </div>
+
+            <div
+              role="radiogroup"
+              aria-label={t("auth:login.options.serverGroupLabel")}
+              className="overflow-hidden rounded-[17px] border border-border bg-surface-card"
             >
-              <div className="space-y-1 px-0.5">
-                <h3
-                  id={`${titleId}-server`}
-                  className="text-[15px] font-bold leading-5 text-text-primary"
+              <ServerOption
+                description={t("auth:login.options.lumoraServiceDescription")}
+                label={t("auth:login.options.lumoraService")}
+                onSelect={() => {
+                  setDraftBackendOverrideEnabled(false);
+                  setServerUrlTouched(false);
+                }}
+                selected={!draftBackendOverrideEnabled}
+              />
+              <ServerOption
+                description={t("auth:login.options.selfHostedDescription")}
+                label={t("auth:login.options.selfHosted")}
+                onSelect={() => {
+                  setDraftBackendOverrideEnabled(true);
+                  setServerUrlTouched(false);
+                }}
+                selected={draftBackendOverrideEnabled}
+              />
+            </div>
+
+            {draftBackendOverrideEnabled ? (
+              <div className="space-y-2 pt-0.5">
+                <label
+                  htmlFor={`${titleId}-server-url`}
+                  className="block text-[13px] font-bold leading-[18px] text-text-primary"
                 >
-                  {t("auth:login.options.serverTitle")}
-                </h3>
-              </div>
-
-              <div
-                role="radiogroup"
-                aria-label={t("auth:login.options.serverGroupLabel")}
-                className="overflow-hidden rounded-[17px] border border-border bg-surface-card"
-              >
-                <ServerOption
-                  description={t("auth:login.options.lumoraServiceDescription")}
-                  label={t("auth:login.options.lumoraService")}
-                  onSelect={() => {
-                    setDraftBackendOverrideEnabled(false);
-                    setServerUrlTouched(false);
-                  }}
-                  selected={!draftBackendOverrideEnabled}
-                />
-                <ServerOption
-                  description={t("auth:login.options.selfHostedDescription")}
-                  label={t("auth:login.options.selfHosted")}
-                  onSelect={() => {
-                    setDraftBackendOverrideEnabled(true);
-                    setServerUrlTouched(false);
-                  }}
-                  selected={draftBackendOverrideEnabled}
-                />
-              </div>
-
-              {draftBackendOverrideEnabled ? (
-                <div className="space-y-2 pt-0.5">
-                  <label
-                    htmlFor={`${titleId}-server-url`}
-                    className="block text-[13px] font-bold leading-[18px] text-text-primary"
-                  >
-                    {t("auth:login.options.serverAddress")}
-                  </label>
-                  <div
-                    className={`flex min-h-[52px] items-center rounded-[13px] border bg-surface-raised px-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
-                      draftError ? "border-status-error-fg" : "border-border"
-                    }`}
-                  >
-                    <input
-                      id={`${titleId}-server-url`}
-                      aria-label={t("auth:login.options.serverAddress")}
-                      aria-invalid={Boolean(draftError)}
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      inputMode="url"
-                      type="url"
-                      value={draftBackendBaseUrl}
-                      onChange={(event) => {
-                        setDraftBackendBaseUrl(event.target.value);
-                        setServerUrlTouched(false);
-                      }}
-                      onBlur={() => setServerUrlTouched(true)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          setServerUrlTouched(true);
-                          handleSaveServer();
-                        }
-                      }}
-                      placeholder={t("auth:login.options.serverPlaceholder")}
-                      className="h-[50px] min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-disabled"
-                    />
-                  </div>
-                  <p className="px-0.5 text-xs leading-[18px] text-text-muted">
-                    {t("auth:login.options.serverHelp")}
-                  </p>
+                  {t("auth:login.options.serverAddress")}
+                </label>
+                <div
+                  className={`flex min-h-[52px] items-center rounded-[13px] border bg-surface-raised px-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
+                    draftError ? "border-status-error-fg" : "border-border"
+                  }`}
+                >
+                  <input
+                    id={`${titleId}-server-url`}
+                    aria-label={t("auth:login.options.serverAddress")}
+                    aria-invalid={Boolean(draftError)}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    inputMode="url"
+                    type="url"
+                    value={draftBackendBaseUrl}
+                    onChange={(event) => {
+                      setDraftBackendBaseUrl(event.target.value);
+                      setServerUrlTouched(false);
+                    }}
+                    onBlur={() => setServerUrlTouched(true)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        setServerUrlTouched(true);
+                        handleSaveServer();
+                      }
+                    }}
+                    placeholder={t("auth:login.options.serverPlaceholder")}
+                    className="h-[50px] min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-disabled"
+                  />
                 </div>
-              ) : null}
+                <p className="px-0.5 text-xs leading-[18px] text-text-muted">
+                  {t("auth:login.options.serverHelp")}
+                </p>
+              </div>
+            ) : null}
 
-              {visibleConnectionError ? (
-                <ErrorNotice compact>{visibleConnectionError}</ErrorNotice>
-              ) : null}
+            {visibleConnectionError ? (
+              <ErrorNotice compact>{visibleConnectionError}</ErrorNotice>
+            ) : null}
 
-              <button
-                type="button"
-                disabled={!canSaveServer}
-                onClick={handleSaveServer}
-                className="flex min-h-[50px] w-full items-center justify-center rounded-[13px] border border-transparent bg-action-primary-bg px-4 py-3 text-sm font-bold text-text-inverse hover:bg-action-primary-bg/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-subtle disabled:text-text-disabled"
-              >
-                {t("auth:login.options.saveServer")}
-              </button>
-            </section>
-          )}
+            <button
+              type="button"
+              disabled={!canSaveServer}
+              onClick={handleSaveServer}
+              className="flex min-h-[50px] w-full items-center justify-center rounded-[13px] border border-transparent bg-action-primary-bg px-4 py-3 text-sm font-bold text-text-inverse hover:bg-action-primary-bg/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-subtle disabled:text-text-disabled"
+            >
+              {t("auth:login.options.saveServer")}
+            </button>
+          </section>
         </div>
       </div>
     </div>,
@@ -457,7 +447,6 @@ export function LoginSurface({
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [validationAttempted, setValidationAttempted] = useState(false);
   const isAddAccountMode = state.mode === "add-account";
-  const compact = state.extensionAuthorization;
   const emailMissing = validationAttempted && !state.email.trim();
   const passwordMissing = validationAttempted && !state.password;
 
@@ -488,21 +477,15 @@ export function LoginSurface({
 
   return (
     <>
-      <section
-        className={`relative flex w-full max-w-[400px] flex-col ${compact ? "gap-3" : "gap-7"}`}
-      >
+      <section className="relative flex w-full max-w-[400px] flex-col gap-7">
         {isAddAccountMode || state.desktopRecovery ? (
-          <div
-            className={compact ? "absolute start-0 top-0" : "-mb-2 min-h-12"}
-          >
+          <div className="-mb-2 min-h-12">
             <button
               type="button"
               aria-label={t(
                 state.desktopRecovery
                   ? "common:actions.back"
-                  : state.extensionAuthorization
-                    ? "auth:extension.back"
-                    : "auth:login.actions.backToAccounts",
+                  : "auth:login.actions.backToAccounts",
               )}
               disabled={state.loading}
               onClick={actions.openAccountManager}
@@ -513,18 +496,14 @@ export function LoginSurface({
           </div>
         ) : null}
 
-        <header className={`space-y-1.5 text-center ${compact ? "px-10" : ""}`}>
-          <h1
-            className={`font-serif font-bold tracking-[-0.5px] text-text-primary ${compact ? "text-2xl leading-8" : "text-[28px] leading-[37px]"}`}
-          >
+        <header className="space-y-1.5 text-center">
+          <h1 className="font-serif text-[28px] font-bold leading-[37px] tracking-[-0.5px] text-text-primary">
             {t(
-              state.extensionAuthorization && isAddAccountMode
-                ? "auth:extension.signInTitle"
-                : state.mode === "reauthenticate"
-                  ? "auth:session.signInAgain"
-                  : isAddAccountMode
-                    ? "auth:login.title.addAccount"
-                    : "auth:login.title.signIn",
+              state.mode === "reauthenticate"
+                ? "auth:session.signInAgain"
+                : isAddAccountMode
+                  ? "auth:login.title.addAccount"
+                  : "auth:login.title.signIn",
             )}
           </h1>
           {state.desktopRecovery && configuredServerHost ? (
@@ -532,14 +511,12 @@ export function LoginSurface({
               {configuredServerHost}
             </p>
           ) : null}
-          {state.extensionAuthorization || state.mode === "reauthenticate" ? (
+          {state.mode === "reauthenticate" ? (
             <p className="mx-auto max-w-xs text-[13px] leading-5 text-text-secondary">
               {t(
                 state.desktopRecovery
                   ? "auth:session.localAccessKept"
-                  : state.extensionAuthorization
-                    ? "auth:extension.signInHint"
-                    : "auth:login.subtitle.returning",
+                  : "auth:login.subtitle.returning",
               )}
             </p>
           ) : null}
@@ -550,9 +527,9 @@ export function LoginSurface({
           hidden={state.providerOnlyRecovery}
           noValidate
           onSubmit={handleSubmit}
-          className={compact ? "space-y-3" : "space-y-5"}
+          className="space-y-5"
         >
-          <div className={compact ? "space-y-3" : "space-y-4"}>
+          <div className="space-y-4">
             <div className="space-y-2">
               <label
                 htmlFor={emailInputId}
@@ -561,7 +538,7 @@ export function LoginSurface({
                 {t("auth:login.email.label")}
               </label>
               <div
-                className={`flex ${compact ? "min-h-12" : "min-h-[52px]"} items-center rounded-[13px] border bg-surface-raised px-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
+                className={`flex min-h-[52px] items-center rounded-[13px] border bg-surface-raised px-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
                   emailMissing ? "border-status-error-fg" : "border-border"
                 }`}
               >
@@ -580,7 +557,7 @@ export function LoginSurface({
                   value={state.email}
                   onChange={(event) => actions.changeEmail(event.target.value)}
                   placeholder={t("auth:login.email.placeholder")}
-                  className={`${compact ? "h-11" : "h-[50px]"} min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-disabled`}
+                  className="h-[50px] min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-disabled"
                 />
               </div>
               {emailMissing ? (
@@ -602,7 +579,7 @@ export function LoginSurface({
                 {t("auth:login.password.label")}
               </label>
               <div
-                className={`flex ${compact ? "min-h-12" : "min-h-[52px]"} items-center rounded-[13px] border bg-surface-raised ps-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
+                className={`flex min-h-[52px] items-center rounded-[13px] border bg-surface-raised ps-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
                   passwordMissing ? "border-status-error-fg" : "border-border"
                 }`}
               >
@@ -621,7 +598,7 @@ export function LoginSurface({
                     actions.changePassword(event.target.value)
                   }
                   placeholder={t("auth:login.password.placeholder")}
-                  className={`${compact ? "h-11" : "h-[50px]"} min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-disabled`}
+                  className="h-[50px] min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-disabled"
                 />
                 <button
                   type="button"
@@ -631,7 +608,7 @@ export function LoginSurface({
                       : "auth:login.password.show",
                   )}
                   onClick={() => setPasswordVisible((visible) => !visible)}
-                  className={`flex ${compact ? "h-11 w-11" : "h-12 w-12"} shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg`}
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
                 >
                   {passwordVisible ? (
                     <EyeOff className="h-[19px] w-[19px]" />
@@ -655,9 +632,7 @@ export function LoginSurface({
           {state.error ? (
             <ErrorNotice>
               <p>{state.error}</p>
-              {state.reviewOptionsForError &&
-              (!state.extensionAuthorization ||
-                state.savedAccounts.length > 0) ? (
+              {state.reviewOptionsForError ? (
                 <button
                   type="button"
                   onClick={actions.openAdvanced}
@@ -673,7 +648,7 @@ export function LoginSurface({
             type="submit"
             aria-busy={state.loading}
             disabled={state.loading}
-            className={`flex ${compact ? "min-h-12 py-3" : "min-h-[52px] py-3.5"} w-full items-center justify-center gap-2 rounded-[15px] bg-action-primary-bg px-[18px] text-sm font-bold text-text-inverse hover:bg-action-primary-bg/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas disabled:cursor-not-allowed disabled:opacity-60`}
+            className="flex min-h-[52px] py-3.5 w-full items-center justify-center gap-2 rounded-[15px] bg-action-primary-bg px-[18px] text-sm font-bold text-text-inverse hover:bg-action-primary-bg/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas disabled:cursor-not-allowed disabled:opacity-60"
           >
             {state.loading && !providerPending ? (
               <>
@@ -694,7 +669,7 @@ export function LoginSurface({
             <button
               type="button"
               onClick={actions.openRegistration}
-              className={`${compact ? "min-h-11" : "min-h-12"} rounded-lg px-3 text-[13px] text-text-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg`}
+              className="min-h-12 rounded-lg px-3 text-[13px] text-text-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
             >
               {isAddAccountMode ? (
                 <>{t("auth:login.newAccount.addAccount")} </>
@@ -705,8 +680,7 @@ export function LoginSurface({
             </button>
           ) : null}
 
-          {!state.desktopRecovery &&
-          (!state.extensionAuthorization || state.savedAccounts.length > 0) ? (
+          {!state.desktopRecovery ? (
             <button
               type="button"
               aria-label={

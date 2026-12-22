@@ -134,7 +134,10 @@ export function subscribeApiRequestObserver(observer: ApiRequestObserver) {
 
 function getObservedRequestPath(url: string): string {
   try {
-    return new URL(url, "http://lumoralingo.local").pathname;
+    const path = new URL(url, "http://lumoralingo.local").pathname;
+    return path.startsWith("/api/auth/extension/devices/")
+      ? "/api/auth/extension/devices/{id}"
+      : path;
   } catch {
     return "/api/unknown";
   }

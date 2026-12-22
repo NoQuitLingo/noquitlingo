@@ -221,12 +221,7 @@ if (!isStorybook) {
 
         // Allow offline navigation (SPA fallback)
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [
-          /^\/api/,
-          /^\/dict/,
-          /^\/ws/,
-          /^\/auth\/extension\//,
-        ],
+        navigateFallbackDenylist: [/^\/api/, /^\/dict/, /^\/ws/],
         // Domain-owned JSON/media caches enforce scope, expiry and invalidation.
         // Explicit downloaded audio remains in offline.ts's scoped Cache Storage
         // and uses Blob URLs (including browser-native Range/seek handling).
@@ -272,12 +267,6 @@ export default defineConfig({
     host: true, // Listen on all addresses (0.0.0.0)
     https: useHttps, // Enable/Disable HTTPS server
     proxy: {
-      // Preserve the website Host for the authorization endpoint's Origin check.
-      "/api/auth/extension": {
-        target: targetBase,
-        changeOrigin: false,
-        secure: false,
-      },
       // Only the explicitly configured local fixture implements these authenticated lab sockets.
       "/_fixture/assistant": {
         target: targetBase,
