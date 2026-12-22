@@ -117,7 +117,7 @@ Install a Release whose images were transferred locally:
 
 ```bash
 sudo lumora install ./release-manifest.json \
-  --image-archive ./lumoralingo-images-v0.2.0-linux-amd64.tar.gz \
+  --image-archive ./noquitlingo-images-v0.2.0-linux-amd64.tar.gz \
   --env-file ./lumora.env
 ```
 
@@ -256,7 +256,7 @@ With a local image archive:
 
 ```bash
 sudo lumora update ./release-manifest.json \
-  --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz
+  --image-archive ./noquitlingo-images-v0.3.0-linux-amd64.tar.gz
 ```
 
 With registry images or already loaded images:
@@ -283,7 +283,7 @@ and any required schema migration:
 
 ```bash
 sudo lumora update ./release-manifest.json \
-  --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz \
+  --image-archive ./noquitlingo-images-v0.3.0-linux-amd64.tar.gz \
   --keep-maintenance --defer-start
 # Complete the authorized offline work and independent data gates with writers stopped.
 sudo lumora resume

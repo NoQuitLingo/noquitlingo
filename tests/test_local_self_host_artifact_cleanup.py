@@ -46,7 +46,7 @@ def _write_release_manifest(path: Path, version: str) -> None:
 
 
 def _release_root(output_root: Path, version: str) -> Path:
-    return output_root / f"lumoralingo-self-host-{version}-linux-amd64"
+    return output_root / f"noquitlingo-self-host-{version}-linux-amd64"
 
 
 def test_release_discovery_keeps_selected_and_skips_unsafe_metadata(

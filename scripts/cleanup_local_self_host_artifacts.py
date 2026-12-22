@@ -26,7 +26,7 @@ else:
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT_ROOT = REPO_ROOT / "dist" / "self-host"
 DEFAULT_BUILD_CACHE_MAX = "20GB"
-RELEASE_PREFIX = "lumoralingo-self-host-"
+RELEASE_PREFIX = "noquitlingo-self-host-"
 RELEASE_SUFFIX = "-linux-amd64"
 IMAGE_REPOSITORIES = frozenset({"lumoralingo/app", "lumoralingo/gateway"})
 BUILD_CACHE_SIZE_RE = re.compile(r"^[1-9][0-9]*(?:\.[0-9]+)?(?:KB|MB|GB|TB)$")

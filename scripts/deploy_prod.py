@@ -879,7 +879,7 @@ def _committed_source_env(root: Path) -> dict[str, str]:
 
 
 def _expected_release_root(version: str) -> Path:
-    return OUTPUT_ROOT / f"lumoralingo-self-host-{version}-linux-amd64"
+    return OUTPUT_ROOT / f"noquitlingo-self-host-{version}-linux-amd64"
 
 
 def _select_auto_release_version(current_version: str, *, bump: str) -> str:
@@ -941,7 +941,7 @@ def validate_release_descriptor(
         raise DeployError("Release manifest must identify an exact Git source commit.")
 
     if image_archive is None:
-        archives = list((root / "images").glob("lumoralingo-images-*.tar.gz"))
+        archives = list((root / "images").glob("noquitlingo-images-*.tar.gz"))
         if len(archives) == 1:
             image_archive = archives[0]
     if image_archive is not None:

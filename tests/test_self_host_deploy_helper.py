@@ -257,7 +257,7 @@ def test_incomplete_release_output_is_rebuilt(
     tmp_path: Path,
     capsys,
 ) -> None:
-    release_root = tmp_path / "lumoralingo-self-host-v0.4.0-linux-amd64"
+    release_root = tmp_path / "noquitlingo-self-host-v0.4.0-linux-amd64"
     (release_root / "images").mkdir(parents=True)
     commands: list[list[str]] = []
 
@@ -459,7 +459,7 @@ def test_main_checks_runtime_before_build_or_reuse(
 def test_auto_version_does_not_reuse_a_legacy_clean_bundle(tmp_path, monkeypatch):
     monkeypatch.setattr(_MODULE, "OUTPUT_ROOT", tmp_path)
     manifest = (
-        tmp_path / "lumoralingo-self-host-v0.3.1-linux-amd64" / "release-manifest.json"
+        tmp_path / "noquitlingo-self-host-v0.3.1-linux-amd64" / "release-manifest.json"
     )
     manifest.parent.mkdir()
     original = (
@@ -487,7 +487,7 @@ def test_automatic_reuse_requires_an_exact_verified_compatible_bundle(
     monkeypatch.setattr(_MODULE, "OUTPUT_ROOT", tmp_path)
     version = "v0.3.1"
     root = _MODULE._expected_release_root(version)
-    archive = root / "images" / "lumoralingo-images-v0.3.1-linux-amd64.tar.gz"
+    archive = root / "images" / "noquitlingo-images-v0.3.1-linux-amd64.tar.gz"
     archive.parent.mkdir(parents=True)
     archive.write_bytes(b"fake archive")
     manifest = root / "release-manifest.json"
@@ -546,7 +546,7 @@ def test_verified_archive_reuse_with_selected_targets_postgres(
     version = "v0.6.86"
     commit = "a" * 40
     root = _MODULE._expected_release_root(version)
-    archive = root / "images" / "lumoralingo-images-v0.6.86-linux-amd64.tar.gz"
+    archive = root / "images" / "noquitlingo-images-v0.6.86-linux-amd64.tar.gz"
     archive.parent.mkdir(parents=True)
     archive.write_bytes(b"unchanged App and Gateway archive")
     app = {"ref": "lumoralingo/app:v0.6.86-amd64", "image_id": "sha256:" + "1" * 64}

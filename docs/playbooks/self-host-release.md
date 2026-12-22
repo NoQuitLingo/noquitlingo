@@ -344,19 +344,19 @@ selected host's `lumora status` (the Runtime pin must match the running image),
 not from an older Release manifest. The builder writes:
 
 ```text
-dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/
+dist/self-host/noquitlingo-self-host-v0.2.0-linux-amd64/
   release-manifest.json
   release-bootstrap.env
-  images/lumoralingo-images-v0.2.0-linux-amd64.tar.gz
+  images/noquitlingo-images-v0.2.0-linux-amd64.tar.gz
 ```
 
 The image archive is one gzip-compressed `docker save` stream containing only
 App and Gateway. It is transport, not the Release identity. Registry-backed
 deployment may omit it.
 
-A local Release directory without a manifest is an interrupted build artifact;
-deployment automation may discard and rebuild that incomplete directory. A
-manifest-backed Release is never overwritten automatically.
+For an interrupted build, `-Force` only reuses an empty output directory
+or one containing just an empty `images/` directory. If it contains files,
+inspect them and choose a new version rather than overwriting them.
 
 An ordinary deployment reuses the last full App/Gateway archive if this helper
 built and verified it, it matches the current Git commit exactly, all bundle
@@ -517,7 +517,7 @@ Fresh install with locally transferred images:
 
 ```bash
 sudo lumora install ./release-manifest.json \
-  --image-archive ./lumoralingo-images-v0.2.0-linux-amd64.tar.gz \
+  --image-archive ./noquitlingo-images-v0.2.0-linux-amd64.tar.gz \
   --env-file ./lumora.env
 ```
 
@@ -542,7 +542,7 @@ Update:
 
 ```bash
 sudo lumora update ./release-manifest.json \
-  --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz
+  --image-archive ./noquitlingo-images-v0.3.0-linux-amd64.tar.gz
 ```
 
 When exact images already exist or manifest refs are pullable, omit
@@ -591,7 +591,7 @@ Release selection and any required schema migration:
 
 ```bash
 sudo lumora update ./release-manifest.json \
-  --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz \
+  --image-archive ./noquitlingo-images-v0.3.0-linux-amd64.tar.gz \
   --keep-maintenance --defer-start
 # Perform the authorized offline work and independent data gates with writers stopped.
 sudo lumora resume

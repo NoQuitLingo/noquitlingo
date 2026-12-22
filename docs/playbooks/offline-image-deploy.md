@@ -27,10 +27,10 @@ ownership contracts.
 Output:
 
 ```text
-dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/
+dist/self-host/noquitlingo-self-host-v0.2.0-linux-amd64/
   release-manifest.json
   release-bootstrap.env
-  images/lumoralingo-images-v0.2.0-linux-amd64.tar.gz
+  images/noquitlingo-images-v0.2.0-linux-amd64.tar.gz
 ```
 
 ## Install Runtime
@@ -47,8 +47,8 @@ ssh root@<server-ip> \
 
 ```bash
 scp \
-  dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/release-{manifest.json,bootstrap.env} \
-  dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/images/*.tar.gz \
+  dist/self-host/noquitlingo-self-host-v0.2.0-linux-amd64/release-{manifest.json,bootstrap.env} \
+  dist/self-host/noquitlingo-self-host-v0.2.0-linux-amd64/images/*.tar.gz \
   root@<server-ip>:/root/lumora-release/
 ```
 
@@ -58,7 +58,7 @@ On first install:
 cp /root/lumora-runtime/.env.example /root/lumora.env
 # Configure secrets and absolute protected-data paths.
 sudo lumora install /root/lumora-release/release-manifest.json \
-  --image-archive /root/lumora-release/lumoralingo-images-v0.2.0-linux-amd64.tar.gz \
+  --image-archive /root/lumora-release/noquitlingo-images-v0.2.0-linux-amd64.tar.gz \
   --env-file /root/lumora.env
 sudo lumora status
 ```
@@ -67,7 +67,7 @@ For update:
 
 ```bash
 sudo lumora update /root/lumora-release/release-manifest.json \
-  --image-archive /root/lumora-release/lumoralingo-images-v0.2.0-linux-amd64.tar.gz
+  --image-archive /root/lumora-release/noquitlingo-images-v0.2.0-linux-amd64.tar.gz
 sudo lumora status
 ```
 

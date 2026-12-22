@@ -129,10 +129,10 @@ if ($postgresRef -notmatch '^[A-Za-z0-9][A-Za-z0-9._/:@-]*$' -or $postgresImageI
 }
 
 $platformName = $Platform.Replace("/", "-")
-$releaseName = "lumoralingo-self-host-$Version-$platformName"
+$releaseName = "noquitlingo-self-host-$Version-$platformName"
 $releaseRoot = Join-Path $resolvedOutputRoot $releaseName
 $imagesRoot = Join-Path $releaseRoot "images"
-$imageTar = Join-Path $imagesRoot "lumoralingo-images-$Version-$platformName.tar"
+$imageTar = Join-Path $imagesRoot "noquitlingo-images-$Version-$platformName.tar"
 $imageArchive = "$imageTar.gz"
 $appTag = "lumoralingo/app:$Version-$arch"
 $gatewayTag = "lumoralingo/gateway:$Version-$arch"
@@ -146,10 +146,19 @@ foreach ($proxyName in @("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")) {
 }
 
 if (Test-Path -LiteralPath $releaseRoot) {
-    if (-not $Force) {
+    $existing = Get-Item -LiteralPath $releaseRoot -Force
+    if (-not $Force -or -not $existing.PSIsContainer -or
+        ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw "Release output already exists: $releaseRoot"
     }
-    Remove-Item -LiteralPath $releaseRoot -Recurse -Force
+    # Retry an empty build skeleton without recursively deleting a pre-existing tree.
+    foreach ($entry in (Get-ChildItem -LiteralPath $releaseRoot -Force)) {
+        if ($entry.Name -cne "images" -or -not $entry.PSIsContainer -or
+            ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            (Get-ChildItem -LiteralPath $entry.FullName -Force)) {
+            throw "Refusing to replace existing Release output: $releaseRoot"
+        }
+    }
 }
 New-Item -ItemType Directory -Force -Path $imagesRoot | Out-Null
 

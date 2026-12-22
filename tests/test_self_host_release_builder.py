@@ -356,7 +356,7 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
     reuse_gateway: bool,
 ) -> None:
     version = "v0.2.0"
-    release_name = f"lumoralingo-self-host-{version}-linux-amd64"
+    release_name = f"noquitlingo-self-host-{version}-linux-amd64"
     output_root = tmp_path / "output"
     previous_manifest = tmp_path / "previous-release-manifest.json"
     previous_revision, alembic_revision = _current_alembic_revision_pair()
@@ -406,7 +406,7 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
     manifest_path = release_root / "release-manifest.json"
     bootstrap_path = release_root / "release-bootstrap.env"
     image_archive = (
-        release_root / "images" / (f"lumoralingo-images-{version}-linux-amd64.tar.gz")
+        release_root / "images" / (f"noquitlingo-images-{version}-linux-amd64.tar.gz")
     )
     assert manifest_path.is_file()
     assert bootstrap_path.is_file()
@@ -716,7 +716,7 @@ def test_self_host_initial_baseline_bundles_pinned_postgres(
     )
 
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
-    release_root = output_root / f"lumoralingo-self-host-{version}-linux-amd64"
+    release_root = output_root / f"noquitlingo-self-host-{version}-linux-amd64"
     manifest = json.loads(
         (release_root / "release-manifest.json").read_text(encoding="utf-8")
     )
