@@ -20,7 +20,7 @@ export function isNanoVoice(value: unknown): value is NanoVoiceId {
 
 export const NANO_ENGLISH_FRONTEND = {
   bytes: 2_259_272,
-  sha256: "f8abf826e7c4e048cfefe6a2dd3aee330953ea2dcae323440d06818f2ef8c0a5",
+  sha256: "475c43cb818ee6156351a9c7e97c0e81486ff5c52f7d9fd5deb7bc967cccdae0",
 } as const;
 
 const NANO_REVISION = "54526b8d8e45333cd720d3a082c106aacf416064";

@@ -1,4 +1,4 @@
-LumoraLingo Nano local pronunciation: third-party notices
+NoQuitLingo Nano local pronunciation: third-party notices
 
 The English frontend includes the TypeScript Misaki port from @titan-design/speech-g2p 0.2.0 (MIT), Misaki 0.9.4 lexicons (Apache-2.0), spaCy 3.8.16 / en_core_web_sm 3.8.0 tokenizer rules (MIT), and CMU dictionary data (CMU license below). The acoustic model/voice pack KittenML/kitten-tts-2-nano and the English G2P model PeterReid/graphemes_to_phonemes_en_us (ONNX export by konecth) are Apache-2.0.
 
