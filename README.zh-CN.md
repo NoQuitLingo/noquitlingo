@@ -1,14 +1,14 @@
-# LumoraLingo
+# NoQuitLingo
 
 [English](README.md) · 简体中文
 
-用自己喜欢的书、播客和有声书学英语。在 LumoraLingo 里，你可以边读边查词，结合上下文读懂难句，再通过间隔复习巩固学过的内容。
+用自己喜欢的书、播客和有声书学英语。在 NoQuitLingo 里，你可以边读边查词，结合上下文读懂难句，再通过间隔复习巩固学过的内容。
 
 ## 产品演示
 
 https://github.com/user-attachments/assets/4e538cae-6569-4207-9d15-12c7363db6d4
 
-从 **0:40** 开始，看看如何用 [LumoraLingo Chrome 扩展](https://lumoralingo.com/extension)在网页和 YouTube 字幕中查词。[查看扩展安装说明](https://github.com/lumoralingo/lumoralingo-browser-extension#installation)。
+从 **0:40** 开始，看看如何用 [NoQuitLingo Chrome 扩展](https://noquitlingo.com/extension)在网页和 YouTube 字幕中查词。[查看扩展安装说明](https://github.com/NoQuitLingo/noquitlingo-browser-extension#installation)。
 
 ## 安装
 
@@ -16,11 +16,11 @@ https://github.com/user-attachments/assets/4e538cae-6569-4207-9d15-12c7363db6d4
 
 在 Linux 服务器上安装 Docker Engine 和 Docker Compose（2.30 或更高版本）。详见[服务器要求与 HTTPS 配置](deploy/self-host/README.md)。
 
-**1. 下载安装脚本。** 在服务器上进入有写入权限的目录，从 GitHub 下载[安装脚本](https://github.com/lumoralingo/lumoralingo/blob/self-host-downloads/install.sh)：
+**1. 下载安装脚本。** 在服务器上进入有写入权限的目录，从 GitHub 下载[安装脚本](https://github.com/NoQuitLingo/noquitlingo/blob/self-host-downloads/install.sh)：
 
 ```bash
 curl --fail --output lumora-install.sh \
-  https://raw.githubusercontent.com/lumoralingo/lumoralingo/refs/heads/self-host-downloads/install.sh
+  https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/self-host-downloads/install.sh
 ```
 
 **2. 安装 `lumora` 命令。** 下载完成后，可以先查看 `lumora-install.sh` 的内容，然后在同一目录下运行：
@@ -29,7 +29,7 @@ curl --fail --output lumora-install.sh \
 sudo bash lumora-install.sh
 ```
 
-**3. 启动 LumoraLingo。** 在同一台服务器上运行以下命令，按提示配置 HTTPS：
+**3. 启动 NoQuitLingo。** 在同一台服务器上运行以下命令，按提示配置 HTTPS：
 
 ```bash
 sudo lumora install
@@ -73,6 +73,6 @@ sudo lumora install
 
 ## 许可证
 
-除非另有说明，LumoraLingo 的原创源代码仅采用 GNU Affero 通用公共许可证第 3 版（`AGPL-3.0-only`）授权。详见 [`LICENSE`](LICENSE)。
+除非另有说明，NoQuitLingo 的原创源代码仅采用 GNU Affero 通用公共许可证第 3 版（`AGPL-3.0-only`）授权。详见 [`LICENSE`](LICENSE)。
 
 如需单独的商业授权，可向著作权人咨询。第三方依赖、模型、数据、字体及其他随附资源仍受各自许可证约束，不因本仓库采用 AGPL 而改用该许可证。

@@ -1,4 +1,4 @@
-# Contributing to LumoraLingo
+# Contributing to NoQuitLingo
 
 We welcome bug reports, feature proposals, code fixes, documentation
 improvements, and help adding or improving translations.

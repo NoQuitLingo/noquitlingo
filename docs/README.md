@@ -1,4 +1,4 @@
-# LumoraLingo Documentation
+# NoQuitLingo Documentation
 
 `docs/` contains the project's maintained engineering guidance, operational runbooks, and historical design records. Current behavior is defined by application code and the matching playbook; historical plans explain why a decision was made but do not override current contracts.
 

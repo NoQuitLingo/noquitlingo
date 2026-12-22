@@ -1,6 +1,6 @@
-# LumoraLingo Single-host Runtime
+# NoQuitLingo Single-host Runtime
 
-LumoraLingo runs on one Linux Docker Compose host. App Releases are described by
+NoQuitLingo runs on one Linux Docker Compose host. App Releases are described by
 small manifests; App and Gateway images arrive either through a local Docker
 archive or a registry. PostgreSQL and protected data remain host-owned runtime
 state.
@@ -655,7 +655,7 @@ User-Agent and update the enabled provider list, for example:
 PODCAST_DISCOVERY_ENABLED_PROVIDERS=apple,podcast_index
 PODCAST_INDEX_API_KEY='<secret>'
 PODCAST_INDEX_API_SECRET='<secret>'
-PODCAST_INDEX_USER_AGENT=LumoraLingo/<deployed-version> (<operator-contact>)
+PODCAST_INDEX_USER_AGENT=NoQuitLingo/<deployed-version> (<operator-contact>)
 ```
 
 Keep the outer single quotes around credentials containing `$`, `#`, or spaces.

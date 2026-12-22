@@ -1,14 +1,14 @@
-# LumoraLingo
+# NoQuitLingo
 
 English · [简体中文](README.zh-CN.md)
 
-LumoraLingo helps you learn English with your own books, podcasts, and audiobooks. Look up words as you read, study sentences in context, and review what you've learned.
+NoQuitLingo helps you learn English with your own books, podcasts, and audiobooks. Look up words as you read, study sentences in context, and review what you've learned.
 
 ## Demo
 
 https://github.com/user-attachments/assets/7ba2e26e-55a9-406a-8ee2-5d1e8a29e944
 
-The [LumoraLingo Chrome extension](https://lumoralingo.com/extension) walkthrough starts at **0:40**. [Install the extension from GitHub](https://github.com/lumoralingo/lumoralingo-browser-extension#installation).
+The [NoQuitLingo Chrome extension](https://noquitlingo.com/extension) walkthrough starts at **0:40**. [Install the extension from GitHub](https://github.com/NoQuitLingo/noquitlingo-browser-extension#installation).
 
 ## Installation
 
@@ -16,11 +16,11 @@ The [LumoraLingo Chrome extension](https://lumoralingo.com/extension) walkthroug
 
 Use a Linux server running Docker Engine with Docker Compose 2.30 or newer. See the [server requirements and HTTPS setup](deploy/self-host/README.md).
 
-**1. Download the installer.** From a writable directory on the server, download the [installer from GitHub](https://github.com/lumoralingo/lumoralingo/blob/self-host-downloads/install.sh):
+**1. Download the installer.** From a writable directory on the server, download the [installer from GitHub](https://github.com/NoQuitLingo/noquitlingo/blob/self-host-downloads/install.sh):
 
 ```bash
 curl --fail --output lumora-install.sh \
-  https://raw.githubusercontent.com/lumoralingo/lumoralingo/refs/heads/self-host-downloads/install.sh
+  https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/self-host-downloads/install.sh
 ```
 
 **2. Install the `lumora` command.** Once the download succeeds, you can inspect `lumora-install.sh` before running it from the same directory:
@@ -29,7 +29,7 @@ curl --fail --output lumora-install.sh \
 sudo bash lumora-install.sh
 ```
 
-**3. Start LumoraLingo.** Run this on the same server and follow the HTTPS prompts:
+**3. Start NoQuitLingo.** Run this on the same server and follow the HTTPS prompts:
 
 ```bash
 sudo lumora install
@@ -73,7 +73,7 @@ See the [Contributing guide](CONTRIBUTING.md) for how to report issues and open 
 
 ## License
 
-Unless otherwise noted, LumoraLingo's original source code is licensed under
+Unless otherwise noted, NoQuitLingo's original source code is licensed under
 the GNU Affero General Public License v3.0 only (`AGPL-3.0-only`). See
 [`LICENSE`](LICENSE).
 

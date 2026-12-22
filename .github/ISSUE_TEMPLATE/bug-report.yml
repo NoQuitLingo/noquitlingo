@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Search [open and closed issues](https://github.com/lumoralingo/lumoralingo/issues?q=is%3Aissue) before filing.
+        Search [open and closed issues](https://github.com/NoQuitLingo/noquitlingo/issues?q=is%3Aissue) before filing.
 
         Issues are visible to everyone with repository access. Do not post credentials, personal data, private URLs, or private learning content. Contact a maintainer privately about suspected security vulnerabilities instead of opening an issue.
 
@@ -59,9 +59,9 @@ body:
   - type: dropdown
     id: deployment
     attributes:
-      label: How are you running LumoraLingo?
+      label: How are you running NoQuitLingo?
       options:
-        - LumoraLingo hosted service
+        - NoQuitLingo hosted service
         - Self-hosted server
         - Desktop Local-Only
         - Development checkout

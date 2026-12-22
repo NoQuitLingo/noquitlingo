@@ -462,12 +462,12 @@ changes, and source verification belongs before deployment.
 
 ### GitHub-hosted installer
 
-Publish the generated download files as ordinary Git files at the root of the `self-host-downloads` branch in `lumoralingo/lumoralingo`. No installer route is needed on the website or backend. The source file `deploy/self-host/install-public.sh` is a template, not the file users run.
+Publish the generated download files as ordinary Git files at the root of the `self-host-downloads` branch in `NoQuitLingo/noquitlingo`. No installer route is needed on the website or backend. The source file `deploy/self-host/install-public.sh` is a template, not the file users run.
 
 From the release source checkout, point `DIST` at a staging directory containing the previous distribution (empty for the first release). Keep the signing key outside it. Run `runtime` for a new Runtime, `release` for a new App Release, or both for the first publication:
 
 ```bash
-base=https://raw.githubusercontent.com/lumoralingo/lumoralingo/refs/heads/self-host-downloads
+base=https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/self-host-downloads
 python scripts/build_self_host_downloads.py runtime --output "$DIST" --base-url "$base" --public-key "$RELEASE_PUBLIC_KEY"
 python scripts/build_self_host_downloads.py release --output "$DIST" --private-key "$RELEASE_PRIVATE_KEY" "$AMD64_RELEASE_DIR" "$ARM64_RELEASE_DIR"
 ```

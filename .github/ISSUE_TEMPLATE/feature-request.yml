@@ -1,11 +1,11 @@
 name: Feature request
-description: Suggest an addition or improvement to LumoraLingo.
+description: Suggest an addition or improvement to NoQuitLingo.
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
-        Search [open and closed issues](https://github.com/lumoralingo/lumoralingo/issues?q=is%3Aissue) before filing. If you find a matching proposal, add your use case there.
+        Search [open and closed issues](https://github.com/NoQuitLingo/noquitlingo/issues?q=is%3Aissue) before filing. If you find a matching proposal, add your use case there.
 
         Do not include personal data, account details, or private learning content in examples.
 

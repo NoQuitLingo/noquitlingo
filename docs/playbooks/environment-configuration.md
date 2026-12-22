@@ -81,8 +81,8 @@ Enable Turnstile on the hosted service with backend-owned configuration:
 AUTH_TURNSTILE_REQUIRED=true
 TURNSTILE_SITE_KEY='your-public-site-key'
 TURNSTILE_SECRET_KEY='your-private-widget-secret'
-TURNSTILE_ALLOWED_HOSTNAMES='["app.lumoralingo.com"]'
-AUTH_CHALLENGE_PAGE_URL='https://app.lumoralingo.com/auth/bot-check'
+TURNSTILE_ALLOWED_HOSTNAMES='["app.noquitlingo.com"]'
+AUTH_CHALLENGE_PAGE_URL='https://app.noquitlingo.com/auth/bot-check'
 ```
 
 Use the actual hostnames configured on that environment's existing widget. Keep
