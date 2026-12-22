@@ -914,9 +914,10 @@ function ReadyReadingScreen({
   const [visibleSentenceIndex, setVisibleSentenceIndex] = useState<
     number | null
   >(null);
-  const [activityReadyPageSource, setActivityReadyPageSource] = useState<
-    string | null
-  >(null);
+  const [readyPage, setReadyPage] = useState<VisiblePageReadinessEvent | null>(
+    null,
+  );
+  const continuingSourceRef = useRef<string | null>(null);
   const visibleSentenceIndexRef = useRef<number | null>(null);
   const readingReviewContextSequenceRef = useRef(0);
   visibleSentenceIndexRef.current = visibleSentenceIndex;
@@ -1812,6 +1813,7 @@ function ReadyReadingScreen({
         if (readerProgressOwnerKeyRef.current && isReaderScrollingRef.current) {
           rendererRef.current?.publishCurrentAnchor();
         }
+        continuingSourceRef.current = null;
         setIsReaderFocused(false);
         flushReadingOnBlur({ flushProgress, flushActivity });
       };
@@ -2040,7 +2042,7 @@ function ReadyReadingScreen({
     !shouldSuppressAnchorReportForRestore(restorePhase) &&
     (!isContentReviewMode || targetLocatorReady) &&
     (isPageReader
-      ? activityReadyPageSource === articleSourceId
+      ? readyPage?.sourceId === articleSourceId
       : visibleSentenceIndex !== null);
   const recordActiveLearning = useActiveLearning(
     readerPositionReady,
@@ -2508,7 +2510,7 @@ function ReadyReadingScreen({
       !isContentReviewMode &&
       readerBootstrapReady &&
       article?.source_type === "epub" &&
-      (!isPageReader || activityReadyPageSource === articleSourceId)
+      (!isPageReader || readyPage?.sourceId === articleSourceId)
       ? articleSourceId
       : undefined,
     "reading",
@@ -2962,6 +2964,7 @@ function ReadyReadingScreen({
 
   const handleVisibleSentenceChange = useCallback(
     (sentenceIndex: number) => {
+      if (continuingSourceRef.current === articleSourceId) return;
       const normalizedSourceId = articleSourceId.trim();
       const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
       const hasSentenceResume =
@@ -3008,13 +3011,37 @@ function ReadyReadingScreen({
   const handleVisiblePageReadyChange = useCallback(
     (event: VisiblePageReadinessEvent) => {
       if (event.sourceId === articleSourceId)
-        setActivityReadyPageSource(event.ready ? event.sourceId : null);
+        setReadyPage(event.ready ? event : null);
     },
     [articleSourceId],
   );
+  // A single image may never scroll. Its visible image load, not the initial
+  // page selection or a preload, is the first real view of its last page.
+  useEffect(() => {
+    if (
+      !isPageReader ||
+      readyPage?.pageCount !== 1 ||
+      !readerPositionReady ||
+      !entryVisible ||
+      !isReaderFocused ||
+      isContentReviewMode
+    )
+      return;
+    claimReaderProgressOwnership();
+    trackPageView(0, { immediate: true });
+  }, [
+    claimReaderProgressOwnership,
+    entryVisible,
+    isContentReviewMode,
+    isPageReader,
+    isReaderFocused,
+    readerPositionReady,
+    readyPage?.pageCount,
+    trackPageView,
+  ]);
   const handleVisiblePageChange = useCallback(
     (event: VisiblePageProgressEvent) => {
-      if (preloading) return;
+      if (preloading || continuingSourceRef.current === event.sourceId) return;
       recordReadingPreviewDiagnostic("page.visible", {
         measurements: {
           page_index: event.pageIndex,
@@ -3024,7 +3051,7 @@ function ReadyReadingScreen({
       const progressSuppressed = shouldSuppressAnchorReportForRestore(
         restorePhaseRef.current,
       );
-      if (progressSuppressed) {
+      if (progressSuppressed || event.pageCount === 1) {
         return;
       }
       if (event.sourceId) {
@@ -3735,6 +3762,38 @@ function ReadyReadingScreen({
       restorePhase,
       router,
       tocItems,
+    ],
+  );
+
+  const handleSectionContinuation = useCallback(
+    async (sourceId: string) => {
+      // Page readers also use this callback for Previous. TOC jumps go
+      // directly to handleNavigateToSourceId and never imply completion.
+      if (sourceId !== nextPageSection?.sourceId || isContentReviewMode) {
+        handleNavigateToSourceId(sourceId);
+        return;
+      }
+      if (!chapterNavigation.isFocused()) return;
+      // A late scroll/blur measurement must not replace the terminal anchor.
+      continuingSourceRef.current = articleSourceId;
+      try {
+        const saved = await reader.saveChapterEnd();
+        if (continuingSourceRef.current !== articleSourceId) return;
+        if (!saved) throw new Error("Could not save the chapter end");
+        handleNavigateToSourceId(sourceId);
+      } catch (error) {
+        continuingSourceRef.current = null;
+        // Let the existing continuation footer offer retry without leaving.
+        throw error;
+      }
+    },
+    [
+      articleSourceId,
+      chapterNavigation,
+      handleNavigateToSourceId,
+      isContentReviewMode,
+      nextPageSection?.sourceId,
+      reader.saveChapterEnd,
     ],
   );
 
@@ -4541,7 +4600,7 @@ function ReadyReadingScreen({
                             }
                           : null
                       }
-                      onNavigateToSection={handleNavigateToSourceId}
+                      onNavigateToSection={handleSectionContinuation}
                       onImagePress={handleImagePress}
                       onVisiblePageChange={handleVisiblePageChange}
                       onVisiblePageReadyChange={handleVisiblePageReadyChange}
@@ -4602,7 +4661,7 @@ function ReadyReadingScreen({
                       initialSentenceIndex={resumeSentenceIndex}
                       onUserScrollBegin={handleReaderUserScrollBegin}
                       nextSection={proseNextSection}
-                      onNavigateToSection={handleNavigateToSourceId}
+                      onNavigateToSection={handleSectionContinuation}
                     />
                   ) : (
                     <NativeReadingRenderer
@@ -4695,7 +4754,7 @@ function ReadyReadingScreen({
                       }
                       initialSentenceIndex={resumeSentenceIndex}
                       nextSection={chapter ? undefined : proseNextSection}
-                      onNavigateToSection={handleNavigateToSourceId}
+                      onNavigateToSection={handleSectionContinuation}
                     />
                   )}
                 </View>

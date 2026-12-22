@@ -187,6 +187,7 @@ export function navigationContinueLocalResource(
         ).map((row) => [row.id, row.value as unknown as SourceShelfItem]),
       );
       const local: NavigationContinueItem[] = [];
+      const localReadingIds = new Set<string>();
       const binding = createReadingProgressBinding(
         context.scope,
         () =>
@@ -200,7 +201,19 @@ export function navigationContinueLocalResource(
           identity: entry.bookmarkIdentity,
           signal: context.signal,
         });
-        if (!saved || saved.value.completed) continue;
+        if (!saved) continue;
+        const { anchor, completed, pending, confirmed } = saved.value;
+        // Opening a reader seeds position zero even when the server has no
+        // progress. Don't invent a card or override a real server position.
+        if (!completed && anchor.index === 0 && !pending && !confirmed)
+          continue;
+        // A terminal bookmark supersedes a stale server card even offline.
+        // Leave confirmed manual completions at earlier positions to the
+        // server: they can be undone independently of the bookmark.
+        const atEnd = anchor.index + 1 === entry.bookmarkIdentity.total;
+        if (completed && !atEnd && !pending) continue;
+        localReadingIds.add(entry.sourceId);
+        if (completed || atEnd) continue;
         const existing = remoteReading.get(entry.sourceId);
         const pointer = shelfFor(entry.sourceId);
         const shelf = pointer && shelfItems.get(pointer.id);
@@ -221,21 +234,22 @@ export function navigationContinueLocalResource(
             chapter_title: entry.title,
             path: `/reading?source_id=${encodeURIComponent(entry.sourceId)}`,
           }),
-          // Match the server's whole-percent badge at the same position.
-          progress_percent: Math.round(
-            (100 * (saved.value.anchor.index + 1)) /
-              entry.bookmarkIdentity.total,
+          progress_percent: Math.min(
+            99,
+            Math.round(
+              (100 * (anchor.index + 1)) / entry.bookmarkIdentity.total,
+            ),
           ),
         });
       }
-      const ids = new Set(local.map((item) => item.source_id));
       const items = [
         ...local,
         ...remoteItems.filter(
           (item) =>
             item.source_type !== "epub" ||
             item.mode !== "reading" ||
-            !ids.has(item.source_id),
+            !item.source_id ||
+            !localReadingIds.has(item.source_id),
         ),
       ];
       // Advance only the latest eligible chapter. Giving every chapter the same

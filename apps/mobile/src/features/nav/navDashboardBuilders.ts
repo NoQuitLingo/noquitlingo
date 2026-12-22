@@ -3,6 +3,7 @@ import {
   applyEpubNextChapterHandoff,
   getContinueDisplayText,
   getContentDisplayTitle,
+  getEpubContinueChapterDisplay,
   groupEpubContinueItems,
 } from "@lumoralingo/shared";
 import type {
@@ -258,9 +259,14 @@ export function buildContinueItems({
       : defaultModeBadge;
 
     let chapterBadge: string | undefined;
-    if (record.source_type === "epub" && typeof record.source_id === "string") {
-      const rawIndex = Number(record.source_id.split(":")[2]);
-      if (Number.isFinite(rawIndex) && rawIndex >= 0) {
+    if (record.source_type === "epub") {
+      // The spine index also counts front matter and image-only entries.
+      chapterBadge =
+        record.chapter_title?.trim() ||
+        getEpubContinueChapterDisplay(record.subtitle) ||
+        undefined;
+      const rawIndex = Number(record.source_id?.split(":")[2]);
+      if (!chapterBadge && Number.isFinite(rawIndex) && rawIndex >= 0) {
         chapterBadge = t("navigation:dashboard.continue.chapter", {
           number: formatNumber(Math.floor(rawIndex) + 1),
         });
@@ -301,10 +307,14 @@ export function buildContinueItems({
       sourceId: record.source_card_id,
     };
 
-    return applyEpubNextChapterHandoff(record, nextItem, (chapterNumber) =>
-      t("navigation:dashboard.continue.chapter", {
-        number: formatNumber(chapterNumber),
-      }),
+    return applyEpubNextChapterHandoff(
+      record,
+      nextItem,
+      (chapterNumber) =>
+        record.next_chapter_handoff?.completed_chapter_title?.trim() ||
+        t("navigation:dashboard.continue.chapter", {
+          number: formatNumber(chapterNumber),
+        }),
     );
   });
 

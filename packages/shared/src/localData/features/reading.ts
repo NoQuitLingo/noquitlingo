@@ -8,7 +8,13 @@ import type { ReadingCore } from "../../clientCache/resources/readingCore";
 import type { ClientReadCache } from "../../clientCache/clientReadCache";
 import type { ChapterDeliveryTransport } from "../../clientCache/chapterDelivery";
 import type { EpubTocItem } from "../../utils/epubToc";
+import { getPlatformAdapter } from "../../platform/adapter";
 import { readingBookmarkIdentity } from "../../utils/readingBookmarkController";
+import {
+  readReadingBookmark,
+  type ReadingBookmarkIdentity,
+} from "../../utils/readingBookmarkStore";
+import { createReadingProgressBinding } from "../../utils/readingProgressBinding";
 import {
   LocalDataError,
   type LocalBatch,
@@ -376,15 +382,63 @@ export async function rememberActiveReading(
 
 // Recent history is deliberately bounded; prepared neighbors never become new
 // roots, so ordinary preparation cannot recursively download a whole book.
-const recentReadingLimit = 20;
+function recentReadingEntries(context: LocalReadContext) {
+  return context.query({
+    collection: "open-targets",
+    parent: "reading:entries",
+    limit: 20,
+  });
+}
+
+// A chapter switch can beat both upload and directory refresh. Show the
+// durable finish without writing unconfirmed positions into the catalog.
+async function withRecentChapterEnds(context: LocalReadContext, data: unknown) {
+  const storage = getPlatformAdapter()?.storage;
+  const directory = object(data);
+  const revision = directory.document_revision;
+  if (!storage || !revision || !Array.isArray(directory.units)) return data;
+  const units = directory.units.map(object);
+  const positions = new Map(
+    units.map((unit, index) => [unit.source_id, index]),
+  );
+  const recent = await recentReadingEntries(context);
+  const binding = createReadingProgressBinding(
+    context.scope,
+    () => !context.signal.aborted,
+  );
+  for (const entry of recent.records) {
+    if (entry.revision !== revision) continue;
+    const identity = recordObject(entry)?.bookmarkIdentity as
+      ReadingBookmarkIdentity | undefined;
+    if (!identity || identity.documentRevision !== revision) continue;
+    const index = positions.get(identity.sourceId);
+    if (index === undefined) continue;
+    const unit = units[index];
+    if (unit.status === "completed" || unit.progress_total !== identity.total)
+      continue;
+    const saved = await readReadingBookmark({
+      storage,
+      binding,
+      identity,
+      signal: context.signal,
+    }).catch((error) => {
+      // A failed bookmark read must not make the entire directory unusable.
+      if (context.signal.aborted) throw error;
+      return null;
+    });
+    if (
+      saved?.value.completed &&
+      saved.value.anchor.index + 1 === identity.total
+    )
+      units[index] = { ...unit, status: "completed" };
+  }
+  return { ...directory, units, articles: units };
+}
+
 async function readingPreparationRoots(context: LocalReadContext) {
   const active = (await readRecord(context, "open-targets", "reading:active"))
     ?.value as { sourceId?: string; documentRevision?: string } | undefined;
-  const recent = await context.query({
-    collection: "open-targets",
-    parent: "reading:entries",
-    limit: recentReadingLimit,
-  });
+  const recent = await recentReadingEntries(context);
   return [
     ...(active?.sourceId && active.documentRevision
       ? [{ sourceId: active.sourceId, revision: active.documentRevision }]
@@ -519,11 +573,11 @@ export function registerReadingPreparation(
       },
     };
     const local = await readUnits(context, item, options);
-    if (local) {
-      void runtime.synchronize(resource).catch(() => undefined);
-      return local;
-    }
-    return acquire(context);
+    if (local) void runtime.synchronize(resource).catch(() => undefined);
+    const data = local ?? (await acquire(context));
+    return (options.mode ?? "reading") === "reading"
+      ? withRecentChapterEnds(context, data)
+      : data;
   });
   const prepareDirectory = async (
     context: LocalReadContext,

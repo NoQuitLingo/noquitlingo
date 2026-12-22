@@ -231,6 +231,11 @@ export function useCachedArticleReader(
         : undefined,
     [binding, writerOwner],
   );
+  const saveChapterEnd = useCallback(async () => {
+    if (!writerBinding?.isCurrent() || !data.bookmark) return false;
+    const saved = await data.bookmark.saveChapterEnd();
+    return saved && writerBinding.isCurrent();
+  }, [data.bookmark, writerBinding]);
   const restoration = useMemo(
     () => ({ seeded: false, suppressed: false }),
     [writerOwner],
@@ -278,6 +283,7 @@ export function useCachedArticleReader(
       ? getArticleReaderErrorDescriptor(data.error)
       : null,
     errorCode: data.error ? getArticleReaderErrorCode(data.error) : null,
+    saveChapterEnd,
     progressLocalFailure: data.bookmarkState.localFailure,
     retryProgress: data.bookmark?.retryLocal ?? actions.retry,
     learningStateReady: data.learningStateReady,
