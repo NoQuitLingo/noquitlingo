@@ -75,7 +75,7 @@ export const DeviceOnlyFeatureUnavailable: Story = {
     <MemoryRouter>
       <OfflineRequirementState
         title="Connect to a server to continue"
-        description="This feature isn't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue."
+        description="This feature isn't available with device-only storage yet. Connect to NoQuitLingo Cloud or a self-hosted server to continue."
       />
     </MemoryRouter>
   ),

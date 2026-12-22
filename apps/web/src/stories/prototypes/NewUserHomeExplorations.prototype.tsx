@@ -1150,7 +1150,7 @@ export function NewUserHomeExplorationsPrototype({
       <header className="border-b border-border-default bg-surface-card/80">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-6 py-4 lg:px-10">
           <AppTitlebarBrand
-            ariaLabel="LumoraLingo home"
+            ariaLabel="NoQuitLingo home"
             onClick={() => setDestination(null)}
           />
           <nav aria-label="Main navigation">

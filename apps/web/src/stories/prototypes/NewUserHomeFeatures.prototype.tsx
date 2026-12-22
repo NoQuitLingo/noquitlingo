@@ -605,7 +605,7 @@ export function NewUserHomeFeaturesPrototype({
       <div className="grid items-center gap-10 py-8 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:py-14">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
-            Welcome to LumoraLingo
+            Welcome to NoQuitLingo
           </p>
           <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
             {selected.title}

@@ -34,7 +34,7 @@ type Story = StoryObj<typeof meta>;
 const noop = () => {};
 const asyncNoop = async () => {};
 
-const podcastArtwork = new URL("/lumoralingo-icon-bubble.svg", import.meta.url)
+const podcastArtwork = new URL("/noquitlingo-icon-bubble.svg", import.meta.url)
   .href;
 
 const fixtureEpisode = {
@@ -200,7 +200,7 @@ const searchChannelFixtures: PodcastDiscoveryEntry[] = [
   {
     itunes_id: 1001,
     title: "Clear Speech Daily",
-    author: "Lumora Studio",
+    author: "NoQuitLingo Studio",
     genre: "Education",
     episode_count: 214,
     rss_url: "https://example.test/clear-speech.xml",
@@ -521,7 +521,7 @@ export const EpisodeSwipeActions: Story = {
     <div className="min-h-screen bg-surface-canvas p-6">
       <StorySection
         title="EpisodeSwipeCard"
-        description="Mobile-only swipe rail in the Lumora Mobile Web viewport. Use a touch gesture to test it."
+        description="Mobile-only swipe rail in the NoQuitLingo Mobile Web viewport. Use a touch gesture to test it."
       >
         <SwipeCardFixture />
       </StorySection>

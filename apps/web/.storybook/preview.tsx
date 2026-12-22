@@ -35,7 +35,7 @@ const preview: Preview = {
   loaders: [async () => ({ i18nRuntime: await storyI18nRuntime })],
   globalTypes: {
     theme: {
-      description: "Active LumoraLingo theme",
+      description: "Active NoQuitLingo theme",
       toolbar: {
         icon: "paintbrush",
         items: [
