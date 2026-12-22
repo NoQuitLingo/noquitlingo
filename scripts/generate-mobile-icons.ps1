@@ -1,5 +1,5 @@
 param(
-  [string]$SymbolSvg = "assets/brand/lumora-lingo-symbol-mono.svg",
+  [string]$SymbolSvg = "assets/brand/noquitlingo-symbol-mono.svg",
   [string]$AdaptiveIcon = "apps/mobile/assets/adaptive-icon.png",
   [int]$CanvasSize = 1024,
   [int]$TargetSymbolHeight = 484,
