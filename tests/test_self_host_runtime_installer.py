@@ -490,6 +490,6 @@ def test_runtime_installer_keeps_newer_active_runtime(tmp_path: Path) -> None:
     )
 
     assert second.returncode == 0, second.stderr
-    assert "Kept newer Lumora runtime" in second.stdout
+    assert "Kept newer NoQuitLingo runtime" in second.stdout
     version = (RUNTIME_SOURCE / "runtime-version").read_text(encoding="utf-8").strip()
     assert (root / "active-runtime").resolve().name == version

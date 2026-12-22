@@ -38,7 +38,7 @@ terminal on the Linux Docker host:
 sudo lumora install
 ```
 
-Choose a public domain or IPv4 address. For IPv4, Lumora looks up the host’s
+Choose a public domain or IPv4 address. For IPv4, NoQuitLingo looks up the host’s
 likely public address with ipify; confirm it or enter the address clients use.
 Choose one HTTPS setup:
 
@@ -47,24 +47,24 @@ Choose one HTTPS setup:
   renewal. The root cron job must reach the same Docker Engine as setup. Public
   IPv4 requires Certbot 5.4 or newer. If TCP 80 is occupied,
   configure the existing service to serve `/.well-known/acme-challenge/` from
-  the directory Lumora prints, or choose another option. Lumora never stops
+  the directory NoQuitLingo prints, or choose another option. NoQuitLingo never stops
   or edits that service. If host-wide Certbot settings can affect issuance or
   renewal, use your existing certificate or proxy instead.
 - **Certificate files:** Provide a trusted full chain and its unencrypted
   private key. The certificate must cover the chosen domain or IPv4 address and
-  be trusted by your client devices. Lumora stores a private copy.
+  be trusted by your client devices. NoQuitLingo stores a private copy.
 - **Existing HTTPS reverse proxy (domain only):** Requires Docker Engine 28 or
-  newer. Route the hostname to the `http://127.0.0.1:<port>` destination Lumora
+  newer. Route the hostname to the `http://127.0.0.1:<port>` destination NoQuitLingo
   prints. Forward all paths and WebSocket upgrades. Your host proxy owns TLS;
-  Lumora does not edit or reload its configuration.
+  NoQuitLingo does not edit or reload its configuration.
 
 For either direct HTTPS option, enter a free TCP port or press Enter to choose a
 random free port in `20000–29999`. Automatic HTTPS reserves TCP 80 for certificate
-validation, so choose a different HTTPS port. Lumora publishes only the chosen
+validation, so choose a different HTTPS port. NoQuitLingo publishes only the chosen
 port and saves it in `shared/.env`. Allow or forward it yourself if needed.
 
 Guided setup also needs `curl`, OpenSSL, and `ss`. It never changes firewall or
-router settings or offers public HTTP instead of HTTPS. After Lumora checks TLS
+router settings or offers public HTTP instead of HTTPS. After NoQuitLingo checks TLS
 and verifies that the URL reaches this installation, copy the printed
 **Server address** (including any port). Use **Connect to my server** on desktop
 or **Sign-in options → Self-hosted server** on Android or iPhone. The installer
@@ -442,9 +442,9 @@ remains available for observation.
 
 ## HTTPS
 
-For guided automatic HTTPS, Lumora rehearses renewal before starting the App
+For guided automatic HTTPS, NoQuitLingo rehearses renewal before starting the App
 and schedules `lumora renew-tls` four times a day. Keep the original public
-TCP 80 validation route available. A renewed certificate reloads only Lumora’s
+TCP 80 validation route available. A renewed certificate reloads only NoQuitLingo’s
 Gateway. For guided certificate files, renew externally and pass the new files
 with `sudo lumora renew-tls <fullchain.pem> <privkey.pem>`. Keep `connection/`
 with the other host configuration. In proxy mode, renew through your proxy.
@@ -564,7 +564,7 @@ per day through its systemd timer, Snap timer, or cron integration.
 
 An existing Certbot lineage can retain `authenticator = standalone` and hooks
 that stop Gateway before renewal and run `lumora compose up ... gateway` after
-it. Updating Lumora does not rewrite operator-owned Certbot configuration.
+it. Updating NoQuitLingo does not rewrite operator-owned Certbot configuration.
 These hooks interrupt ingress, and older Runtimes can start the retired `app`
 slot instead of the active blue/green backend. Certificate renewal can succeed
 while the post-hook fails and leaves Gateway stopped; inspect hook errors as

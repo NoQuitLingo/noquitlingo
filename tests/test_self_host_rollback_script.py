@@ -726,7 +726,7 @@ def test_held_update_internal_health_failure_leaves_maintenance(tmp_path: Path) 
     assert (root / "previous").resolve().name == "v2.0.0"
     assert (root / "shared/maintenance/enabled").exists()
     assert "App is not database-ready" in result.stderr
-    assert "LumoraLingo remains in maintenance" in result.stderr
+    assert "NoQuitLingo remains in maintenance" in result.stderr
     docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
     assert "exec -T gateway wget" not in docker_log
 
@@ -753,7 +753,7 @@ def test_resume_checks_health_without_migration_rotation_or_cleanup(
 
     docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
     assert result.returncode == 0, result.stderr + docker_log
-    assert "Resumed LumoraLingo v2.0.0" in result.stdout
+    assert "Resumed NoQuitLingo v2.0.0" in result.stdout
     assert not marker.exists()
     assert [(root / name).readlink() for name in ("current", "previous")] == links
     assert retained.is_dir()
@@ -812,7 +812,7 @@ def test_resume_health_failure_leaves_maintenance(
 
     assert result.returncode != 0
     assert error in result.stderr
-    assert "LumoraLingo remains in maintenance" in result.stderr
+    assert "NoQuitLingo remains in maintenance" in result.stderr
     assert "Recover:" not in result.stderr
     assert marker.exists()
     assert (root / "current").resolve().name == "v2.0.0"
@@ -1015,7 +1015,7 @@ def test_manifest_migration_failure_recovers_old_release(tmp_path: Path) -> None
     assert result.returncode != 0
     assert "Alembic upgrade failed" in result.stderr
     assert "Safety backup:" in result.stderr
-    assert "Automatically restored LumoraLingo v2.0.0" in result.stderr
+    assert "Automatically restored NoQuitLingo v2.0.0" in result.stderr
     assert (root / "current").resolve().name == "v2.0.0"
     assert (root / "previous").resolve().name == "v1.0.0"
     assert not (root / "shared/maintenance/enabled").exists()
@@ -1062,7 +1062,7 @@ def test_failed_maintenance_update_recovers_on_source_revision(
 
     assert result.returncode != 0
     assert error in result.stderr
-    assert "Automatically restored LumoraLingo v2.0.0" in result.stderr
+    assert "Automatically restored NoQuitLingo v2.0.0" in result.stderr
     assert (root / "current").resolve().name == "v2.0.0"
     assert (root / "previous").resolve().name == "v1.0.0"
     assert not (root / "shared/maintenance/enabled").exists()
@@ -1093,7 +1093,7 @@ def test_failed_migration_keeps_maintenance_if_recovery_is_unsafe(
 
     assert result.returncode != 0
     assert error in result.stderr
-    assert "LumoraLingo remains in maintenance" in result.stderr
+    assert "NoQuitLingo remains in maintenance" in result.stderr
     assert (root / "current").resolve().name == "v3.0.0"
     assert (root / "previous").resolve().name == "v2.0.0"
     assert (root / "shared/maintenance/enabled").exists()
@@ -1427,6 +1427,6 @@ def test_rollback_health_failure_keeps_maintenance_and_prints_recovery(
     assert (root / "current").resolve().name == "v1.0.0"
     assert (root / "previous").resolve().name == "v2.0.0"
     assert (state / "downgraded").exists()
-    assert "LumoraLingo remains in maintenance." in result.stderr
+    assert "NoQuitLingo remains in maintenance." in result.stderr
     assert "Safety backup:" in result.stderr
     assert "Recover: lumora restore" in result.stderr

@@ -89,7 +89,7 @@ def test_automatic_setup_does_not_run_certbot_on_a_busy_port_without_a_route(
         input_text="1\nlearn.example.test\n1\nn\nq\n",
     )
     assert result.returncode == 1
-    assert "Lumora will not stop or edit that service" in result.stderr
+    assert "NoQuitLingo will not stop or edit that service" in result.stderr
     assert "Setup canceled before App installation" in result.stderr
     assert not (host / "shared").exists()
     assert not (host / "current").exists()
@@ -287,7 +287,7 @@ def test_interactive_install_shows_the_guide_after_skipping_admin(guided_shell):
     run, _, _ = guided_shell
     result = run(
         """
-        cmd_install() { echo 'Installed LumoraLingo.'; }
+        cmd_install() { echo 'Installed NoQuitLingo.'; }
         cmd_setup_admin() { echo 'Skipped admin setup. Run sudo lumora setup-admin to finish later.'; }
         main install
         """,
@@ -296,11 +296,11 @@ def test_interactive_install_shows_the_guide_after_skipping_admin(guided_shell):
     assert result.returncode == 0, result.stdout
     guide = run("main guide")
     assert guide.returncode == 0, guide.stderr
-    assert "LumoraLingo is ready!" not in guide.stdout
+    assert "NoQuitLingo is ready!" not in guide.stdout
     assert result.stdout.count(guide.stdout) == 1
     assert (
         result.stdout.index("sudo lumora setup-admin")
-        < result.stdout.index("✓ LumoraLingo is ready!")
+        < result.stdout.index("✓ NoQuitLingo is ready!")
         < result.stdout.index(guide.stdout)
         < result.stdout.index("sudo lumora guide")
     )
@@ -313,7 +313,7 @@ def test_interactive_install_shows_the_guide_after_skipping_admin(guided_shell):
         ("refused", "Could not connect"),
         ("trust", "Trusted HTTPS failed"),
         ("route", "returned HTTP 308"),
-        ("other-instance", "did not return this Lumora instance"),
+        ("other-instance", "did not return this NoQuitLingo instance"),
         ("valid", None),
         ("interactive", None),
     ],

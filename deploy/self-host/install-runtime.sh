@@ -15,7 +15,7 @@ command -v flock >/dev/null 2>&1 || {
 mkdir -p -- "$lumora_root"
 exec 9>>"$lumora_root/.lifecycle.lock"
 flock -w 600 9 || {
-  echo "Timed out waiting for another Lumora lifecycle command." >&2
+  echo "Timed out waiting for another NoQuitLingo lifecycle command." >&2
   exit 1
 }
 
@@ -38,7 +38,7 @@ runtime_files=(
 )
 for required in "${runtime_files[@]}"; do
   [[ -f "$source_root/$required" ]] || {
-    echo "Missing Lumora runtime file: $source_root/$required" >&2
+    echo "Missing NoQuitLingo runtime file: $source_root/$required" >&2
     exit 1
   }
 done
@@ -54,7 +54,7 @@ fi
 
 version=$(tr -d '[:space:]' < "$source_root/runtime-version")
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-  echo "Invalid Lumora runtime version: $version" >&2
+  echo "Invalid NoQuitLingo runtime version: $version" >&2
   exit 1
 }
 
@@ -73,7 +73,7 @@ if [[ -L "$active_runtime" && -f "$active_runtime/runtime-version" ]]; then
 fi
 
 if [[ -f "$source_root/release-source" && "$selected_version" != "$version" ]]; then
-  echo "Lumora runtime $selected_version is already installed; use its matching installer." >&2
+  echo "NoQuitLingo runtime $selected_version is already installed; use its matching installer." >&2
   exit 1
 fi
 
@@ -111,7 +111,7 @@ runtime_files_match() {
 if [[ "$selected_version" == "$version" ]]; then
   for required in "${runtime_files[@]}"; do
     runtime_files_match "$source_root/$required" "$target/$required" || {
-      echo "Lumora runtime $version already exists with different content in $required; bump runtime-version." >&2
+      echo "NoQuitLingo runtime $version already exists with different content in $required; bump runtime-version." >&2
       exit 1
     }
   done
@@ -119,7 +119,7 @@ fi
 
 for required in "${runtime_files[@]}"; do
   [[ -f "$target/$required" ]] || {
-    echo "Installed Lumora runtime is incomplete: $target" >&2
+    echo "Installed NoQuitLingo runtime is incomplete: $target" >&2
     exit 1
   }
 done
@@ -145,7 +145,7 @@ ln -s "$active_runtime/lumora" "$temporary_bin"
 mv -Tf -- "$temporary_bin" "$lumora_bin"
 
 if [[ "$selected_version" == "$version" ]]; then
-  echo "Installed Lumora runtime $version."
+  echo "Installed NoQuitLingo runtime $version."
 else
-  echo "Kept newer Lumora runtime $selected_version; supplied version was $version."
+  echo "Kept newer NoQuitLingo runtime $selected_version; supplied version was $version."
 fi

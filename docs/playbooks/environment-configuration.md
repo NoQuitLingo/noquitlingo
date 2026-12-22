@@ -754,7 +754,7 @@ PODCAST_DISCOVERY_ENABLED_PROVIDERS=apple
 PODCAST_DISCOVERY_ALLOW_EXPLICIT=false
 PODCAST_INDEX_API_KEY='<secret>'
 PODCAST_INDEX_API_SECRET='<secret>'
-PODCAST_INDEX_USER_AGENT=LumoraLingo/<version> (<contact>)
+PODCAST_INDEX_USER_AGENT=NoQuitLingo/<version> (<contact>)
 ```
 
 `PODCAST_DISCOVERY_ENABLED_PROVIDERS` is the only provider-selection setting and

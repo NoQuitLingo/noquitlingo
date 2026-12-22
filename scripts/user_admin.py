@@ -42,7 +42,7 @@ async def get_db_session():
 
 @click.group()
 def cli():
-    """User administration CLI for LumoraLingo."""
+    """User administration CLI for NoQuitLingo."""
     pass
 
 
@@ -76,7 +76,7 @@ async def _setup_admin():
         click.echo("An administrator already exists. No accounts changed.")
         return
 
-    click.echo("Create your first LumoraLingo administrator.")
+    click.echo("Create your first NoQuitLingo administrator.")
     if settings.AUTH_EMAIL_VERIFICATION_ENABLED:
         click.echo(
             "This server requires email verification. Use an inbox you can access."

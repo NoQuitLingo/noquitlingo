@@ -693,7 +693,7 @@ class Settings(BaseSettings):
     PODCAST_DISCOVERY_ALLOW_EXPLICIT: bool = False
     PODCAST_INDEX_API_KEY: str = ""
     PODCAST_INDEX_API_SECRET: str = ""
-    PODCAST_INDEX_USER_AGENT: str = "LumoraLingo/1.0 (podcast-discovery)"
+    PODCAST_INDEX_USER_AGENT: str = "NoQuitLingo/1.0 (podcast-discovery)"
     # Private RSS endpoints are an explicit self-host opt-in because they widen SSRF exposure.
     PODCAST_ALLOW_PRIVATE_FEED_URLS: bool = False
     # Explicit operator trust in DNS destinations routed by the host (e.g. TUN).

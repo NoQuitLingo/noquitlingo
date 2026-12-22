@@ -54,7 +54,7 @@ finish() {
   fi
   cleanup_temporary_files
   if (( status != 0 )) && [[ -f "$MAINTENANCE_ROOT/enabled" ]]; then
-    echo "LumoraLingo remains in maintenance." >&2
+    echo "NoQuitLingo remains in maintenance." >&2
     echo "Inspect: lumora status" >&2
     echo "Logs:   lumora compose logs --tail=200 app dictionary-service gateway postgres" >&2
     if [[ -n "$LAST_BACKUP" ]]; then
@@ -229,7 +229,7 @@ ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,clip,podcast_transcription
   also enable Settings → Beta features → Live Assistant.
 
   More examples and troubleshooting:
-  https://github.com/lumoralingo/lumoralingo/tree/main/deploy/self-host#ai-setup
+  https://github.com/NoQuitLingo/noquitlingo/tree/main/deploy/self-host#ai-setup
 EOF
 }
 
@@ -370,7 +370,7 @@ fetch_release_file() {
 
 require_online_release_source() {
   [[ -f "$RELEASE_SOURCE" ]] || fail \
-    "Online releases are not configured. Install the Runtime with the Lumora bootstrap or pass a local Release."
+    "Online releases are not configured. Install the Runtime with the NoQuitLingo bootstrap or pass a local Release."
 }
 
 fetch_stable_release() {
@@ -444,7 +444,7 @@ stage_release_descriptor() {
   fi
   case "$contract" in
     single-host-v1)
-      minimum=$(bootstrap_value "$STAGED_RELEASE" MINIMUM_LUMORA_VERSION) || fail "Invalid minimum Lumora runtime version."
+      minimum=$(bootstrap_value "$STAGED_RELEASE" MINIMUM_LUMORA_VERSION) || fail "Invalid minimum NoQuitLingo runtime version."
       runtime_satisfies "$minimum" || fail "Release $version requires lumora >= $minimum; installed: $LUMORA_VERSION."
       ;;
     self-host-v2) ;;
@@ -602,7 +602,7 @@ compose_for() {
   [[ -d "$release" && -f "$release/release-bootstrap.env" ]] \
     || fail "Release metadata is incomplete: $release"
   [[ -f "$RUNTIME_ROOT/compose.yml" && -f "$RUNTIME_ROOT/compose.https.yml" ]] \
-    || fail "Lumora runtime Compose files are incomplete: $RUNTIME_ROOT"
+    || fail "NoQuitLingo runtime Compose files are incomplete: $RUNTIME_ROOT"
   [[ -f "$USER_ENV" ]] || fail "User configuration is missing: $USER_ENV"
   [[ -f "$RUNTIME_ENV" ]] || fail "Runtime configuration is missing: $RUNTIME_ENV"
   local -a files=(
@@ -1302,7 +1302,7 @@ cmd_install() {
     resume_guided_connection
     return
   fi
-  [[ ! -e "$CURRENT_LINK" && ! -L "$CURRENT_LINK" ]] || fail "LumoraLingo is already installed; use update."
+  [[ ! -e "$CURRENT_LINK" && ! -L "$CURRENT_LINK" ]] || fail "NoQuitLingo is already installed; use update."
   [[ ! -e "$USER_ENV" && ! -L "$USER_ENV" && ! -e "$RUNTIME_ENV" && ! -L "$RUNTIME_ENV" ]] || fail \
     "Existing Self-host configuration was found under $SHARED_ROOT; refusing to overwrite it."
   if [[ -n "$env_file" ]]; then
@@ -1355,7 +1355,7 @@ cmd_install() {
   start_application_services "$INSTALLED_RELEASE"
   complete_health "$INSTALLED_RELEASE"
   if [[ "$guided" == true ]]; then save_guided_pending; fi
-  echo "Installed LumoraLingo $(bootstrap_value "$INSTALLED_RELEASE" RELEASE_VERSION)."
+  echo "Installed NoQuitLingo $(bootstrap_value "$INSTALLED_RELEASE" RELEASE_VERSION)."
   if [[ "$guided" == true ]]; then
     finish_guided_connection "$INSTALLED_RELEASE"
   elif [[ "$generated_env" == true ]]; then
@@ -1381,7 +1381,7 @@ recover_failed_update() {
   verify_release_images_present "$release"
   version=$(bootstrap_value "$release" RELEASE_VERSION)
 
-  echo "Recovering LumoraLingo $version after failed update." >&2
+  echo "Recovering NoQuitLingo $version after failed update." >&2
   if [[ "$selected" != "$release" ]]; then
     set_release_link "$CURRENT_LINK" "$release"
   fi
@@ -1394,7 +1394,7 @@ recover_failed_update() {
   fi
   start_application_services "$release"
   complete_health "$release"
-  echo "Automatically restored LumoraLingo $version after the failed update." >&2
+  echo "Automatically restored NoQuitLingo $version after the failed update." >&2
 }
 
 cmd_update() {
@@ -1437,7 +1437,7 @@ cmd_update() {
   prepare_common_tools
   ensure_runtime_postgres_identity
   local source
-  source=$(current_release) || fail "LumoraLingo is not installed."
+  source=$(current_release) || fail "NoQuitLingo is not installed."
   validate_release_path "$source"
   verify_release_images_present "$source"
   metadata_validate_user_env "$source" "$USER_ENV"
@@ -1451,7 +1451,7 @@ cmd_update() {
       ! cmp -s "$source/release-bootstrap.env" "$STAGED_RELEASE/release-bootstrap.env"; then
       fail "Downloaded Release $target_version differs from the installed Release."
     fi
-    echo "LumoraLingo is up to date ($source_version)."
+    echo "NoQuitLingo is up to date ($source_version)."
     return
   fi
   version_is_greater "$source_version" "$target_version" || fail "update only accepts a higher SemVer: $source_version -> $target_version"
@@ -1494,7 +1494,7 @@ cmd_update() {
       health_internal "$target"
       health_ingress "$target"
       cleanup_releases
-      echo "Updated LumoraLingo to $target_version with backend blue/green."
+      echo "Updated NoQuitLingo to $target_version with backend blue/green."
       return
     else
       result=$?
@@ -1539,7 +1539,7 @@ cmd_update() {
     rm -f -- "$ROUTING_ROOT/expansion.json"
   fi
   if [[ "$defer_start" == true ]]; then
-    echo "Staged LumoraLingo $target_version; application startup is deferred."
+    echo "Staged NoQuitLingo $target_version; application startup is deferred."
     echo "Maintenance remains enabled; managed writers remain stopped."
     echo "Health checks and Release/image cleanup were not run."
     echo "After authorized offline work and independent data verification, run: lumora resume"
@@ -1554,11 +1554,11 @@ cmd_update() {
   UPDATE_RECOVERY_SOURCE=
   cleanup_releases
   if [[ "$keep_maintenance" == true ]]; then
-    echo "Updated LumoraLingo to $target_version; maintenance remains enabled."
+    echo "Updated NoQuitLingo to $target_version; maintenance remains enabled."
     echo "Internal health passed. Ingress verification and resume are still pending."
     echo "After offline migration and independent data gates pass, run: lumora resume"
   else
-    echo "Updated LumoraLingo to $target_version."
+    echo "Updated NoQuitLingo to $target_version."
   fi
 }
 
@@ -1584,7 +1584,7 @@ cmd_resume() {
   compose_for "$release" config --quiet
   start_application_services "$release"
   complete_health "$release"
-  echo "Resumed LumoraLingo $(bootstrap_value "$release" RELEASE_VERSION)."
+  echo "Resumed NoQuitLingo $(bootstrap_value "$release" RELEASE_VERSION)."
 }
 
 cmd_rollback() {
@@ -1653,7 +1653,7 @@ cmd_rollback() {
       start_application_services "$target"
       complete_health "$target"
     fi
-    echo "Rolled back LumoraLingo to $target_version."
+    echo "Rolled back NoQuitLingo to $target_version."
     return
   fi
 
@@ -1667,7 +1667,7 @@ cmd_rollback() {
   swap_release_links
   start_application_services "$target"
   complete_health "$target"
-  echo "Rolled back LumoraLingo to $target_version."
+  echo "Rolled back NoQuitLingo to $target_version."
 }
 
 cmd_backup() {
@@ -2005,7 +2005,7 @@ cmd_status() {
   local expected_app_id expected_gateway_id observed_app_id='' observed_gateway_id=''
   local expected_postgres_id='' observed_postgres_id=''
   local ingress_healthy=false latest_backup='' backup_root=''
-  current=$(current_release) || fail "LumoraLingo is not installed."
+  current=$(current_release) || fail "NoQuitLingo is not installed."
   previous=$(previous_release || true)
   current_version=$(bootstrap_value "$current" RELEASE_VERSION)
   expected_revision=$(bootstrap_value "$current" ALEMBIC_REVISION)
@@ -2081,7 +2081,7 @@ cmd_status() {
     echo "Previous Release: ${previous_version:-none}"
     echo "Source commit:    ${source_commit:-unavailable}"
     echo "Source dirty:     ${source_dirty:-unknown}"
-    echo "Lumora runtime:   $LUMORA_VERSION"
+    echo "Runtime version:  $LUMORA_VERSION"
     echo "Platform:         $platform"
     echo "Maintenance:      $maintenance"
     if [[ -f "$ROUTING_ROOT/pending.json" ]]; then
@@ -2136,7 +2136,7 @@ cmd_cleanup() {
   cleanup_releases
   rm -rf -- "$LUMORA_ROOT"/.release.* 2>/dev/null || true
   cleanup_backup_retention
-  echo "LumoraLingo cleanup complete."
+  echo "NoQuitLingo cleanup complete."
 }
 
 cmd_version() {
@@ -2237,11 +2237,11 @@ main() {
       cmd_install "$@"
       if [[ -t 0 && -t 1 ]]; then
         if cmd_setup_admin; then
-          printf '\n✓ LumoraLingo is ready!\n\n'
+          printf '\n✓ NoQuitLingo is ready!\n\n'
           print_getting_started_guide
           printf '\nShow this guide again: sudo lumora guide\n'
         else
-          warn 'LumoraLingo is installed, but admin setup did not finish. Retry with sudo lumora setup-admin.'
+          warn 'NoQuitLingo is installed, but admin setup did not finish. Retry with sudo lumora setup-admin.'
         fi
       else
         echo 'To create your first administrator, run sudo lumora setup-admin in a terminal.'

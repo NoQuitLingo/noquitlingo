@@ -101,6 +101,7 @@ def test_public_installer_pins_a_repeatable_runtime_archive(tmp_path, release_ke
     original = archive.read_bytes()
     assert f"{ORIGIN}/runtime/{archive.name}" in script
     assert hashlib.sha256(original).hexdigest() in script
+    assert "To install NoQuitLingo, run: sudo lumora install" in script
     with tarfile.open(archive, "r:gz") as bundle:
         assert all(member.isfile() for member in bundle)
         trust = bundle.extractfile("release-source").read()
