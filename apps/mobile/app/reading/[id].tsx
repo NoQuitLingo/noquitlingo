@@ -2539,6 +2539,7 @@ function ReadyReadingScreen({
     onEntryReadyChange(true);
     return () => onEntryReadyChange(false);
   }, [isContentReviewMode, onEntryReadyChange, preparingEntry]);
+  const wordWiseNoticeRef = useRef<number | null>(null);
   const {
     data: { controller: wordWise },
   } = useReadingWordWise({
@@ -2561,10 +2562,19 @@ function ReadyReadingScreen({
     paused:
       (!preparingResume && isReaderScrolling) ||
       (!stageProseResume && shouldSuppressAnchorReportForRestore(restorePhase)),
-    onFailure: () => {
-      showNativeNotice({
-        message: t("reading:wordWise.hintUnavailable"),
+    onFailure: (retry) => {
+      const admitted = authService.captureLocalAdmissionGuard();
+      wordWiseNoticeRef.current = showNativeNotice({
+        message: t("reading:wordWise.failed"),
         tone: "warning",
+        durationMs: 6000,
+        action: {
+          label: t("common:actions.retry"),
+          showLabel: true,
+          onPress: () => {
+            if (admitted()) retry();
+          },
+        },
       });
     },
     onUsageDenied: (error, automatic) => {
@@ -2581,6 +2591,14 @@ function ReadyReadingScreen({
       });
     },
   });
+  useEffect(() => {
+    return () => {
+      if (wordWiseNoticeRef.current !== null) {
+        dismissNativeNotice(wordWiseNoticeRef.current);
+        wordWiseNoticeRef.current = null;
+      }
+    };
+  }, [wordWise, isReaderFocused]);
   const richWindowCenterIndex = isRichWindowExpanded
     ? richWindowAnchorIndex
     : visibleSentenceIndex;
