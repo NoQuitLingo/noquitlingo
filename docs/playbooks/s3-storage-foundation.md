@@ -323,7 +323,7 @@ exceeds ticket expiry. The Worker plans GET/HEAD/If-None-Match/If-Range locally
 and preserves server metadata and finite range errors. Headers, provider hosts,
 immutable object paths, ETags/version IDs and body lengths remain strictly checked.
 
-The sibling `../lumoralingo-content-delivery/` owns the pinned Worker and
+The sibling `../noquitlingo-content-delivery/` owns the pinned Worker and
 operator. Private completed-image caching uses deployment/representation/content
 identity, never account tokens or provider signatures. It validates whole-object
 SHA or exact member EOF/decoded count/CRC before caching complete output.

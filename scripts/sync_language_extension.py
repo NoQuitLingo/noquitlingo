@@ -215,12 +215,12 @@ def main():
     args = parser.parse_args()
     repo = Path(
         os.environ.get(
-            "LUMORALINGO_EXTENSION_DIR", ROOT.parent / "lumoralingo-chrome-extension"
+            "NOQUITLINGO_EXTENSION_DIR", ROOT.parent / "noquitlingo-browser-extension"
         )
     ).resolve()
     if not (repo / ".git").exists() or repo == ROOT:
         raise SystemExit(
-            f"Missing extension checkout at {repo}. Set LUMORALINGO_EXTENSION_DIR to its repository root."
+            f"Missing extension checkout at {repo}. Set NOQUITLINGO_EXTENSION_DIR to its repository root."
         )
     try:
         stem, candidate = pack_core(args.check)

@@ -28,7 +28,9 @@ from PIL.PngImagePlugin import PngInfo
 import psutil
 
 ROOT = Path(__file__).resolve().parents[2]
-MONITOR = ROOT.parent / "LumoraLingo-UptimeFlare"
+MONITOR = Path(
+    os.environ.get("NOQUITLINGO_MONITOR_DIR", ROOT.parent / "NoQuitLingo-UptimeFlare")
+).resolve()
 LOCAL = ROOT / ".local/feedback-e2e"
 
 

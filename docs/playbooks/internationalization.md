@@ -211,7 +211,7 @@ pnpm --filter @noquitlingo/mobile test:jest
 
 Before final cross-frontend handoff, run `pnpm test:ci`. Run Web Playwright, Mobile Maestro, Desktop smoke/E2E, and native-device checks according to the changed behavior and the frontend/mobile testing playbook.
 
-Extension, from `../lumoralingo-chrome-extension`:
+Extension, from `../noquitlingo-browser-extension`:
 
 ```bash
 pnpm typecheck
