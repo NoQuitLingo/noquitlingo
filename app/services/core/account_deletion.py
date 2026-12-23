@@ -64,7 +64,9 @@ def _personal_tables(connection):
             for c in inspector.get_columns(name)
         ):
             actual.add(name)
-    if actual - ACCOUNT_TABLES:
+    # Upgraded installations retain spent browser grants for rollback. They
+    # still belong to the account, even though pairing never reads them.
+    if actual - ACCOUNT_TABLES - {"extension_authorization_codes"}:
         raise RuntimeError("Unclassified account-owned database tables")
     metadata = sa.MetaData()
     # Reflect dependencies too, to obtain a child-first deletion order.

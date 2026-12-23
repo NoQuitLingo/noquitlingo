@@ -1,6 +1,6 @@
 """Use the browser and signed-in app HTTP contracts against a real test DB."""
 
-CLIENT = "noquitlingo-extension"
+CLIENT = "lumoralingo-extension"
 EXTENSION_ID = "a" * 32
 PAIRING = "/api/auth/extension/pairing"
 DEVICES = "/api/auth/extension/devices"

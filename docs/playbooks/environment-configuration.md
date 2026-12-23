@@ -58,10 +58,11 @@ See [Google and Apple sign-in](provider-sign-in.md) for backend variables, provi
 
 For self-hosted installations, copy the ID from your browser’s extensions page.
 Replace the example below with that exact ID (32 lowercase letters, `a`–`p`).
-The default `{}` disables pairing.
+The default `{}` disables pairing. Keep the client ID shown below unchanged:
+signed browser sessions bind it independently of the product name.
 
 ```dotenv
-AUTH_EXTENSION_PAIRING_CLIENTS='{"noquitlingo-extension":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}'
+AUTH_EXTENSION_PAIRING_CLIENTS='{"lumoralingo-extension":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}'
 ```
 
 Use the same server in the extension and the mobile app. On your phone, open
