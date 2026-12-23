@@ -164,9 +164,16 @@ export default function LoginPage() {
     setSavedAccountRegistry(readAccountRegistry());
   }, []);
 
-  const localOnly =
-    useOptionalDesktopRuntime()?.desktopRuntimeMode === "local-only";
+  const runtime = useOptionalDesktopRuntime();
+  const localOnly = runtime?.desktopRuntimeMode === "local-only";
   const desktop = isDesktopRuntime();
+  // Desktop saves Cloud as an explicit URL. Only change the displayed choice,
+  // never the sign-in destination or a pin from a different build.
+  const pinnedCloud =
+    desktop &&
+    runtime?.desktopRuntimeMode === "cloud" &&
+    runtime.cloudChoiceAvailable &&
+    runtime.officialCloudApiOrigin === backendBaseUrl;
   const registrationOrigin =
     isReauthenticationMode || localOnly
       ? null
@@ -683,7 +690,8 @@ export default function LoginPage() {
             activeSavedAccountId: savedAccountRegistry.activeAccountId,
             advancedOpen: advancedOptionsOpen,
             backendBaseUrl: recovery ? getAuthBaseUrl() : backendBaseUrl,
-            backendOverrideEnabled: Boolean(recovery) || backendOverrideEnabled,
+            backendOverrideEnabled:
+              Boolean(recovery) || (backendOverrideEnabled && !pinnedCloud),
             connectionError,
             providerOnlyRecovery: Boolean(recovery?.provider),
             desktopRecovery: recovery !== null,

@@ -66,6 +66,8 @@ jobs:
 
       - name: Build unsigned Windows x64 NSIS installer
         env:
+          # Only new Cloud connections use this origin. Saved accounts stay pinned.
+          VITE_LUMORALINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
           LUMORALINGO_OFFICIAL_UPDATES: "true"
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: pnpm --filter @noquitlingo/desktop run dist:win nsis --x64 --publish never --config.detectUpdateChannel=false
