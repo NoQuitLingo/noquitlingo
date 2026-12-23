@@ -208,8 +208,12 @@ def _grant(
         return None
     if "terms" in choice:
         terms = choice["terms"]
-        if not isinstance(terms, dict) or terms.get(use) != _terms(
-            use, disclosures[use]
+        # Alignment adds a purpose to the subtitle switch. It cannot remain
+        # authorized when the switch itself needs a new approval.
+        required = (feature, use) if use != feature else (feature,)
+        if not isinstance(terms, dict) or any(
+            terms.get(purpose) != _terms(purpose, disclosures[purpose])
+            for purpose in required
         ):
             return None
     else:

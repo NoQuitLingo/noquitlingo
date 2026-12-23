@@ -1,3 +1,4 @@
+import { createUsageIdempotencyKey } from "@noquitlingo/api";
 import { createAiConsentStore } from "@noquitlingo/shared";
 
 const listeners = new Set<(key: string) => void>();
@@ -6,13 +7,7 @@ const receive = (event: StorageEvent) => {
   if (event.key) changed(event.key);
 };
 export const webConsent = createAiConsentStore({
-  getItem(key) {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
+  getItem: (key) => localStorage.getItem(key),
   setItem(key, value) {
     localStorage.setItem(key, value);
     changed(key);
@@ -21,7 +16,7 @@ export const webConsent = createAiConsentStore({
     localStorage.removeItem(key);
     changed(key);
   },
-  randomUUID: () => crypto.randomUUID(),
+  randomUUID: () => createUsageIdempotencyKey(),
   subscribe(listener) {
     if (!listeners.size) window.addEventListener("storage", receive);
     listeners.add(listener);

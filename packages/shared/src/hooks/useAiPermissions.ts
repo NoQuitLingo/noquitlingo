@@ -134,9 +134,8 @@ function pendingWithdrawal(
   scope: string,
   feature: AiConsentFeature,
 ) {
-  return store
-    .readAiConsentIntents(scope)
-    .find((row) => row.feature === feature);
+  const { readable, pending } = store.withdrawalState(scope);
+  return { readable, veto: pending.find((row) => row.feature === feature) };
 }
 
 // An explicit action may ask. Automatic generation, replay, shake and transport
@@ -169,31 +168,35 @@ function useDecision(
     ) => {
       const signal = owner.current?.signal;
       if (!scope || !isCurrent() || !signal || signal.aborted) return false;
-      if (settings?.enabled === false) {
-        // Commit the local veto first. The app-level sync binding is the sole
-        // writer of withdrawals and outlives this screen, even while online.
-        try {
-          store.withdraw(scope, settings.choice);
-        } catch {
-          sendNotice("saveFailed");
-          return false;
-        }
-        if (!isOnline()) sendNotice("withdrawnOffline");
-        return true;
-      }
-      if (deciding.has(client)) return false;
       const runtime = authService.captureRuntimeGuard();
       const current = () => !signal.aborted && runtime() && isCurrent();
+      if (settings?.enabled === false) {
+        // The local veto is synchronous. Only the app-level binding sends it,
+        // so retiring this screen does not cancel a pending withdrawal.
+        const saved = await store
+          .withdraw(scope, settings.choice)
+          .catch(() => false);
+        if (!current()) return false;
+        if (!saved) sendNotice("saveFailed");
+        else if (!isOnline()) sendNotice("withdrawnOffline");
+        return saved;
+      }
+      if (deciding.has(client)) return false;
       const feature = use === "podcast_alignment" ? "live_cc" : use;
       const revoked = () => pendingWithdrawal(store, scope, feature);
       // A Settings enable can supersede a pending withdrawal, but never a
       // newer veto made while the confirmation or write was outstanding.
-      const superseded = settings ? revoked()?.id : undefined;
+      const previous = settings ? revoked() : undefined;
+      const superseded = previous?.veto?.id;
       const filter = { queryKey, exact: true };
       deciding.add(client);
       try {
         if (!isOnline()) {
           sendNotice("offline");
+          return false;
+        }
+        if (previous && !previous.readable) {
+          sendNotice("loadFailed");
           return false;
         }
         let choice = settings?.choice;
@@ -217,7 +220,12 @@ function useDecision(
             sendNotice("featureUnavailable");
             return false;
           }
-          if (revoked() || choice.attention === "withdrawn") {
+          const { readable, veto } = revoked();
+          if (!readable) {
+            sendNotice("loadFailed");
+            return false;
+          }
+          if (veto || choice.attention === "withdrawn") {
             await prompt({ kind: "withdrawn", choice, signal });
             return false;
           }
@@ -242,8 +250,8 @@ function useDecision(
           let saved = false;
           try {
             await store.serializeAiConsentWrite(scope, async () => {
-              const withdrawal = revoked();
-              if (!current() || (withdrawal && withdrawal.id !== superseded))
+              const { readable, veto } = revoked();
+              if (!current() || !readable || (veto && veto.id !== superseded))
                 return;
               const latest = client
                 .getQueryData<AiConsentRead>(queryKey)
@@ -266,7 +274,8 @@ function useDecision(
               client.setQueryData(queryKey, snapshot);
               store.rememberAiConsentDisplay(scope, snapshot);
               if (superseded) store.acknowledgeWithdrawal(scope, superseded);
-              saved = !revoked() && allowsUse(snapshot, use);
+              const after = revoked();
+              saved = after.readable && !after.veto && allowsUse(snapshot, use);
             });
             return current() && saved;
           } catch (error) {
@@ -317,7 +326,7 @@ export function useAiConsentEditor(
   const { store } = policy;
   const decide = useDecision(session, policy, true);
   const [pendingFeature, pending] = useState<AiConsentFeature | null>(null);
-  const intents = store.useAiConsentIntents(scope);
+  const { pending: intents } = store.useAiConsentIntents(scope);
   const seen = store.useSeenAiDisclosure(scope);
   const online = useAiServiceOnline();
   const basis =
@@ -381,12 +390,13 @@ export function useAiFeaturePermission(
   const { scope, canUse, refresh, query } = session;
   const online = useAiServiceOnline();
   const { store } = policy;
-  const pending = store.useAiConsentIntents(scope);
+  const { readable, pending } = store.useAiConsentIntents(scope);
   const id = feature === "podcast_alignment" ? "live_cc" : feature;
-  const check = useCallback(
-    () => canUse(feature) && !!scope && !pendingWithdrawal(store, scope, id),
-    [canUse, feature, scope, store, id],
-  );
+  const check = useCallback(() => {
+    if (!canUse(feature) || !scope) return false;
+    const state = pendingWithdrawal(store, scope, id);
+    return state.readable && !state.veto;
+  }, [canUse, feature, scope, store, id]);
   const confirm = useCallback(async () => {
     if (!check()) return false;
     try {
@@ -406,6 +416,7 @@ export function useAiFeaturePermission(
       online &&
       active &&
       query.isSuccess &&
+      readable &&
       allowsUse(query.data, feature) &&
       !pending.some((row) => row.feature === id && !row.enabled),
     canUse: check,
