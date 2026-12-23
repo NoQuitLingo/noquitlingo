@@ -44,7 +44,7 @@
     "verify:linux-package": "node scripts/verify-linux-package.mjs --runtime",
     "test:linux-sandbox-runtime": "node scripts/verify-linux-sandbox-runtime.mjs --allow-blocked-host",
     "test:linux-sandbox-runtime:required": "node scripts/verify-linux-sandbox-runtime.mjs --require",
-    "test:e2e": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/e2e-runtime.mjs && node scripts/context-inspector.e2e.mjs",
+    "test:e2e": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/e2e-runtime.mjs && node scripts/context-inspector.e2e.mjs && node scripts/backend-transport.e2e.mjs",
     "test:e2e:library-live": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/library-live-backend.e2e.mjs",
     "record:journey": "node scripts/recordings/record-journey.mjs",
     "record:login-podcasts": "node scripts/recordings/record-journey.mjs login-to-podcasts",

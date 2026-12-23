@@ -237,6 +237,12 @@ export type FetchImplementation = (
   init?: RequestInit,
 ) => Promise<Response>;
 
+export type BackendFetch = (
+  url: string,
+  options: RequestInit,
+  signInOrigin?: string,
+) => Promise<Response>;
+
 export interface ApiRequestInit extends RequestInit {
   /** Operation-owned authority, checked before every send/refresh; not a fetch option. */
   isCurrent?: () => boolean;
@@ -280,6 +286,7 @@ export class AuthService {
   private baseUrl: string = "";
   private refreshPromise: Promise<any> | null = null;
   private requestHeadersProvider: RequestHeadersProvider | null = null;
+  private backendFetch: BackendFetch | null = null;
   private accessTokenListeners = new Set<AccessTokenListener>();
   private retirementListeners = new Set<() => void>();
 
@@ -811,6 +818,16 @@ export class AuthService {
     return this.baseUrl;
   }
 
+  setBackendFetch(transport: BackendFetch | null) {
+    this.backendFetch = transport;
+  }
+
+  fetchBackend(url: string, options: RequestInit, signInOrigin?: string) {
+    return this.backendFetch
+      ? this.backendFetch(url, options, signInOrigin)
+      : fetch(url, options);
+  }
+
   setRequestHeadersProvider(provider: RequestHeadersProvider | null) {
     this.requestHeadersProvider = provider;
   }
@@ -858,11 +875,11 @@ export class AuthService {
       toRequestHeaders(options.headers),
     );
     this.assertRuntime(generation);
-    return fetch(fullUrl, { ...options, headers });
+    return this.fetchBackend(fullUrl, { ...options, headers });
   }
 
   private async observedFetch(
-    fetchImplementation: FetchImplementation,
+    fetchImplementation: FetchImplementation | undefined,
     fullUrl: string,
     options: RequestInit,
     retryCount: number,
@@ -871,7 +888,9 @@ export class AuthService {
     const method = String(options.method || "GET").toUpperCase();
     const path = getObservedRequestPath(fullUrl);
     try {
-      const response = await fetchImplementation(fullUrl, options);
+      const response = await (fetchImplementation
+        ? fetchImplementation(fullUrl, options)
+        : this.fetchBackend(fullUrl, options));
       const rawLength = response.headers.get("content-length");
       const responseBytes = rawLength === null ? null : Number(rawLength);
       notifyApiRequestObservers({
@@ -915,12 +934,16 @@ export class AuthService {
     if (url.origin !== origin || !["https:", "http:"].includes(url.protocol))
       throw new Error("Invalid registration server.");
     // The selected sign-in server can differ from the active saved account.
-    return fetch(`${origin}${pathname}`, {
-      ...options,
-      credentials: "omit",
-      redirect: "error",
-      cache: "no-store",
-    });
+    return this.fetchBackend(
+      `${origin}${pathname}`,
+      {
+        ...options,
+        credentials: "omit",
+        redirect: "error",
+        cache: "no-store",
+      },
+      origin,
+    );
   }
 
   async checkRegistrationStatus({
@@ -1680,7 +1703,7 @@ export class AuthService {
   async authFetch(
     url: string,
     options: ApiRequestInit = {},
-    fetchImplementation: FetchImplementation = globalThis.fetch,
+    fetchImplementation?: FetchImplementation,
   ) {
     const {
       mutationNotification = "auto",

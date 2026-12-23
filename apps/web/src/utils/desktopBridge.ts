@@ -164,6 +164,7 @@ type NativePathName =
 
 export type DesktopApi = {
   updates?: LumoraDesktopApi["updates"];
+  bindBackend?: LumoraDesktopApi["bindBackend"];
   localDictionaries?: LumoraDesktopApi["localDictionaries"];
   mediaCache?: LumoraDesktopApi["mediaCache"];
   clientCache?: LumoraDesktopApi["clientCache"];

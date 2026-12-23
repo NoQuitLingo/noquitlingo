@@ -115,6 +115,7 @@ import {
   quarantineLocalReadCaches,
 } from "./localRecoveryCommand";
 import { createLocalRecoveryController } from "./localRecoveryController";
+import { BACKEND_SCHEME, createBackendTransport } from "./backendTransport";
 import { createCacheScope } from "@noquitlingo/shared/client-cache";
 import {
   createDesktopSettingsStore,
@@ -210,6 +211,16 @@ if (parseBool(process.env.LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION)) {
 }
 registerLocalMediaProtocolScheme([
   DICTIONARY_PROTOCOL_SCHEME,
+  {
+    scheme: BACKEND_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      corsEnabled: true,
+      stream: true,
+      supportFetchAPI: true,
+    },
+  },
   {
     scheme: PODCAST_MEDIA_SCHEME,
     privileges: {
@@ -1549,14 +1560,18 @@ function createMainWindow() {
   mainWindow = win;
   syncContextInspectorRuntime();
   win.webContents.on("did-start-navigation", (event) => {
-    if (event.isMainFrame && !event.isSameDocument)
+    if (event.isMainFrame && !event.isSameDocument) {
+      backendTransport.disconnect();
       desktopAutoUpdater.disconnect();
+    }
   });
   win.webContents.on("render-process-gone", () => {
+    backendTransport.disconnect();
     desktopAutoUpdater.disconnect();
     desktopActivityHub.disconnectDesktopRenderer();
   });
   win.on("closed", () => {
+    backendTransport.disconnect();
     desktopAutoUpdater.disconnect();
     desktopActivityHub.disconnectDesktopRenderer();
     mainWindow = null;
@@ -2235,6 +2250,10 @@ const allowMultiInstance = parseBool(
 );
 const lockAcquired = allowMultiInstance || app.requestSingleInstanceLock();
 const rendererOrigin = getOrigin(resolveAppUrl());
+const backendTransport = createBackendTransport(
+  () => mainWindow?.webContents,
+  rendererOrigin,
+);
 const desktopAutoUpdater = createDesktopAutoUpdater({
   rendererOrigin:
     !allowMultiInstance &&
@@ -2361,6 +2380,7 @@ app.whenReady().then(async () => {
     getMainWindow: () => mainWindow,
     assertTrustedIpcSender,
   });
+  backendTransport.register();
   protocol.handle(PODCAST_MEDIA_SCHEME, (request) =>
     podcastMediaTransport.respond(request),
   );

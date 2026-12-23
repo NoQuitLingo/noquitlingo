@@ -1,0 +1,248 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { _electron as electron } from "playwright";
+
+// No CORS middleware on either server: ordinary cross-origin reads must fail.
+const requests = [];
+const upgrades = [];
+let stream;
+function fixture() {
+  const server = createServer(async (req, res) => {
+    if (req.url === "/") {
+      res.writeHead(200, { "Content-Type": "text/html" });
+      return res.end("<!doctype html><title>Desktop transport</title>");
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    requests.push({
+      path: req.url,
+      headers: req.headers,
+      body: Buffer.concat(chunks).toString(),
+    });
+    if (req.url === "/api/redirect") {
+      res.writeHead(307, { Location: `${renderer}/api/escape` });
+      return res.end();
+    }
+    if (req.url === "/api/range") {
+      res.writeHead(206, { "Content-Range": "bytes 2-5/8", ETag: '"v1"' });
+      return res.end("cdef");
+    }
+    if (req.url === "/api/stream") {
+      stream = res;
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      return res.write("data: first\n\n");
+    }
+    res.writeHead(200, { "Set-Cookie": "server=ignored; Path=/" });
+    res.end("ok");
+  });
+  server.on("upgrade", (req, socket) => {
+    upgrades.push(req.headers);
+    socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+  });
+  return server;
+}
+async function listen(server) {
+  await new Promise((resolve, reject) =>
+    server.once("error", reject).listen(0, "127.0.0.1", resolve),
+  );
+  return `http://127.0.0.1:${server.address().port}`;
+}
+const servers = [fixture(), fixture(), fixture()];
+const profile = mkdtempSync(join(tmpdir(), "desktop-transport-"));
+const [renderer, backend, other] = await Promise.all(servers.map(listen));
+let app;
+try {
+  app = await electron.launch({
+    chromiumSandbox: true,
+    args: [
+      `--user-data-dir=${profile}`,
+      join(import.meta.dirname, "../out/main/index.js"),
+    ],
+    env: {
+      ...process.env,
+      LUMORALINGO_DESKTOP_WEB_URL: renderer,
+      LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
+      LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
+      LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
+      LUMORALINGO_DESKTOP_TRAY: "false",
+      LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+      LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+      LUMORALINGO_DESKTOP_APP_DATA_DIR: profile,
+      LUMORALINGO_DESKTOP_USER_DATA_DIR: profile,
+    },
+  });
+  const page = await app.firstWindow();
+  await page.waitForURL(`${renderer}/`);
+  const bind = (slot, base) =>
+    page.evaluate(
+      ([key, url]) => window.lumoraDesktop.bindBackend(key, url),
+      [slot, base],
+    );
+  const read = (url, frame = page) =>
+    frame.evaluate(async (target) => (await fetch(target)).text(), url);
+  const socket = (base, frame = page) =>
+    frame.evaluate(
+      (origin) =>
+        new Promise((resolve) => {
+          const connection = new WebSocket(
+            `${origin.replace(/^http/, "ws")}/api/aui/ws/ping`,
+          );
+          connection.onclose = () => resolve();
+        }),
+      base,
+    );
+  await assert.rejects(read(`${backend}/api/auth/registration-status`));
+  await assert.rejects(bind("active", "file:///private"));
+  await assert.rejects(bind("active", renderer));
+  await assert.rejects(bind("sign-in", `${backend}/login`));
+  const route = await bind("active", backend);
+  const preview = await bind("sign-in", other);
+  assert.equal(
+    await read(`${preview}/api/auth/social/providers?channel=desktop`),
+    "ok",
+  );
+  await page.evaluate(() => {
+    document.cookie = "renderer=private; Path=/";
+  });
+  const result = await page.evaluate(async (base) => {
+    const data = new FormData();
+    data.append("file", new Blob(["fixture-content"]), "fixture.txt");
+    const upload = await fetch(`${base}/api/upload`, {
+      method: "POST",
+      credentials: "include",
+      body: data,
+      headers: {
+        Authorization: "Bearer fixture",
+        "Idempotency-Key": "action-1",
+      },
+    });
+    await fetch(`${base}/api/chunk`, {
+      method: "PUT",
+      headers: { "Upload-Offset": "4" },
+      body: new Blob(["chunk"]),
+    });
+    const range = await fetch(`${base}/api/range`, {
+      headers: { Range: "bytes=2-5" },
+    });
+    return [
+      upload.status,
+      range.status,
+      range.headers.get("Content-Range"),
+      range.headers.get("ETag"),
+      await range.text(),
+      document.cookie,
+    ];
+  }, route);
+  assert.deepEqual(result, [
+    200,
+    206,
+    "bytes 2-5/8",
+    '"v1"',
+    "cdef",
+    "renderer=private",
+  ]);
+  const [upload, chunk, range] = requests.slice(-3);
+  assert.match(upload.body, /fixture-content/);
+  assert.match(
+    upload.headers["content-type"],
+    /^multipart\/form-data; boundary=/,
+  );
+  assert.equal(upload.headers.authorization, "Bearer fixture");
+  assert.equal(upload.headers["idempotency-key"], "action-1");
+  assert.equal(upload.headers.cookie, undefined);
+  assert.equal(upload.headers.origin, undefined);
+  assert.equal(chunk.headers["upload-offset"], "4");
+  assert.equal(chunk.body, "chunk");
+  assert.equal(range.headers.range, "bytes=2-5");
+
+  // The first event must reach the renderer before the server ends the body.
+  const first = await page.evaluate(async (base) => {
+    const response = await fetch(`${base}/api/stream`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    const reader = response.body.getReader();
+    const { value } = await reader.read();
+    await reader.cancel();
+    return new TextDecoder().decode(value);
+  }, route);
+  assert.equal(first, "data: first\n\n");
+  if (!stream.closed)
+    await once(stream, "close", { signal: AbortSignal.timeout(5000) });
+  await assert.rejects(read(`${route}/api/redirect`));
+  assert.equal(requests.at(-1).path, "/api/redirect");
+
+  // Load real documents. An iframe's initial empty document inherits the
+  // creator's origin and Chromium can attribute its fetches to that creator.
+  const child = async (origin) => {
+    const element = await page.evaluateHandle((src) => {
+      const frame = document.createElement("iframe");
+      frame.src = src;
+      document.body.append(frame);
+      return frame;
+    }, origin);
+    const frame = await element.asElement().contentFrame();
+    await frame.waitForURL(`${origin}/`);
+    return frame;
+  };
+  const frame = await child(renderer);
+  const unrelated = await child(other);
+  await socket(backend);
+  await socket(other);
+  await socket(backend, frame);
+  assert.deepEqual(
+    upgrades.map((h) => h.origin),
+    [backend, renderer, renderer],
+  );
+  assert.equal(upgrades[0].cookie, undefined);
+  const count = requests.length;
+  await assert.rejects(read(`${route}/api/private`, frame));
+  await assert.rejects(read(`${route}/api/private`, unrelated));
+  await assert.rejects(read(`${route}/outside`));
+  await assert.rejects(
+    page.evaluate(
+      (url) => fetch(url, { method: "OPTIONS" }),
+      `${route}/api/private`,
+    ),
+  );
+  await assert.rejects(read(`${preview}/api/auth/me`));
+  await assert.rejects(
+    page.evaluate(
+      (url) => fetch(url, { headers: { Authorization: "Bearer fixture" } }),
+      `${preview}/api/auth/registration-status`,
+    ),
+  );
+  await assert.rejects(
+    page.evaluate(
+      (url) =>
+        fetch(url, { headers: { "X-Lumora-Local-Profile-Id": "fixture" } }),
+      `${route}/api/private`,
+    ),
+  );
+  await assert.rejects(read(`${route}/api/private?local_profile_id=fixture`));
+  await bind("active", other);
+  await assert.rejects(read(`${route}/api/private`));
+  await assert.rejects(read(`${preview}/api/auth/registration-status`));
+  const next = await bind("active", backend);
+  await assert.rejects(read(`${route}/api/private`));
+  await page.reload();
+  await assert.rejects(read(`${next}/api/private`));
+  assert.equal(requests.length, count);
+  const mounted = await bind("active", `${backend}/learn`);
+  assert.equal(await read(`${mounted}/api/check`), "ok");
+  assert.equal(requests.at(-1).path, "/learn/api/check");
+  await bind("active", null);
+  await assert.rejects(read(`${mounted}/api/check`));
+  console.log("Desktop backend transport E2E passed.");
+} finally {
+  stream?.end();
+  await app?.close();
+  for (const server of servers) {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+  rmSync(profile, { recursive: true, force: true });
+}

@@ -31,6 +31,7 @@ export const MAIN_IPC_CHANNELS = {
   openLogDir: "desktop:open-log-dir",
   openExternal: "desktop:open-external",
   getRuntimeInfo: "desktop:get-runtime-info",
+  bindBackend: "desktop:bind-backend",
   createLocalRecoveryArchive: "desktop:local-recovery:create",
   restoreLocalRecoveryArchive: "desktop:local-recovery:restore",
   profileStoreGetStatus: "desktop:profile-store:get-status",

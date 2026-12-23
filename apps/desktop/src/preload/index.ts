@@ -65,6 +65,10 @@ const updates: LumoraDesktopApi["updates"] =
 
 contextBridge.exposeInMainWorld("lumoraDesktop", {
   ...(updates ? { updates } : {}),
+  bindBackend: process.isMainFrame
+    ? (slot, origin) =>
+        ipcRenderer.invoke(IPC_CHANNELS.bindBackend, slot, origin)
+    : undefined,
   localDictionaries: {
     runtime: {
       available:

@@ -42,6 +42,13 @@ import {
 } from "../utils/desktopLocalAuthRuntime";
 import { retireActiveWebAudioOwner } from "../services/WebAudioOwnership";
 import { signalAudiobookOwnerRevocation } from "../services/audiobookOwnerFence";
+import { createDesktopBackendTransport } from "./desktopBackend";
+
+const desktopTransport =
+  typeof window !== "undefined" && window.lumoraDesktop?.bindBackend
+    ? createDesktopBackendTransport(window.lumoraDesktop.bindBackend)
+    : null;
+if (desktopTransport) authService.setBackendFetch(desktopTransport.fetch);
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
 const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
@@ -134,6 +141,10 @@ function bindAuthSessionScope(storage?: StorageLike): void {
           )
         : null;
   const previousScope = authService.getSessionScope();
+  desktopTransport?.select(
+    localRuntime === undefined ? authService.getBaseUrl() : null,
+    scope !== previousScope,
+  );
   if (scope === previousScope) return;
   signalAudiobookOwnerRevocation(previousScope);
   retireActiveWebAudioOwner();

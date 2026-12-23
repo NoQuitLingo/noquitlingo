@@ -213,20 +213,20 @@ export function createAnalyticsTracker(options: AnalyticsTrackerOptions = {}) {
     transportOptions: AnalyticsFlushTransportOptions = {},
   ): Promise<void> => {
     if (transportOptions.keepalive && typeof fetch === "function") {
+      const current = authService.captureRuntimeGuard();
+      const url = resolveApiUrl("/api/analytics/events/batch");
       const token = await authService.getAccessToken();
-      const response = await fetch(
-        resolveApiUrl("/api/analytics/events/batch"),
-        {
-          method: "POST",
-          keepalive: true,
-          credentials: "include",
-          headers: {
-            "Content-Type": "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({ events: batch }),
+      if (!current()) return;
+      const response = await authService.fetchBackend(url, {
+        method: "POST",
+        keepalive: true,
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-      );
+        body: JSON.stringify({ events: batch }),
+      });
       if (!response.ok) {
         throw new Error(`Analytics flush failed (${response.status})`);
       }

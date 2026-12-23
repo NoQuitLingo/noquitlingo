@@ -10,7 +10,7 @@ interface ResolveBackendResourceOptions {
   accessTokenFallback?: AccessTokenFallbackMode;
 }
 
-interface BuildContentAssetOptions {
+interface BuildContentAssetOptions extends ResolveBackendResourceOptions {
   documentRevision?: string | null;
 }
 
@@ -237,7 +237,9 @@ export const buildContentAssetUrl = (
     ? `&document_revision=${encodeURIComponent(documentRevision)}`
     : "";
   const rawPath = `/api/content/asset?source_id=${encodeURIComponent(sourceId)}&path=${encodeURIComponent(assetPath)}${revisionParam}`;
-  return resolveBackendResourceUrl(rawPath, { accessTokenFallback: "auto" });
+  return resolveBackendResourceUrl(rawPath, {
+    accessTokenFallback: options.accessTokenFallback,
+  });
 };
 
 /** Select only a revision-bound, explicitly advertised original. Old, large,

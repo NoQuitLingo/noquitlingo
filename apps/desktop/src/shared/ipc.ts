@@ -447,6 +447,10 @@ export type LumoraDesktopApi = {
   openLogDir: () => Promise<string>;
   openExternal: (url: string) => Promise<boolean>;
   getRuntimeInfo: () => Promise<RuntimeInfo>;
+  bindBackend?: (
+    slot: "active" | "sign-in",
+    origin: string | null,
+  ) => Promise<string | null>;
   createLocalRecoveryArchive: () => Promise<DesktopLocalRecoveryResult>;
   restoreLocalRecoveryArchive: () => Promise<DesktopLocalRecoveryResult>;
   profileStoreGetStatus: () => Promise<DesktopProfileStoreStatus>;

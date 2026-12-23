@@ -227,6 +227,27 @@ describe("PDF.js optional delivery", () => {
     },
   );
 
+  it("uses the account-bound transport for Desktop ranges without putting its bearer in the asset URL", async () => {
+    vi.stubGlobal("window", { lumoraDesktop: { bindBackend: vi.fn() } });
+    await loadPdfDocument("pdf:book:0", "document");
+    expect(mocks.buildContentAssetUrl).toHaveBeenCalledWith(
+      "pdf:book:0",
+      "document",
+      expect.objectContaining({ accessTokenFallback: "never" }),
+    );
+    expect(mocks.getAccessToken).not.toHaveBeenCalled();
+    const headers = { Range: "bytes=2-5" };
+    await options().lumoraFetch(options().url, { headers });
+    expect(mocks.authFetch).toHaveBeenCalledWith(options().url, {
+      headers,
+      credentials: "omit",
+    });
+    mocks.epoch++;
+    await expect(
+      options().lumoraFetch(options().url, {}),
+    ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("captures browser runtime before token await, rejecting A-B-A before worker creation", async () => {
     let resolve!: (value: string) => void;
     mocks.getAccessToken.mockImplementation(

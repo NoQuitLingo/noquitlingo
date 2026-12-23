@@ -4,6 +4,7 @@ import pdfWorkerUrl from "./pdfWorkerCompat.mjs?worker&url";
 
 import { authService } from "@noquitlingo/api";
 import { getAccessToken, subscribeAuthSessionScope } from "../../api/auth";
+import { getDesktopLocalAuthRuntime } from "../../utils/desktopLocalAuthRuntime";
 import {
   getNativePdfSession,
   isNativePdfSessionActive,
@@ -287,11 +288,16 @@ export const loadPdfDocument = async (
     !packaged && assetPath === "document"
       ? projectPdfDeliveryUrl(options.deliveryUrl, options.documentRevision)
       : undefined;
+  const desktop =
+    typeof window !== "undefined" &&
+    window.lumoraDesktop?.bindBackend &&
+    getDesktopLocalAuthRuntime() === undefined;
   const url = deliveryUrl
     ? resolveBackendResourceUrl(deliveryUrl, { accessTokenFallback: "never" })
-    : options.documentRevision
+    : desktop || options.documentRevision
       ? buildContentAssetUrl(sourceId, assetPath, {
           documentRevision: options.documentRevision,
+          ...(desktop && { accessTokenFallback: "never" }),
         })
       : buildContentAssetUrl(sourceId, assetPath);
   const nativeSession = getNativePdfSession();
@@ -310,11 +316,11 @@ export const loadPdfDocument = async (
     if (nativeSession) assertNativeRequest();
   };
   let lumoraFetch: typeof globalThis.fetch | undefined;
-  if (nativeSession) {
-    assertNativeRequest();
-    const expectedUrl = new URL(url, nativeSession.baseUrl).href;
+  if (!deliveryUrl && (nativeSession || desktop)) {
+    assertCurrent();
+    const expectedUrl = new URL(url, nativeSession?.baseUrl).href;
     lumoraFetch = async (input, init) => {
-      assertNativeRequest();
+      assertCurrent();
       if (String(input) !== expectedUrl) throw createAbortError();
       // The shared owner renews and retries this exact Range request once.
       // Stock PDF.js withCredentials:false still sends same-origin cookies.
@@ -327,7 +333,7 @@ export const loadPdfDocument = async (
   // Browser token lookup already yields. Native loads must also allow a
   // same-turn cleanup (notably StrictMode) before allocating a PDF.js worker.
   const token =
-    nativeSession || deliveryUrl
+    nativeSession || desktop || deliveryUrl
       ? await Promise.resolve("")
       : await getAccessToken().catch(() => "");
   assertCurrent();
@@ -353,10 +359,16 @@ export const loadPdfDocument = async (
   let delivery: PdfDeliverySession | undefined;
   if (deliveryUrl) {
     const expectedUrl = new URL(url, nativeSession?.baseUrl).href;
-    const scopedFetch: typeof globalThis.fetch = async (input, init) => {
+    const scopedFetch = async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+      backend = false,
+    ) => {
       assertCurrent();
       if (init?.signal?.aborted) throw createAbortError();
-      const response = await globalThis.fetch(input, init);
+      const response = backend
+        ? await authService.fetchBackend(String(input), init ?? {})
+        : await globalThis.fetch(input, init);
       try {
         assertCurrent();
         if (init?.signal?.aborted) throw createAbortError();
@@ -383,7 +395,7 @@ export const loadPdfDocument = async (
         return authService.authFetch(
           resolveBackendResourceUrl(relative, { accessTokenFallback: "never" }),
           { ...init, credentials: "omit" },
-          scopedFetch,
+          (input, options) => scopedFetch(input, options, true),
         );
       },
       edgeRequest: (edgeUrl, init) => scopedFetch(edgeUrl, init),

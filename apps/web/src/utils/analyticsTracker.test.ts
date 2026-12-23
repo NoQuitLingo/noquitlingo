@@ -35,6 +35,8 @@ vi.mock("@noquitlingo/api", () => ({
   },
   authService: {
     getAccessToken: getAccessTokenMock,
+    captureRuntimeGuard: () => () => true,
+    fetchBackend: fetchMock,
   },
 }));
 
