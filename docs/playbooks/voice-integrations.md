@@ -25,7 +25,7 @@ reliably without it.
 | Provider experiments  | Voice Lab only                           | `app/services/voice/voice_lab.py` and provider routers |
 
 For backend-generated speech, product clients call only authenticated
-LumoraLingo boundaries. They never choose an upstream endpoint, submit a provider
+NoQuitLingo boundaries. They never choose an upstream endpoint, submit a provider
 key, or consume provider-private events. Backend provider selection is explicit
 and never silently falls back.
 
@@ -171,7 +171,7 @@ Within `app/services/voice/speech_synthesis/`:
 - `registry.py` registers an explicit adapter allowlist; there is no dynamic
   plugin discovery.
 - `providers/` isolates Edge, Deepgram, hosted Kitten, remote-worker, and disabled behavior.
-- `worker_protocol.py` defines LumoraLingo's V1 worker contract.
+- `worker_protocol.py` defines NoQuitLingo's V1 worker contract.
 - the API router maps HTTP and streams the adapter response without buffering it.
 
 Stable rules:
@@ -282,7 +282,7 @@ use requires an active tariff for the exact configured model.
 
 The Gemini adapter still uses automatic VAD,
 `START_OF_ACTIVITY_INTERRUPTS`, and sliding-window compression. SDK version,
-model, and VAD setup remain adapter-private and must not change the LumoraLingo
+model, and VAD setup remain adapter-private and must not change the NoQuitLingo
 wire protocol. Interactions API is for discrete requests, not the persistent
 duplex WebSocket. Diagnostic WebM transcription uses the public asynchronous
 `generateContent` API, which accepts the browser's recording format. Keep
@@ -675,7 +675,7 @@ both require a fresh Share gesture.
 Choose the intended receiver explicitly; the scripted identity endpoint does not identify a live provider. The Mobile lab needs a rebuilt dev client with `expo-camera` (a JS
 reload does not install native modules). For Android, prebuild in an isolated staging directory with
 `LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE=1`; check that the **built APK**
-identifies as `com.lumoralingo.practice.linkeddev` before installing. An
+identifies as `com.noquitlingo.practice.linkeddev` before installing. An
 existing normal native project does not change package ID merely because
 Metro uses the acceptance flag. Leave the normal app and its grants alone.
 Do not approve any system prompt on the user's behalf.

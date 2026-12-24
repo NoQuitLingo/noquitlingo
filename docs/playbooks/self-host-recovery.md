@@ -92,8 +92,8 @@ recorded compatible App while preserving the expanded schema and data.
 
 ## Failed Update
 
-On Runtime 2.5.10+, `Automatically restored LumoraLingo …`
-indicates that the old Release passed its health checks and is serving again.
+On Runtime 2.5.10+, `Automatically restored NoQuitLingo …` means the previous
+Release passed its health checks and is serving again.
 The failed update still returns a nonzero exit status. Use `lumora status` to
 confirm the selected Release and observed database revision before retrying.
 

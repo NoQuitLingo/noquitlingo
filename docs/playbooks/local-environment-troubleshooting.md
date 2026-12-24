@@ -100,7 +100,7 @@ Keep new entries concise and structured:
 - Compare native list state with authenticated API counts and bounded server logs.
   No incoming list request plus working direct requests points to client scheduling,
   not missing server data. A true `adb shell am force-stop
-com.lumoralingo.practice` followed by relaunch can recover stale process state
+com.noquitlingo.practice` followed by relaunch can recover stale process state
   without deleting downloads or account data; removing a task from Recents is not
   always a process restart.
 - `queryLifecycle.ts` rechecks native connectivity on foreground and explicit
@@ -117,7 +117,7 @@ com.lumoralingo.practice` followed by relaunch can recover stale process state
   production failure. Failed cache-clear recovery can retire images repeatedly
   while the database remains locked.
 - Fix: fully stop and reopen the native app, not only Metro or Fast Refresh:
-  `adb shell am force-stop com.lumoralingo.practice`, then open the development
+  `adb shell am force-stop com.noquitlingo.practice`, then open the development
   client after Metro is reachable. Do not clear app data, downloads, progress,
   or SQLite journal files.
 - Verification: `openMobileCacheStorage()` resolves in the new native process;

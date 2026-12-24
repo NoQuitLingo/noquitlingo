@@ -154,11 +154,12 @@ uv run python scripts/benchmarks/run_ab.py epub-reference --jobs 2 --assert-gate
 
 The mode inventories every path, deduplicates execution by SHA-256 while
 preserving aliases, reports corrupt inputs separately, and archives compressed
-source/Calibre/Lumora ledgers. It compares Calibre structural evidence and also
+source, Calibre, and NoQuitLingo ledgers as `source.json.gz`, `calibre.json.gz`,
+and `lumora.json.gz`, respectively. It compares Calibre structural evidence and
 runs the canonical production `EpubIndexCandidate`. `--jobs 1` runs inline;
 higher values use bounded spawned Python processes so CPU-heavy DOM and parser
 work does not contend on one interpreter GIL. Start with `2` and calibrate before
-a full run because every worker holds one book's source, Calibre, and Lumora
+a full run because every worker holds one book's source, Calibre, and NoQuitLingo
 ledger state in memory. Calibrate with one unchanged reviewed sample at
 `--jobs 1`, `2`, `4`, and `8` plus `--force`; compare only identical run
 identities and choose the lowest wall time that preserves the same gate results.
@@ -176,7 +177,7 @@ Use `--baseline-run <RUN_DIRECTORY>` after freezing a before-change run. The
 comparator requires the same checksum set, ledger/normalization schema, and
 Calibre version. It writes `baseline-comparison.{json,md}`, accepts only exact
 matches for baseline exception outcomes, and returns non-zero for any new
-source, Calibre, Lumora projection, production-index, category, or measured
+source, Calibre, NoQuitLingo projection, production-index, category, or measured
 resource regression. This compares archived output; it does not execute a Git
 revision.
 

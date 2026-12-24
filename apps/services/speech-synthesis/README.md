@@ -1,17 +1,17 @@
 # Speech Synthesis Workers
 
-This directory owns LumoraLingo's independently deployable speech-synthesis
+This directory owns NoQuitLingo's independently deployable speech-synthesis
 workers. The main backend talks to every worker through the same versioned HTTP
 protocol; model and CUDA dependencies stay outside the backend and standard
 Desktop sidecar.
 
 The maintained runtime set is:
 
-| Profile | Engine ID | Host port | Runtime behavior |
-| --- | --- | ---: | --- |
-| `cosyvoice3` | `cosyvoice3` | 8021 | Incremental PCM (`auto`), complete WAV, reference voice, instruction, speaking rate |
-| `indextts2_5` | `indextts2_5` | 8022 | Incremental PCM (`auto`), complete WAV, reference voice, speaking rate |
-| `qwen3_tts` | `qwen3_tts_0_6b_base` | 8023 | Complete WAV response, reference voice |
+| Profile       | Engine ID             | Host port | Runtime behavior                                                                    |
+| ------------- | --------------------- | --------: | ----------------------------------------------------------------------------------- |
+| `cosyvoice3`  | `cosyvoice3`          |      8021 | Incremental PCM (`auto`), complete WAV, reference voice, instruction, speaking rate |
+| `indextts2_5` | `indextts2_5`         |      8022 | Incremental PCM (`auto`), complete WAV, reference voice, speaking rate              |
+| `qwen3_tts`   | `qwen3_tts_0_6b_base` |      8023 | Complete WAV response, reference voice                                              |
 
 Start only one GPU worker at a time on an ordinary consumer GPU. Each worker
 uses execution concurrency `1` and rejects excess work with `429`.
@@ -23,7 +23,7 @@ auxiliary IndexTTS files, and the shared reference recording. Never replace a
 pinned revision with a branch name such as `main`.
 
 Weights are deliberately external to the repository and are owned by the
-Worker operator, not by the LumoraLingo product configuration. Prepare one
+Worker operator, not by the NoQuitLingo product configuration. Prepare one
 models directory outside the Git checkout with this layout:
 
 ```text

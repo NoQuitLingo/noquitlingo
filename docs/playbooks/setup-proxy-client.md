@@ -7,7 +7,7 @@ description: Deploy and operate the standalone mihomo egress proxy and MetaCubeX
 
 ## Contract
 
-Deploy the proxy outside the LumoraLingo installation and connect the App to it
+Deploy the proxy outside the NoQuitLingo installation and connect the App to it
 through the explicit `PROXY_URL` setting. The proxy is operator-owned state: a
 normal `lumora install`, update, rollback, restore, or cleanup must not create,
 upgrade, or remove it.
@@ -28,14 +28,14 @@ control-agent features of the larger MetaCubeXD all-in-one server described unde
 [Dashboard Scope](#dashboard-scope).
 
 This is an explicit-proxy deployment. Do not enable TUN, host networking,
-`/dev/net/tun`, `NET_ADMIN`, `pid: host`, or `cap_add: ALL`: LumoraLingo sends
+`/dev/net/tun`, `NET_ADMIN`, `pid: host`, or `cap_add: ALL`: NoQuitLingo sends
 selected outbound requests to `PROXY_URL` and does not need transparent host
 traffic capture.
 
-| Consumer             | Host binding               | Container service      | Exposure rule                     |
-| -------------------- | -------------------------- | ---------------------- | --------------------------------- |
-| Lumora App container | `${DOCKER_BRIDGE_IP}:7890` | mihomo mixed port      | Docker bridge only, authenticated |
-| Operator browser     | `127.0.0.1:9090`           | controller plus `/ui/` | SSH tunnel only, secret required  |
+| Consumer         | Host binding               | Container service      | Exposure rule                     |
+| ---------------- | -------------------------- | ---------------------- | --------------------------------- |
+| NoQuitLingo app  | `${DOCKER_BRIDGE_IP}:7890` | mihomo mixed port      | Docker bridge only, authenticated |
+| Operator browser | `127.0.0.1:9090`           | controller plus `/ui/` | SSH tunnel only, secret required  |
 
 Never publish 7890 or 9090 on `0.0.0.0` or a public interface. Keep host and
 cloud firewalls closed for both ports. The controller is a high-privilege API,
@@ -57,7 +57,7 @@ Generate two different secrets and keep their output out of tickets, chat, and
 shared shell history:
 
 ```bash
-# Paste into data/config.yaml as the Lumora proxy password.
+# Paste into data/config.yaml as the NoQuitLingo proxy password.
 openssl rand -hex 24
 
 # Paste into .env as MIHOMO_API_SECRET.
@@ -88,7 +88,7 @@ ip -4 addr show docker0
 ```
 
 Set `DOCKER_BRIDGE_IP` to the address on `docker0` if it is not `172.17.0.1`.
-It must be reachable from the Lumora App container. Keep `PROXY_HOST_PORT` and
+It must be reachable from the NoQuitLingo App container. Keep `PROXY_HOST_PORT` and
 the port in the App's `PROXY_URL` identical.
 
 The core image tag is intentionally pinned. Review the upstream release notes
@@ -133,7 +133,7 @@ publish it, while the host binding keeps it on loopback. MetaCubeXD is served by
 that same controller, so there is no second container, management port, or CORS
 configuration.
 
-Only TCP is published. Lumora's HTTP(S) and WebSocket requests do not require a
+Only TCP is published. NoQuitLingo's HTTP(S) and WebSocket requests do not require a
 SOCKS UDP association. Add a UDP mapping only for a separately reviewed
 consumer that proves it needs one.
 
@@ -194,7 +194,7 @@ proxy-groups:
       - upstream
 
 rules:
-  # Defense in depth: Lumora fetchers also validate destinations, but this
+  # Defense in depth: NoQuitLingo fetchers also validate destinations, but this
   # egress boundary must not become a route to local or special-use services.
   - "IP-CIDR,0.0.0.0/8,REJECT"
   - "IP-CIDR,10.0.0.0/8,REJECT"
@@ -311,7 +311,7 @@ Open `http://127.0.0.1:9090/ui/` and enter `MIHOMO_API_SECRET`. If the connectio
 form asks for a backend address, use `http://127.0.0.1:9090`. The UI and API
 share one origin, so no `external-controller-cors` block is needed.
 
-Do not expose this endpoint through the public Lumora Gateway. A controller
+Do not expose this endpoint through the public NoQuitLingo Gateway. A controller
 client can inspect traffic metadata, switch proxies, close connections, change
 runtime settings, and invoke update operations.
 
@@ -331,7 +331,7 @@ official standalone `ghcr.io/metacubex/metacubexd:<version>` image is another
 option. It adds a second container and requires an exact CORS origin. Do not
 silently substitute either architecture into this default Compose file.
 
-## 7. Configure LumoraLingo
+## 7. Configure NoQuitLingo
 
 Edit the installed Self-host environment:
 
@@ -349,7 +349,7 @@ PROXY_URL='http://lumora:REPLACE_WITH_PROXY_PASSWORD@172.17.0.1:7890'
 # PROXY_URL='socks5h://lumora:REPLACE_WITH_PROXY_PASSWORD@172.17.0.1:7890'
 ```
 
-Current Lumora builds preserve the logical TLS SNI and certificate hostname when
+Current NoQuitLingo builds preserve the logical TLS SNI and certificate hostname when
 an HTTP CONNECT tunnel targets a DNS-pinned IP. Builds without that compatibility
 fix can fail backend Podcast audio proxy/download requests with an IP certificate
 mismatch; keep those deployments on `socks5h://` until the App is upgraded. RSS,
@@ -358,7 +358,7 @@ disable `OUTBOUND_SSL_VERIFY`. A normal domain-based proxy probe does not exerci
 the pinned-IP/SNI boundary used by backend audio.
 
 Use the actual `DOCKER_BRIDGE_IP` and `PROXY_HOST_PORT` from the proxy project's
-`.env`. Lumora podcast fetchers intentionally ignore ambient `HTTP_PROXY`,
+`.env`. NoQuitLingo podcast fetchers intentionally ignore ambient `HTTP_PROXY`,
 `HTTPS_PROXY`, and `ALL_PROXY`; `PROXY_URL` is the supported contract.
 
 Recreate only the App so Compose reloads the edited environment:
@@ -401,7 +401,7 @@ unset MIHOMO_PROXY_PASSWORD
 
 Replace the bridge address and port when they differ. Expect `HTTP 204`.
 
-### Proxy egress from the Lumora App container
+### Proxy egress from the NoQuitLingo App container
 
 ```bash
 sudo lumora compose exec -T app sh -lc \
@@ -437,7 +437,7 @@ PY
 ```
 
 Expect `RSS pinned TLS: OK`. Then run a real podcast refresh or other affected
-Lumora workflow and confirm in MetaCubeXD that:
+NoQuitLingo workflow and confirm in MetaCubeXD that:
 
 - the connection appears under the expected `EGRESS` node;
 - the node latency check succeeds;
@@ -459,14 +459,14 @@ port 7890 alone is not proof. Do not log signed URLs, keys or audio.
 
 Do not overwrite a working Xray directory in place. Stage this stack in
 `/opt/proxy-client-mihomo` with `PROXY_HOST_PORT=17890`, validate it, temporarily
-point Lumora's `PROXY_URL` at port 17890, and run the complete verification
+point NoQuitLingo's `PROXY_URL` at port 17890, and run the complete verification
 above. After it succeeds:
 
 1. Keep a protected copy of the old Xray Compose file and `config.json` until
    the new path has survived a normal operating period.
 2. Stop the old Xray Compose project.
 3. Either keep the reviewed port 17890 or switch mihomo to 7890 and recreate
-   the Lumora App with the matching `PROXY_URL`.
+   the NoQuitLingo App with the matching `PROXY_URL`.
 4. Remove the old 7891 mapping from firewall rules only after confirming no
    other consumer uses it. Mihomo's 7890 mixed port handles both HTTP and
    SOCKS5 clients.
@@ -538,6 +538,6 @@ the separately pinned panel-container architecture described above.
 - [websockets 15.0.1 proxy authentication](https://websockets.readthedocs.io/en/15.0.1/topics/proxies.html)
 - [Primary-source research for this revision](../research/2026-08-11-mihomo-metacubexd-proxy-playbook.md)
 
-Related Lumora contracts are documented in
+Related NoQuitLingo contracts are documented in
 [Environment Configuration](environment-configuration.md) and
 [Single-host Deployment](self-host-release.md).

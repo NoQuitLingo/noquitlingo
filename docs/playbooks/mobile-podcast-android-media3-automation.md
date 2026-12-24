@@ -6,7 +6,7 @@ Use this playbook to verify Android podcast playback through the custom `LumoraM
 
 - Android emulator or device is already running.
 - Metro and backend are already running.
-- App package is `com.lumoralingo.practice`.
+- App package is `com.noquitlingo.practice`.
 - Do not capture screenshots during automated agent flows.
 - Do not clear app data, reinstall, rebuild, prebuild, or generate native files unless the user explicitly asks.
 - Prefer text evidence from ADB, UIAutomator XML, logcat, dumpsys, app `run-as`, and CDP.
@@ -34,8 +34,8 @@ If you only need queue-seeding and native queue size evidence (not the HTTP requ
 adb devices -l
 Test-NetConnection -ComputerName 127.0.0.1 -Port 8081
 Test-NetConnection -ComputerName 127.0.0.1 -Port 8000
-adb shell pidof com.lumoralingo.practice
-adb shell ps -A | findstr /C:"com.lumoralingo.practice"
+adb shell pidof com.noquitlingo.practice
+adb shell ps -A | findstr /C:"com.noquitlingo.practice"
 ```
 
 Evidence to capture:
@@ -47,7 +47,7 @@ Evidence to capture:
 ## Native Surface Check
 
 ```powershell
-adb shell dumpsys package com.lumoralingo.practice
+adb shell dumpsys package com.noquitlingo.practice
 ```
 
 Evidence to capture:
@@ -114,9 +114,9 @@ Use visible text such as `Podcast Sources`, `CONTINUE LISTENING`, episode title,
 adb logcat -d -v time --pid=<APP_PID> | findstr /I "AudioService Starting Media3 podcast playback queue_seeded nativeQueueLength mediaItemCount media_item_transition ExoPlayer MediaSession"
 adb shell dumpsys media_session
 adb shell cmd media_session list-sessions
-adb shell dumpsys activity services com.lumoralingo.practice
-adb shell run-as com.lumoralingo.practice ls shared_prefs
-adb shell run-as com.lumoralingo.practice cat shared_prefs/lumora_media3_playback_ledger.xml
+adb shell dumpsys activity services com.noquitlingo.practice
+adb shell run-as com.noquitlingo.practice ls shared_prefs
+adb shell run-as com.noquitlingo.practice cat shared_prefs/lumora_media3_playback_ledger.xml
 ```
 
 Evidence to capture:
@@ -133,7 +133,7 @@ Evidence to capture:
 
 - Internal Preview/Release builds may be non-debuggable, so `run-as` and CDP are optional capabilities rather than prerequisites. Static `versionCode` or `versionName` values do not prove a native revision; use trusted build provenance plus `lastUpdateTime` or an externally visible revision/fix marker.
 - Correlate Android runtime states before assigning cause. MediaSession `STOPPED` can represent natural ExoPlayer `STATE_ENDED`; `mWakefulness=Dozing` can coexist with a physical display state of `OFF`; audio-focus abandonment after stop is an effect unless an earlier competing UID requested focus.
-- Before dispatching system media keys, confirm the current `Media button session` belongs to `com.lumoralingo.practice`; dispatch targets the system-selected session when multiple apps expose active sessions.
+- Before dispatching system media keys, confirm the current `Media button session` belongs to `com.noquitlingo.practice`; dispatch targets the system-selected session when multiple apps expose active sessions.
 - Queue-boundary controls are stateful user actions: Next, fast-forward-to-end, and natural completion may persist progress, completion, and the current episode. Prefer disposable content; on a real account disclose the mutation and finish with playback paused.
 
 ## Proxy Timeout And Recovery Evidence
@@ -232,7 +232,7 @@ Before forcing transition:
 
 ```powershell
 adb shell dumpsys media_session
-adb shell run-as com.lumoralingo.practice cat shared_prefs/lumora_media3_playback_ledger.xml
+adb shell run-as com.noquitlingo.practice cat shared_prefs/lumora_media3_playback_ledger.xml
 ```
 
 Find duration from native ledger, media session, or logs. Then use CDP to seek near the end and resume:

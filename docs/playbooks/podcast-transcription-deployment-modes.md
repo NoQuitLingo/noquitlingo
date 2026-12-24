@@ -213,7 +213,7 @@ measured `idle_seconds`.
 
 ## Mode A: All-Local Single Backend
 
-Use this when a real user runs LumoraLingo on their own computer, exposes it to their phone through a tunnel, and the same backend process also runs ASR.
+Use this when a real user runs NoQuitLingo on their own computer, exposes it to their phone through a tunnel, and the same backend process also runs ASR.
 
 ```text
 Mobile App -> user's tunnel URL -> user's local backend -> local ASR

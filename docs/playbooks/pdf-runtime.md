@@ -24,7 +24,7 @@ PDF UI, or the Mobile PDF WebView.
 | Authenticated bundle and asset HTTP boundary                | `app/api/routers/content_interfaces/content_bundle.py`          |
 | PDF.js worker and document options                          | `apps/web/src/views/pdf/pdfDocumentLoader.ts`                   |
 | PDF.js compatibility worker entry                           | `apps/web/src/views/pdf/pdfWorkerCompat.mjs`                    |
-| Lumora PDF.js patch                                         | `patches/pdfjs-dist@*.patch`                                    |
+| NoQuitLingo PDF.js patch                                    | `patches/pdfjs-dist@*.patch`                                    |
 | Worker/patch release contract                               | `apps/web/scripts/check-pdf-worker-bundle.mjs`                  |
 | Desktop/Web reader                                          | `apps/web/src/views/pdf/PdfReaderView.tsx`                      |
 | Native reading-time owner                                   | `apps/mobile/src/features/pdf-webview/usePdfReadingActivity.ts` |
@@ -593,7 +593,7 @@ remove the custom fast path or break worker emission.
 
 PDF.js stock traversal intentionally tolerates malformed or hierarchical page
 trees. A large one-level `/Pages` tree can therefore fan out across many page
-objects. Lumora uses a narrow opt-in optimization:
+objects. NoQuitLingo uses a narrow opt-in optimization:
 
 ```text
 index exact PDF snapshot

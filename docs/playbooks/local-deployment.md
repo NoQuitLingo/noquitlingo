@@ -1,6 +1,6 @@
 ---
 name: Local Deployment
-description: Run LumoraLingo from source for development or install the manifest-driven single-host Docker runtime.
+description: Run NoQuitLingo from source for development or install the manifest-driven single-host Docker runtime.
 ---
 
 # Local Deployment

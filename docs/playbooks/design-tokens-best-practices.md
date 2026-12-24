@@ -1,6 +1,6 @@
 # Design Tokens Single Source Playbook
 
-This is the current LumoraLingo design-token contract. It replaces generic best-practice notes and older planning drafts for day-to-day development.
+This is the current NoQuitLingo design-token contract. It replaces generic best-practice notes and older planning drafts for day-to-day development.
 
 ## Source Of Truth
 

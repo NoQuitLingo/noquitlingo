@@ -111,7 +111,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   the Podcast tab. The former `/(tabs)/sources`, `/sources`, and route aliases
   are removed without redirects.
 - The Library pager defines **Books**, **Audiobooks**, and **Comics**, filtered by
-  `@lumoralingo/shared/feature-release`. Comics is Beta and hidden until the
+  `@noquitlingo/shared/feature-release`. Comics is Beta and hidden until the
   account-synced `betaFeaturesEnabled` setting is enabled (default false in all
   builds). `/(tabs)/library` mounts only available domain roots in its native
   horizontal pager, so tab presses and left/right swipes preserve each shelf, scroll
@@ -461,7 +461,7 @@ per job**, and **bounded request fan-out**. Satisfying one does not imply the ot
 - Mobile full-screen/page backgrounds must have explicit RN `style` fallbacks (`surfaces.page` / `surfaces.pageBackground`, selected through `useMobileTheme()`) in addition to their NativeWind classes; do not rely on NativeWind alone for opaque roots, and do not place fixed-height backdrop wash bands behind scroll views because they create visible white/gray split lines during Home scrolling.
 - Mobile foundation alpha backgrounds (`bg-bg-base/xx`, `bg-bg-surface/xx`, `bg-bg-elevated/xx`) are banned in source; use `StyleSheet`/`nativeWindFallbacks` with explicit `rgba(...)` and keep `apps/mobile/src/styles/mobilePageBackground.test.ts` green.
 - Mobile podcast detail styling must reuse `apps/mobile/src/components/podcast/podcastStyles.ts` (web-aligned accent/border/tint constants) and `apps/mobile/src/components/podcast/transcriptStatus.ts`; avoid `border-*/xx` alpha token classes on podcast detail/search/header surfaces because NativeWind fallback can render black borders on real devices.
-- Mobile style guardrail command: `pnpm --filter @lumoralingo/mobile run lint:styles` (`apps/mobile/scripts/style-audit.mjs`): strict-fails reintroducing `border-*/xx` classes in podcast detail/tab surfaces and reports app-wide hotspot files for incremental visual unification.
+- Mobile style guardrail command: `pnpm --filter @noquitlingo/mobile run lint:styles` (`apps/mobile/scripts/style-audit.mjs`): strict-fails reintroducing `border-*/xx` classes in podcast detail/tab surfaces and reports app-wide hotspot files for incremental visual unification.
 
 ## Debug Route Parity
 

@@ -439,7 +439,7 @@ malformed manifests, links, and unrelated directories are retained with a
 warning. It removes only matching App/Gateway image tags and never invokes
 global Docker prune or removes containers, volumes, PostgreSQL images, or
 unrelated images. BuildKit cache is shared across local builds, so its 20 GB
-cap applies to the active builder, not only Lumora layers.
+cap applies to the active builder, not only NoQuitLingo layers.
 
 ## Transfer
 

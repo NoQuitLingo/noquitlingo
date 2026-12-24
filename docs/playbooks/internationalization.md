@@ -1,6 +1,6 @@
 # Internationalization
 
-This playbook is the maintained contract for LumoraLingo UI localization, explanation-language behavior, catalog authoring, RTL support, and release verification. The historical design rationale lives in [`docs/plans/2026-09-02-i18n-architecture-and-clean-cut-migration.md`](../plans/2026-09-02-i18n-architecture-and-clean-cut-migration.md).
+This playbook is the maintained contract for NoQuitLingo UI localization, explanation-language behavior, catalog authoring, RTL support, and release verification. The historical design rationale lives in [`docs/plans/2026-09-02-i18n-architecture-and-clean-cut-migration.md`](../plans/2026-09-02-i18n-architecture-and-clean-cut-migration.md).
 
 ## Production Locale Matrix
 

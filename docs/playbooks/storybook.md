@@ -1,6 +1,6 @@
 # Storybook Playbook
 
-This playbook explains how to run and verify the LumoraLingo Storybook review surfaces.
+This playbook explains how to run and verify the NoQuitLingo Storybook review surfaces.
 
 Storybook is a development-only design review surface. Stories should import real app components and generated design-token outputs. Do not create story-only palettes or copy production styles into stories.
 
@@ -314,7 +314,7 @@ The command uses the live Storybook index as the expected set and fails closed
 when `apps/mobile/scripts/storybook-catalog-taxonomy.json` does not classify a
 story title. Checked-in category folders and generated paths are ASCII-only. By
 default, artifacts are written to a timestamped
-`LumoraLingo-Mobile-Storybook-*` folder on the Desktop, with an OS-temp fallback
+`NoQuitLingo-Mobile-Storybook-*` folder on the Desktop, with an OS-temp fallback
 when no Desktop directory exists.
 
 The catalog runner:
