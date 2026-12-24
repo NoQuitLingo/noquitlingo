@@ -27,7 +27,7 @@ const VOICE_PROTOCOL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
 /**
  * Keeps provider-controlled values out of product state and diagnostics unless
- * they match LumoraLingo's stable voice protocol contract.
+ * they match NoQuitLingo's stable voice protocol contract.
  */
 export function getSafeVoiceErrorCode(value: unknown): string {
   return typeof value === "string" &&

@@ -169,7 +169,7 @@ def _write_audiobook(path: Path, *, force: bool) -> None:
             json.dumps(
                 {
                     "title": AUDIOBOOK_TITLE,
-                    "author": "LumoraLingo E2E",
+                    "author": "NoQuitLingo E2E",
                     "description": "Deterministic audiobook fixture for mobile Maestro E2E.",
                 },
                 indent=2,

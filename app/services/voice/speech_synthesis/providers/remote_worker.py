@@ -1,4 +1,4 @@
-"""Adapter for the LumoraLingo speech-synthesis worker protocol."""
+"""Adapter for the NoQuitLingo speech-synthesis worker protocol."""
 
 from collections.abc import AsyncIterator, Callable
 import ipaddress

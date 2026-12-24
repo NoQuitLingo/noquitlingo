@@ -35,7 +35,7 @@ const subtitleBook: AudiobookLibraryItem = {
 const multiTrackBook: AudiobookLibraryItem = {
   id: "story-audio-multi-track",
   title: "English Listening Field Notes",
-  author: "Lumora Studio",
+  author: "NoQuitLingo Studio",
   has_subtitles: true,
   transcript_status: "completed",
   track_count: 12,

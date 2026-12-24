@@ -38,7 +38,7 @@ const ALLOWLIST = [
     file: "apps/web/src/views/podcast/runPodcastLocalTranscriptionFlow.ts",
     contains: "/api/transcribe/jobs",
     reason:
-      "Desktop-local transcription worker endpoint is selected by provider settings and is not the Lumora app API auth contract.",
+      "Desktop-local transcription worker endpoint is selected by provider settings and is not the NoQuitLingo app API auth contract.",
   },
 ];
 

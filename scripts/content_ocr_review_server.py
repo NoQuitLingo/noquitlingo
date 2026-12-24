@@ -203,7 +203,7 @@ PROVIDER_RUNS = [
         artifact_dir="2026-06-07-manga-image-translator-gpl-private",
         manifest_provider_key="manga-image-translator-gpl-private",
         integration_role="reference_only",
-        license_boundary="GPL private benchmark only; do not import, vendor, or ship with LumoraLingo.",
+        license_boundary="GPL private benchmark only; do not import, vendor, or ship with NoQuitLingo.",
         notes="Comic-specific detection plus OCR reference ceiling; not a product dependency.",
         priority=80,
     ),
@@ -213,7 +213,7 @@ PROVIDER_RUNS = [
         artifact_dir="2026-06-07-ballonstranslator-gpl-private",
         manifest_provider_key="ballonstranslator-gpl-private",
         integration_role="reference_only",
-        license_boundary="GPL private benchmark only; do not import, vendor, or ship with LumoraLingo.",
+        license_boundary="GPL private benchmark only; do not import, vendor, or ship with NoQuitLingo.",
         notes="Strong comic-specific end-to-end artifact; app/Qt-project oriented and reference-only.",
         priority=90,
     ),
@@ -231,8 +231,11 @@ PROVIDER_RUNS = [
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
-        "+00:00", "Z"
+    return (
+        datetime.now(timezone.utc)
+        .replace(microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z")
     )
 
 
@@ -335,7 +338,9 @@ def build_raw_paddle_web_manifest(
                     provider_run.manifest_provider_key: {
                         "status": "ready" if text.strip() else "no_text",
                         "text_length": len(text),
-                        "line_count": sum(count_non_empty_lines(value) for value in text_values),
+                        "line_count": sum(
+                            count_non_empty_lines(value) for value in text_values
+                        ),
                         "region_count": len(blocks),
                         "latency_ms": None,
                         "raw_json": f"raw/{provider_run.manifest_provider_key}/{raw_path.name}",
@@ -355,7 +360,9 @@ def build_raw_paddle_web_manifest(
     }
 
 
-def load_artifact_manifest(repo_root: Path, provider_run: ProviderRun) -> dict[str, Any]:
+def load_artifact_manifest(
+    repo_root: Path, provider_run: ProviderRun
+) -> dict[str, Any]:
     path = repo_root / ARTIFACTS_DIR / provider_run.artifact_dir / "manifest.json"
     data = read_json(path)
     if data is None:
@@ -368,7 +375,9 @@ def load_artifact_manifest(repo_root: Path, provider_run: ProviderRun) -> dict[s
 def build_review_manifest(repo_root: Path, review_dir: Path) -> dict[str, Any]:
     artifact_root = repo_root / ARTIFACTS_DIR
     sample_defs = {sample["sample_id"]: sample for sample in DEFAULT_SAMPLES}
-    sample_order = {sample["sample_id"]: index for index, sample in enumerate(DEFAULT_SAMPLES)}
+    sample_order = {
+        sample["sample_id"]: index for index, sample in enumerate(DEFAULT_SAMPLES)
+    }
     samples: dict[str, dict[str, Any]] = {}
     items: list[dict[str, Any]] = []
 
@@ -400,7 +409,8 @@ def build_review_manifest(repo_root: Path, review_dir: Path) -> dict[str, Any]:
                     "sample_id": sample_id,
                     "scenario": sample_def["scenario"],
                     "priority": sample_def["priority"],
-                    "source_kind": sample.get("source_kind") or sample_def.get("source_kind"),
+                    "source_kind": sample.get("source_kind")
+                    or sample_def.get("source_kind"),
                     "member_index": sample.get("member_index")
                     if sample.get("member_index") is not None
                     else sample_def.get("member_index"),
@@ -606,13 +616,17 @@ def provider_rollups(results: dict[str, Any]) -> list[dict[str, Any]]:
     rows = []
     for rollup in rollups.values():
         values = rollup.pop("score_values")
-        rollup["average_score"] = round(sum(values) / len(values), 2) if values else None
+        rollup["average_score"] = (
+            round(sum(values) / len(values), 2) if values else None
+        )
         rows.append(rollup)
     rows.sort(key=lambda row: row["provider_label"])
     return rows
 
 
-def write_summary(review_dir: Path, manifest: dict[str, Any], results: dict[str, Any]) -> None:
+def write_summary(
+    review_dir: Path, manifest: dict[str, Any], results: dict[str, Any]
+) -> None:
     decision = results.get("decision", {})
     lines = [
         "# English Comics OCR Provider Review",
@@ -647,7 +661,9 @@ def write_summary(review_dir: Path, manifest: dict[str, Any], results: dict[str,
         verdict_counts = ", ".join(
             f"{key}: {value}" for key, value in sorted(row["verdicts"].items())
         )
-        average = row["average_score"] if row["average_score"] is not None else "pending"
+        average = (
+            row["average_score"] if row["average_score"] is not None else "pending"
+        )
         lines.append(
             f"| `{row['provider']}` | `{row['integration_role']}` | "
             f"{row['reviewed']}/{row['total']} | {average} | {verdict_counts} |"
@@ -1301,7 +1317,9 @@ def validate_results(results: dict[str, Any]) -> None:
         for key, value in scores.items():
             if key not in valid_score_keys:
                 raise ValueError(f"Unknown score key: {key}")
-            if value is not None and (not isinstance(value, int) or value < 1 or value > 5):
+            if value is not None and (
+                not isinstance(value, int) or value < 1 or value > 5
+            ):
                 raise ValueError(f"Invalid score for {key}: {value}")
         verdict = entry.get("verdict")
         if verdict is not None and verdict not in valid_verdicts:
@@ -1378,7 +1396,9 @@ class ReviewRequestHandler(SimpleHTTPRequestHandler):
         raw_review_dir = params.get("review_dir", [DEFAULT_REVIEW_DIR.as_posix()])[0]
         return normalize_review_dir(self.repo_root, raw_review_dir)
 
-    def send_json(self, payload: dict[str, Any], status: HTTPStatus = HTTPStatus.OK) -> None:
+    def send_json(
+        self, payload: dict[str, Any], status: HTTPStatus = HTTPStatus.OK
+    ) -> None:
         data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")

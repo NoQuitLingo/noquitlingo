@@ -189,7 +189,7 @@ def _describe_plan(plan: CleanupPlan, build_cache_max: str) -> None:
     print(f"Release directories to remove: {len(plan.release_directories)}")
     for path in plan.release_directories:
         print(f"  - {path}")
-    print(f"Lumora App/Gateway image tags to remove: {len(plan.image_refs)}")
+    print(f"App/Gateway image tags to remove: {len(plan.image_refs)}")
     for ref in plan.image_refs:
         print(f"  - {ref}")
     print(f"BuildKit cache maximum after cleanup: {build_cache_max}")

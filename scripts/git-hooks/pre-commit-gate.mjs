@@ -968,7 +968,7 @@ function createPreCommitLog(repoRoot) {
   writeFileSync(
     logPath,
     [
-      "LumoraLingo pre-commit gate log",
+      "NoQuitLingo pre-commit gate log",
       `started_at: ${new Date().toISOString()}`,
       `repo: ${normalizeGitPath(repoRoot)}`,
       "",

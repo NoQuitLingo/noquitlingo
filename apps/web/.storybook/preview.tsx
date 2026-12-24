@@ -10,12 +10,12 @@ import { initializeWebI18n } from "../src/i18n/webI18n";
 
 const lumoraViewports = {
   lumoraMobileWeb: {
-    name: "Lumora Mobile Web",
+    name: "NoQuitLingo Mobile Web",
     styles: { width: "390px", height: "844px" },
     type: "mobile",
   },
   lumoraDesktop: {
-    name: "Lumora Desktop",
+    name: "NoQuitLingo Desktop",
     styles: { width: "1440px", height: "1024px" },
     type: "desktop",
   },

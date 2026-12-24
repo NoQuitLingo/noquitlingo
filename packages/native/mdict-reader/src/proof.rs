@@ -146,7 +146,7 @@ pub fn run_proof(
     let mdd_memory = resources.as_ref().map(Resources::memory).transpose()?;
     Ok(ProofOutput {
         report: ProofReport {
-            engine: "mdictlib 0.2.8 + LumoraLingo owned-descriptor/control patch",
+            engine: "mdictlib 0.2.8 + NoQuitLingo owned-descriptor/control patch",
             mdx,
             queries: results,
             mdd,
