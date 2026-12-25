@@ -203,9 +203,9 @@ COPY gateway/acme-challenge.conf /etc/nginx/includes/acme-challenge.conf
 COPY gateway/server-locations.conf /etc/nginx/includes/server-locations.conf
 COPY gateway/servers-http.conf /etc/nginx/templates/servers-http.conf
 COPY gateway/servers-https.conf.template /etc/nginx/templates/servers-https.conf.template
-COPY --chmod=755 gateway/entrypoint.sh /usr/local/bin/lumoralingo-gateway
+COPY --chmod=755 gateway/entrypoint.sh /usr/local/bin/noquitlingo-gateway
 RUN mkdir -p /usr/share/nginx/html && printf '<html>test</html>' > /usr/share/nginx/html/index.html
-ENTRYPOINT ["/usr/local/bin/lumoralingo-gateway"]
+ENTRYPOINT ["/usr/local/bin/noquitlingo-gateway"]
 """)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

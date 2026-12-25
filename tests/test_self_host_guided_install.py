@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from ipaddress import IPv4Address
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 
@@ -222,6 +223,13 @@ def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
     assert all("--standalone --preferred-challenges http" in line for line in commands)
     assert (certs.parent / "reload.log").read_text() == "Gateway only\n"
     (job,) = cron.iterdir()
+    project = next(
+        line.split("=", 1)[1]
+        for line in settings
+        if line.startswith("COMPOSE_PROJECT_NAME=")
+    )
+    assert re.fullmatch(r"noquitlingo-[a-f0-9]{16}", project)
+    assert job.name == f"{project}-tls"
     line = job.read_text().splitlines()[-1]
     assert line.startswith("23 */6 * * * root ") and line.endswith(
         "/bin/noquitlingo renew-tls"

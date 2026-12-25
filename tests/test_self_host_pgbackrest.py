@@ -595,10 +595,10 @@ mkdir -p "$SHARED_ROOT"
 printf 'PGBACKREST_ENABLED=true\n' > "$RUNTIME_ENV"
 printf 'BACKUP_SCHEDULE=0 2 * * *\n' > "$USER_ENV"
 configure_backup_schedule
-cat "$NOQUITLINGO_CRON_ROOT/lumoralingo-lumoralingo"
+cat "$NOQUITLINGO_CRON_ROOT/noquitlingo-noquitlingo"
 printf 'BACKUP_SCHEDULE=disabled\n' > "$USER_ENV"
 configure_backup_schedule
-[[ ! -e "$NOQUITLINGO_CRON_ROOT/lumoralingo-lumoralingo" ]]
+[[ ! -e "$NOQUITLINGO_CRON_ROOT/noquitlingo-noquitlingo" ]]
 """,
     )
     assert result.returncode == 0, result.stderr

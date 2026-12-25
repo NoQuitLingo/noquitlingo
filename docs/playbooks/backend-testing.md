@@ -163,7 +163,7 @@ Do not issue another manual `BEGIN` after the installed SQLAlchemy begin event.
 The default backend pytest setup forces SQLite in `tests/conftest.py` before importing the app. Each pytest process receives a process-specific database in the system temp directory so xdist workers cannot drop or mutate another worker's schema:
 
 ```python
-TEST_DATABASE_PATH = Path(gettempdir()) / f"lumoralingo-pytest-{os.getpid()}.db"
+TEST_DATABASE_PATH = Path(gettempdir()) / f"noquitlingo-pytest-{os.getpid()}.db"
 TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DATABASE_PATH.as_posix()}"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 ```

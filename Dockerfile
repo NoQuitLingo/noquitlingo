@@ -42,7 +42,7 @@ COPY deploy/self-host/gateway/acme-challenge.conf /etc/nginx/includes/acme-chall
 COPY deploy/self-host/gateway/server-locations.conf /etc/nginx/includes/server-locations.conf
 COPY deploy/self-host/gateway/servers-http.conf /etc/nginx/templates/servers-http.conf
 COPY deploy/self-host/gateway/servers-https.conf.template /etc/nginx/templates/servers-https.conf.template
-COPY --chmod=755 deploy/self-host/gateway/entrypoint.sh /usr/local/bin/lumoralingo-gateway
+COPY --chmod=755 deploy/self-host/gateway/entrypoint.sh /usr/local/bin/noquitlingo-gateway
 
 RUN mkdir -p /var/cache/nginx/podcast \
     /etc/nginx/includes \
@@ -52,7 +52,7 @@ RUN mkdir -p /var/cache/nginx/podcast \
 
 EXPOSE 80 443
 
-ENTRYPOINT ["/usr/local/bin/lumoralingo-gateway"]
+ENTRYPOINT ["/usr/local/bin/noquitlingo-gateway"]
 
 # Stage 2: Python Dependencies (same base as the runtime)
 FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS python-deps

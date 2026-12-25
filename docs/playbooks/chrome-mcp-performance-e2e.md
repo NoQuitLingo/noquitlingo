@@ -20,7 +20,7 @@ Use [Application Performance Benchmarking](application-performance-benchmarking.
 - Use `chrome-devtools_performance_start_trace` with:
   - `reload: true`
   - `autoStop: true`
-  - `filePath`: a file under `$env:TEMP\lumoralingo`
+  - `filePath`: a file under `$env:TEMP\noquitlingo`
 - Record the saved trace path.
 
 ## 4. Read Trace Insights

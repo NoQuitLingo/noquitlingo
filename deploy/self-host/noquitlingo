@@ -938,10 +938,10 @@ configure_backup_schedule() {
     command='pgbackrest backup --scheduled'
   fi
   schedule=$(env_value "$USER_ENV" BACKUP_SCHEDULE || printf '%s' '0 2 * * *')
-  project=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME || printf '%s' lumoralingo)
+  project=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME || printf '%s' noquitlingo)
   [[ "$project" =~ ^[A-Za-z0-9_-]+$ ]] || fail "Invalid Compose project name for backup scheduling."
   cron_root=${NOQUITLINGO_CRON_ROOT:-/etc/cron.d}
-  cron_file="$cron_root/lumoralingo-$project"
+  cron_file="$cron_root/noquitlingo-$project"
   if [[ "$schedule" == disabled ]]; then
     rm -f -- "$cron_file"
     return
@@ -1074,7 +1074,7 @@ create_backup() {
     -e "BACKUP_LABEL=$label" \
     -e "RELEASE_VERSION=$release_version" \
     -e "EXPECTED_ALEMBIC_REVISION=$expected_revision" \
-    --entrypoint /bin/sh backup-cron /usr/local/bin/lumoralingo-backup); then
+    --entrypoint /bin/sh backup-cron /usr/local/bin/noquitlingo-backup); then
     fail "Backup failed."
   fi
   printf '%s\n' "$output"
@@ -1124,7 +1124,7 @@ create_forensic_backup() {
   verify_database_quiescent "$release"
   backup_root=$(env_value "$USER_ENV" BACKUP_ROOT) || return $?
   temporary=$(mktemp "$backup_root/.forensic-sql.XXXXXX") || return $?
-  candidate="$backup_root/lumoralingo-$(date -u +%Y%m%dT%H%M%SZ)-$$.forensic.sql.gz"
+  candidate="$backup_root/noquitlingo-$(date -u +%Y%m%dT%H%M%SZ)-$$.forensic.sql.gz"
   # A partial schema may have no Alembic table. Preserve raw SQL without claiming
   # a Release/revision or producing a restorable completion manifest.
   if ! compose_for "$release" run --rm --no-deps --entrypoint /bin/sh \

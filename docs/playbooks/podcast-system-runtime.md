@@ -596,7 +596,7 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   patch. The installed binary must contain that patch; shipping only JavaScript
   cannot add the native snapshot method. Normal Android Media3 playback uses its
   existing decoded-PCM tap and a bounded client history.
-- Desktop remote playback uses a renderer-owned `lumoralingo-podcast` capability:
+- Desktop remote playback uses a renderer-owned `noquitlingo-podcast` capability:
   publisher bytes stream through the main-process transport with Range support,
   while playback and AudioWorklet capture remain in the renderer. Publisher
   playback and direct file downloads share isolated Electron system networking:

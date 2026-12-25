@@ -11,4 +11,4 @@ sed -i \
     -e 's/proxy_set_header X-Forwarded-Proto \$scheme;/proxy_set_header X-Forwarded-Proto https;/g' \
     -e 's/proxy_set_header Host \$host;/proxy_set_header Host '"${LUMORA_GUIDED_AUTHORITY}"';/g' \
     /etc/nginx/includes/server-locations.conf
-exec /usr/local/bin/lumoralingo-gateway "$@"
+exec /usr/local/bin/noquitlingo-gateway "$@"

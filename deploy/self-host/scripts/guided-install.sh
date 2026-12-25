@@ -311,7 +311,7 @@ prepare_guided_env() {
     umask 077
     while IFS= read -r line || [[ -n "$line" ]]; do
       case "$line" in
-        COMPOSE_PROJECT_NAME=*) line="COMPOSE_PROJECT_NAME=lumoralingo-$project" ;;
+        COMPOSE_PROJECT_NAME=*) line="COMPOSE_PROJECT_NAME=noquitlingo-$project" ;;
         USE_HTTPS=*) line="USE_HTTPS=$tls" ;;
         HTTPS_PORT=*) line="HTTPS_PORT=$GUIDED_PORT" ;;
         HTTPS_SERVER_NAME=*) line="HTTPS_SERVER_NAME=$GUIDED_HOST" ;;
@@ -355,7 +355,7 @@ install_guided_renewal_job() {
   local project root cron_file temp
   [[ "$(env_value "$USER_ENV" LUMORA_GUIDED_MODE)" == automatic ]] || return 0
   project=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME) || fail 'Missing Compose project for TLS renewal.'
-  [[ "$project" =~ ^lumoralingo-[a-f0-9]{16}$ && "$NOQUITLINGO_ROOT$NOQUITLINGO_BIN_PATH" != *[%$'\r\n']* ]] || fail 'Invalid renewal schedule paths.'
+  [[ "$project" =~ ^noquitlingo-[a-f0-9]{16}$ && "$NOQUITLINGO_ROOT$NOQUITLINGO_BIN_PATH" != *[%$'\r\n']* ]] || fail 'Invalid renewal schedule paths.'
   root=${NOQUITLINGO_CRON_ROOT:-/etc/cron.d}
   mkdir -p -- "$root"
   cron_file="$root/$project-tls"

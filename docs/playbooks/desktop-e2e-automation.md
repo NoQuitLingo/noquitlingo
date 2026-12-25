@@ -284,7 +284,7 @@ pnpm --filter @noquitlingo/desktop record:journey login-to-podcasts
 
 `record:login-podcasts` is a shortcut for `record:journey login-to-podcasts`.
 Each run creates `<scenario>.mp4` and `receipt.json` in a fresh
-`lumoralingo-desktop-recordings/<scenario>-*` directory under the OS temporary
+`noquitlingo-desktop-recordings/<scenario>-*` directory under the OS temporary
 directory. Pass `--output-dir "D:\Desktop recordings"` to select another parent
 directory. Relative paths resolve from the directory where you invoke the command.
 The receipt includes the local output path, configured origin, and scenario

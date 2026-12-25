@@ -25,7 +25,7 @@ these recovery gates.
 
 ```bash
 sudo noquitlingo status
-sudo noquitlingo status --json > /root/lumora-recovery-status.json
+sudo noquitlingo status --json > /root/noquitlingo-recovery-status.json
 sudo readlink -f /opt/noquitlingo/current
 sudo readlink -f /opt/noquitlingo/previous
 sudo noquitlingo compose ps

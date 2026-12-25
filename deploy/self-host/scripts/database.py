@@ -417,7 +417,7 @@ async def provision(roles_path: Path) -> dict:
         user=os.environ["PGUSER"],
         password=os.environ["PGPASSWORD"],
         command_timeout=900,
-        server_settings={"application_name": "lumora-db-provision"},
+        server_settings={"application_name": "noquitlingo-db-provision"},
     )
     try:
         return await provision_database(connection, credentials)

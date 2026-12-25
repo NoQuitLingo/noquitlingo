@@ -112,7 +112,7 @@ if [[ "${1:-}" == "compose" ]]; then
       touch "${FAKE_DOCKER_STATE:?}/upgraded"
       ;;
     *" backup-cron -c exec pg_dump "*) echo 'SELECT 1; -- partial schema forensic fixture' ;;
-    *" backup-cron /usr/local/bin/lumoralingo-backup "*)
+    *" backup-cron /usr/local/bin/noquitlingo-backup "*)
       backup="${FAKE_BACKUP_ROOT:?}/lumoralingo-20260715T000000Z-pre-rollback-v1.0.0.sql.gz"
       printf 'sql\n' | gzip -c > "$backup"
       size=$(stat -c %s "$backup")
@@ -394,7 +394,7 @@ def test_backup_stops_writers_and_restores_prior_state(tmp_path, scheduled, held
     assert maintenance.exists() is held
     log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
     stop = log.index("stop app dictionary-service backup-cron")
-    backup = log.index("backup-cron /usr/local/bin/lumoralingo-backup")
+    backup = log.index("backup-cron /usr/local/bin/noquitlingo-backup")
     resume = log.index("up -d --no-build --no-deps app")
     assert stop < backup < resume
     assert "up -d --no-build --no-deps dictionary-service" not in log
@@ -403,7 +403,7 @@ def test_backup_stops_writers_and_restores_prior_state(tmp_path, scheduled, held
     assert all(
         line.startswith("on\t")
         for line in lifecycle
-        if "backup-cron /usr/local/bin/lumoralingo-backup" in line
+        if "backup-cron /usr/local/bin/noquitlingo-backup" in line
     )
 
 
@@ -419,7 +419,7 @@ def test_deferred_backup_requires_confirmation_and_keeps_writers_stopped(tmp_pat
     assert "Verified backup:" in held.stdout and maintenance.exists()
     log = Path(env["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
     assert log.index("stop app dictionary-service") < log.index(
-        "backup-cron /usr/local/bin/lumoralingo-backup"
+        "backup-cron /usr/local/bin/noquitlingo-backup"
     )
     assert " up -d " not in log
     resumed = subprocess.run(
@@ -447,7 +447,7 @@ def test_database_backup_skips_content_and_keeps_existing_storage(tmp_path):
     assert result.returncode == 0, result.stderr
     assert "database and Podcast Clips" in result.stdout
     log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
-    assert "backup-cron /usr/local/bin/lumoralingo-backup" in log
+    assert "backup-cron /usr/local/bin/noquitlingo-backup" in log
     assert "content-export preflight" not in log
     assert "content-export capture" not in log
     assert "--field manifest_version" in log
@@ -468,7 +468,7 @@ def test_unknown_backup_scope_aborts_before_dump(tmp_path):
     assert result.returncode != 0
     assert "BACKUP_INCLUDE_CONTENT must be true or false" in result.stderr
     log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
-    assert "backup-cron /usr/local/bin/lumoralingo-backup" not in log
+    assert "backup-cron /usr/local/bin/noquitlingo-backup" not in log
     assert (root / "shared/maintenance/enabled").exists()
 
 
@@ -488,7 +488,7 @@ def test_backup_failure_keeps_maintenance_and_never_creates_archive(tmp_path, fa
     assert result.returncode != 0
     assert (root / "shared/maintenance/enabled").exists()
     log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
-    assert "backup-cron /usr/local/bin/lumoralingo-backup" not in log
+    assert "backup-cron /usr/local/bin/noquitlingo-backup" not in log
     assert "up -d" not in log
     assert list(Path(environment["FAKE_BACKUP_ROOT"]).iterdir()) == []
 
@@ -503,7 +503,7 @@ def test_host_schedule_uses_locked_cli_without_container_scheduler(tmp_path):
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    cron = Path(environment["NOQUITLINGO_CRON_ROOT"]) / "lumoralingo-test"
+    cron = Path(environment["NOQUITLINGO_CRON_ROOT"]) / "noquitlingo-test"
     entry = cron.read_text(encoding="utf-8")
     assert "0 2 * * * root NOQUITLINGO_ROOT=" in entry
     assert " backup --scheduled\n" in entry
@@ -639,7 +639,7 @@ def test_manifest_update_without_migration_skips_backup(tmp_path: Path) -> None:
     assert (root / "previous").resolve().name == "v2.0.0"
     assert not (root / "shared/maintenance/enabled").exists()
     docker_log = docker_log_path.read_text(encoding="utf-8")
-    assert "backup-cron /usr/local/bin/lumoralingo-backup" not in docker_log
+    assert "backup-cron /usr/local/bin/noquitlingo-backup" not in docker_log
     assert "alembic upgrade" not in docker_log
     assert "up -d --no-build postgres" not in docker_log
     assert "exec -T gateway wget" in docker_log
@@ -700,11 +700,11 @@ def test_update_keeps_maintenance_through_internal_health(
     if revision == "r3":
         writer_stop = next(event for event in events if " stop app " in event[2])
         assert writer_stop[:2] == ["on", "releases/v2.0.0"]
-        assert docker_log.index("backup-cron /usr/local/bin/lumoralingo-backup") < (
+        assert docker_log.index("backup-cron /usr/local/bin/noquitlingo-backup") < (
             docker_log.index("alembic upgrade r3")
         )
     else:
-        assert "backup-cron /usr/local/bin/lumoralingo-backup" not in docker_log
+        assert "backup-cron /usr/local/bin/noquitlingo-backup" not in docker_log
         assert " stop app " not in docker_log
 
 
@@ -902,7 +902,7 @@ def test_update_refuses_postgres_identity_drift_before_mutation(
     assert (root / "previous").resolve().name == "v1.0.0"
     assert not (root / "shared/maintenance/enabled").exists()
     docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
-    assert "backup-cron /usr/local/bin/lumoralingo-backup" not in docker_log
+    assert "backup-cron /usr/local/bin/noquitlingo-backup" not in docker_log
     assert "alembic upgrade" not in docker_log
 
 
@@ -950,7 +950,7 @@ def test_compatible_rollback_skips_backup_and_downgrade(
     assert (root / "previous").resolve().name == "v2.0.0"
     assert not (root / "shared/maintenance/enabled").exists()
     docker_log = docker_log_path.read_text(encoding="utf-8")
-    assert "backup-cron /usr/local/bin/lumoralingo-backup" not in docker_log
+    assert "backup-cron /usr/local/bin/noquitlingo-backup" not in docker_log
     assert "alembic downgrade" not in docker_log
     if expanded_schema:
         status = subprocess.run(
@@ -988,10 +988,10 @@ def test_manifest_update_with_migration_backs_up_and_upgrades(tmp_path: Path) ->
     assert not (root / "shared/maintenance/enabled").exists()
     assert list((root / "shared/backups").glob("*.sql.gz"))
     docker_log = docker_log_path.read_text(encoding="utf-8")
-    assert "backup-cron /usr/local/bin/lumoralingo-backup" in docker_log
+    assert "backup-cron /usr/local/bin/noquitlingo-backup" in docker_log
     assert "alembic upgrade r3" in docker_log
     assert "up -d --no-build postgres" not in docker_log
-    assert docker_log.index("backup-cron /usr/local/bin/lumoralingo-backup") < (
+    assert docker_log.index("backup-cron /usr/local/bin/noquitlingo-backup") < (
         docker_log.index("alembic upgrade r3")
     )
     assert docker_log.index("alembic upgrade r3") < docker_log.index(
@@ -1328,6 +1328,7 @@ def test_incomplete_restore_retries_without_an_alembic_table(tmp_path):
     assert result.returncode == 0, result.stderr
     forensic = list((root / "shared/backups").glob("*.forensic.sql.gz"))
     assert len(forensic) == 1
+    assert forensic[0].name.startswith("noquitlingo-")
     assert b"partial schema forensic fixture" in gzip.decompress(
         forensic[0].read_bytes()
     )
