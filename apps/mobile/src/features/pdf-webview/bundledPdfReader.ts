@@ -21,7 +21,7 @@ export async function readBundledPdfReader(): Promise<string> {
     if (
       manifest.version !== 1 ||
       !shell.startsWith(
-        `<!--lumora-pdf-v1:${manifest.bytes}:${manifest.sha256}:`,
+        `<!--noquitlingo-pdf-v1:${manifest.bytes}:${manifest.sha256}:`,
       )
     )
       throw new Error("Invalid Android PDF reader manifest");

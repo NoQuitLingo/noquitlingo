@@ -28,10 +28,10 @@ export const verifyPdfHeadProbePatch = async () => {
       disableStream: true,
       disableAutoFetch: true,
       rangeChunkSize: scenario === "small" ? bytes.length : 512,
-      lumoraUseHeadProbe: true,
-      lumoraVerifiedFlatPageTree: { pageCount: 12 },
+      noQuitLingoUseHeadProbe: true,
+      noQuitLingoVerifiedFlatPageTree: { pageCount: 12 },
       verbosity: 0,
-      lumoraFetch: async (input, options) => {
+      noQuitLingoFetch: async (input, options) => {
         assert.equal(String(input), url);
         const headers = new Headers(options.headers);
         assert.equal(headers.get("Authorization"), "Bearer synthetic-token");
@@ -126,9 +126,9 @@ export const verifyPdfHeadProbePatch = async () => {
     url,
     disableStream: true,
     disableAutoFetch: true,
-    lumoraUseHeadProbe: true,
+    noQuitLingoUseHeadProbe: true,
     verbosity: 0,
-    lumoraFetch: async (_input, options) => {
+    noQuitLingoFetch: async (_input, options) => {
       methods.push(options.method);
       headSignal = options.signal;
       resolveStarted();

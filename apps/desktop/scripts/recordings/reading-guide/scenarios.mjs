@@ -1106,7 +1106,9 @@ export const scenarios = [
         async ({ ui: u }) => {
           await u.goto(`/pdf/${pdf.id}`);
           await show(u.heading(pdf.title));
-          await show(u.page.locator(".lumora-pdf-text-layer span").first());
+          await show(
+            u.page.locator(".noquitlingo-pdf-text-layer span").first(),
+          );
           await hide(u.guide);
           await hide(u.more);
           assert.equal(

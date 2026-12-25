@@ -150,7 +150,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       Object.assign(window, {
         __nativeFixtureSession: session,
         __nativePackets: packets,
-        __lumoraNativePdfBootstrap: { session, accessToken: token },
+        __noQuitLingoNativePdfBootstrap: { session, accessToken: token },
         ReactNativeWebView: {
           postMessage: (value: string) => {
             const packet = JSON.parse(value);

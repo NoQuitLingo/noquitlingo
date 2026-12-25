@@ -17,7 +17,7 @@ declare global {
   interface Window {
     __LUMORALINGO_DEBUG__?: boolean;
     ReactNativeWebView?: { postMessage: (message: string) => void };
-    __lumoraNativePdfBootstrap?: unknown;
+    __noQuitLingoNativePdfBootstrap?: unknown;
     noQuitLingoDesktop?: DesktopApi;
   }
 }

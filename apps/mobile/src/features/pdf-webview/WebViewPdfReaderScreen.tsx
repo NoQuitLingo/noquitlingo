@@ -136,9 +136,9 @@ const createBootstrapScript = (
 ) => {
   return `
     (function () {
-      if (!(${pdfReaderDocumentGuard(session)}) || window.__lumoraPdfBootstrapped) return;
-      window.__lumoraPdfBootstrapped = true;
-      window.__lumoraNativePdfBootstrap = ${JSON.stringify({ session, accessToken, colorScheme, locale, nativeSelectionHeader: true })};
+      if (!(${pdfReaderDocumentGuard(session)}) || window.__noQuitLingoPdfBootstrapped) return;
+      window.__noQuitLingoPdfBootstrapped = true;
+      window.__noQuitLingoNativePdfBootstrap = ${JSON.stringify({ session, accessToken, colorScheme, locale, nativeSelectionHeader: true })};
     })();
     true;
   `;

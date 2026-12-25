@@ -90,7 +90,7 @@ async function installNativeHost(page: Page) {
         displayUntil: Date.now() + 3600000,
       };
       Object.assign(window, {
-        __lumoraNativePdfBootstrap: { session, accessToken: token },
+        __noQuitLingoNativePdfBootstrap: { session, accessToken: token },
         ReactNativeWebView: {
           postMessage: (raw: string) => {
             void (

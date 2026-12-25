@@ -49,7 +49,7 @@ export function HomePreviewCard({
     const idle = requestIdleCallback(() => {
       if (pdfEngineRequested) return;
       pdfEngineRequested = true;
-      NativeModules.LumoraPdfEngine?.prepare();
+      NativeModules.NoQuitLingoPdfEngine?.prepare();
     });
     return () => cancelIdleCallback(idle);
   }, [showsPdf]);

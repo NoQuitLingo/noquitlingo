@@ -119,7 +119,7 @@ runtime delegates a 401 to a bounded, coalesced native credential request and re
 the original HTTP request once; it never renews credentials itself. Credential
 replies are correlated to that request and do not restart the WebView. Native PDF.js
 HTTP(S) reads use the same `AuthService` through the pinned display build's
-`lumoraFetch` callback: initial and Range requests omit cookies and a 401 retries
+`noQuitLingoFetch` callback: initial and Range requests omit cookies and a 401 retries
 that exact request once, without replacing the PDF.js document or moving its
 viewport. `withCredentials: false` alone is insufficient: stock Fetch still sends
 same-origin cookies, which can mask an expired bearer. Seed a same-origin cookie

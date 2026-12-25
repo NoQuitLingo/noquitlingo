@@ -408,7 +408,7 @@ it("coalesces adjacent prefetch with the visible page and retires old-account do
 it.each(["binary", "offset"])(
   "publishes exact %s direct retained PDF PNG bytes and restores them after closing every storage owner offline",
   async (kind) => {
-    const directory = mkdtempSync(join(tmpdir(), "lumora-pdf-digest-"));
+    const directory = mkdtempSync(join(tmpdir(), "noquitlingo-pdf-digest-"));
     nativeCleanup.push(() =>
       rmSync(directory, { recursive: true, force: true }),
     );

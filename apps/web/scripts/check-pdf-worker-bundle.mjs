@@ -37,40 +37,42 @@ const installedWorkerSource = await readFile(
 );
 
 if (
-  !installedPdfSource.includes("rawLumoraVerifiedFlatPageTree") ||
-  !installedPdfSource.includes("lumoraVerifiedFlatPageTree,")
+  !installedPdfSource.includes("rawNoQuitLingoVerifiedFlatPageTree") ||
+  !installedPdfSource.includes("noQuitLingoVerifiedFlatPageTree,")
 ) {
   violations.push(
     "installed PDF.js display build is missing the verified page-tree option",
   );
 }
 if (
-  !installedPdfSource.includes("rawLumoraVerifiedPageTree") ||
-  !installedWorkerSource.includes("normalizeLumoraVerifiedPageTree") ||
-  !installedWorkerSource.includes("getLumoraVerifiedPageDict") ||
+  !installedPdfSource.includes("rawNoQuitLingoVerifiedPageTree") ||
+  !installedWorkerSource.includes("normalizeNoQuitLingoVerifiedPageTree") ||
+  !installedWorkerSource.includes("getNoQuitLingoVerifiedPageDict") ||
   !installedWorkerSource.includes(
-    "LumoraLingo verified page-tree fast path rejected",
+    "NoQuitLingo verified page-tree fast path rejected",
   )
 ) {
   violations.push("installed PDF.js is missing verified hierarchical lookup");
 }
 if (
-  !installedPdfSource.includes("lumoraUseHeadProbe") ||
+  !installedPdfSource.includes("noQuitLingoUseHeadProbe") ||
   !installedPdfSource.includes('useHead ? "HEAD" : "GET"')
 ) {
   violations.push(
     "installed PDF display build is missing the bounded HEAD probe",
   );
 }
-if (!installedPdfSource.includes('typeof src.lumoraFetch === "function"')) {
+if (
+  !installedPdfSource.includes('typeof src.noQuitLingoFetch === "function"')
+) {
   violations.push(
     "installed PDF.js display build is missing the scoped HTTP fetch callback",
   );
 }
 if (
-  !installedWorkerSource.includes("getLumoraVerifiedFlatPageDict") ||
+  !installedWorkerSource.includes("getNoQuitLingoVerifiedFlatPageDict") ||
   !installedWorkerSource.includes(
-    "LumoraLingo verified flat page-tree fast path rejected",
+    "NoQuitLingo verified flat page-tree fast path rejected",
   ) ||
   !installedWorkerSource.includes(
     'await this.ensureDoc("checkLastPage", [recoveryMode])',
@@ -107,7 +109,7 @@ for (const assetName of moduleAssetNames) {
 if (
   ![...moduleAssets.values()].some(
     (contents) =>
-      contents.includes(".lumoraFetch") && contents.includes("._source"),
+      contents.includes(".noQuitLingoFetch") && contents.includes("._source"),
   )
 ) {
   violations.push(
@@ -161,7 +163,7 @@ if (compatibilityWorkerNames.length !== 1) {
   } else if (
     !moduleAssets
       .get(path.posix.basename(bundledWorkerImport))
-      ?.includes("LumoraLingo verified page-tree fast path rejected")
+      ?.includes("NoQuitLingo verified page-tree fast path rejected")
   ) {
     violations.push(
       "emitted PDF worker is missing verified hierarchical lookup",

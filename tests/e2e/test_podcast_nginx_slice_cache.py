@@ -132,7 +132,7 @@ class _FakePodcastPlaneHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Range", f"bytes {start}-{end}/{len(MEDIA_BYTES)}")
         self.send_header("Content-Type", "audio/mpeg")
         self.send_header("X-Media-Revision", revision)
-        self.send_header("X-Lumora-Podcast-Device-Cache-Tag", "a" * 64)
+        self.send_header("X-NoQuitLingo-Podcast-Device-Cache-Tag", "a" * 64)
         self.end_headers()
         if send_short:
             self.wfile.write(body[: len(body) // 2])
@@ -374,7 +374,7 @@ def test_authenticated_slice_cache_behaves_correctly_across_failures_and_restart
         assert status == 206
         assert headers["x-podcast-cache-status"] == "MISS"
         assert headers["cache-control"] == "private, no-store"
-        assert headers["x-lumora-podcast-device-cache-tag"] == "a" * 64
+        assert headers["x-noquitlingo-podcast-device-cache-tag"] == "a" * 64
         assert body == MEDIA_BYTES[1_048_580:1_048_596]
         first_slice_key = ("revision-a", "bytes=1048576-2097151")
         assert state.media_requests[first_slice_key] == 1
@@ -387,7 +387,7 @@ def test_authenticated_slice_cache_behaves_correctly_across_failures_and_restart
         )
         assert status == 206
         assert headers["x-podcast-cache-status"] == "HIT"
-        assert headers["x-lumora-podcast-device-cache-tag"] == "a" * 64
+        assert headers["x-noquitlingo-podcast-device-cache-tag"] == "a" * 64
         assert body == MEDIA_BYTES[1_048_600:1_048_616]
         assert state.auth_requests == auth_before_hit + 1
         assert state.media_requests[first_slice_key] == 1
@@ -398,7 +398,7 @@ def test_authenticated_slice_cache_behaves_correctly_across_failures_and_restart
             range_header=first_range,
         )
         assert status == 403
-        assert "x-lumora-podcast-device-cache-tag" not in headers
+        assert "x-noquitlingo-podcast-device-cache-tag" not in headers
         assert state.media_requests[first_slice_key] == 1
 
         with state.lock:

@@ -136,7 +136,7 @@ function bootstrap(props = mocks.props): {
   accessToken: string | null;
 } {
   return JSON.parse(
-    /window\.__lumoraNativePdfBootstrap = (.*);/.exec(
+    /window\.__noQuitLingoNativePdfBootstrap = (.*);/.exec(
       props.injectedJavaScript,
     )![1],
   );

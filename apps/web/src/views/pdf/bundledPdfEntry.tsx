@@ -28,7 +28,7 @@ import { postPdfReaderMessage } from "./mobilePdfBridge";
 async function mount() {
   if (!(await waitForNativePdfBootstrap())) return;
   const locale = (
-    window.__lumoraNativePdfBootstrap as { locale?: unknown } | undefined
+    window.__noQuitLingoNativePdfBootstrap as { locale?: unknown } | undefined
   )?.locale;
   if (initializeNativePdfRuntime() !== "native") return;
   const session = getNativePdfSession();

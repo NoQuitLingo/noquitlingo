@@ -88,7 +88,7 @@ private final class MediaOrigin: URLProtocol, @unchecked Sendable {
     if isProxy {
       headers["Cache-Control"] = "private, no-store"
       if fault != .noOptIn {
-        headers["X-Lumora-Podcast-Device-Cache-Tag"] = PodcastPlaybackCache.digest(tag)
+        headers["X-NoQuitLingo-Podcast-Device-Cache-Tag"] = PodcastPlaybackCache.digest(tag)
       }
     } else {
       headers["ETag"] = fault == .noOptIn ? "W/\"\(tag)\"" : "\"\(tag)\""

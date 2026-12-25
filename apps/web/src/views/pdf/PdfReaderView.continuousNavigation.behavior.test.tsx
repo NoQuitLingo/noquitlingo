@@ -433,7 +433,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
         },
       );
       if (scenario === "scroll")
-        window.localStorage.setItem("lumoralingo.pdf.readerMode", "scroll");
+        window.localStorage.setItem("noquitlingo.pdf.readerMode", "scroll");
       const saved: PageBookmark = {
         schema: 1,
         scope: getPdfReadModelTestCache().getScope()!,
@@ -498,7 +498,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
   );
 
   it("scrolls restored continuous PDF reading progress into view", async () => {
-    window.localStorage.setItem("lumoralingo.pdf.readerMode", "scroll");
+    window.localStorage.setItem("noquitlingo.pdf.readerMode", "scroll");
     const scrollIntoView = vi.fn();
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(
       scrollIntoView,
@@ -549,7 +549,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
 
   it("remembers the selected PDF reader mode across reader entries", async () => {
     const user = userEvent.setup();
-    window.localStorage.setItem("lumoralingo.pdf.readerMode", "scroll");
+    window.localStorage.setItem("noquitlingo.pdf.readerMode", "scroll");
 
     renderReader();
 

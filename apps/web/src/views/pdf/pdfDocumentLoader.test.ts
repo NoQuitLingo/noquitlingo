@@ -59,8 +59,8 @@ const server = `/api/content/delivery/read/pdf-document/17/document?${new URLSea
 const options = () =>
   mocks.getDocument.mock.calls.at(-1)![0] as {
     url: string;
-    lumoraFetch: typeof fetch;
-    lumoraUseHeadProbe?: boolean;
+    noQuitLingoFetch: typeof fetch;
+    noQuitLingoUseHeadProbe?: boolean;
     httpHeaders: Record<string, string>;
   };
 function pdf(head = false, range = false) {
@@ -157,7 +157,7 @@ describe("packaged Android PDF worker", () => {
     const port = { terminate: vi.fn() };
     const worker = { destroy: vi.fn() };
     mocks.createWorker.mockReturnValue(worker);
-    vi.stubGlobal("window", { lumoraPdfWorker: Promise.resolve(port) });
+    vi.stubGlobal("window", { noQuitLingoPdfWorker: Promise.resolve(port) });
     const { loadPdfDocument: load } = await import("./pdfDocumentLoader");
     for (let i = 0; i < 2; i++) {
       await load("pdf:book:0", "document", {
@@ -167,7 +167,7 @@ describe("packaged Android PDF worker", () => {
       expect(options()).toMatchObject({
         worker,
         url: "https://backend.test/ordinary-asset",
-        lumoraUseHeadProbe: true,
+        noQuitLingoUseHeadProbe: true,
         useWorkerFetch: true,
       });
     }
@@ -183,7 +183,9 @@ describe("packaged Android PDF worker", () => {
     const port = { terminate: vi.fn() };
     let ready!: (value: typeof port) => void;
     vi.stubGlobal("window", {
-      lumoraPdfWorker: new Promise<typeof port>((resolve) => (ready = resolve)),
+      noQuitLingoPdfWorker: new Promise<typeof port>(
+        (resolve) => (ready = resolve),
+      ),
     });
     const { loadPdfDocument: load } = await import("./pdfDocumentLoader");
     const loading = load("pdf:book:0", "document");
@@ -196,7 +198,7 @@ describe("packaged Android PDF worker", () => {
   });
 
   it("fails closed instead of creating a replacement worker on startup failure", async () => {
-    vi.stubGlobal("window", { lumoraPdfWorker: Promise.resolve(null) });
+    vi.stubGlobal("window", { noQuitLingoPdfWorker: Promise.resolve(null) });
     const { loadPdfDocument: load } = await import("./pdfDocumentLoader");
     await expect(load("pdf:book:0", "document")).rejects.toThrow(
       "Packaged PDF worker unavailable",
@@ -222,7 +224,7 @@ describe("PDF.js optional delivery", () => {
       expect(options().httpHeaders).toEqual({
         Authorization: "Bearer browser-token",
       });
-      expect(options().lumoraFetch).toBeUndefined();
+      expect(options().noQuitLingoFetch).toBeUndefined();
       expect(mocks.resolveBackendResourceUrl).not.toHaveBeenCalled();
     },
   );
@@ -237,14 +239,14 @@ describe("PDF.js optional delivery", () => {
     );
     expect(mocks.getAccessToken).not.toHaveBeenCalled();
     const headers = { Range: "bytes=2-5" };
-    await options().lumoraFetch(options().url, { headers });
+    await options().noQuitLingoFetch(options().url, { headers });
     expect(mocks.authFetch).toHaveBeenCalledWith(options().url, {
       headers,
       credentials: "omit",
     });
     mocks.epoch++;
     await expect(
-      options().lumoraFetch(options().url, {}),
+      options().noQuitLingoFetch(options().url, {}),
     ).rejects.toMatchObject({ name: "AbortError" });
   });
 
@@ -285,13 +287,13 @@ describe("PDF.js optional delivery", () => {
       });
       expect(options().url).toBe(expected);
       expect(options().httpHeaders).toEqual({});
-      expect(options().lumoraUseHeadProbe).toBe(native ? true : undefined);
+      expect(options().noQuitLingoUseHeadProbe).toBe(native ? true : undefined);
       expect(mocks.getAccessToken).not.toHaveBeenCalled();
       expect(mocks.buildContentAssetUrl).not.toHaveBeenCalled();
       expect(mocks.resolveBackendResourceUrl).toHaveBeenCalledWith(hint, {
         accessTokenFallback: "never",
       });
-      const request = options().lumoraFetch;
+      const request = options().noQuitLingoFetch;
       const head = await request(new URL(expected), { method: "HEAD" });
       expect(head.status).toBe(200);
       expect(edge).not.toHaveBeenCalled();
@@ -368,7 +370,7 @@ describe("PDF.js optional delivery", () => {
       deliveryUrl: hint,
     });
     for (let i = 0; i < 2; i++) {
-      const response = await options().lumoraFetch(expected, {
+      const response = await options().noQuitLingoFetch(expected, {
         headers: { Range: "bytes=2-5" },
       });
       await response.body!.cancel();
@@ -439,7 +441,7 @@ describe("PDF.js optional delivery", () => {
       deliveryUrl: hint,
       signal: controller.signal,
     });
-    const response = await options().lumoraFetch(expected, {});
+    const response = await options().noQuitLingoFetch(expected, {});
     const reader = response.body!.getReader();
     const reading = reader.read();
     if (kind === "browser-A-B-A") {
@@ -462,8 +464,8 @@ describe("PDF.js optional delivery", () => {
     mocks.authFetch.mockResolvedValueOnce(
       new Response("private backend detail", { status: 403 }),
     );
-    mocks.getDocument.mockImplementationOnce(({ lumoraFetch, url }) => ({
-      promise: lumoraFetch(url, {}).catch(() => {
+    mocks.getDocument.mockImplementationOnce(({ noQuitLingoFetch, url }) => ({
+      promise: noQuitLingoFetch(url, {}).catch(() => {
         throw new Error("PDF.js wrapped failure");
       }),
       destroy,
@@ -489,7 +491,7 @@ describe("PDF.js optional delivery", () => {
       deliveryUrl: hint,
     });
     await expect(
-      options().lumoraFetch("https://edge.test/v1/read", {}),
+      options().noQuitLingoFetch("https://edge.test/v1/read", {}),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(mocks.authFetch).not.toHaveBeenCalled();
   });
@@ -508,7 +510,7 @@ describe("PDF.js optional delivery", () => {
       documentRevision: revision,
       deliveryUrl: hint,
     });
-    const pending = options().lumoraFetch(expected, {});
+    const pending = options().noQuitLingoFetch(expected, {});
     await vi.waitFor(() => expect(edge).toHaveBeenCalledOnce());
     mocks.epoch += 2;
     const cancel = vi.fn();

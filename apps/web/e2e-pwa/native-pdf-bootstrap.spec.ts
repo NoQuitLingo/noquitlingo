@@ -40,11 +40,14 @@ test("cold native PDF paints without external fonts or a whole-app PWA install",
         displayUntil: Date.now() + 23 * 60 * 60 * 1000,
       };
       const packets: Array<{ type: string; pageIndex?: number }> = [];
+      // Resume checks the native bookmark store before it can use server progress.
+      // Start empty and keep writes only for the lifetime of this document.
+      const bookmarks = new Map<string, string>();
       // Reproduce Android delivering before-content credentials after the
       // production module has already started. No font request may hide it.
       setTimeout(() => {
         Object.assign(window, {
-          __lumoraNativePdfBootstrap: { session, accessToken: token },
+          __noQuitLingoNativePdfBootstrap: { session, accessToken: token },
         });
       }, 300);
       Object.assign(window, {
@@ -54,13 +57,24 @@ test("cold native PDF paints without external fonts or a whole-app PWA install",
             const packet = JSON.parse(raw);
             const message = packet.message;
             packets.push({ type: message.type, pageIndex: message.pageIndex });
-            // Explicitly unavailable optional storage: exercise online bootstrap,
-            // never seed a manifest, image, document, or durable bookmark.
+            // The optional native content cache remains unavailable.
             if (
               ["PDF_CACHE_REQUEST", "PDF_PROGRESS_REQUEST"].includes(
                 message.type,
               )
             ) {
+              const progress = message.type === "PDF_PROGRESS_REQUEST";
+              let result: unknown;
+              if (progress) {
+                const current = bookmarks.get(message.key) ?? null;
+                if (message.operation === "read") result = current;
+                else if (message.operation === "keys")
+                  result = [...bookmarks.keys()];
+                else if (message.operation === "compareAndSet") {
+                  result = current === message.expected;
+                  if (result) bookmarks.set(message.key, message.next);
+                } else throw new Error("Unexpected native bookmark operation");
+              }
               queueMicrotask(() =>
                 window.dispatchEvent(
                   new MessageEvent("message", {
@@ -72,7 +86,8 @@ test("cold native PDF paints without external fonts or a whole-app PWA install",
                             ? "PDF_CACHE_RESULT"
                             : "PDF_PROGRESS_RESULT",
                         requestId: message.requestId,
-                        ok: false,
+                        ok: progress,
+                        result,
                       },
                     }),
                   }),
@@ -87,10 +102,16 @@ test("cold native PDF paints without external fonts or a whole-app PWA install",
     { token: e2eAccessToken, sourceId },
   );
   await installStrictApiMock(page, "cold native PDF", async (route, url) => {
-    if (url.pathname === "/api/content/local-manifest") {
+    const isTextWindow =
+      url.pathname === "/api/content/bundle" &&
+      url.searchParams.get("include_text_layer") === "true";
+    if (url.pathname === "/api/content/local-manifest" || isTextWindow) {
       expect(route.request().method()).toBe("GET");
       expect(url.searchParams.get("source_id")).toBe(sourceId);
+      if (isTextWindow)
+        expect(url.searchParams.get("document_revision")).toBe(revision);
       await route.fulfill({
+        headers: { "Cache-Control": "no-store" },
         json: {
           id: sourceId,
           source_type: "pdf",

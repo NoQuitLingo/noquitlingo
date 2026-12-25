@@ -531,7 +531,7 @@ async def test_internal_media_streams_one_validated_slice(monkeypatch):
     assert response.status_code == 206
     assert response.headers["Content-Range"] == "bytes 1048576-1048579/2097152"
     assert response.headers["Cache-Control"] == "public, max-age=604800, immutable"
-    assert len(response.headers["X-Lumora-Podcast-Device-Cache-Tag"]) == 64
+    assert len(response.headers["X-NoQuitLingo-Podcast-Device-Cache-Tag"]) == 64
     assert "X-Accel-Buffering" not in response.headers
     assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=1048576-1048579"
     assert [chunk async for chunk in response.body_iterator] == [b"data"]
@@ -1090,7 +1090,7 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
     assert resp.status_code == 206
     assert resp.headers["Content-Range"] == "bytes 0-1/2"
     assert resp.headers["Cache-Control"] == "private, no-store"
-    assert len(resp.headers["X-Lumora-Podcast-Device-Cache-Tag"]) == 64
+    assert len(resp.headers["X-NoQuitLingo-Podcast-Device-Cache-Tag"]) == 64
     assert resp.media_type == "audio/mpeg"
 
     # Ensure iterator closes upstream response/client.

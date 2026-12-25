@@ -87,8 +87,8 @@ function bundledWorker(source) {
       if (!Object.hasOwn(localRanges, key)) throw new Error("Unknown PDF.js asset");
       const [start, length] = localRanges[key];
       let encoded;
-      if (globalThis.lumoraPdfFiles) {
-        encoded = globalThis.lumoraPdfFiles.slice(start, start + length);
+      if (globalThis.noQuitLingoPdfFiles) {
+        encoded = globalThis.noQuitLingoPdfFiles.slice(start, start + length);
       } else {
         // Worker-only synchronous reads also support PDF.js's sync ICC path.
         const xhr = new XMLHttpRequest();
@@ -169,7 +169,7 @@ if (
   !reader.inputs.includes("src/lib/nativePdfClientCache.ts") ||
   reader.inputs.includes("src/lib/webClientCache.ts") ||
   reader.inputs.includes("src/views/pdf/webPdfPages.ts") ||
-  !worker.code.includes("lumoraVerifiedPageTree")
+  !worker.code.includes("noQuitLingoVerifiedPageTree")
 )
   throw new Error("Missing native PDF catalogs or patched worker");
 
@@ -220,7 +220,7 @@ ${scripts}</body></html>`;
 // Keep a single Metro asset, usable without a custom client on iOS and in dev.
 const html =
   shell(`<script type="application/json" id="pdf-licenses">${JSON.stringify(notices).replaceAll("<", "\\u003c")}</script>
-<script type="text/plain" id="pdf-worker">globalThis.lumoraPdfFiles="${files}";\n${worker.code}</script>
+<script type="text/plain" id="pdf-worker">globalThis.noQuitLingoPdfFiles="${files}";\n${worker.code}</script>
 <script type="module">${readerCode}</script>`);
 const manifest = {
   version: 1,
@@ -240,14 +240,14 @@ const manifest = {
 // Android's WebViewClient verifies the whole asset off the UI thread and
 // serves only these immutable byte ranges. Never send the multi-MB HTML
 // through Hermes, or turn the logical document URL into a navigation.
-const prefix = `https://appassets.androidplatform.net/lumora-pdf/${manifest.sha256}/`;
+const prefix = `https://appassets.androidplatform.net/noquitlingo-pdf/${manifest.sha256}/`;
 const locationOf = (code) => {
   const offset = html.indexOf(code);
   if (offset < 0) throw new Error("Missing packaged PDF component");
   return [Buffer.byteLength(html.slice(0, offset)), Buffer.byteLength(code)];
 };
 const header = [
-  "lumora-pdf-v1",
+  "noquitlingo-pdf-v1",
   manifest.bytes,
   manifest.sha256,
   ...locationOf(readerCode),
@@ -271,7 +271,7 @@ const preload = (
 const android =
   `<!--${header}-->` +
   shell(
-    `<script type="application/x-lumora-pdf">${preload}</script>\n<script type="application/x-lumora-pdf" crossorigin="anonymous" integrity="${scriptHash}" src="${prefix}reader.mjs"></script>`,
+    `<script type="application/x-noquitlingo-pdf">${preload}</script>\n<script type="application/x-noquitlingo-pdf" crossorigin="anonymous" integrity="${scriptHash}" src="${prefix}reader.mjs"></script>`,
     `'${integrity(preload)}' ${prefix}worker.mjs `,
     ` ${prefix}files/`,
   );

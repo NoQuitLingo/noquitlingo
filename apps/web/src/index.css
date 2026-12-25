@@ -283,7 +283,7 @@
     box-shadow: 0 0 0 2px rgb(var(--color-action-primary-bg-rgb));
   }
 
-  .lumora-pdf-text-layer {
+  .noquitlingo-pdf-text-layer {
     color-scheme: only light;
     text-align: initial;
     line-height: 1;
@@ -295,14 +295,14 @@
     caret-color: transparent;
   }
 
-  .lumora-pdf-text-layer.lumora-pdf-structured-text {
+  .noquitlingo-pdf-text-layer.noquitlingo-pdf-structured-text {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     direction: ltr;
   }
 
-  .lumora-pdf-text-layer :is(span, br) {
+  .noquitlingo-pdf-text-layer :is(span, br) {
     color: transparent;
     position: absolute;
     white-space: pre;
@@ -312,23 +312,23 @@
     pointer-events: auto;
   }
 
-  .lumora-pdf-text-layer span[role="img"] {
+  .noquitlingo-pdf-text-layer span[role="img"] {
     user-select: none;
     cursor: default;
   }
 
-  .lumora-pdf-text-layer ::selection {
+  .noquitlingo-pdf-text-layer ::selection {
     background: rgb(var(--color-action-primary-bg-rgb) / 0.24);
     color: transparent;
   }
 
-  .lumora-pdf-text-layer ::-moz-selection {
+  .noquitlingo-pdf-text-layer ::-moz-selection {
     background: rgb(var(--color-action-primary-bg-rgb) / 0.24);
     color: transparent;
   }
 
-  .lumora-pdf-text-layer br::selection,
-  .lumora-pdf-text-layer br::-moz-selection {
+  .noquitlingo-pdf-text-layer br::selection,
+  .noquitlingo-pdf-text-layer br::-moz-selection {
     background: transparent;
   }
 

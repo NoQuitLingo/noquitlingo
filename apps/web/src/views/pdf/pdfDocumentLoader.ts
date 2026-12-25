@@ -27,7 +27,7 @@ let sessionWorker: pdfjsLib.PDFWorker | undefined;
 declare global {
   interface Window {
     /** Static worker prepared by the Android APK shell, never a document. */
-    lumoraPdfWorker?: Promise<Worker | null>;
+    noQuitLingoPdfWorker?: Promise<Worker | null>;
   }
 }
 
@@ -315,11 +315,11 @@ export const loadPdfDocument = async (
     if (!runtimeCurrent() || options.signal?.aborted) throw createAbortError();
     if (nativeSession) assertNativeRequest();
   };
-  let lumoraFetch: typeof globalThis.fetch | undefined;
+  let noQuitLingoFetch: typeof globalThis.fetch | undefined;
   if (!deliveryUrl && (nativeSession || desktop)) {
     assertCurrent();
     const expectedUrl = new URL(url, nativeSession?.baseUrl).href;
-    lumoraFetch = async (input, init) => {
+    noQuitLingoFetch = async (input, init) => {
       assertCurrent();
       if (String(input) !== expectedUrl) throw createAbortError();
       // The shared owner renews and retries this exact Range request once.
@@ -339,7 +339,7 @@ export const loadPdfDocument = async (
   assertCurrent();
   if (packaged && !pdfWorkerUrl) {
     assertNativeRequest();
-    const port = await window.lumoraPdfWorker;
+    const port = await window.noQuitLingoPdfWorker;
     if (!isNativePdfSessionActive()) port?.terminate();
     assertCurrent();
     if (!port) throw new Error("Packaged PDF worker unavailable");
@@ -401,7 +401,7 @@ export const loadPdfDocument = async (
       edgeRequest: (edgeUrl, init) => scopedFetch(edgeUrl, init),
     });
     const owner = delivery;
-    lumoraFetch = (input, init) => {
+    noQuitLingoFetch = (input, init) => {
       assertCurrent();
       if (String(input) !== expectedUrl)
         return Promise.reject(createAbortError());
@@ -424,21 +424,23 @@ export const loadPdfDocument = async (
       url,
       ...(sessionWorker ? { worker: sessionWorker } : {}),
       httpHeaders,
-      ...(lumoraFetch ? { lumoraFetch } : {}),
+      ...(noQuitLingoFetch ? { noQuitLingoFetch } : {}),
       // Exact native assets support authenticated HEAD. Discover ranges without
       // starting a full-file body that can congest the first Range request even
       // after PDF.js cancels it. Small/unsupported responses retain GET fallback.
       ...(nativeSession &&
       options.documentRevision &&
       SHA256_DOCUMENT_REVISION_PATTERN.test(options.documentRevision)
-        ? { lumoraUseHeadProbe: true }
+        ? { noQuitLingoUseHeadProbe: true }
         : {}),
       disableStream: true,
       disableAutoFetch: true,
       ...(verifiedFlatPageTree
-        ? { lumoraVerifiedFlatPageTree: verifiedFlatPageTree }
+        ? { noQuitLingoVerifiedFlatPageTree: verifiedFlatPageTree }
         : {}),
-      ...(verifiedPageTree ? { lumoraVerifiedPageTree: verifiedPageTree } : {}),
+      ...(verifiedPageTree
+        ? { noQuitLingoVerifiedPageTree: verifiedPageTree }
+        : {}),
       ...(options.mobileWebView && verifiedFlatPageTree
         ? { rangeChunkSize: PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE }
         : {}),

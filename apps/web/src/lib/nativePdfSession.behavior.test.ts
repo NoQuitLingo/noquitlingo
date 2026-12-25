@@ -7,12 +7,12 @@ import {
 beforeEach(() => {
   vi.useFakeTimers();
   delete window.ReactNativeWebView;
-  delete window.__lumoraNativePdfBootstrap;
+  delete window.__noQuitLingoNativePdfBootstrap;
 });
 afterEach(() => {
   vi.useRealTimers();
   delete window.ReactNativeWebView;
-  delete window.__lumoraNativePdfBootstrap;
+  delete window.__noQuitLingoNativePdfBootstrap;
 });
 
 const nativeBridge = () => {
@@ -38,20 +38,23 @@ describe("native PDF bootstrap admission", () => {
     "accepts retained local admission without credentials (%j)",
     (accessToken) => {
       Object.assign(window, {
-        __lumoraNativePdfBootstrap: { session: retainedSession(), accessToken },
+        __noQuitLingoNativePdfBootstrap: {
+          session: retainedSession(),
+          accessToken,
+        },
       });
       expect(readNativePdfBootstrap()).toEqual({
         session: retainedSession(),
         accessToken: null,
         colorScheme: undefined,
       });
-      expect(window.__lumoraNativePdfBootstrap).toBeUndefined();
+      expect(window.__noQuitLingoNativePdfBootstrap).toBeUndefined();
     },
   );
 
   it("accepts a retained bearer without inventing a deadline", () => {
     Object.assign(window, {
-      __lumoraNativePdfBootstrap: {
+      __noQuitLingoNativePdfBootstrap: {
         session: retainedSession(),
         accessToken: "native-token",
       },
@@ -76,7 +79,7 @@ describe("native PDF bootstrap admission", () => {
     { session: { ...retainedSession(), scope: "alice" } },
   ])("rejects malformed retained bootstrap %#", (fields) => {
     Object.assign(window, {
-      __lumoraNativePdfBootstrap: {
+      __noQuitLingoNativePdfBootstrap: {
         session: retainedSession(),
         accessToken: null,
         ...fields,
@@ -89,7 +92,7 @@ describe("native PDF bootstrap admission", () => {
     "rejects invalid leased admission (%s)",
     (problem) => {
       Object.assign(window, {
-        __lumoraNativePdfBootstrap: {
+        __noQuitLingoNativePdfBootstrap: {
           session: {
             ...retainedSession(),
             version: 1,
@@ -124,10 +127,10 @@ describe("native PDF bootstrap rendezvous", () => {
     "passes a present bootstrap immediately to the existing validator (%j)",
     async (value) => {
       nativeBridge();
-      Object.assign(window, { __lumoraNativePdfBootstrap: value });
+      Object.assign(window, { __noQuitLingoNativePdfBootstrap: value });
       expect(await waitForNativePdfBootstrap()).toBe(true);
       expect(vi.getTimerCount()).toBe(0);
-      expect(window.__lumoraNativePdfBootstrap).toBe(value);
+      expect(window.__noQuitLingoNativePdfBootstrap).toBe(value);
     },
   );
 
@@ -138,11 +141,11 @@ describe("native PDF bootstrap rendezvous", () => {
     await vi.advanceTimersByTimeAsync(64);
     expect(completed).not.toHaveBeenCalled();
     const value = { session: "validated later", accessToken: "fixture-only" };
-    Object.assign(window, { __lumoraNativePdfBootstrap: value });
+    Object.assign(window, { __noQuitLingoNativePdfBootstrap: value });
     await vi.advanceTimersByTimeAsync(16);
     await pending;
     expect(completed).toHaveBeenCalledExactlyOnceWith(true);
-    expect(window.__lumoraNativePdfBootstrap).toBe(value);
+    expect(window.__noQuitLingoNativePdfBootstrap).toBe(value);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -151,7 +154,7 @@ describe("native PDF bootstrap rendezvous", () => {
     const pending = waitForNativePdfBootstrap();
     await vi.advanceTimersByTimeAsync(1_500);
     expect(await pending).toBe(true);
-    expect(window.__lumoraNativePdfBootstrap).toBeUndefined();
+    expect(window.__noQuitLingoNativePdfBootstrap).toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -159,7 +162,7 @@ describe("native PDF bootstrap rendezvous", () => {
     nativeBridge();
     const pending = waitForNativePdfBootstrap();
     window.dispatchEvent(new Event("pagehide"));
-    Object.assign(window, { __lumoraNativePdfBootstrap: {} });
+    Object.assign(window, { __noQuitLingoNativePdfBootstrap: {} });
     expect(await pending).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
   });
