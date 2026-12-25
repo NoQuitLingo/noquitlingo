@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
-from lumoralingo_dictionary.artifacts import (
+from noquitlingo_dictionary.artifacts import (
     DictionarySourceCapabilityError,
     DictionarySourceNotFoundError,
 )
-from lumoralingo_dictionary.schemas.entry import DictionaryLanguage
-from lumoralingo_dictionary.schemas.artifact import (
+from noquitlingo_dictionary.schemas.entry import DictionaryLanguage
+from noquitlingo_dictionary.schemas.artifact import (
     DictionaryHtmlLookupResponse,
     DictionaryLookupResponse,
     DictionaryMultiLookupResponse,

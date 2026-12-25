@@ -102,7 +102,7 @@ RUN set -eux; \
 
 # Copy backend dependency files
 COPY pyproject.toml uv.lock .
-COPY packages/python/lumoralingo_dictionary ./packages/python/lumoralingo_dictionary
+COPY packages/python/noquitlingo_dictionary ./packages/python/noquitlingo_dictionary
 
 # Install uv (Python package manager)
 RUN set -eux; \
@@ -264,7 +264,7 @@ RUN python -m pip uninstall --yes pip \
 
 # Copy backend dependency files and resolved virtualenv.
 COPY pyproject.toml uv.lock .
-COPY packages/python/lumoralingo_dictionary ./packages/python/lumoralingo_dictionary
+COPY packages/python/noquitlingo_dictionary ./packages/python/noquitlingo_dictionary
 COPY --from=python-deps /app/.venv /app/.venv
 
 # Copy application code (backend logic in root and app folder)

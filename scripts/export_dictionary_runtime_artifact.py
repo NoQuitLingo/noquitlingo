@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from lumoralingo_dictionary.artifacts.runtime_export import export_runtime_artifact
+from noquitlingo_dictionary.artifacts.runtime_export import export_runtime_artifact
 
 
 DEFAULT_OUTPUT = Path("tmp/dictionary-runtime-export-report.json")
@@ -14,7 +14,9 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Export full/audit dictionary artifacts into lean runtime artifacts"
     )
-    parser.add_argument("--artifact-dir", type=Path, default=Path("dictionary-artifacts"))
+    parser.add_argument(
+        "--artifact-dir", type=Path, default=Path("dictionary-artifacts")
+    )
     parser.add_argument("--source", default="all")
     parser.add_argument(
         "--output-root",

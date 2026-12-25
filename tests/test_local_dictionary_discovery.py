@@ -4,14 +4,14 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from lumoralingo_dictionary.compilers.local_discovery import (
+from noquitlingo_dictionary.compilers.local_discovery import (
     build_import_plan_report,
     discover_local_dictionary_sources,
     find_mdd_paths_for_mdx,
     find_sidecar_resource_paths,
     make_local_source_id,
 )
-from lumoralingo_dictionary.schemas.artifact import validate_source_id
+from noquitlingo_dictionary.schemas.artifact import validate_source_id
 
 
 def _touch(path: Path, payload: bytes = b"x") -> None:
@@ -89,8 +89,7 @@ def test_dictionary_import_plan_report_is_json_ready(tmp_path: Path):
     assert report["validation"]["warning_counts"] == {"no_mdd_resources": 1}
     assert "Collins.mdx" in encoded
     assert any(
-        source["warnings"] == ["no_mdd_resources"]
-        for source in report["sources"]
+        source["warnings"] == ["no_mdd_resources"] for source in report["sources"]
     )
 
 
@@ -162,7 +161,7 @@ def test_compile_mdx_script_can_resolve_source_from_import_plan(tmp_path: Path):
 
 
 def test_compile_import_plan_resource_policies():
-    from lumoralingo_dictionary.compilers.import_plan import choose_resource_paths
+    from noquitlingo_dictionary.compilers.import_plan import choose_resource_paths
 
     source = {
         "mdd_paths": ["a.mdd", "a.1.mdd"],
@@ -171,9 +170,7 @@ def test_compile_import_plan_resource_policies():
         "sidecar_size_bytes": 10,
     }
 
-    assert choose_resource_paths(
-        source, resource_policy="skip", max_mdd_bytes=50
-    ) == {
+    assert choose_resource_paths(source, resource_policy="skip", max_mdd_bytes=50) == {
         "policy": "skip",
         "mdd_paths": [],
         "sidecar_paths": [],
@@ -181,9 +178,9 @@ def test_compile_import_plan_resource_policies():
         "planned_sidecar_size_bytes": 10,
         "skipped_reasons": ["resource_policy_skip"],
     }
-    assert choose_resource_paths(
-        source, resource_policy="sidecar", max_mdd_bytes=50
-    )["sidecar_paths"] == ["style.css"]
+    assert choose_resource_paths(source, resource_policy="sidecar", max_mdd_bytes=50)[
+        "sidecar_paths"
+    ] == ["style.css"]
     under_limit = choose_resource_paths(
         source, resource_policy="mdd-under-limit", max_mdd_bytes=100
     )
@@ -193,13 +190,13 @@ def test_compile_import_plan_resource_policies():
     assert under_limit["mdd_paths"] == ["a.mdd", "a.1.mdd"]
     assert over_limit["mdd_paths"] == []
     assert over_limit["skipped_reasons"] == ["mdd_size_exceeds_limit:100>99"]
-    assert choose_resource_paths(
-        source, resource_policy="all", max_mdd_bytes=0
-    )["mdd_paths"] == ["a.mdd", "a.1.mdd"]
+    assert choose_resource_paths(source, resource_policy="all", max_mdd_bytes=0)[
+        "mdd_paths"
+    ] == ["a.mdd", "a.1.mdd"]
 
 
 def test_compile_import_plan_selects_sources_and_writes_registry(tmp_path: Path):
-    from lumoralingo_dictionary.compilers.import_plan import (
+    from noquitlingo_dictionary.compilers.import_plan import (
         select_plan_sources,
         write_registry,
     )
@@ -229,7 +226,7 @@ def test_compile_import_plan_selects_sources_and_writes_registry(tmp_path: Path)
 
 
 def test_compile_import_plan_can_merge_registry(tmp_path: Path):
-    from lumoralingo_dictionary.compilers.import_plan import write_registry
+    from noquitlingo_dictionary.compilers.import_plan import write_registry
 
     (tmp_path / "registry.json").write_text(
         json.dumps(
@@ -264,7 +261,7 @@ def test_compile_import_plan_can_merge_registry(tmp_path: Path):
 
 
 def test_compile_import_plan_merge_preserves_string_registry_entries(tmp_path: Path):
-    from lumoralingo_dictionary.compilers.import_plan import write_registry
+    from noquitlingo_dictionary.compilers.import_plan import write_registry
 
     (tmp_path / "registry.json").write_text(
         json.dumps({"sources": ["free_ecdict/manifest.json"]}),
@@ -285,7 +282,7 @@ def test_compile_import_plan_merge_preserves_string_registry_entries(tmp_path: P
 
 
 def test_compile_import_plan_runs_with_fake_compiler(tmp_path: Path, monkeypatch):
-    from lumoralingo_dictionary.compilers import import_plan as importer
+    from noquitlingo_dictionary.compilers import import_plan as importer
 
     plan = {
         "sources": [
@@ -351,7 +348,7 @@ def test_compile_import_plan_runs_with_fake_compiler(tmp_path: Path, monkeypatch
 
 
 def test_compile_import_plan_empty_plan_is_not_successful(tmp_path: Path):
-    from lumoralingo_dictionary.compilers import import_plan as importer
+    from noquitlingo_dictionary.compilers import import_plan as importer
 
     plan_path = tmp_path / "plan.json"
     plan_path.write_text(json.dumps({"sources": []}), encoding="utf-8")

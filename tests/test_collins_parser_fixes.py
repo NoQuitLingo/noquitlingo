@@ -1,8 +1,8 @@
-from lumoralingo_dictionary.parsers.collins import collins_parser
+from noquitlingo_dictionary.parsers.collins import collins_parser
 
 
 def test_collins_public_redirect_helper_extracts_target_word():
-    from lumoralingo_dictionary.parsers import extract_collins_cross_reference
+    from noquitlingo_dictionary.parsers import extract_collins_cross_reference
 
     html = """
     <div class="collins_content">
@@ -19,7 +19,7 @@ def test_collins_public_redirect_helper_extracts_target_word():
 class TestCollinsParserFixes:
     def test_extract_cross_reference(self):
         """Test extraction of cross-reference target."""
-        from lumoralingo_dictionary.parsers import extract_collins_cross_reference
+        from noquitlingo_dictionary.parsers import extract_collins_cross_reference
 
         html = """
         <div class="collins_content"> 
@@ -39,7 +39,7 @@ class TestCollinsParserFixes:
 
     def test_extract_cross_reference_plain_text(self):
         """Test extraction of cross-reference defined as plain text."""
-        from lumoralingo_dictionary.parsers import extract_collins_cross_reference
+        from noquitlingo_dictionary.parsers import extract_collins_cross_reference
 
         html = """
         <div class="collins_content"> 

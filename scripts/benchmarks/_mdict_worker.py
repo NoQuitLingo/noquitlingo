@@ -6,7 +6,6 @@ import importlib
 import json
 import os
 import re
-import subprocess
 import sys
 import threading
 import time
@@ -21,16 +20,11 @@ from typing import Any
 
 import psutil
 
+from _core import REPO_ROOT, _git_output
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-_DICTIONARY_SRC = (
-    _REPO_ROOT / "packages" / "python" / "lumoralingo_dictionary" / "src"
-)
+
+_DICTIONARY_SRC = REPO_ROOT / "packages" / "python" / "noquitlingo_dictionary" / "src"
 _MAX_LZO_BLOCK_BYTES = 256 * 1024 * 1024
-_IMPORTER_MODULE_PATH = (
-    "packages/python/lumoralingo_dictionary/src/"
-    "lumoralingo_dictionary/importers/mdict.py"
-)
 
 
 def _parse_args() -> argparse.Namespace:
@@ -68,9 +62,7 @@ def _readmdict_lzo_shim() -> Iterator[None]:
         if expected_size is None or expected_size < 0:
             raise ValueError("MDict LZO block is missing its decompressed size")
         if expected_size > _MAX_LZO_BLOCK_BYTES:
-            raise ValueError(
-                f"MDict LZO block exceeds {_MAX_LZO_BLOCK_BYTES} bytes"
-            )
+            raise ValueError(f"MDict LZO block exceeds {_MAX_LZO_BLOCK_BYTES} bytes")
         result = lzokay.decompress(payload, expected_size)
         if len(result) != expected_size:
             raise ValueError(
@@ -104,26 +96,24 @@ def _load_project_importer(revision: str) -> ModuleType:
     if revision in {"current", "worktree"}:
         if str(_DICTIONARY_SRC) not in sys.path:
             sys.path.insert(0, str(_DICTIONARY_SRC))
-        return importlib.import_module("lumoralingo_dictionary.importers.mdict")
-    source = subprocess.run(
-        [
-            "git",
-            "show",
-            f"{revision}:{_IMPORTER_MODULE_PATH}",
-        ],
-        cwd=_REPO_ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    ).stdout
-    module_name = (
-        "lumoralingo_dictionary.importers.mdict_ab_"
-        + re.sub(r"[^a-zA-Z0-9_]", "_", revision)
+        return importlib.import_module("noquitlingo_dictionary.importers.mdict")
+
+    # A benchmark baseline can predate a package rename. Use its own source tree.
+    paths = _git_output(
+        ["ls-tree", "-r", "--name-only", revision, "--", "packages/python"]
+    )
+    [importer_path] = [
+        path
+        for path in paths.splitlines()
+        if Path(path).match("packages/python/*/src/*/importers/mdict.py")
+    ]
+    source = _git_output(["show", f"{revision}:{importer_path}"])
+    module_name = "noquitlingo_dictionary.importers.mdict_ab_" + re.sub(
+        r"[^a-zA-Z0-9_]", "_", revision
     )
     module = types.ModuleType(module_name)
-    module.__file__ = f"git:{revision}:{_IMPORTER_MODULE_PATH}"
-    module.__package__ = "lumoralingo_dictionary.importers"
+    module.__file__ = f"git:{revision}:{importer_path}"
+    module.__package__ = "noquitlingo_dictionary.importers"
     sys.modules[module_name] = module
     exec(compile(source, module.__file__, "exec"), module.__dict__)
     return module
@@ -146,7 +136,9 @@ def _as_bytes(value: Any, *, field: str) -> bytes:
         return value.tobytes()
     if isinstance(value, str):
         return value.encode("utf-8")
-    raise TypeError(f"MDict {field} must be bytes-compatible, got {type(value).__name__}")
+    raise TypeError(
+        f"MDict {field} must be bytes-compatible, got {type(value).__name__}"
+    )
 
 
 def _update_framed(digest: Any, value: bytes) -> None:

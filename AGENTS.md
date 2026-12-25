@@ -41,7 +41,7 @@ NoQuitLingo is an AI-powered English learning platform with hybrid dictionaries,
 - Backend: `app/` — FastAPI, SQLAlchemy 2.0 async, Alembic; production PostgreSQL. Read `app/AGENTS.md` before backend changes.
 - Clients: `apps/web/` (React/Vite), `apps/mobile/` (Expo/React Native), `apps/desktop/` (Electron).
 - Shared: `packages/api`, `packages/shared`, `packages/store`, `packages/ui-tokens`.
-- Dictionaries: `resources/dictionaries/` and `packages/python/lumoralingo_dictionary/`.
+- Dictionaries: `resources/dictionaries/` and `packages/python/noquitlingo_dictionary/`.
 - Browser extension: sibling `../noquitlingo-browser-extension`; read its own `AGENTS.md` before changing it.
 - Language-core package or generator changes: [sync and verify the extension](docs/playbooks/post-change-verification.md#language-core-and-the-chrome-extension) with `pnpm language:sync-extension`. Commit any updated extension pin **before** the main commit.
 

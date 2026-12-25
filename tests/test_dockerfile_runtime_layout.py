@@ -65,7 +65,7 @@ def test_web_image_copies_root_typescript_config_before_build() -> None:
 def test_dockerfile_copies_shared_dictionary_package_before_uv_sync() -> None:
     dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
 
-    copy_line = "COPY packages/python/lumoralingo_dictionary ./packages/python/lumoralingo_dictionary"
+    copy_line = "COPY packages/python/noquitlingo_dictionary ./packages/python/noquitlingo_dictionary"
     sync_line = "if uv sync $sync_args; then \\"
 
     assert copy_line in dockerfile

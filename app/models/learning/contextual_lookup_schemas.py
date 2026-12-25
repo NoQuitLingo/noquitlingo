@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from lumoralingo_dictionary.schemas.artifact import is_valid_source_id
+from noquitlingo_dictionary.schemas.artifact import is_valid_source_id
 
 from app.models.core.language_schemas import ExplanationLocale
 from app.models.learning.teaching_schemas import TeachingRequest

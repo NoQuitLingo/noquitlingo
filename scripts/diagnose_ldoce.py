@@ -4,7 +4,7 @@ Parses the simmer.html fixture and reports what data was extracted vs what exist
 """
 
 from pathlib import Path
-from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
+from noquitlingo_dictionary.parsers.ldoce import ldoce_parser
 
 
 def main():

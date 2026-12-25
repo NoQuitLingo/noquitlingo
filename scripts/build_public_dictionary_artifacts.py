@@ -14,8 +14,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from lumoralingo_dictionary.schemas.entry import ENTRY_SCHEMA_VERSION
-from lumoralingo_dictionary.schemas.artifact import DictionaryArtifactManifest
+from noquitlingo_dictionary.schemas.entry import ENTRY_SCHEMA_VERSION
+from noquitlingo_dictionary.schemas.artifact import DictionaryArtifactManifest
 
 try:
     from scripts.benchmark_dictionary_artifacts import run_benchmark
@@ -502,7 +502,7 @@ def _preflight_source(args: argparse.Namespace, source_id: str) -> dict[str, Any
     elif not source_path.exists():
         issues.append(f"source_input_missing:{source_path}")
     elif source_id == "free_opengloss_en" and source_path.is_dir():
-        from lumoralingo_dictionary.compilers.build_utils import (
+        from noquitlingo_dictionary.compilers.build_utils import (
             input_inventory,
             inventory_hash,
         )
@@ -897,7 +897,7 @@ def _compile_selected_sources(
 
 def _dictionary_code_identity() -> str:
     package = (
-        Path(__file__).resolve().parents[1] / "packages/python/lumoralingo_dictionary"
+        Path(__file__).resolve().parents[1] / "packages/python/noquitlingo_dictionary"
     )
     digest = hashlib.sha256()
     for path in sorted(package.rglob("*.py")):
@@ -1017,7 +1017,7 @@ def _source_input_path(args: argparse.Namespace, source_id: str) -> Path | None:
 
 
 def _source_file_fingerprint(path: Path) -> str:
-    from lumoralingo_dictionary.compilers.build_utils import sha256_file
+    from noquitlingo_dictionary.compilers.build_utils import sha256_file
 
     return "sha256:" + sha256_file(path)
 

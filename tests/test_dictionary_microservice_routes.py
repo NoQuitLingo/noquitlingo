@@ -4,8 +4,8 @@ import pytest
 import threading
 import time
 
-from lumoralingo_dictionary.compilers.html_artifact import HtmlArtifactCompileProgress
-from lumoralingo_dictionary.schemas.artifact import DictionaryLookupResponse
+from noquitlingo_dictionary.compilers.html_artifact import HtmlArtifactCompileProgress
+from noquitlingo_dictionary.schemas.artifact import DictionaryLookupResponse
 
 
 @pytest.fixture

@@ -161,7 +161,7 @@ conflicts = [
 ]
 
 [tool.uv.sources]
-noquitlingo-dictionary = { path = "packages/python/lumoralingo_dictionary", editable = true }
+noquitlingo-dictionary = { path = "packages/python/noquitlingo_dictionary", editable = true }
 torch = [
     { index = "pytorch-cu130", marker = "sys_platform == 'win32'" },
 ]

@@ -17,8 +17,8 @@ import sys
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
-from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
+from noquitlingo_dictionary.parsers.ldoce import ldoce_parser
+from noquitlingo_dictionary.runtime.backends import SQLiteDictionaryBackend
 
 
 async def generate_golden_standard(word: str, output_dir: Path):

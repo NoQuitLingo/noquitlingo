@@ -2,7 +2,7 @@ from __future__ import annotations
 
 
 from ..config import settings
-from lumoralingo_dictionary.runtime.backends import (
+from noquitlingo_dictionary.runtime.backends import (
     SQLiteDictionaryBackend as SharedSQLiteDictionaryBackend,
 )
 

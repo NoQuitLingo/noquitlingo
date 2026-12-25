@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from lumoralingo_dictionary.compilers.html_artifact import (
+from noquitlingo_dictionary.compilers.html_artifact import (
     HtmlArtifactCompileProgress,
     MDXHtmlArtifactCompiler,
 )
@@ -19,7 +19,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sidecar", action="append", type=Path, default=None)
     parser.add_argument("--plan-json", type=Path, default=None)
     parser.add_argument("--plan-source-id", default=None)
-    parser.add_argument("--output-root", type=Path, default=Path("dictionary-artifacts"))
+    parser.add_argument(
+        "--output-root", type=Path, default=Path("dictionary-artifacts")
+    )
     parser.add_argument("--source-id", default=None)
     parser.add_argument("--display-name", default=None)
     parser.add_argument("--word", action="append", default=None)
@@ -103,7 +105,9 @@ def _resolve_compile_config(args: argparse.Namespace) -> dict[str, object]:
             "display_name": args.display_name or str(plan["display_name"]),
         }
     if args.mdx is None or args.source_id is None:
-        raise SystemExit("Either --plan-json/--plan-source-id or --mdx/--source-id is required")
+        raise SystemExit(
+            "Either --plan-json/--plan-source-id or --mdx/--source-id is required"
+        )
     return {
         "mdx_path": args.mdx,
         "mdd_paths": args.mdd or None,

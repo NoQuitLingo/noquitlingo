@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from lumoralingo_dictionary.artifacts import (
+from noquitlingo_dictionary.artifacts import (
     DictionarySourceRegistry,
     parse_source_concurrency_limits,
 )

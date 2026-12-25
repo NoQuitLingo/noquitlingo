@@ -22,8 +22,8 @@ WordNet/OpenGloss conversion, and isolated progressive rebuilds, use
 - Runtime dictionary lookup is artifact-first. Compiled dictionary artifacts live under `DICTIONARY_ARTIFACTS_DIR` and are loaded through source manifests plus read-only SQLite artifacts.
 - Raw MDX/MDD files and legacy SQLite HTML DBs under `resources/dictionaries/` are compile-time inputs only. Install `dictionary-build` only in a dedicated build environment; runtime startup ignores raw MDX/MDD files and never scans or parses them for requests, and local-import jobs return `503` when that build extra is absent.
 - Legacy Collins/LDOCE SQLite HTML DBs should be compiled into structured artifact DBs with `scripts/compile_legacy_sqlite_structured_artifact.py`; use `scripts/compile_legacy_sqlite_html_artifact.py` only for generic local HTML preservation when no source-specific parser exists.
-- Shared dictionary contracts, schemas, and parsers live under `packages/python/lumoralingo_dictionary/`.
-- The shared package is installed as `noquitlingo-dictionary` and imported in code as `lumoralingo_dictionary`.
+- Shared dictionary contracts, schemas, and parsers live under `packages/python/noquitlingo_dictionary/`.
+- The shared package is installed as `noquitlingo-dictionary` and imported in code as `noquitlingo_dictionary`.
 
 ## Linked device originals (client-only path)
 
@@ -135,10 +135,10 @@ lookups to the owning services below rather than reproducing their logic.
 ### Compiled source registry
 
 - Source-registry lookups must go through `app/services/dictionary/source_registry_service.py`.
-- Artifact manifest, entry payload schemas, registry loading, and read-only artifact lookup belong in `packages/python/lumoralingo_dictionary/artifacts/`.
+- Artifact manifest, entry payload schemas, registry loading, and read-only artifact lookup belong in `packages/python/noquitlingo_dictionary/src/noquitlingo_dictionary/artifacts/`.
 - Runtime artifact lookup reads precomputed `materialized_entries.payload_json`; it must not parse raw HTML or raw JSON on the request hot path.
 - Old Collins/LDOCE `.db` files are not part of the request path. Compile them into standard source artifacts first.
-- Compilers should write `payload_json` through `lumoralingo_dictionary.artifacts.dump_entry_payload_json` so empty default content lists/dicts/null fields are pruned before storage. Opaque `metadata` values, including empty objects and nulls, are preserved. Model-oriented readers validate the compact JSON back into the standard `DictionaryEntry` schema and restore default empty fields.
+- Compilers should write `payload_json` through `noquitlingo_dictionary.artifacts.dump_entry_payload_json` so empty default content lists/dicts/null fields are pruned before storage. Opaque `metadata` values, including empty objects and nulls, are preserved. Model-oriented readers validate the compact JSON back into the standard `DictionaryEntry` schema and restore default empty fields.
 - Wiktextract public artifacts use a sense-first compact payload policy. Since `compiler_version=wiktextract.v3`, sense definitions/examples remain nested on `senses`, duplicate top-level definitions/examples are omitted, sense-level related terms are not copied to top level, record-level related terms that already appear on a sense are omitted from top level, raw Wiktextract categories are counted in coverage/metadata instead of materialized as public tags, and Wiktextract relation/link metadata such as meronyms, `form_of`, `alt_of`, and example offsets is preserved in structured fields.
 - The standalone dictionary-service source lookup endpoint uses `DictionarySourceRegistry.lookup_response_json_bytes` for artifact-backed entry lookups, so public-service hot-path responses reuse precomputed `payload_json` bytes instead of parsing and rebuilding the `entry` model per request.
 - Local/custom HTML-capable artifacts store raw local HTML in `materialized_html_entries` and are read through `DictionaryArtifactReader.lookup_html`; this is a local capability, not the public free-service API contract.
@@ -366,19 +366,19 @@ The backend auto-starts the dictionary service only for loopback targets.
 
 ### Collins
 
-- Parser: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/parsers/collins.py`
-- Schemas: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/schemas/collins.py`
+- Parser: `packages/python/noquitlingo_dictionary/src/noquitlingo_dictionary/parsers/collins.py`
+- Schemas: `packages/python/noquitlingo_dictionary/src/noquitlingo_dictionary/schemas/collins.py`
 - Runtime API: use source-registry endpoints with the compiled Collins source id.
 
 ### LDOCE
 
-- Parser: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/parsers/ldoce.py`
-- Schemas: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/schemas/ldoce.py`
+- Parser: `packages/python/noquitlingo_dictionary/src/noquitlingo_dictionary/parsers/ldoce.py`
+- Schemas: `packages/python/noquitlingo_dictionary/src/noquitlingo_dictionary/schemas/ldoce.py`
 - Runtime API: use source-registry endpoints with the compiled LDOCE source id.
 
 ### Ownership rule
 
-- Parsing contracts and payload schemas belong to the shared `lumoralingo_dictionary` package.
+- Parsing contracts and payload schemas belong to the shared `noquitlingo_dictionary` package.
 - App code should consume the shared package instead of reintroducing app-local parser or schema shims.
 
 ## Related Playbooks

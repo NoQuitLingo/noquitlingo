@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from lumoralingo_dictionary.compilers.legacy_sqlite import (
+from noquitlingo_dictionary.compilers.legacy_sqlite import (
     LegacySQLiteStructuredArtifactCompiler,
 )
 
@@ -17,7 +17,9 @@ def parse_args() -> argparse.Namespace:
         description="Compile a legacy dictionary SQLite HTML DB into a structured artifact"
     )
     parser.add_argument("--source-db", type=Path, required=True)
-    parser.add_argument("--output-root", type=Path, default=Path("dictionary-artifacts"))
+    parser.add_argument(
+        "--output-root", type=Path, default=Path("dictionary-artifacts")
+    )
     parser.add_argument("--source-id", required=True)
     parser.add_argument("--parser", choices=["collins", "ldoce"], required=True)
     parser.add_argument("--display-name")

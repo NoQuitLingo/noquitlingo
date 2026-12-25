@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from lumoralingo_dictionary.compilers.local_discovery import build_import_plan_report
+from noquitlingo_dictionary.compilers.local_discovery import build_import_plan_report
 
 
 DEFAULT_OUTPUT = Path("tmp/dictionary-import-plan.json")

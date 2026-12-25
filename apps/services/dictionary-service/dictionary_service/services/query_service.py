@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from lumoralingo_dictionary.contracts import DictionaryQueryService
-from lumoralingo_dictionary.runtime.artifact_query import ArtifactDictionaryQueryService
+from noquitlingo_dictionary.contracts import DictionaryQueryService
+from noquitlingo_dictionary.runtime.artifact_query import ArtifactDictionaryQueryService
 
 from .source_registry_service import dictionary_source_registry
 

@@ -13,10 +13,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from lumoralingo_dictionary.compilers.html_artifact import HtmlArtifactCompileProgress
-from lumoralingo_dictionary.compilers.import_plan import run_import_plan
-from lumoralingo_dictionary.compilers.local_discovery import build_import_plan_report
-from lumoralingo_dictionary.schemas.artifact import validate_source_id
+from noquitlingo_dictionary.compilers.html_artifact import HtmlArtifactCompileProgress
+from noquitlingo_dictionary.compilers.import_plan import run_import_plan
+from noquitlingo_dictionary.compilers.local_discovery import build_import_plan_report
+from noquitlingo_dictionary.schemas.artifact import validate_source_id
 
 from ..config import settings
 from .source_registry_service import dictionary_source_registry

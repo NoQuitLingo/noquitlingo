@@ -15,33 +15,33 @@ from pathlib import Path
 from typing import Iterator
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPOSITORY_ROOT / "packages/python/lumoralingo_dictionary/src"))
+sys.path.insert(0, str(REPOSITORY_ROOT / "packages/python/noquitlingo_dictionary/src"))
 
-from lumoralingo_dictionary.compilers.build_utils import input_inventory, inventory_hash
-from lumoralingo_dictionary.compilers.ecdict import (
+from noquitlingo_dictionary.compilers.build_utils import input_inventory, inventory_hash
+from noquitlingo_dictionary.compilers.ecdict import (
     ECDICTCompiler,
     ECDICTRecord,
     ecdict_record_to_entry,
     ecdict_record_coverage,
 )
-from lumoralingo_dictionary.compilers.entry_build import build_entry_artifacts
-from lumoralingo_dictionary.compilers.opengloss import (
+from noquitlingo_dictionary.compilers.entry_build import build_entry_artifacts
+from noquitlingo_dictionary.compilers.opengloss import (
     OPENGLOSS_COMPILER_VERSION,
     OpenGlossSource,
 )
-from lumoralingo_dictionary.compilers.wiktextract import (
+from noquitlingo_dictionary.compilers.wiktextract import (
     wiktextract_records_to_entry,
     wiktextract_records_coverage,
 )
-from lumoralingo_dictionary.compilers.wordnet import (
+from noquitlingo_dictionary.compilers.wordnet import (
     WORDNET_COMPILER_VERSION,
     WordNetSource,
 )
-from lumoralingo_dictionary.schemas.artifact import (
+from noquitlingo_dictionary.schemas.artifact import (
     DictionaryArtifactManifest,
     DictionaryLicense,
 )
-from lumoralingo_dictionary.schemas.entry import ENTRY_SCHEMA_VERSION
+from noquitlingo_dictionary.schemas.entry import ENTRY_SCHEMA_VERSION
 
 
 def iter_wiktextract_groups(

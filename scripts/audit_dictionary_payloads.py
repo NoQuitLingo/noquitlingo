@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from lumoralingo_dictionary.artifacts.payload_audit import (
+from noquitlingo_dictionary.artifacts.payload_audit import (
     DEFAULT_WARN_PAYLOAD_BYTES,
     audit_artifact_payloads,
 )
@@ -17,7 +17,9 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Audit compiled dictionary artifact payload sizes"
     )
-    parser.add_argument("--artifact-dir", type=Path, default=Path("dictionary-artifacts"))
+    parser.add_argument(
+        "--artifact-dir", type=Path, default=Path("dictionary-artifacts")
+    )
     parser.add_argument("--source", default="all")
     parser.add_argument("--word", action="append", default=None)
     parser.add_argument("--top", type=int, default=10)

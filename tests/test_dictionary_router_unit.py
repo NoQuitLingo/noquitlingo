@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
-from lumoralingo_dictionary.schemas.artifact import DictionaryLookupResponse
+from noquitlingo_dictionary.schemas.artifact import DictionaryLookupResponse
 
 from app.api.routers.learning import dictionary as router
 

@@ -9,12 +9,12 @@ from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import parse_qs, unquote, urlparse
 
-from lumoralingo_dictionary.artifacts import (
+from noquitlingo_dictionary.artifacts import (
     DictionarySourceCapabilityError,
     DictionarySourceNotFoundError,
     DictionarySourceRegistry,
 )
-from lumoralingo_dictionary.benchmarking import (
+from noquitlingo_dictionary.benchmarking import (
     get_benchmark_word_profiles,
     get_benchmark_words,
 )

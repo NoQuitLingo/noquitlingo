@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from lumoralingo_dictionary.artifacts import (
+from noquitlingo_dictionary.artifacts import (
     DictionarySourceCapabilityError,
     DictionarySourceRegistry,
     export_runtime_artifact,
 )
-from lumoralingo_dictionary.compilers.legacy_sqlite import (
+from noquitlingo_dictionary.compilers.legacy_sqlite import (
     LegacySQLiteHtmlArtifactCompiler,
     LegacySQLiteStructuredArtifactCompiler,
 )

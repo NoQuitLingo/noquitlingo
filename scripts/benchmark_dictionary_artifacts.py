@@ -7,18 +7,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
 
-from lumoralingo_dictionary.artifacts import (
+from noquitlingo_dictionary.artifacts import (
     DictionarySourceNotFoundError,
     DictionarySourceRegistry,
 )
-from lumoralingo_dictionary.benchmarking import (
+from noquitlingo_dictionary.benchmarking import (
     build_benchmark_corpus_diversity_report,
     get_benchmark_corpus,
     get_benchmark_word_profiles,
     get_benchmark_words,
     summarize_samples,
 )
-from lumoralingo_dictionary.artifacts.validation import count_entry_semantic_elements
+from noquitlingo_dictionary.artifacts.validation import count_entry_semantic_elements
 
 
 DEFAULT_OUTPUT = Path("tmp/dictionary-artifact-benchmark.json")
@@ -236,7 +236,9 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Benchmark compiled dictionary artifact lookup"
     )
-    parser.add_argument("--artifact-dir", type=Path, default=Path("dictionary-artifacts"))
+    parser.add_argument(
+        "--artifact-dir", type=Path, default=Path("dictionary-artifacts")
+    )
     parser.add_argument("--source", default="all")
     parser.add_argument("--word", action="append", default=None)
     parser.add_argument(

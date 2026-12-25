@@ -101,7 +101,7 @@ def test_mdict_import_dependencies_are_offline_only():
         (repo_root / "pyproject.toml").read_text(encoding="utf-8")
     )
     package_data = tomllib.loads(
-        (repo_root / "packages/python/lumoralingo_dictionary/pyproject.toml").read_text(
+        (repo_root / "packages/python/noquitlingo_dictionary/pyproject.toml").read_text(
             encoding="utf-8"
         )
     )
