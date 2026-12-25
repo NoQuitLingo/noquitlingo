@@ -258,7 +258,7 @@ export function createAssistantSession(options: AssistantOptions) {
       assertTarget(surface);
       const path =
         surface === "fixture"
-          ? "/_fixture/assistant/v2/query"
+          ? "/api/_fixture/assistant/v2/query"
           : "/api/assistant/v2/query";
       return apiPost<Outcome>(path, action, { signal });
     },

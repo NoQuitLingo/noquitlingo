@@ -73,6 +73,35 @@ def test_surface_and_model_choices_follow_server_configuration(configured, monke
     assert assistant_capability("7", fixture=False) is None
 
 
+def test_fixture_http_requires_auth_and_renews_only_attached_sessions(
+    configured, monkeypatch
+):
+    app = FastAPI()
+    mount_fixture(app)
+    query = AsyncMock(return_value={"status": "denied", "code": "not_available"})
+    monkeypatch.setattr(live_assistant, "bind_learning_queries", lambda *_: query)
+    with TestClient(app) as client:
+        for action in ("query", "renew"):
+            assert (
+                client.post(f"/api/_fixture/assistant/v2/{action}", json={}).status_code
+                == 401
+            )
+
+        app.dependency_overrides[live_assistant.require_current_user] = lambda: (
+            SimpleNamespace(user_id=7)
+        )
+        result = client.post(
+            "/api/_fixture/assistant/v2/query",
+            json={"name": "find_highlight", "query": "word", "learning_language": "en"},
+        )
+        assert result.status_code == 200 and result.json()["code"] == "not_available"
+        assert query.await_args.args[1] == "7"
+        renewal = client.post(
+            "/api/_fixture/assistant/v2/renew", json={"start_event_id": "unknown"}
+        )
+        assert renewal.status_code == 409 and renewal.json()["detail"] == "not_attached"
+
+
 def test_fixture_preserves_scripted_checks_without_exposing_product(
     configured, monkeypatch
 ):

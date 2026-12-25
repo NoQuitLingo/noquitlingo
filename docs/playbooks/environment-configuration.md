@@ -518,8 +518,10 @@ clients cannot supply a key, endpoint or model override.
 When at least one model is configured and available to the account, enable
 **Beta features → Live Assistant** on the client. Use HTTPS for remote backends.
 The self-hosted gateway must forward WebSocket upgrades for `/api/assistant/v2/ws`.
-For a separate Web or connected Desktop renderer, allow its exact origin in
-`CORS_ALLOWED_ORIGINS` and, if configured, `WS_ALLOWED_ORIGINS`.
+For a separate browser SPA, allow its exact origin in `CORS_ALLOWED_ORIGINS`
+and, if configured, `WS_ALLOWED_ORIGINS`. Connected Desktop uses native HTTP
+and the selected backend origin for product WebSockets. Development fixture
+sockets still use the renderer origin (see [Assistant Lab](voice-integrations.md#live-assistant-beta-protocol-v2)).
 Camera sharing requires a capable session and device, an explicit user action
 and permission, not another environment switch.
 

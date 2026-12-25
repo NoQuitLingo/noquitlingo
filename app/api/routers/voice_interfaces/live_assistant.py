@@ -42,7 +42,7 @@ from app.services.core.auth import verify_token
 
 
 async def require_product_surface(connection: HTTPConnection) -> None:
-    # The loopback fixture mounts the same handlers separately under /_fixture.
+    # The loopback fixture mounts its own HTTP and socket routes separately.
     if getattr(connection.app.state, "assistant_fixture", False):
         if connection.scope["type"] == "websocket":
             raise WebSocketException(code=4403)

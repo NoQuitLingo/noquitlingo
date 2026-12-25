@@ -31,7 +31,7 @@ export const liveAssistantApi = {
     return runWithRequestDeadline(
       async (signal) => {
         const seconds = await apiPost<number>(
-          "/_fixture/assistant/v2/renew",
+          "/api/_fixture/assistant/v2/renew",
           { start_event_id: startEventId },
           { signal, isCurrent, mutationNotification: "none" },
         );

@@ -100,7 +100,7 @@ it("only sends manual server checks to the advertised surface, without a model o
   await controller.runLocally(action, "fixture");
   await controller.runLocally(action, "api");
   expect(post.mock.calls.map(([path]) => path)).toEqual([
-    "/_fixture/assistant/v2/query",
+    "/api/_fixture/assistant/v2/query",
     "/api/assistant/v2/query",
   ]);
 });

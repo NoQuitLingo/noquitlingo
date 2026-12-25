@@ -358,8 +358,12 @@ If Beta settings are hidden, the Lab can still run provider-free checks but
 cannot direct the user to a model picker. A live call still requires a resolved model.
 
 Start `uv run python scripts/serve_assistant_fixture.py --port 18084` and sign in
-to that local server. For Web, select the self-hosted server at sign-in, or point
-Vite's `VITE_API_TARGET` at it.
+to that local server. For Web or Connected Desktop, select it at sign-in or
+point Vite's `VITE_API_TARGET` at it and select the renderer origin. With a
+separate fixture origin, allow the renderer origin for fixture WebSockets
+(`WS_ALLOWED_ORIGINS`, falling back to `CORS_ALLOWED_ORIGINS`). A separate
+browser SPA also needs HTTP CORS. Desktop sends both authenticated fixture
+POSTs through its existing native `/api/` route. Local-Only does not use this fixture.
 
 **Browse podcast episodes** lists transcribed episodes with HTTPS audio by title and show. Start with Recently played, or choose Saved episodes or a followed show and browse its pages. Only opening a title fetches the player bundle; browsing never starts playback or transcription. The Lab mounts its own player and transcript; it does not take over the app’s normal player.
 
@@ -417,7 +421,7 @@ For provider-free QA, open the standalone Lab, stay disconnected, and expand
 **Open a result** uses a passage or report from a preceding check. Inspect the
 result beside the action or expand the full receipt in **Conversation**. Server
 reads use authenticated `POST /api/assistant/v2/query` or the fixture’s
-`POST /_fixture/assistant/v2/query`. Running a tool here
+`POST /api/_fixture/assistant/v2/query`. Running a tool here
 uses local client dispatch or the authenticated query with no device capture.
 `save_word` writes to Study Basket. Reopen Study Log or read the authenticated
 Study Basket API to verify persistence.
@@ -545,7 +549,7 @@ socket uses synthetic records.
   opt-in live route. The fixture does not mount the product V2 API. Reattachment
   is bound to the originating mode.
 - Routine sign-in renewal is **not** a reconnect. The live Lab uses authenticated
-  `POST /_fixture/assistant/v2/renew` with the current `session.start` event ID.
+  `POST /api/_fixture/assistant/v2/renew` with the current `session.start` event ID.
   Only a later expiry for the same account, security version and attached socket
   can renew access and the credentials for subsequent learning reads. Never put
   credentials in assistant messages. Renewal keeps existing sensor choices and
