@@ -343,7 +343,7 @@ independently administered; see
   root with an owner-hashed serialized index. Main streams to an owned partial,
   enforces positive bounded completed size and response length when supplied,
   computes SHA-256 locally, and atomically publishes before returning
-  `lumoralingo-audiobook://download/...`. Publisher-declared length is not an
+  `noquitlingo-audiobook://download/...`. Publisher-declared length is not an
   exact-byte prerequisite. Source revision is metadata evidence, not that hash.
   Startup removes only managed partials and unindexed orphan payloads. Failed
   index publication removes the new payload without replacing retained history.

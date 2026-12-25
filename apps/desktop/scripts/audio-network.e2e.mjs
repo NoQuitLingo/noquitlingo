@@ -469,7 +469,7 @@ async function run() {
     (url) => window.lumoraDesktop.createPodcastMediaUrl(url),
     `${publisher}/start.wav`,
   );
-  assert.match(mediaUrl, /^lumoralingo-podcast:\/\/audio\//);
+  assert.match(mediaUrl, /^noquitlingo-podcast:\/\/audio\//);
   await bounded(
     page.evaluate(async (url) => {
       const audio = document.createElement("audio");
@@ -633,7 +633,7 @@ async function run() {
     (url) => window.lumoraDesktop.createPodcastMediaUrl(url),
     `${publisher}/downgrade.wav`,
   );
-  assert.match(downgradeUrl, /^lumoralingo-podcast:\/\/audio\//);
+  assert.match(downgradeUrl, /^noquitlingo-podcast:\/\/audio\//);
   const downgradeStatus = await evaluate(
     page,
     async (url) => (await fetch(url)).status,

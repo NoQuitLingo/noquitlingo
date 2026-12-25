@@ -167,14 +167,14 @@ describe("resolvePodcastAudioUrl", () => {
   it("selects a capture-capable desktop transport before playback and releases it", async () => {
     vi.mocked(isDesktopRuntime).mockReturnValue(true);
     vi.mocked(createDesktopPodcastMediaUrl).mockResolvedValue(
-      "lumoralingo-podcast://audio/owned",
+      "noquitlingo-podcast://audio/owned",
     );
     const resolved = await resolvePodcastAudioSource(
       101,
       "https://publisher.test/episode.mp3",
     );
     expect(resolved.source).toBe("desktop-remote");
-    expect(resolved.audioUrl).toBe("lumoralingo-podcast://audio/owned");
+    expect(resolved.audioUrl).toBe("noquitlingo-podcast://audio/owned");
     resolved.release?.();
     expect(releaseDesktopPodcastMediaUrl).toHaveBeenCalledWith(
       resolved.audioUrl,
@@ -203,10 +203,10 @@ describe("resolvePodcastAudioUrl", () => {
     );
     authService.setSessionScope("account-b");
     authService.setSessionScope("account-a");
-    finish("lumoralingo-podcast://audio/obsolete");
+    finish("noquitlingo-podcast://audio/obsolete");
     await rejected;
     expect(releaseDesktopPodcastMediaUrl).toHaveBeenCalledWith(
-      "lumoralingo-podcast://audio/obsolete",
+      "noquitlingo-podcast://audio/obsolete",
     );
   });
 
@@ -240,7 +240,7 @@ describe("resolvePodcastAudioUrl", () => {
       download("C:/Downloads/podcasts/101_large.mp3"),
     );
     vi.mocked(createDesktopLocalMediaUrl).mockResolvedValue(
-      "lumoralingo-media://local-audio/token/101_large.mp3",
+      "noquitlingo-media://local-audio/token/101_large.mp3",
     );
 
     const resolved = await resolvePodcastAudioSource(
@@ -249,7 +249,7 @@ describe("resolvePodcastAudioUrl", () => {
     );
 
     expect(resolved).toEqual({
-      audioUrl: "lumoralingo-media://local-audio/token/101_large.mp3",
+      audioUrl: "noquitlingo-media://local-audio/token/101_large.mp3",
       source: "desktop-file",
       desktopDownload: download("C:/Downloads/podcasts/101_large.mp3"),
       reason: "desktop-local-stream",

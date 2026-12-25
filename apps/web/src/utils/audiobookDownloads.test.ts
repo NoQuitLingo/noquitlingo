@@ -73,7 +73,7 @@ const access = {
 };
 const nativeResult = {
   ok: true,
-  storageRef: `lumoralingo-audiobook://download/${"a".repeat(48)}/${"b".repeat(48)}`,
+  storageRef: `noquitlingo-audiobook://download/${"a".repeat(48)}/${"b".repeat(48)}`,
   byteSize: audio.length,
   sha256: mediaRevision,
   contentType: "audio/mpeg",

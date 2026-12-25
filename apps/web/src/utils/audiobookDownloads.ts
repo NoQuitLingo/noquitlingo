@@ -583,7 +583,7 @@ function stableCoverUrl(ownerScope: string, bookId: string): string {
 }
 
 function isDesktopAudiobookStorageRef(storageRef: string): boolean {
-  return storageRef.startsWith("lumoralingo-audiobook://download/");
+  return storageRef.startsWith("noquitlingo-audiobook://download/");
 }
 
 function desktopStorageIdentity(record: AudioDownloadRecord) {

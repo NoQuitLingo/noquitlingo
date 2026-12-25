@@ -196,7 +196,7 @@ describe("retained RSS Intensive playback", () => {
     chapterIndex: 2,
     mediaRevision: "retained-audio-hash",
     sourceRevision: "recording-v1",
-    storageRef: "lumoralingo-audiobook://download/retained-track",
+    storageRef: "noquitlingo-audiobook://download/retained-track",
     transcript: null,
   };
 
@@ -1018,7 +1018,7 @@ describe("unified player cached core and live owners", () => {
     await act(async () => {
       position.resolve({ position: 30, isFinished: false });
       audio.resolve({
-        audioUrl: "lumoralingo-media://local-audio/owned/audio.mp3",
+        audioUrl: "noquitlingo-media://local-audio/owned/audio.mp3",
         source: "desktop-file",
       });
     });
@@ -1035,7 +1035,7 @@ describe("unified player cached core and live owners", () => {
     mocks.getLatestPosition.mockReturnValue(new Promise(() => undefined));
     mocks.getLocalPosition.mockResolvedValue({ position: 25 });
     mocks.resolvePodcastAudioSource.mockResolvedValue({
-      audioUrl: "lumoralingo-media://local-audio/owned/audio.mp3",
+      audioUrl: "noquitlingo-media://local-audio/owned/audio.mp3",
       source: "desktop-file",
     });
     const { result } = renderHook(() => useUnifiedPlayerBundle(options));

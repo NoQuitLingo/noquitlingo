@@ -104,7 +104,7 @@ describe("podcastClipAudio", () => {
     const audio = await loadAudioModule();
 
     const blob = await audio.cutPodcastClip({
-      audioUrl: "lumoralingo-media://podcasts/episode.mp3",
+      audioUrl: "noquitlingo-media://podcasts/episode.mp3",
       startSeconds: 10,
       endSeconds: 18,
     });
@@ -143,7 +143,7 @@ describe("podcastClipAudio", () => {
   it("reuses one open source across a chronological Clip batch", async () => {
     const audio = await loadAudioModule();
     const cutter = await audio.createPodcastClipCutter(
-      "lumoralingo-media://podcasts/episode.mp3",
+      "noquitlingo-media://podcasts/episode.mp3",
     );
 
     await cutter.cut({ startSeconds: 10, endSeconds: 18 });
@@ -201,7 +201,7 @@ describe("podcastClipAudio", () => {
 
     await expect(
       audio.cutPodcastClip({
-        audioUrl: "lumoralingo-media://podcasts/moved.mp3",
+        audioUrl: "noquitlingo-media://podcasts/moved.mp3",
         startSeconds: 0,
         endSeconds: 5,
       }),

@@ -170,7 +170,7 @@ async function runDesktopSmoke(rendererUrl) {
     );
     assert.match(
       coverResult.uri,
-      /^lumoralingo-cover:\/\/image\/[a-f0-9]+\.image$/,
+      /^noquitlingo-cover:\/\/image\/[a-f0-9]+\.image$/,
     );
     assert(coverResult.bytes > 0);
     assert.equal(coverResult.refreshed, "stored");
@@ -229,7 +229,7 @@ async function runDesktopSmoke(rendererUrl) {
     assert.equal(localMediaResult.ok, true);
     assert.match(
       localMediaResult.mediaUrl,
-      /^lumoralingo-media:\/\/local-audio\//,
+      /^noquitlingo-media:\/\/local-audio\//,
     );
     assert.equal(localMediaResult.status, 206);
     assert.match(localMediaResult.contentRange || "", /^bytes 0-2\//);

@@ -834,7 +834,7 @@ binding is not authentication and cannot authorize new server operations.
   audio payloads or advertise retained audiobook admission. Desktop renderer
   still uses IndexedDB for its small metadata and outboxes.
 - Desktop uses the Electron main process for streaming download/hash/publication
-  and `lumoralingo-audiobook://download/...` for retained playback. Large bytes
+  and `noquitlingo-audiobook://download/...` for retained playback. Large bytes
   never cross IPC as base64. RSS Intensive can play the verified requested
   chapter without a transcript or fresh grant. Later text must match that
   chapter's stable ID and recording revision. See

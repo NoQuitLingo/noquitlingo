@@ -962,7 +962,7 @@ async function run() {
             !button.disabled &&
             window.__desktopClipNativeAudios?.some(
               (audio) =>
-                audio.src.startsWith("lumoralingo-media://local-audio/") &&
+                audio.src.startsWith("noquitlingo-media://local-audio/") &&
                 !audio.paused &&
                 audio.currentTime > 0,
             )
@@ -1011,7 +1011,7 @@ async function run() {
     );
     assert(
       nativeAudioSources.some((src) =>
-        src.startsWith("lumoralingo-media://local-audio/"),
+        src.startsWith("noquitlingo-media://local-audio/"),
       ),
       `Expected native Desktop local media URL, got ${JSON.stringify(nativeAudioSources)}`,
     );

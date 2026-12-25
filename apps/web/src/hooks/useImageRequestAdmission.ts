@@ -11,7 +11,7 @@ export function useImageRequestAdmission(
   admit?: ImageRequestAdmission,
 ) {
   const needsSlot =
-    !!admit && !!uri && !/^(blob:|data:|lumoralingo-cover:)/i.test(uri);
+    !!admit && !!uri && !/^(blob:|data:|noquitlingo-cover:)/i.test(uri);
   const [permit, setPermit] = useState<{
     uri: string;
     admit: ImageRequestAdmission;

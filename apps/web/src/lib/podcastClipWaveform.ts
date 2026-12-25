@@ -7,7 +7,7 @@ export async function sampleLocalPodcastClipWaveform(
   uri: string,
   signal: AbortSignal,
 ): Promise<number[] | undefined> {
-  if (!uri.startsWith("blob:") && !uri.startsWith("lumoralingo-media:")) return;
+  if (!uri.startsWith("blob:") && !uri.startsWith("noquitlingo-media:")) return;
   const response = await fetch(uri, { signal });
   const size = Number(response.headers.get("content-length"));
   if (!response.ok || size <= 0 || size > PODCAST_CLIP_MAX_BYTES) {

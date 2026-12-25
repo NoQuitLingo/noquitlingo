@@ -719,7 +719,7 @@ describe("PodcastProvider playlist completion", () => {
   it("loads a newly completed transcript when downloaded episode metadata is stale", async () => {
     mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      audioUrl: "noquitlingo-media://local-audio/episode-1.mp3",
       source: "desktop-file",
     });
     mocks.getContentPlayerBundle.mockResolvedValueOnce({
@@ -770,7 +770,7 @@ describe("PodcastProvider playlist completion", () => {
 
   it("enables CORS before assigning a desktop stream used by Web Audio", async () => {
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      audioUrl: "noquitlingo-media://local-audio/episode-1.mp3",
       source: "desktop-file",
     });
 
@@ -797,7 +797,7 @@ describe("PodcastProvider playlist completion", () => {
       };
       mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
       mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-        audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+        audioUrl: "noquitlingo-media://local-audio/episode-1.mp3",
         source: "desktop-file",
       });
       mocks.getContentPlayerBundle.mockResolvedValueOnce({
@@ -851,7 +851,7 @@ describe("PodcastProvider playlist completion", () => {
     };
     mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      audioUrl: "noquitlingo-media://local-audio/episode-1.mp3",
       source: "desktop-file",
     });
     mocks.getContentPlayerBundle.mockResolvedValueOnce({
@@ -995,7 +995,7 @@ describe("PodcastProvider playlist completion", () => {
     };
     mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      audioUrl: "noquitlingo-media://local-audio/episode-1.mp3",
       source: "desktop-file",
     });
 
@@ -1029,7 +1029,7 @@ describe("PodcastProvider playlist completion", () => {
     let requestSignal: AbortSignal | undefined;
     mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      audioUrl: "noquitlingo-media://local-audio/episode-1.mp3",
       source: "desktop-file",
     });
     mocks.getContentPlayerBundle.mockImplementationOnce(
@@ -1730,7 +1730,7 @@ describe("PodcastProvider playlist completion", () => {
   });
 
   it("preserves a desktop policy failure through native errors and rejects stale media events", async () => {
-    const mediaUrl = "lumoralingo-podcast://audio/current";
+    const mediaUrl = "noquitlingo-podcast://audio/current";
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
       audioUrl: mediaUrl,
       source: "desktop-remote",
@@ -1740,7 +1740,7 @@ describe("PodcastProvider playlist completion", () => {
     const onFailure = mocks.onDesktopPodcastMediaFailure.mock.calls.at(-1)![0];
     act(() =>
       onFailure({
-        mediaUrl: "lumoralingo-podcast://audio/retired",
+        mediaUrl: "noquitlingo-podcast://audio/retired",
         errorCode: "insecure_audio_source",
       }),
     );

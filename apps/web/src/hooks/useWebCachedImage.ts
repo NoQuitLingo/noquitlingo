@@ -133,7 +133,7 @@ export function useWebCachedImage(
   }, [enabled, managedImage, originalCandidate]);
   const admission = cache.getAdmission();
   const warmCover =
-    descriptor && model.data.uri?.startsWith("lumoralingo-cover:")
+    descriptor && model.data.uri?.startsWith("noquitlingo-cover:")
       ? cache.warm.peek(descriptor)?.result
       : undefined;
   const sameCover =
