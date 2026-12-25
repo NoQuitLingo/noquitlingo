@@ -6,7 +6,7 @@
 
 ## 产品演示
 
-[观看 NoQuitLingo 演示视频](docs/media/NoQuitLingo-zh-CN.mp4)
+https://github.com/user-attachments/assets/c568cdc0-def6-45c3-8be7-404d5d4f50ee
 
 从 **0:40** 开始，看看如何用 [NoQuitLingo Chrome 扩展](https://noquitlingo.com/extension)在网页和 YouTube 字幕中查词。[查看扩展安装说明](https://github.com/NoQuitLingo/noquitlingo-browser-extension#installation)。
 

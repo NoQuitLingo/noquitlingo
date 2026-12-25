@@ -6,7 +6,7 @@ NoQuitLingo helps you learn English with your own books, podcasts, and audiobook
 
 ## Demo
 
-[Watch the NoQuitLingo demo](docs/media/NoQuitLingo-en.mp4)
+https://github.com/user-attachments/assets/9cb30180-c8ac-4469-8b15-bf1cbf0aa8ac
 
 The [NoQuitLingo Chrome extension](https://noquitlingo.com/extension) walkthrough starts at **0:40**. [Install the extension from GitHub](https://github.com/NoQuitLingo/noquitlingo-browser-extension#installation).
 
