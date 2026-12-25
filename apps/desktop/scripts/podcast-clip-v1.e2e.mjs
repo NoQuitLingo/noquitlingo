@@ -760,7 +760,7 @@ async function run() {
   const podcastDownloadDir = join(contentRoot, "downloads", "podcasts");
   const localAudioPath = join(
     podcastDownloadDir,
-    `${episodeId}_${podcastTitle}.lumora-${scopeDigest}.webm`,
+    `${episodeId}_${podcastTitle}.noquitlingo-${scopeDigest}.webm`,
   );
   mkdirSync(podcastDownloadDir, { recursive: true });
   writeFileSync(localAudioPath, sourceAudioBytes);

@@ -131,7 +131,7 @@ export type DesktopMergePreview = {
 };
 
 export type DesktopLocalBackupPayload = {
-  format: "lumoralingo.desktop-local-backup.v1";
+  format: "noquitlingo.desktop-local-backup.v1";
   generatedAt: string;
   schemaVersion: number;
   includesMediaBodies: false;

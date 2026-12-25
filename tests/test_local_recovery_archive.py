@@ -93,7 +93,7 @@ async def recovery_source(tmp_path):
         "business_database": business,
         "profile_database": profile,
         "roots": {"content": content, "dictionary": dictionary},
-        "destination": tmp_path / "backup.lumora-recovery",
+        "destination": tmp_path / "backup.noquitlingo-recovery",
         "expected_profile_id": "profile_fixture",
     }, staging
 
@@ -140,7 +140,7 @@ async def test_full_archive_retains_profile_note_outbox_and_actual_content(
     assert source[
         "business_database"
     ].exists()  # Staging never installs/deletes active data.
-    assert not list(source["destination"].parent.glob(".lumora-recovery-*"))
+    assert not list(source["destination"].parent.glob(".noquitlingo-recovery-*"))
 
 
 @pytest.mark.asyncio

@@ -262,7 +262,7 @@ async function resolveDesktopEpisodeFileName(
 ): Promise<string> {
   const safeTitle = sanitizeFileName(episode.title) || "episode";
   const scopeDigest = await getDesktopAudioScopeDigest();
-  return `${episode.id}_${safeTitle}.lumora-${scopeDigest}.${inferAudioExtension(episode.audio_url)}`;
+  return `${episode.id}_${safeTitle}.noquitlingo-${scopeDigest}.${inferAudioExtension(episode.audio_url)}`;
 }
 
 function joinDesktopPath(basePath: string, fileName: string): string {

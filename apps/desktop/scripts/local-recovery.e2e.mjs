@@ -31,7 +31,7 @@ assert.ok(
   "Build an unpacked desktop with both sidecars first",
 );
 const directory = mkdtempSync(join(tmpdir(), "lumora-packaged-recovery-"));
-const archive = join(directory, "complete.lumora-recovery");
+const archive = join(directory, "complete.noquitlingo-recovery");
 const marker = join(directory, "native-events.json");
 const sourceData = join(directory, "source");
 const targetData = join(directory, "target");

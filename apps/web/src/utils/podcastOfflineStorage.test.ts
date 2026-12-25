@@ -473,7 +473,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(downloadEpisodeMock).not.toHaveBeenCalled();
     expect(setDesktopExportedAudioPathMock).toHaveBeenCalledWith(
       30001,
-      `D:/Downloads/podcasts/30001_Missing Index Episode.lumora-${"a".repeat(64)}.mp3`,
+      `D:/Downloads/podcasts/30001_Missing Index Episode.noquitlingo-${"a".repeat(64)}.mp3`,
       {
         size: 2048,
         mtimeMs: 88,
@@ -517,7 +517,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(downloadPodcastEpisodeToDesktopPathMock).toHaveBeenCalledWith(
       expect.objectContaining({
         directoryPath: "D:/Downloads/podcasts",
-        fileName: `30002_Streaming Episode.lumora-${"a".repeat(64)}.mp3`,
+        fileName: `30002_Streaming Episode.noquitlingo-${"a".repeat(64)}.mp3`,
         url: "https://cdn.example/streaming.mp3",
         headers: undefined,
       }),

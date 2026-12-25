@@ -27,7 +27,7 @@ from app.db.social_login_v1 import TABLES as SOCIAL_LOGIN_TABLES
 from app.db.social_login_v1 import sqlite_account_write_fence_statements
 from app.db.sqlite_backup import backup_sqlite_database
 
-FORMAT = "lumoralingo.local-recovery"
+FORMAT = "noquitlingo.local-recovery"
 VERSION = 1
 MAX_FILES = 100_000
 MAX_BYTES = 256 * 1024**3
@@ -241,7 +241,7 @@ def create_recovery_archive(
 
     inventory = _inventory(roots, check)
     with TemporaryDirectory(
-        prefix=".lumora-recovery-", dir=destination.parent
+        prefix=".noquitlingo-recovery-", dir=destination.parent
     ) as working:
         working = Path(working)
         profile_path = working / "profile.sqlite"

@@ -423,7 +423,7 @@ export function isDesktopPodcastFileNameCompatibleWithEpisodeTitle(
   const suffix = normalized.slice(expectedPrefix.length);
   return (
     normalized.startsWith(expectedPrefix) &&
-    /^\.(?:lumora-[a-f0-9]{64}\.)?[a-z0-9]+$/.test(suffix)
+    /^\.(?:noquitlingo-[a-f0-9]{64}\.)?[a-z0-9]+$/.test(suffix)
   );
 }
 
@@ -672,7 +672,7 @@ export async function restoreDesktopExportedAudioPathsFromSearchDirectories(
         continue;
       }
       const fileScope = entry.name
-        .match(/\.lumora-([a-f0-9]{64})\.[a-z0-9]+$/i)?.[1]
+        .match(/\.noquitlingo-([a-f0-9]{64})\.[a-z0-9]+$/i)?.[1]
         ?.toLowerCase();
       if (fileScope !== scopeDigest) continue;
 
