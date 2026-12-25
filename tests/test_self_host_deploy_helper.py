@@ -255,7 +255,7 @@ def test_lower_prerelease_error_explains_semver_ordering() -> None:
         )
 
 
-def test_incomplete_release_output_is_rebuilt(
+def test_empty_release_skeleton_is_rebuilt(
     monkeypatch,
     tmp_path: Path,
     capsys,
@@ -457,6 +457,26 @@ def test_main_checks_runtime_before_build_or_reuse(
     transfer = ["upload", "deploy", "remove from bucket"] if use_s3 else ["deploy"]
     assert events == ["check Runtime", "build", *transfer, "remember", "clean v0.3.1"]
     assert "Auto-selected Release: v0.3.1" in capsys.readouterr().out
+
+
+def test_partial_archive_requires_a_new_version(tmp_path, monkeypatch):
+    monkeypatch.setattr(_MODULE, "OUTPUT_ROOT", tmp_path)
+    images = tmp_path / "noquitlingo-self-host-v0.3.1-linux-amd64" / "images"
+    images.mkdir(parents=True)
+    partial = images / "noquitlingo-images-v0.3.1-linux-amd64.tar"
+    partial.write_bytes(b"interrupted")
+
+    assert _MODULE._select_auto_release_version("v0.3.0", bump="patch") == "v0.3.2"
+    with pytest.raises(_MODULE.DeployError, match="choose a new version"):
+        _MODULE.build_release_descriptor(
+            None,
+            "v0.3.1",
+            {"current_release": "v0.3.0"},
+            target=TARGET,
+            source_commit="a" * 40,
+            source_root=tmp_path,
+        )
+    assert partial.read_bytes() == b"interrupted"
 
 
 def test_auto_version_does_not_reuse_a_legacy_clean_bundle(tmp_path, monkeypatch):
@@ -868,6 +888,7 @@ def test_local_cleanup_keeps_deployed_release_and_caps_cache() -> None:
                 sys.executable,
                 str(_MODULE.LOCAL_CLEANUP_SCRIPT),
                 "--apply",
+                "--keep-incomplete",
                 "--keep-version",
                 "v0.6.13",
                 "--build-cache-max",

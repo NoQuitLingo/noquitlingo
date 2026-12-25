@@ -14,11 +14,17 @@ import subprocess
 import sys
 
 if __package__:
-    from .self_host_metadata import MetadataError, SEMVER_RE, validate_release_manifest
+    from .self_host_metadata import (
+        MetadataError,
+        SEMVER_RE,
+        validate_bootstrap,
+        validate_release_manifest,
+    )
 else:
     from self_host_metadata import (  # type: ignore[import-not-found]
         MetadataError,
         SEMVER_RE,
+        validate_bootstrap,
         validate_release_manifest,
     )
 
@@ -76,22 +82,28 @@ def _absolute_without_resolving(path: Path) -> Path:
 def discover_release_directories(
     output_root: Path,
     keep_versions: frozenset[str],
-) -> tuple[tuple[Path, ...], tuple[str, ...]]:
-    """Return direct child Release directories that are safe to retire."""
+    *,
+    keep_incomplete: bool = False,
+) -> tuple[tuple[Path, ...], tuple[str, ...], frozenset[str]]:
+    """Classify directories and their matching image tags in the same pass."""
     output_root = _absolute_without_resolving(output_root)
     if _is_link_or_junction(output_root):
         raise CleanupError(f"Release output root must not be a link: {output_root}")
     if not output_root.exists():
-        return (), ()
+        return (), (), keep_versions
     if not output_root.is_dir():
         raise CleanupError(f"Release output root is not a directory: {output_root}")
 
     candidates: list[Path] = []
     warnings: list[str] = []
+    retained = set(keep_versions)
     for entry in sorted(output_root.iterdir(), key=lambda path: path.name):
         version = _release_version_from_name(entry.name)
         if version is None or version in keep_versions:
             continue
+        if keep_incomplete:
+            # Protect the version until the builder's last output is validated.
+            retained.add(version)
         if _is_link_or_junction(entry) or not entry.is_dir():
             warnings.append(f"Skipped non-directory or linked Release path: {entry}")
             continue
@@ -119,11 +131,22 @@ def discover_release_directories(
                 )
                 continue
 
-        # An exact-name directory without a manifest is an interrupted build
-        # artifact and is explicitly disposable under the Release contract.
+            if keep_incomplete:
+                bootstrap = entry / "release-bootstrap.env"
+                if _is_link_or_junction(bootstrap) or not bootstrap.is_file():
+                    continue
+                try:
+                    validate_bootstrap(bootstrap, manifest)
+                except MetadataError:
+                    warnings.append(f"Skipped Release with invalid bootstrap: {entry}")
+                    continue
+        elif keep_incomplete:
+            continue
+
+        retained.discard(version)
         candidates.append(entry)
 
-    return tuple(candidates), tuple(warnings)
+    return tuple(candidates), tuple(warnings), frozenset(retained)
 
 
 def _run(
@@ -162,6 +185,8 @@ def discover_image_refs(keep_versions: frozenset[str]) -> tuple[str, ...]:
 def build_cleanup_plan(
     output_root: Path,
     keep_versions: frozenset[str],
+    *,
+    keep_incomplete: bool = False,
 ) -> CleanupPlan:
     invalid_versions = sorted(
         version for version in keep_versions if SEMVER_RE.fullmatch(version) is None
@@ -169,9 +194,8 @@ def build_cleanup_plan(
     if invalid_versions:
         raise CleanupError(f"Invalid keep version(s): {', '.join(invalid_versions)}")
     output_root = _absolute_without_resolving(output_root)
-    release_directories, warnings = discover_release_directories(
-        output_root,
-        keep_versions,
+    release_directories, warnings, keep_versions = discover_release_directories(
+        output_root, keep_versions, keep_incomplete=keep_incomplete
     )
     image_refs = discover_image_refs(keep_versions)
     return CleanupPlan(
@@ -247,6 +271,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Optional v-prefixed SemVer to retain; repeatable (default: retain none)",
     )
     parser.add_argument(
+        "--keep-incomplete",
+        action="store_true",
+        help="Keep builds without a valid manifest and bootstrap pair, including their image tags",
+    )
+    parser.add_argument(
         "--output-root",
         type=Path,
         default=DEFAULT_OUTPUT_ROOT,
@@ -279,6 +308,7 @@ def main() -> int:
         plan = build_cleanup_plan(
             args.output_root,
             frozenset(args.keep_version),
+            keep_incomplete=args.keep_incomplete,
         )
     except (CleanupError, OSError, subprocess.CalledProcessError) as exc:
         print(f"ERROR: Unable to plan local cleanup: {exc}", file=sys.stderr)

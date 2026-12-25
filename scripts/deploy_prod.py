@@ -13,6 +13,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -884,12 +885,33 @@ def _expected_release_root(version: str) -> Path:
     return OUTPUT_ROOT / f"noquitlingo-self-host-{version}-linux-amd64"
 
 
+def _plain_directory(info: os.stat_result) -> bool:
+    attributes = getattr(info, "st_file_attributes", 0)
+    return (
+        stat.S_ISDIR(info.st_mode)
+        and not attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def _release_output_available(root: Path) -> bool:
+    # Match the builder's -Force guard. Only an empty skeleton can be retried.
+    try:
+        info = root.lstat()
+    except FileNotFoundError:
+        return True
+    return _plain_directory(info) and all(
+        entry.name == "images"
+        and _plain_directory(entry.lstat())
+        and not any(entry.iterdir())
+        for entry in root.iterdir()
+    )
+
+
 def _select_auto_release_version(current_version: str, *, bump: str) -> str:
     version = next_release_version(current_version, bump=bump)
-    # Never overwrite a completed bundle, even if it wasn't eligible for reuse.
-    while (_expected_release_root(version) / "release-manifest.json").exists():
+    while not _release_output_available(_expected_release_root(version)):
         print(
-            f"  Local Release {version} is already backed by a descriptor; "
+            f"  Local Release {version} already has output; "
             "advancing automatic selection."
         )
         version = next_release_version(version, bump="patch")
@@ -1146,17 +1168,14 @@ def build_release_descriptor(
             f"Release {version} is already built. "
             "Use --manifest for an exact retry or choose a new version."
         )
-    force_rebuild = False
-    if release_root.exists():
-        if release_root.is_symlink() or not release_root.is_dir():
-            raise DeployError(
-                f"Release output path is not a disposable directory: {release_root}"
-            )
-        print(
-            "  Found incomplete local Release output from an interrupted build; "
-            f"rebuilding: {release_root}"
+    if not _release_output_available(release_root):
+        raise DeployError(
+            f"Refusing to replace existing Release output: {release_root}. "
+            "Inspect it and choose a new version."
         )
-        force_rebuild = True
+    force_rebuild = release_root.exists()
+    if force_rebuild:
+        print(f"  Reusing empty output from an interrupted build: {release_root}")
 
     previous_manifest = _remote_current_manifest(runner, status, target=target)
     previous_manifest["images"]["postgres"] = _target_postgres_binding(
@@ -1654,6 +1673,7 @@ def cleanup_local_deploy_artifacts(
                 sys.executable,
                 str(LOCAL_CLEANUP_SCRIPT),
                 "--apply",
+                "--keep-incomplete",
                 "--keep-version",
                 deployed_version,
                 "--build-cache-max",
@@ -1667,7 +1687,7 @@ def cleanup_local_deploy_artifacts(
             "WARNING: Deployment succeeded, but local artifact cleanup failed; "
             f"the target is already on {deployed_version}. Preview cleanup with "
             "uv run python scripts/cleanup_local_self_host_artifacts.py "
-            f"--keep-version {deployed_version}. Details: {exc}",
+            f"--keep-version {deployed_version} --keep-incomplete. Details: {exc}",
             file=sys.stderr,
         )
 

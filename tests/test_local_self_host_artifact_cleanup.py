@@ -64,7 +64,7 @@ def test_release_discovery_keeps_selected_and_skips_unsafe_metadata(
     (malformed / "release-manifest.json").write_text("{}\n", encoding="utf-8")
     unrelated.mkdir()
 
-    candidates, warnings = cleanup.discover_release_directories(
+    candidates, warnings, _ = cleanup.discover_release_directories(
         tmp_path,
         frozenset({"v0.6.11"}),
     )
@@ -75,6 +75,46 @@ def test_release_discovery_keeps_selected_and_skips_unsafe_metadata(
     assert kept.exists()
     assert malformed.exists()
     assert unrelated.exists()
+
+
+def test_deployment_preserves_interrupted_build_and_its_tags(tmp_path, monkeypatch):
+    incomplete = _release_root(tmp_path, "v0.6.9")
+    (incomplete / "images").mkdir(parents=True)
+    (incomplete / "images" / "partial.tar").write_bytes(b"partial")
+    old = _release_root(tmp_path, "v0.6.10")
+    _write_release_manifest(old / "release-manifest.json", "v0.6.10")
+    (old / "release-bootstrap.env").write_text(
+        "RUNTIME_CONTRACT=single-host-v1\n"
+        "MINIMUM_NOQUITLINGO_VERSION=1.2.3\n"
+        "RELEASE_VERSION=v0.6.10\n"
+        "RELEASE_PLATFORM=linux/amd64\n"
+        "APP_IMAGE_REF=lumoralingo/app:v0.6.10-amd64\n"
+        f"APP_IMAGE_ID=sha256:{'b' * 64}\n"
+        "GATEWAY_IMAGE_REF=lumoralingo/gateway:v0.6.10-amd64\n"
+        f"GATEWAY_IMAGE_ID=sha256:{'c' * 64}\n"
+        "DEFAULT_POSTGRES_IMAGE=postgres:17-alpine\n"
+        f"DEFAULT_POSTGRES_IMAGE_ID=sha256:{'d' * 64}\n"
+        "POSTGRES_MAJOR=17\n"
+        "ALEMBIC_REVISION=revision_1\n",
+        encoding="utf-8",
+    )
+    missing_bootstrap = _release_root(tmp_path, "v0.6.8")
+    _write_release_manifest(missing_bootstrap / "release-manifest.json", "v0.6.8")
+    listing = "".join(f"lumoralingo/app\tv0.6.{patch}-amd64\n" for patch in (8, 9, 10))
+    monkeypatch.setattr(
+        cleanup,
+        "_run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 0, stdout=listing
+        ),
+    )
+
+    plan = cleanup.build_cleanup_plan(
+        tmp_path, frozenset({"v0.6.11"}), keep_incomplete=True
+    )
+
+    assert plan.release_directories == (old,)
+    assert plan.image_refs == ("lumoralingo/app:v0.6.10-amd64",)
 
 
 def test_image_discovery_only_selects_old_lumora_production_tags(monkeypatch) -> None:

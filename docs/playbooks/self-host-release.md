@@ -355,8 +355,10 @@ App and Gateway. It is transport, not the Release identity. Registry-backed
 deployment may omit it.
 
 For an interrupted build, `-Force` only reuses an empty output directory
-or one containing just an empty `images/` directory. If it contains files,
-inspect them and choose a new version rather than overwriting them.
+or one containing just an empty `images/` directory. Automatic selection skips
+occupied versions, including partial archives without a manifest. An explicit
+version never advances: inspect the files and choose a new version, or use
+`--manifest` for an exact retry of a completed bundle.
 
 An ordinary deployment reuses the last full App/Gateway archive if this helper
 built and verified it, it matches the current Git commit exactly, all bundle
@@ -417,9 +419,11 @@ The migration gate's `--check-only` needs Docker and the exact local
 ### Local artifact cleanup
 
 After a verified deployment or completed drain, cleanup keeps the just-deployed
-local bundle and its versioned App/Gateway amd64 tags, if present. It removes other
-matched Release artifacts and bounds the active BuildKit cache at 20 GB. Keep
-the manifest, bootstrap, and archive together under `dist/self-host`. Select the
+local bundle and its versioned App/Gateway amd64 tags, if present. It also keeps
+build directories without a valid manifest and bootstrap pair, along with
+their versioned tags. It removes other matched Release artifacts and bounds
+the active BuildKit cache at 20 GB. Keep the manifest, bootstrap, and archive
+together under `dist/self-host`. Select the
 second host with `--target`; the helper checks it before reusing the bundle. It
 does not deploy to a second host automatically.
 
@@ -429,11 +433,12 @@ cleanup failure is reported separately from deployment success.
 Preview the scoped policy manually (the default is read-only):
 
 ```powershell
-uv run python scripts/cleanup_local_self_host_artifacts.py --keep-version v0.2.0
+uv run python scripts/cleanup_local_self_host_artifacts.py --keep-version v0.2.0 --keep-incomplete
 ```
 
 Substitute the Release you want to keep. Add `--apply` after reviewing the plan.
-Without `--keep-version`, a manual apply removes all matching local Releases.
+Omitting `--keep-incomplete` also selects interrupted builds. Without either
+retention option, a manual apply removes all matching local Releases.
 The script considers only exact-name direct children under `dist/self-host`;
 malformed manifests, links, and unrelated directories are retained with a
 warning. It removes only matching App/Gateway image tags and never invokes
