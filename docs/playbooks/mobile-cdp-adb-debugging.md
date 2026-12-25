@@ -319,7 +319,7 @@ Do not report Web-only metrics such as `LCP`, `CLS`, `FCP`, `INP`, or browser Na
 Use only after CDP/ADB data is insufficient.
 
 - package name: `@noquitlingo/mobile-devtools-plugin`
-- plugin id: `lumoralingo-diagnostics`
+- proposed plugin id: `noquitlingo-diagnostics`
 - API: `useDevToolsPluginClient` from `expo/devtools`
 - likely location: `packages/mobile-devtools-plugin`
 - mobile integration point: `apps/mobile/app/_layout.tsx`

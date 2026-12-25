@@ -151,7 +151,7 @@ mixed-port: 7890
 allow-lan: true
 bind-address: "*"
 authentication:
-  - "lumora:REPLACE_WITH_PROXY_PASSWORD"
+  - "noquitlingo:REPLACE_WITH_PROXY_PASSWORD"
 
 mode: rule
 log-level: info
@@ -344,9 +344,9 @@ already URL-safe, and mihomo's mixed port accepts both HTTP CONNECT and SOCKS5
 on the same port:
 
 ```env
-PROXY_URL='http://lumora:REPLACE_WITH_PROXY_PASSWORD@172.17.0.1:7890'
+PROXY_URL='http://noquitlingo:REPLACE_WITH_PROXY_PASSWORD@<DOCKER_BRIDGE_IP>:<PROXY_HOST_PORT>'
 # Also supported:
-# PROXY_URL='socks5h://lumora:REPLACE_WITH_PROXY_PASSWORD@172.17.0.1:7890'
+# PROXY_URL='socks5h://noquitlingo:REPLACE_WITH_PROXY_PASSWORD@<DOCKER_BRIDGE_IP>:<PROXY_HOST_PORT>'
 ```
 
 Current NoQuitLingo builds preserve the logical TLS SNI and certificate hostname when
@@ -393,13 +393,13 @@ unset MIHOMO_CONTROLLER_SECRET
 ```bash
 read -rsp 'Proxy password: ' MIHOMO_PROXY_PASSWORD; echo
 curl --fail --show-error --silent \
-  --proxy "http://lumora:${MIHOMO_PROXY_PASSWORD}@172.17.0.1:7890" \
+  --proxy "http://noquitlingo:${MIHOMO_PROXY_PASSWORD}@<DOCKER_BRIDGE_IP>:<PROXY_HOST_PORT>" \
   --output /dev/null --write-out 'HTTP %{http_code}\n' \
   https://www.gstatic.com/generate_204
 unset MIHOMO_PROXY_PASSWORD
 ```
 
-Replace the bridge address and port when they differ. Expect `HTTP 204`.
+Use the actual bridge address and port. Keep the configured username on existing installations; `noquitlingo` is an example for a new installation. Expect `HTTP 204`.
 
 ### Proxy egress from the NoQuitLingo App container
 

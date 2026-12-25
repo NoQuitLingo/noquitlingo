@@ -20,7 +20,7 @@ import {
 
 /*
   ===========================================================================
-  📖 ENGLISH101.AI - DESIGN SYSTEM & ARCHITECTURE GUIDELINES
+  📖 NoQuitLingo - DESIGN SYSTEM & ARCHITECTURE GUIDELINES
   ===========================================================================
 
   【1. 设计哲学 (Design Philosophy)】

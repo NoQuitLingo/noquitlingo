@@ -58,11 +58,11 @@ when an artifact is missing; it must not download into the mounted model tree.
 
 `hf download` is resumable, so rerunning a command against the same exact
 `--local-dir` is supported. A relative `--local-dir=checkpoints` also works at
-the CLI level, but it is not the layout expected by this compose file. On this
-Windows host, use:
+the CLI level, but it is not the layout expected by this compose file. For a
+new Windows installation, for example:
 
 ```powershell
-$modelsRoot = "C:\work\lumoralingo-runtime\speech-synthesis\models"
+$modelsRoot = "D:\models\noquitlingo\speech-synthesis"
 
 hf download FunAudioLLM/Fun-CosyVoice3-0.5B-2512 `
   --revision 29e01c4e8d000f4bcd70751be16fa94bf3d85a18 `
@@ -146,7 +146,7 @@ Copy-Item apps/services/speech-synthesis/.env.example `
 ```
 
 ```env
-SPEECH_SYNTHESIS_MODELS_DIR=C:/work/lumoralingo-runtime/speech-synthesis/models
+SPEECH_SYNTHESIS_MODELS_DIR=D:/models/noquitlingo/speech-synthesis
 SPEECH_SYNTHESIS_WORKER_API_KEY=replace-with-a-random-secret
 ```
 
