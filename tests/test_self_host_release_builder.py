@@ -446,7 +446,7 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
         ["app"] if reuse_gateway else ["app", "gateway"]
     )
     save_call = next(call for call in docker_calls if call[:1] == ["save"])
-    assert "lumoralingo/app:v0.2.0-amd64" in save_call
+    assert "noquitlingo/app:v0.2.0-amd64" in save_call
     if reuse_gateway:
         assert not any("gateway" in argument for argument in save_call)
         assert manifest["images"]["gateway"] == {
@@ -454,7 +454,7 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
             "image_id": "sha256:" + "2" * 64,
         }
     else:
-        assert "lumoralingo/gateway:v0.2.0-amd64" in save_call
+        assert "noquitlingo/gateway:v0.2.0-amd64" in save_call
     assert not any("postgres" in argument for argument in save_call)
 
     uv_calls = [
@@ -720,7 +720,7 @@ def test_self_host_initial_baseline_bundles_pinned_postgres(
     manifest = json.loads(
         (release_root / "release-manifest.json").read_text(encoding="utf-8")
     )
-    postgres_ref = "lumoralingo/postgres:17-alpine-sha256-7456ef82e5f5bc43-amd64"
+    postgres_ref = "noquitlingo/postgres:17-alpine-sha256-7456ef82e5f5bc43-amd64"
     assert manifest["images"]["postgres"] == {
         "ref": postgres_ref,
         "image_id": f"sha256:{'1' * 64}",

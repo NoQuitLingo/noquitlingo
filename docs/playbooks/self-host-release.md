@@ -229,7 +229,7 @@ The opt-in regression uses an existing local App image as the dependency base
 and creates disposable PostgreSQL/App/Gateway containers and volumes:
 
 ```bash
-NOQUITLINGO_BLUEGREEN_TEST_APP_IMAGE=lumoralingo/app:<local-release>-amd64 \
+NOQUITLINGO_BLUEGREEN_TEST_APP_IMAGE=noquitlingo/app:<local-release>-amd64 \
   uv run pytest tests/e2e/test_self_host_bluegreen.py -s --tb=short
 ```
 
@@ -441,7 +441,8 @@ Omitting `--keep-incomplete` also selects interrupted builds. Without either
 retention option, a manual apply removes all matching local Releases.
 The script considers only exact-name direct children under `dist/self-host`;
 malformed manifests, links, and unrelated directories are retained with a
-warning. It removes only matching App/Gateway image tags and never invokes
+warning. Only the local `noquitlingo/app` and `noquitlingo/gateway` amd64
+Release tags are eligible. Registry publication is separate. Cleanup never invokes
 global Docker prune or removes containers, volumes, PostgreSQL images, or
 unrelated images. BuildKit cache is shared across local builds, so its 20 GB
 cap applies to the active builder, not only NoQuitLingo layers.

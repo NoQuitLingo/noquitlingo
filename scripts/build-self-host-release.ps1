@@ -119,7 +119,7 @@ if ($PreviousManifest) {
     if ($postgresSourceRef -notmatch '@sha256:([0-9a-f]{64})$') {
         throw "Initial PostgreSQL source is not digest-pinned."
     }
-    $postgresRef = "lumoralingo/postgres:17-alpine-sha256-$($Matches[1].Substring(0, 16))-$arch"
+    $postgresRef = "noquitlingo/postgres:17-alpine-sha256-$($Matches[1].Substring(0, 16))-$arch"
     docker tag $postgresSourceRef $postgresRef
     if ($LASTEXITCODE -ne 0) { throw "Unable to tag the packaged PostgreSQL image." }
     $includePostgresImage = $true
@@ -134,8 +134,8 @@ $releaseRoot = Join-Path $resolvedOutputRoot $releaseName
 $imagesRoot = Join-Path $releaseRoot "images"
 $imageTar = Join-Path $imagesRoot "noquitlingo-images-$Version-$platformName.tar"
 $imageArchive = "$imageTar.gz"
-$appTag = "lumoralingo/app:$Version-$arch"
-$gatewayTag = "lumoralingo/gateway:$Version-$arch"
+$appTag = "noquitlingo/app:$Version-$arch"
+$gatewayTag = "noquitlingo/gateway:$Version-$arch"
 
 $proxyBuildArgs = @()
 foreach ($proxyName in @("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")) {

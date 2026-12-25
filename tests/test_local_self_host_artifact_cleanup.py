@@ -24,11 +24,11 @@ def _write_release_manifest(path: Path, version: str) -> None:
                 "runtime": {"minimum_noquitlingo_version": "1.2.3"},
                 "images": {
                     "app": {
-                        "ref": f"lumoralingo/app:{version}-amd64",
+                        "ref": f"noquitlingo/app:{version}-amd64",
                         "image_id": f"sha256:{'b' * 64}",
                     },
                     "gateway": {
-                        "ref": f"lumoralingo/gateway:{version}-amd64",
+                        "ref": f"noquitlingo/gateway:{version}-amd64",
                         "image_id": f"sha256:{'c' * 64}",
                     },
                     "postgres": {
@@ -88,9 +88,9 @@ def test_deployment_preserves_interrupted_build_and_its_tags(tmp_path, monkeypat
         "MINIMUM_NOQUITLINGO_VERSION=1.2.3\n"
         "RELEASE_VERSION=v0.6.10\n"
         "RELEASE_PLATFORM=linux/amd64\n"
-        "APP_IMAGE_REF=lumoralingo/app:v0.6.10-amd64\n"
+        "APP_IMAGE_REF=noquitlingo/app:v0.6.10-amd64\n"
         f"APP_IMAGE_ID=sha256:{'b' * 64}\n"
-        "GATEWAY_IMAGE_REF=lumoralingo/gateway:v0.6.10-amd64\n"
+        "GATEWAY_IMAGE_REF=noquitlingo/gateway:v0.6.10-amd64\n"
         f"GATEWAY_IMAGE_ID=sha256:{'c' * 64}\n"
         "DEFAULT_POSTGRES_IMAGE=postgres:17-alpine\n"
         f"DEFAULT_POSTGRES_IMAGE_ID=sha256:{'d' * 64}\n"
@@ -100,7 +100,7 @@ def test_deployment_preserves_interrupted_build_and_its_tags(tmp_path, monkeypat
     )
     missing_bootstrap = _release_root(tmp_path, "v0.6.8")
     _write_release_manifest(missing_bootstrap / "release-manifest.json", "v0.6.8")
-    listing = "".join(f"lumoralingo/app\tv0.6.{patch}-amd64\n" for patch in (8, 9, 10))
+    listing = "".join(f"noquitlingo/app\tv0.6.{patch}-amd64\n" for patch in (8, 9, 10))
     monkeypatch.setattr(
         cleanup,
         "_run",
@@ -114,19 +114,21 @@ def test_deployment_preserves_interrupted_build_and_its_tags(tmp_path, monkeypat
     )
 
     assert plan.release_directories == (old,)
-    assert plan.image_refs == ("lumoralingo/app:v0.6.10-amd64",)
+    assert plan.image_refs == ("noquitlingo/app:v0.6.10-amd64",)
 
 
-def test_image_discovery_only_selects_old_lumora_production_tags(monkeypatch) -> None:
+def test_image_discovery_only_selects_retired_local_release_tags(monkeypatch) -> None:
     listing = "\n".join(
         (
+            "noquitlingo/app\tv0.6.10-amd64",
+            "noquitlingo/app\tv0.6.11-amd64",
+            "noquitlingo/gateway\tv0.6.10-amd64",
+            "noquitlingo/gateway\tv0.6.10-arm64",
+            "noquitlingo/postgres\tv0.6.10-amd64",
             "lumoralingo/app\tv0.6.10-amd64",
-            "lumoralingo/app\tv0.6.11-amd64",
             "lumoralingo/gateway\tv0.6.10-amd64",
-            "lumoralingo/gateway\tv0.6.10-arm64",
-            "lumoralingo/postgres\tv0.6.10-amd64",
             "unrelated/app\tv0.6.10-amd64",
-            "lumoralingo/app\tlatest",
+            "noquitlingo/app\tlatest",
         )
     )
 
@@ -144,8 +146,8 @@ def test_image_discovery_only_selects_old_lumora_production_tags(monkeypatch) ->
     monkeypatch.setattr(cleanup, "_run", fake_run)
 
     assert cleanup.discover_image_refs(frozenset({"v0.6.11"})) == (
-        "lumoralingo/app:v0.6.10-amd64",
-        "lumoralingo/gateway:v0.6.10-amd64",
+        "noquitlingo/app:v0.6.10-amd64",
+        "noquitlingo/gateway:v0.6.10-amd64",
     )
 
 
@@ -169,8 +171,8 @@ def test_apply_cleanup_removes_only_planned_paths_and_caps_build_cache(
         keep_versions=frozenset({"v0.6.11"}),
         release_directories=(old,),
         image_refs=(
-            "lumoralingo/app:v0.6.10-amd64",
-            "lumoralingo/gateway:v0.6.10-amd64",
+            "noquitlingo/app:v0.6.10-amd64",
+            "noquitlingo/gateway:v0.6.10-amd64",
         ),
         warnings=(),
     )
@@ -179,8 +181,8 @@ def test_apply_cleanup_removes_only_planned_paths_and_caps_build_cache(
     assert not old.exists()
     assert kept.exists()
     assert commands == [
-        ["docker", "image", "rm", "lumoralingo/app:v0.6.10-amd64"],
-        ["docker", "image", "rm", "lumoralingo/gateway:v0.6.10-amd64"],
+        ["docker", "image", "rm", "noquitlingo/app:v0.6.10-amd64"],
+        ["docker", "image", "rm", "noquitlingo/gateway:v0.6.10-amd64"],
         [
             "docker",
             "buildx",
@@ -202,7 +204,7 @@ def test_cleanup_accepts_zero_retention(monkeypatch, tmp_path: Path) -> None:
         lambda command, *, capture_output=False: subprocess.CompletedProcess(
             command,
             0,
-            stdout="lumoralingo/app\tv0.6.10-amd64\n",
+            stdout="noquitlingo/app\tv0.6.10-amd64\n",
             stderr="",
         ),
     )
@@ -211,7 +213,7 @@ def test_cleanup_accepts_zero_retention(monkeypatch, tmp_path: Path) -> None:
 
     assert plan.keep_versions == frozenset()
     assert plan.release_directories == (old,)
-    assert plan.image_refs == ("lumoralingo/app:v0.6.10-amd64",)
+    assert plan.image_refs == ("noquitlingo/app:v0.6.10-amd64",)
 
 
 def test_cleanup_rejects_invalid_keep_version(tmp_path: Path) -> None:
