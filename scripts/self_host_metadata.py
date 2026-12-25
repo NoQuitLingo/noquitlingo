@@ -147,6 +147,18 @@ def _validate_timestamp(value: Any, name: str) -> str:
     return text
 
 
+def uses_official_images(images: dict[str, Any]) -> bool:
+    """Check the public channel and automatic reuse, not custom offline inputs."""
+    return all(
+        re.fullmatch(
+            rf"(?:docker\.io/)?noquitlingo/{role}(?::[\w.-]+)?(?:@sha256:[0-9a-f]{{64}})?",
+            images[role]["ref"],
+            re.ASCII,
+        )
+        for role in ("app", "gateway")
+    )
+
+
 def validate_release_manifest(path: Path) -> dict[str, Any]:
     data = _load_json(path)
     manifest_version = _require_int(

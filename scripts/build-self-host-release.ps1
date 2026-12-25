@@ -71,7 +71,8 @@ $resolvedOutputRoot = if ([IO.Path]::IsPathRooted($OutputRoot)) {
 }
 $runtimeVersionPath = Join-Path $repoRoot "deploy/self-host/runtime-version"
 $minimumNoQuitLingoVersion = (Get-Content -LiteralPath $runtimeVersionPath -Raw).Trim()
-if ($minimumNoQuitLingoVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+$runtimeVersionPattern = '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z'
+if ($minimumNoQuitLingoVersion -notmatch $runtimeVersionPattern) {
     throw "deploy/self-host/runtime-version is invalid."
 }
 
@@ -92,11 +93,10 @@ $arch = if ($Platform -eq "linux/amd64") { "amd64" } else { "arm64" }
 if ($PreviousManifest) {
     $resolvedPreviousManifest = (Resolve-Path -LiteralPath $PreviousManifest).Path
     $previous = Get-Content -LiteralPath $resolvedPreviousManifest -Raw | ConvertFrom-Json
-    if ($previous.manifest_version -notin @(1, 2)) {
-        throw "Previous manifest uses an unsupported version."
-    }
-    if ($previous.runtime_contract -notin @("self-host-v2", "single-host-v1")) {
-        throw "Previous manifest uses an unsupported runtime contract."
+    $previousMinimum = $previous.runtime.minimum_noquitlingo_version
+    if ($previous.manifest_version -ne 2 -or $previous.runtime_contract -cne "single-host-v1" -or
+        $previousMinimum -isnot [string] -or $previousMinimum -notmatch $runtimeVersionPattern) {
+        throw "Previous manifest requires a NoQuitLingo Runtime minimum."
     }
     if ([string]$previous.release.platform -ne $Platform) {
         throw "Previous manifest platform does not match the target platform."

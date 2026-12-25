@@ -33,11 +33,23 @@ def release_keys(tmp_path):
     return private, public
 
 
-def descriptor(directory: Path, arch: str, *, version="v1.2.3", pinned=True) -> Path:
+def descriptor(
+    directory: Path,
+    arch: str,
+    *,
+    version="v1.2.3",
+    pinned=True,
+    app_repository="noquitlingo/app",
+) -> Path:
     directory.mkdir()
+    repositories = {
+        "app": app_repository,
+        "gateway": "noquitlingo/gateway",
+        "postgres": "example/postgres",
+    }
     images = {
         name: {
-            "ref": f"docker.io/example/{name}:{version}-{arch}"
+            "ref": f"docker.io/{repositories[name]}:{version}-{arch}"
             + ("@sha256:" + letter * 64 if pinned else ""),
             "image_id": "sha256:" + letter * 63 + "f",
         }
@@ -183,6 +195,9 @@ def test_public_channel_requires_two_matching_digest_pinned_descriptors(
         build_release(output, release_keys[0], [amd, arm_other_version])
     with pytest.raises(ValueError, match="immutable SHA-256"):
         build_release(output, release_keys[0], [amd, arm_tag_only])
+    mixed = descriptor(tmp_path / "arm-mixed", "arm64", app_repository="example/app")
+    with pytest.raises(ValueError, match="noquitlingo/app"):
+        build_release(output, release_keys[0], [amd, mixed])
     assert not (output / "stable").exists()
 
 
@@ -301,6 +316,8 @@ def test_generated_install_settings_survive_release_staging(shell, assets):
     assert path.stat().st_mode & 0o777 == 0o600
     assert "HTTP_BIND_ADDRESS=127.0.0.1\n" in values
     assert f"DATA_ROOT={host}/shared/data\n" in values
+    assert "DB_USER=noquitlingo\n" in values
+    assert "DB_NAME=noquitlingo\n" in values
     assert (host / "releases" / "v1.2.3" / "release-manifest.json").is_file()
     assert not list(host.glob(".release.*"))
 

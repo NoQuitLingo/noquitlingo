@@ -134,25 +134,27 @@ def _previous_manifest(
     path.write_text(
         json.dumps(
             {
-                "manifest_version": 1,
-                "runtime_contract": "self-host-v2",
+                "manifest_version": 2,
+                "runtime_contract": "single-host-v1",
+                "runtime": {"minimum_noquitlingo_version": "1.0.0"},
                 "release": {
                     "version": "v0.1.0",
+                    "source_dirty": False,
                     "source_commit": "a" * 40,
                     "created_at": "2026-07-15T00:00:00Z",
                     "platform": "linux/amd64",
                 },
                 "images": {
                     "app": {
-                        "ref": "lumoralingo/app:v0.1.0-amd64",
+                        "ref": "noquitlingo/app:v0.1.0-amd64",
                         "image_id": f"sha256:{'1' * 64}",
                     },
                     "gateway": {
-                        "ref": "lumoralingo/gateway:v0.1.0-amd64",
+                        "ref": "noquitlingo/gateway:v0.1.0-amd64",
                         "image_id": f"sha256:{'2' * 64}",
                     },
                     "postgres": {
-                        "ref": f"lumoralingo/postgres:{postgres_major}-test-amd64",
+                        "ref": f"noquitlingo/postgres:{postgres_major}-test-amd64",
                         "image_id": f"sha256:{'3' * 64}",
                         "major": postgres_major,
                     },
@@ -425,7 +427,7 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
     )
     assert manifest["runtime"] == {"minimum_noquitlingo_version": runtime_version}
     assert manifest["images"]["postgres"] == {
-        "ref": "lumoralingo/postgres:17-test-amd64",
+        "ref": "noquitlingo/postgres:17-test-amd64",
         "image_id": f"sha256:{'3' * 64}",
         "major": 17,
     }
@@ -447,14 +449,20 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
     )
     save_call = next(call for call in docker_calls if call[:1] == ["save"])
     assert "noquitlingo/app:v0.2.0-amd64" in save_call
+    assert manifest["images"]["app"]["ref"] == "noquitlingo/app:v0.2.0-amd64"
+    assert "APP_IMAGE_REF=noquitlingo/app:v0.2.0-amd64" in bootstrap
     if reuse_gateway:
         assert not any("gateway" in argument for argument in save_call)
         assert manifest["images"]["gateway"] == {
-            "ref": "lumoralingo/gateway:v0.1.0-amd64",
+            "ref": "noquitlingo/gateway:v0.1.0-amd64",
             "image_id": "sha256:" + "2" * 64,
         }
     else:
         assert "noquitlingo/gateway:v0.2.0-amd64" in save_call
+        assert (
+            manifest["images"]["gateway"]["ref"] == "noquitlingo/gateway:v0.2.0-amd64"
+        )
+        assert "GATEWAY_IMAGE_REF=noquitlingo/gateway:v0.2.0-amd64" in bootstrap
     assert not any("postgres" in argument for argument in save_call)
 
     uv_calls = [
@@ -815,15 +823,28 @@ def test_self_host_builder_stops_before_docker_operations_when_readiness_fails(
     POWERSHELL is None,
     reason="The single-host image builder requires PowerShell.",
 )
-def test_self_host_builder_rejects_pg16_previous_manifest(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("postgres_major", "missing_runtime", "message"),
+    [
+        (16, False, "PostgreSQL major upgrades are not supported."),
+        (17, True, "Previous manifest requires a NoQuitLingo Runtime minimum."),
+    ],
+)
+def test_self_host_builder_rejects_incompatible_previous_manifest(
+    tmp_path: Path, postgres_major: int, missing_runtime: bool, message: str
+) -> None:
     version = "v0.2.0"
     previous_manifest = tmp_path / "previous-release-manifest.json"
     _, alembic_revision = _current_alembic_revision_pair()
     _previous_manifest(
         previous_manifest,
         alembic_revision=alembic_revision,
-        postgres_major=16,
+        postgres_major=postgres_major,
     )
+    if missing_runtime:
+        previous = json.loads(previous_manifest.read_text(encoding="utf-8"))
+        previous["runtime"] = {}
+        previous_manifest.write_text(json.dumps(previous), encoding="utf-8")
     fake_bin = tmp_path / "fake-bin"
     fake_bin.mkdir()
     _install_fake_cli(fake_bin, "docker", FAKE_DOCKER)
@@ -861,7 +882,7 @@ def test_self_host_builder_rejects_pg16_previous_manifest(tmp_path: Path) -> Non
 
     assert result.returncode != 0
     diagnostic = _normalize_powershell_diagnostic(result.stderr)
-    assert "PostgreSQL major upgrades are not supported." in diagnostic
+    assert message in diagnostic
     docker_log = Path(environment["FAKE_DOCKER_LOG"])
     assert not docker_log.exists() or "buildx" not in docker_log.read_text(
         encoding="utf-8"

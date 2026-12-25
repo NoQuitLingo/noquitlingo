@@ -346,8 +346,8 @@ def _write_manifest_release(root: Path, *, revision: str = "r2") -> Path:
   },
   "runtime": {"minimum_noquitlingo_version": "1.0.0"},
   "images": {
-    "app": {"ref": "lumoralingo/app:v3.0.0", "image_id": "%s"},
-    "gateway": {"ref": "lumoralingo/gateway:v3.0.0", "image_id": "%s"},
+    "app": {"ref": "noquitlingo/app:v3.0.0", "image_id": "%s"},
+    "gateway": {"ref": "noquitlingo/gateway:v3.0.0", "image_id": "%s"},
     "postgres": {"ref": "lumoralingo/postgres:17-test", "image_id": "%s", "major": 17}
   },
   "database": {"alembic_revision": "%s"}
@@ -363,9 +363,9 @@ def _write_manifest_release(root: Path, *, revision: str = "r2") -> Path:
                 "MINIMUM_NOQUITLINGO_VERSION=1.0.0",
                 "RELEASE_VERSION=v3.0.0",
                 "RELEASE_PLATFORM=linux/amd64",
-                "APP_IMAGE_REF=lumoralingo/app:v3.0.0",
+                "APP_IMAGE_REF=noquitlingo/app:v3.0.0",
                 f"APP_IMAGE_ID={app_id}",
-                "GATEWAY_IMAGE_REF=lumoralingo/gateway:v3.0.0",
+                "GATEWAY_IMAGE_REF=noquitlingo/gateway:v3.0.0",
                 f"GATEWAY_IMAGE_ID={gateway_id}",
                 "DEFAULT_POSTGRES_IMAGE=lumoralingo/postgres:17-test",
                 f"DEFAULT_POSTGRES_IMAGE_ID={postgres_id}",

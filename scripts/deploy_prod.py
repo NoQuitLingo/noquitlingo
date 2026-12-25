@@ -39,6 +39,7 @@ if __name__ == "__main__" and not __package__:
         IMAGE_ID_RE,
         SAFE_REF_RE,
         MetadataError,
+        uses_official_images,
         validate_bootstrap,
     )
     from self_host_runtime import (
@@ -59,6 +60,7 @@ else:
         IMAGE_ID_RE,
         SAFE_REF_RE,
         MetadataError,
+        uses_official_images,
         validate_bootstrap,
     )
     from scripts.self_host_runtime import (
@@ -455,10 +457,17 @@ def validate_previous_manifest(
     manifest: dict[str, Any],
     status: dict[str, Any],
 ) -> None:
-    if manifest.get("manifest_version") not in {1, 2}:
-        raise DeployError("Current production manifest version is unsupported.")
-    if manifest.get("runtime_contract") not in {"self-host-v2", "single-host-v1"}:
-        raise DeployError("Current production manifest contract is unsupported.")
+    runtime = manifest.get("runtime")
+    if (
+        manifest.get("manifest_version") != 2
+        or manifest.get("runtime_contract") != "single-host-v1"
+        or not isinstance(runtime, dict)
+        or not isinstance(minimum := runtime.get("minimum_noquitlingo_version"), str)
+        or not RUNTIME_VERSION_RE.fullmatch(minimum)
+    ):
+        raise DeployError(
+            "Current production manifest requires a NoQuitLingo Runtime minimum."
+        )
     release = manifest.get("release")
     database = manifest.get("database")
     if not isinstance(release, dict) or not isinstance(database, dict):
@@ -1022,7 +1031,12 @@ def _reusable_verified_release(
             raise DeployError(
                 "The retained manifest no longer matches its verification receipt."
             )
-        release = json.loads(data)["release"]
+        manifest = json.loads(data)
+        if not uses_official_images(manifest["images"]):
+            raise DeployError(
+                "The retained bundle does not use the NoQuitLingo repositories."
+            )
+        release = manifest["release"]
         if release["version"] != version:
             raise DeployError("The retained manifest has a different Release version.")
         if release["source_commit"] != commit:

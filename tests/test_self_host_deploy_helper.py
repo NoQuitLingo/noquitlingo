@@ -502,6 +502,7 @@ def test_auto_version_does_not_reuse_a_legacy_clean_bundle(tmp_path, monkeypatch
         "already installed",
         "missing archive",
         "manifest changed",
+        "wrong gateway",
     ],
 )
 def test_automatic_reuse_requires_an_exact_verified_compatible_bundle(
@@ -529,7 +530,15 @@ def test_automatic_reuse_requires_an_exact_verified_compatible_bundle(
                     "source_commit": commit,
                     "source_dirty": False,
                 },
-                "images": {"postgres": {"image_id": postgres}},
+                "images": {
+                    "app": {"ref": f"noquitlingo/app:{version}-amd64"},
+                    "gateway": {
+                        "ref": "example/gateway:v0.3.1-amd64"
+                        if incompatible == "wrong gateway"
+                        else f"noquitlingo/gateway:{version}-amd64"
+                    },
+                    "postgres": {"image_id": postgres},
+                },
             }
         ),
         encoding="utf-8",
@@ -572,9 +581,9 @@ def test_verified_archive_reuse_with_selected_targets_postgres(
     archive = root / "images" / "noquitlingo-images-v0.6.86-linux-amd64.tar.gz"
     archive.parent.mkdir(parents=True)
     archive.write_bytes(b"unchanged App and Gateway archive")
-    app = {"ref": "lumoralingo/app:v0.6.86-amd64", "image_id": "sha256:" + "1" * 64}
+    app = {"ref": "noquitlingo/app:v0.6.86-amd64", "image_id": "sha256:" + "1" * 64}
     gateway = {
-        "ref": "lumoralingo/gateway:v0.6.86-amd64",
+        "ref": "noquitlingo/gateway:v0.6.86-amd64",
         "image_id": "sha256:" + "2" * 64,
     }
     postgres = {
@@ -1221,6 +1230,9 @@ def test_status_accepts_expanded_schema_only_when_the_host_verified_compatibilit
         "release": {"version": "v1.0.0", "platform": "linux/amd64"},
         "database": {"alembic_revision": "original"},
     }
+    with pytest.raises(_MODULE.DeployError, match="NoQuitLingo Runtime"):
+        _MODULE.validate_previous_manifest(manifest, status)
+    manifest["runtime"] = {"minimum_noquitlingo_version": "1.0.0"}
     _MODULE.validate_previous_manifest(manifest, status)
 
 

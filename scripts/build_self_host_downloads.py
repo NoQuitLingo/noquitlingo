@@ -18,6 +18,7 @@ import tempfile
 if __package__:
     from .self_host_metadata import (
         MetadataError,
+        uses_official_images,
         validate_bootstrap,
         validate_release_manifest,
     )
@@ -30,6 +31,7 @@ if __package__:
 else:
     from self_host_metadata import (
         MetadataError,
+        uses_official_images,
         validate_bootstrap,
         validate_release_manifest,
     )
@@ -179,6 +181,10 @@ def build_release(output: Path, key: Path, descriptors: list[Path]) -> None:
         identity = expected_identity
         if platform in assets:
             raise ValueError(f"Duplicate {platform} Release descriptor.")
+        if not uses_official_images(manifest["images"]):
+            raise ValueError(
+                f"{platform}: the public channel requires noquitlingo/app and noquitlingo/gateway."
+            )
         for image in manifest["images"].values():
             if not PINNED_REF.fullmatch(image["ref"]):
                 raise ValueError(

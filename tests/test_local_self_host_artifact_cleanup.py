@@ -45,6 +45,24 @@ def _write_release_manifest(path: Path, version: str) -> None:
     )
 
 
+def _write_bootstrap(root: Path, version: str, gateway: str) -> None:
+    (root / "release-bootstrap.env").write_text(
+        "RUNTIME_CONTRACT=single-host-v1\n"
+        "MINIMUM_NOQUITLINGO_VERSION=1.2.3\n"
+        f"RELEASE_VERSION={version}\n"
+        "RELEASE_PLATFORM=linux/amd64\n"
+        f"APP_IMAGE_REF=noquitlingo/app:{version}-amd64\n"
+        f"APP_IMAGE_ID=sha256:{'b' * 64}\n"
+        f"GATEWAY_IMAGE_REF={gateway}\n"
+        f"GATEWAY_IMAGE_ID=sha256:{'c' * 64}\n"
+        "DEFAULT_POSTGRES_IMAGE=postgres:17-alpine\n"
+        f"DEFAULT_POSTGRES_IMAGE_ID=sha256:{'d' * 64}\n"
+        "POSTGRES_MAJOR=17\n"
+        "ALEMBIC_REVISION=revision_1\n",
+        encoding="utf-8",
+    )
+
+
 def _release_root(output_root: Path, version: str) -> Path:
     return output_root / f"noquitlingo-self-host-{version}-linux-amd64"
 
@@ -83,21 +101,7 @@ def test_deployment_preserves_interrupted_build_and_its_tags(tmp_path, monkeypat
     (incomplete / "images" / "partial.tar").write_bytes(b"partial")
     old = _release_root(tmp_path, "v0.6.10")
     _write_release_manifest(old / "release-manifest.json", "v0.6.10")
-    (old / "release-bootstrap.env").write_text(
-        "RUNTIME_CONTRACT=single-host-v1\n"
-        "MINIMUM_NOQUITLINGO_VERSION=1.2.3\n"
-        "RELEASE_VERSION=v0.6.10\n"
-        "RELEASE_PLATFORM=linux/amd64\n"
-        "APP_IMAGE_REF=noquitlingo/app:v0.6.10-amd64\n"
-        f"APP_IMAGE_ID=sha256:{'b' * 64}\n"
-        "GATEWAY_IMAGE_REF=noquitlingo/gateway:v0.6.10-amd64\n"
-        f"GATEWAY_IMAGE_ID=sha256:{'c' * 64}\n"
-        "DEFAULT_POSTGRES_IMAGE=postgres:17-alpine\n"
-        f"DEFAULT_POSTGRES_IMAGE_ID=sha256:{'d' * 64}\n"
-        "POSTGRES_MAJOR=17\n"
-        "ALEMBIC_REVISION=revision_1\n",
-        encoding="utf-8",
-    )
+    _write_bootstrap(old, "v0.6.10", "noquitlingo/gateway:v0.6.10-amd64")
     missing_bootstrap = _release_root(tmp_path, "v0.6.8")
     _write_release_manifest(missing_bootstrap / "release-manifest.json", "v0.6.8")
     listing = "".join(f"noquitlingo/app\tv0.6.{patch}-amd64\n" for patch in (8, 9, 10))
@@ -127,6 +131,8 @@ def test_kept_releases_protect_reused_gateway_tags(tmp_path, monkeypatch):
         manifest = json.loads(path.read_text())
         manifest["images"]["gateway"]["ref"] = gateway
         path.write_text(json.dumps(manifest))
+        if version == "v0.6.11":
+            _write_bootstrap(path.parent, version, gateway)
 
     listing = (
         "noquitlingo/gateway\tv0.6.9-amd64\n"

@@ -171,7 +171,10 @@ uv run python scripts/deploy_prod.py --config /private/deployment.json --target 
 `--blue-green` builds the App and retains the exact previous Gateway/Web image
 reference. The image archive carries only the new App; the verified Gateway
 image already exists on the host. The shared builder exposes this as
-`-ReuseGateway -PreviousManifest <manifest>`. Web/Gateway source changes are not
+`-ReuseGateway -PreviousManifest <manifest>`. Supply a NoQuitLingo v2 manifest
+with `runtime.minimum_noquitlingo_version` for any build based on a previous Release.
+Use a full build to change repositories: reuse preserves the existing Gateway
+reference and ID, including an explicit operator pin. Web/Gateway source changes are not
 part of such a Release. Ordinary `noquitlingo update` automatically selects blue/green
 for an eligible candidate. `--blue-green` makes eligibility mandatory.
 
@@ -352,7 +355,8 @@ dist/self-host/noquitlingo-self-host-v0.2.0-linux-amd64/
 
 The image archive is one gzip-compressed `docker save` stream containing only
 App and Gateway. It is transport, not the Release identity. Registry-backed
-deployment may omit it.
+deployment may omit it. Automatic archive reuse requires the NoQuitLingo App
+and Gateway repositories; use an explicit manifest for a custom archive.
 
 For an interrupted build, `-Force` only reuses an empty output directory
 or one containing just an empty `images/` directory. Automatic selection skips
@@ -470,6 +474,12 @@ Runtime contract. Ordinary deployment must not implicitly commit or push source
 changes, and source verification belongs before deployment.
 
 ### GitHub-hosted installer
+
+Both platform descriptors must pin SHA-256 digests from `noquitlingo/app` and
+`noquitlingo/gateway` on Docker Hub. PostgreSQL has its own independent pin.
+Publishing images alone does not update downloads. Use a new Release version,
+stage both descriptors together and keep prior recovery archives: deleting a
+repository does not redirect an old digest to a different one.
 
 Publish the generated download files as ordinary Git files at the root of the `self-host-downloads` branch in `NoQuitLingo/noquitlingo`. No installer route is needed on the website or backend. The source file `deploy/self-host/install-public.sh` is a template, not the file users run.
 
