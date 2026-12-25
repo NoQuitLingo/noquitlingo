@@ -4,7 +4,7 @@ productName: NoQuitLingo
 extraMetadata:
   name: noquitlingo
 artifactName: noquitlingo-desktop-${version}-${os}-${arch}.${ext}
-copyright: Copyright (c) NoQuitLingo Team
+copyright: Copyright (c) LumoraLingo Team
 protocols:
   - name: NoQuitLingo
     schemes:
