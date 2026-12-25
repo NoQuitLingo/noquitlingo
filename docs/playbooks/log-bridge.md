@@ -178,7 +178,7 @@ one word or phrase and wait for the hint or request timeout before the next tap.
 On the test device, capture only the diagnostic tag, not the full logcat:
 
 ```bash
-adb -s <serial> logcat -v threadtime -s ReactNativeJS:I | grep --line-buffered -F '[LumoraWordWise]'
+adb -s <serial> logcat -v threadtime -s ReactNativeJS:I | grep --line-buffered -F '[NoQuitLingoWordWise]'
 ```
 
 Use `attempt` to join events for the tap. `lookup-confirmed` means the separate

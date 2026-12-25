@@ -1,6 +1,6 @@
 # Mobile Podcast Android Media3 Automation Playbook
 
-Use this playbook to verify Android podcast playback through the custom `LumoraMedia3Audio` Media3 module in an already-running Expo dev-client or emulator. It focuses on observable evidence for service/session startup, native queue seeding, current-list lookahead, native playlist transitions, and native ledger behavior.
+Use this playbook to verify Android podcast playback through the custom `NoQuitLingoMedia3Audio` Media3 module in an already-running Expo dev-client or emulator. It focuses on observable evidence for service/session startup, native queue seeding, current-list lookahead, native playlist transitions, and native ledger behavior.
 
 ## Preconditions
 
@@ -52,7 +52,7 @@ adb shell dumpsys package com.noquitlingo.practice
 
 Evidence to capture:
 
-- `expo.modules.lumoramedia3audio.LumoraMedia3AudioPlaybackService` is declared.
+- `expo.modules.noquitlingomedia3audio.NoQuitLingoMedia3AudioPlaybackService` is declared.
 - Service action includes `androidx.media3.session.MediaSessionService`.
 - `android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK` is requested and granted.
 - `lastUpdateTime` is recent enough when validating freshly rebuilt native code.
@@ -70,7 +70,7 @@ Use CDP to inspect the native module surface:
 
 ```js
 (() => {
-  const m = globalThis.expo?.modules?.LumoraMedia3Audio;
+  const m = globalThis.expo?.modules?.NoQuitLingoMedia3Audio;
   return {
     hasModule: !!m,
     isAvailable: m?.isAvailable?.(),
@@ -125,9 +125,9 @@ Evidence to capture:
 - `nativeQueueLength` and `nativeQueueEpisodeIds`.
 - Native `queue_seeded` with `mediaItemCount` and `mediaIds`.
 - `ExoPlayerImpl Init` and `MediaSessionImpl Init` with AndroidX Media3 version.
-- `dumpsys media_session` contains `androidx.media3.session.id.lumora-media3-audio`.
+- `dumpsys media_session` contains `androidx.media3.session.id.noquitlingo-media3-audio`.
 - Media session queue size is greater than 1 for auto-next verification.
-- `LumoraMedia3AudioPlaybackService` is active, foreground, and notification category is `transport`.
+- `NoQuitLingoMedia3AudioPlaybackService` is active, foreground, and notification category is `transport`.
 
 ## Runtime Interpretation Rules
 
@@ -161,7 +161,7 @@ Native unit gate after an Android prebuild:
 
 ```powershell
 cd apps/mobile/android
-.\gradlew.bat :lumora-media3-audio:testDebugUnitTest --no-daemon
+.\gradlew.bat :noquitlingo-media3-audio:testDebugUnitTest --no-daemon
 ```
 
 ## Current-List And Lookahead
@@ -239,7 +239,7 @@ Find duration from native ledger, media session, or logs. Then use CDP to seek n
 
 ```js
 (() => {
-  const m = globalThis.expo.modules.LumoraMedia3Audio;
+  const m = globalThis.expo.modules.NoQuitLingoMedia3Audio;
   m.seekTo(<duration_seconds_minus_0_5_to_1_0>);
   m.resume();
   return { resumed: true };
@@ -289,7 +289,7 @@ Use CDP diagnostics when available:
 
 ```js
 (() => {
-  const m = globalThis.expo.modules.LumoraMedia3Audio;
+  const m = globalThis.expo.modules.NoQuitLingoMedia3Audio;
   globalThis.__media3Diag = { pending: true };
 
   Promise.all([

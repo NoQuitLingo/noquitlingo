@@ -123,7 +123,7 @@ vi.mock("expo-file-system/legacy", async () => {
 const cleanup: Array<() => void> = [];
 let directory: string;
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), "lumora-clip-digest-"));
+  directory = mkdtempSync(join(tmpdir(), "noquitlingo-clip-digest-"));
   cleanup.push(() => rmSync(directory, { recursive: true, force: true }));
   fixture.documentDirectory = `${pathToFileURL(directory).href}/`;
   fixture.digest.mockReset().mockImplementation((algorithm, bytes) => {

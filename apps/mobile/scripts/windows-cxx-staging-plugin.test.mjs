@@ -12,16 +12,16 @@ describe("with-windows-cxx-staging", () => {
   it("adds a Windows-only short CMake staging directory", () => {
     const patched = patchAppBuildGradle("android {\n}\n");
 
-    expect(patched).toContain("lumoraWindowsHost");
+    expect(patched).toContain("noQuitLingoWindowsHost");
     expect(patched).toContain("gradle.gradleUserHomeDir");
     expect(patched).toContain(
-      'findProperty("lumora.android.cxxStagingDirectory")',
+      'findProperty("noquitlingo.android.cxxStagingDirectory")',
     );
     expect(patched).toContain(
-      'System.getenv("LUMORA_ANDROID_CXX_STAGING_DIR")',
+      'System.getenv("NOQUITLINGO_ANDROID_CXX_STAGING_DIR")',
     );
     expect(patched).toContain(
-      "buildStagingDirectory = file(lumoraCxxStagingDirectory)",
+      "buildStagingDirectory = file(noQuitLingoCxxStagingDirectory)",
     );
   });
 

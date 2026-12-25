@@ -90,7 +90,7 @@ function subtitleConsent(enabled: boolean, available: boolean): AiConsentRead {
         feature: "live_cc",
         enabled,
         disclosure_version: "fixture-subtitles",
-        recipients: ["LumoraLingo"],
+        recipients: ["NoQuitLingo"],
         ...(available && {
           alignment_recipients: ["Alibaba Cloud"],
           alignment_enabled: enabled,

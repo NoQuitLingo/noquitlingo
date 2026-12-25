@@ -1,6 +1,6 @@
 /** Unset enables availability; explicit legacy flags remain opt-outs. */
 export function localDictionariesEnabled() {
-  const flag = process.env.LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL;
+  const flag = process.env.NOQUITLINGO_LINKED_DICTIONARIES_EXPERIMENTAL;
   return (flag === undefined || flag === "1") && !process.mas;
 }
 

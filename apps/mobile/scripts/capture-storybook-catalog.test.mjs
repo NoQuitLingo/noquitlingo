@@ -252,7 +252,7 @@ describe("Mobile Storybook catalog options and recovery", () => {
     ).toBe(
       path.join(
         "/tmp",
-        "lumoralingo-storybook",
+        "noquitlingo-storybook",
         "NoQuitLingo-Mobile-Storybook-20260913T032649Z",
       ),
     );

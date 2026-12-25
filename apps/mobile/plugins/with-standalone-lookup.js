@@ -16,7 +16,7 @@ const withAndroidLookup = (config) =>
         "android:taskAffinity": "",
         "android:allowTaskReparenting": "false",
         "android:excludeFromRecents": "true",
-        "android:theme": "@style/LumoraLookupProxyTheme",
+        "android:theme": "@style/NoQuitLingoLookupProxyTheme",
         "android:windowSoftInputMode": "stateAlwaysHidden|adjustResize",
       },
       "intent-filter": [

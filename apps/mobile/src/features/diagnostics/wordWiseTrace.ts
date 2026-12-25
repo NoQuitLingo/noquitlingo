@@ -72,7 +72,7 @@ export function startWordWiseTrace(sentenceIndex: number) {
       try {
         const wallMs = Date.now();
         console.info(
-          "[LumoraWordWise]",
+          "[NoQuitLingoWordWise]",
           JSON.stringify({
             attempt: id,
             sentenceIndex,

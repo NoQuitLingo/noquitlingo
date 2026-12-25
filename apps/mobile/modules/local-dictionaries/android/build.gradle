@@ -11,7 +11,7 @@ android {
   defaultConfig {
     versionCode 1
     versionName '0.1.0'
-    buildConfigField 'boolean', 'LINKED_DICTIONARIES_ENABLED', (findProperty('lumoraLinkedDictionaries') ?: 'true').toString()
+    buildConfigField 'boolean', 'LINKED_DICTIONARIES_ENABLED', (findProperty('noQuitLingoLinkedDictionaries') ?: 'true').toString()
   }
   sourceSets.main.jniLibs.srcDirs = ['build/generated/mdictJniLibs']
 }

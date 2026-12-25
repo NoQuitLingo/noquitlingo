@@ -37,15 +37,15 @@ module.exports = function buildNanoEnglishWorklet() {
   const source = `export function open(bytes) {
     "worklet";
     ${outputFiles[0].text}
-    globalThis.__lumoraNanoEnglish = new English.NanoEnglishLexicon(bytes);
+    globalThis.__noQuitLingoNanoEnglish = new English.NanoEnglishLexicon(bytes);
   }
   export function missingWords(text) {
     "worklet";
-    return globalThis.__lumoraNanoEnglish.missingWords(text);
+    return globalThis.__noQuitLingoNanoEnglish.missingWords(text);
   }
   export function finish(text, predictions) {
     "worklet";
-    return globalThis.__lumoraNanoEnglish.finish(text, predictions);
+    return globalThis.__noQuitLingoNanoEnglish.finish(text, predictions);
   }
 `;
   if (!fs.existsSync(output) || fs.readFileSync(output, "utf8") !== source) {

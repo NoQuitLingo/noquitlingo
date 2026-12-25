@@ -214,7 +214,7 @@ export function defaultCatalogOutputPath({
         : Boolean(desktopExists);
   const parent = useDesktop
     ? desktop
-    : path.join(temporaryDirectory, "lumoralingo-storybook");
+    : path.join(temporaryDirectory, "noquitlingo-storybook");
   return path.join(
     parent,
     `NoQuitLingo-Mobile-Storybook-${timestampSlug(now)}`,

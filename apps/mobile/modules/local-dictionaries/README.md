@@ -27,8 +27,8 @@ borrowed source descriptor and frees each Rust response exactly once. The
 third-party notices are packaged in `LocalDictionaryNotices.bundle`.
 
 Normal prebuilds enable the native capability. Set
-`LUMORALINGO_LINKED_DICTIONARIES_ENABLED=0` before prebuild to opt out on either
-mobile platform. `LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE=1` instead selects
+`NOQUITLINGO_LINKED_DICTIONARIES_ENABLED=0` before prebuild to opt out on either
+mobile platform. `NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE=1` instead selects
 isolated `.linkeddev` app identities on Android **and** iOS; it does not override
 the capability opt-out. Native changes require a fresh shell, not an OTA update.
 

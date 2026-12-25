@@ -674,7 +674,7 @@ both require a fresh Share gesture.
 
 Choose the intended receiver explicitly; the scripted identity endpoint does not identify a live provider. The Mobile lab needs a rebuilt dev client with `expo-camera` (a JS
 reload does not install native modules). For Android, prebuild in an isolated staging directory with
-`LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE=1`; check that the **built APK**
+`NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE=1`; check that the **built APK**
 identifies as `com.noquitlingo.practice.linkeddev` before installing. An
 existing normal native project does not change package ID merely because
 Metro uses the acceptance flag. Leave the normal app and its grants alone.

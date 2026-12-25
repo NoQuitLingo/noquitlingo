@@ -201,7 +201,7 @@ function timestampSlug() {
 function defaultOutputPath() {
   return path.join(
     os.tmpdir(),
-    "lumoralingo-storybook",
+    "noquitlingo-storybook",
     `web-${timestampSlug()}`,
   );
 }

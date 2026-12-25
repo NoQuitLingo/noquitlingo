@@ -2,12 +2,12 @@
 // changed to overwrite another app. Capability availability is independent.
 module.exports = ({ config: base }) => {
   const acceptance =
-    process.env.LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE === "1";
+    process.env.NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE === "1";
   // Bundled/offline checks get fresh app storage without replacing linkeddev.
   // This selector changes identity, not the native dictionary capability.
   const offlineAcceptance =
     acceptance &&
-    process.env.LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT ===
+    process.env.NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT ===
       "offline";
   const acceptanceSuffix = offlineAcceptance ? "linkedoffline" : "linkeddev";
   const acceptanceName = `${base.name} Linked ${offlineAcceptance ? "Offline" : "Dev"}`;
@@ -51,10 +51,10 @@ module.exports = ({ config: base }) => {
       ...base.extra,
       linkedDictionaryAcceptance: acceptance,
       standaloneLookupFeasibility:
-        process.env.LUMORALINGO_LOOKUP_FEASIBILITY === "1",
+        process.env.NOQUITLINGO_LOOKUP_FEASIBILITY === "1",
       linkedDictionariesEnabled:
-        process.env.LUMORALINGO_LINKED_DICTIONARIES_ENABLED === undefined ||
-        process.env.LUMORALINGO_LINKED_DICTIONARIES_ENABLED === "1",
+        process.env.NOQUITLINGO_LINKED_DICTIONARIES_ENABLED === undefined ||
+        process.env.NOQUITLINGO_LINKED_DICTIONARIES_ENABLED === "1",
     },
     plugins: [
       ...base.plugins,

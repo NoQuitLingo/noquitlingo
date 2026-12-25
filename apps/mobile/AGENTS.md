@@ -36,7 +36,7 @@ apps/mobile/
 |   `-- test/                   Shared test setup, providers and native shims
 |-- modules/                    Maintained Expo native module sources
 |   |-- local-dictionaries/     Android/Apple linked dictionary and presentation bridge
-|   |-- lumora-media3-audio/    Android playback service, queues and decoded PCM tap
+|   |-- noquitlingo-media3-audio/    Android playback service, queues and decoded PCM tap
 |   |-- mini-player-edge/       Android edge gestures and iOS tab/dock geometry
 |   `-- reading-end-anchor/     iOS scroll anchors and reflow views
 |-- plugins/                    Native configuration and build adaptations

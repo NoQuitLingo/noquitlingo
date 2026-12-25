@@ -16,7 +16,7 @@ interface Props extends ViewProps {
 
 // Older dev clients can still use the Expo processed-photo path.
 export const AssistantCameraView = requireOptionalNativeModule(
-  "LumoraAssistantCamera",
+  "NoQuitLingoAssistantCamera",
 )
-  ? requireNativeView<Props>("LumoraAssistantCamera")
+  ? requireNativeView<Props>("NoQuitLingoAssistantCamera")
   : null;

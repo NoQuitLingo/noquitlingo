@@ -29,7 +29,7 @@ import {
   OwnedTabsHost,
   type HostHandle,
   type SelectionRequest,
-} from "../../modules/lumora-native-tabs/src/owned-tabs-host.android";
+} from "../../modules/noquitlingo-native-tabs/src/owned-tabs-host.android";
 import AndroidGlassTabBar from "./AndroidGlassTabBar.android";
 import { getFloatingTabBarInset } from "./tabBarStyle";
 import { useMobileTheme } from "../theme/mobileThemeContext";
@@ -41,7 +41,7 @@ type ActionMarker = {
   ownerEpoch: string | null;
 };
 type State = TabNavigationState<ParamListBase> & {
-  __lumoraOwnedTabsAction?: ActionMarker;
+  __noQuitLingoOwnedTabsAction?: ActionMarker;
 };
 type Actions = TabActionHelpers<ParamListBase>;
 type Options = BottomTabNavigationOptions;
@@ -50,14 +50,14 @@ type BuilderProps = Parameters<
   typeof useNavigationBuilder<State, TabRouterOptions, Actions, Options, Events>
 >[1];
 type Props = BuilderProps & { epoch: string; isAdmitted(): boolean };
-type OwnedAction = NavigationAction & { lumoraOwnedEpoch?: string };
+type OwnedAction = NavigationAction & { noQuitLingoOwnedEpoch?: string };
 const routeNames = new Set(["nav", "library", "podcast", "index", "stats"]);
 const signature = (state: State) =>
   JSON.stringify([
     state.key,
     state.index,
     state.routes.map((route) => [route.key, route.params]),
-    state.__lumoraOwnedTabsAction,
+    state.__noQuitLingoOwnedTabsAction,
   ]);
 
 // Pure decoration of TabRouter results. canGoBack() also calls this reducer;
@@ -70,11 +70,11 @@ function createOwnedTabRouter(options: TabRouterOptions) {
       const [input, action] = args;
       const result = router.getStateForAction(...args);
       if (result === null) return null;
-      const previous = (input as State).__lumoraOwnedTabsAction;
-      const ownerEpoch = (action as OwnedAction).lumoraOwnedEpoch ?? null;
+      const previous = (input as State).__noQuitLingoOwnedTabsAction;
+      const ownerEpoch = (action as OwnedAction).noQuitLingoOwnedEpoch ?? null;
       return {
         ...result,
-        __lumoraOwnedTabsAction: {
+        __noQuitLingoOwnedTabsAction: {
           sequence: (previous?.sequence ?? 0) + 1,
           externalSequence:
             (previous?.externalSequence ?? 0) + (ownerEpoch === null ? 1 : 0),
@@ -105,7 +105,7 @@ function OwnedNavigator({ epoch, isAdmitted, ...builderProps }: Props) {
     observeStore(actual: State) {
       const nextSignature = signature(actual);
       if (nextSignature === this.observed) return;
-      const marker = actual.__lumoraOwnedTabsAction;
+      const marker = actual.__noQuitLingoOwnedTabsAction;
       const previous = this.observedMarker;
       const onlyOwnedActions =
         marker !== undefined &&
@@ -221,7 +221,7 @@ function OwnedNavigator({ epoch, isAdmitted, ...builderProps }: Props) {
         const action: OwnedAction = {
           ...TabActions.jumpTo(route.name, route.params),
           target: before.key,
-          lumoraOwnedEpoch: epoch,
+          noQuitLingoOwnedEpoch: epoch,
         };
         current.navigation.dispatch(action);
       }

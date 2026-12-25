@@ -25,7 +25,7 @@ export declare class AssistantCall extends SharedObject<CallEvents> {
 
 export function createAssistantCall(): AssistantCall {
   const audio = requireNativeModule<{ AssistantCall: new () => AssistantCall }>(
-    "LumoraAssistantAudio",
+    "NoQuitLingoAssistantAudio",
   );
   return new audio.AssistantCall();
 }

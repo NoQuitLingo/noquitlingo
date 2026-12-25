@@ -86,10 +86,10 @@ product default, not release qualification: catalogs remain `qualified: false`. 
 - Node/JVM/fast gates are not packaged Electron or physical WebView acceptance.
   Default availability does not close the outstanding qualification gates.
 - Android prebuild defaults `extra.linkedDictionariesEnabled` to true; set
-  `LUMORALINGO_LINKED_DICTIONARIES_ENABLED=0` to opt out, or explicitly pass
-  `-PlumoraLinkedDictionaries=false` to Gradle. Acceptance identity selectors
+  `NOQUITLINGO_LINKED_DICTIONARIES_ENABLED=0` to opt out, or explicitly pass
+  `-PnoQuitLingoLinkedDictionaries=false` to Gradle. Acceptance identity selectors
   remain independent of capability availability.
-- Desktop defaults both existing `LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL`
+- Desktop defaults both existing `NOQUITLINGO_LINKED_DICTIONARIES_EXPERIMENTAL`
   and `LUMORALINGO_DICTIONARY_RUNTIME_EXPERIMENTAL` gates on when unset. Set
   either to `0` to disable its capability. MAS remains unsupported; presentation
   still requires the exact pinned Electron/Chromium engine. Main-process admission

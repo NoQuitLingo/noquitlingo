@@ -1,0 +1,9 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": [
+      "expo.modules.noquitlingonativetabs.NoQuitLingoNativeTabsModule",
+      "expo.modules.noquitlingonativetabs.NoQuitLingoTabIconsModule"
+    ]
+  }
+}

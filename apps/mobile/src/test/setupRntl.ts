@@ -31,8 +31,8 @@ type ExpoImageMockProps = { children?: React.ReactNode } & Record<
   unknown
 >;
 
-const patchKey = Symbol.for("lumoralingo.mobile.rntlModuleLoaderPatch");
-const consolePatchKey = Symbol.for("lumoralingo.mobile.rntlConsolePatch");
+const patchKey = Symbol.for("noquitlingo.mobile.rntlModuleLoaderPatch");
+const consolePatchKey = Symbol.for("noquitlingo.mobile.rntlConsolePatch");
 const globalWithPatch = globalThis as typeof globalThis & {
   __DEV__?: boolean;
   [patchKey]?: true;

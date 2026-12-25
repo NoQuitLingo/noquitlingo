@@ -38,7 +38,7 @@ function rebaseIosPodcastDownloads(raw: string, documents: string) {
 }
 
 export const mobileMMKV = createMMKV({
-  id: "lumoralingo-mobile",
+  id: "noquitlingo-mobile",
 });
 
 export const mobileStorage = {

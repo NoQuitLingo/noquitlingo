@@ -24,7 +24,7 @@ vi.mock("expo-file-system/legacy", () => ({
 vi.mock("@op-engineering/op-sqlite", () => ({ open: mocks.open }));
 
 beforeEach(() => {
-  vi.stubGlobal("__lumoraMobileSqliteOwnersV1", new Map());
+  vi.stubGlobal("__noQuitLingoMobileSqliteOwnersV1", new Map());
   vi.clearAllMocks();
   Object.assign(mocks.state, {
     version: "3.53.4",

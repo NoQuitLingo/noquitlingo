@@ -8,41 +8,41 @@ import {
 import type { PodcastPlaybackErrorCategory } from "@noquitlingo/store";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import type {
-  LumoraMedia3AudioAppendQueueResult,
-  LumoraMedia3AudiobookProgressAck,
-  LumoraMedia3AudiobookProgressAckResult,
-  LumoraMedia3AudiobookProgressSnapshot,
-  LumoraMedia3AudioChunkEvent,
-  LumoraMedia3AudioNativeModuleContract,
-  LumoraMedia3AudioPlaybackCacheInfo,
-  LumoraMedia3AudioPlaybackStatusEvent,
-  LumoraMedia3AudioProbeEvent,
-  LumoraMedia3AudioQueueItem,
-  LumoraMedia3RecentReplayAudio,
-  LumoraMedia3RecentReplayWindow,
-  LumoraMedia3AudioStartOptions,
-  LumoraMedia3AudioStats,
-  LumoraMedia3CurrentMetadata,
-  LumoraMedia3CurrentMetadataUpdateResult,
-  LumoraMedia3PlaybackLedgerEvent,
-  LumoraMedia3PodcastCompletionFact,
-  LumoraMedia3PodcastActivity,
-  LumoraMedia3PodcastProgressAck,
-  LumoraMedia3PodcastProgressAckResult,
-  LumoraMedia3PodcastProgressFact,
-  LumoraMedia3PodcastProgressSnapshot,
-  LumoraPodcastClipExportOptions,
-  LumoraPodcastClipExportResult,
-} from "../../../modules/lumora-media3-audio";
+  NoQuitLingoMedia3AudioAppendQueueResult,
+  NoQuitLingoMedia3AudiobookProgressAck,
+  NoQuitLingoMedia3AudiobookProgressAckResult,
+  NoQuitLingoMedia3AudiobookProgressSnapshot,
+  NoQuitLingoMedia3AudioChunkEvent,
+  NoQuitLingoMedia3AudioNativeModuleContract,
+  NoQuitLingoMedia3AudioPlaybackCacheInfo,
+  NoQuitLingoMedia3AudioPlaybackStatusEvent,
+  NoQuitLingoMedia3AudioProbeEvent,
+  NoQuitLingoMedia3AudioQueueItem,
+  NoQuitLingoMedia3RecentReplayAudio,
+  NoQuitLingoMedia3RecentReplayWindow,
+  NoQuitLingoMedia3AudioStartOptions,
+  NoQuitLingoMedia3AudioStats,
+  NoQuitLingoMedia3CurrentMetadata,
+  NoQuitLingoMedia3CurrentMetadataUpdateResult,
+  NoQuitLingoMedia3PlaybackLedgerEvent,
+  NoQuitLingoMedia3PodcastCompletionFact,
+  NoQuitLingoMedia3PodcastActivity,
+  NoQuitLingoMedia3PodcastProgressAck,
+  NoQuitLingoMedia3PodcastProgressAckResult,
+  NoQuitLingoMedia3PodcastProgressFact,
+  NoQuitLingoMedia3PodcastProgressSnapshot,
+  NoQuitLingoPodcastClipExportOptions,
+  NoQuitLingoPodcastClipExportResult,
+} from "../../../modules/noquitlingo-media3-audio";
 
-const NATIVE_MODULE_NAME = "LumoraMedia3Audio";
+const NATIVE_MODULE_NAME = "NoQuitLingoMedia3Audio";
 const PCM_CHUNK_EVENT = "onPcmChunk";
 const PLAYBACK_STATUS_EVENT = "onPlaybackStatus";
 const PROBE_EVENT = "onProbeEvent";
 
-export type Media3PcmChunk = LumoraMedia3AudioChunkEvent;
+export type Media3PcmChunk = NoQuitLingoMedia3AudioChunkEvent;
 
-export type Media3AudioEvent = LumoraMedia3AudioProbeEvent & {
+export type Media3AudioEvent = NoQuitLingoMedia3AudioProbeEvent & {
   [key: string]: unknown;
   category?: PodcastPlaybackErrorCategory;
   errorCode?: number;
@@ -51,41 +51,44 @@ export type Media3AudioEvent = LumoraMedia3AudioProbeEvent & {
   recoverable?: boolean;
 };
 
-export type Media3AudioStats = LumoraMedia3AudioStats;
+export type Media3AudioStats = NoQuitLingoMedia3AudioStats;
 
-export type Media3PcmPlaybackStatus = LumoraMedia3AudioPlaybackStatusEvent;
+export type Media3PcmPlaybackStatus = NoQuitLingoMedia3AudioPlaybackStatusEvent;
 
-export type Media3AudioQueueItem = LumoraMedia3AudioQueueItem;
+export type Media3AudioQueueItem = NoQuitLingoMedia3AudioQueueItem;
 
-export type Media3AppendQueueResult = LumoraMedia3AudioAppendQueueResult;
-export type Media3CurrentMetadata = LumoraMedia3CurrentMetadata;
+export type Media3AppendQueueResult = NoQuitLingoMedia3AudioAppendQueueResult;
+export type Media3CurrentMetadata = NoQuitLingoMedia3CurrentMetadata;
 export type Media3CurrentMetadataUpdateResult =
-  LumoraMedia3CurrentMetadataUpdateResult;
+  NoQuitLingoMedia3CurrentMetadataUpdateResult;
 
-export type Media3PlaybackLedgerEvent = LumoraMedia3PlaybackLedgerEvent;
+export type Media3PlaybackLedgerEvent = NoQuitLingoMedia3PlaybackLedgerEvent;
 
 export type NativeAudiobookProgressSnapshot =
-  LumoraMedia3AudiobookProgressSnapshot;
-export type NativeAudiobookProgressAck = LumoraMedia3AudiobookProgressAck;
+  NoQuitLingoMedia3AudiobookProgressSnapshot;
+export type NativeAudiobookProgressAck = NoQuitLingoMedia3AudiobookProgressAck;
 export type NativeAudiobookProgressAckResult =
-  LumoraMedia3AudiobookProgressAckResult;
+  NoQuitLingoMedia3AudiobookProgressAckResult;
 
-export type NativePodcastProgressFact = LumoraMedia3PodcastProgressFact;
+export type NativePodcastProgressFact = NoQuitLingoMedia3PodcastProgressFact;
 
-export type NativePodcastCompletionFact = LumoraMedia3PodcastCompletionFact;
+export type NativePodcastCompletionFact =
+  NoQuitLingoMedia3PodcastCompletionFact;
 
-export type NativePodcastProgressSnapshot = LumoraMedia3PodcastProgressSnapshot;
+export type NativePodcastProgressSnapshot =
+  NoQuitLingoMedia3PodcastProgressSnapshot;
 
-export type NativePodcastProgressAck = LumoraMedia3PodcastProgressAck;
+export type NativePodcastProgressAck = NoQuitLingoMedia3PodcastProgressAck;
 
 export type NativePodcastProgressAckResult =
-  LumoraMedia3PodcastProgressAckResult;
+  NoQuitLingoMedia3PodcastProgressAckResult;
 
-export type Media3PodcastPlaybackCacheInfo = LumoraMedia3AudioPlaybackCacheInfo;
+export type Media3PodcastPlaybackCacheInfo =
+  NoQuitLingoMedia3AudioPlaybackCacheInfo;
 
-export type Media3AudioOptions = LumoraMedia3AudioStartOptions;
-export type PodcastClipExportOptions = LumoraPodcastClipExportOptions;
-export type PodcastClipExportResult = LumoraPodcastClipExportResult;
+export type Media3AudioOptions = NoQuitLingoMedia3AudioStartOptions;
+export type PodcastClipExportOptions = NoQuitLingoPodcastClipExportOptions;
+export type PodcastClipExportResult = NoQuitLingoPodcastClipExportResult;
 
 export type Media3AudioListeners = {
   onChunk?: (chunk: Media3PcmChunk) => void;
@@ -103,8 +106,8 @@ export type Media3AudioSession = {
   ) => Promise<Media3PlaybackLedgerEvent[]>;
   getStats: () => Media3AudioStats | null;
   snapshotRecentReplayAudio?: (
-    window: LumoraMedia3RecentReplayWindow,
-  ) => Promise<LumoraMedia3RecentReplayAudio | null>;
+    window: NoQuitLingoMedia3RecentReplayWindow,
+  ) => Promise<NoQuitLingoMedia3RecentReplayAudio | null>;
   getActualPlayingSnapshot: () => ActualPlayingSnapshot | null;
   pause: () => void;
   remove: () => Promise<void>;
@@ -120,14 +123,14 @@ export type Media3AudioSession = {
 type EventSubscription = { remove: () => void };
 
 type RequiredMedia3NativeMethods = Pick<
-  LumoraMedia3AudioNativeModuleContract,
+  NoQuitLingoMedia3AudioNativeModuleContract,
   "start" | "stop"
 >;
 
-type LumoraMedia3AudioNativeModule = RequiredMedia3NativeMethods &
+type NoQuitLingoMedia3AudioNativeModule = RequiredMedia3NativeMethods &
   Partial<
     Omit<
-      LumoraMedia3AudioNativeModuleContract,
+      NoQuitLingoMedia3AudioNativeModuleContract,
       keyof RequiredMedia3NativeMethods
     >
   > & {
@@ -142,7 +145,7 @@ type LumoraMedia3AudioNativeModule = RequiredMedia3NativeMethods &
 
 const nativeModule =
   Platform.OS === "android"
-    ? requireOptionalNativeModule<LumoraMedia3AudioNativeModule>(
+    ? requireOptionalNativeModule<NoQuitLingoMedia3AudioNativeModule>(
         NATIVE_MODULE_NAME,
       )
     : null;
@@ -241,7 +244,7 @@ export function hasMedia3LocalActivity(): boolean {
 }
 export async function getPendingMedia3Activity(
   scope: string,
-): Promise<LumoraMedia3PodcastActivity[]> {
+): Promise<NoQuitLingoMedia3PodcastActivity[]> {
   if (!nativeModule?.getPendingPodcastActivity) return [];
   return nativeModule.getPendingPodcastActivity(scope);
 }
@@ -313,8 +316,8 @@ export async function clearMedia3PodcastPlaybackCache(): Promise<Media3PodcastPl
 const clipExporter =
   Platform.OS === "ios"
     ? requireOptionalNativeModule<
-        Pick<LumoraMedia3AudioNativeModuleContract, "exportPodcastClip">
-      >("LumoraPodcastClipExport")
+        Pick<NoQuitLingoMedia3AudioNativeModuleContract, "exportPodcastClip">
+      >("NoQuitLingoPodcastClipExport")
     : nativeModule;
 
 export function isPodcastClipExportAvailable(): boolean {

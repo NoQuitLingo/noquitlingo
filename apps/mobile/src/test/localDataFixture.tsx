@@ -10,7 +10,7 @@ import { createLocalSqliteFixture } from "../../../../packages/shared/src/localD
 /** Native UI tests retain the actual SQL records across a connection/runtime reopen.
  * Reachability and preparation are explicit application-owner inputs, not tab state. */
 export async function createMobileLocalFixture(cache: ClientReadCache) {
-  const directory = mkdtempSync(join(tmpdir(), "lumora-mobile-local-"));
+  const directory = mkdtempSync(join(tmpdir(), "noquitlingo-mobile-local-"));
   const filename = join(directory, "business.sqlite");
   let database = await createLocalSqliteFixture(filename);
   let runtime = bindLocalDataRuntime(cache, async () => database.storage);

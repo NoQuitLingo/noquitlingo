@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { URL as NodeURL, fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import type { LumoraMedia3AudioQueueItem } from "../../../modules/lumora-media3-audio";
+import type { NoQuitLingoMedia3AudioQueueItem } from "../../../modules/noquitlingo-media3-audio";
 import { readNativeMedia3Source } from "./media3NativeSourceTestHelper";
 
 const moduleRoot = new NodeURL(
-  "../../../modules/lumora-media3-audio/",
+  "../../../modules/noquitlingo-media3-audio/",
   import.meta.url,
 );
 
@@ -26,7 +26,7 @@ function nativeExportNames(source: string): string[] {
 
 function declaredContractMethodNames(source: string): string[] {
   const contractBody = source.match(
-    /export type LumoraMedia3AudioNativeModuleContract = \{([\s\S]*?)\n\};/,
+    /export type NoQuitLingoMedia3AudioNativeModuleContract = \{([\s\S]*?)\n\};/,
   )?.[1];
   if (!contractBody) return [];
 
@@ -40,15 +40,15 @@ const queueItemContract = {
   episodeId: "episode-2",
   startPositionSeconds: 42,
   uri: "https://media.example/episode-2.mp3",
-} satisfies LumoraMedia3AudioQueueItem;
+} satisfies NoQuitLingoMedia3AudioQueueItem;
 
 void queueItemContract;
 
-describe("Lumora Media3 native bridge contract", () => {
+describe("NoQuitLingo Media3 native bridge contract", () => {
   it("declares every Kotlin native function in TypeScript", () => {
     const kotlinSource = readNativeMedia3Source();
     const declarationSource = readModuleSource(
-      "src/LumoraMedia3Audio.types.ts",
+      "src/NoQuitLingoMedia3Audio.types.ts",
     );
 
     expect(declaredContractMethodNames(declarationSource)).toEqual(

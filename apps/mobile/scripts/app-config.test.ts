@@ -19,7 +19,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("release identity", () => {
   it("uses the new EAS project without a preset owner, OTA or submit target", () => {
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", undefined);
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", undefined);
     const config = appConfig();
     expect(config).toMatchObject({
       name: "NoQuitLingo",
@@ -76,14 +76,14 @@ describe("iOS lookup extension signing", () => {
   ])(
     "declares the extension in resolved Expo config for %s",
     (_, acceptance, variant, bundleIdentifier) => {
-      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", acceptance);
-      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", variant);
+      vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", acceptance);
+      vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", variant);
       const { exp } = getConfig(fileURLToPath(new URL("../", import.meta.url)));
 
       expect(exp.extra.eas.projectId).toBe(base.extra.eas.projectId);
       expect(exp.extra.eas.build.experimental.ios.appExtensions).toContainEqual(
         {
-          targetName: "LumoraLookup",
+          targetName: "NoQuitLingoLookup",
           bundleIdentifier,
           entitlements: {
             "com.apple.security.application-groups": [
@@ -198,7 +198,7 @@ describe("Android release optimizations", () => {
   it("adds scanner exceptions once and removes them if scanning returns", async ({
     onTestFinished,
   }) => {
-    const root = await mkdtemp(join(tmpdir(), "lumora-proguard-"));
+    const root = await mkdtemp(join(tmpdir(), "noquitlingo-proguard-"));
     onTestFinished(() => rm(root, { recursive: true, force: true }));
     await mkdir(join(root, "app"));
     const file = join(root, "app", "proguard-rules.pro");
@@ -298,8 +298,8 @@ describe("linked dictionary default capability", () => {
   ])(
     "maps availability override %s to %s without changing identity",
     async (flag, enabled) => {
-      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", undefined);
-      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ENABLED", flag);
+      vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", undefined);
+      vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ENABLED", flag);
       const config = appConfig();
       expect(config.android.package).toBe(base.android.package);
       expect(config.ios.bundleIdentifier).toBe(base.ios.bundleIdentifier);
@@ -308,7 +308,11 @@ describe("linked dictionary default capability", () => {
       const result = await modified.mods.android.gradleProperties({
         ...modified,
         modResults: [
-          { type: "property", key: "lumoraLinkedDictionaries", value: "false" },
+          {
+            type: "property",
+            key: "noQuitLingoLinkedDictionaries",
+            value: "false",
+          },
           { type: "property", key: "unrelated", value: "kept" },
         ],
         modRequest: {
@@ -328,13 +332,13 @@ describe("linked dictionary default capability", () => {
       });
       expect(apple.modResults).toEqual({
         Kept: true,
-        LumoraLinkedDictionariesEnabled: enabled,
+        NoQuitLingoLinkedDictionariesEnabled: enabled,
       });
       expect(result.modResults).toEqual([
         { type: "property", key: "unrelated", value: "kept" },
         {
           type: "property",
-          key: "lumoraLinkedDictionaries",
+          key: "noQuitLingoLinkedDictionaries",
           value: String(enabled),
         },
       ]);
@@ -342,8 +346,8 @@ describe("linked dictionary default capability", () => {
   );
 
   it("does not override an explicit opt-out for acceptance builds", () => {
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ENABLED", "0");
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ENABLED", "0");
     const config = appConfig();
     expect(config.extra.linkedDictionaryAcceptance).toBe(true);
     expect(config.extra.linkedDictionariesEnabled).toBe(false);
@@ -354,9 +358,9 @@ describe("isolated linked dictionary acceptance identity", () => {
   it.each([undefined, "0", "true"])(
     "keeps the normal identity without an acceptance flag for %s",
     (flag) => {
-      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", flag);
+      vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", flag);
       vi.stubEnv(
-        "LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT",
+        "NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT",
         "offline",
       );
       const config = appConfig();
@@ -368,8 +372,8 @@ describe("isolated linked dictionary acceptance identity", () => {
   );
 
   it("preserves the existing explicitly enabled development variant", () => {
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", undefined);
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", undefined);
     const config = appConfig();
     expect(config.name).toBe("NoQuitLingo Linked Dev");
     expect(config.android.package).toBe("com.noquitlingo.practice.linkeddev");
@@ -383,8 +387,8 @@ describe("isolated linked dictionary acceptance identity", () => {
   });
 
   it("isolates bundled offline acceptance from both existing apps", () => {
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", "offline");
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", "offline");
     const config = appConfig();
     expect(config.name).toBe("NoQuitLingo Linked Offline");
     expect(config.scheme).toBe("noquitlingo-linkedoffline");

@@ -103,9 +103,11 @@ function createPlatformRuntime() {
 // Fast Refresh can re-evaluate this module while auth/store singletons survive.
 // Keep their adapter, subscriptions and routing epochs in the same JS lifetime.
 const runtimeHost = globalThis as typeof globalThis & {
-  __lumoraMobilePlatformRuntimeV1?: ReturnType<typeof createPlatformRuntime>;
+  __noQuitLingoMobilePlatformRuntimeV1?: ReturnType<
+    typeof createPlatformRuntime
+  >;
 };
-const previousRuntime = runtimeHost.__lumoraMobilePlatformRuntimeV1;
+const previousRuntime = runtimeHost.__noQuitLingoMobilePlatformRuntimeV1;
 if (
   previousRuntime &&
   (previousRuntime.authService !== authService ||
@@ -125,7 +127,8 @@ if (
 const runtime =
   previousRuntime && !previousRuntime.disposed
     ? previousRuntime
-    : (runtimeHost.__lumoraMobilePlatformRuntimeV1 = createPlatformRuntime());
+    : (runtimeHost.__noQuitLingoMobilePlatformRuntimeV1 =
+        createPlatformRuntime());
 
 type MobileAccountScope = {
   id: string;

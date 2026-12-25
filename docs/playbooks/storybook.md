@@ -483,7 +483,7 @@ A PowerShell setup shape is:
 $deviceId = "<argent-device-id>"
 $port = 8081
 $outDir = Join-Path $env:TEMP (
-  "lumoralingo-storybook-argent\" + (Get-Date -Format "yyyyMMdd-HHmmss")
+  "noquitlingo-storybook-argent\" + (Get-Date -Format "yyyyMMdd-HHmmss")
 )
 New-Item -ItemType Directory -Force -Path "$outDir\screenshots" | Out-Null
 New-Item -ItemType Directory -Force -Path "$outDir\trees" | Out-Null

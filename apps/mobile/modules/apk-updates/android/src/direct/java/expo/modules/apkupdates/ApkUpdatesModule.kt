@@ -30,7 +30,7 @@ class ApkUpdatesModule : Module() {
   private var active: Attempt? = null
 
   override fun definition() = ModuleDefinition {
-    Name("LumoraApkUpdates")
+    Name("NoQuitLingoApkUpdates")
 
     AsyncFunction("installation") {
       val context = requireNotNull(appContext.reactContext)

@@ -4,7 +4,7 @@ import { URL as NodeURL, fileURLToPath } from "node:url";
 
 const nativeSourceDirectory = fileURLToPath(
   new NodeURL(
-    "../../../modules/lumora-media3-audio/android/src/main/java/expo/modules/lumoramedia3audio/",
+    "../../../modules/noquitlingo-media3-audio/android/src/main/java/expo/modules/noquitlingomedia3audio/",
     import.meta.url,
   ),
 );

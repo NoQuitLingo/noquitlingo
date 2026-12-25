@@ -47,7 +47,7 @@ function deferred() {
   return { promise, resolve };
 }
 beforeEach(() => {
-  vi.stubGlobal("__lumoraMobileSqliteOwnersV1", new Map());
+  vi.stubGlobal("__noQuitLingoMobileSqliteOwnersV1", new Map());
   fixture.open.mockReset().mockImplementation(() => {
     const native = nativeDatabase();
     nativeDatabases.push(native);

@@ -52,7 +52,7 @@ jest.mock("./AndroidGlassTabBar.android", () => {
   return { __esModule: true, default: () => <MockView testID="native-bar" /> };
 });
 jest.mock(
-  "../../modules/lumora-native-tabs/src/owned-tabs-host.android",
+  "../../modules/noquitlingo-native-tabs/src/owned-tabs-host.android",
   () => {
     const { View: MockView } = require("react-native");
     return {

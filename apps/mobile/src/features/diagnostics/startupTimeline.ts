@@ -48,7 +48,7 @@ export function markStartupPhase(phase: StartupPhase, once = true): void {
   seen.add(phase);
   try {
     console.info(
-      "[LumoraStartup]",
+      "[NoQuitLingoStartup]",
       JSON.stringify({
         phase,
         sequence: ++sequence,

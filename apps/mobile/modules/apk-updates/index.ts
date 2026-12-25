@@ -30,7 +30,7 @@ const native =
   Platform.OS === "android" &&
   process.env.EXPO_PUBLIC_OFFICIAL_APK_UPDATES === "true" &&
   !__DEV__
-    ? requireOptionalNativeModule<ApkUpdatesModule>("LumoraApkUpdates")
+    ? requireOptionalNativeModule<ApkUpdatesModule>("NoQuitLingoApkUpdates")
     : null;
 
 export function readInstalledApk() {

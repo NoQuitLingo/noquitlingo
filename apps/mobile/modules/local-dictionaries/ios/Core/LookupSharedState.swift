@@ -73,7 +73,7 @@ struct LookupNetworkAdmission {
 /// broad/default app Keychain group. Both targets still need real provisioning.
 enum LookupSharedState {
   private static let lock = NSLock()
-  private static let service = "lumoralingo.standalone-lookup.access"
+  private static let service = "noquitlingo.standalone-lookup.access"
   static func notificationName() -> CFNotificationName? {
     guard let (group, _) = try? dictionaryLookupGroup() else { return nil }
     return CFNotificationName(rawValue: (group + ".state") as CFString)
