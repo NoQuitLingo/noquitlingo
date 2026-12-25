@@ -182,7 +182,7 @@ def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
         timeout() {
           printf '%s\\n' "$*" >> certbot.log
           if [[ " $* " == *' certonly '* ]]; then
-            local live="$GUIDED_ROOT/acme/45.32.123.45/config/live/lumora"
+            local live="$GUIDED_ROOT/acme/$GUIDED_HOST/config/live/noquitlingo"
             mkdir -p "$live"
             cp original.pem "$live/fullchain.pem"
             cp original.key "$live/privkey.pem"
@@ -198,8 +198,8 @@ def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
         cmd_reload_tls() { echo 'Gateway only' >> reload.log; }
         cmd_renew_tls
         test ! -e reload.log
-        cp rotated.pem "$GUIDED_ROOT/acme/45.32.123.45/config/live/lumora/fullchain.pem"
-        cp rotated.key "$GUIDED_ROOT/acme/45.32.123.45/config/live/lumora/privkey.pem"
+        cp rotated.pem "$GUIDED_ROOT/acme/$GUIDED_HOST/config/live/noquitlingo/fullchain.pem"
+        cp rotated.key "$GUIDED_ROOT/acme/$GUIDED_HOST/config/live/noquitlingo/privkey.pem"
         cmd_renew_tls
         cmd_renew_tls
     """,
@@ -215,11 +215,12 @@ def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
     settings = (host / "shared/.env").read_text().splitlines()
     assert "AUTH_EMAIL_VERIFICATION_ENABLED=false" in settings
     assert "HTTPS_PORT=24567" in settings
-    assert "LUMORA_GUIDED_PUBLISH=24567:443" in settings
-    assert "LUMORA_GUIDED_AUTHORITY=45.32.123.45:24567" in settings
+    assert "NOQUITLINGO_GUIDED_PUBLISH=24567:443" in settings
+    assert "NOQUITLINGO_GUIDED_AUTHORITY=45.32.123.45:24567" in settings
     commands = (certs.parent / "certbot.log").read_text().splitlines()
     assert "--ip-address 45.32.123.45 --required-profile shortlived" in commands[0]
-    assert " renew --cert-name lumora --dry-run " in commands[1]
+    assert " renew --cert-name noquitlingo --dry-run " in commands[1]
+    assert all(" --cert-name noquitlingo " in line for line in commands)
     assert all("--standalone --preferred-challenges http" in line for line in commands)
     assert (certs.parent / "reload.log").read_text() == "Gateway only\n"
     (job,) = cron.iterdir()
@@ -272,8 +273,8 @@ def test_direct_https_port_selection(guided_shell, certs, port_input):
         assert "TCP 24567 is already in use." in result.stderr
         assert port == 443
         authority = "learn.example.test"
-    assert settings["LUMORA_GUIDED_PUBLISH"] == f"{port}:443"
-    assert settings["LUMORA_GUIDED_AUTHORITY"] == authority
+    assert settings["NOQUITLINGO_GUIDED_PUBLISH"] == f"{port}:443"
+    assert settings["NOQUITLINGO_GUIDED_AUTHORITY"] == authority
     assert settings["CORS_ALLOWED_ORIGINS"] == f"'[\"https://{authority}\"]'"
 
 
@@ -336,8 +337,8 @@ def test_bare_install_only_retries_a_verified_local_install(
         mkdir -p "$release" "$SHARED_ROOT"
         touch "$release/release-manifest.json" "$release/release-bootstrap.env"
         ln -s "$release" "$CURRENT_LINK"
-        printf '%s\\n' LUMORA_GUIDED_MODE=proxy LUMORA_GUIDED_AUTHORITY=learn.example.test \\
-          LUMORA_GUIDED_PUBLISH=127.0.0.1:27111:80 > "$USER_ENV"
+        printf '%s\\n' NOQUITLINGO_GUIDED_MODE=proxy NOQUITLINGO_GUIDED_AUTHORITY=learn.example.test \\
+          NOQUITLINGO_GUIDED_PUBLISH=127.0.0.1:27111:80 > "$USER_ENV"
         GUIDED_MODE=proxy save_guided_pending
         prepare_common_tools() { :; }
         docker() { fail 'resume must not call Docker directly'; }

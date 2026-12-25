@@ -447,7 +447,9 @@ stage_release_descriptor() {
       minimum=$(bootstrap_value "$STAGED_RELEASE" MINIMUM_NOQUITLINGO_VERSION) || fail "Invalid minimum NoQuitLingo runtime version."
       runtime_satisfies "$minimum" || fail "Release $version requires noquitlingo >= $minimum; installed: $NOQUITLINGO_VERSION."
       ;;
-    self-host-v2) ;;
+    self-host-v2)
+      [[ "${3:-}" == restore ]] || fail "New installs and updates require a single-host-v1 Release."
+      ;;
     *) fail "Unsupported runtime contract: $contract" ;;
   esac
 }
@@ -617,14 +619,14 @@ compose_for() {
     *) fail "USE_HTTPS must be true or false." ;;
   esac
   local -a guided_env=() project=()
-  case "$(env_value "$USER_ENV" LUMORA_GUIDED_MODE || true)" in
+  case "$(env_value "$USER_ENV" NOQUITLINGO_GUIDED_MODE || true)" in
     automatic|certificate|proxy)
       files+=(-f "$RUNTIME_ROOT/compose.guided.yml")
       # Compose otherwise prefers the calling shell over the saved environment.
       local key value
       value=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME) || fail 'Missing guided project name.'
       project=(--project-name "$value")
-      for key in LUMORA_GUIDED_PUBLISH LUMORA_GUIDED_AUTHORITY HTTPS_PORT HTTPS_SERVER_NAME \
+      for key in NOQUITLINGO_GUIDED_PUBLISH NOQUITLINGO_GUIDED_AUTHORITY HTTPS_PORT HTTPS_SERVER_NAME \
           TLS_CERTS_PATH TLS_CERTIFICATE_FILE TLS_PRIVATE_KEY_FILE; do
         value=$(env_value "$USER_ENV" "$key") || fail "Missing guided configuration: $key."
         guided_env+=("$key=$value")
@@ -1850,7 +1852,7 @@ cmd_restore() {
   if [[ ! -d "$target" ]]; then
     [[ -n "$release_manifest" ]] || fail \
       "Release $target_version is not installed; provide --release."
-    stage_release_descriptor "$release_manifest" "$NOQUITLINGO_ROOT"
+    stage_release_descriptor "$release_manifest" "$NOQUITLINGO_ROOT" restore
     [[ "$(bootstrap_value "$STAGED_RELEASE" RELEASE_VERSION)" == "$target_version" ]] || fail \
       "Release manifest does not match backup Release $target_version."
     ensure_release_images "$STAGED_RELEASE"

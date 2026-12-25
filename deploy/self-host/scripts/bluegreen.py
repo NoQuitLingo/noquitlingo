@@ -117,7 +117,7 @@ class BlueGreen:
     def compose(self, release, *arguments, timeout=120):
         command = ["docker", "compose", "--project-directory", str(self.runtime)]
         user_env = read_env(self.shared / ".env")
-        guided = user_env.get("LUMORA_GUIDED_MODE") in {
+        guided = user_env.get("NOQUITLINGO_GUIDED_MODE") in {
             "automatic",
             "certificate",
             "proxy",
@@ -130,8 +130,8 @@ class BlueGreen:
                 env = {
                     key: user_env[key]
                     for key in (
-                        "LUMORA_GUIDED_PUBLISH",
-                        "LUMORA_GUIDED_AUTHORITY",
+                        "NOQUITLINGO_GUIDED_PUBLISH",
+                        "NOQUITLINGO_GUIDED_AUTHORITY",
                         "HTTPS_PORT",
                         "HTTPS_SERVER_NAME",
                         "TLS_CERTS_PATH",

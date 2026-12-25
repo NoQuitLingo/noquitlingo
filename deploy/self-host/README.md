@@ -113,6 +113,10 @@ reachable `worker`, or `disabled` in `noquitlingo.env`. The template explains wh
 adjacent values belong to each choice; the full provider contract is documented
 in `docs/playbooks/voice-integrations.md` in the source repository.
 
+For a new install or update, use a `single-host-v1` Release with a minimum
+NoQuitLingo Runtime version. Older descriptors are not install candidates.
+An explicit restore can still use the matching descriptor for its backup.
+
 Install a Release whose images were transferred locally:
 
 ```bash
@@ -508,6 +512,10 @@ Let's Encrypt IP certificates require Certbot 5.4 or newer and the
 is mandatory. In this manual example, public TCP ports 80 and 443 must reach
 Gateway.
 
+For a fresh install, check that both example certificate names are unused.
+If either exists, choose distinct names throughout. Delete only the staging
+lineage created in this procedure. Do not rename an existing lineage.
+
 Issue a staging certificate first, then the trusted certificate:
 
 ```bash
@@ -520,7 +528,7 @@ sudo certbot certonly \
   --webroot \
   --webroot-path /opt/noquitlingo/shared/data/acme \
   --ip-address <public-ip> \
-  --cert-name lumoralingo-ip-staging
+  --cert-name noquitlingo-ip-staging
 
 sudo certbot certonly \
   --non-interactive \
@@ -530,10 +538,10 @@ sudo certbot certonly \
   --webroot \
   --webroot-path /opt/noquitlingo/shared/data/acme \
   --ip-address <public-ip> \
-  --cert-name lumoralingo-ip \
+  --cert-name noquitlingo-ip \
   --deploy-hook '/usr/local/bin/noquitlingo reload-tls'
 
-sudo certbot delete --cert-name lumoralingo-ip-staging --non-interactive
+sudo certbot delete --cert-name noquitlingo-ip-staging --non-interactive
 ```
 
 Use these operator values:
@@ -542,8 +550,8 @@ Use these operator values:
 USE_HTTPS=true
 HTTPS_SERVER_NAME=<public-ip>
 TLS_CERTS_PATH=/etc/letsencrypt
-TLS_CERTIFICATE_FILE=live/lumoralingo-ip/fullchain.pem
-TLS_PRIVATE_KEY_FILE=live/lumoralingo-ip/privkey.pem
+TLS_CERTIFICATE_FILE=live/noquitlingo-ip/fullchain.pem
+TLS_PRIVATE_KEY_FILE=live/noquitlingo-ip/privkey.pem
 CORS_ALLOWED_ORIGINS='["https://<public-ip>"]'
 WS_ALLOWED_ORIGINS='["https://<public-ip>"]'
 ```
@@ -551,7 +559,7 @@ WS_ALLOWED_ORIGINS='["https://<public-ip>"]'
 Verify renewal and the trusted endpoint:
 
 ```bash
-sudo certbot renew --cert-name lumoralingo-ip --dry-run
+sudo certbot renew --cert-name noquitlingo-ip --dry-run
 sudo noquitlingo reload-tls
 sudo noquitlingo status
 curl --fail --show-error https://<public-ip>/health
@@ -581,10 +589,10 @@ newer to test and save the replacement configuration (substitute the actual
 certificate name and configured data root):
 
 ```bash
-sudo certbot reconfigure --cert-name lumoralingo-ip \
+sudo certbot reconfigure --cert-name '<existing-cert-name>' \
   --webroot --webroot-path /opt/noquitlingo/shared/data/acme \
   --deploy-hook '/usr/local/bin/noquitlingo reload-tls'
-sudo certbot renew --cert-name lumoralingo-ip --dry-run
+sudo certbot renew --cert-name '<existing-cert-name>' --dry-run
 sudo noquitlingo reload-tls
 sudo noquitlingo status
 ```

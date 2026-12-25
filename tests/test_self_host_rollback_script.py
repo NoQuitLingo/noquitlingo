@@ -565,6 +565,35 @@ def test_rollback_dry_run_does_not_change_release_or_database(tmp_path: Path) ->
     )
 
 
+@pytest.mark.parametrize("command", ["install", "update"])
+def test_new_release_rejects_historical_descriptor_before_loading_images(
+    tmp_path, command
+):
+    root, _, environment = _write_runtime(tmp_path)
+    release = _write_release(tmp_path, "v3.0.0", "r3", "6", "7")
+    args = [
+        command,
+        str(release),
+        "--image-archive",
+        str(release / "images/v3.0.0.tar"),
+    ]
+    if command == "install":
+        environment["NOQUITLINGO_ROOT"] = str(tmp_path / "fresh")
+        args.extend(["--env-file", str(root / "shared/.env")])
+
+    result = subprocess.run(
+        ["bash", str(CLI), *args],
+        env=environment,
+        stdin=subprocess.DEVNULL,
+        text=True,
+        capture_output=True,
+    )
+
+    assert result.returncode != 0
+    assert "require a single-host-v1 Release" in result.stderr
+    assert "load --input" not in Path(environment["FAKE_DOCKER_LOG"]).read_text()
+
+
 def test_maintenance_update_requires_confirmation_before_interruption(
     tmp_path: Path,
 ) -> None:

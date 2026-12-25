@@ -2,10 +2,10 @@
 services:
   gateway:
     ports: !override
-      - "${LUMORA_GUIDED_PUBLISH:?Missing guided Gateway port}"
+      - "${NOQUITLINGO_GUIDED_PUBLISH:?Missing guided Gateway port}"
     entrypoint: ["/bin/sh", "/run/noquitlingo-guided-gateway.sh"]
     environment:
-      LUMORA_GUIDED_AUTHORITY: ${LUMORA_GUIDED_AUTHORITY:?Missing guided public address}
+      NOQUITLINGO_GUIDED_AUTHORITY: ${NOQUITLINGO_GUIDED_AUTHORITY:?Missing guided public address}
     volumes:
       - ./scripts/guided-gateway.sh:/run/noquitlingo-guided-gateway.sh:ro
 
