@@ -54,14 +54,14 @@ export async function generateLanguageContract(root, openapi, check) {
   for (const [name, schema] of Object.entries(schemas)) {
     const source = JSON.stringify(schema).replaceAll(
       "#/components/schemas/",
-      "urn:lumora:",
+      "urn:noquitlingo:",
     );
-    ajv.addSchema(JSON.parse(source), `urn:lumora:${name}`);
+    ajv.addSchema(JSON.parse(source), `urn:noquitlingo:${name}`);
   }
   const source = standalone(
     ajv,
     Object.fromEntries(
-      publicTypes.map((name) => [`is${name}`, `urn:lumora:${name}`]),
+      publicTypes.map((name) => [`is${name}`, `urn:noquitlingo:${name}`]),
     ),
   );
   const { outputFiles } = await build({
