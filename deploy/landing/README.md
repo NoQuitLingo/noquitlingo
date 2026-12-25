@@ -1,7 +1,7 @@
 # Public website
 
 The public site's source, native screenshots and browser tests live in the
-standalone **`lumoralingo-website`** repository. It also owns the approved
+standalone **`noquitlingo-website`** repository. It also owns the approved
 `docs/legal/terms-of-use.md` and `docs/legal/privacy-policy.md`. Build the product
 edition there with `python build.py`, or the personal-study homepage with
 `python build.py --domain lumoralingo.cn`.
@@ -91,8 +91,9 @@ There is no default remote target. Without the skill, run
 `uv run scripts/deploy_website.py` with `--config FILE --target NAME` for remote
 operations. See the [example configuration](../deployment-targets.example.json).
 
-Publishing requires Git, OpenSSH, and a clean, tested `../lumoralingo-website`
-checkout (override: `WEBSITE_REPO`). The Python launcher does not need local
+Publishing requires Git, OpenSSH, and a clean, tested `../noquitlingo-website`
+checkout. For a different location, set `WEBSITE_REPO` to the checkout path
+before previewing or publishing. The Python launcher does not need local
 Bash, WSL, or tar. The Linux host needs `curl`, `flock` and ordinary GNU tools;
 no host Python, Docker access for the publisher, or S3 is needed. The release
 ID is the **website commit**, not the app commit. Rollback needs its full SHA

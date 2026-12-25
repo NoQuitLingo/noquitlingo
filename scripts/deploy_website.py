@@ -39,7 +39,7 @@ COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 
 def _website_checkout() -> Path:
     site = Path(
-        os.environ.get("WEBSITE_REPO") or APP_ROOT.parent / "lumoralingo-website"
+        os.environ.get("WEBSITE_REPO") or APP_ROOT.parent / "noquitlingo-website"
     ).resolve()
     if not (site / "build.py").is_file() or not (site / "src/languages.json").is_file():
         raise DeployError(
