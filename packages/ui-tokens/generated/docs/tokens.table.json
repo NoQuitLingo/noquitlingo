@@ -3578,7 +3578,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-borderDefault-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -3623,7 +3623,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-borderSubtle-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -3668,7 +3668,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-borderTransparent-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -3713,7 +3713,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-borderTopDefault-borderTopColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -3758,7 +3758,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-borderTopSubtle-borderTopColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -3803,7 +3803,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-borderBottomDefault-borderBottomColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -3848,7 +3848,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-borderBottomSubtle-borderBottomColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -3893,7 +3893,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-borderBottomTransparent-borderBottomColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -3938,7 +3938,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-borderLeftDefault-borderLeftColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -3983,7 +3983,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-borderLeftSubtle-borderLeftColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -4028,7 +4028,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-primaryBorder-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -4073,7 +4073,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-primaryBottomBorder-borderBottomColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -4118,7 +4118,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-infoLeftBorder-borderLeftColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -4163,7 +4163,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-infoBorder-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -4208,13 +4208,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-infoSelected-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -4256,7 +4254,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-infoSelected-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -4301,7 +4299,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-infoBottomBorder-borderBottomColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -4346,7 +4344,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-warningBorder-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -4391,13 +4389,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-warningSelected-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -4439,7 +4435,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-warningSelected-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -4484,7 +4480,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-warningBottomBorder-borderBottomColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -4529,7 +4525,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-dangerBorder-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -4574,13 +4570,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-dangerSelected-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.2
       }
     },
@@ -4622,7 +4616,7 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-dangerSelected-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
@@ -4667,13 +4661,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-primarySoft-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -4715,13 +4707,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-primarySoft-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.3
       }
     },
@@ -4763,13 +4753,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-primarySubtle-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.05
       }
     },
@@ -4811,13 +4799,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-primarySubtle-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.2
       }
     },
@@ -4859,13 +4845,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-primaryTopBorder20-borderTopColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.2
       }
     },
@@ -4907,13 +4891,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-primaryLeftBorder30-borderLeftColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.3
       }
     },
@@ -4955,13 +4937,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-primaryStrong-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.15
       }
     },
@@ -5003,13 +4983,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-primaryStrong-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.3
       }
     },
@@ -5051,13 +5029,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-primarySelected-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -5099,13 +5075,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-primarySelected-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.4
       }
     },
@@ -5147,13 +5121,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-infoSoft-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -5195,13 +5167,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-infoSoft-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.3
       }
     },
@@ -5243,13 +5213,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-dangerSoft-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -5291,13 +5259,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-dangerSoft-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.3
       }
     },
@@ -5339,13 +5305,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-warningSoft-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -5387,13 +5351,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-warningSoft-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.3
       }
     },
@@ -5435,13 +5397,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-warningSubtle-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -5483,13 +5443,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-warningSubtle-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.4
       }
     },
@@ -5531,13 +5489,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-whiteBorder05-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.05
       }
     },
@@ -5579,13 +5535,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-whiteBorder10-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -5627,13 +5581,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-whiteOverlay-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.15
       }
     },
@@ -5675,13 +5627,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-whiteOverlay-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.35
       }
     },
@@ -5723,13 +5673,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-whiteBottomBorder05-borderBottomColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.05
       }
     },
@@ -5771,13 +5719,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-whiteTopBorder05-borderTopColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.05
       }
     },
@@ -5819,13 +5765,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-successSoft-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -5867,13 +5811,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-successSoft-borderColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.3
       }
     },
@@ -5915,13 +5857,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-bgBase20-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.2
       }
     },
@@ -5963,13 +5903,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-bgBase40-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.4
       }
     },
@@ -6011,13 +5949,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-bgBase50-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.5
       }
     },
@@ -6059,13 +5995,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-bgSurface80-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.8
       }
     },
@@ -6107,13 +6041,11 @@
     "webRgbVar": "--engineering-nativeWindFallbacks-bgElevated30-backgroundColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "nativewind-fallback",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.3
       }
     },
@@ -6155,7 +6087,7 @@
     "webRgbVar": "--engineering-rn-statusStyles-neutral-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
@@ -6200,7 +6132,7 @@
     "webRgbVar": "--engineering-rn-statusStyles-neutral-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
@@ -6245,7 +6177,7 @@
     "webRgbVar": "--engineering-rn-statusStyles-neutral-text-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
@@ -6290,13 +6222,11 @@
     "webRgbVar": "--engineering-rn-statusStyles-primary-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.25
       }
     },
@@ -6338,13 +6268,11 @@
     "webRgbVar": "--engineering-rn-statusStyles-primary-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -6386,7 +6314,7 @@
     "webRgbVar": "--engineering-rn-statusStyles-primary-text-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
@@ -6431,13 +6359,11 @@
     "webRgbVar": "--engineering-rn-statusStyles-success-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.25
       }
     },
@@ -6479,13 +6405,11 @@
     "webRgbVar": "--engineering-rn-statusStyles-success-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -6527,7 +6451,7 @@
     "webRgbVar": "--engineering-rn-statusStyles-success-text-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
@@ -6572,13 +6496,11 @@
     "webRgbVar": "--engineering-rn-statusStyles-danger-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.25
       }
     },
@@ -6620,13 +6542,11 @@
     "webRgbVar": "--engineering-rn-statusStyles-danger-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.1
       }
     },
@@ -6668,7 +6588,7 @@
     "webRgbVar": "--engineering-rn-statusStyles-danger-text-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
@@ -6713,13 +6633,11 @@
     "webRgbVar": "--engineering-rn-statusStyles-dangerSoft-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.2
       }
     },
@@ -6761,13 +6679,11 @@
     "webRgbVar": "--engineering-rn-statusStyles-dangerSoft-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.05
       }
     },
@@ -6809,7 +6725,7 @@
     "webRgbVar": "--engineering-rn-statusStyles-dangerSoft-text-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-status-style",
         "generated": false,
@@ -6854,7 +6770,7 @@
     "webRgbVar": null,
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -6899,7 +6815,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-appRoot-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -6944,7 +6860,7 @@
     "webRgbVar": null,
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -6989,7 +6905,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-page-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7034,7 +6950,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-pageBackground-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7079,7 +6995,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-card-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7124,7 +7040,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-card-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7169,7 +7085,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-elevatedCard-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7214,7 +7130,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-elevatedCard-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7259,13 +7175,11 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-glassCard-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.94
       }
     },
@@ -7307,7 +7221,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-glassCard-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7352,7 +7266,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-glassCard-shadowColor-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7397,7 +7311,7 @@
     "webRgbVar": null,
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7442,7 +7356,7 @@
     "webRgbVar": null,
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7487,7 +7401,7 @@
     "webRgbVar": null,
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7532,7 +7446,7 @@
     "webRgbVar": null,
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7577,7 +7491,7 @@
     "webRgbVar": null,
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7622,7 +7536,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-subtleCard-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7667,7 +7581,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-subtleCard-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7712,7 +7626,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-podcastCurrentEpisodeCard-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7757,7 +7671,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-podcastCurrentEpisodeCard-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7802,13 +7716,11 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-softGlassCard-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
-        "deprecated": false
-      },
-      "lumoralingo": {
+        "deprecated": false,
         "opacity": 0.82
       }
     },
@@ -7850,7 +7762,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-softGlassCard-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7895,7 +7807,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-input-background-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7940,7 +7852,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-input-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -7985,7 +7897,7 @@
     "webRgbVar": "--engineering-rn-surfaceStyles-headerBorder-borderBottom-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "visibility": "engineering",
         "role": "rn-surface-style",
         "generated": false,
@@ -16080,7 +15992,7 @@
     "webRgbVar": null,
     "description": "",
     "extensions": {
-      "lumoralingo": {
+      "com.noquitlingo": {
         "targets": {
           "web": [
             "Avenir Next",
@@ -16184,7 +16096,7 @@
     "webRgbVar": null,
     "description": "",
     "extensions": {
-      "lumoralingo": {
+      "com.noquitlingo": {
         "targets": {
           "web": [
             "DM Serif Display",
@@ -16277,7 +16189,7 @@
     "webRgbVar": null,
     "description": "",
     "extensions": {
-      "lumoralingo": {
+      "com.noquitlingo": {
         "targets": {
           "web": [
             "JetBrains Mono",
@@ -16327,7 +16239,7 @@
     "webRgbVar": "--color-surface-canvas-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.990}"
         }
@@ -16370,7 +16282,7 @@
     "webRgbVar": "--color-surface-desktopCanvas-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.990}"
         }
@@ -16413,7 +16325,7 @@
     "webRgbVar": "--color-surface-subtle-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.850}"
         }
@@ -16456,7 +16368,7 @@
     "webRgbVar": "--color-surface-page-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.990}"
         }
@@ -16499,7 +16411,7 @@
     "webRgbVar": "--color-surface-card-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.925}"
         }
@@ -16542,7 +16454,7 @@
     "webRgbVar": "--color-surface-cardHover-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.850}"
         }
@@ -16585,7 +16497,7 @@
     "webRgbVar": "--color-surface-raised-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.925}"
         }
@@ -16628,7 +16540,7 @@
     "webRgbVar": "--color-surface-raisedHover-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.850}"
         }
@@ -16671,7 +16583,7 @@
     "webRgbVar": "--color-surface-glass-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.925}"
         }
@@ -16714,7 +16626,7 @@
     "webRgbVar": "--color-surface-glassHover-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.850}"
         }
@@ -16757,7 +16669,7 @@
     "webRgbVar": "--color-surface-inverse-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.25}"
         }
@@ -16874,7 +16786,7 @@
     "webRgbVar": "--color-surface-gradient-start-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.990}"
         }
@@ -16917,7 +16829,7 @@
     "webRgbVar": "--color-surface-gradient-end-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.925}"
         }
@@ -16997,7 +16909,7 @@
     "webRgbVar": "--color-text-primary-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.25}"
         }
@@ -17040,7 +16952,7 @@
     "webRgbVar": "--color-text-secondary-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.425}"
         }
@@ -17083,7 +16995,7 @@
     "webRgbVar": "--color-text-muted-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.425}"
         }
@@ -17126,7 +17038,7 @@
     "webRgbVar": "--color-text-disabled-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.575}"
         }
@@ -17169,7 +17081,7 @@
     "webRgbVar": "--color-text-inverse-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.925}"
         }
@@ -17212,7 +17124,7 @@
     "webRgbVar": "--color-text-link-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.225}"
         }
@@ -17255,7 +17167,7 @@
     "webRgbVar": "--color-text-linkHover-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.25}"
         }
@@ -17298,7 +17210,7 @@
     "webRgbVar": "--color-border-default-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.alpha.white.10}"
         }
@@ -17341,7 +17253,7 @@
     "webRgbVar": "--color-border-subtle-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.alpha.white.10}"
         }
@@ -17384,7 +17296,7 @@
     "webRgbVar": "--color-border-strong-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.alpha.white.20}"
         }
@@ -17427,7 +17339,7 @@
     "webRgbVar": "--color-border-hover-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.alpha.white.20}"
         }
@@ -17470,7 +17382,7 @@
     "webRgbVar": "--color-border-focus-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.575}"
         }
@@ -17550,7 +17462,7 @@
     "webRgbVar": "--color-border-input-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.alpha.white.15}"
         }
@@ -17593,7 +17505,7 @@
     "webRgbVar": "--color-action-primary-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.225}"
         }
@@ -17636,7 +17548,7 @@
     "webRgbVar": "--color-action-primary-bgHover-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.275}"
         }
@@ -17679,7 +17591,7 @@
     "webRgbVar": "--color-action-primary-bgPressed-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.425}"
         }
@@ -17722,7 +17634,7 @@
     "webRgbVar": "--color-action-primary-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.925}"
         }
@@ -17765,7 +17677,7 @@
     "webRgbVar": "--color-action-primary-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.225}"
         }
@@ -17808,7 +17720,7 @@
     "webRgbVar": "--color-action-secondary-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.850}"
         }
@@ -17851,7 +17763,7 @@
     "webRgbVar": "--color-action-secondary-bgHover-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.775}"
         }
@@ -17894,7 +17806,7 @@
     "webRgbVar": "--color-action-secondary-bgPressed-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.725}"
         }
@@ -17937,7 +17849,7 @@
     "webRgbVar": "--color-action-secondary-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.25}"
         }
@@ -17980,7 +17892,7 @@
     "webRgbVar": "--color-action-secondary-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.core.transparent}"
         }
@@ -18023,7 +17935,7 @@
     "webRgbVar": "--color-action-info-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.600}"
         }
@@ -18066,7 +17978,7 @@
     "webRgbVar": "--color-action-info-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.core.white}"
         }
@@ -18109,7 +18021,7 @@
     "webRgbVar": "--color-action-info-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.500}"
         }
@@ -18152,7 +18064,7 @@
     "webRgbVar": "--color-action-ghost-fgSubtle-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.275}"
         }
@@ -18195,7 +18107,7 @@
     "webRgbVar": "--color-action-ghost-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.core.transparent}"
         }
@@ -18238,7 +18150,7 @@
     "webRgbVar": "--color-action-ghost-bgHover-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.850}"
         }
@@ -18281,7 +18193,7 @@
     "webRgbVar": "--color-action-ghost-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.25}"
         }
@@ -18324,7 +18236,7 @@
     "webRgbVar": "--color-action-ghost-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.core.transparent}"
         }
@@ -18367,7 +18279,7 @@
     "webRgbVar": "--color-action-destructive-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.700}"
         }
@@ -18410,7 +18322,7 @@
     "webRgbVar": "--color-action-destructive-bgHover-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.600}"
         }
@@ -18453,7 +18365,7 @@
     "webRgbVar": "--color-action-destructive-bgPressed-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.800}"
         }
@@ -18496,7 +18408,7 @@
     "webRgbVar": "--color-action-destructive-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.core.white}"
         }
@@ -18539,7 +18451,7 @@
     "webRgbVar": "--color-action-destructive-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.700}"
         }
@@ -18582,7 +18494,7 @@
     "webRgbVar": "--color-status-updated-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.325}"
         }
@@ -18625,7 +18537,7 @@
     "webRgbVar": "--color-status-updated-dot-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.265}"
         }
@@ -18668,7 +18580,7 @@
     "webRgbVar": "--color-status-info-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.300}"
         }
@@ -18711,7 +18623,7 @@
     "webRgbVar": "--color-status-info-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.950}"
         }
@@ -18754,7 +18666,7 @@
     "webRgbVar": "--color-status-info-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.500}"
         }
@@ -18797,7 +18709,7 @@
     "webRgbVar": "--color-status-info-subtleContainer-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.950}"
         }
@@ -18840,7 +18752,7 @@
     "webRgbVar": "--color-status-info-subtleBorder-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.800}"
         }
@@ -18883,7 +18795,7 @@
     "webRgbVar": "--color-status-info-container-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.950}"
         }
@@ -18926,7 +18838,7 @@
     "webRgbVar": "--color-status-info-onContainer-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.200}"
         }
@@ -18969,7 +18881,7 @@
     "webRgbVar": "--color-status-success-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.400}"
         }
@@ -19012,7 +18924,7 @@
     "webRgbVar": "--color-status-success-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.950}"
         }
@@ -19055,7 +18967,7 @@
     "webRgbVar": "--color-status-success-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.500}"
         }
@@ -19098,7 +19010,7 @@
     "webRgbVar": "--color-status-success-container-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.950}"
         }
@@ -19141,7 +19053,7 @@
     "webRgbVar": "--color-status-success-onContainer-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.300}"
         }
@@ -19184,7 +19096,7 @@
     "webRgbVar": "--color-status-warning-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.yellow.300}"
         }
@@ -19227,7 +19139,7 @@
     "webRgbVar": "--color-status-warning-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.yellow.950}"
         }
@@ -19270,7 +19182,7 @@
     "webRgbVar": "--color-status-warning-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.yellow.500}"
         }
@@ -19313,7 +19225,7 @@
     "webRgbVar": "--color-status-warning-container-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.yellow.950}"
         }
@@ -19356,7 +19268,7 @@
     "webRgbVar": "--color-status-warning-onContainer-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.yellow.200}"
         }
@@ -19399,7 +19311,7 @@
     "webRgbVar": "--color-status-error-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.400}"
         }
@@ -19442,7 +19354,7 @@
     "webRgbVar": "--color-status-error-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.950}"
         }
@@ -19485,7 +19397,7 @@
     "webRgbVar": "--color-status-error-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.500}"
         }
@@ -19528,7 +19440,7 @@
     "webRgbVar": "--color-status-error-container-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.950}"
         }
@@ -19571,7 +19483,7 @@
     "webRgbVar": "--color-status-error-onContainer-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.300}"
         }
@@ -19614,7 +19526,7 @@
     "webRgbVar": "--color-focus-ring-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.575}"
         }
@@ -19657,7 +19569,7 @@
     "webRgbVar": "--color-focus-ringOffset-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.990}"
         }
@@ -19737,7 +19649,7 @@
     "webRgbVar": "--color-overlay-scrim-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.1000}"
         }
@@ -19854,7 +19766,7 @@
     "webRgbVar": "--color-learning-lookup-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.950}"
         }
@@ -19897,7 +19809,7 @@
     "webRgbVar": "--color-learning-lookup-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.200}"
         }
@@ -19940,7 +19852,7 @@
     "webRgbVar": "--color-learning-lookup-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.600}"
         }
@@ -20205,7 +20117,7 @@
     "webRgbVar": "--color-learning-collocation-underline-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.300}"
         }
@@ -20248,7 +20160,7 @@
     "webRgbVar": "--color-learning-dictionaryMatch-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.yellow.950}"
         }
@@ -20291,7 +20203,7 @@
     "webRgbVar": "--color-learning-dictionaryMatch-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.yellow.200}"
         }
@@ -20334,7 +20246,7 @@
     "webRgbVar": "--color-learning-dictionaryMatch-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.yellow.600}"
         }
@@ -20377,7 +20289,7 @@
     "webRgbVar": "--color-learning-mastered-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.950}"
         }
@@ -20420,7 +20332,7 @@
     "webRgbVar": "--color-learning-mastered-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.300}"
         }
@@ -20463,7 +20375,7 @@
     "webRgbVar": "--color-learning-mastered-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.600}"
         }
@@ -20506,7 +20418,7 @@
     "webRgbVar": "--color-learning-reviewDue-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.orange.950}"
         }
@@ -20549,7 +20461,7 @@
     "webRgbVar": "--color-learning-reviewDue-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.orange.300}"
         }
@@ -20592,7 +20504,7 @@
     "webRgbVar": "--color-learning-reviewDue-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.orange.600}"
         }
@@ -20635,7 +20547,7 @@
     "webRgbVar": "--color-learning-reviewOverdue-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.950}"
         }
@@ -20678,7 +20590,7 @@
     "webRgbVar": "--color-learning-reviewOverdue-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.300}"
         }
@@ -20721,7 +20633,7 @@
     "webRgbVar": "--color-learning-reviewOverdue-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.600}"
         }
@@ -20764,7 +20676,7 @@
     "webRgbVar": "--color-learning-transcriptCurrent-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.950}"
         }
@@ -20807,7 +20719,7 @@
     "webRgbVar": "--color-learning-transcriptCurrent-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.300}"
         }
@@ -20850,7 +20762,7 @@
     "webRgbVar": "--color-learning-transcriptCurrent-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.500}"
         }
@@ -20893,7 +20805,7 @@
     "webRgbVar": "--color-learning-audioActiveLine-bg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.purple.950}"
         }
@@ -20936,7 +20848,7 @@
     "webRgbVar": "--color-learning-audioActiveLine-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.purple.300}"
         }
@@ -20979,7 +20891,7 @@
     "webRgbVar": "--color-learning-audioActiveLine-border-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.purple.500}"
         }
@@ -21022,7 +20934,7 @@
     "webRgbVar": "--color-learning-grammar-past-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.purple.400}"
         }
@@ -21065,7 +20977,7 @@
     "webRgbVar": "--color-learning-grammar-present-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.400}"
         }
@@ -21108,7 +21020,7 @@
     "webRgbVar": "--color-learning-grammar-future-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.400}"
         }
@@ -21410,7 +21322,7 @@
     "webRgbVar": "--color-data-series-8-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.50}"
         }
@@ -21638,7 +21550,7 @@
     "webRgbVar": "--color-data-studyTime-review-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.300}"
         }
@@ -21755,7 +21667,7 @@
     "webRgbVar": "--color-data-positive-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.400}"
         }
@@ -21798,7 +21710,7 @@
     "webRgbVar": "--color-data-negative-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.400}"
         }
@@ -21841,7 +21753,7 @@
     "webRgbVar": "--color-data-neutral-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.400}"
         }
@@ -21884,7 +21796,7 @@
     "webRgbVar": "--color-data-warning-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.orange.400}"
         }
@@ -21927,7 +21839,7 @@
     "webRgbVar": "--color-data-heatmap-0-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.800}"
         }
@@ -21970,7 +21882,7 @@
     "webRgbVar": "--color-data-heatmap-1-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.950}"
         }
@@ -22013,7 +21925,7 @@
     "webRgbVar": "--color-data-heatmap-2-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.900}"
         }
@@ -22056,7 +21968,7 @@
     "webRgbVar": "--color-data-heatmap-3-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.700}"
         }
@@ -22099,7 +22011,7 @@
     "webRgbVar": "--color-data-heatmap-4-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.500}"
         }
@@ -22142,7 +22054,7 @@
     "webRgbVar": "--color-data-heatmap-5-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.300}"
         }
@@ -22222,7 +22134,7 @@
     "webRgbVar": "--color-category-reading-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.orange.300}"
         }
@@ -22339,7 +22251,7 @@
     "webRgbVar": "--color-category-sentenceStudy-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.blue.300}"
         }
@@ -22456,7 +22368,7 @@
     "webRgbVar": "--color-category-dictionary-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.yellow.300}"
         }
@@ -22573,7 +22485,7 @@
     "webRgbVar": "--color-category-podcast-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.red.300}"
         }
@@ -22690,7 +22602,7 @@
     "webRgbVar": "--color-category-audiobook-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.neutral.300}"
         }
@@ -22807,7 +22719,7 @@
     "webRgbVar": "--color-category-review-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.purple.300}"
         }
@@ -22924,7 +22836,7 @@
     "webRgbVar": "--color-category-voice-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.yellow.300}"
         }
@@ -23041,7 +22953,7 @@
     "webRgbVar": "--color-category-analytics-fg-rgb",
     "description": "",
     "extensions": {
-      "com.lumoralingo": {
+      "com.noquitlingo": {
         "themes": {
           "dark": "{color.hue.green.300}"
         }

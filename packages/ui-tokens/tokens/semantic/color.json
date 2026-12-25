@@ -5,7 +5,7 @@
         "$value": "{color.core.white}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.990}"
             }
@@ -16,7 +16,7 @@
         "$value": "{color.core.white}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.990}"
             }
@@ -27,7 +27,7 @@
         "$value": "{color.neutral.75}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.850}"
             }
@@ -38,7 +38,7 @@
         "$value": "{color.core.white}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.990}"
             }
@@ -49,7 +49,7 @@
         "$value": "{color.core.white}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.925}"
             }
@@ -60,7 +60,7 @@
         "$value": "{color.neutral.75}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.850}"
             }
@@ -71,7 +71,7 @@
         "$value": "{color.core.white}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.925}"
             }
@@ -82,7 +82,7 @@
         "$value": "{color.neutral.75}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.850}"
             }
@@ -93,7 +93,7 @@
         "$value": "{color.core.white}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.925}"
             }
@@ -104,7 +104,7 @@
         "$value": "{color.neutral.75}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.850}"
             }
@@ -115,7 +115,7 @@
         "$value": "{color.neutral.990}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.25}"
             }
@@ -136,7 +136,7 @@
           "$value": "{color.core.white}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.990}"
               }
@@ -147,7 +147,7 @@
           "$value": "{color.neutral.75}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.925}"
               }
@@ -166,7 +166,7 @@
         "$value": "{color.neutral.990}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.25}"
             }
@@ -177,7 +177,7 @@
         "$value": "{color.neutral.575}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.425}"
             }
@@ -188,7 +188,7 @@
         "$value": "{color.neutral.575}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.425}"
             }
@@ -199,7 +199,7 @@
         "$value": "{color.neutral.425}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.575}"
             }
@@ -210,7 +210,7 @@
         "$value": "{color.neutral.25}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.925}"
             }
@@ -221,7 +221,7 @@
         "$value": "{color.neutral.925}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.225}"
             }
@@ -232,7 +232,7 @@
         "$value": "{color.neutral.990}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.25}"
             }
@@ -245,7 +245,7 @@
         "$value": "{color.neutral.225}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.alpha.white.10}"
             }
@@ -256,7 +256,7 @@
         "$value": "{color.neutral.225}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.alpha.white.10}"
             }
@@ -267,7 +267,7 @@
         "$value": "{color.neutral.275}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.alpha.white.20}"
             }
@@ -278,7 +278,7 @@
         "$value": "{color.neutral.425}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.alpha.white.20}"
             }
@@ -289,7 +289,7 @@
         "$value": "{color.neutral.425}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.575}"
             }
@@ -304,7 +304,7 @@
         "$value": "{color.neutral.225}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.alpha.white.15}"
             }
@@ -318,7 +318,7 @@
           "$value": "{color.neutral.925}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.225}"
               }
@@ -329,7 +329,7 @@
           "$value": "{color.neutral.850}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.275}"
               }
@@ -340,7 +340,7 @@
           "$value": "{color.neutral.990}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.425}"
               }
@@ -351,7 +351,7 @@
           "$value": "{color.neutral.25}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.925}"
               }
@@ -362,7 +362,7 @@
           "$value": "{color.neutral.925}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.225}"
               }
@@ -375,7 +375,7 @@
           "$value": "{color.neutral.75}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.850}"
               }
@@ -386,7 +386,7 @@
           "$value": "{color.neutral.225}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.775}"
               }
@@ -397,7 +397,7 @@
           "$value": "{color.neutral.275}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.725}"
               }
@@ -408,7 +408,7 @@
           "$value": "{color.neutral.925}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.25}"
               }
@@ -419,7 +419,7 @@
           "$value": "{color.core.transparent}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.core.transparent}"
               }
@@ -432,7 +432,7 @@
           "$value": "{color.hue.indigo.600}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.600}"
               }
@@ -443,7 +443,7 @@
           "$value": "{color.core.white}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.core.white}"
               }
@@ -454,7 +454,7 @@
           "$value": "{color.hue.indigo.600}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.500}"
               }
@@ -467,7 +467,7 @@
           "$value": "{color.neutral.725}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.275}"
               }
@@ -478,7 +478,7 @@
           "$value": "{color.core.transparent}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.core.transparent}"
               }
@@ -489,7 +489,7 @@
           "$value": "{color.neutral.75}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.850}"
               }
@@ -500,7 +500,7 @@
           "$value": "{color.neutral.925}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.25}"
               }
@@ -511,7 +511,7 @@
           "$value": "{color.core.transparent}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.core.transparent}"
               }
@@ -524,7 +524,7 @@
           "$value": "{color.hue.red.accent}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.700}"
               }
@@ -535,7 +535,7 @@
           "$value": "{color.hue.red.600}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.600}"
               }
@@ -546,7 +546,7 @@
           "$value": "{color.hue.red.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.800}"
               }
@@ -557,7 +557,7 @@
           "$value": "{color.core.white}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.core.white}"
               }
@@ -568,7 +568,7 @@
           "$value": "{color.hue.red.accent}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.700}"
               }
@@ -583,7 +583,7 @@
           "$value": "{color.neutral.675}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.325}"
               }
@@ -594,7 +594,7 @@
           "$value": "{color.neutral.750}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.265}"
               }
@@ -607,7 +607,7 @@
           "$value": "{color.hue.blue.600}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.300}"
               }
@@ -618,7 +618,7 @@
           "$value": "{color.hue.blue.container}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.950}"
               }
@@ -629,7 +629,7 @@
           "$value": "{color.hue.blue.600}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.500}"
               }
@@ -640,7 +640,7 @@
           "$value": "{color.hue.indigo.25}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.950}"
               }
@@ -651,7 +651,7 @@
           "$value": "{color.hue.indigo.200}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.800}"
               }
@@ -662,7 +662,7 @@
           "$value": "{color.hue.blue.container}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.950}"
               }
@@ -673,7 +673,7 @@
           "$value": "{color.hue.blue.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.200}"
               }
@@ -686,7 +686,7 @@
           "$value": "{color.hue.green.success}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.400}"
               }
@@ -697,7 +697,7 @@
           "$value": "{color.hue.green.container}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.950}"
               }
@@ -708,7 +708,7 @@
           "$value": "{color.hue.green.success}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.500}"
               }
@@ -719,7 +719,7 @@
           "$value": "{color.hue.green.container}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.950}"
               }
@@ -730,7 +730,7 @@
           "$value": "{color.hue.green.success}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.300}"
               }
@@ -743,7 +743,7 @@
           "$value": "{color.hue.amber.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.yellow.300}"
               }
@@ -754,7 +754,7 @@
           "$value": "{color.hue.amber.50}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.yellow.950}"
               }
@@ -765,7 +765,7 @@
           "$value": "{color.hue.amber.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.yellow.500}"
               }
@@ -776,7 +776,7 @@
           "$value": "{color.hue.amber.50}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.yellow.950}"
               }
@@ -787,7 +787,7 @@
           "$value": "{color.hue.amber.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.yellow.200}"
               }
@@ -800,7 +800,7 @@
           "$value": "{color.hue.red.danger}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.400}"
               }
@@ -811,7 +811,7 @@
           "$value": "{color.hue.red.container}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.950}"
               }
@@ -822,7 +822,7 @@
           "$value": "{color.hue.red.danger}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.500}"
               }
@@ -833,7 +833,7 @@
           "$value": "{color.hue.red.container}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.950}"
               }
@@ -844,7 +844,7 @@
           "$value": "{color.hue.red.danger}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.300}"
               }
@@ -858,7 +858,7 @@
         "$value": "{color.neutral.425}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.575}"
             }
@@ -869,7 +869,7 @@
         "$value": "{color.core.white}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.990}"
             }
@@ -886,7 +886,7 @@
         "$value": "{color.neutral.950}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.1000}"
             }
@@ -908,7 +908,7 @@
           "$value": "{color.hue.blue.50}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.950}"
               }
@@ -919,7 +919,7 @@
           "$value": "{color.hue.blue.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.200}"
               }
@@ -930,7 +930,7 @@
           "$value": "{color.hue.blue.300}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.600}"
               }
@@ -971,7 +971,7 @@
           "$value": "{color.brand.primary.900}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.300}"
               }
@@ -984,7 +984,7 @@
           "$value": "{color.hue.yellow.50}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.yellow.950}"
               }
@@ -995,7 +995,7 @@
           "$value": "{color.hue.yellow.800}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.yellow.200}"
               }
@@ -1006,7 +1006,7 @@
           "$value": "{color.hue.yellow.500}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.yellow.600}"
               }
@@ -1019,7 +1019,7 @@
           "$value": "{color.hue.green.50}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.950}"
               }
@@ -1030,7 +1030,7 @@
           "$value": "{color.hue.green.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.300}"
               }
@@ -1041,7 +1041,7 @@
           "$value": "{color.hue.green.500}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.600}"
               }
@@ -1054,7 +1054,7 @@
           "$value": "{color.hue.orange.50}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.orange.950}"
               }
@@ -1065,7 +1065,7 @@
           "$value": "{color.hue.orange.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.orange.300}"
               }
@@ -1076,7 +1076,7 @@
           "$value": "{color.hue.orange.500}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.orange.600}"
               }
@@ -1089,7 +1089,7 @@
           "$value": "{color.hue.red.50}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.950}"
               }
@@ -1100,7 +1100,7 @@
           "$value": "{color.hue.red.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.300}"
               }
@@ -1111,7 +1111,7 @@
           "$value": "{color.hue.red.500}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.600}"
               }
@@ -1124,7 +1124,7 @@
           "$value": "{color.hue.blue.50}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.950}"
               }
@@ -1135,7 +1135,7 @@
           "$value": "{color.hue.blue.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.300}"
               }
@@ -1146,7 +1146,7 @@
           "$value": "{color.hue.blue.500}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.500}"
               }
@@ -1159,7 +1159,7 @@
           "$value": "{color.hue.purple.50}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.purple.950}"
               }
@@ -1170,7 +1170,7 @@
           "$value": "{color.hue.purple.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.purple.300}"
               }
@@ -1181,7 +1181,7 @@
           "$value": "{color.hue.purple.500}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.purple.500}"
               }
@@ -1194,7 +1194,7 @@
           "$value": "{color.hue.purple.600}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.purple.400}"
               }
@@ -1205,7 +1205,7 @@
           "$value": "{color.hue.green.600}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.400}"
               }
@@ -1216,7 +1216,7 @@
           "$value": "{color.hue.blue.600}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.400}"
               }
@@ -1259,7 +1259,7 @@
           "$value": "{color.hue.okabeIto.black}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.50}"
               }
@@ -1292,7 +1292,7 @@
           "$value": "{color.neutral.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.300}"
               }
@@ -1312,7 +1312,7 @@
         "$value": "{color.hue.green.600}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.hue.green.400}"
             }
@@ -1323,7 +1323,7 @@
         "$value": "{color.hue.red.600}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.hue.red.400}"
             }
@@ -1334,7 +1334,7 @@
         "$value": "{color.neutral.600}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.neutral.400}"
             }
@@ -1345,7 +1345,7 @@
         "$value": "{color.hue.orange.600}",
         "$type": "color",
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "themes": {
               "dark": "{color.hue.orange.400}"
             }
@@ -1357,7 +1357,7 @@
           "$value": "{color.neutral.200}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.800}"
               }
@@ -1368,7 +1368,7 @@
           "$value": "{color.hue.green.50}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.950}"
               }
@@ -1379,7 +1379,7 @@
           "$value": "{color.hue.green.100}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.900}"
               }
@@ -1390,7 +1390,7 @@
           "$value": "{color.hue.green.300}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.700}"
               }
@@ -1401,7 +1401,7 @@
           "$value": "{color.hue.green.500}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.500}"
               }
@@ -1412,7 +1412,7 @@
           "$value": "{color.hue.green.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.300}"
               }
@@ -1431,7 +1431,7 @@
           "$value": "{color.hue.orange.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.orange.300}"
               }
@@ -1452,7 +1452,7 @@
           "$value": "{color.hue.blue.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.blue.300}"
               }
@@ -1473,7 +1473,7 @@
           "$value": "{color.hue.amber.500}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.yellow.300}"
               }
@@ -1494,7 +1494,7 @@
           "$value": "{color.hue.red.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.red.300}"
               }
@@ -1515,7 +1515,7 @@
           "$value": "{color.neutral.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.neutral.300}"
               }
@@ -1536,7 +1536,7 @@
           "$value": "{color.hue.purple.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.purple.300}"
               }
@@ -1557,7 +1557,7 @@
           "$value": "{color.hue.yellow.800}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.yellow.300}"
               }
@@ -1578,7 +1578,7 @@
           "$value": "{color.hue.green.700}",
           "$type": "color",
           "$extensions": {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               "themes": {
                 "dark": "{color.hue.green.300}"
               }

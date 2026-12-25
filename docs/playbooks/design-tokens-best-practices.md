@@ -66,7 +66,7 @@ engineering.rn.*                # RN helper style sources
 
 Do not add new product-facing color namespaces that conflict with this target without updating the V2 plan first.
 
-Target-specific differences are allowed only when they are real product decisions. Use `$extensions.com.lumoralingo.targets` inside canonical token files (the older `lumoralingo` spelling remains supported). A target may supply a value directly, or `{ "value": "{primitive.alias}", "themes": { "dark": "{primitive.alias}" } }`. Target and theme selection propagate through aliases, including component aliases. The same layer restrictions apply to overrides. Do not hide product decisions inside generator code.
+Target-specific differences are allowed only when they are real product decisions. Use `$extensions.com.noquitlingo.targets` inside canonical token files (the older `noquitlingo` spelling remains supported). A target may supply a value directly, or `{ "value": "{primitive.alias}", "themes": { "dark": "{primitive.alias}" } }`. Target and theme selection propagate through aliases, including component aliases. The same layer restrictions apply to overrides. Do not hide product decisions inside generator code.
 
 ### Shared Neutral Palette
 
@@ -82,14 +82,14 @@ Generated CSS resolves the Web target; RN/NativeWind outputs resolve the RN targ
 
 `light` is the default concrete token theme and `dark` is the first alternate theme. The product appearance preference supports `system`, `light`, and `dark`, and defaults to `system`. `system` is user intent, not a named token theme: never add it to `THEME_IDS` or generated theme maps. Sync only the preference; each client resolves `system` against its local platform color scheme. Keeping preference, named theme, and platform color scheme separate allows future themes such as sepia to still identify as a light color scheme.
 
-Keep the canonical light value in `$value`. A semantic token may declare alternate values through `$extensions.com.lumoralingo.themes`:
+Keep the canonical light value in `$value`. A semantic token may declare alternate values through `$extensions.com.noquitlingo.themes`:
 
 ```json
 {
   "$value": "{color.neutral.100}",
   "$type": "color",
   "$extensions": {
-    "com.lumoralingo": {
+    "com.noquitlingo": {
       "themes": {
         "dark": "{color.neutral.950}"
       }

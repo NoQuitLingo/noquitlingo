@@ -1213,7 +1213,7 @@ function buildComponentStyleObject(
 
 function formatStyleToken(token, themeId = defaultThemeId) {
   const resolvedValue = getResolvedValueForTarget(token, "rn", themeId);
-  const opacity = getLumoralingoExtensions(token.extensions)?.opacity;
+  const opacity = getNoQuitLingoExtensions(token.extensions)?.opacity;
   if (token.type === "color" && typeof opacity === "number") {
     const rgb = colorRgbTriplet(resolvedValue)?.replaceAll(" ", ", ");
     if (!rgb) return formatCssValue(resolvedValue);
@@ -1328,7 +1328,7 @@ function resolveCompositeTokenValue(value, byName, stack, themeId, target) {
 }
 
 function getTokenValueForTheme(token, themeId, target = null) {
-  const extensions = getLumoralingoExtensions(token.extensions);
+  const extensions = getNoQuitLingoExtensions(token.extensions);
   const targetValue = extensions?.targets?.[target];
   if (targetValue !== undefined) {
     if (
@@ -1376,7 +1376,7 @@ function isSemanticAlias(aliasPath, byName) {
 }
 
 function validateThemeOverrides(token, byName) {
-  const overrides = getLumoralingoExtensions(token.extensions)?.themes;
+  const overrides = getNoQuitLingoExtensions(token.extensions)?.themes;
   if (overrides === undefined) return;
   if (!isPlainObject(overrides)) {
     throw new Error(
@@ -1408,7 +1408,7 @@ function validateThemeOverrides(token, byName) {
 }
 
 function validateTargetOverrides(token, byName) {
-  const targets = getLumoralingoExtensions(token.extensions)?.targets;
+  const targets = getNoQuitLingoExtensions(token.extensions)?.targets;
   if (targets === undefined) return;
   if (!isPlainObject(targets))
     throw new Error(
@@ -1428,7 +1428,7 @@ function validateTargetOverrides(token, byName) {
       validateThemeOverrides(
         {
           ...token,
-          extensions: { "com.lumoralingo": { themes: override.themes } },
+          extensions: { "com.noquitlingo": { themes: override.themes } },
         },
         byName,
       );
@@ -1596,11 +1596,8 @@ function collectTokenLeaves(
   }
 }
 
-function getLumoralingoExtensions(extensions = {}) {
-  const legacy = extensions.lumoralingo ?? {};
-  const scoped = extensions["com.lumoralingo"] ?? {};
-  const merged = mergeExtensions(legacy, scoped);
-  return Object.keys(merged).length > 0 ? merged : undefined;
+function getNoQuitLingoExtensions(extensions = {}) {
+  return extensions["com.noquitlingo"];
 }
 
 function mergeExtensions(base, override) {

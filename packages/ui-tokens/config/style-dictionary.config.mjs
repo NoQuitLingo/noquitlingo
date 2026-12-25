@@ -5,13 +5,17 @@ import { rgbTripletTransform } from "./transforms/rgb-triplet.mjs";
 import { rnNumberTransform } from "./transforms/rn-number.mjs";
 import { rnShadowTransform } from "./transforms/rn-shadow.mjs";
 
-export const transforms = [rgbTripletTransform, rnNumberTransform, rnShadowTransform];
+export const transforms = [
+  rgbTripletTransform,
+  rnNumberTransform,
+  rnShadowTransform,
+];
 
 export const formats = {
-  "lumoralingo/css/variables": ({ dictionary, file }) =>
+  "noquitlingo/css/variables": ({ dictionary, file }) =>
     formatCssVariables(dictionary.allTokens, file.options),
-  "lumoralingo/tailwind/preset": (args) => formatTailwindPreset(args),
-  "lumoralingo/rn/tokens": (args) => formatRnTokens(args),
+  "noquitlingo/tailwind/preset": (args) => formatTailwindPreset(args),
+  "noquitlingo/rn/tokens": (args) => formatRnTokens(args),
 };
 
 const hookTransforms = Object.fromEntries(
@@ -37,11 +41,11 @@ export default {
       files: [
         {
           destination: "variables.css",
-          format: "lumoralingo/css/variables",
+          format: "noquitlingo/css/variables",
         },
         {
           destination: "variables.rgb.css",
-          format: "lumoralingo/css/variables",
+          format: "noquitlingo/css/variables",
           options: { includeRgb: true },
         },
       ],
@@ -52,12 +56,12 @@ export default {
       files: [
         {
           destination: "preset.cjs",
-          format: "lumoralingo/tailwind/preset",
+          format: "noquitlingo/tailwind/preset",
           options: { module: "cjs" },
         },
         {
           destination: "preset.mjs",
-          format: "lumoralingo/tailwind/preset",
+          format: "noquitlingo/tailwind/preset",
           options: { module: "esm" },
         },
       ],
@@ -65,14 +69,14 @@ export default {
     rn: {
       transforms: [
         "name/camel",
-        "lumoralingo/rn/number",
-        "lumoralingo/rn/shadow",
+        "noquitlingo/rn/number",
+        "noquitlingo/rn/shadow",
       ],
       buildPath: "generated/rn/",
       files: [
         {
           destination: "tokens.js",
-          format: "lumoralingo/rn/tokens",
+          format: "noquitlingo/rn/tokens",
         },
       ],
     },

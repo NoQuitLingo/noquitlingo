@@ -14,7 +14,7 @@ export function hexToRgbTriplet(value) {
 }
 
 export const rgbTripletTransform = {
-  name: "lumoralingo/color/rgb-triplet",
+  name: "noquitlingo/color/rgb-triplet",
   type: "value",
   filter: (token) => token.$type === "color" || token.type === "color",
   transform: (token) => hexToRgbTriplet(token.$value ?? token.value),

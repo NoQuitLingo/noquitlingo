@@ -5,7 +5,7 @@
         "$value": ["Avenir Next", "Segoe UI", "Noto Sans", "sans-serif"],
         "$type": "fontFamily",
         "$extensions": {
-          "lumoralingo": {
+          "com.noquitlingo": {
             "targets": {
               "web": ["Avenir Next", "Segoe UI", "Noto Sans", "sans-serif"],
               "rn": ["Inter", "system-ui", "sans-serif"]
@@ -17,9 +17,14 @@
         "$value": ["DM Serif Display", "Iowan Old Style", "Georgia", "serif"],
         "$type": "fontFamily",
         "$extensions": {
-          "lumoralingo": {
+          "com.noquitlingo": {
             "targets": {
-              "web": ["DM Serif Display", "Iowan Old Style", "Georgia", "serif"],
+              "web": [
+                "DM Serif Display",
+                "Iowan Old Style",
+                "Georgia",
+                "serif"
+              ],
               "rn": ["Merriweather", "Georgia", "serif"]
             }
           }
@@ -29,7 +34,7 @@
         "$value": ["JetBrains Mono", "SF Mono", "monospace"],
         "$type": "fontFamily",
         "$extensions": {
-          "lumoralingo": {
+          "com.noquitlingo": {
             "targets": {
               "web": ["JetBrains Mono", "SF Mono", "monospace"],
               "rn": ["JetBrains Mono", "monospace"]

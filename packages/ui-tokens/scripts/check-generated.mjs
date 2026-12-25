@@ -15,7 +15,7 @@ await validateTokenRoot(PACKAGE_ROOT);
 const model = await loadTokenModel(PACKAGE_ROOT);
 const expectedFiles = buildGeneratedFiles(model);
 const tempRoot = await mkdtemp(
-  join(tmpdir(), "lumoralingo-ui-tokens-generated-"),
+  join(tmpdir(), "noquitlingo-ui-tokens-generated-"),
 );
 
 try {

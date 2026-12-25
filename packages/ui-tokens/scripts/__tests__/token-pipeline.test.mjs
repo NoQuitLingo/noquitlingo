@@ -146,14 +146,14 @@ test("token validation allows engineering token sources", async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-test("token loading inherits group-level com.lumoralingo extensions", async () => {
+test("token loading inherits group-level com.noquitlingo extensions", async () => {
   const root = await createFixtureTokenRoot();
   await writeJson(join(root, "tokens", "engineering", "nativewind.json"), {
     engineering: {
       nativeWindFallbacks: {
         primarySoft: {
           $extensions: {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               visibility: "engineering",
               opacity: 0.25,
             },
@@ -172,22 +172,22 @@ test("token loading inherits group-level com.lumoralingo extensions", async () =
   );
 
   assert.equal(
-    inheritedToken.extensions["com.lumoralingo"].visibility,
+    inheritedToken.extensions["com.noquitlingo"].visibility,
     "engineering",
   );
-  assert.equal(inheritedToken.extensions["com.lumoralingo"].opacity, 0.25);
+  assert.equal(inheritedToken.extensions["com.noquitlingo"].opacity, 0.25);
 
   await rm(root, { recursive: true, force: true });
 });
 
-test("leaf com.lumoralingo extensions override group-level metadata", async () => {
+test("leaf com.noquitlingo extensions override group-level metadata", async () => {
   const root = await createFixtureTokenRoot();
   await writeJson(join(root, "tokens", "engineering", "nativewind.json"), {
     engineering: {
       nativeWindFallbacks: {
         primarySoft: {
           $extensions: {
-            "com.lumoralingo": {
+            "com.noquitlingo": {
               visibility: "engineering",
               opacity: 0.1,
             },
@@ -196,7 +196,7 @@ test("leaf com.lumoralingo extensions override group-level metadata", async () =
             $value: "{color.action.primary.bg}",
             $type: "color",
             $extensions: {
-              "com.lumoralingo": { opacity: 0.3 },
+              "com.noquitlingo": { opacity: 0.3 },
             },
           },
         },
@@ -212,10 +212,10 @@ test("leaf com.lumoralingo extensions override group-level metadata", async () =
   );
 
   assert.equal(
-    overriddenToken.extensions["com.lumoralingo"].visibility,
+    overriddenToken.extensions["com.noquitlingo"].visibility,
     "engineering",
   );
-  assert.equal(overriddenToken.extensions["com.lumoralingo"].opacity, 0.3);
+  assert.equal(overriddenToken.extensions["com.noquitlingo"].opacity, 0.3);
 
   await rm(root, { recursive: true, force: true });
 });
@@ -902,7 +902,7 @@ test("generated declarations derive theme IDs from the registry model", async ()
 function token($value, $type = "color", themes = undefined) {
   const result = { $value, $type };
   if (themes) {
-    result.$extensions = { "com.lumoralingo": { themes } };
+    result.$extensions = { "com.noquitlingo": { themes } };
   }
   return result;
 }
@@ -948,7 +948,7 @@ function hexToRgb(hex) {
 }
 
 async function createFixtureTokenRoot(options = {}) {
-  const root = await mkdtemp(join(tmpdir(), "lumoralingo-ui-tokens-"));
+  const root = await mkdtemp(join(tmpdir(), "noquitlingo-ui-tokens-"));
   const componentCardValue =
     options.componentCardValue ?? "{color.surface.card}";
   const semanticSuccessValue =
