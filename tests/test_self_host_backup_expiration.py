@@ -92,6 +92,8 @@ def test_cleanup_uses_local_pinned_image_and_releases_only_after_removal(
         "reservation_released": True,
     }
     worker = next(command for command in calls if command[:2] == ["docker", "run"])
+    worker_name = worker[worker.index("--name") + 1]
+    assert worker_name.startswith("noquitlingo-pgbackrest-expire-")
     assert ("--dry-run" in worker) != apply
     assert IMAGE in worker and "--read-only" in worker and "--pull=never" in worker
     assert (
@@ -109,6 +111,7 @@ def test_cleanup_uses_local_pinned_image_and_releases_only_after_removal(
         for i, command in enumerate(calls)
         if command[0] == "ssh" and "cleanup-end" in command[-1]
     )
+    assert calls[removed][-1] == worker_name
     assert removed < released
 
 

@@ -143,7 +143,7 @@ def container_command(args: argparse.Namespace, context: dict, name: str) -> lis
 
 def cleanup(args: argparse.Namespace) -> tuple[dict, int]:
     token = secrets.token_hex(32)
-    name = f"lumora-pgbackrest-expire-{token[:16]}"
+    name = f"noquitlingo-pgbackrest-expire-{token[:16]}"
     reserved = False
     worker_started = False
     worker_removed = False

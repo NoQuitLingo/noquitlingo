@@ -204,7 +204,10 @@ def test_self_host_volume_override_uses_external_volumes() -> None:
         "tls-certificates",
         "database-backups",
     }
-    assert all(volume["external"] is True for volume in override["volumes"].values())
+    for name, volume in override["volumes"].items():
+        variable = name.upper().replace("-", "_") + "_VOLUME"
+        assert volume["external"] is True
+        assert volume["name"] == f"${{{variable}:-noquitlingo-{name}}}"
     assert set(override["services"]["app"]["volumes"]) == {
         "app-data:/var/lib/lumoralingo",
         "app-logs:/app/logs",
