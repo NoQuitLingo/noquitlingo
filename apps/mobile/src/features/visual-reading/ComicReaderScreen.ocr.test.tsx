@@ -1194,7 +1194,7 @@ describe("ComicReaderScreen OCR", () => {
       expect(getOption("Scroll").props.accessibilityState.selected).toBe(true);
       expect(screen.queryByText("Fit width")).toBeNull();
       expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
-        "lumoralingo:comic-reader-mode:book-one",
+        "noquitlingo:comic-reader-mode:book-one",
         "scroll",
       );
       expect(
@@ -1205,7 +1205,7 @@ describe("ComicReaderScreen OCR", () => {
         true,
       );
       expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
-        "lumoralingo:comic-reader-mode:book-one",
+        "noquitlingo:comic-reader-mode:book-one",
         "paged",
       );
 

@@ -84,8 +84,8 @@ async function runDesktopSmoke(rendererUrl) {
     );
 
     const runtimeInfo = await window.evaluate(async () =>
-      window.lumoraDesktop?.getRuntimeInfo
-        ? window.lumoraDesktop.getRuntimeInfo()
+      window.noQuitLingoDesktop?.getRuntimeInfo
+        ? window.noQuitLingoDesktop.getRuntimeInfo()
         : null,
     );
 
@@ -97,7 +97,7 @@ async function runDesktopSmoke(rendererUrl) {
     // doubles cannot catch structured-clone or Chromium scheme registration bugs.
     const cacheScope = JSON.stringify([TARGET_URL, "smoke-cache"]);
     const coverResult = await window.evaluate(async (scope) => {
-      const cache = window.lumoraDesktop.mediaCache;
+      const cache = window.noQuitLingoDesktop.mediaCache;
       const key = "a".repeat(64);
       const image = Uint8Array.from(
         atob(
@@ -182,7 +182,7 @@ async function runDesktopSmoke(rendererUrl) {
     assert.equal(coverResult.renewed, true);
     await window.reload();
     const reopenedCover = await window.evaluate(async (scope) => {
-      const cache = window.lumoraDesktop.mediaCache;
+      const cache = window.noQuitLingoDesktop.mediaCache;
       const key = "a".repeat(64);
       const restored = await cache.read(scope, key);
       await cache.invalidate(scope, key, "forbidden");
@@ -192,8 +192,8 @@ async function runDesktopSmoke(rendererUrl) {
     assert.deepEqual(reopenedCover, { etag: '"smoke-cover"', removed: true });
 
     const activityCaptureEnabled = await window.evaluate(async () =>
-      window.lumoraDesktop?.getActivityCaptureEnabled
-        ? window.lumoraDesktop.getActivityCaptureEnabled()
+      window.noQuitLingoDesktop?.getActivityCaptureEnabled
+        ? window.noQuitLingoDesktop.getActivityCaptureEnabled()
         : null,
     );
     assert.equal(
@@ -209,7 +209,7 @@ async function runDesktopSmoke(rendererUrl) {
 
     const localMediaResult = await window.evaluate(async (mediaPath) => {
       const mediaUrl =
-        await window.lumoraDesktop?.createLocalMediaUrl?.(mediaPath);
+        await window.noQuitLingoDesktop?.createLocalMediaUrl?.(mediaPath);
       if (!mediaUrl) {
         return { ok: false, reason: "no-url" };
       }
@@ -239,7 +239,7 @@ async function runDesktopSmoke(rendererUrl) {
     const [inspector] = await Promise.all([
       electronApp.waitForEvent("window", { timeout: 5_000 }),
       window.evaluate(() =>
-        window.lumoraDesktop.patchSettingsSnapshot({
+        window.noQuitLingoDesktop.patchSettingsSnapshot({
           contextInspectorEnabled: true,
         }),
       ),
@@ -249,7 +249,7 @@ async function runDesktopSmoke(rendererUrl) {
     });
     assert.ok(
       await inspector.evaluate(async () =>
-        Boolean((await window.lumoraContextInspector.getState()).context),
+        Boolean((await window.noQuitLingoContextInspector.getState()).context),
       ),
       "The dev Inspector page must be authorized to read activity state",
     );

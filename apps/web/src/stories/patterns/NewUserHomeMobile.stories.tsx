@@ -22,7 +22,7 @@ const meta = {
       },
     },
   },
-  globals: { viewport: { value: "lumoraMobileWeb", isRotated: false } },
+  globals: { viewport: { value: "noQuitLingoMobileWeb", isRotated: false } },
 } satisfies Meta<typeof NewUserHomeMobilePrototype>;
 export default meta;
 type Story = StoryObj<typeof meta>;

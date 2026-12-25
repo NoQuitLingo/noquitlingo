@@ -7,7 +7,7 @@ import {
 } from "../../activity-journeys/current-activity-fixtures.mjs";
 
 export const { pdf } = currentActivityFixture;
-export const seenKey = "lumoralingo:reading-guide:v1:dismissed";
+export const seenKey = "noquitlingo:reading-guide:v1:dismissed";
 export const bookTitle = "The Tideglass Journal";
 const { itemId, sourceId } = currentActivityFixture.reading;
 export const opening = { id: sourceId, title: "A Map at Low Tide" };

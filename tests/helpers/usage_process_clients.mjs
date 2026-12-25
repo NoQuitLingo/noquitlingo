@@ -97,7 +97,7 @@ async function prepare(page, client) {
   await page.goto(base + "/__usage_ready");
   if (client === "desktop") {
     const info = await page.evaluate(() =>
-      window.lumoraDesktop.getRuntimeInfo(),
+      window.noQuitLingoDesktop.getRuntimeInfo(),
     );
     assert.equal(info.backendMode, "off");
     await page.evaluate(async () => {
@@ -108,7 +108,9 @@ async function prepare(page, client) {
         cloudSyncEnabled: true,
         uiLocalePreference: "en-US",
       };
-      assertSaved(await window.lumoraDesktop.saveSettingsSnapshot(settings));
+      assertSaved(
+        await window.noQuitLingoDesktop.saveSettingsSnapshot(settings),
+      );
       localStorage.setItem("user_settings", JSON.stringify(settings));
       function assertSaved(saved) {
         if (!saved) throw new Error("Desktop settings were not saved");

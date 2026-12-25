@@ -49,7 +49,7 @@ describe("mobile i18n bootstrap", () => {
 
   it("falls back to the persisted Zustand snapshot during migration", () => {
     const storage = createStorage({
-      "lumoralingo-settings": JSON.stringify({
+      "noquitlingo-settings": JSON.stringify({
         state: { uiLocalePreference: "zh-CN" },
       }),
     });
@@ -186,7 +186,7 @@ describe("mobile i18n bootstrap", () => {
     const retained = {
       "account-registry": "opaque-account-fixture",
       "local-outbox": "opaque-outbox-fixture",
-      "lumoralingo-settings": JSON.stringify({
+      "noquitlingo-settings": JSON.stringify({
         state: { uiLocalePreference: "ar-SA", explanationLocale: "zh-CN" },
       }),
     };

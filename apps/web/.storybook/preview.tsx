@@ -8,13 +8,13 @@ import "../src/index.css";
 import { WebThemeScope } from "../src/theme";
 import { initializeWebI18n } from "../src/i18n/webI18n";
 
-const lumoraViewports = {
-  lumoraMobileWeb: {
+const noQuitLingoViewports = {
+  noQuitLingoMobileWeb: {
     name: "NoQuitLingo Mobile Web",
     styles: { width: "390px", height: "844px" },
     type: "mobile",
   },
-  lumoraDesktop: {
+  noQuitLingoDesktop: {
     name: "NoQuitLingo Desktop",
     styles: { width: "1440px", height: "1024px" },
     type: "desktop",
@@ -57,13 +57,13 @@ const preview: Preview = {
     viewport: {
       options: {
         ...MINIMAL_VIEWPORTS,
-        ...lumoraViewports,
+        ...noQuitLingoViewports,
       },
     },
   },
   initialGlobals: {
     theme: "light",
-    viewport: { value: "lumoraDesktop", isRotated: false },
+    viewport: { value: "noQuitLingoDesktop", isRotated: false },
   },
   decorators: [
     (Story, context) => {

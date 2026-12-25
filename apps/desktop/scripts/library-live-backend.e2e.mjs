@@ -239,7 +239,7 @@ async function run() {
     });
 
     const configured = await page.evaluate(async () => {
-      const shell = window.lumoraDesktop;
+      const shell = window.noQuitLingoDesktop;
       if (!shell?.saveSettingsSnapshot || !shell.getRuntimeInfo) return false;
       const settings = {
         desktopRuntimeMode: "cloud",

@@ -8,7 +8,7 @@ import {
   type DesktopNetworkSettings,
 } from "./outboundNetworkPolicy";
 
-export const PUBLIC_AUDIO_SESSION_PARTITION = "lumoralingo-public-audio";
+export const PUBLIC_AUDIO_SESSION_PARTITION = "noquitlingo-public-audio";
 const WAIT_TIMEOUT_MS = 30_000;
 const BODY_HIGH_WATER_MARK = 64 * 1024;
 const AUDIOBOOK_MAX_REDIRECTS = 5;

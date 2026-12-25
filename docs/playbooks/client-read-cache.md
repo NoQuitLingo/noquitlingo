@@ -39,7 +39,7 @@ private files; Web uses IndexedDB and Cache Storage.
 
 Comic/PDF page bookmarks and pending conditional sync are business records owned
 by `packages/shared/src/utils/pageProgress.ts`, outside this cache. Web/Desktop
-use the separate `lumoralingo-page-progress` IndexedDB business database with
+use the separate `noquitlingo-page-progress` IndexedDB business database with
 transactional CAS (also on HTTP origins without Web Locks); Mobile uses business
 MMKV, including embedded PDF through a separate session-scoped bridge. Cache
 clearing never deletes these records. Restoring eligible content may enable local

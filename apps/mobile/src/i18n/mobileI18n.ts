@@ -17,9 +17,9 @@ import {
 
 import { mobileStorage } from "../lib/mmkvStorage";
 
-const MOBILE_SETTINGS_STORAGE_KEY = "lumoralingo-settings";
+const MOBILE_SETTINGS_STORAGE_KEY = "noquitlingo-settings";
 export const MOBILE_LAYOUT_DIRECTION_RESTART_STORAGE_KEY =
-  "lumoralingo-mobile-layout-direction-restart-v1";
+  "noquitlingo-mobile-layout-direction-restart-v1";
 
 export class MobileLayoutDirectionRestartError extends Error {
   readonly code = "MOBILE_LAYOUT_DIRECTION_RESTART_NOT_APPLIED";

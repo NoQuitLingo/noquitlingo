@@ -1,6 +1,6 @@
 export async function openDesktopSection(page, { name, pathname, ready }) {
   const origin = new URL(page.url()).origin;
-  const nav = page.locator("[data-lumoralingo-app-top-nav]");
+  const nav = page.locator("[data-noquitlingo-app-top-nav]");
   const control = nav
     .getByRole("link", { name })
     .or(nav.getByRole("button", { name }))

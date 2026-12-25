@@ -11,7 +11,7 @@ import { mobileAudioOwnership } from "../../services/MobileAudioOwnership";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import { getScopedPodcastDownload } from "./downloadScope";
 
-const STORAGE_KEY = "lumoralingo:podcast-direction-reload:v1";
+const STORAGE_KEY = "noquitlingo:podcast-direction-reload:v1";
 const RELOAD_RECEIPT_TTL_MS = 60_000;
 
 type RecoveryReceipt = NonNullable<

@@ -31,7 +31,7 @@ export function useReviewActivityTracker({
     trackerRef.current = new ReviewActivityTracker({
       initialForeground: document.visibilityState !== "hidden",
       emitDelta: createReviewActivityWriter(
-        window.lumoraDesktop ? "desktop" : "web",
+        window.noQuitLingoDesktop ? "desktop" : "web",
       ),
       onEmitError: reportTrackerError,
     });

@@ -1195,7 +1195,7 @@ export const scenarios = [
           await u.content(opening);
           await show(u.button("Study"));
           assert.equal(
-            await u.page.evaluate(() => typeof window.lumoraDesktop),
+            await u.page.evaluate(() => typeof window.noQuitLingoDesktop),
             "undefined",
           );
           await hide(u.guide);

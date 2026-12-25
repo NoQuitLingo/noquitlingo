@@ -39,7 +39,7 @@ import { ReadingTocSheet } from "./ReadingTocSheet";
 import type { MobileReaderChromeState } from "./readerMode";
 
 // Retain the original storage key for installations that already saw the guide.
-const READING_GUIDE_SEEN_KEY = "lumoralingo:reading-guide:v1:dismissed";
+const READING_GUIDE_SEEN_KEY = "noquitlingo:reading-guide:v1:dismissed";
 
 function markReadingGuideSeen() {
   mobileStorage.setItem(READING_GUIDE_SEEN_KEY, "1");

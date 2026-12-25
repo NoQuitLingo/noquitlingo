@@ -49,7 +49,7 @@ describe("WebThemeProvider", () => {
     cleanup();
     document.documentElement.removeAttribute("data-theme");
     document.documentElement.style.colorScheme = "";
-    delete window.lumoraDesktop;
+    delete window.noQuitLingoDesktop;
     vi.unstubAllGlobals();
   });
 
@@ -78,7 +78,7 @@ describe("WebThemeProvider", () => {
   it("follows live system changes while preserving system as user intent", () => {
     const systemColorScheme = installSystemColorScheme("dark");
     const setNativeTheme = vi.fn(async () => true);
-    window.lumoraDesktop = { setNativeTheme };
+    window.noQuitLingoDesktop = { setNativeTheme };
 
     render(
       <WebThemeProvider theme="system">
@@ -100,7 +100,7 @@ describe("WebThemeProvider", () => {
 
   it("synchronizes Electron native appearance when the bridge is available", () => {
     const setNativeTheme = vi.fn(async () => true);
-    window.lumoraDesktop = { setNativeTheme };
+    window.noQuitLingoDesktop = { setNativeTheme };
 
     render(
       <WebThemeProvider theme="dark">

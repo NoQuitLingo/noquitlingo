@@ -211,7 +211,7 @@ The Windows build runs its normal checks, confirms the installer is unsigned, an
   original retention lifetime and never freshens older entries. Do not relax the
   SQLite index's future-timestamp guard.
 
-- Contract source: `apps/desktop/src/shared/ipc.ts`, exposed as `window.lumoraDesktop`.
+- Contract source: `apps/desktop/src/shared/ipc.ts`, exposed as `window.noQuitLingoDesktop`.
 - Runtime/diagnostics APIs: `retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, `exportDiagnosticsBundle`.
 - Dialog/file APIs: `pickFileFromDialog`, `saveFileToDialog`, `saveFileToPath`, `readTextFile`, `writeTextFile`, `deletePath`, `pathExists`, `statPath`, `listDirectory`, `listDirectoryPage`.
 - `listDirectoryPage(directoryPath, after?)` returns `DesktopDirectoryPage` from
@@ -246,7 +246,7 @@ The Windows build runs its normal checks, confirms the installer is unsigned, an
 
 Podcast publisher playback, direct Podcast file downloads, and retained audiobook
 publisher downloads use Electron `net.request` through the nonpersistent
-`lumoralingo-public-audio` session. The session uses system proxy/PAC configuration,
+`noquitlingo-public-audio` session. The session uses system proxy/PAC configuration,
 disables disk caching, and omits cookies and session authentication. Publisher
 requests never carry renderer headers or application credentials.
 
@@ -411,15 +411,15 @@ readiness probe or a larger test timeout.
 When `frame: false` + custom titlebar are enabled, desktop layout must treat the titlebar as a viewport crop, not extra document spacing.
 
 - Do NOT use `body padding-top` as titlebar compensation while app content still uses `100vh/100dvh`; this double-counts height and creates ghost scrolling.
-- Pin the app root to the usable rectangle: `#root { position: fixed; top: var(--lumoralingo-titlebar-height); right: 0; bottom: 0; left: 0; }`.
+- Pin the app root to the usable rectangle: `#root { position: fixed; top: var(--noquitlingo-titlebar-height); right: 0; bottom: 0; left: 0; }`.
 - Keep document-level scrolling disabled (`html/body`) and let route content own scrolling inside the root viewport.
-- Any `min-height: calc(100dvh-...)` formula in web routes must subtract `var(--lumoralingo-titlebar-height, 0px)` to stay desktop-safe.
-- Fullscreen route wrappers should use a titlebar-aware viewport utility (for example `height: calc(100dvh - var(--lumoralingo-titlebar-height, 0px))`) instead of raw `100dvh`/`h-safe-viewport`.
+- Any `min-height: calc(100dvh-...)` formula in web routes must subtract `var(--noquitlingo-titlebar-height, 0px)` to stay desktop-safe.
+- Fullscreen route wrappers should use a titlebar-aware viewport utility (for example `height: calc(100dvh - var(--noquitlingo-titlebar-height, 0px))`) instead of raw `100dvh`/`h-safe-viewport`.
 - Renderer polish ordering matters: apply injected CSS first, then run geometry/titlebar script; parallel execution can trigger delayed root reflow and visible page jump.
 
 Quick debug checklist (desktop ghost scroll):
 
 - Confirm which layer scrolls (`html`, `body`, `#root`, or route container) via `scrollHeight > clientHeight`.
 - Verify titlebar offset is applied exactly once (either geometry crop or spacing, never both).
-- Check route-specific `100vh/100dvh` formulas for missing `--lumoralingo-titlebar-height` subtraction.
+- Check route-specific `100vh/100dvh` formulas for missing `--noquitlingo-titlebar-height` subtraction.
 - If layout shifts after initial paint (~1s), check desktop polish injection order (`insertCSS` before geometry `executeJavaScript`).

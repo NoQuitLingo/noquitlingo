@@ -692,7 +692,7 @@ export const FirstLearningSession: Story = {
 export const MobileFinishSheet: Story = {
   name: "5 · Mobile-width finish sheet",
   globals: {
-    viewport: { value: "lumoraMobileWeb", isRotated: false },
+    viewport: { value: "noQuitLingoMobileWeb", isRotated: false },
   },
   render: () => <ClipPlanFixture />,
 };

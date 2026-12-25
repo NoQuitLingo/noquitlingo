@@ -6,7 +6,7 @@ import {
   type MediaIndex,
 } from "@noquitlingo/shared/client-cache";
 
-export const WEB_MEDIA_DATABASE = "lumoralingo-client-media-index";
+export const WEB_MEDIA_DATABASE = "noquitlingo-client-media-index";
 const req = <T>(request: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);

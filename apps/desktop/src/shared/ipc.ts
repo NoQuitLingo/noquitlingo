@@ -60,7 +60,7 @@ export type ContextInspectorSurfaceRect = {
 
 export type ContextInspectorCursorPoint = { x: number; y: number };
 
-export type LumoraContextInspectorApi = {
+export type NoQuitLingoContextInspectorApi = {
   getState: () => Promise<CurrentActivityInspectorStateV1>;
   subscribe: (
     listener: (state: CurrentActivityInspectorStateV1) => void,
@@ -379,7 +379,7 @@ export type DesktopDirectoryPage =
       nextCursor: string;
     };
 
-export type LumoraDesktopApi = {
+export type NoQuitLingoDesktopApi = {
   updates?: {
     getState(): Promise<UpdateState | null>;
     dispatch(command: UpdateCommand): Promise<UpdateState | null>;

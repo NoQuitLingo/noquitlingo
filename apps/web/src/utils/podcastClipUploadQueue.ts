@@ -26,7 +26,7 @@ import {
 } from "./podcastClipAudio";
 
 const pendingStore = createStore(
-  "lumoralingo-podcast-clip-v1",
+  "noquitlingo-podcast-clip-v1",
   "pending-clip-uploads",
 );
 const OUTBOX_KEY_BASE = "podcast-clip-upload";

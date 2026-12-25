@@ -301,7 +301,7 @@ async function installDesktopSettings(page, settings) {
   if (!settings) return;
   const saved = await page.evaluate(async (value) => {
     localStorage.setItem("user_settings", JSON.stringify(value));
-    return window.lumoraDesktop?.saveSettingsSnapshot?.(value) ?? false;
+    return window.noQuitLingoDesktop?.saveSettingsSnapshot?.(value) ?? false;
   }, settings);
   assert.equal(saved, true, "Desktop performance settings were not saved");
 }
@@ -323,7 +323,7 @@ async function writeAppDataJson(page, relativePath, value) {
   const normalized = validateRelativeAppDataPath(relativePath);
   const written = await page.evaluate(
     async ({ content, relativePath: targetRelativePath }) => {
-      const desktop = window.lumoraDesktop;
+      const desktop = window.noQuitLingoDesktop;
       const appData = await desktop?.getSystemPath?.("appData");
       if (!desktop?.writeTextFile || !appData) return false;
       const separator = appData.includes("\\") ? "\\" : "/";
@@ -442,8 +442,8 @@ export async function runDesktopRoutePerformanceProbe(scenario) {
     timeline = createRequestTimeline(page);
 
     const runtime = await page.evaluate(async () => ({
-      info: await window.lumoraDesktop?.getRuntimeInfo?.(),
-      appData: await window.lumoraDesktop?.getSystemPath?.("appData"),
+      info: await window.noQuitLingoDesktop?.getRuntimeInfo?.(),
+      appData: await window.noQuitLingoDesktop?.getSystemPath?.("appData"),
     }));
     assert(runtime.info, "Desktop runtime info is unavailable");
     assert(runtime.appData, "Desktop app-data path is unavailable");

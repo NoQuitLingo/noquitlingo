@@ -145,7 +145,7 @@ describe("web useWordExplainer", () => {
   ] as const)(
     "keeps automatic lookup audio tied to %s with device availability %s",
     (policy, available, allowed) => {
-      vi.stubGlobal("lumoraDesktop", {
+      vi.stubGlobal("noQuitLingoDesktop", {
         localDictionaries: { available, request: vi.fn() },
       });
       sharedMocks.useWordExplainer.mockReturnValue({

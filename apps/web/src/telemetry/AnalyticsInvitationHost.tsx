@@ -77,7 +77,7 @@ export function AnalyticsInvitationHost() {
             unsubscribeConsent = next.consent.subscribe(inspect);
           }
           await navigator.locks.request(
-            "lumora:analytics:invitation:v1",
+            "noquitlingo:analytics:invitation:v1",
             { ifAvailable: true },
             async (lock) => {
               if (

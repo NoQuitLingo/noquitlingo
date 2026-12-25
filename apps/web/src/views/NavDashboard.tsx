@@ -893,7 +893,7 @@ function HomeDashboard() {
                   ? "flex min-h-full max-w-7xl items-center py-8"
                   : `max-w-6xl pb-12 pt-8 ${
                       isNoHistoryHomeState
-                        ? "lg:min-h-[calc(100dvh-9rem-var(--lumoralingo-titlebar-height,0px))]"
+                        ? "lg:min-h-[calc(100dvh-9rem-var(--noquitlingo-titlebar-height,0px))]"
                         : ""
                     }`
               }`}

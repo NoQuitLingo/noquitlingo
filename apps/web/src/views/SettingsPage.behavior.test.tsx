@@ -1439,11 +1439,11 @@ describe("SettingsPage Storybook opener", () => {
       logPath: "C:/logs",
     });
 
-    const originalBridge = window.lumoraDesktop;
+    const originalBridge = window.noQuitLingoDesktop;
     const writeClipboardText = vi.fn().mockResolvedValue(true);
-    window.lumoraDesktop = {
+    window.noQuitLingoDesktop = {
       writeClipboardText,
-    } as NonNullable<Window["lumoraDesktop"]>;
+    } as NonNullable<Window["noQuitLingoDesktop"]>;
     try {
       const { container } = renderSettingsPage();
       mockDesktopSettingsScroll(container);
@@ -1484,7 +1484,7 @@ describe("SettingsPage Storybook opener", () => {
         about.queryByRole("button", { name: "Send feedback" }),
       ).not.toBeInTheDocument();
     } finally {
-      window.lumoraDesktop = originalBridge;
+      window.noQuitLingoDesktop = originalBridge;
     }
   });
 
@@ -1918,15 +1918,15 @@ describe("SettingsPage Storybook opener", () => {
       settingsMocks.dictionaryListSources.mockReturnValue(backend.promise);
       const linked = Promise.withResolvers<LocalDictionaryResponse>();
       const request = vi.fn(() => linked.promise);
-      const bridge = window.lumoraDesktop;
-      window.lumoraDesktop = {
+      const bridge = window.noQuitLingoDesktop;
+      window.noQuitLingoDesktop = {
         ...bridge,
         localDictionaries: {
           available: true,
           request,
           subscribe: () => () => undefined,
         },
-      } as NonNullable<Window["lumoraDesktop"]>;
+      } as NonNullable<Window["noQuitLingoDesktop"]>;
       try {
         renderSettingsPage();
         const row = screen.getByRole("button", { name: "Dictionaries" });
@@ -1978,7 +1978,7 @@ describe("SettingsPage Storybook opener", () => {
         const count = mode === "cloud" ? 2 : 1;
         expect(await within(row).findByText(`${count} enabled`)).toBeVisible();
       } finally {
-        window.lumoraDesktop = bridge;
+        window.noQuitLingoDesktop = bridge;
       }
     },
   );
@@ -2729,15 +2729,15 @@ describe("SettingsPage Storybook opener", () => {
         },
       }),
     );
-    const originalBridge = window.lumoraDesktop;
-    window.lumoraDesktop = {
+    const originalBridge = window.noQuitLingoDesktop;
+    window.noQuitLingoDesktop = {
       ...originalBridge,
       localDictionaries: {
         available: true,
         request,
         subscribe: () => () => undefined,
       },
-    } as NonNullable<Window["lumoraDesktop"]>;
+    } as NonNullable<Window["noQuitLingoDesktop"]>;
     settingsMocks.dictionaryListSources.mockResolvedValue({
       items: ["first", "second"].map((id) => ({
         source_id: id,
@@ -2779,7 +2779,7 @@ describe("SettingsPage Storybook opener", () => {
         ),
       ).toBe(false);
     } finally {
-      window.lumoraDesktop = originalBridge;
+      window.noQuitLingoDesktop = originalBridge;
     }
   });
 

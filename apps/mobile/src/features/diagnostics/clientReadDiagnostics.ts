@@ -92,7 +92,7 @@ export function bindMobileClientReadDiagnostics(
     active?.handle.record(name, input);
   };
   const inspect = (query: Query) => {
-    const meta = record(query.meta?.lumoraClientRead);
+    const meta = record(query.meta?.noQuitLingoClientRead);
     if (!scope || meta?.scope !== scope) return;
     const domain = domainName(meta.domain);
     if (domain === "UNKNOWN") return;

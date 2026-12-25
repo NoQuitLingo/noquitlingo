@@ -42,7 +42,7 @@ import {
 import { resolveBackendResourceUrl } from "./mediaUrl";
 import { audiobookOwnerScopeHash } from "../services/audiobookOwnerFence";
 
-const DATABASE_NAME = "lumoralingo-audio-downloads-v1";
+const DATABASE_NAME = "noquitlingo-audio-downloads-v1";
 const DATABASE_VERSION = 3;
 const RECORDS_STORE = "records";
 const BINDINGS_STORE = "bindings";
@@ -87,7 +87,7 @@ const listeners = new Set<() => void>();
 let databasePromise: Promise<IDBDatabase> | null = null;
 const channel =
   typeof BroadcastChannel === "function"
-    ? new BroadcastChannel("lumora-audio-downloads-v1")
+    ? new BroadcastChannel("noquitlingo-audio-downloads-v1")
     : null;
 channel?.addEventListener("message", () => listeners.forEach((emit) => emit()));
 
@@ -171,7 +171,7 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
 export function supportsAudiobookDownloads(): boolean {
   return (
     typeof window !== "undefined" &&
-    typeof window.lumoraDesktop?.storeAudiobookDownload === "function"
+    typeof window.noQuitLingoDesktop?.storeAudiobookDownload === "function"
   );
 }
 
@@ -228,7 +228,9 @@ export async function admitAudiobookDownloadOwner(
     authService.getSessionScope() !== ownerScope
   )
     return;
-  await window.lumoraDesktop?.admitAudiobookDownloadOwner?.({ ownerScope });
+  await window.noQuitLingoDesktop?.admitAudiobookDownloadOwner?.({
+    ownerScope,
+  });
 }
 
 async function setOwnerAdmission(
@@ -280,7 +282,7 @@ export async function revokeAudiobookDownloadOwnerAdmission(
   if (!ownerScope) return;
   revokeCoverObjectUrls(ownerScope);
   const desktop =
-    typeof window === "undefined" ? undefined : window.lumoraDesktop;
+    typeof window === "undefined" ? undefined : window.noQuitLingoDesktop;
   await Promise.all([
     desktop?.revokeAudiobookDownloadOwner?.({ ownerScope }),
     setOwnerAdmission(ownerScope, false).catch(() => false),
@@ -579,7 +581,7 @@ function cacheName(ownerScope: string): string {
 }
 
 function stableCoverUrl(ownerScope: string, bookId: string): string {
-  return `/__lumora_desktop_audiobook_cover/${audiobookOwnerScopeHash(ownerScope)}/${encodeURIComponent(bookId)}`;
+  return `/__noquitlingo_desktop_audiobook_cover/${audiobookOwnerScopeHash(ownerScope)}/${encodeURIComponent(bookId)}`;
 }
 
 function isDesktopAudiobookStorageRef(storageRef: string): boolean {
@@ -767,7 +769,7 @@ export async function downloadAudiobookChapter({
   onProgress,
 }: DownloadChapterOptions): Promise<AudioDownloadRecord> {
   const desktop =
-    typeof window === "undefined" ? undefined : window.lumoraDesktop;
+    typeof window === "undefined" ? undefined : window.noQuitLingoDesktop;
   const desktopTransfer = desktop?.storeAudiobookDownload;
   if (!desktopTransfer)
     throw Object.assign(new Error("Audiobook downloads require Desktop"), {
@@ -1119,7 +1121,7 @@ export async function getAudiobookDownload(
     !isDesktopAudiobookStorageRef(record.storageRef)
   )
     return null;
-  const exists = await window.lumoraDesktop?.hasAudiobookDownload?.(
+  const exists = await window.noQuitLingoDesktop?.hasAudiobookDownload?.(
     desktopStorageIdentity(record),
   );
   if (!isCurrent()) return null;
@@ -1145,7 +1147,7 @@ export async function removeAudiobookDownload(
   if (!record) return false;
   const cache = await caches.open(cacheName(ownerScope));
   if (isDesktopAudiobookStorageRef(record.storageRef)) {
-    await window.lumoraDesktop?.removeAudiobookDownload?.(
+    await window.noQuitLingoDesktop?.removeAudiobookDownload?.(
       desktopStorageIdentity(record),
     );
   }
@@ -1217,7 +1219,7 @@ export async function getAudiobookOfflinePlaybackUrl(
   if (!(await hasAudiobookDownloadBinding(record.ownerScope)) || !isCurrent())
     return null;
   await admitAudiobookDownloadOwner(record.ownerScope);
-  const exists = await window.lumoraDesktop?.hasAudiobookDownload?.(
+  const exists = await window.noQuitLingoDesktop?.hasAudiobookDownload?.(
     desktopStorageIdentity(record),
   );
   return isCurrent() && exists ? record.storageRef : null;

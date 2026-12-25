@@ -39,7 +39,7 @@ export interface PageProgressStore {
   ): Promise<boolean>;
   keys(): Promise<string[]>;
 }
-export const PAGE_PROGRESS_PREFIX = "lumoralingo:page-bookmark:v1:";
+export const PAGE_PROGRESS_PREFIX = "noquitlingo:page-bookmark:v1:";
 export function pageProgressKey(identity: PageProgressIdentity): string {
   return (
     PAGE_PROGRESS_PREFIX +

@@ -272,7 +272,7 @@ export class DesktopDictionaryPresentation {
       if (request.method !== "GET") return blocked();
       const url = new URL(request.url);
       if (
-        url.protocol !== "lumora-dictionary:" ||
+        url.protocol !== "noquitlingo-dictionary:" ||
         url.hostname !== "assets" ||
         url.username ||
         url.password ||

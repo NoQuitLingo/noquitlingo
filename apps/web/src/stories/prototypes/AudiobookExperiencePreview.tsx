@@ -288,7 +288,7 @@ export function AudiobookExperiencePreview({
 
   return (
     <div
-      className="flex h-[calc(100dvh-var(--lumoralingo-titlebar-height,0px))] min-h-[600px] flex-col bg-surface-canvas font-sans text-text-primary"
+      className="flex h-[calc(100dvh-var(--noquitlingo-titlebar-height,0px))] min-h-[600px] flex-col bg-surface-canvas font-sans text-text-primary"
       onKeyDown={(event) => {
         if (event.key === "Escape") setConfirmation(undefined);
       }}

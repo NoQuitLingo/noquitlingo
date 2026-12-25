@@ -467,7 +467,7 @@ export async function verifyPackagedSidecars({
     mkdirSync(dictionaryResources, { recursive: true });
 
     const backendPort = await getFreeLoopbackPort();
-    const databasePath = join(runtimeRoot, "lumoralingo.sqlite");
+    const databasePath = join(runtimeRoot, "noquitlingo.sqlite");
     const backendBody = await runSidecarProbe({
       name: "backend sidecar",
       binaryPath: backendSidecar,

@@ -280,7 +280,7 @@ const getExplanationRequestKey = (payload: ExplainWordPayload) =>
   ]);
 
 const WEB_SETTINGS_STORAGE_KEY = "user_settings";
-const ZUSTAND_SETTINGS_STORAGE_KEY = "lumoralingo-settings";
+const ZUSTAND_SETTINGS_STORAGE_KEY = "noquitlingo-settings";
 
 const getPersistedDictionarySourceIds = (): string[] | undefined => {
   if (typeof window === "undefined") {

@@ -27,7 +27,7 @@ describe("audiobook owner fence", () => {
       configurable: true,
       value: { controller: { postMessage } },
     });
-    Object.defineProperty(window, "lumoraDesktop", {
+    Object.defineProperty(window, "noQuitLingoDesktop", {
       configurable: true,
       value: { revokeAudiobookDownloadOwner },
     });

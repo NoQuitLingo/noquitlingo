@@ -23,7 +23,7 @@ async function bootstrapWebApp() {
   try {
     const desktopSettings = challengePage
       ? undefined
-      : await window.lumoraDesktop?.getSettingsSnapshot?.();
+      : await window.noQuitLingoDesktop?.getSettingsSnapshot?.();
     desktopLocalePreference = desktopSettings?.uiLocalePreference;
   } catch {
     desktopLocalePreference = undefined;

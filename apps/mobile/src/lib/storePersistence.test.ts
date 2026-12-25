@@ -69,7 +69,7 @@ describe("Zustand persisted-store upgrade compatibility", () => {
     async (asyncReads) => {
       const storage = createStorage(
         {
-          "lumoralingo-settings": JSON.stringify({
+          "noquitlingo-settings": JSON.stringify({
             version: 1,
             state: {
               theme: "dark",
@@ -203,11 +203,11 @@ describe("Zustand persisted-store upgrade compatibility", () => {
       expect(Object.keys(saved.state.activeDownloads)).toEqual(["scope-b:42"]);
     });
     expect([...storage.values.keys()].sort()).toEqual([
-      "lumoralingo-settings",
+      "noquitlingo-settings",
       "podcast-downloads",
     ]);
     expect(
-      JSON.parse(storage.values.get("lumoralingo-settings")!),
+      JSON.parse(storage.values.get("noquitlingo-settings")!),
     ).toMatchObject({
       version: 1,
       state: { podcastSpeed: 1.25 },
@@ -281,7 +281,7 @@ describe("Zustand persisted-store upgrade compatibility", () => {
 
   it("does not reintroduce the retired unscoped auth snapshot", async () => {
     const storage = createStorage({
-      "lumoralingo-auth-store": JSON.stringify({
+      "noquitlingo-auth-store": JSON.stringify({
         version: 0,
         state: { user: { id: "obsolete-account", role: "admin" } },
       }),
@@ -302,14 +302,14 @@ describe("Zustand persisted-store upgrade compatibility", () => {
     expect(stores.useAuthStore.getState().user).toBeNull();
     await stores.useAuthStore.getState()._initialize();
     await vi.waitFor(() =>
-      expect(storage.values.has("lumoralingo-auth-store")).toBe(false),
+      expect(storage.values.has("noquitlingo-auth-store")).toBe(false),
     );
     expect(stores.useAuthStore.getState()).toMatchObject({
       user: null,
       isInitialized: true,
       displayUntil: null,
     });
-    expect(storage.getItem).not.toHaveBeenCalledWith("lumoralingo-auth-store");
+    expect(storage.getItem).not.toHaveBeenCalledWith("noquitlingo-auth-store");
     expect(storage.setItem).not.toHaveBeenCalled();
   });
 });

@@ -50,7 +50,7 @@ the capability opt-out. Native changes require a fresh shell, not an OTA update.
   Cancellation stops publication immediately; running jobs retain access and
   native cancellation tokens until actual completion.
 - WKWebView uses a fresh nonpersistent data store and a random page-scoped
-  `lumora-dictionary:` origin. The scheme handler resolves only approved logical
+  `noquitlingo-dictionary:` origin. The scheme handler resolves only approved logical
   resources; it never exposes the selected folder using `loadFileURL`.
 - Publisher HTML/CSS/JS runs without app message handlers, credentials, arbitrary
   file access, popups, downloads, or file-upload panels. CSP and native navigation

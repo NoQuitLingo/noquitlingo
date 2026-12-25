@@ -149,7 +149,7 @@ describe("LoginPage behavior", () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
-    delete window.lumoraDesktop;
+    delete window.noQuitLingoDesktop;
     authMocks.localOnly = false;
     authMocks.desktopCloud = "";
     authMocks.login.mockReset();
@@ -281,7 +281,9 @@ describe("LoginPage behavior", () => {
   it("discovers Desktop providers on the selected server and admits the callback to that server", async () => {
     const origin = "https://self-hosted.example.com";
     const session = { email: "mobile@example.com", user_id: 42, origin };
-    window.lumoraDesktop = {} as NonNullable<typeof window.lumoraDesktop>;
+    window.noQuitLingoDesktop = {} as NonNullable<
+      typeof window.noQuitLingoDesktop
+    >;
     localStorage.setItem(
       "user_settings",
       JSON.stringify({
@@ -500,7 +502,7 @@ describe("LoginPage behavior", () => {
     "offers invite-only signup only on connected Desktop (%s)",
     async (mode) => {
       if (mode !== "web")
-        window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+        window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
       authMocks.localOnly = mode === "local-only";
       localStorage.setItem(
         "user_settings",
@@ -532,7 +534,7 @@ describe("LoginPage behavior", () => {
   it("submits an invitation with the selected server's proof and allows an invalid code to be replaced", async () => {
     const user = userEvent.setup();
     const origin = "https://invite-only.example";
-    window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+    window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
     localStorage.setItem(
       "user_settings",
       JSON.stringify({
@@ -688,7 +690,7 @@ describe("LoginPage behavior", () => {
     "labels the Desktop Cloud pin at %s without changing its destination",
     async (pin, choice) => {
       const user = userEvent.setup();
-      window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+      window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
       authMocks.desktopCloud = "https://cloud.example";
       localStorage.setItem(
         "user_settings",
@@ -720,7 +722,7 @@ describe("LoginPage behavior", () => {
   );
 
   it("keeps a returning Desktop password login at its selected deployment", async () => {
-    window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+    window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
     vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", "https://pilot.example");
     const registry = authMocks.readAccountRegistry();
     authMocks.readAccountRegistry.mockReturnValue({
@@ -759,7 +761,7 @@ describe("LoginPage behavior", () => {
   it.each(["https://official.example", ""])(
     "resolves the official Desktop choice from the build configuration (%s)",
     async (officialOrigin) => {
-      window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+      window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
       vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", officialOrigin);
       vi.stubEnv("VITE_OFFICIAL_CLOUD_API_ORIGIN", "");
       try {
@@ -796,11 +798,11 @@ describe("LoginPage behavior", () => {
   );
 
   it("uses a desktop merged titlebar without authenticated navigation", () => {
-    window.lumoraDesktop = {
+    window.noQuitLingoDesktop = {
       minimizeWindow: vi.fn().mockResolvedValue(true),
       toggleMaximizeWindow: vi.fn().mockResolvedValue(true),
       closeWindow: vi.fn().mockResolvedValue(true),
-    } as typeof window.lumoraDesktop;
+    } as typeof window.noQuitLingoDesktop;
 
     render(
       <MemoryRouter>
@@ -812,7 +814,7 @@ describe("LoginPage behavior", () => {
       .getByRole("button", { name: "NoQuitLingo" })
       .closest("nav");
 
-    expect(titlebar).toHaveAttribute("data-lumoralingo-app-top-nav", "true");
+    expect(titlebar).toHaveAttribute("data-noquitlingo-app-top-nav", "true");
     expect(titlebar?.querySelector("img")?.getAttribute("src")).toBe(
       "/noquitlingo-icon-bubble.svg",
     );
@@ -826,21 +828,21 @@ describe("LoginPage behavior", () => {
       screen.getByRole("button", { name: "Close window" }),
     ).toBeInTheDocument();
     expect(
-      titlebar?.querySelector("[data-lumoralingo-top-nav-tabs]"),
+      titlebar?.querySelector("[data-noquitlingo-top-nav-tabs]"),
     ).toBeNull();
     expect(
-      titlebar?.querySelector("[data-lumoralingo-top-nav-account]"),
+      titlebar?.querySelector("[data-noquitlingo-top-nav-account]"),
     ).toBeNull();
     expect(titlebar?.parentElement?.className).toContain("pt-20");
   });
 
   it("uses the native macOS window buttons and moves the brand away from them", () => {
-    window.lumoraDesktop = {
+    window.noQuitLingoDesktop = {
       platform: "darwin",
       minimizeWindow: vi.fn().mockResolvedValue(true),
       toggleMaximizeWindow: vi.fn().mockResolvedValue(true),
       closeWindow: vi.fn().mockResolvedValue(true),
-    } as typeof window.lumoraDesktop;
+    } as typeof window.noQuitLingoDesktop;
 
     render(
       <MemoryRouter>
@@ -860,7 +862,7 @@ describe("LoginPage behavior", () => {
 
     const brandRail = screen
       .getByRole("button", { name: "NoQuitLingo" })
-      .closest("[data-lumoralingo-top-nav-brand]");
+      .closest("[data-noquitlingo-top-nav-brand]");
     expect(brandRail?.className ?? "").toContain("right-3");
     expect(brandRail?.className ?? "").not.toContain("left-3");
   });

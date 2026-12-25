@@ -178,8 +178,8 @@ async function storageEvidence(page: Page) {
         db.close();
       }
     };
-    const json = await readRows("lumoralingo-client-read-cache", "metadata");
-    const media = await readRows("lumoralingo-client-media-index", "entries");
+    const json = await readRows("noquitlingo-client-read-cache", "metadata");
+    const media = await readRows("noquitlingo-client-media-index", "entries");
     const rows = [...json, ...media];
     return {
       jsonEntries: json.length,

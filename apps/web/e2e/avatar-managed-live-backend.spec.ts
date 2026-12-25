@@ -231,7 +231,7 @@ test("real avatar picker, normalized private bytes, replacement and saved-accoun
         profile:
           button?.parentElement?.innerText ??
           document
-            .querySelector('[data-lumoralingo-account-avatar="true"]')
+            .querySelector('[data-noquitlingo-account-avatar="true"]')
             ?.closest("button")
             ?.getAttribute("aria-label") ??
           null,

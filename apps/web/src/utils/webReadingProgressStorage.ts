@@ -174,7 +174,7 @@ export function getWebReadingProgressStorage(): ReadingProgressStorage {
       const timer = setTimeout(() => controller.abort(), 5_000);
       try {
         return await locks.request(
-          `lumoralingo:reading-pending-lock:${scope}`,
+          `noquitlingo:reading-pending-lock:${scope}`,
           { mode: "exclusive", signal: controller.signal },
           work,
         );

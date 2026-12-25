@@ -1162,7 +1162,7 @@ export default function PdfReaderView() {
   ) : null;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--noquitlingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary">
       <PageProgressChoice
         conflict={reader.data.progressConflict}
         onChoose={async (choice) => {

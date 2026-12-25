@@ -13,11 +13,11 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 type OverlayFrameStyle = CSSProperties & {
-  "--lumoralingo-titlebar-height": string;
+  "--noquitlingo-titlebar-height": string;
 };
 
 const overlayFrameStyle: OverlayFrameStyle = {
-  "--lumoralingo-titlebar-height": "40px",
+  "--noquitlingo-titlebar-height": "40px",
   minHeight: "100dvh",
 };
 

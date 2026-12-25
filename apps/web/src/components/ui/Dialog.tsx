@@ -78,7 +78,7 @@ export const Dialog = ({
 
   return createPortal(
     <div
-      data-lumoralingo-dialog-root="true"
+      data-noquitlingo-dialog-root="true"
       className={`fixed inset-0 ${DIALOG_ROOT_Z_CLASS} flex justify-center ${
         isResponsiveSheet
           ? "items-end sm:items-center sm:p-4"

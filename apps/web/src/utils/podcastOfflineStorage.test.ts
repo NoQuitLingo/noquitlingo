@@ -586,7 +586,7 @@ describe("downloadEpisodeForRuntime", () => {
     vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
     getAccessTokenMock.mockResolvedValue(null);
     localStorage.setItem(
-      "lumoralingo:desktop-local-profile-id",
+      "noquitlingo:desktop-local-profile-id",
       "local-profile-1",
     );
     statDesktopPathMock

@@ -12,7 +12,7 @@ export function ReadingOpeningState({
     <main
       className={`${
         overlay
-          ? "fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] z-[100]"
+          ? "fixed inset-x-0 bottom-0 top-[var(--noquitlingo-titlebar-height,0px)] z-[100]"
           : "relative h-safe-viewport-titlebar"
       } flex items-center justify-center overflow-hidden bg-surface-canvas px-5 text-text-primary`}
     >

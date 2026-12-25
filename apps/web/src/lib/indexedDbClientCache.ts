@@ -16,7 +16,7 @@ import {
   type ClientCacheStorage,
 } from "@noquitlingo/shared/client-cache";
 
-const DATABASE_NAME = "lumoralingo-client-read-cache";
+const DATABASE_NAME = "noquitlingo-client-read-cache";
 const DATABASE_VERSION = CLIENT_CACHE_STORAGE_VERSION;
 const STORES = ["entries", "metadata", "scopes"];
 

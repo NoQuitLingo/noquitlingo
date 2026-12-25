@@ -381,7 +381,7 @@ export function OnboardingGuidesPrototype({
   return (
     <div
       data-onboarding-design={design}
-      className="flex min-h-[calc(100dvh-var(--lumoralingo-titlebar-height,0px))] flex-col bg-surface-canvas text-text-primary"
+      className="flex min-h-[calc(100dvh-var(--noquitlingo-titlebar-height,0px))] flex-col bg-surface-canvas text-text-primary"
     >
       <header className="border-b border-border-default bg-surface-card">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 lg:px-8">

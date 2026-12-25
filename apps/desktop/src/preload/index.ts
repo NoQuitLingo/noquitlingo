@@ -37,15 +37,15 @@ import type {
   DesktopProfileStoreStatus,
   DesktopSettingsPatch,
   DesktopSettingsSnapshot,
-  LumoraDesktopApi,
+  NoQuitLingoDesktopApi,
 } from "../shared/ipc";
 import { UPDATE_IPC_CHANNELS } from "../shared/ipc";
 import { MAIN_IPC_CHANNELS as IPC_CHANNELS } from "../shared/mainIpcChannels";
 
-const updates: LumoraDesktopApi["updates"] =
+const updates: NoQuitLingoDesktopApi["updates"] =
   process.isMainFrame &&
   location.protocol === "http:" &&
-  process.argv.includes(`--lumoralingo-update-origin=${location.origin}`)
+  process.argv.includes(`--noquitlingo-update-origin=${location.origin}`)
     ? {
         getState: () => ipcRenderer.invoke(UPDATE_IPC_CHANNELS.getState),
         dispatch: (command) =>
@@ -63,7 +63,7 @@ const updates: LumoraDesktopApi["updates"] =
       }
     : undefined;
 
-contextBridge.exposeInMainWorld("lumoraDesktop", {
+contextBridge.exposeInMainWorld("noQuitLingoDesktop", {
   ...(updates ? { updates } : {}),
   bindBackend: process.isMainFrame
     ? (slot, origin) =>
@@ -72,7 +72,7 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
   localDictionaries: {
     runtime: {
       available:
-        process.argv?.includes("--lumoralingo-dictionary-runtime=1") === true,
+        process.argv?.includes("--noquitlingo-dictionary-runtime=1") === true,
       request: (request) =>
         ipcRenderer.invoke(IPC_CHANNELS.dictionaryRuntimeRequest, request),
       subscribe: (listener) => {
@@ -89,7 +89,7 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       },
     },
     available:
-      process.argv?.includes("--lumoralingo-linked-dictionaries=1") === true,
+      process.argv?.includes("--noquitlingo-linked-dictionaries=1") === true,
     request: (request) =>
       ipcRenderer.invoke(IPC_CHANNELS.localDictionariesRequest, request),
     subscribe: (listener) => {
@@ -641,4 +641,4 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       );
     };
   },
-} satisfies LumoraDesktopApi);
+} satisfies NoQuitLingoDesktopApi);

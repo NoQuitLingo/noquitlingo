@@ -10,7 +10,7 @@ export function createIndexedDbReadingLock() {
   const open = () => {
     if (database) return database;
     const pending = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("lumoralingo-reading-business-lock", 1);
+      const request = indexedDB.open("noquitlingo-reading-business-lock", 1);
       let expired = false;
       const fail = () => {
         expired = true;

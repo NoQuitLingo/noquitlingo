@@ -54,7 +54,7 @@ description: Use when changing /nav information architecture, no-history onboard
 - Desktop setup progress is device-local and scoped to the admitted backend/account or Local-Only profile. Preserve existing checklist dismissals; failed or missing inventory is not proof of an empty Home, and removing content must not restart onboarding. Fully empty Home centers its borderless Setup guide heading/action and the uncropped showcase in a 38.2:61.8 split. Populated Desktop Home starts with collections when there is nothing to resume; do not add a redundant Home heading.
 - Desktop Welcome uses the same offline WebP screenshots as Mobile. Welcome and empty Home previews float gently up and down without lateral movement or changing their tilt. Stagger the Welcome pair so the screenshots don't move in lockstep. The orbit markers move on fixed rings. The previews are not controls, and reduced motion leaves the artwork static.
 - Mobile hero should avoid nested card stacks and extra chips; keep direct start actions primary.
-- `/nav` no-history desktop formulas that use `100dvh` (for example `min-h` guards) must subtract `var(--lumoralingo-titlebar-height, 0px)` to avoid frameless desktop ghost scrolling.
+- `/nav` no-history desktop formulas that use `100dvh` (for example `min-h` guards) must subtract `var(--noquitlingo-titlebar-height, 0px)` to avoid frameless desktop ghost scrolling.
 
 ## Podcast Entry from Home
 

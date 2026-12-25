@@ -115,7 +115,7 @@ async def test_full_restore_rebinds_only_local_locations_and_reads_original_byte
     coordinator.install_local_recovery(target, preview["stage_id"])
     settings = json.loads((target / "desktop-settings.json").read_text())
     restored_content = Path(settings["desktopContentDownloadDir"])
-    restored_database = target / "local/lumoralingo.sqlite"
+    restored_database = target / "local/noquitlingo.sqlite"
     after = _journal(restored_database)
     assert after[remote_id := "c" * 32] == before[remote_id]
     expected = dict(before[published.object_id])
@@ -234,7 +234,7 @@ async def test_invalid_local_reference_never_installs_active_state(
     preview = coordinator.stage_local_recovery(target, source["destination"])
     with pytest.raises(archive.RecoveryArchiveError, match=code):
         coordinator.install_local_recovery(target, preview["stage_id"])
-    assert not (target / "local/lumoralingo.sqlite").exists()
+    assert not (target / "local/noquitlingo.sqlite").exists()
     assert settings.read_bytes() == b'{"retained":"machine setting"}'
     assert _journal(source["business_database"]) == before
     coordinator.discard_local_recovery(target, preview["stage_id"])

@@ -79,7 +79,7 @@ try {
   await page.waitForURL(`${renderer}/`);
   const bind = (slot, base) =>
     page.evaluate(
-      ([key, url]) => window.lumoraDesktop.bindBackend(key, url),
+      ([key, url]) => window.noQuitLingoDesktop.bindBackend(key, url),
       [slot, base],
     );
   const read = (url, frame = page) =>

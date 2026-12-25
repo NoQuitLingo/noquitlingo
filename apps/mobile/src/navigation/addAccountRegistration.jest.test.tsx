@@ -101,7 +101,7 @@ const existingUser = {
 const newEmail = "new@example.com";
 const password = "fixture-pass-123";
 const verifiedScope = '["https://learning.example.com","canonical-account"]';
-const setupKey = `lumoralingo:home-setup:v1:${verifiedScope}`;
+const setupKey = `noquitlingo:home-setup:v1:${verifiedScope}`;
 const server = "https://learning.example.com";
 const openStatus = {
   registration_allowed: true,

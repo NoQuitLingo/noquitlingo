@@ -72,7 +72,7 @@ export function DictionaryHtmlView({
   // substitution even if a caller accidentally passes an unrelated app URL.
   if (
     url !== session.assetBase.slice(0, -6) + "document" ||
-    !url.startsWith("lumora-dictionary://assets/dictionary/")
+    !url.startsWith("noquitlingo-dictionary://assets/dictionary/")
   )
     return null;
   return (

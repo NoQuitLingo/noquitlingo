@@ -13,7 +13,7 @@ import {
   type ReviewWorkspaceInputData,
 } from "./workspaceData";
 
-const REVIEW_WORKSPACE_REFRESH_EVENT = "lumoralingo:review-workspace-refresh";
+const REVIEW_WORKSPACE_REFRESH_EVENT = "noquitlingo:review-workspace-refresh";
 export function requestReviewWorkspaceRefresh() {
   if (typeof window !== "undefined")
     window.dispatchEvent(new Event(REVIEW_WORKSPACE_REFRESH_EVENT));

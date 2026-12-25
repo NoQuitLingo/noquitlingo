@@ -353,7 +353,7 @@ for (const theme of ["light", "dark"] as const) {
       ["Settings", "/settings"],
     ]) {
       const button = page
-        .locator("[data-lumoralingo-top-nav-tabs]")
+        .locator("[data-noquitlingo-top-nav-tabs]")
         .getByRole("button", { name: label, exact: true });
       await button.hover();
       await expect(button).toHaveCSS("background-color", hoverColor);

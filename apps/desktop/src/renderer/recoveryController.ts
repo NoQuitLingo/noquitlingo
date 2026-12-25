@@ -10,7 +10,7 @@ interface RecoveryDesktopApi {
 
 interface RecoveryWindow {
   location: Pick<Location, "reload">;
-  lumoraDesktop?: RecoveryDesktopApi;
+  noQuitLingoDesktop?: RecoveryDesktopApi;
   close: () => void;
 }
 
@@ -37,7 +37,7 @@ export function initializeRecoveryController({
     return element as T;
   };
   const t = (id: MessageKey) => runtime.t(id);
-  const desktopApi = windowRef.lumoraDesktop || {};
+  const desktopApi = windowRef.noQuitLingoDesktop || {};
   const retryButton = byId<HTMLButtonElement>("retry");
   const exportButton = byId<HTMLButtonElement>("exportDiagnostics");
   const openLogsButton = byId<HTMLButtonElement>("openLogs");

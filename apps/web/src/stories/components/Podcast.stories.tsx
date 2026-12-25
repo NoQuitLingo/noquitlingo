@@ -510,7 +510,7 @@ function SwipeCardFixture() {
 
 export const EpisodeSwipeActions: Story = {
   globals: {
-    viewport: { value: "lumoraMobileWeb", isRotated: false },
+    viewport: { value: "noQuitLingoMobileWeb", isRotated: false },
   },
   parameters: {
     docs: {
@@ -734,7 +734,7 @@ export const PlayerBarDesktopFailed: Story = {
 
 export const PlayerBarMobileRecovering: Story = {
   globals: {
-    viewport: { value: "lumoraMobileWeb", isRotated: false },
+    viewport: { value: "noQuitLingoMobileWeb", isRotated: false },
   },
   parameters: {
     docs: { story: { inline: false, height: "520px" } },
@@ -855,7 +855,7 @@ export const PlayerBarLiveCaptions: Story = {
 
 export const PlayerBarMobileHubNoEpisode: Story = {
   globals: {
-    viewport: { value: "lumoraMobileWeb", isRotated: false },
+    viewport: { value: "noQuitLingoMobileWeb", isRotated: false },
   },
   parameters: {
     docs: { story: { inline: false, height: "420px" } },
@@ -879,7 +879,7 @@ export const PlayerBarMobileHubNoEpisode: Story = {
 
 export const PlayerBarMobileNowPlaying: Story = {
   globals: {
-    viewport: { value: "lumoraMobileWeb", isRotated: false },
+    viewport: { value: "noQuitLingoMobileWeb", isRotated: false },
   },
   parameters: {
     docs: { story: { inline: false, height: "520px" } },

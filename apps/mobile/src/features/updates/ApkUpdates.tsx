@@ -47,7 +47,7 @@ import { useMobileContentUploadSnapshot } from "../content-upload/MobileContentU
 import { useIsHomeSetupVisible } from "../nav/useHomeSetup";
 import { useMobileAssistantActive } from "../voice/mobileLiveAssistantEntry";
 
-const preferencesKey = "lumoralingo:apk-updates:v1";
+const preferencesKey = "noquitlingo:apk-updates:v1";
 
 function readPreferences(): unknown {
   try {

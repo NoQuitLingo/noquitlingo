@@ -57,7 +57,7 @@ vi.mock("./AccountMenu", async () => {
 afterEach(() => {
   cleanup();
   mockConfirmAccountRemoval.mockReset();
-  delete (window as { lumoraDesktop?: unknown }).lumoraDesktop;
+  delete (window as { noQuitLingoDesktop?: unknown }).noQuitLingoDesktop;
 });
 
 describe("AppTopNav localization", () => {
@@ -83,7 +83,7 @@ describe("AppTopNav localization", () => {
 describe("AppTopNav navigation", () => {
   it("renders the six desktop navigation tabs", () => {
     renderNav();
-    const tabRegion = document.querySelector("[data-lumoralingo-top-nav-tabs]");
+    const tabRegion = document.querySelector("[data-noquitlingo-top-nav-tabs]");
     expect(tabRegion?.querySelectorAll("button")).toHaveLength(6);
   });
 });
@@ -106,11 +106,11 @@ describe("AppTopNav brand", () => {
     const minimizeWindow = vi.fn().mockResolvedValue(true);
     const toggleMaximizeWindow = vi.fn().mockResolvedValue(true);
     const closeWindow = vi.fn().mockResolvedValue(true);
-    window.lumoraDesktop = {
+    window.noQuitLingoDesktop = {
       minimizeWindow,
       toggleMaximizeWindow,
       closeWindow,
-    } as typeof window.lumoraDesktop;
+    } as typeof window.noQuitLingoDesktop;
 
     renderNav();
 
@@ -128,17 +128,17 @@ describe("AppTopNav brand", () => {
       screen
         .getByRole("button", { name: "Minimize window" })
         .closest("nav")
-        ?.getAttribute("data-lumoralingo-app-top-nav"),
+        ?.getAttribute("data-noquitlingo-app-top-nav"),
     ).toBe("true");
   });
 
   it("uses native macOS controls and keeps the brand clear of traffic lights", () => {
-    window.lumoraDesktop = {
+    window.noQuitLingoDesktop = {
       platform: "darwin",
       minimizeWindow: vi.fn().mockResolvedValue(true),
       toggleMaximizeWindow: vi.fn().mockResolvedValue(true),
       closeWindow: vi.fn().mockResolvedValue(true),
-    } as typeof window.lumoraDesktop;
+    } as typeof window.noQuitLingoDesktop;
 
     renderNav();
 

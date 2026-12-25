@@ -17,7 +17,7 @@ const desktopMain = fileURLToPath(
 async function initializeCloudProfile(page, appOrigin) {
   await page.waitForURL((url) => url.origin === appOrigin);
   const runtime = await page.evaluate(async () => {
-    const shell = window.lumoraDesktop;
+    const shell = window.noQuitLingoDesktop;
     if (!shell?.getRuntimeInfo) return null;
     const info = await shell.getRuntimeInfo();
     const settings = {

@@ -21,7 +21,7 @@ Use this SOP when a flow must prove behavior inside the Electron shell, not only
 4. For full-page tests, serve `apps/web/dist` statically and fail unexpected `/api/**` routes.
 5. Launch Electron with `_electron.launch`, passing `LUMORALINGO_DESKTOP_WEB_URL` to the local server and disabling sidecars unless the test owns them.
 6. Wait for a deterministic, route-owned ready marker before interacting with the window. Do not use `networkidle` as a proxy for user-visible completion.
-7. Assert `window.lumoraDesktop.getRuntimeInfo()` exists and `runtimeInfo.appUrl` matches the configured URL.
+7. Assert `window.noQuitLingoDesktop.getRuntimeInfo()` exists and `runtimeInfo.appUrl` matches the configured URL.
 8. Seed required desktop settings, local storage, and deterministic browser APIs before navigating to the real route.
 9. Drive the user flow through Playwright keyboard/click APIs on the Electron window.
 10. Assert the final protocol or IPC side effect, not only visible UI.

@@ -152,7 +152,7 @@ export function PodcastRecentClipPanel({
         aria-label={t("player:actions.clip")}
         tabIndex={-1}
         data-podcast-recent-clip-panel="true"
-        className="fixed bottom-0 end-0 z-[80] flex max-h-[85dvh] w-full max-w-[100vw] flex-col overflow-hidden rounded-t-2xl border border-border bg-surface-card shadow-xl outline-none lg:bottom-4 lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+0.75rem)] lg:max-h-none lg:w-72 lg:max-w-[90vw] lg:rounded-s-2xl lg:rounded-tr-none lg:border-e-0"
+        className="fixed bottom-0 end-0 z-[80] flex max-h-[85dvh] w-full max-w-[100vw] flex-col overflow-hidden rounded-t-2xl border border-border bg-surface-card shadow-xl outline-none lg:bottom-4 lg:top-[calc(var(--noquitlingo-titlebar-height,0px)+0.75rem)] lg:max-h-none lg:w-72 lg:max-w-[90vw] lg:rounded-s-2xl lg:rounded-tr-none lg:border-e-0"
       >
         <div className="flex shrink-0 items-center gap-1 border-b border-border p-3">
           <div className="min-w-0 flex-1">

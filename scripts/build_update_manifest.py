@@ -36,7 +36,7 @@ def read_json(path: str):
 def release_inputs(client: str) -> tuple[str, dict]:
     if client == "desktop":
         config = read_json("apps/desktop/package.json")
-        minimum = config.get("lumoralingo", {}).get("minimumServerVersion")
+        minimum = config.get("noquitlingo", {}).get("minimumServerVersion")
         target = dict(platform="windows", arch="x64", distribution="nsis")
     else:
         config = read_json("apps/mobile/app.json")["expo"]

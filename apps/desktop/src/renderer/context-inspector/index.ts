@@ -21,7 +21,7 @@ const WINDOW_DRAG_THRESHOLD_PX = 5;
 const WINDOW_DRAG_MARGIN_PX = 16;
 
 const api = (() => {
-  const bridge = window.lumoraContextInspector;
+  const bridge = window.noQuitLingoContextInspector;
   if (!bridge) {
     throw new Error("Current Activity Inspector preload is unavailable.");
   }

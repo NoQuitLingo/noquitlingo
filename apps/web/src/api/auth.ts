@@ -45,8 +45,8 @@ import { signalAudiobookOwnerRevocation } from "../services/audiobookOwnerFence"
 import { createDesktopBackendTransport } from "./desktopBackend";
 
 const desktopTransport =
-  typeof window !== "undefined" && window.lumoraDesktop?.bindBackend
-    ? createDesktopBackendTransport(window.lumoraDesktop.bindBackend)
+  typeof window !== "undefined" && window.noQuitLingoDesktop?.bindBackend
+    ? createDesktopBackendTransport(window.noQuitLingoDesktop.bindBackend)
     : null;
 if (desktopTransport) authService.setBackendFetch(desktopTransport.fetch);
 

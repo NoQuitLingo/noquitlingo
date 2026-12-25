@@ -354,8 +354,8 @@ async function run() {
     );
 
     const runtimeInfo = await window.evaluate(async () =>
-      window.lumoraDesktop?.getRuntimeInfo
-        ? window.lumoraDesktop.getRuntimeInfo()
+      window.noQuitLingoDesktop?.getRuntimeInfo
+        ? window.noQuitLingoDesktop.getRuntimeInfo()
         : null,
     );
     assert(runtimeInfo, "runtime info should be exposed through preload");

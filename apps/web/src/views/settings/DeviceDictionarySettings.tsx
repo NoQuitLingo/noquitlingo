@@ -184,7 +184,7 @@ export function DeviceDictionarySettings({
   };
 } = {}) {
   const { t, formatter } = useI18n();
-  const port = window.lumoraDesktop?.localDictionaries;
+  const port = window.noQuitLingoDesktop?.localDictionaries;
   const model = useDeviceDictionaryCatalog(port?.available ? port : undefined);
   const [remove, setRemove] = useState<DeviceFolder>();
   const [selection, setSelection] = useState<Selection>();

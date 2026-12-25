@@ -194,7 +194,7 @@ export default function AppTopNav({
 
       const targetElement =
         target instanceof Element ? target : target.parentElement;
-      if (targetElement?.closest('[data-lumoralingo-dialog-root="true"]')) {
+      if (targetElement?.closest('[data-noquitlingo-dialog-root="true"]')) {
         return;
       }
 
@@ -223,13 +223,13 @@ export default function AppTopNav({
   return (
     <>
       <nav
-        data-lumoralingo-app-top-nav="true"
+        data-noquitlingo-app-top-nav="true"
         className="sticky top-0 z-50 hidden border-b border-surface-desktopCanvas bg-surface-desktopCanvas py-2.5 lg:block"
         style={desktopShell ? desktopDragRegionStyle : undefined}
       >
         <div className="relative flex min-h-10 w-full items-center px-5 lg:px-10">
           <div
-            data-lumoralingo-top-nav-brand="true"
+            data-noquitlingo-top-nav-brand="true"
             className={`absolute top-1/2 inline-flex -translate-y-1/2 items-center gap-2 ${
               isMacDesktop ? "right-3 lg:right-4" : "left-3 lg:left-4"
             }`}
@@ -242,7 +242,7 @@ export default function AppTopNav({
           </div>
 
           <div
-            data-lumoralingo-top-nav-tabs="true"
+            data-noquitlingo-top-nav-tabs="true"
             className="flex w-full justify-center"
           >
             <AppTopNavTabList
@@ -254,7 +254,7 @@ export default function AppTopNav({
           </div>
 
           <div
-            data-lumoralingo-top-nav-account="true"
+            data-noquitlingo-top-nav-account="true"
             className={`absolute top-1/2 hidden -translate-y-1/2 items-center gap-3 lg:flex ${
               isMacDesktop ? "right-16 lg:right-20" : "right-3 lg:right-4"
             }`}
@@ -275,7 +275,7 @@ export default function AppTopNav({
                 className="inline-flex cursor-pointer items-center overflow-hidden rounded-full border border-transparent bg-transparent p-1.5 transition-[background-color,border-color,padding] duration-200 group-hover/account-control:border-border-default group-hover/account-control:bg-surface-raised group-hover/account-control:px-3 group-focus-within/account-control:border-border-default group-focus-within/account-control:bg-surface-raised group-focus-within/account-control:px-3"
               >
                 <div
-                  data-lumoralingo-account-avatar="true"
+                  data-noquitlingo-account-avatar="true"
                   className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-action-primary-bg text-text-inverse ring-1 ring-border-default"
                 >
                   {avatarUrl ? (
@@ -289,7 +289,7 @@ export default function AppTopNav({
                   )}
                 </div>
                 <span
-                  data-lumoralingo-account-details="true"
+                  data-noquitlingo-account-details="true"
                   className="ms-0 inline-flex min-w-0 max-w-0 translate-x-1 items-center gap-2 overflow-hidden opacity-0 transition-[max-width,margin,opacity,transform] duration-200 ease-out rtl:-translate-x-1 group-hover/account-control:ms-2 group-hover/account-control:max-w-[9.5rem] group-hover/account-control:translate-x-0 group-hover/account-control:opacity-100 group-focus-within/account-control:ms-2 group-focus-within/account-control:max-w-[9.5rem] group-focus-within/account-control:translate-x-0 group-focus-within/account-control:opacity-100 motion-reduce:transition-none"
                 >
                   <span className="max-w-32 truncate whitespace-nowrap text-sm font-semibold text-text-primary">

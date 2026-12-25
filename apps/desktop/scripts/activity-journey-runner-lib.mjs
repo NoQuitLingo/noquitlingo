@@ -654,7 +654,7 @@ function createInspectorRecorder(inspector, maxUpdates) {
         window.__lumoraActivityJourneyDroppedUpdates = 0;
         window.__lumoraActivityJourneyTotalUpdates = 0;
         window.__lumoraActivityJourneyUnsubscribe =
-          window.lumoraContextInspector.subscribe((state) => {
+          window.noQuitLingoContextInspector.subscribe((state) => {
             const updates = window.__lumoraActivityJourneyUpdates ?? [];
             updates.push(state);
             window.__lumoraActivityJourneyTotalUpdates =
@@ -671,7 +671,7 @@ function createInspectorRecorder(inspector, maxUpdates) {
       started = true;
     },
     read: () =>
-      inspector.evaluate(() => window.lumoraContextInspector.getState()),
+      inspector.evaluate(() => window.noQuitLingoContextInspector.getState()),
     reset: () =>
       inspector.evaluate(() => {
         window.__lumoraActivityJourneyUpdates = [];
@@ -938,18 +938,22 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
       startUrl.origin,
       timeoutMs,
     );
-    await page.waitForFunction(() => Boolean(window.lumoraDesktop), undefined, {
-      timeout: timeoutMs,
-    });
+    await page.waitForFunction(
+      () => Boolean(window.noQuitLingoDesktop),
+      undefined,
+      {
+        timeout: timeoutMs,
+      },
+    );
     await inspector.waitForFunction(
-      () => Boolean(window.lumoraContextInspector),
+      () => Boolean(window.noQuitLingoContextInspector),
       undefined,
       { timeout: timeoutMs },
     );
 
     const runtime = await page.evaluate(async () => ({
-      info: await window.lumoraDesktop?.getRuntimeInfo?.(),
-      appData: await window.lumoraDesktop?.getSystemPath?.("appData"),
+      info: await window.noQuitLingoDesktop?.getRuntimeInfo?.(),
+      appData: await window.noQuitLingoDesktop?.getSystemPath?.("appData"),
     }));
     assert(runtime.info, "Desktop runtime info is unavailable");
     assert(runtime.appData, "Desktop app-data path is unavailable");
@@ -977,7 +981,9 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
     };
     const settingsSaved = await page.evaluate(async (settings) => {
       localStorage.setItem("user_settings", JSON.stringify(settings));
-      return window.lumoraDesktop?.saveSettingsSnapshot?.(settings) ?? false;
+      return (
+        window.noQuitLingoDesktop?.saveSettingsSnapshot?.(settings) ?? false
+      );
     }, runtimeSettings);
     assert.equal(
       settingsSaved,
@@ -985,9 +991,13 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
       "Unable to seed Desktop runtime settings",
     );
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => Boolean(window.lumoraDesktop), undefined, {
-      timeout: timeoutMs,
-    });
+    await page.waitForFunction(
+      () => Boolean(window.noQuitLingoDesktop),
+      undefined,
+      {
+        timeout: timeoutMs,
+      },
+    );
 
     recorder = createInspectorRecorder(
       inspector,
@@ -999,7 +1009,7 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
     const waitForPrimary = (expected, waitTimeoutMs = timeoutMs) =>
       inspector.waitForFunction(
         async (criteria) => {
-          const state = await window.lumoraContextInspector.getState();
+          const state = await window.noQuitLingoContextInspector.getState();
           const primary = state.context.ongoing.primary;
           return (
             (criteria.sourceId === undefined ||

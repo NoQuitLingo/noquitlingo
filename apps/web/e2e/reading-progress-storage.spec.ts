@@ -172,7 +172,7 @@ for (const operation of ["acknowledge", "prepare"] as const) {
         peer.evaluate(async () => {
           const state = await navigator.locks.query();
           return state.pending?.filter((lock) =>
-            lock.name?.startsWith("lumoralingo:reading-pending-lock:"),
+            lock.name?.startsWith("noquitlingo:reading-pending-lock:"),
           ).length;
         }),
       )
@@ -204,7 +204,7 @@ test("an expired cross-tab lock retains its write-ahead receipt without late con
   await peer.clock.install();
   await primary.evaluate((h) => {
     void navigator.locks.request(
-      `lumoralingo:reading-pending-lock:${h.binding.pendingPrefix}`,
+      `noquitlingo:reading-pending-lock:${h.binding.pendingPrefix}`,
       async () => {
         h.observed = true;
         await new Promise<void>((done) => {

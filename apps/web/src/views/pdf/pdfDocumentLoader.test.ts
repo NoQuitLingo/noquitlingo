@@ -228,7 +228,7 @@ describe("PDF.js optional delivery", () => {
   );
 
   it("uses the account-bound transport for Desktop ranges without putting its bearer in the asset URL", async () => {
-    vi.stubGlobal("window", { lumoraDesktop: { bindBackend: vi.fn() } });
+    vi.stubGlobal("window", { noQuitLingoDesktop: { bindBackend: vi.fn() } });
     await loadPdfDocument("pdf:book:0", "document");
     expect(mocks.buildContentAssetUrl).toHaveBeenCalledWith(
       "pdf:book:0",

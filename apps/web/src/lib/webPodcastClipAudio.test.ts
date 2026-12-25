@@ -66,7 +66,7 @@ beforeEach(() => {
     mtimeMs: 10,
   });
   shell.deletePath.mockResolvedValue(true);
-  vi.stubGlobal("window", { lumoraDesktop: shell });
+  vi.stubGlobal("window", { noQuitLingoDesktop: shell });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -234,7 +234,7 @@ describe("Desktop Clip audio directory listing", () => {
 
   it("refuses an older shell through the real owner without consulting its array API", async () => {
     const { listDirectoryPage: _unused, ...oldShell } = shell;
-    vi.stubGlobal("window", { lumoraDesktop: oldShell });
+    vi.stubGlobal("window", { noQuitLingoDesktop: oldShell });
     shell.listDirectory.mockResolvedValue([entry(key(1))]);
     const { storage, owner, context, clip } = ownerFixture();
     const remove = vi.spyOn(storage.files, "remove"),

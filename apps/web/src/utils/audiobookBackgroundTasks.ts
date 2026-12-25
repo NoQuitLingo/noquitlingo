@@ -13,7 +13,7 @@ export function audiobookTranscriptionTaskId(bookId: string, trackId: string) {
 }
 
 function activityPlatform() {
-  return typeof window !== "undefined" && window.lumoraDesktop
+  return typeof window !== "undefined" && window.noQuitLingoDesktop
     ? ("desktop" as const)
     : ("web" as const);
 }

@@ -88,14 +88,14 @@ beforeEach(async () => {
   // Match the Node Fetch/Response implementation used by this jsdom harness.
   vi.stubGlobal("Blob", NodeBlob);
   vi.stubGlobal("BroadcastChannel", undefined);
-  window.lumoraDesktop = {
+  window.noQuitLingoDesktop = {
     storeAudiobookDownload: mocks.store,
     hasAudiobookDownload: mocks.exists,
     removeAudiobookDownload: mocks.remove,
     admitAudiobookDownloadOwner: mocks.admit,
     revokeAudiobookDownloadOwner: mocks.revoke,
     cancelAudiobookDownload: mocks.cancel,
-  } as unknown as Window["lumoraDesktop"];
+  } as unknown as Window["noQuitLingoDesktop"];
   payloads = new Map();
   vi.stubGlobal("caches", {
     open: async () => ({
@@ -123,7 +123,7 @@ beforeEach(async () => {
   downloads = await import("./audiobookDownloads");
 });
 afterEach(() => {
-  delete window.lumoraDesktop;
+  delete window.noQuitLingoDesktop;
   vi.unstubAllGlobals();
 });
 
@@ -308,7 +308,7 @@ describe("Desktop audiobook manifest publication", () => {
   );
 
   it("ordinary browsers cannot acquire or admit audiobook payloads", async () => {
-    delete window.lumoraDesktop;
+    delete window.noQuitLingoDesktop;
     expect(downloads.supportsAudiobookDownloads()).toBe(false);
     await expect(
       downloads.downloadAudiobookChapter({ book, chapter }),

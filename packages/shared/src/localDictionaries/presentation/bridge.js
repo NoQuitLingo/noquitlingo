@@ -5,7 +5,7 @@
   var presentationId = script.getAttribute("data-presentation");
   var capability = script.getAttribute("data-capability");
   var themeStyle = document.getElementById("ld-theme");
-  var nativeBridge = window.LumoraDictionaryNative;
+  var nativeBridge = window.NoQuitLingoDictionaryNative;
   var scrollTimer = null;
   var audio = null;
   var retired = false;

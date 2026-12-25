@@ -5,7 +5,7 @@ import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
  * account/server settings. No remote-source discovery is mounted here. */
 export default function DeviceDictionarySettingsPage() {
   const { t } = useI18n();
-  if (window.lumoraDesktop?.localDictionaries?.available !== true)
+  if (window.noQuitLingoDesktop?.localDictionaries?.available !== true)
     return <Navigate to="/login" replace />;
   return (
     <main className="h-full overflow-y-auto bg-surface-canvas px-4 py-6 text-text-primary">

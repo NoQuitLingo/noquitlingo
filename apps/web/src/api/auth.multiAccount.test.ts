@@ -43,7 +43,7 @@ function pilotRenderer() {
   };
   vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", "https://native.test/");
   vi.stubGlobal("location", new URL("https://web.test/login"));
-  vi.stubGlobal("window", { lumoraDesktop: {}, localStorage: storage });
+  vi.stubGlobal("window", { noQuitLingoDesktop: {}, localStorage: storage });
   return storage;
 }
 

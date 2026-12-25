@@ -181,7 +181,7 @@ export const getComicScrollTargetTop = ({
 };
 
 export const getComicReaderModeStorageKey = (itemId: string) =>
-  `lumoralingo:comic-reader-mode:${itemId}`;
+  `noquitlingo:comic-reader-mode:${itemId}`;
 
 export const getComicPageIndexesToLoad = ({
   currentIndex,

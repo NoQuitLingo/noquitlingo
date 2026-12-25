@@ -2355,7 +2355,7 @@ export function ComicReaderShell({
               className={
                 fitMode === "width"
                   ? "mx-auto h-auto w-full max-w-5xl rounded-lg bg-surface-canvas object-contain shadow-2xl transition-opacity duration-200"
-                  : "mx-auto max-h-[calc(100dvh-9.5rem-var(--lumoralingo-titlebar-height,0px))] max-w-full rounded-lg bg-surface-canvas object-contain shadow-2xl transition-opacity duration-200"
+                  : "mx-auto max-h-[calc(100dvh-9.5rem-var(--noquitlingo-titlebar-height,0px))] max-w-full rounded-lg bg-surface-canvas object-contain shadow-2xl transition-opacity duration-200"
               }
             >
               {({

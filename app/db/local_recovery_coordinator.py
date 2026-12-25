@@ -447,8 +447,8 @@ def _run_locked_operation(root: Path, request: dict) -> dict:
             roots["dictionary"] = Path(dictionary)
             _dictionary_references(roots["dictionary"], lambda: None)
         return create_recovery_archive(
-            business_database=_owned(root, "local", "lumoralingo.sqlite"),
-            profile_database=_owned(root, "lumoralingo.sqlite"),
+            business_database=_owned(root, "local", "noquitlingo.sqlite"),
+            profile_database=_owned(root, "noquitlingo.sqlite"),
             roots=roots,
             destination=Path(values["destination"]),
             expected_profile_id=values["profile_id"],

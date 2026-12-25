@@ -463,7 +463,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     await page.evaluate(async () =>
       (await indexedDB.databases()).map((database) => database.name),
     ),
-  ).not.toContain("lumoralingo-client-read-cache");
+  ).not.toContain("noquitlingo-client-read-cache");
   expect(await page.evaluate(() => localStorage.getItem("access_token"))).toBe(
     "unrelated-browser-token",
   );

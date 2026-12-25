@@ -35,8 +35,9 @@ const options = (
 ) => ({
   queryKey: key,
   meta: {
-    lumoraClientRead: {
-      ...clientReadQueryMeta(owner, "reading-core", shape).lumoraClientRead,
+    noQuitLingoClientRead: {
+      ...clientReadQueryMeta(owner, "reading-core", shape)
+        .noQuitLingoClientRead,
       domain,
     },
   },
@@ -257,7 +258,10 @@ describe("Preview cache query diagnostics", () => {
         .fetchQuery({
           ...queryOptions,
           meta: {
-            lumoraClientRead: { ...queryOptions.meta.lumoraClientRead, shape },
+            noQuitLingoClientRead: {
+              ...queryOptions.meta.noQuitLingoClientRead,
+              shape,
+            },
           },
         })
         .catch(() => undefined);

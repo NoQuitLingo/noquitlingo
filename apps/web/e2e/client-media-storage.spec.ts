@@ -95,7 +95,7 @@ test("real Cache Storage/IndexedDB restore images across reload and fence accoun
       result,
       usage: await storage.usage(),
       files: (
-        await (await caches.open("lumoralingo-client-media-files-v1")).keys()
+        await (await caches.open("noquitlingo-client-media-files-v1")).keys()
       ).length,
       download: await (
         await (
@@ -243,7 +243,7 @@ test("unchanged 200 and 304 preserve the same Blob URI through real storage and 
           revoked,
           files: (
             await (
-              await caches.open("lumoralingo-client-media-files-v1")
+              await caches.open("noquitlingo-client-media-files-v1")
             ).keys()
           ).length,
         };

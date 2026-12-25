@@ -92,7 +92,7 @@ const StudyingView = ({
   );
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col bg-surface-canvas text-text-primary font-mono overflow-hidden">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--noquitlingo-titlebar-height,0px)] flex flex-col bg-surface-canvas text-text-primary font-mono overflow-hidden">
       {/* Background Ambient */}
       <div className="fixed inset-0 pointer-events-none z-0">
         <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-action-primary-bg/5 blur-[120px] rounded-full" />

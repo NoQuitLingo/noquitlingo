@@ -106,7 +106,7 @@ export function getWebClientCache(): ClientReadCache {
   });
   const localData = bindLocalDataRuntime(cache, async () => {
     if (isDesktopRuntime()) {
-      const bridge = window.lumoraDesktop?.localData;
+      const bridge = window.noQuitLingoDesktop?.localData;
       if (!bridge) throw new Error("Local data unavailable");
       return {
         ...bridge,

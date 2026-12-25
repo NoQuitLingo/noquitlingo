@@ -116,7 +116,7 @@ useEffect(() => {
 - Use a fixed root shell, preserving the title-bar offset in the Desktop shell:
 
 ```tsx
-<div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none">
+<div className="fixed inset-x-0 bottom-0 top-[var(--noquitlingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none">
 ```
 
 - Lock `html/body` scrolling on mount and restore it on unmount. If necessary, first call `window.scrollTo(0, 0)` to clear an inherited scroll position.

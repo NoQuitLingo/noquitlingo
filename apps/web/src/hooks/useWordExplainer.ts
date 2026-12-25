@@ -95,8 +95,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const devicePort =
     typeof window !== "undefined" &&
-    window.lumoraDesktop?.localDictionaries?.available
-      ? window.lumoraDesktop.localDictionaries
+    window.noQuitLingoDesktop?.localDictionaries?.available
+      ? window.noQuitLingoDesktop.localDictionaries
       : undefined;
   const dictionaryReader = useMemo(() => {
     const remote = createCachedDictionaryReader(getWebClientCache(), authFetch);

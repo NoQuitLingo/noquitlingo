@@ -24,7 +24,7 @@ import type {
   NanoSpeechResponse,
 } from "./nanoSpeechProtocol";
 
-const CACHE_NAME = "lumoralingo-nano-speech-v1";
+const CACHE_NAME = "noquitlingo-nano-speech-v1";
 const resources = [
   ...Object.entries(NANO_ARTIFACTS).map(([id, asset]) => ({ id, ...asset })),
   { id: "frontend", url: frontendUrl, ...NANO_ENGLISH_FRONTEND },

@@ -48,7 +48,7 @@ it("keeps navigation and a Stats skeleton usable while cold chart modules are pe
   );
   const tabs = () =>
     within(
-      container.querySelector("[data-lumoralingo-top-nav-tabs]") as HTMLElement,
+      container.querySelector("[data-noquitlingo-top-nav-tabs]") as HTMLElement,
     );
   await user.click(tabs().getByRole("button", { name: "Stats" }));
   expect(await screen.findAllByTestId("stats-kpi-skeleton")).toHaveLength(4);

@@ -94,7 +94,7 @@ pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
 
 ## Desktop API Bridge (Preload)
 
-Renderer gets a scoped `window.lumoraDesktop` API:
+Renderer gets a scoped `window.noQuitLingoDesktop` API:
 
 - `retryLoad()`
 - `upsertTask(task)` / `removeTask(taskId)` / `listTasks()` / `clearTasks()`

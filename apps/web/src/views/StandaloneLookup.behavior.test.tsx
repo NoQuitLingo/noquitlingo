@@ -98,21 +98,21 @@ const openLookup = () =>
   );
 afterEach(() => {
   cleanup();
-  delete window.lumoraDesktop;
+  delete window.noQuitLingoDesktop;
   localStorage.clear();
 });
 
 it("looks up exact expressions without showing or updating search history", async () => {
-  const historyKey = `lumoralingo:standalone-lookup:v1::${admission.scope}`;
+  const historyKey = `noquitlingo:standalone-lookup:v1::${admission.scope}`;
   const oldHistory = JSON.stringify(["a previous expression"]);
   localStorage.setItem(historyKey, oldHistory);
-  window.lumoraDesktop = {
+  window.noQuitLingoDesktop = {
     localDictionaries: {
       available: true,
       request,
       subscribe: () => () => undefined,
     },
-  } as NonNullable<Window["lumoraDesktop"]>;
+  } as NonNullable<Window["noQuitLingoDesktop"]>;
   const submit = () =>
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
   const searchFor = (term: string) => {
@@ -153,13 +153,13 @@ it("keeps a failed lookup quiet and retries the same expression through Search",
     return request(input);
   });
   let recovered = false;
-  window.lumoraDesktop = {
+  window.noQuitLingoDesktop = {
     localDictionaries: {
       available: true,
       request: lookup,
       subscribe: () => () => undefined,
     },
-  } as NonNullable<Window["lumoraDesktop"]>;
+  } as NonNullable<Window["noQuitLingoDesktop"]>;
   openLookup();
   const search = screen.getByRole("button", { name: "Search" });
   fireEvent.change(screen.getByRole("searchbox"), {

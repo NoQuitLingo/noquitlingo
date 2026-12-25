@@ -43,7 +43,7 @@ async function readCanonicalBookmark(
       const keys: string[] = await storage.readReadingProgressKeys();
       const key = keys.find(
         (key) =>
-          key.startsWith("lumoralingo:reading-bookmark:v1:") &&
+          key.startsWith("noquitlingo:reading-bookmark:v1:") &&
           key.endsWith(`:${encodeURIComponent(sourceId)}:${revision}`),
       );
       return key ? JSON.parse(await storage.getItem(key)) : null;

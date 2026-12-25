@@ -37,7 +37,7 @@ beforeEach(() => {
 describe("Reading business outbox receipts", () => {
   it("freezes account/backend identity and rejects noncanonical scopes", () => {
     expect(key).toBe(
-      "lumoralingo:content-progress-pending:v1:account-a:https%3A%2F%2Freader.test:epub:epub%3Abook%3A1",
+      "noquitlingo:content-progress-pending:v1:account-a:https%3A%2F%2Freader.test:epub:epub%3Abook%3A1",
     );
     expect(() =>
       createReadingProgressBinding(

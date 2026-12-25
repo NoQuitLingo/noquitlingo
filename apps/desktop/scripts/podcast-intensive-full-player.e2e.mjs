@@ -752,8 +752,8 @@ async function run() {
     );
 
     const runtimeInfo = await window.evaluate(async () =>
-      window.lumoraDesktop?.getRuntimeInfo
-        ? window.lumoraDesktop.getRuntimeInfo()
+      window.noQuitLingoDesktop?.getRuntimeInfo
+        ? window.noQuitLingoDesktop.getRuntimeInfo()
         : null,
     );
     assert(runtimeInfo, "runtime info should be exposed through preload");
@@ -761,7 +761,7 @@ async function run() {
     assert.equal(runtimeInfo.backendMode, "off");
 
     const configured = await window.evaluate(async () => {
-      const shell = window.lumoraDesktop;
+      const shell = window.noQuitLingoDesktop;
       if (!shell?.saveSettingsSnapshot) return false;
       const settings = {
         desktopRuntimeMode: "cloud",

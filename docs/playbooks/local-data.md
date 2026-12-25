@@ -55,7 +55,7 @@ The delivery coverage table is in
   of the Python sidecar. Reads and writes share its transaction queue; transaction
   callbacks use the private connection so readers cannot observe intermediate rows.
   Renderer access uses bounded, validated typed IPC, never SQL.
-- Browser uses the separate `lumoralingo-client-data` IndexedDB database. Read/write
+- Browser uses the separate `noquitlingo-client-data` IndexedDB database. Read/write
   transactions request strict durability; unavailable storage cannot become an
   in-memory successful save.
 - Business records, pending operations and sync checkpoints have no TTL. Normal

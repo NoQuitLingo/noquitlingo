@@ -16,7 +16,7 @@ interface BuildContentAssetOptions extends ResolveBackendResourceOptions {
 
 const ACCESS_TOKEN_STORAGE_KEY = "access_token";
 const DESKTOP_LOCAL_PROFILE_STORAGE_KEY =
-  "lumoralingo:desktop-local-profile-id";
+  "noquitlingo:desktop-local-profile-id";
 const LOCAL_PROFILE_QUERY_PARAM = "local_profile_id";
 
 type LocalProfileLike = {

@@ -171,10 +171,10 @@
   }
 
   /* Safe viewport that subtracts desktop titlebar inset when present.
-     On web/mobile, --lumoralingo-titlebar-height defaults to 0px. */
+     On web/mobile, --noquitlingo-titlebar-height defaults to 0px. */
   .h-safe-viewport-titlebar {
-    height: calc(100vh - var(--lumoralingo-titlebar-height, 0px));
-    height: calc(100dvh - var(--lumoralingo-titlebar-height, 0px));
+    height: calc(100vh - var(--noquitlingo-titlebar-height, 0px));
+    height: calc(100dvh - var(--noquitlingo-titlebar-height, 0px));
   }
 
   /* Grid Background Pattern */

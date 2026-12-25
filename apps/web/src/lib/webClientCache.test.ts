@@ -37,7 +37,7 @@ afterEach(async () => {
 
 it("restores a Desktop checkpoint conflict as a local-data error without publishing a commit", async () => {
   platform.desktop = true;
-  vi.stubGlobal("lumoraDesktop", {
+  vi.stubGlobal("noQuitLingoDesktop", {
     localData: {
       admit: async () => 1,
       apply: async () => ({ status: "conflict" }),

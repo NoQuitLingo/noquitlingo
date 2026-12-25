@@ -202,7 +202,7 @@ export function createActivityContractHarness({
   let started = false;
 
   const read = () =>
-    inspector.evaluate(() => window.lumoraContextInspector.getState());
+    inspector.evaluate(() => window.noQuitLingoContextInspector.getState());
 
   const readUpdates = () =>
     inspector.evaluate(() => window.__lumoraActivityContractUpdates ?? []);
@@ -231,7 +231,7 @@ export function createActivityContractHarness({
         window.__lumoraActivityContractUnsubscribe?.();
         window.__lumoraActivityContractUpdates = [];
         window.__lumoraActivityContractUnsubscribe =
-          window.lumoraContextInspector.subscribe((state) => {
+          window.noQuitLingoContextInspector.subscribe((state) => {
             const updates = window.__lumoraActivityContractUpdates ?? [];
             updates.push(state);
             if (updates.length > maxUpdates) {

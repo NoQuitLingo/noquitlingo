@@ -111,7 +111,7 @@ describe("ReaderView visible sentence ownership", () => {
     authService.setSessionScope(scope);
     renderer.publishOnMount = true;
     renderer.publish = null;
-    window.localStorage.removeItem("lumoralingo:reading-guide:v1:dismissed");
+    window.localStorage.removeItem("noquitlingo:reading-guide:v1:dismissed");
     vi.stubGlobal(
       "IntersectionObserver",
       class {

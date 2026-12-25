@@ -248,16 +248,18 @@ async function start(userData) {
   await page.waitForFunction(
     (expectedOrigin) =>
       location.origin === expectedOrigin &&
-      Boolean(window.lumoraDesktop?.getLocalProfile),
+      Boolean(window.noQuitLingoDesktop?.getLocalProfile),
     origin,
     { timeout: 90_000 },
   );
-  const info = await page.evaluate(() => window.lumoraDesktop.getRuntimeInfo());
+  const info = await page.evaluate(() =>
+    window.noQuitLingoDesktop.getRuntimeInfo(),
+  );
   assert.equal(await application.evaluate(({ app }) => app.isPackaged), true);
   assert.equal(info.backendMode, "sidecar");
   assert.equal(info.dictionaryMode, "sidecar");
   const profile = await page.evaluate(() =>
-    window.lumoraDesktop.getLocalProfile(),
+    window.noQuitLingoDesktop.getLocalProfile(),
   );
   assert.ok(profile?.localProfileId);
   return profile;
@@ -389,7 +391,7 @@ try {
   ];
   await page.evaluate(
     async ({ scopes, corruptCache }) => {
-      const { clientCache, mediaCache } = window.lumoraDesktop;
+      const { clientCache, mediaCache } = window.noQuitLingoDesktop;
       const now = Date.now();
       const bytes = Uint8Array.from(
         atob(
@@ -446,12 +448,12 @@ try {
   });
   const before = await api(target, "/api/desktop-local/mutations");
   const cancelled = await page.evaluate(() =>
-    window.lumoraDesktop.restoreLocalRecoveryArchive(),
+    window.noQuitLingoDesktop.restoreLocalRecoveryArchive(),
   );
   assert.deepEqual(cancelled, { status: "cancelled" });
   assert.deepEqual(await api(target, "/api/desktop-local/mutations"), before);
   assert.equal(
-    (await page.evaluate(() => window.lumoraDesktop.getLocalProfile()))
+    (await page.evaluate(() => window.noQuitLingoDesktop.getLocalProfile()))
       .localProfileId,
     target.localProfileId,
   );
@@ -466,7 +468,7 @@ try {
   // The window is intentionally destroyed before installation; do not await an
   // IPC response from that destroyed renderer as a completion signal.
   await page.evaluate(() => {
-    void window.lumoraDesktop.restoreLocalRecoveryArchive();
+    void window.noQuitLingoDesktop.restoreLocalRecoveryArchive();
   });
   await closed;
   application = undefined;
@@ -486,15 +488,19 @@ try {
         scopes.map(async (scope) => ({
           read: Boolean(
             (
-              await window.lumoraDesktop.clientCache.read(
+              await window.noQuitLingoDesktop.clientCache.read(
                 scope,
                 "recovery-gate",
               )
             ).entry,
           ),
           media: Boolean(
-            (await window.lumoraDesktop.mediaCache.read(scope, "b".repeat(64)))
-              .entry,
+            (
+              await window.noQuitLingoDesktop.mediaCache.read(
+                scope,
+                "b".repeat(64),
+              )
+            ).entry,
           ),
         })),
       ),

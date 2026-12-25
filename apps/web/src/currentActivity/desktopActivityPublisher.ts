@@ -169,8 +169,8 @@ export function createDesktopActivityPublisher({
 
 export function initializeDesktopActivityPublisher(): (() => void) | undefined {
   if (typeof window === "undefined") return undefined;
-  const desktopApi = window.lumoraDesktop as
-    | (typeof window.lumoraDesktop & Partial<DesktopActivityPublisherApi>)
+  const desktopApi = window.noQuitLingoDesktop as
+    | (typeof window.noQuitLingoDesktop & Partial<DesktopActivityPublisherApi>)
     | undefined;
   if (
     !desktopApi?.getActivityCaptureEnabled ||

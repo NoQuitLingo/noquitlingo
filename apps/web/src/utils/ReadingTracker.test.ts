@@ -249,7 +249,7 @@ describe("ReadingTracker", () => {
 
   it("retries scoped pending progress when tracking starts", async () => {
     const pendingKey = [
-      "lumoralingo:content-progress-pending:v1",
+      "noquitlingo:content-progress-pending:v1",
       "acct_active",
       encodeURIComponent("http://backend.test"),
       "epub",
@@ -292,7 +292,7 @@ describe("ReadingTracker", () => {
 
   it("exposes explicitly bound pending progress for same-device restore", async () => {
     const pendingKey = [
-      "lumoralingo:content-progress-pending:v1",
+      "noquitlingo:content-progress-pending:v1",
       "acct_active",
       encodeURIComponent("http://backend.test"),
       "epub",
@@ -323,7 +323,7 @@ describe("ReadingTracker", () => {
 
   it("reads only the explicit canonical ID and never guesses alias coordinates", async () => {
     const pendingKey = [
-      "lumoralingo:content-progress-pending:v1",
+      "noquitlingo:content-progress-pending:v1",
       "acct_active",
       encodeURIComponent("http://backend.test"),
       "epub",

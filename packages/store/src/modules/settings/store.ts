@@ -196,7 +196,7 @@ export const useSettingsStore = create<SettingsState>()(
       setLastReviewMode: (lastReviewMode) => set({ lastReviewMode }),
     }),
     {
-      name: "lumoralingo-settings",
+      name: "noquitlingo-settings",
       storage: createJSONStorage(() => zustandStorage),
       version: SETTINGS_PERSIST_VERSION,
       // Only the account-scoped preference journal owns the live recipient.

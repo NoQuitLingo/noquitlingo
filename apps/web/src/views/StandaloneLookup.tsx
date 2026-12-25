@@ -175,7 +175,7 @@ function LookupResult({
       ? settings.enabledDictionarySourceIds
       : undefined;
   const { explanationLocale } = settings;
-  const port = window.lumoraDesktop?.localDictionaries;
+  const port = window.noQuitLingoDesktop?.localDictionaries;
   const [scrollOffsets] = useState(() => new Map<string, number>());
   const [{ data, pending }, setResult] = useState<DictionaryLookupState>({
     data: null,

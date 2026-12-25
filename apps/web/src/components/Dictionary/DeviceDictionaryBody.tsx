@@ -49,7 +49,7 @@ export function DeviceDictionaryBody(props: DeviceDictionaryBodyProps) {
 function ThemedDeviceDictionaryBody(
   props: DeviceDictionaryBodyProps & { theme: ResolvedDictionaryTheme },
 ) {
-  const port = window.lumoraDesktop?.localDictionaries;
+  const port = window.noQuitLingoDesktop?.localDictionaries;
   return port?.runtime?.available ? (
     <DictionaryRuntimeBody {...props} port={port} runtime={port.runtime} />
   ) : (
@@ -69,7 +69,7 @@ function StaticDeviceDictionaryBody({
   disclosureIdentity,
 }: DeviceDictionaryBodyProps & { theme: ResolvedDictionaryTheme }) {
   const { t, formatter } = useI18n();
-  const port = window.lumoraDesktop?.localDictionaries;
+  const port = window.noQuitLingoDesktop?.localDictionaries;
   const entries = useDeviceDictionaryEntries({
     port,
     installationId,
@@ -185,7 +185,7 @@ function StaticDeviceDictionaryBody({
             onClick={() => {
               const url = model.data.externalLink;
               model.actions.dismissExternalLink();
-              if (url) void window.lumoraDesktop?.openExternal?.(url);
+              if (url) void window.noQuitLingoDesktop?.openExternal?.(url);
             }}
           >
             {t("dictionary:linked.openBrowser")}

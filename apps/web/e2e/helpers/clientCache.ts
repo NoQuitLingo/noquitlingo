@@ -6,7 +6,7 @@ export async function readPersistedClientCacheEntries(
   page: Page,
 ): Promise<CacheEntry[]> {
   return page.evaluate(async () => {
-    const name = "lumoralingo-client-read-cache";
+    const name = "noquitlingo-client-read-cache";
     if (!(await indexedDB.databases()).some((db) => db.name === name))
       return [];
     const db = await new Promise<IDBDatabase>((resolve, reject) => {

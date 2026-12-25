@@ -213,7 +213,7 @@ it("keeps local background eligibility across online expiry and refresh, never a
     elapsed += 60 * 60 * 1000;
     audio.checkpoint();
     const saved = () =>
-      JSON.parse(h.values.get("lumora:analytics:invitation:v1")!);
+      JSON.parse(h.values.get("noquitlingo:analytics:invitation:v1")!);
     expect(saved()).toEqual({
       version: 1,
       activeMs: 7_200_000,

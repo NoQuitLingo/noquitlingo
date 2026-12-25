@@ -439,7 +439,7 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
   return (
     <main
       aria-label={t("settings:liveAssistant.lab.title")}
-      className="fixed inset-x-0 bottom-0 top-[max(var(--lumoralingo-titlebar-height,0px),env(safe-area-inset-top,0px))] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary"
+      className="fixed inset-x-0 bottom-0 top-[max(var(--noquitlingo-titlebar-height,0px),env(safe-area-inset-top,0px))] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary"
     >
       <div className="relative isolate flex min-h-0 flex-1 flex-col overflow-hidden">
         {camera && <WebCameraPreview capture={camera} />}

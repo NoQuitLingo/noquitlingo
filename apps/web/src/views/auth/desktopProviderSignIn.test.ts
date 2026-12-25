@@ -32,7 +32,7 @@ function signIn(signal = new AbortController().signal) {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal("window", { lumoraDesktop: { openExternal } });
+  vi.stubGlobal("window", { noQuitLingoDesktop: { openExternal } });
   vi.stubGlobal("fetch", request);
   request.mockResolvedValueOnce(
     Response.json({ attempt_id: attempt, authorization_url: authorizationUrl }),

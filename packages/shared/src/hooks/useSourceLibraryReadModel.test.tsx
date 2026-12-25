@@ -902,7 +902,7 @@ describe("source library content and short-lived state model", () => {
         .getAll()
         .some(
           (query) =>
-            (query.meta?.lumoraClientRead as { scope: string } | undefined)
+            (query.meta?.noQuitLingoClientRead as { scope: string } | undefined)
               ?.scope === accountA,
         ),
     ).toBe(false);

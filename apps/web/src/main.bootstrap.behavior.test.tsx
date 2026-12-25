@@ -66,7 +66,7 @@ beforeEach(() => {
   mocks.order.length = 0;
   mocks.nativeEntry.mockResolvedValue(undefined);
   mocks.bootstrapReady.mockResolvedValue(true);
-  delete window.lumoraDesktop;
+  delete window.noQuitLingoDesktop;
   document.body.innerHTML = '<div id="root"></div>';
   mocks.bindBrowser.mockImplementation(() => mocks.order.push("browser-auth"));
   mocks.nativeMode.mockImplementation(() => {

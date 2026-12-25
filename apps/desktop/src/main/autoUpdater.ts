@@ -22,7 +22,7 @@ import {
   type UpdateController,
   type UpdatePreferences,
 } from "@noquitlingo/shared/updates";
-import { lumoralingo } from "../../package.json";
+import { noquitlingo } from "../../package.json";
 import { UPDATE_IPC_CHANNELS } from "../shared/ipc";
 import { translateDesktopMessage } from "./i18n";
 import { isUpdateVersion, prepareWindowsUpdate } from "./windowsReleaseCheck";
@@ -177,7 +177,7 @@ export function createDesktopAutoUpdater(options: {
         arch: "x64",
         installed_version: app.getVersion(),
         installed_build: null,
-        minimum_server_version: lumoralingo.minimumServerVersion,
+        minimum_server_version: noquitlingo.minimumServerVersion,
       },
       check: checkWindowsUpdate,
       preferences: readPreferences(path),
@@ -231,7 +231,7 @@ export function createDesktopAutoUpdater(options: {
 
   return {
     rendererArguments: enabled
-      ? [`--lumoralingo-update-origin=${options.rendererOrigin}`]
+      ? [`--noquitlingo-update-origin=${options.rendererOrigin}`]
       : [],
     disconnect() {
       const retired = controller;

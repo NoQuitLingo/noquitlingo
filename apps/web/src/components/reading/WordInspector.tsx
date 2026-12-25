@@ -347,7 +347,7 @@ function WordInspectorFrame({
             htmlActive
               ? {
                   height:
-                    "min(85dvh, calc(100dvh - var(--lumoralingo-titlebar-height, 0px)))",
+                    "min(85dvh, calc(100dvh - var(--noquitlingo-titlebar-height, 0px)))",
                 }
               : undefined
           }
@@ -377,7 +377,7 @@ function WordInspectorFrame({
           {children}
         </div>
         {notice ? (
-          <div className="fixed inset-x-4 top-[calc(max(env(safe-area-inset-top,0px),var(--lumoralingo-titlebar-height,0px))+1rem)] z-20 flex justify-center md:inset-x-auto md:top-auto md:bottom-[calc(1.5rem+max(var(--app-player-notice-clearance,0px),var(--app-reader-notice-clearance,0px))+var(--app-upload-notice-clearance,0px))] md:end-[calc(var(--word-inspector-width)+3rem)] md:max-w-[calc(100vw-var(--word-inspector-width)-4rem)]">
+          <div className="fixed inset-x-4 top-[calc(max(env(safe-area-inset-top,0px),var(--noquitlingo-titlebar-height,0px))+1rem)] z-20 flex justify-center md:inset-x-auto md:top-auto md:bottom-[calc(1.5rem+max(var(--app-player-notice-clearance,0px),var(--app-reader-notice-clearance,0px))+var(--app-upload-notice-clearance,0px))] md:end-[calc(var(--word-inspector-width)+3rem)] md:max-w-[calc(100vw-var(--word-inspector-width)-4rem)]">
             {notice}
           </div>
         ) : null}
@@ -707,7 +707,7 @@ const LexicalWordInspector = ({
   );
   const linkedDictionaryAvailable =
     typeof window !== "undefined" &&
-    window.lumoraDesktop?.localDictionaries?.available === true;
+    window.noQuitLingoDesktop?.localDictionaries?.available === true;
   const canPronounceAutomatically =
     globalSettings?.lookupPronunciationSource !== "server" ||
     !linkedDictionaryAvailable ||

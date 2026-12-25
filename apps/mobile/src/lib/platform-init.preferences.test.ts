@@ -177,7 +177,7 @@ describe("mobile account preference synchronization", () => {
     const runtime = await createRuntime();
     await runtime.initialize();
     await runtime.storage.setItem(
-      "lumoralingo-settings",
+      "noquitlingo-settings",
       JSON.stringify({ state: { mobileHapticsEnabled: false }, version: 1 }),
     );
     await runtime.store.persist.rehydrate();

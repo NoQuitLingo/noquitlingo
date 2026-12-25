@@ -17,7 +17,7 @@ export function signalAudiobookOwnerRevocation(
   if (!ownerScope) return;
   removeAudiobookBackgroundTasksForOwner(ownerScope);
   if (typeof window === "undefined") return;
-  void window.lumoraDesktop
+  void window.noQuitLingoDesktop
     ?.revokeAudiobookDownloadOwner?.({ ownerScope })
     .catch(() => undefined);
 }

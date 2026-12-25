@@ -259,7 +259,7 @@ describe("native PDF runtime", () => {
     localStorage.setItem("refresh_token", "unrelated-browser-refresh");
     localStorage.setItem("token_expiry", "123");
     localStorage.setItem(
-      "lumoralingo:desktop-local-profile-id",
+      "noquitlingo:desktop-local-profile-id",
       "unrelated-profile",
     );
     const before = { ...localStorage };

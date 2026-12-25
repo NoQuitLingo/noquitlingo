@@ -111,7 +111,7 @@ const navigationToc = [
 ];
 const revision = "a".repeat(64);
 const scope = createCacheScope("https://reader.test", "account-a");
-const pendingKey = `lumoralingo:content-progress-pending:v1:account-a:https%3A%2F%2Freader.test:epub:${encodeURIComponent(id)}`;
+const pendingKey = `noquitlingo:content-progress-pending:v1:account-a:https%3A%2F%2Freader.test:epub:${encodeURIComponent(id)}`;
 const core = (title = "Saved chapter", sourceId = id): ReadingCore => ({
   requested_source_id: sourceId,
   id: sourceId,

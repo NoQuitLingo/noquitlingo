@@ -69,7 +69,7 @@ async function launch() {
   await page.locator("#fixture-ready").waitFor();
   assert.equal(
     await page.evaluate(
-      async () => (await window.lumoraDesktop.getRuntimeInfo()).appUrl,
+      async () => (await window.noQuitLingoDesktop.getRuntimeInfo()).appUrl,
     ),
     waitUrl,
   );
@@ -98,7 +98,7 @@ async function launch() {
       cloudSyncEnabled: true,
       localMergeRequired: false,
     };
-    await window.lumoraDesktop.saveSettingsSnapshot(settings);
+    await window.noQuitLingoDesktop.saveSettingsSnapshot(settings);
     localStorage.setItem("user_settings", JSON.stringify(settings));
     localStorage.setItem("access_token", token);
     localStorage.setItem("token_expiry", String(Date.now() + 3600000));
@@ -190,7 +190,7 @@ try {
       .poll(async () =>
         page.evaluate(
           (ownerScope) =>
-            window.lumoraDesktop.localData.checkpoint(
+            window.noQuitLingoDesktop.localData.checkpoint(
               ownerScope,
               "library:directory",
             ),
@@ -211,7 +211,7 @@ try {
         page.evaluate(
           async (ownerScope) =>
             (
-              await window.lumoraDesktop.localData.query(ownerScope, {
+              await window.noQuitLingoDesktop.localData.query(ownerScope, {
                 collection: "resource-snapshots",
                 parent: "navigation",
                 limit: 20,
@@ -366,7 +366,7 @@ try {
   try {
     const page = app.windows()[0];
     const runtime = await page.evaluate(() =>
-      window.lumoraDesktop.getRuntimeInfo(),
+      window.noQuitLingoDesktop.getRuntimeInfo(),
     );
     console.error(await readFile(runtime.logPath, "utf8"));
   } catch {}

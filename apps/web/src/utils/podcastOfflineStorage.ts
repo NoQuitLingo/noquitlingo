@@ -39,7 +39,7 @@ import {
 } from "./desktopAudioLibrary";
 
 const DESKTOP_LOCAL_PROFILE_STORAGE_KEY =
-  "lumoralingo:desktop-local-profile-id";
+  "noquitlingo:desktop-local-profile-id";
 const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
 
 type ProgressCallback = (received: number, total: number) => void;

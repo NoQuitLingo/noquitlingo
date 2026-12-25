@@ -28,7 +28,7 @@ describe("logBridge", () => {
         location: {
           origin: "http://localhost:5173",
         },
-        lumoraDesktop: undefined,
+        noQuitLingoDesktop: undefined,
       },
     });
     Object.defineProperty(globalThis, "document", {
@@ -80,7 +80,7 @@ describe("logBridge", () => {
   });
 
   it("writes desktop logs while the backend origin is unavailable", async () => {
-    window.lumoraDesktop = {
+    window.noQuitLingoDesktop = {
       writeRendererLog: writeRendererLogMock,
     };
     resolveApiUrlMock.mockImplementation(() => {
@@ -140,7 +140,7 @@ describe("logBridge", () => {
   });
 
   it("does not persist arbitrary console text or exception details", async () => {
-    window.lumoraDesktop = {
+    window.noQuitLingoDesktop = {
       writeRendererLog: writeRendererLogMock,
     };
     initLogBridge();

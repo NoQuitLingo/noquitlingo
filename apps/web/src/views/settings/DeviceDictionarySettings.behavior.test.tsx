@@ -66,16 +66,16 @@ beforeEach(() => {
   catalog = makeCatalog();
   vi.clearAllMocks();
   request.mockImplementation(defaultRequest);
-  window.lumoraDesktop = {
+  window.noQuitLingoDesktop = {
     localDictionaries: {
       available: true,
       request,
       subscribe: () => () => undefined,
     },
-  } as unknown as NonNullable<Window["lumoraDesktop"]>;
+  } as unknown as NonNullable<Window["noQuitLingoDesktop"]>;
 });
 afterEach(() => {
-  delete window.lumoraDesktop;
+  delete window.noQuitLingoDesktop;
 });
 describe("device-profile dictionary settings", () => {
   it("requires explicit resource assignment instead of treating browsing as consent", async () => {
@@ -381,7 +381,7 @@ describe("device-profile dictionary settings", () => {
     ).not.toContain("server-one");
   });
   it("keeps online management available when the device port is absent", () => {
-    delete window.lumoraDesktop;
+    delete window.noQuitLingoDesktop;
     render(
       <DeviceDictionarySettings
         onlineSources={{
@@ -404,7 +404,7 @@ describe("device-profile dictionary settings", () => {
     expect(request).not.toHaveBeenCalled();
   });
   it("does not offer folder import without native capability", () => {
-    delete window.lumoraDesktop;
+    delete window.noQuitLingoDesktop;
     const { container } = render(<DeviceDictionarySettings />);
     expect(container).toBeEmptyDOMElement();
     expect(request).not.toHaveBeenCalled();

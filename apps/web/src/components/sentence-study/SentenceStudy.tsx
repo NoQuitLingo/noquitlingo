@@ -2380,7 +2380,7 @@ const ScopedSentenceStudy = () => {
       </ReadingTextContext.Provider>
 
       {progressNotice || loadNotice ? (
-        <div className="pointer-events-none fixed inset-x-4 top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] z-[70] mx-auto flex max-w-xl flex-col items-center gap-2">
+        <div className="pointer-events-none fixed inset-x-4 top-[calc(var(--noquitlingo-titlebar-height,0px)+5rem)] z-[70] mx-auto flex max-w-xl flex-col items-center gap-2">
           {progressNotice ? (
             <div role="alert" className={recoveryNoticeClass}>
               <span className="min-w-0 text-text-primary [overflow-wrap:anywhere] [text-wrap:pretty]">

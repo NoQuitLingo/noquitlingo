@@ -263,7 +263,7 @@ function CompactDictionaryCategory({
   onClick: () => void;
 }) {
   const { formatter, t } = useI18n();
-  const port = window.lumoraDesktop?.localDictionaries;
+  const port = window.noQuitLingoDesktop?.localDictionaries;
   const {
     data: { catalog },
   } = useDeviceDictionaryCatalog(port?.available ? port : undefined);
@@ -2351,7 +2351,7 @@ const SettingsPage = () => {
           {isDesktopSettingsLayout ? (
             <nav
               aria-label={t("settings:screen.title")}
-              className="sticky top-6 hidden max-h-[calc(100dvh-var(--lumoralingo-titlebar-height,0px)-9rem)] overflow-y-auto border-e border-border pe-3 md:block"
+              className="sticky top-6 hidden max-h-[calc(100dvh-var(--noquitlingo-titlebar-height,0px)-9rem)] overflow-y-auto border-e border-border pe-3 md:block"
             >
               <p className="mb-3 ps-3 text-xs font-semibold uppercase tracking-wider text-text-muted">
                 {t("settings:screen.title")}

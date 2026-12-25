@@ -12,7 +12,7 @@ describe("PWA legacy cache retirement", () => {
       "podcast-audio-cache::account-a",
       "podcast-audio-cache::account-b",
       "other-app-cache",
-      "lumora-client-media-v1",
+      "noquitlingo-client-media-v1",
     ]);
     const remove = vi.fn(async (name: string) => retained.delete(name));
     let activate!: (event: {
@@ -45,7 +45,7 @@ describe("PWA legacy cache retirement", () => {
       "podcast-audio-cache::account-a",
       "podcast-audio-cache::account-b",
       "other-app-cache",
-      "lumora-client-media-v1",
+      "noquitlingo-client-media-v1",
     ]);
   });
 });

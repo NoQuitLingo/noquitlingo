@@ -290,7 +290,7 @@ export const loadPdfDocument = async (
       : undefined;
   const desktop =
     typeof window !== "undefined" &&
-    window.lumoraDesktop?.bindBackend &&
+    window.noQuitLingoDesktop?.bindBackend &&
     getDesktopLocalAuthRuntime() === undefined;
   const url = deliveryUrl
     ? resolveBackendResourceUrl(deliveryUrl, { accessTokenFallback: "never" })

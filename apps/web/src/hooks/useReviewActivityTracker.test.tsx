@@ -85,7 +85,7 @@ afterEach(async () => {
   business.dispose();
   cache.dispose();
   authService.setSessionScope(null);
-  Object.defineProperty(window, "lumoraDesktop", {
+  Object.defineProperty(window, "noQuitLingoDesktop", {
     configurable: true,
     value: undefined,
   });
@@ -193,7 +193,7 @@ describe("useReviewActivityTracker", () => {
   });
 
   it("uses desktop authority and commits before packaged page hide", async () => {
-    Object.defineProperty(window, "lumoraDesktop", {
+    Object.defineProperty(window, "noQuitLingoDesktop", {
       configurable: true,
       value: {},
     });

@@ -9,7 +9,7 @@ export type HomeSetupStep = "intro" | "book" | "podcasts" | "ai-consent";
 type SavedSetup = HomeSetupStep | "podcasts-with-book" | "complete";
 const REVISIT_PREFIX = "revisit:";
 
-const setupKey = (scope: string) => `lumoralingo:home-setup:v1:${scope}`;
+const setupKey = (scope: string) => `noquitlingo:home-setup:v1:${scope}`;
 
 /** Call only after sign-in has resolved the account's owner. */
 export function startHomeSetup(scope: string) {

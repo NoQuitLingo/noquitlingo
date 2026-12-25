@@ -5,13 +5,13 @@ export async function readPageBookmark(page: Page, sourceId: string) {
   return page.evaluate(async (id) => {
     if (
       !(await indexedDB.databases()).some(
-        (db) => db.name === "lumoralingo-page-progress",
+        (db) => db.name === "noquitlingo-page-progress",
       )
     )
       return null;
     return new Promise<{ pageIndex: number; pending: boolean } | null>(
       (resolve, reject) => {
-        const open = indexedDB.open("lumoralingo-page-progress", 1);
+        const open = indexedDB.open("noquitlingo-page-progress", 1);
         open.onupgradeneeded = () => open.transaction!.abort();
         open.onerror = () => reject(new Error("Bookmark database unavailable"));
         open.onsuccess = () => {

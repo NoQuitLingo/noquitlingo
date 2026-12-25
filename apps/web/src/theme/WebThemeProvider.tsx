@@ -29,7 +29,9 @@ export function WebThemeProvider({
   }, [resolvedTheme]);
 
   useLayoutEffect(() => {
-    void window.lumoraDesktop?.setNativeTheme?.(preference).catch(() => false);
+    void window.noQuitLingoDesktop
+      ?.setNativeTheme?.(preference)
+      .catch(() => false);
   }, [preference]);
 
   return (

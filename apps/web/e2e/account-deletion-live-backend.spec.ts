@@ -24,7 +24,7 @@ async function signIn(
 async function localCounts(page: Page, scope: string) {
   return page.evaluate(async (scope) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("lumoralingo-client-data");
+      const request = indexedDB.open("noquitlingo-client-data");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });

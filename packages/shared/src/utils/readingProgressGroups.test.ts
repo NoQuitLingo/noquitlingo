@@ -105,7 +105,7 @@ const plan = () =>
   });
 const confirmedKeys = () =>
   [...rows.keys()].filter((key) =>
-    key.startsWith("lumoralingo:content-progress-confirmed:"),
+    key.startsWith("noquitlingo:content-progress-confirmed:"),
   );
 async function replay() {
   const planned = await plan();

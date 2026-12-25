@@ -25,7 +25,7 @@ describe("sentence study fullscreen titlebar guardrails", () => {
       resolve(sourceRoot, "./views/StudyingView.tsx"),
       "utf8",
     );
-    expect(source).toContain("top-[var(--lumoralingo-titlebar-height,0px)]");
+    expect(source).toContain("top-[var(--noquitlingo-titlebar-height,0px)]");
     expect(source).not.toContain('className="fixed inset-0 flex flex-col');
   });
 });

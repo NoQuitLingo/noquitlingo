@@ -177,7 +177,9 @@ export class DesktopDictionaryRuntime {
         a.scriptResources.add(new URL(details.url).pathname);
       callback({ cancel: !allowed });
     });
-    s.protocol.handle("lumora-dictionary", (request) => this.respond(request));
+    s.protocol.handle("noquitlingo-dictionary", (request) =>
+      this.respond(request),
+    );
     this.dictionarySession = s;
     return s;
   }
@@ -242,7 +244,7 @@ export class DesktopDictionaryRuntime {
     if (!window || window.isDestroyed()) fail("worker-failed");
     const a: Lease = {
       request: r,
-      origin: `lumora-dictionary://${randomUUID()}.invalid`,
+      origin: `noquitlingo-dictionary://${randomUUID()}.invalid`,
       path: "",
       actionPath: `/__actions_${randomUUID()}/`,
       window,

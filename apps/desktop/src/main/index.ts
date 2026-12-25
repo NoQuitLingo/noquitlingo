@@ -1512,9 +1512,9 @@ function createMainWindow() {
         ...desktopAutoUpdater.rendererArguments,
         ...(localDictionariesEnabled()
           ? [
-              "--lumoralingo-linked-dictionaries=1",
+              "--noquitlingo-linked-dictionaries=1",
               ...(dictionaryRuntimeEnabled()
-                ? ["--lumoralingo-dictionary-runtime=1"]
+                ? ["--noquitlingo-dictionary-runtime=1"]
                 : []),
             ]
           : []),

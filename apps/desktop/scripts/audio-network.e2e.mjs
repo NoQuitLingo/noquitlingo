@@ -24,7 +24,7 @@ import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const mainEntry = join(desktopRoot, "out/main/index.js");
 // Public transport contract; only this partition in the disposable profile gets a proxy.
-const PUBLIC_AUDIO_SESSION_PARTITION = "lumoralingo-public-audio";
+const PUBLIC_AUDIO_SESSION_PARTITION = "noquitlingo-public-audio";
 const publisher = "https://publisher.audio-network.test";
 const cdn = "https://cdn.audio-network.test";
 const insecurePublisher = "http://publisher.audio-network.test";
@@ -162,10 +162,11 @@ async function download(page, request) {
   return bounded(
     page.evaluate(async (request) => {
       const progress = [];
-      const result = await window.lumoraDesktop.downloadPodcastEpisodeToPath(
-        request,
-        (value) => progress.push(value),
-      );
+      const result =
+        await window.noQuitLingoDesktop.downloadPodcastEpisodeToPath(
+          request,
+          (value) => progress.push(value),
+        );
       return { result, progress };
     }, request),
     "download IPC",
@@ -382,12 +383,12 @@ async function run() {
   await page.waitForFunction(
     () =>
       document.querySelector("#ready")?.textContent === "audio-network-ready" &&
-      !!window.lumoraDesktop,
+      !!window.noQuitLingoDesktop,
     null,
     { timeout: timeoutMs },
   );
   const runtime = await evaluate(page, () =>
-    window.lumoraDesktop.getRuntimeInfo(),
+    window.noQuitLingoDesktop.getRuntimeInfo(),
   );
   assert.equal(runtime.backendMode, "off");
   assert.equal(runtime.appUrl, appUrl);
@@ -466,7 +467,7 @@ async function run() {
   stage = "real HTMLAudio decode, playback and seek";
   const mediaUrl = await evaluate(
     page,
-    (url) => window.lumoraDesktop.createPodcastMediaUrl(url),
+    (url) => window.noQuitLingoDesktop.createPodcastMediaUrl(url),
     `${publisher}/start.wav`,
   );
   assert.match(mediaUrl, /^noquitlingo-podcast:\/\/audio\//);
@@ -562,7 +563,7 @@ async function run() {
       window.fixtureAudio.removeAttribute("src");
       window.fixtureAudio.load();
       window.fixtureAudio.remove();
-      await window.lumoraDesktop.releasePodcastMediaUrl(url);
+      await window.noQuitLingoDesktop.releasePodcastMediaUrl(url);
     },
     mediaUrl,
   );
@@ -604,7 +605,7 @@ async function run() {
   assert.equal(
     await evaluate(
       page,
-      (url) => window.lumoraDesktop.createPodcastMediaUrl(url),
+      (url) => window.noQuitLingoDesktop.createPodcastMediaUrl(url),
       `${insecurePublisher}/forbidden.wav`,
     ),
     null,
@@ -624,13 +625,13 @@ async function run() {
   stage = "visible HTTPS downgrade keeps the explicit policy reason";
   await evaluate(page, () => {
     window.policyFailures = [];
-    window.unsubscribePolicy = window.lumoraDesktop.onPodcastMediaFailure(
+    window.unsubscribePolicy = window.noQuitLingoDesktop.onPodcastMediaFailure(
       (failure) => window.policyFailures.push(failure),
     );
   });
   const downgradeUrl = await evaluate(
     page,
-    (url) => window.lumoraDesktop.createPodcastMediaUrl(url),
+    (url) => window.noQuitLingoDesktop.createPodcastMediaUrl(url),
     `${publisher}/downgrade.wav`,
   );
   assert.match(downgradeUrl, /^noquitlingo-podcast:\/\/audio\//);
@@ -657,7 +658,7 @@ async function run() {
     page,
     async (url) => {
       window.unsubscribePolicy();
-      await window.lumoraDesktop.releasePodcastMediaUrl(url);
+      await window.noQuitLingoDesktop.releasePodcastMediaUrl(url);
     },
     downgradeUrl,
   );
@@ -684,7 +685,7 @@ async function run() {
     (request) => {
       window.slowProgress = [];
       window.slowResult = null;
-      void window.lumoraDesktop
+      void window.noQuitLingoDesktop
         .downloadPodcastEpisodeToPath(request, (p) =>
           window.slowProgress.push(p),
         )
@@ -712,7 +713,7 @@ async function run() {
   stage = "active download cancellation and upstream closure";
   assert.equal(
     await evaluate(page, () =>
-      window.lumoraDesktop.cancelPodcastEpisodeDownloadToPath({
+      window.noQuitLingoDesktop.cancelPodcastEpisodeDownloadToPath({
         transferId: "cancel-download",
       }),
     ),
@@ -737,7 +738,7 @@ async function run() {
     (request) => {
       window.truncatedProgress = [];
       window.truncatedResult = null;
-      void window.lumoraDesktop
+      void window.noQuitLingoDesktop
         .downloadPodcastEpisodeToPath(request, (p) =>
           window.truncatedProgress.push(p),
         )
@@ -769,14 +770,14 @@ async function run() {
   await evaluate(
     page,
     (backendBaseUrl) =>
-      window.lumoraDesktop.patchSettingsSnapshot({
+      window.noQuitLingoDesktop.patchSettingsSnapshot({
         backendBaseUrl,
         backendOverrideEnabled: true,
       }),
     backendBaseUrl,
   );
   assert.equal(
-    (await evaluate(page, () => window.lumoraDesktop.getRuntimeInfo()))
+    (await evaluate(page, () => window.noQuitLingoDesktop.getRuntimeInfo()))
       .backendBaseUrl,
     backendBaseUrl,
   );

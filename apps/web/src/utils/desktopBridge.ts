@@ -2,7 +2,7 @@ import type { SupportedUiLocale, UiLocalePreference } from "@noquitlingo/i18n";
 import type { ActivityProducerFrameV1 } from "@noquitlingo/shared/current-activity";
 import type { ThemePreference } from "@noquitlingo/shared/theme";
 import type {
-  LumoraDesktopApi,
+  NoQuitLingoDesktopApi,
   DesktopDirectoryEntry,
   DesktopDirectoryPage,
   DesktopLocalRecoveryResult,
@@ -163,12 +163,12 @@ type NativePathName =
   "home" | "downloads" | "documents" | "desktop" | "temp" | "appData";
 
 export type DesktopApi = {
-  updates?: LumoraDesktopApi["updates"];
-  bindBackend?: LumoraDesktopApi["bindBackend"];
-  localDictionaries?: LumoraDesktopApi["localDictionaries"];
-  mediaCache?: LumoraDesktopApi["mediaCache"];
-  clientCache?: LumoraDesktopApi["clientCache"];
-  localData?: LumoraDesktopApi["localData"];
+  updates?: NoQuitLingoDesktopApi["updates"];
+  bindBackend?: NoQuitLingoDesktopApi["bindBackend"];
+  localDictionaries?: NoQuitLingoDesktopApi["localDictionaries"];
+  mediaCache?: NoQuitLingoDesktopApi["mediaCache"];
+  clientCache?: NoQuitLingoDesktopApi["clientCache"];
+  localData?: NoQuitLingoDesktopApi["localData"];
   platform?: string;
   retryLoad?: () => void;
   writeRendererLog?: (payload: {
@@ -271,13 +271,13 @@ export type DesktopApi = {
   cancelPodcastEpisodeDownloadToPath?: (request: {
     transferId: string;
   }) => Promise<boolean>;
-  storeAudiobookDownload?: LumoraDesktopApi["storeAudiobookDownload"];
-  cancelAudiobookDownload?: LumoraDesktopApi["cancelAudiobookDownload"];
-  removeAudiobookDownload?: LumoraDesktopApi["removeAudiobookDownload"];
-  hasAudiobookDownload?: LumoraDesktopApi["hasAudiobookDownload"];
-  admitAudiobookDownloadOwner?: LumoraDesktopApi["admitAudiobookDownloadOwner"];
-  revokeAudiobookDownloadOwner?: LumoraDesktopApi["revokeAudiobookDownloadOwner"];
-  purgeAudiobookDownloadOwner?: LumoraDesktopApi["purgeAudiobookDownloadOwner"];
+  storeAudiobookDownload?: NoQuitLingoDesktopApi["storeAudiobookDownload"];
+  cancelAudiobookDownload?: NoQuitLingoDesktopApi["cancelAudiobookDownload"];
+  removeAudiobookDownload?: NoQuitLingoDesktopApi["removeAudiobookDownload"];
+  hasAudiobookDownload?: NoQuitLingoDesktopApi["hasAudiobookDownload"];
+  admitAudiobookDownloadOwner?: NoQuitLingoDesktopApi["admitAudiobookDownloadOwner"];
+  revokeAudiobookDownloadOwner?: NoQuitLingoDesktopApi["revokeAudiobookDownloadOwner"];
+  purgeAudiobookDownloadOwner?: NoQuitLingoDesktopApi["purgeAudiobookDownloadOwner"];
   readTextFile?: (filePath: string) => Promise<string | null>;
   readBinaryFile?: (
     filePath: string,
@@ -285,7 +285,7 @@ export type DesktopApi = {
   createLocalMediaUrl?: (filePath: string) => Promise<string | null>;
   createPodcastMediaUrl?: (url: string) => Promise<string | null>;
   releasePodcastMediaUrl?: (url: string) => Promise<void>;
-  onPodcastMediaFailure?: LumoraDesktopApi["onPodcastMediaFailure"];
+  onPodcastMediaFailure?: NoQuitLingoDesktopApi["onPodcastMediaFailure"];
   writeTextFile?: (request: {
     filePath: string;
     content: string;
@@ -294,7 +294,7 @@ export type DesktopApi = {
   pathExists?: (filePath: string) => Promise<boolean>;
   statPath?: (filePath: string) => Promise<DesktopPathStat | null>;
   listDirectory?: (directoryPath: string) => Promise<DesktopDirectoryEntry[]>;
-  listDirectoryPage?: LumoraDesktopApi["listDirectoryPage"];
+  listDirectoryPage?: NoQuitLingoDesktopApi["listDirectoryPage"];
   minimizeWindow?: () => Promise<boolean>;
   toggleMaximizeWindow?: () => Promise<boolean>;
   closeWindow?: () => Promise<boolean>;
@@ -309,7 +309,7 @@ function getDesktopApi() {
   if (typeof window === "undefined") {
     return null;
   }
-  return window.lumoraDesktop ?? null;
+  return window.noQuitLingoDesktop ?? null;
 }
 
 function base64ToFile(
@@ -344,12 +344,12 @@ export function getDesktopUpdates() {
 }
 
 export function getDesktopClientCache():
-  LumoraDesktopApi["clientCache"] | undefined {
+  NoQuitLingoDesktopApi["clientCache"] | undefined {
   return getDesktopApi()?.clientCache;
 }
 
 export function getDesktopMediaCache():
-  LumoraDesktopApi["mediaCache"] | undefined {
+  NoQuitLingoDesktopApi["mediaCache"] | undefined {
   return getDesktopApi()?.mediaCache;
 }
 
@@ -661,7 +661,7 @@ export async function createDesktopPodcastMediaUrl(
 }
 
 export function onDesktopPodcastMediaFailure(
-  listener: Parameters<LumoraDesktopApi["onPodcastMediaFailure"]>[0],
+  listener: Parameters<NoQuitLingoDesktopApi["onPodcastMediaFailure"]>[0],
 ): () => void {
   return getDesktopApi()?.onPodcastMediaFailure?.(listener) ?? (() => {});
 }

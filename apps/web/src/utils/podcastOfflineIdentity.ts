@@ -4,6 +4,6 @@ import { authService } from "@noquitlingo/api";
 export function getPodcastEpisodeOfflineKey(episodeId: number): string | null {
   const scope = authService.getSessionScope();
   return scope && Number.isSafeInteger(episodeId) && episodeId > 0
-    ? `/__lumora_offline__/podcast/${encodeURIComponent(scope)}/${episodeId}`
+    ? `/__noquitlingo_offline__/podcast/${encodeURIComponent(scope)}/${episodeId}`
     : null;
 }

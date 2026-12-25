@@ -79,7 +79,7 @@ and confirm that its sidecar and every Clip writer have exited before conversion
 The installed `resources/backend/noquitlingo-backend` (with `.exe` on Windows)
 accepts `--migrate-local-podcast-review-assets --dry-run`. Set
 `LUMORALINGO_LOCAL_DATABASE_PATH` to that profile's existing absolute
-`local/lumoralingo.sqlite`, `DATABASE_URL` to the `sqlite+aiosqlite` URL for the
+`local/noquitlingo.sqlite`, `DATABASE_URL` to the `sqlite+aiosqlite` URL for the
 same file, and `CONTENT_ROOT` to the profile's configured absolute content root.
 Use local storage (`CONTENT_STORAGE_BACKEND=local`, no S3 bucket); the command
 does not start the app, open an HTTP listener, or upgrade its schema.

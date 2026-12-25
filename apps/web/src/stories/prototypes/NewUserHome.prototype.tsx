@@ -977,7 +977,7 @@ export function NewUserHomePrototype({
   return (
     <div
       data-home-prototype={variant}
-      className="min-h-[calc(100dvh-var(--lumoralingo-titlebar-height,0px))] bg-surface-canvas text-text-primary"
+      className="min-h-[calc(100dvh-var(--noquitlingo-titlebar-height,0px))] bg-surface-canvas text-text-primary"
     >
       <header className="border-b border-border-default bg-surface-card/80">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5 lg:px-10">

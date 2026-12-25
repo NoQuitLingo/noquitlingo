@@ -842,7 +842,7 @@ async function run() {
           desktopContentDownloadDir,
         };
         const saved =
-          await window.lumoraDesktop?.saveSettingsSnapshot?.(settings);
+          await window.noQuitLingoDesktop?.saveSettingsSnapshot?.(settings);
         window.localStorage.setItem("user_settings", JSON.stringify(settings));
         window.localStorage.setItem(
           "access_token",
@@ -978,9 +978,9 @@ async function run() {
         ),
         userSettings: window.localStorage.getItem("user_settings"),
         settingsSnapshot:
-          (await window.lumoraDesktop?.getSettingsSnapshot?.()) || null,
+          (await window.noQuitLingoDesktop?.getSettingsSnapshot?.()) || null,
         contentDirectory:
-          (await window.lumoraDesktop?.listDirectory?.(
+          (await window.noQuitLingoDesktop?.listDirectory?.(
             `${
               JSON.parse(window.localStorage.getItem("user_settings") || "{}")
                 .desktopContentDownloadDir

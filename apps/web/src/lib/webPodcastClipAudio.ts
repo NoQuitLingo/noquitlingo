@@ -14,7 +14,7 @@ import {
 } from "../utils/desktopBridge";
 import { getDesktopAppDataFilePath } from "../utils/desktopFileSystem";
 
-const files = createStore("lumoralingo-retained-podcast-clips-v1", "audio");
+const files = createStore("noquitlingo-retained-podcast-clips-v1", "audio");
 const validKey = (key: string) =>
   /^[a-f0-9]{64}-[1-9][0-9]{0,15}-[a-f0-9]{64}\.m4a$/.test(key);
 async function root() {

@@ -241,7 +241,7 @@ export function ReviewChapterAgenda({
       </div>
       <aside
         aria-label={t("learning:reviewWorkspace.agenda")}
-        className={`fixed inset-x-2 bottom-24 top-24 z-30 flex flex-col overflow-hidden rounded-xl border border-border-default bg-surface-card shadow-lg ${open ? "" : "hidden"} lg:inset-x-auto lg:start-4 lg:bottom-4 lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] lg:flex lg:w-72`}
+        className={`fixed inset-x-2 bottom-24 top-24 z-30 flex flex-col overflow-hidden rounded-xl border border-border-default bg-surface-card shadow-lg ${open ? "" : "hidden"} lg:inset-x-auto lg:start-4 lg:bottom-4 lg:top-[calc(var(--noquitlingo-titlebar-height,0px)+5rem)] lg:flex lg:w-72`}
       >
         <div className="border-b border-border-default p-4">
           <h2 className="text-lg font-semibold">{title}</h2>

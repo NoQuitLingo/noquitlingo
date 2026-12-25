@@ -22,7 +22,7 @@ export function createReadingProgressBinding(
   )
     throw new Error("Invalid reading progress identity");
   const [backend, accountId] = value as [string, string];
-  const prefix = `lumoralingo:content-progress-pending:v1:${encodeURIComponent(accountId)}:${encodeURIComponent(backend)}`;
+  const prefix = `noquitlingo:content-progress-pending:v1:${encodeURIComponent(accountId)}:${encodeURIComponent(backend)}`;
   return Object.freeze({
     scope,
     pendingPrefix: `${prefix}:`,

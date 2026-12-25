@@ -40,7 +40,7 @@ udp.on("message", (bytes) => {
 const server = http.createServer((_request, response) => {
   response.setHeader("Content-Type", "text/html");
   response.end(
-    '<!doctype html><meta charset="utf-8"><title>Dictionary integration</title><body style="margin:0;background:#eee"><main id="root"><header style="height:80px;box-sizing:border-box;padding:20px">Trusted popup controls <button id="close">Close</button></header><div id="dictionary" style="margin:0 20px;width:600px;height:480px"></div></main><script>window.pulses=0;setInterval(()=>pulses++,100);window.runtimeEvents=[];window.lumoraDesktop.localDictionaries.runtime.subscribe(e=>runtimeEvents.push(e));document.querySelector("#close").onclick=()=>lumoraDesktop.localDictionaries.runtime.request({operation:"close",viewId:window.viewId});</script>',
+    '<!doctype html><meta charset="utf-8"><title>Dictionary integration</title><body style="margin:0;background:#eee"><main id="root"><header style="height:80px;box-sizing:border-box;padding:20px">Trusted popup controls <button id="close">Close</button></header><div id="dictionary" style="margin:0 20px;width:600px;height:480px"></div></main><script>window.pulses=0;setInterval(()=>pulses++,100);window.runtimeEvents=[];window.noQuitLingoDesktop.localDictionaries.runtime.subscribe(e=>runtimeEvents.push(e));document.querySelector("#close").onclick=()=>noQuitLingoDesktop.localDictionaries.runtime.request({operation:"close",viewId:window.viewId});</script>',
   );
 });
 const listen = (server) =>
@@ -172,11 +172,11 @@ try {
   const main = context.pages()[0] ?? (await context.waitForEvent("page"));
   await main.waitForFunction(
     () =>
-      window.lumoraDesktop?.localDictionaries?.runtime?.available &&
+      window.noQuitLingoDesktop?.localDictionaries?.runtime?.available &&
       window.runtimeEvents,
   );
   const source = await main.evaluate(async (installationId) => {
-    const result = await lumoraDesktop.localDictionaries.request({
+    const result = await noQuitLingoDesktop.localDictionaries.request({
       operation: "lookup",
       installationId,
       query: "apple",
@@ -196,7 +196,7 @@ try {
         const rect = document
           .querySelector("#dictionary")
           .getBoundingClientRect();
-        return lumoraDesktop.localDictionaries.runtime.request({
+        return noQuitLingoDesktop.localDictionaries.runtime.request({
           operation: "open",
           viewId,
           installationId: source.source.installationId,
@@ -281,7 +281,7 @@ try {
       .getContext("2d")
       .getImageData(0, 0, 1, 1).data[3],
     node: typeof require,
-    preload: typeof lumoraDesktop,
+    preload: typeof noQuitLingoDesktop,
     mode: document.compatMode,
   }));
   assert.equal(compatibility.icons[0][1], 16);
