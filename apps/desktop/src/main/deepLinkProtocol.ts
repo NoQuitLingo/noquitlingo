@@ -49,6 +49,31 @@ export function findDeepLinkFromArgs(
   return null;
 }
 
+// Keep the last destination across startup and managed service restarts.
+// A provider return can only reveal an existing polling window, never be replayed.
+export function createDeepLinkDispatcher(
+  canNavigate: () => boolean,
+  navigate: (link: string) => void,
+) {
+  let pending: string | undefined;
+  return {
+    dispatch(link: string) {
+      if (!canNavigate()) {
+        if (link !== DESKTOP_PROVIDER_RETURN) pending = link;
+        return;
+      }
+      if (link !== DESKTOP_PROVIDER_RETURN) pending = undefined;
+      navigate(link);
+    },
+    flush() {
+      if (!pending || !canNavigate()) return;
+      const link = pending;
+      pending = undefined;
+      navigate(link);
+    },
+  };
+}
+
 export async function handleDeepLink(options: {
   rawDeepLink: string;
   resolveAppUrl: () => string;

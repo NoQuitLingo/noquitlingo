@@ -8,6 +8,7 @@ import { translateDesktopMessage } from "./i18n";
 
 interface TrayManagerOptions {
   shouldEnableTray: () => boolean;
+  isStarting: () => boolean;
   loadDesktopIcon: (fileName: string) => NativeImage | null;
   getDesktopTaskSummary: () => DesktopTaskSummary;
   contextInspector?: TrayContextInspectorControls;
@@ -19,6 +20,7 @@ interface TrayManagerOptions {
 
 export function createTrayManager({
   shouldEnableTray,
+  isStarting,
   loadDesktopIcon,
   getDesktopTaskSummary,
   contextInspector,
@@ -168,6 +170,7 @@ export function createTrayManager({
 
     const menu = Menu.buildFromTemplate(
       buildTrayMenuTemplate({
+        starting: isStarting(),
         summary,
         translate: translateDesktopMessage,
         contextInspector,
@@ -194,7 +197,7 @@ export function createTrayManager({
     tray = new Tray(trayIcon);
     rebuildTrayMenu();
     tray.on("double-click", () => {
-      showMainWindow();
+      if (!isStarting()) showMainWindow();
     });
   };
 

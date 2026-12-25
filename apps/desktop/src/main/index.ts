@@ -95,7 +95,7 @@ import { registerActivityIpcHandlers } from "./activityIpcHandlers";
 import { createDesktopTaskStore } from "./desktopTaskStore";
 import {
   DESKTOP_PROTOCOL,
-  DESKTOP_PROVIDER_RETURN,
+  createDeepLinkDispatcher,
   findDeepLinkFromArgs,
   handleDeepLink,
   registerProtocolClient,
@@ -340,6 +340,7 @@ function getDesktopSettingsStore(): DesktopSettingsStore {
             previousSettings,
             nextSettings,
           );
+          deepLinks.flush();
         } catch (error) {
           logDesktop(
             `Desktop settings were committed, but managed services could not apply them: ${error instanceof Error ? error.message : String(error)}`,
@@ -1178,24 +1179,38 @@ async function startDesktopRuntime(): Promise<StartupIssue | undefined> {
   if (!isQuitting) return managedBackendController.startIfNeeded();
 }
 
-async function retryDesktopRuntimeLoad(): Promise<void> {
-  if (localRecoveryInstalling || isQuitting) return;
-  const startupIssue = await startDesktopRuntime();
-  if (startupIssue) {
-    if (mainWindow) {
-      await showStartupIssue(mainWindow, startupIssue);
-    } else {
-      await createDiagnosticWindow(startupIssue);
-    }
-    return;
-  }
+let retryingRuntime = false;
 
-  if (mainWindow) {
-    await loadWindowUrl(mainWindow);
-  } else {
-    createMainWindow();
+async function retryDesktopRuntimeLoad(): Promise<void> {
+  if (
+    openingFirstWindow ||
+    retryingRuntime ||
+    localRecoveryInstalling ||
+    isQuitting
+  )
+    return;
+  retryingRuntime = true;
+  try {
+    const startupIssue = await startDesktopRuntime();
+    if (localRecoveryInstalling || isQuitting) return;
+    if (startupIssue) {
+      if (mainWindow) {
+        await showStartupIssue(mainWindow, startupIssue);
+      } else {
+        await createDiagnosticWindow(startupIssue);
+      }
+      return;
+    }
+
+    if (mainWindow) {
+      await loadWindowUrl(mainWindow);
+    } else {
+      createMainWindow();
+    }
+    deepLinks.flush();
+  } finally {
+    retryingRuntime = false;
   }
-  dispatchPendingStartupLink();
 }
 
 function resolveAppUrl() {
@@ -1647,6 +1662,7 @@ async function createDiagnosticWindow(issue: StartupIssue) {
 
 const trayManager = createTrayManager({
   shouldEnableTray,
+  isStarting: () => openingFirstWindow,
   loadDesktopIcon,
   getDesktopTaskSummary: () => desktopTaskStore.getSummary(),
   contextInspector: {
@@ -2296,34 +2312,28 @@ if (!lockAcquired) {
 }
 
 let openingFirstWindow = true;
-let pendingStartupLink: string | undefined;
-
-function dispatchPendingStartupLink() {
-  if (!pendingStartupLink || !bundledServicesReady()) return;
-  const link = pendingStartupLink;
-  pendingStartupLink = undefined;
-  dispatchDeepLink(link);
-}
-
-function dispatchDeepLink(rawDeepLink: string) {
-  if (openingFirstWindow) {
-    if (rawDeepLink !== DESKTOP_PROVIDER_RETURN)
-      pendingStartupLink = rawDeepLink;
-    return;
-  }
-  if (!bundledServicesReady()) return;
-  void handleDeepLink({
-    rawDeepLink,
-    resolveAppUrl,
-    logDesktop,
-    getMainWindow: () => mainWindow,
-    createMainWindow,
-  });
-}
+const deepLinks = createDeepLinkDispatcher(
+  () =>
+    !openingFirstWindow &&
+    !localRecoveryInstalling &&
+    !isQuitting &&
+    bundledServicesReady(),
+  (rawDeepLink) => {
+    void handleDeepLink({
+      rawDeepLink,
+      resolveAppUrl,
+      logDesktop,
+      getMainWindow: () => mainWindow,
+      createMainWindow,
+    });
+  },
+);
+const startupDeepLink = findDeepLinkFromArgs(process.argv);
+if (startupDeepLink) deepLinks.dispatch(startupDeepLink);
 
 app.on("second-instance", (_event, argv) => {
   const deepLink = findDeepLinkFromArgs(argv);
-  if (deepLink) return dispatchDeepLink(deepLink);
+  if (deepLink) return deepLinks.dispatch(deepLink);
   if (!mainWindow) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.focus();
@@ -2447,8 +2457,10 @@ app.whenReady().then(async () => {
     });
   };
   refreshApplicationMenu();
+  trayManager.setupTray();
 
   const startupIssue = await startDesktopRuntime();
+  if (isQuitting || localRecoveryInstalling) return;
   if (startupIssue) {
     await createDiagnosticWindow(startupIssue);
   } else {
@@ -2456,7 +2468,7 @@ app.whenReady().then(async () => {
   }
 
   openingFirstWindow = false;
-  trayManager.setupTray();
+  trayManager.rebuildTrayMenu();
 
   app.on("activate", () => {
     if (localRecoveryInstalling || isQuitting) return;
@@ -2479,16 +2491,12 @@ app.whenReady().then(async () => {
     }
   });
 
-  // A cold launch has no in-memory provider attempt. Keep ready-to-show in charge.
-  const startupDeepLink = findDeepLinkFromArgs(process.argv);
-  if (startupDeepLink && startupDeepLink !== DESKTOP_PROVIDER_RETURN)
-    pendingStartupLink ??= startupDeepLink;
-  if (!startupIssue) dispatchPendingStartupLink();
+  if (!startupIssue) deepLinks.flush();
 });
 
 app.on("open-url", (event, url) => {
   event.preventDefault();
-  dispatchDeepLink(url);
+  deepLinks.dispatch(url);
 });
 
 app.on("window-all-closed", () => {
@@ -2593,7 +2601,10 @@ async function shutdownDesktop(update?: {
       isQuitting = false;
       if (resumeInspector) syncContextInspectorRuntime();
     }
-    if (update) throw error;
+    if (update) {
+      deepLinks.flush();
+      throw error;
+    }
     // Stay alive on an unconfirmed stop. A second quit can retry; never open
     // a fresh app instance while an old writer might still be running.
     const choice = await dialog.showMessageBox({

@@ -22,6 +22,24 @@ const { buildManagedBackendContentEnv } = loadDesktopTs(
   },
 );
 
+test("startup tray permits quitting without starting a second window or runtime", () => {
+  const { buildTrayMenuTemplate } = loadDesktopTs("main/trayMenu.ts");
+  let quit = false;
+  const menu = buildTrayMenuTemplate({
+    starting: true,
+    translate: (key) => key,
+    quitApp: () => {
+      quit = true;
+    },
+    showMainWindow: assert.fail,
+    openTaskCenter: assert.fail,
+    retryLoad: assert.fail,
+  });
+  assert.equal(menu.length, 1);
+  menu[0].click();
+  assert(quit);
+});
+
 for (const [service, factory] of [
   ["managedBackend", "createManagedBackendController"],
   ["managedDictionaryService", "createManagedDictionaryServiceController"],
