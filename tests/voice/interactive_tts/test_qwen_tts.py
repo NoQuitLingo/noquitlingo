@@ -205,7 +205,7 @@ async def test_qwen_interruption_closes_and_discards_active_upstream_stream():
     assert socket.closed is True
     assert "session.finish" not in [event["type"] for event in socket.sent]
 
-    # A later Lumora utterance opens a fresh upstream stream; stale bytes cannot leak.
+    # A later NoQuitLingo utterance opens a fresh upstream stream; stale bytes cannot leak.
     second_audio = [
         chunk
         async for chunk in session.stream_utterance(

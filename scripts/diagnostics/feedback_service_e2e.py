@@ -60,7 +60,7 @@ class Cloudflare:
         self.account = core["account_id"]
         check(
             re.fullmatch(
-                r"lumoralingo-feedback-e2e-[a-f0-9]{10}", state.get("name", "")
+                r"noquitlingo-feedback-e2e-[a-f0-9]{10}", state.get("name", "")
             ),
             "Invalid test resource name",
         )
@@ -92,7 +92,7 @@ class Cloudflare:
     def call(self, method, path, value=None, *, missing=False):
         name, database = self.state["name"], self.state.get("database_id")
         check(
-            name.startswith("lumoralingo-feedback-e2e-"),
+            name.startswith("noquitlingo-feedback-e2e-"),
             "Not an isolated test resource",
         )
         if method != "GET":
@@ -142,7 +142,7 @@ class Cloudflare:
         config = json.loads((directory / "wrangler.json").read_text())
         check(
             config["name"] == self.state["name"]
-            and config["name"].startswith("lumoralingo-feedback-e2e-"),
+            and config["name"].startswith("noquitlingo-feedback-e2e-"),
             "Unsafe Worker configuration",
         )
         env = platform_environment()
@@ -941,7 +941,7 @@ def main():
             web_port = port()
         state = {
             "purpose": "e2e",
-            "name": "lumoralingo-feedback-e2e-" + uuid.uuid4().hex[:10],
+            "name": "noquitlingo-feedback-e2e-" + uuid.uuid4().hex[:10],
             "app_secret": secrets.token_hex(32),
             "relay_secret": secrets.token_urlsafe(48),
             "admin_secret": secrets.token_urlsafe(48),

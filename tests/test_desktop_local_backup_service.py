@@ -234,7 +234,7 @@ async def test_desktop_local_backup_endpoint_unavailable_outside_local_sqlite(
     monkeypatch.setattr(
         desktop_local_router.settings,
         "DATABASE_URL",
-        "postgresql+asyncpg://user:pass@example.test/lumoralingo",
+        "postgresql+asyncpg://user:pass@example.test/noquitlingo",
     )
     monkeypatch.setattr(
         desktop_local_router.settings,

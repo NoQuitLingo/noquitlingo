@@ -250,7 +250,7 @@ async def test_local_profile_auth_requires_local_sqlite(monkeypatch):
     monkeypatch.setattr(
         auth_deps.settings,
         "DATABASE_URL",
-        "postgresql+asyncpg://localhost/lumora",
+        "postgresql+asyncpg://localhost/noquitlingo",
     )
     monkeypatch.setattr(auth_deps.settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", "")
 

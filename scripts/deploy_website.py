@@ -155,7 +155,7 @@ def _stage_release(target: DeploymentTarget, *, domain: str) -> str:
 
     # Isolate this target's artifact from local previews and other publishes.
     with (
-        tempfile.TemporaryDirectory(prefix="lumoralingo-website-build-") as directory,
+        tempfile.TemporaryDirectory(prefix="noquitlingo-website-build-") as directory,
         tempfile.TemporaryFile() as archive,
     ):
         output = Path(directory) / "dist"
@@ -186,7 +186,7 @@ def _stage_on_host(target: DeploymentTarget, revision: str, archive: BinaryIO) -
     if target.use_sudo:
         # Extract as the SSH login. A different session uses sudo to install the
         # static files, so the password is never mixed with binary stdin.
-        source = f"/tmp/lumoralingo-website.{uuid4().hex}"
+        source = f"/tmp/noquitlingo-website.{uuid4().hex}"
         _ssh(
             target,
             f"""

@@ -240,7 +240,7 @@ def test_publish_builds_and_uploads_before_activation(
                 steps.append("install")
                 assert f"releases/{SHA}" in command and payload is not None
             else:
-                assert "rm -rf -- /tmp/lumoralingo-website." in command
+                assert "rm -rf -- /tmp/noquitlingo-website." in command
                 steps.append("cleanup")
         return subprocess.CompletedProcess(argv, 0)
 
