@@ -381,7 +381,7 @@
       "startFromThis": "Mulai baru dari sini"
     },
     "conversation": {
-      "lumora": "NoQuitLingo",
+      "noQuitLingo": "NoQuitLingo",
       "you": "Anda",
       "fallback": "Beri tahu saya apa yang ingin Anda katakan dalam bahasa Inggris hari ini. Saya akan menjaga latihan tetap terarah dan membantu dengan satu langkah bermanfaat berikutnya.",
       "a11y": "Percakapan latihan",

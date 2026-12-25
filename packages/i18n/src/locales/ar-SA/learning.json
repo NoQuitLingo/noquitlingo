@@ -396,7 +396,7 @@
       "startFromThis": "بدء محادثة جديدة من هنا"
     },
     "conversation": {
-      "lumora": "NoQuitLingo",
+      "noQuitLingo": "NoQuitLingo",
       "you": "أنت",
       "fallback": "أخبرني بما تريد قوله بالإنجليزية اليوم. سأحافظ على تركيز التدريب وأساعدك بخطوة تالية مفيدة واحدة.",
       "a11y": "محادثة تدريب",

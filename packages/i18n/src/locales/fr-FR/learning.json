@@ -387,7 +387,7 @@
       "startFromThis": "En créer une nouvelle à partir de celle-ci"
     },
     "conversation": {
-      "lumora": "NoQuitLingo",
+      "noQuitLingo": "NoQuitLingo",
       "you": "Vous",
       "fallback": "Dites-moi ce que vous voulez exprimer en anglais aujourd’hui. Je garderai l’exercice ciblé et vous aiderai à choisir une prochaine étape utile.",
       "a11y": "Conversation d’entraînement",

@@ -268,7 +268,7 @@ def probe_audio_timeline(audio_path: Path, ffmpeg: str) -> AudioTimelineProbe:
 
 
 def _repaired_destination(source_path: Path) -> Path:
-    return source_path.with_name(f"{source_path.stem}.lumora-repaired.mp3")
+    return source_path.with_name(f"{source_path.stem}.noquitlingo-repaired.mp3")
 
 
 def _raise_repair_failure(message: str) -> None:

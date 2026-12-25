@@ -97,7 +97,7 @@ async def test_qwen_live_short_multichunk_interrupt_and_second_utterance():
         metadata("qwen-external"),
     )
     try:
-        await collect_audio(session, 1, ("Hello from LumoraLingo.",))
+        await collect_audio(session, 1, ("Hello from NoQuitLingo.",))
         await collect_audio(session, 2, ("This arrives ", "in several chunks."))
 
         cancellation = CancellationSignal.create()
@@ -130,7 +130,7 @@ async def test_deepgram_live_short_multichunk_interrupt_and_reuse():
         metadata("deepgram-external"),
     )
     try:
-        await collect_audio(session, 1, ("Hello from LumoraLingo.",))
+        await collect_audio(session, 1, ("Hello from NoQuitLingo.",))
         await collect_audio(session, 2, ("This arrives ", "in several chunks."))
 
         cancellation = CancellationSignal.create()

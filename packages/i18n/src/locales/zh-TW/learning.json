@@ -384,7 +384,7 @@
       "startFromThis": "從這裡開始新對話"
     },
     "conversation": {
-      "lumora": "NoQuitLingo",
+      "noQuitLingo": "NoQuitLingo",
       "you": "你",
       "fallback": "告訴我你今天想用英語表達什么。我會讓練習保持聚焦，並幫助你完成下一步最有用的表達。",
       "a11y": "練習對話",

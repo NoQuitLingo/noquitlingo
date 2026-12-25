@@ -6,7 +6,7 @@ import {
 
 const currentRendererDesktopLocalTranscriptionJobIds = new Set<string>();
 const DESKTOP_LOCAL_TRANSCRIPTION_JOBS_KEY =
-  "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1";
+  "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1";
 
 export type DesktopLocalTranscriptionJobRecord = {
   podcastJobId: string;

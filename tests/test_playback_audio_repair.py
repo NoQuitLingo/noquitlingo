@@ -225,7 +225,9 @@ def test_persistent_playback_repair_commits_validated_sibling_for_duration_misma
 
     assert metadata is not None
     assert metadata.source_path == str(source_path)
-    assert metadata.repaired_path == str(tmp_path / "42_episode.lumora-repaired.mp3")
+    assert metadata.repaired_path == str(
+        tmp_path / "42_episode.noquitlingo-repaired.mp3"
+    )
     assert metadata.reason == "duration_mismatch"
     assert metadata.source_duration_seconds == pytest.approx(7007.503673)
     assert metadata.repaired_duration_seconds == pytest.approx(6997.315938)
@@ -269,7 +271,7 @@ def test_persistent_playback_repair_cleans_staged_file_without_commit(
 
     assert staged_path is not None
     assert not staged_path.exists()
-    assert not (tmp_path / "42_episode.lumora-repaired.mp3").exists()
+    assert not (tmp_path / "42_episode.noquitlingo-repaired.mp3").exists()
     assert source_path.exists()
 
 
@@ -300,5 +302,5 @@ def test_persistent_playback_repair_rejects_invalid_output(monkeypatch, tmp_path
 
     assert exc_info.value.code == "audio_recovery_failed"
     assert source_path.exists()
-    assert not (tmp_path / "42_episode.lumora-repaired.mp3").exists()
+    assert not (tmp_path / "42_episode.noquitlingo-repaired.mp3").exists()
     assert not list(tmp_path.glob("*.tmp.mp3"))

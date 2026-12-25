@@ -521,7 +521,7 @@ app/
 - `app/services/voice/speech_synthesis/providers/deepgram.py`: Streams Deepgram TTS through raw HTTP.
 - `app/services/voice/speech_synthesis/providers/disabled.py`: Represents explicitly disabled speech-synthesis configuration.
 - `app/services/voice/speech_synthesis/providers/edge.py`: Adapts Edge TTS and emits asynchronous audio streams.
-- `app/services/voice/speech_synthesis/providers/remote_worker.py`: Calls local, LAN, or remote model runtimes implementing the Lumora Worker V1 protocol.
+- `app/services/voice/speech_synthesis/providers/remote_worker.py`: Calls local, LAN, or remote model runtimes implementing the NoQuitLingo Worker V1 protocol.
 - `app/services/voice/voice_lab.py`: Handles Voice Lab logic.
 
 ## Backend Maintainability Phase 2 Boundaries (Long-Term)

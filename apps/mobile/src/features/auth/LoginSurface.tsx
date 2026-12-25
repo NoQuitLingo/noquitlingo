@@ -404,9 +404,9 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                 <View style={themedStyles.optionGroup}>
                   <ServerOption
                     description={t(
-                      "auth:login.options.lumoraServiceDescription",
+                      "auth:login.options.noQuitLingoServiceDescription",
                     )}
-                    label={t("auth:login.options.lumoraService")}
+                    label={t("auth:login.options.noQuitLingoService")}
                     onPress={() => {
                       setDraftBackendOverrideEnabled(false);
                       setServerUrlTouched(false);

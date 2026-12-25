@@ -384,7 +384,7 @@
       "startFromThis": "ここから新しく始める"
     },
     "conversation": {
-      "lumora": "NoQuitLingo",
+      "noQuitLingo": "NoQuitLingo",
       "you": "あなた",
       "fallback": "今日、英語で何を言いたいか教えてください。練習を絞り、次に役立つ一歩をお手伝いします。",
       "a11y": "練習会話",

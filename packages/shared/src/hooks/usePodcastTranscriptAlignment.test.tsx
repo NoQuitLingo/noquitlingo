@@ -86,7 +86,7 @@ describe("podcast transcript alignment action", () => {
           feature: "live_cc",
           enabled: true,
           disclosure_version: "saved-live-cc",
-          recipients: ["LumoraLingo"],
+          recipients: ["NoQuitLingo"],
           alignment_recipients: ["Alibaba Cloud"],
           alignment_enabled: true,
         },

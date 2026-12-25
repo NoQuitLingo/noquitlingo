@@ -348,8 +348,10 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
               className="overflow-hidden rounded-[17px] border border-border bg-surface-card"
             >
               <ServerOption
-                description={t("auth:login.options.lumoraServiceDescription")}
-                label={t("auth:login.options.lumoraService")}
+                description={t(
+                  "auth:login.options.noQuitLingoServiceDescription",
+                )}
+                label={t("auth:login.options.noQuitLingoService")}
                 onSelect={() => {
                   setDraftBackendOverrideEnabled(false);
                   setServerUrlTouched(false);

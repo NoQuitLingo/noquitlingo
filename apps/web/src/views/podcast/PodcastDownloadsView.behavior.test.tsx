@@ -822,7 +822,7 @@ describe("PodcastDownloadsView", () => {
   it("stops a hydrated transcription spinner after the durable job fails", async () => {
     vi.useFakeTimers();
     localStorage.setItem(
-      "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+      "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1",
       JSON.stringify({
         "job-42": {
           podcastJobId: "job-42",
@@ -882,7 +882,7 @@ describe("PodcastDownloadsView", () => {
       );
 
       localStorage.setItem(
-        "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+        "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1",
         "{}",
       );
       await act(async () => {

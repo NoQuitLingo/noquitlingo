@@ -384,7 +384,7 @@
       "startFromThis": "Hieraus neu beginnen"
     },
     "conversation": {
-      "lumora": "NoQuitLingo",
+      "noQuitLingo": "NoQuitLingo",
       "you": "Sie",
       "fallback": "Sagen Sie mir, was Sie heute auf Englisch ausdrücken möchten. Ich halte die Übung fokussiert und helfe Ihnen mit einem sinnvollen nächsten Schritt.",
       "a11y": "Übungsgespräch",

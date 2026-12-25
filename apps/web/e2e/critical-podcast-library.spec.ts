@@ -18,7 +18,7 @@ import {
 const podcastFeed = {
   id: 7,
   title: "Critical Feed",
-  author: "Lumora Team",
+  author: "NoQuitLingo Team",
   description: "A feed used by critical E2E playback coverage.",
   rss_url: "https://example.com/critical.xml",
   website_url: "https://example.com/critical",

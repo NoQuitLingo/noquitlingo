@@ -508,7 +508,7 @@ Structured error codes are `ffmpeg_required_for_playback_repair` and `ffmpeg_req
 - Windows: `winget install --id Gyan.FFmpeg -e`; Ubuntu/Debian: `sudo apt install ffmpeg`; macOS: `brew install ffmpeg`.
 - Restart the worker/Desktop so its environment sees the updated `PATH`, or set `TRANSCRIPTION_FFMPEG_PATH` explicitly, then retry transcription.
 - Healthy compressed audio remains supported without a system FFmpeg. The PyAV preflight streams decoded frames without retaining the full media in memory.
-- A successful Desktop repair returns `playback_audio_repair`, switches the scoped local playback record to `<source-stem>.lumora-repaired.mp3`, retains the original for rollback, migrates saved progress by the duration ratio, and clears any stale manual subtitle offset.
+- A successful Desktop repair returns `playback_audio_repair`, switches the scoped local playback record to `<source-stem>.noquitlingo-repaired.mp3`, retains the original for rollback, migrates saved progress by the duration ratio, and clears any stale manual subtitle offset.
 
 ### Worker fails with TLS or certificate errors while fetching artifacts
 

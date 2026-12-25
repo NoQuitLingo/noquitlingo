@@ -239,7 +239,7 @@ export default function PracticeStepper({
                   {t(
                     item.role === "user"
                       ? "learning:practice.conversation.you"
-                      : "learning:practice.conversation.lumora",
+                      : "learning:practice.conversation.noQuitLingo",
                   )}
                 </p>
                 {renderMessageText(item.content)}

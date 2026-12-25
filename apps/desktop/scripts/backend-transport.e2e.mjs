@@ -16,6 +16,12 @@ function fixture() {
       res.writeHead(200, { "Content-Type": "text/html" });
       return res.end("<!doctype html><title>Desktop transport</title>");
     }
+    // Renderer polish requests its icon before the first API call. Only the
+    // mock backend should try to set the cookie tested below.
+    if (req.url === "/noquitlingo-icon-bubble.svg") {
+      res.writeHead(204);
+      return res.end();
+    }
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     requests.push({

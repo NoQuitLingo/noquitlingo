@@ -46,7 +46,7 @@ export interface AnalyticsAdapter {
 }
 
 const SDK_VERSION = "1.64.0";
-const LIBRARY = "lumoralingo-posthog-core";
+const LIBRARY = "noquitlingo-posthog-core";
 const queueKey = analyticsQueueKey;
 const eventUuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[47][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

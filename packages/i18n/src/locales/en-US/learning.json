@@ -384,7 +384,7 @@
       "startFromThis": "Start new from this"
     },
     "conversation": {
-      "lumora": "NoQuitLingo",
+      "noQuitLingo": "NoQuitLingo",
       "you": "You",
       "fallback": "Tell me what you want to say in English today. I will keep the loop focused and help with one useful next move.",
       "a11y": "Practice conversation",

@@ -140,7 +140,8 @@ describe("desktopAudioLibrary", () => {
   it("switches playback to a validated repaired asset and retains the source for cleanup", async () => {
     const episodeId = 42;
     const sourcePath = "D:/Downloads/podcasts/42_episode.mp3";
-    const repairedPath = "D:/Downloads/podcasts/42_episode.lumora-repaired.mp3";
+    const repairedPath =
+      "D:/Downloads/podcasts/42_episode.noquitlingo-repaired.mp3";
     await setDesktopExportedAudioPath(episodeId, sourcePath, {
       size: 1000,
       mtimeMs: 10,
@@ -195,7 +196,8 @@ describe("desktopAudioLibrary", () => {
     await expect(
       registerDesktopRepairedAudio(42, {
         sourcePath: "D:/Downloads/podcasts/other.mp3",
-        repairedPath: "D:/Downloads/podcasts/42_episode.lumora-repaired.mp3",
+        repairedPath:
+          "D:/Downloads/podcasts/42_episode.noquitlingo-repaired.mp3",
         sourceDurationSeconds: 120,
         repairedDurationSeconds: 119,
         reason: "duration_mismatch",
@@ -357,7 +359,7 @@ describe("desktopAudioLibrary", () => {
       const fileNames = [
         fileName,
         sibling === "repair"
-          ? `12908_Episode${suffix}.lumora-repaired.mp3`
+          ? `12908_Episode${suffix}.noquitlingo-repaired.mp3`
           : `12908_Unrelated episode${suffix}.mp3`,
       ];
       listDesktopDirectoryMock.mockResolvedValue(

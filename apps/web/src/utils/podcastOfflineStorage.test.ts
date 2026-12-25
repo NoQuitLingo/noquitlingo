@@ -529,7 +529,7 @@ describe("downloadEpisodeForRuntime", () => {
 
   it("removes both repaired and retained source audio", async () => {
     getDesktopExportedAudioRecordAsyncMock.mockResolvedValue({
-      path: "D:/podcasts/42_episode.lumora-repaired.mp3",
+      path: "D:/podcasts/42_episode.noquitlingo-repaired.mp3",
       size: 1500,
       mtimeMs: 20,
       updatedAt: "2026-07-27T00:00:00.000Z",
@@ -544,14 +544,14 @@ describe("downloadEpisodeForRuntime", () => {
     );
     expect(deleteDesktopPathMock).toHaveBeenNthCalledWith(
       2,
-      "D:/podcasts/42_episode.lumora-repaired.mp3",
+      "D:/podcasts/42_episode.noquitlingo-repaired.mp3",
     );
     expect(removeDesktopExportedAudioPathMock).toHaveBeenCalledWith(42);
   });
 
   it("clears repaired downloads together with retained sources", async () => {
     getDesktopExportedAudioRecordAsyncMock.mockResolvedValue({
-      path: "D:/podcasts/42_episode.lumora-repaired.mp3",
+      path: "D:/podcasts/42_episode.noquitlingo-repaired.mp3",
       size: 1500,
       mtimeMs: 20,
       updatedAt: "2026-07-27T00:00:00.000Z",
@@ -561,7 +561,7 @@ describe("downloadEpisodeForRuntime", () => {
       {
         episodeId: 42,
         record: {
-          path: "D:/podcasts/42_episode.lumora-repaired.mp3",
+          path: "D:/podcasts/42_episode.noquitlingo-repaired.mp3",
           size: 1500,
           mtimeMs: 20,
           updatedAt: "2026-07-27T00:00:00.000Z",
@@ -573,7 +573,7 @@ describe("downloadEpisodeForRuntime", () => {
     await clearOfflineForRuntime(true);
 
     expect(deleteDesktopPathMock).toHaveBeenCalledWith(
-      "D:/podcasts/42_episode.lumora-repaired.mp3",
+      "D:/podcasts/42_episode.noquitlingo-repaired.mp3",
     );
     expect(deleteDesktopPathMock).toHaveBeenCalledWith(
       "D:/podcasts/42_episode.mp3",

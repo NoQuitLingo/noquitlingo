@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 _NAMESPACE = "_lumoralingo_access_probe"
-_PAYLOAD = b"LumoraLingo private S3 capability check\n"
+_PAYLOAD = b"NoQuitLingo private S3 capability check\n"
 _REQUIRED = (
     "AWS_ACCESS_KEY_ID",
     "AWS_SECRET_ACCESS_KEY",

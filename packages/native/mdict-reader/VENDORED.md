@@ -34,7 +34,7 @@ The build retains MIT/Apache/BSD/Unicode and other applicable notice text in [TH
 | encoding_rs            | 0.8.42         | (Apache-2.0 OR MIT) AND BSD-3-Clause |
 
 Speex pronunciation additionally uses unmodified **libspeex 1.2.1** (BSD-style
-three-clause terms; [archive hash and retained-source scope](vendor/speex/README.lumora.md))
+three-clause terms; [archive hash and retained-source scope](vendor/speex/README.noquitlingo.md))
 and locked **ogg 0.9.2** (BSD-3-Clause) for framing/CRC checks. Cargo `cc` compiles
 the portable codec with the existing host/NDK toolchain; no bindgen, Autoconf,
 SpeexDSP, system Speex library or FFmpeg is linked. Android packages the generated

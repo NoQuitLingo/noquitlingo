@@ -381,7 +381,7 @@
       "startFromThis": "Bắt đầu cuộc mới từ đây"
     },
     "conversation": {
-      "lumora": "NoQuitLingo",
+      "noQuitLingo": "NoQuitLingo",
       "you": "Bạn",
       "fallback": "Hãy cho tôi biết hôm nay bạn muốn nói gì bằng tiếng Anh. Tôi sẽ giữ vòng luyện tập tập trung và giúp bạn thực hiện một bước hữu ích tiếp theo.",
       "a11y": "Hội thoại luyện tập",

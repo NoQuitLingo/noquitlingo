@@ -87,7 +87,7 @@ The native helper's trusted-host-only `decode-speex` command takes a byte count 
 its JSON line followed by exactly that many raw stdin bytes. Scoped resource
 resolution happens before this call. The response retains the existing bounded
 JSON-plus-binary protocol. No new renderer filesystem capability is introduced.
-See [vendored codec provenance](vendor/speex/README.lumora.md).
+See [vendored codec provenance](vendor/speex/README.noquitlingo.md).
 
 ## Focused verification
 

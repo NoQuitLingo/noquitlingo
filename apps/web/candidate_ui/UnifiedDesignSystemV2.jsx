@@ -299,7 +299,7 @@ const App = () => {
         </div>
         {!isDetailView && (
           <span className="text-xl font-bold tracking-tight text-[#1C1C1E]">
-            LumoraLingo
+            NoQuitLingo
           </span>
         )}
       </div>

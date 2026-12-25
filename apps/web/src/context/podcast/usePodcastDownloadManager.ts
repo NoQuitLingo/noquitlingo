@@ -63,7 +63,7 @@ export interface StorageInfo {
 }
 
 const PENDING_DESKTOP_DOWNLOADS_KEY =
-  "lumoralingo.podcast.pendingDesktopDownloads.v2";
+  "noquitlingo.podcast.pendingDesktopDownloads.v2";
 const DOWNLOAD_ACTIVITY_SOURCE_ID = "web:podcast-download-manager";
 const DOWNLOAD_PROGRESS_INTERVAL_MS = 250;
 

@@ -95,7 +95,7 @@ function buildAudiobookBook() {
   return {
     id: audiobookId,
     title: "Critical Audio Book",
-    author: "Lumora Audio",
+    author: "NoQuitLingo Audio",
     publisher: null,
     description: "A deterministic two-chapter audiobook fixture.",
     language: "en",
