@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
+import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 import * as files from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,6 +21,102 @@ const { buildManagedBackendContentEnv } = loadDesktopTs(
     ),
   },
 );
+
+for (const [service, factory] of [
+  ["managedBackend", "createManagedBackendController"],
+  ["managedDictionaryService", "createManagedDictionaryServiceController"],
+]) {
+  test(`${service} rejects a different listener and verifies the new child on retry`, async () => {
+    let label;
+    let responder;
+    let binaryPresent = true;
+    const env = {};
+    const owned = loadDesktopTs("main/ownedProcess.ts", {
+      ...childDependencies,
+      "node:child_process": {
+        spawn(_command, _args, options) {
+          label = options.env.NOQUITLINGO_DESKTOP_SIDECAR_ID;
+          return Object.assign(new EventEmitter(), {
+            exitCode: null,
+            signalCode: null,
+          });
+        },
+      },
+      "node:crypto": crypto,
+      "node:fs": fs,
+      "node:fs/promises": files,
+      "node:os": { tmpdir },
+      "node:path": path,
+    });
+    const controller = loadDesktopTs(
+      `main/${service}.ts`,
+      {
+        "node:child_process": {},
+        "node:fs": {
+          existsSync: (file) =>
+            binaryPresent || file.endsWith("start-backend.sh"),
+        },
+        "node:path": path,
+        "./i18n": { translateDesktopMessage: (key) => key },
+        "./ownedProcess": {
+          ...owned,
+          async stopOwnedProcess(child) {
+            child.emit("close");
+            await owned.waitForOwnedProcessCleanup(child);
+          },
+        },
+      },
+      {
+        process: { env, resourcesPath: "fixture" },
+        AbortSignal,
+        fetch: async () =>
+          new Response(null, {
+            headers: responder ? { "X-NoQuitLingo-Sidecar": responder() } : {},
+          }),
+      },
+    )[factory]({
+      isPackaged: true,
+      logDesktop: () => {},
+      getManagedBackendEnv: () => ({}),
+      getManagedDictionaryEnv: () => ({}),
+    });
+
+    try {
+      assert.ok(await controller.startIfNeeded());
+      assert.equal(controller.isReady(), false);
+      const stale = label;
+      responder = () => stale;
+      assert.ok(await controller.startIfNeeded());
+      assert.equal(controller.isReady(), false);
+      responder = () => label;
+      assert.equal(await controller.startIfNeeded(), undefined);
+      assert.equal(controller.isReady(), true);
+    } finally {
+      await controller.stop();
+    }
+    assert.equal(controller.isReady(), false);
+
+    if (service === "managedBackend") {
+      binaryPresent = false;
+      assert.equal(
+        (await controller.startIfNeeded()).code,
+        "backend_launcher_missing",
+      );
+      assert.equal(controller.isReady(), false);
+    }
+
+    // An explicit custom launcher still owns its own readiness protocol.
+    env.NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD = "custom";
+    env.NOQUITLINGO_DESKTOP_DICTIONARY_SIDECAR_CMD = "custom";
+    responder = undefined;
+    try {
+      assert.equal(await controller.startIfNeeded(), undefined);
+      assert.equal(controller.isReady(), true);
+    } finally {
+      await controller.stop();
+    }
+  });
+}
 
 test("Local-Only uses only the selected text AI endpoint without forwarding its key elsewhere", () => {
   const env = {

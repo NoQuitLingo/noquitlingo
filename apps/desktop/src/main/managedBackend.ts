@@ -4,6 +4,8 @@ import { extname, join } from "node:path";
 
 import { translateDesktopMessage } from "./i18n";
 import {
+  confirmSidecarReadiness,
+  isSidecarReady,
   spawnOwnedSidecar,
   stopOwnedProcess,
   waitForOwnedProcessCleanup,
@@ -120,13 +122,12 @@ export function createManagedBackendController({
     return parseBackendMode(process.env.NOQUITLINGO_DESKTOP_BACKEND_MODE);
   };
 
-  const getBundledBackendCommand = (): string | null => {
+  let requiresLaunchCheck = true;
+  const getBundledBackendCommand = () => {
     const override = process.env.NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD;
-    if (override) {
-      return override;
-    }
+    if (override) return { command: override, verifyLaunch: false };
 
-    const candidates =
+    const [bundled, fallback] =
       process.platform === "win32"
         ? [
             join(process.resourcesPath, "backend", "noquitlingo-backend.exe"),
@@ -137,12 +138,11 @@ export function createManagedBackendController({
             join(process.resourcesPath, "backend", "start-backend.sh"),
           ];
 
-    for (const candidate of candidates) {
-      if (existsSync(candidate)) {
-        return candidate;
-      }
+    if (existsSync(bundled)) return { command: bundled, verifyLaunch: true };
+    // The fallback script cannot start a service without an operator command.
+    if (process.env.NOQUITLINGO_DESKTOP_BACKEND_CMD && existsSync(fallback)) {
+      return { command: fallback, verifyLaunch: false };
     }
-
     return null;
   };
 
@@ -153,13 +153,16 @@ export function createManagedBackendController({
     return "uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000";
   };
 
-  const waitForBackendReady = async (retries: number): Promise<boolean> => {
+  const waitForBackendReady = async (
+    child: ChildProcess,
+    retries: number,
+  ): Promise<boolean> => {
     const healthUrl = getBackendHealthUrl();
     for (let attempt = 1; attempt <= retries; attempt += 1) {
       if (
-        !managedBackendProcess ||
-        managedBackendProcess.exitCode !== null ||
-        managedBackendProcess.signalCode !== null
+        managedBackendProcess !== child ||
+        child.exitCode !== null ||
+        child.signalCode !== null
       ) {
         return false;
       }
@@ -169,6 +172,16 @@ export function createManagedBackendController({
           signal: AbortSignal.timeout(2000),
         });
         if (response.ok) {
+          if (
+            requiresLaunchCheck &&
+            (managedBackendProcess !== child ||
+              !confirmSidecarReadiness(child, response))
+          ) {
+            logDesktop(
+              "Backend readiness response did not match the launched sidecar.",
+            );
+            return false;
+          }
           logDesktop(`Backend health check passed: ${healthUrl}`);
           return true;
         }
@@ -185,16 +198,6 @@ export function createManagedBackendController({
     }
 
     return false;
-  };
-
-  const getBackendCommandForMode = (mode: BackendMode): string | null => {
-    if (mode === "managed") {
-      return getManagedBackendCommand();
-    }
-    if (mode === "sidecar") {
-      return getBundledBackendCommand();
-    }
-    return null;
   };
 
   const attachManagedBackendLogging = (processRef: ChildProcess): void => {
@@ -217,8 +220,11 @@ export function createManagedBackendController({
       return undefined;
     }
 
-    const command = getBackendCommandForMode(mode);
-    if (!command) {
+    const launch =
+      mode === "sidecar"
+        ? getBundledBackendCommand()
+        : { command: getManagedBackendCommand(), verifyLaunch: false };
+    if (!launch) {
       logDesktop(
         `Backend mode '${mode}' selected, but no launch command resolved.`,
       );
@@ -231,6 +237,8 @@ export function createManagedBackendController({
       };
     }
 
+    const { command, verifyLaunch } = launch;
+    requiresLaunchCheck = verifyLaunch;
     logDesktop(`Starting managed backend process: ${command}`);
 
     const shutdownOnStdinClose =
@@ -249,7 +257,7 @@ export function createManagedBackendController({
         ? spawnOwnedSidecar(
             command,
             shutdownOnStdinClose ? ["--shutdown-on-stdin-close"] : [],
-            spawnOptions,
+            { ...spawnOptions, verifyLaunch },
           )
         : spawn(command, spawnOptions);
     managedBackendProcess = startedProcess;
@@ -275,10 +283,13 @@ export function createManagedBackendController({
     // A cold frozen bundle must extract and import its Python dependencies.
     // On macOS the first real startup exceeded the old 30-attempt budget.
     // Keep managed dev startup unchanged and stop early if the owner exits.
-    const ready = await waitForBackendReady(mode === "sidecar" ? 90 : 30);
+    const ready = await waitForBackendReady(
+      startedProcess,
+      mode === "sidecar" ? 90 : 30,
+    );
     if (!ready) {
-      logDesktop("Managed backend did not become ready within timeout.");
-      await stop();
+      logDesktop("Managed backend readiness check failed.");
+      if (managedBackendProcess === startedProcess) await stop();
       return {
         code: "backend_start_timeout",
         title: translateDesktopMessage("desktop:startup.title"),
@@ -324,6 +335,10 @@ export function createManagedBackendController({
 
   return {
     getBackendHealthUrl,
+    isReady: () =>
+      getBackendMode() !== "sidecar" ||
+      !requiresLaunchCheck ||
+      isSidecarReady(managedBackendProcess),
     getBackendMode,
     getBackendBaseUrl,
     startIfNeeded,

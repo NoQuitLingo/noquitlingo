@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 import { translateDesktopMessage } from "./i18n";
 import {
+  confirmSidecarReadiness,
+  isSidecarReady,
   spawnOwnedSidecar,
   stopOwnedProcess,
   waitForOwnedProcessCleanup,
@@ -89,9 +91,10 @@ export function createManagedDictionaryServiceController({
     return parseDictionaryMode(process.env.NOQUITLINGO_DESKTOP_DICTIONARY_MODE);
   };
 
-  const getBundledDictionaryCommand = (): string | null => {
+  let requiresLaunchCheck = true;
+  const getBundledDictionaryCommand = () => {
     const override = process.env.NOQUITLINGO_DESKTOP_DICTIONARY_SIDECAR_CMD;
-    if (override) return override;
+    if (override) return { command: override, verifyLaunch: false };
 
     const candidates =
       process.platform === "win32"
@@ -114,7 +117,7 @@ export function createManagedDictionaryServiceController({
 
     for (const candidate of candidates) {
       if (existsSync(candidate)) {
-        return candidate;
+        return { command: candidate, verifyLaunch: true };
       }
     }
     return null;
@@ -130,18 +133,36 @@ export function createManagedDictionaryServiceController({
     );
   };
 
-  const getDictionaryCommandForMode = (mode: DictionaryMode): string | null => {
-    if (mode === "managed") return getManagedDictionaryCommand();
-    if (mode === "sidecar") return getBundledDictionaryCommand();
-    return null;
-  };
-
-  const waitForDictionaryReady = async (retries = 30): Promise<boolean> => {
+  const waitForDictionaryReady = async (
+    child: ChildProcess,
+    verifyLaunch: boolean,
+    retries = 30,
+  ): Promise<boolean> => {
     const healthUrl = getDictionaryHealthUrl();
     for (let attempt = 1; attempt <= retries; attempt += 1) {
+      if (
+        verifyLaunch &&
+        (managedDictionaryProcess !== child ||
+          child.exitCode !== null ||
+          child.signalCode !== null)
+      )
+        return false;
       try {
-        const response = await fetch(healthUrl, { method: "GET" });
+        const response = await fetch(healthUrl, {
+          method: "GET",
+          signal: verifyLaunch ? AbortSignal.timeout(2000) : undefined,
+        });
         if (response.ok) {
+          if (
+            verifyLaunch &&
+            (managedDictionaryProcess !== child ||
+              !confirmSidecarReadiness(child, response))
+          ) {
+            logDesktop(
+              "Dictionary readiness response did not match the launched sidecar.",
+            );
+            return false;
+          }
           logDesktop(`Dictionary health check passed: ${healthUrl}`);
           return true;
         }
@@ -178,8 +199,11 @@ export function createManagedDictionaryServiceController({
       return undefined;
     }
 
-    const command = getDictionaryCommandForMode(mode);
-    if (!command) {
+    const launch =
+      mode === "sidecar"
+        ? getBundledDictionaryCommand()
+        : { command: getManagedDictionaryCommand(), verifyLaunch: false };
+    if (!launch) {
       return {
         code: "dictionary_launcher_missing",
         title: translateDesktopMessage("desktop:startup.title"),
@@ -189,6 +213,8 @@ export function createManagedDictionaryServiceController({
       };
     }
 
+    const { command, verifyLaunch } = launch;
+    requiresLaunchCheck = verifyLaunch;
     logDesktop(`Starting managed dictionary process: ${command}`);
     const spawnOptions = {
       shell: true,
@@ -198,7 +224,7 @@ export function createManagedDictionaryServiceController({
     };
     managedDictionaryProcess =
       mode === "sidecar"
-        ? spawnOwnedSidecar(command, [], spawnOptions)
+        ? spawnOwnedSidecar(command, [], { ...spawnOptions, verifyLaunch })
         : spawn(command, spawnOptions);
     attachManagedDictionaryLogging(managedDictionaryProcess);
 
@@ -214,9 +240,9 @@ export function createManagedDictionaryServiceController({
         managedDictionaryProcess = null;
     });
 
-    const ready = await waitForDictionaryReady();
+    const ready = await waitForDictionaryReady(startedProcess, verifyLaunch);
     if (!ready) {
-      await stop();
+      if (managedDictionaryProcess === startedProcess) await stop();
       return {
         code: "dictionary_start_timeout",
         title: translateDesktopMessage("desktop:startup.title"),
@@ -245,6 +271,10 @@ export function createManagedDictionaryServiceController({
 
   return {
     getDictionaryHealthUrl,
+    isReady: () =>
+      getDictionaryMode() !== "sidecar" ||
+      !requiresLaunchCheck ||
+      isSidecarReady(managedDictionaryProcess),
     getDictionaryBaseUrl,
     getDictionaryMode,
     startIfNeeded,

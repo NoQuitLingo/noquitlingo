@@ -57,14 +57,16 @@ def test_dictionary_microservice_healthz_succeeds(dictionary_microservice_client
 
 
 def test_dictionary_microservice_livez_and_readyz_contract(
-    dictionary_microservice_client,
+    dictionary_microservice_client, monkeypatch
 ):
+    monkeypatch.setenv("NOQUITLINGO_DESKTOP_SIDECAR_ID", "cd" * 16)
     live_response = dictionary_microservice_client.get("/livez")
     ready_response = dictionary_microservice_client.get("/readyz")
 
     assert live_response.status_code == 200
     assert live_response.json()["status"] == "ok"
     assert ready_response.status_code == 200
+    assert ready_response.headers["X-NoQuitLingo-Sidecar"] == "cd" * 16
     assert ready_response.json()["status"] in {"ok", "ready"}
 
 

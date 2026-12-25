@@ -42,6 +42,7 @@ clearing are separate operations.
 
 - Desktop backend modes: `NOQUITLINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
 - Desktop dictionary modes: `NOQUITLINGO_DESKTOP_DICTIONARY_MODE=external|managed|sidecar|off` (packaged default: `sidecar`, dev default: `off`).
+- Bundled sidecars receive separate, fresh `NOQUITLINGO_DESKTOP_SIDECAR_ID` labels from Electron. A successful readiness response must return that child's `X-NoQuitLingo-Sidecar` value before Desktop opens the renderer. This prevents accidentally using another installation's listener without changing the packaged origin. The label is not an authentication credential. Do not set it in `.env`. External services and custom launch commands retain their own readiness contracts.
 - The backend sidecar sets `NOQUITLINGO_EMBEDDED_BACKEND=true` before app imports.
   Backend Sentry is hard-off in embedded/frozen and Local-Only runtimes even if
   hosted reporting credentials were inherited. Ordinary managed development

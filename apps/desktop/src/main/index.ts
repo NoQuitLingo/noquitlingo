@@ -1192,10 +1192,10 @@ async function retryDesktopRuntimeLoad(): Promise<void> {
 
   if (mainWindow) {
     await loadWindowUrl(mainWindow);
-    return;
+  } else {
+    createMainWindow();
   }
-
-  createMainWindow();
+  dispatchPendingStartupLink();
 }
 
 function resolveAppUrl() {
@@ -1439,7 +1439,23 @@ function isSameOriginNavigationAbort(
   }
 }
 
+function bundledServicesReady() {
+  return (
+    managedBackendController.isReady() &&
+    managedDictionaryServiceController.isReady()
+  );
+}
+
 async function loadWindowUrl(win: BrowserWindow, retries = 30) {
+  // Menu reloads and window reactivation can bypass the initial startup path.
+  if (!bundledServicesReady()) {
+    return showStartupIssue(win, {
+      code: "web_app_unreachable",
+      title: translateDesktopMessage("desktop:startup.title"),
+      message: translateDesktopMessage("desktop:startup.connectionFailed"),
+      diagnosticDetail: "Bundled services have not confirmed readiness.",
+    });
+  }
   const url = resolveAppUrl();
   try {
     logDesktop(`Loading app URL: ${url}`);
@@ -1652,6 +1668,7 @@ const trayManager = createTrayManager({
     mainWindow.focus();
   },
   openTaskCenter: () => {
+    if (!bundledServicesReady()) return;
     if (!mainWindow) {
       createMainWindow();
       return;
@@ -2278,7 +2295,23 @@ if (!lockAcquired) {
   app.quit();
 }
 
+let openingFirstWindow = true;
+let pendingStartupLink: string | undefined;
+
+function dispatchPendingStartupLink() {
+  if (!pendingStartupLink || !bundledServicesReady()) return;
+  const link = pendingStartupLink;
+  pendingStartupLink = undefined;
+  dispatchDeepLink(link);
+}
+
 function dispatchDeepLink(rawDeepLink: string) {
+  if (openingFirstWindow) {
+    if (rawDeepLink !== DESKTOP_PROVIDER_RETURN)
+      pendingStartupLink = rawDeepLink;
+    return;
+  }
+  if (!bundledServicesReady()) return;
   void handleDeepLink({
     rawDeepLink,
     resolveAppUrl,
@@ -2289,9 +2322,9 @@ function dispatchDeepLink(rawDeepLink: string) {
 }
 
 app.on("second-instance", (_event, argv) => {
-  if (!mainWindow) return;
   const deepLink = findDeepLinkFromArgs(argv);
   if (deepLink) return dispatchDeepLink(deepLink);
+  if (!mainWindow) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.focus();
 });
@@ -2414,7 +2447,6 @@ app.whenReady().then(async () => {
     });
   };
   refreshApplicationMenu();
-  trayManager.setupTray();
 
   const startupIssue = await startDesktopRuntime();
   if (startupIssue) {
@@ -2422,6 +2454,9 @@ app.whenReady().then(async () => {
   } else {
     createMainWindow();
   }
+
+  openingFirstWindow = false;
+  trayManager.setupTray();
 
   app.on("activate", () => {
     if (localRecoveryInstalling || isQuitting) return;
@@ -2447,7 +2482,8 @@ app.whenReady().then(async () => {
   // A cold launch has no in-memory provider attempt. Keep ready-to-show in charge.
   const startupDeepLink = findDeepLinkFromArgs(process.argv);
   if (startupDeepLink && startupDeepLink !== DESKTOP_PROVIDER_RETURN)
-    dispatchDeepLink(startupDeepLink);
+    pendingStartupLink ??= startupDeepLink;
+  if (!startupIssue) dispatchPendingStartupLink();
 });
 
 app.on("open-url", (event, url) => {
