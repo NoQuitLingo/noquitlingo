@@ -367,7 +367,7 @@ def test_gateway_dictionary_logging_is_private_without_changing_upstream_uri() -
     gateway_root = SELF_HOST_ROOT / "gateway"
     nginx = (gateway_root / "nginx.conf").read_text(encoding="utf-8")
     locations = (gateway_root / "server-locations.conf").read_text(encoding="utf-8")
-    log_format = nginx.split("log_format lumoralingo", 1)[1].split(";", 1)[0]
+    log_format = nginx.split("log_format noquitlingo", 1)[1].split(";", 1)[0]
     assert "$log_uri" in log_format and "$uri " not in log_format
     assert "map $uri $log_uri" in nginx
     assert '~^/api/dictionary(?:/|$) "/api/dictionary/{private-path}";' in nginx

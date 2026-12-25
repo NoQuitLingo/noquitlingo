@@ -276,7 +276,7 @@ http {{
         server podcast-test-host:{fake_plane_port};
     }}
 
-    map $host $lumora_request_host {{
+    map $host $noquitlingo_request_host {{
         default $host;
     }}
     map $request_method $podcast_cache_bypass {{
