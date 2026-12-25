@@ -335,9 +335,9 @@ function originalImageHeaders(
 ) {
   return {
     "cache-control": "private, max-age=0",
-    "x-lumora-local-retention": "v1",
-    "x-lumora-content-key": `original-image/${upload.source_item_id}/${assetPath}`,
-    "x-lumora-content-revision": bundle.metadata.document_revision,
+    "x-noquitlingo-local-retention": "v1",
+    "x-noquitlingo-content-key": `original-image/${upload.source_item_id}/${assetPath}`,
+    "x-noquitlingo-content-revision": bundle.metadata.document_revision,
     etag: expect.stringMatching(/^"[a-f0-9]{64}"$/),
   };
 }
@@ -483,7 +483,9 @@ async function readComic(
     const read = reads[0];
     expect(read.status()).toBe(200);
     expect(read.request().resourceType()).toBe("fetch");
-    expect(read.request().headers()["x-lumora-accept-delivery"]).toBe("v3");
+    expect(read.request().headers()["x-noquitlingo-accept-delivery"]).toBe(
+      "v3",
+    );
     expect(
       Boolean(read.request().headers().authorization?.startsWith("Bearer ")),
     ).toBe(true);
@@ -545,7 +547,9 @@ test("real Comic destination choice, shelf refresh, image reader and private wit
     expect(response.status(), `${phase} ${method} ${url}`).toBe(status);
     if (status === 404 && url.startsWith("/api/content/delivery/image/")) {
       expect(response.headers()["cache-control"]).toBe("private, no-store");
-      expect(response.headers()["x-lumora-local-retention"]).toBeUndefined();
+      expect(
+        response.headers()["x-noquitlingo-local-retention"],
+      ).toBeUndefined();
     }
     return response;
   };

@@ -6,7 +6,7 @@ import {
 } from "@noquitlingo/api";
 import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
 
-const KEY = "lumora-provider-sign-in-v1";
+const KEY = "noquitlingo-provider-sign-in-v1";
 const CALLBACK_PREFIX = "#provider-return=";
 const MAX_AGE = 10 * 60 * 1000;
 

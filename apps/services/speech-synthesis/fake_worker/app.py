@@ -217,9 +217,9 @@ def create_app(config: FakeWorkerConfig | None = None) -> FastAPI:
             chunks(),
             media_type="audio/wav",
             headers={
-                "X-Lumora-Audio-Sample-Rate-Hz": "16000",
-                "X-Lumora-Audio-Channels": "1",
-                "X-Lumora-Queue-Wait-Ms": "0",
+                "X-NoQuitLingo-Audio-Sample-Rate-Hz": "16000",
+                "X-NoQuitLingo-Audio-Channels": "1",
+                "X-NoQuitLingo-Queue-Wait-Ms": "0",
             },
             background=BackgroundTask(release_capacity),
         )

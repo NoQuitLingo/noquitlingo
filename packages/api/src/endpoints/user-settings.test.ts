@@ -60,7 +60,7 @@ describe("Wordbook import", () => {
     expect(init.method).toBe("POST");
     expect(init.headers).toEqual({
       Accept: "application/json",
-      "X-Lumora-Wordbook-Filename-Encoding": "percent-utf8",
+      "X-NoQuitLingo-Wordbook-Filename-Encoding": "percent-utf8",
     });
     expect(init.body.parts).toEqual([
       ["learning_language", "en"],
@@ -83,7 +83,7 @@ describe("Wordbook import", () => {
     expect(transport).toBeUndefined();
     const headers = new Headers(init.headers);
     expect(headers.has("content-type")).toBe(false);
-    expect(headers.has("X-Lumora-Wordbook-Filename-Encoding")).toBe(false);
+    expect(headers.has("X-NoQuitLingo-Wordbook-Filename-Encoding")).toBe(false);
   });
 
   it("does not upload recognized unsupported material as an English wordbook", async () => {

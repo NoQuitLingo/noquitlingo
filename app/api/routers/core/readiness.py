@@ -22,8 +22,8 @@ async def get_readyz(response: Response) -> ReadinessResponse:
     response.headers["Cache-Control"] = "no-store"
     deployment = current_deployment()
     if deployment is not None:
-        response.headers["X-Lumora-Instance"] = deployment.id
-        response.headers["X-Lumora-Release"] = deployment.release
+        response.headers["X-NoQuitLingo-Instance"] = deployment.id
+        response.headers["X-NoQuitLingo-Release"] = deployment.release
         if deployment.phase != "serving":
             response.status_code = 503
     return ReadinessResponse(

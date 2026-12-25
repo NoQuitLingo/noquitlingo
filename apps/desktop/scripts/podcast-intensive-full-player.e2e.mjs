@@ -357,9 +357,9 @@ async function handleApiRoute(req, res, url, state) {
       200,
       {
         "Cache-Control": "private, max-age=0",
-        "X-Lumora-Local-Retention": "v1",
-        "X-Lumora-Content-Key": `player-core/${encodeURIComponent(`podcast:${podcastEpisodeId}`)}/v1`,
-        "X-Lumora-Content-Revision": contentRevision,
+        "X-NoQuitLingo-Local-Retention": "v1",
+        "X-NoQuitLingo-Content-Key": `player-core/${encodeURIComponent(`podcast:${podcastEpisodeId}`)}/v1`,
+        "X-NoQuitLingo-Content-Revision": contentRevision,
         ETag: `"${contentRevision}"`,
       },
     );

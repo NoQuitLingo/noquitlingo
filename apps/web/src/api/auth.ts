@@ -51,7 +51,7 @@ const desktopTransport =
 if (desktopTransport) authService.setBackendFetch(desktopTransport.fetch);
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
-const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
+const LOCAL_PROFILE_ID_HEADER = "X-NoQuitLingo-Local-Profile-Id";
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const authScopeListeners = new Set<() => void>();
 // Local profiles never read, refresh, overwrite, or clear saved remote credentials.

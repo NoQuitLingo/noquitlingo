@@ -88,7 +88,7 @@ describe("Desktop backend routing", () => {
     expect(fetch).not.toHaveBeenCalled();
     select(null, true);
     expect(bind).toHaveBeenLastCalledWith("active", null);
-    const local = { headers: { "X-Lumora-Local-Profile-Id": "fixture" } };
+    const local = { headers: { "X-NoQuitLingo-Local-Profile-Id": "fixture" } };
     await authService.fetchBackend(`${renderer}/api/auth/me`, local);
     select(renderer, true);
     await authService.fetchBackend("/api/auth/me", {});

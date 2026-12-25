@@ -35,7 +35,7 @@ test.use({
 test.setTimeout(150_000);
 
 const prefix = "/api/content/delivery/";
-const accept = "X-Lumora-Accept-Delivery";
+const accept = "X-NoQuitLingo-Accept-Delivery";
 const sourceId = "builtin:reading:local";
 const shelfPath = `/api/content/local-source-library?${new URLSearchParams({ source_id: sourceId })}`;
 const variants = ["cover-thumb", "cover-large"] as const;
@@ -89,7 +89,7 @@ const contentType = (value = "") => {
   return [
     "image/webp",
     "application/json",
-    "application/vnd.lumora.delivery+json",
+    "application/vnd.noquitlingo.delivery+json",
   ].includes(type)
     ? type
     : "other";

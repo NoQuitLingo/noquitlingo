@@ -38,10 +38,10 @@ describe("Web chapter delivery adapter", () => {
     async (kind) => {
       const values = {
         Accept: "application/json",
-        "X-Lumora-Delivery-Capability": "synthetic-capability",
+        "X-NoQuitLingo-Delivery-Capability": "synthetic-capability",
         Authorization: "Bearer synthetic-session",
         Cookie: "synthetic-cookie",
-        "X-Lumora-Local-Profile": "synthetic-profile",
+        "X-NoQuitLingo-Local-Profile": "synthetic-profile",
         "If-None-Match": '"not-an-edge-validator"',
       };
       const headers: HeadersInit =
@@ -76,7 +76,7 @@ describe("Web chapter delivery adapter", () => {
       const forwarded = fetch.mock.calls[0][1]?.headers as Headers;
       expect(Object.fromEntries(forwarded.entries())).toEqual({
         accept: "application/json",
-        "x-lumora-delivery-capability": "synthetic-capability",
+        "x-noquitlingo-delivery-capability": "synthetic-capability",
       });
       expect(new Headers(headers).get("Authorization")).toBe(
         "Bearer synthetic-session",

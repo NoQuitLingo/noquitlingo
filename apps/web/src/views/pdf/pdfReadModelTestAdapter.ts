@@ -109,9 +109,9 @@ const readResponse = async (path: string, init?: RequestInit) => {
       {
         headers: {
           "Cache-Control": "private, max-age=0",
-          "X-Lumora-Local-Retention": "v1",
-          "X-Lumora-Content-Key": `visual-manifest/${encodeURIComponent(sourceId)}/v1`,
-          "X-Lumora-Content-Revision": documentRevision,
+          "X-NoQuitLingo-Local-Retention": "v1",
+          "X-NoQuitLingo-Content-Key": `visual-manifest/${encodeURIComponent(sourceId)}/v1`,
+          "X-NoQuitLingo-Content-Revision": documentRevision,
           ETag: `"${documentRevision.slice(7)}"`,
         },
       },

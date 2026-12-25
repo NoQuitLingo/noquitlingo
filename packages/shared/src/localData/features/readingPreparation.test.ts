@@ -180,12 +180,12 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           },
           {
             headers: {
-              "X-Lumora-Local-Retention": "v1",
-              "X-Lumora-Content-Key": chapterContentKey(
+              "X-NoQuitLingo-Local-Retention": "v1",
+              "X-NoQuitLingo-Content-Key": chapterContentKey(
                 sourceId,
                 includeSentences,
               ),
-              "X-Lumora-Content-Revision": revision,
+              "X-NoQuitLingo-Content-Revision": revision,
               ETag: `"${revision}"`,
               "Cache-Control": "private, max-age=0",
             },

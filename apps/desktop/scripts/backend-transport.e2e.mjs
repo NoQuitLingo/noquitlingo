@@ -218,7 +218,9 @@ try {
   await assert.rejects(
     page.evaluate(
       (url) =>
-        fetch(url, { headers: { "X-Lumora-Local-Profile-Id": "fixture" } }),
+        fetch(url, {
+          headers: { "X-NoQuitLingo-Local-Profile-Id": "fixture" },
+        }),
       `${route}/api/private`,
     ),
   );

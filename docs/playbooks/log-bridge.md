@@ -223,7 +223,7 @@ mail is counted even when registration preserves the account on failure;
 already-verified no-ops do not count as attempts. Siteverify infrastructure failures
 remain unexpected internally even when public anti-enumeration/backoff returns 429.
 
-`GET /api/operations/health` requires a separate `X-Lumora-Operations-Key`, not an
+`GET /api/operations/health` requires a separate `X-NoQuitLingo-Operations-Key`, not an
 ordinary user token, and is private/no-store. The key must have at least 32 characters;
 `OPERATIONS_EXPECTED_PRODUCERS` must explicitly match every deployed web process.
 Both are disabled by default. Activation requires hosted PostgreSQL; SQLite is

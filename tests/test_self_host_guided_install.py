@@ -341,7 +341,7 @@ def test_bare_install_only_retries_a_verified_local_install(
           fi
           [[ "$*" == "$release exec -T app curl --disable -fsS --max-time 5 --include http://127.0.0.1:8000/readyz" ]] || \\
             fail 'resume must not mutate the stack'
-          printf 'HTTP/1.1 200 OK\\r\\nX-Lumora-Instance: ours\\r\\n\\r\\n{"status":"ready","db_connected":true}'
+          printf 'HTTP/1.1 200 OK\\r\\nX-NoQuitLingo-Instance: ours\\r\\n\\r\\n{"status":"ready","db_connected":true}'
         }
         curl() {
           [[ "${!#}" == https://learn.example.test/health ]] || fail 'unexpected origin'
@@ -353,7 +353,7 @@ def test_bare_install_only_retries_a_verified_local_install(
             other-instance) instance=theirs ;;
             valid|interactive) instance=ours ;;
           esac
-          printf 'HTTP/1.1 200 OK\\r\\nx-lumora-instance: %s\\r\\n\\r\\n{"status":"ready","db_connected":true}\\n200' "$instance"
+          printf 'HTTP/1.1 200 OK\\r\\nx-noquitlingo-instance: %s\\r\\n\\r\\n{"status":"ready","db_connected":true}\\n200' "$instance"
         }
         main install
     """,

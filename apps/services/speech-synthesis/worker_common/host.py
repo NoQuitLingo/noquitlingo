@@ -306,9 +306,9 @@ def create_worker_app(
             response_chunks(),
             media_type=audio.media_type,
             headers={
-                "X-Lumora-Audio-Sample-Rate-Hz": str(audio.sample_rate_hz),
-                "X-Lumora-Audio-Channels": str(audio.channels),
-                "X-Lumora-Queue-Wait-Ms": "0",
+                "X-NoQuitLingo-Audio-Sample-Rate-Hz": str(audio.sample_rate_hz),
+                "X-NoQuitLingo-Audio-Channels": str(audio.channels),
+                "X-NoQuitLingo-Queue-Wait-Ms": "0",
             },
             close_callback=close_audio,
         )

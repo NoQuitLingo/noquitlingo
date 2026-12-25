@@ -90,7 +90,9 @@ class _FakePodcastPlaneHandler(BaseHTTPRequestHandler):
                 {
                     "authorization": self.headers.get("Authorization"),
                     "cookie": self.headers.get("Cookie"),
-                    "local_profile_id": self.headers.get("X-Lumora-Local-Profile-Id"),
+                    "local_profile_id": self.headers.get(
+                        "X-NoQuitLingo-Local-Profile-Id"
+                    ),
                     "query": query or None,
                 }
             )
@@ -183,7 +185,7 @@ def _request(
             headers={
                 "Authorization": "Bearer must-stop-at-auth-plane",
                 "Cookie": "refresh_token=must-stop-at-auth-plane",
-                "X-Lumora-Local-Profile-Id": "must-stop-at-auth-plane",
+                "X-NoQuitLingo-Local-Profile-Id": "must-stop-at-auth-plane",
                 "Range": range_header,
             },
         )

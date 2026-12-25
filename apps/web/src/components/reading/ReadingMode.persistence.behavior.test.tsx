@@ -828,9 +828,9 @@ describe("real cache and progress lifecycle", () => {
             ? {
                 "Cache-Control": "private, max-age=0",
                 ETag: `"${revision}"`,
-                "X-Lumora-Local-Retention": "v1",
-                "X-Lumora-Content-Key": `chapter-core/${encodeURIComponent(sourceId)}/core`,
-                "X-Lumora-Content-Revision": revision,
+                "X-NoQuitLingo-Local-Retention": "v1",
+                "X-NoQuitLingo-Content-Key": `chapter-core/${encodeURIComponent(sourceId)}/core`,
+                "X-NoQuitLingo-Content-Revision": revision,
               }
             : { "Cache-Control": "private, no-store" },
         },

@@ -1,4 +1,4 @@
-STAGED_EXPLANATION_ACCEPT = "text/event-stream; profile=lumora-context-stages-v1"
+STAGED_EXPLANATION_ACCEPT = "text/event-stream; profile=noquitlingo-context-stages-v1"
 STAGED_EXPLANATION_STYLE = "staged"
 STAGED_EXPLANATION_MAX_TOKENS = 1_000
 SUPPORTED_EXPLAIN_STYLES = {"default", "simple", "deep", STAGED_EXPLANATION_STYLE}

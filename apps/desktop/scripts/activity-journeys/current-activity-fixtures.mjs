@@ -249,9 +249,9 @@ function retainedComicJson(key, body) {
     ...json(body),
     headers: {
       "Cache-Control": "private, max-age=0",
-      "X-Lumora-Local-Retention": "v1",
-      "X-Lumora-Content-Key": key,
-      "X-Lumora-Content-Revision": COMIC_REVISION,
+      "X-NoQuitLingo-Local-Retention": "v1",
+      "X-NoQuitLingo-Content-Key": key,
+      "X-NoQuitLingo-Content-Revision": COMIC_REVISION,
       ETag: `"${COMIC_REVISION.replace(/^sha256:/, "")}"`,
     },
   };
@@ -602,9 +602,9 @@ function readingResponse(method, url, body, state) {
         }),
         headers: {
           "Cache-Control": "private, max-age=0",
-          "X-Lumora-Local-Retention": "v1",
-          "X-Lumora-Content-Key": `chapter-core/${encodeURIComponent(bundle.id)}/${includeSentences ? "core-sentences" : "core"}`,
-          "X-Lumora-Content-Revision": READING_REVISION,
+          "X-NoQuitLingo-Local-Retention": "v1",
+          "X-NoQuitLingo-Content-Key": `chapter-core/${encodeURIComponent(bundle.id)}/${includeSentences ? "core-sentences" : "core"}`,
+          "X-NoQuitLingo-Content-Revision": READING_REVISION,
           ETag: `"reading-core-v1-${READING_REVISION}"`,
         },
       };

@@ -158,7 +158,7 @@ export async function requestLocalJson(
   if (context.signal.aborted) throw new CacheReadError("obsolete");
   return {
     json,
-    snapshot: response.headers.get("X-Lumora-Collection-Revision"),
+    snapshot: response.headers.get("X-NoQuitLingo-Collection-Revision"),
   };
 }
 export function newestFirst(date: string | undefined, id: number): string {

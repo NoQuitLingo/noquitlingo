@@ -369,7 +369,7 @@ install_guided_renewal_job() {
 }
 
 setup_instance_header() {
-  awk '/^\r?$/ { exit } tolower($0) ~ /^x-lumora-instance:/ {
+  awk '/^\r?$/ { exit } tolower($0) ~ /^x-noquitlingo-instance:/ {
     sub(/^[^:]+:[[:blank:]]*/, ""); sub(/[[:space:]]+$/, ""); print
   }'
 }

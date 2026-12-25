@@ -82,7 +82,7 @@ function json(value: unknown, status = 200) {
     headers: {
       "Content-Type":
         status === 200
-          ? "application/vnd.lumora.delivery+json"
+          ? "application/vnd.noquitlingo.delivery+json"
           : "application/json",
       "Cache-Control": "private, no-store",
     },
@@ -299,7 +299,7 @@ describe("PDF.js optional delivery", () => {
       expect(edge).not.toHaveBeenCalled();
       expect(
         new Headers(mocks.authFetch.mock.calls[0][1].headers).has(
-          "X-Lumora-Accept-Delivery",
+          "X-NoQuitLingo-Accept-Delivery",
         ),
       ).toBe(false);
       const range = await request(new URL(expected), {
@@ -323,7 +323,7 @@ describe("PDF.js optional delivery", () => {
       });
       expect(
         new Headers(mocks.authFetch.mock.calls[1][1].headers).get(
-          "X-Lumora-Accept-Delivery",
+          "X-NoQuitLingo-Accept-Delivery",
         ),
       ).toBe("v3");
       const edgeInit = edge.mock.calls[0][1];
@@ -337,7 +337,7 @@ describe("PDF.js optional delivery", () => {
       expect(Object.fromEntries(new Headers(edgeInit.headers))).toEqual({
         range: "bytes=2-5",
         "if-range": `"${validator}"`,
-        "x-lumora-delivery-capability": "test-grant",
+        "x-noquitlingo-delivery-capability": "test-grant",
       });
       await destroyPdfDocument(doc);
       expect(mocks.listeners.size).toBe(0);

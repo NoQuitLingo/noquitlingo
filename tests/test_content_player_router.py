@@ -85,7 +85,7 @@ async def test_get_player_content_dispatch_and_invalid_source(monkeypatch):
     assert json.loads(podcast.body)["id"] == "podcast:12"
     assert podcast.headers["content-encoding"] == "identity"
     assert podcast.headers["cache-control"] == "private, no-store"
-    assert "x-lumora-local-retention" not in podcast.headers
+    assert "x-noquitlingo-local-retention" not in podcast.headers
 
     audiobook = await router.get_player_content(
         _request(),
@@ -325,18 +325,18 @@ async def test_get_podcast_player_content_rebuilds_without_retaining_large_bundl
     )
     expected_headers = {
         "cache-control": "private, max-age=0",
-        "x-lumora-local-retention": "v1",
-        "x-lumora-content-key": "player-core/podcast%3A21/v1",
-        "x-lumora-content-revision": content_revision,
+        "x-noquitlingo-local-retention": "v1",
+        "x-noquitlingo-content-key": "player-core/podcast%3A21/v1",
+        "x-noquitlingo-content-revision": content_revision,
     }
     for header, value in expected_headers.items():
         assert core_response.headers[header] == value
     assert set(core_response.headers["vary"].split(", ")) == {
         "Authorization",
-        "X-Lumora-Local-Profile-ID",
-        "X-Lumora-Delivery-Capability",
+        "X-NoQuitLingo-Local-Profile-ID",
+        "X-NoQuitLingo-Delivery-Capability",
         "Accept-Encoding",
-        "X-Lumora-Accept-Delivery",
+        "X-NoQuitLingo-Accept-Delivery",
     }
     unchanged = await router.get_player_content(
         _request(if_none_match=core_response.headers["etag"]),

@@ -320,7 +320,7 @@ done"""
             ]
         )
         return any(
-            line.strip().lower() == "x-lumora-instance: " + state["new_instance"]
+            line.strip().lower() == "x-noquitlingo-instance: " + state["new_instance"]
             for line in headers.splitlines()
         )
 

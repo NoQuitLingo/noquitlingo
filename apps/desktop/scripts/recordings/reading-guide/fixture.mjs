@@ -164,9 +164,9 @@ function chapterResponse(input, chapter, failLoad) {
         }),
         headers: {
           "Cache-Control": "private, max-age=0",
-          "X-Lumora-Local-Retention": "v1",
-          "X-Lumora-Content-Key": `chapter-core/${encodeURIComponent(id)}/${includeSentences ? "core-sentences" : "core"}`,
-          "X-Lumora-Content-Revision": revision,
+          "X-NoQuitLingo-Local-Retention": "v1",
+          "X-NoQuitLingo-Content-Key": `chapter-core/${encodeURIComponent(id)}/${includeSentences ? "core-sentences" : "core"}`,
+          "X-NoQuitLingo-Content-Revision": revision,
           ETag: `"reading-core-v1-${revision}"`,
         },
       };

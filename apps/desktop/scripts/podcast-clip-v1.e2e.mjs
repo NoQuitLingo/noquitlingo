@@ -41,9 +41,9 @@ function assetHeaders(bytes) {
   return {
     "cache-control": "private, max-age=0",
     "content-length": String(bytes.byteLength),
-    "x-lumora-local-retention": "v1",
-    "x-lumora-content-key": "podcast-review-audio/930802/v1",
-    "x-lumora-content-revision": digest,
+    "x-noquitlingo-local-retention": "v1",
+    "x-noquitlingo-content-key": "podcast-review-audio/930802/v1",
+    "x-noquitlingo-content-revision": digest,
     etag: `"${digest}"`,
   };
 }

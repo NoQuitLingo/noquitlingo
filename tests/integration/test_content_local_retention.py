@@ -30,23 +30,23 @@ async def test_cover_direct_and_304_bind_the_exact_publication(delivery):
     for field in (
         "etag",
         "cache-control",
-        "x-lumora-local-retention",
-        "x-lumora-content-key",
-        "x-lumora-content-revision",
+        "x-noquitlingo-local-retention",
+        "x-noquitlingo-content-key",
+        "x-noquitlingo-content-revision",
     ):
         assert conditional.headers[field] == response.headers[field]
     assert response.headers["cache-control"] == "private, max-age=0"
     assert (
-        response.headers["x-lumora-content-key"]
+        response.headers["x-noquitlingo-content-key"]
         == f"book-cover/{book.item_id}/cover-thumb"
     )
-    assert response.headers["x-lumora-content-revision"] == book.revision
+    assert response.headers["x-noquitlingo-content-revision"] == book.revision
     stale = await rt.client.get(route, params={"v": "obsolete"}, headers=auth)
     assert stale.status_code == 409
-    assert "x-lumora-local-retention" not in stale.headers
+    assert "x-noquitlingo-local-retention" not in stale.headers
     anonymous = await rt.client.get(route, params={"v": book.revision})
     assert anonymous.status_code == 401
-    assert "x-lumora-local-retention" not in anonymous.headers
+    assert "x-noquitlingo-local-retention" not in anonymous.headers
 
 
 @pytest.mark.parametrize("delivery", ["b2"], indirect=True)
@@ -58,14 +58,14 @@ async def test_negotiation_envelope_is_ephemeral_while_signed_bytes_are_retainab
     response = await rt.client.get(
         f"/api/content/delivery/cover/{book.item_id}/cover-thumb",
         params={"v": book.revision},
-        headers={**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v3"},
+        headers={**user_headers(rt.users[0]), "X-NoQuitLingo-Accept-Delivery": "v3"},
     )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith(
-        "application/vnd.lumora.delivery+json"
+        "application/vnd.noquitlingo.delivery+json"
     )
     assert response.headers["cache-control"] == "private, no-store"
-    assert "x-lumora-local-retention" not in response.headers
+    assert "x-noquitlingo-local-retention" not in response.headers
     resolution = response.json()
     import base64
     import json
@@ -73,5 +73,8 @@ async def test_negotiation_envelope_is_ephemeral_while_signed_bytes_are_retainab
     payload = resolution["read"]["capability"].split(".")[1]
     claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
     assert claims["version"] == 3
-    assert claims["authority"]["headers"]["X-Lumora-Content-Revision"] == book.revision
+    assert (
+        claims["authority"]["headers"]["X-NoQuitLingo-Content-Revision"]
+        == book.revision
+    )
     assert claims["authority"]["headers"]["Cache-Control"] == "private, max-age=0"

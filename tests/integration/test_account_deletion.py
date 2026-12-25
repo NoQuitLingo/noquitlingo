@@ -297,7 +297,7 @@ async def test_last_admin_and_local_profile_cannot_delete(deletion_runtime):
     assert result.json()["error"] == "account.deletion.last.admin"
     local = await client.post(
         "/api/auth/account-deletion",
-        headers={"X-Lumora-Local-Profile-Id": "local-test"},
+        headers={"X-NoQuitLingo-Local-Profile-Id": "local-test"},
         json=command(),
     )
     assert local.status_code == 401

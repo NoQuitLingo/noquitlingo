@@ -287,10 +287,10 @@ revision/validator; it never proxies or splices Worker output.
 - Tickets are signed, **not encrypted**. The embedded exact presigned S3 request
   is itself a short-lived bearer grant, not a provider signing credential. Never
   log or persist tickets, decoded plans, signed URLs or headers. Clients transport
-  the opaque capability only as `X-Lumora-Delivery-Capability`, never in URLs or
+  the opaque capability only as `X-NoQuitLingo-Delivery-Capability`, never in URLs or
   as backend Authorization.
 - Public resolutions retain their version-1 JSON envelope. The sole edge opt-in
-  is `X-Lumora-Accept-Delivery: v3`; old v1/v2 opt-in is rejected. Absent opt-in uses
+  is `X-NoQuitLingo-Accept-Delivery: v3`; old v1/v2 opt-in is rejected. Absent opt-in uses
   ordinary server bytes. The pre-release product carries no legacy protocol
   adapter. Compact tickets are at most 32 KiB; client control JSON is at most 64 KiB. Empty, malformed
   or oversized grants fail closed. Valid content outside the optional ticket-size
@@ -331,7 +331,7 @@ Original images preserve all import-qualified original bytes; prepared covers
 retain strict RIFF-length validation. Approved public content responses use
 `private, max-age=0` and exact key/revision/ETag retention binding, including 304;
 control/error envelopes remain private/no-store. The signed retention `Vary` is
-`Authorization, X-Lumora-Local-Profile-ID, X-Lumora-Delivery-Capability, Accept-Encoding, X-Lumora-Accept-Delivery`
+`Authorization, X-NoQuitLingo-Local-Profile-ID, X-NoQuitLingo-Delivery-Capability, Accept-Encoding, X-NoQuitLingo-Accept-Delivery`
 on both backend and Worker. Derive backend ticket fixtures from the content header
 owner and keep the paired frozen wire vector current; hand-written older headers
 cannot stand in for the actual signed plan. Route privacy wrapping preserves an
@@ -510,7 +510,7 @@ Every `/api/podcast-review/assets/{id}` GET/HEAD/304 rechecks the owner, typed l
 exact `podcast_review_audio` reference and ready immutable metadata before shared
 server-only byte transport. Successful 200/206/304 responses retain single-Range
 and conditional support and carry `Cache-Control: private, max-age=0`,
-`X-Lumora-Local-Retention: v1`, content key `podcast-review-audio/{id}/v1`, the
+`X-NoQuitLingo-Local-Retention: v1`, content key `podcast-review-audio/{id}/v1`, the
 canonical SHA-256 revision, and the immutable ETag. Errors and control envelopes
 remain no-store. The scoped Clip audio owner must validate and reopen a complete
 asset before publishing local readiness; a partial response or metadata alone is

@@ -125,7 +125,7 @@ const resolution = (changes: Record<string, unknown> = {}) => ({
 const json = (
   value: unknown,
   status = 200,
-  type = "application/vnd.lumora.delivery+json",
+  type = "application/vnd.noquitlingo.delivery+json",
 ) =>
   new Response(JSON.stringify(value), {
     status,
@@ -277,7 +277,7 @@ it.each([
     expect(request).toHaveBeenCalledOnce();
     expect(request.mock.calls[0][0]).toBe(original);
     const init = request.mock.calls[0][1]!;
-    expect(new Headers(init.headers).get("X-Lumora-Accept-Delivery")).toBe(
+    expect(new Headers(init.headers).get("X-NoQuitLingo-Accept-Delivery")).toBe(
       "v3",
     );
     expect(init.redirect).toBe("error");
@@ -362,12 +362,14 @@ it("uses the real negotiation owner for one bound renewal and authenticated fall
       referrerPolicy: "no-referrer",
     });
     const headers = new Headers(init?.headers);
-    expect(headers.get("X-Lumora-Delivery-Capability")).toBe("test-capability");
+    expect(headers.get("X-NoQuitLingo-Delivery-Capability")).toBe(
+      "test-capability",
+    );
     for (const name of [
       "Authorization",
       "Cookie",
-      "X-Lumora-Local-Profile-Id",
-      "X-Lumora-Accept-Delivery",
+      "X-NoQuitLingo-Local-Profile-Id",
+      "X-NoQuitLingo-Accept-Delivery",
     ])
       expect(headers.has(name)).toBe(false);
   }

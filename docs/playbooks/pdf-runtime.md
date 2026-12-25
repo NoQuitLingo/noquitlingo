@@ -445,7 +445,7 @@ this hint through both Desktop/Web and native-hosted HTML. A changed hint retire
 the old document just like a changed source/revision; it never changes page-tree
 attestation or creates a second PDF cache.
 
-`PdfDeliverySession` negotiates only GET using `X-Lumora-Accept-Delivery: v3`.
+`PdfDeliverySession` negotiates only GET using `X-NoQuitLingo-Accept-Delivery: v3`.
 HEAD remains an independently authenticated backend metadata read. A validated
 64 KiB-bounded descriptor (with a capability of at most 32 KiB) permits
 credential-free, no-referrer, no-redirect edge

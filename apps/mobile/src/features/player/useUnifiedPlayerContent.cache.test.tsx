@@ -105,9 +105,9 @@ function retainedCore(value: {
   return Response.json(value, {
     headers: {
       "Cache-Control": "private, max-age=0",
-      "X-Lumora-Local-Retention": "v1",
-      "X-Lumora-Content-Key": `player-core/${encodeURIComponent(value.id)}/v1`,
-      "X-Lumora-Content-Revision": revision,
+      "X-NoQuitLingo-Local-Retention": "v1",
+      "X-NoQuitLingo-Content-Key": `player-core/${encodeURIComponent(value.id)}/v1`,
+      "X-NoQuitLingo-Content-Revision": revision,
       ETag: `"${revision}"`,
     },
   });

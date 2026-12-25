@@ -103,7 +103,7 @@ def test_fixture_preserves_scripted_checks_without_exposing_product(
             resume=False,
             camera_version=1,
         )
-        protocols = ["lumora-assistant-v2", "bearer.synthetic"]
+        protocols = ["noquitlingo-assistant-v2", "bearer.synthetic"]
         with client.websocket_connect(
             "/_fixture/assistant/v2/ws", subprotocols=protocols
         ) as ws:

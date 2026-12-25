@@ -160,7 +160,7 @@ describe("Mobile chapter transports", () => {
     const controller = new AbortController();
     const init = {
       signal: controller.signal,
-      headers: { "X-Lumora-Accept-Delivery": "v3" },
+      headers: { "X-NoQuitLingo-Accept-Delivery": "v3" },
     };
     const response = await mobileReadingRequest(
       "/api/content/reading/core",
@@ -184,10 +184,10 @@ describe("Mobile chapter transports", () => {
     const signal = new AbortController().signal;
     const headers = new Headers({
       Accept: "application/json",
-      "X-Lumora-Delivery-Capability": "synthetic-capability",
+      "X-NoQuitLingo-Delivery-Capability": "synthetic-capability",
       Authorization: "Bearer synthetic-session",
       Cookie: "synthetic-cookie",
-      "X-Lumora-Local-Profile": "synthetic-profile",
+      "X-NoQuitLingo-Local-Profile": "synthetic-profile",
     });
     await mobileChapterDelivery.edgeRequest(url, {
       headers,
@@ -214,7 +214,7 @@ describe("Mobile chapter transports", () => {
     expect(sent).not.toBe(headers);
     expect(Object.fromEntries(sent.entries())).toEqual({
       accept: "application/json",
-      "x-lumora-delivery-capability": "synthetic-capability",
+      "x-noquitlingo-delivery-capability": "synthetic-capability",
     });
     expect(headers.get("Authorization")).toBe("Bearer synthetic-session");
   });

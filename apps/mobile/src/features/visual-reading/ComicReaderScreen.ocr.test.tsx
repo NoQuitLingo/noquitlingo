@@ -636,9 +636,9 @@ describe("ComicReaderScreen OCR", () => {
       .spyOn(authService, "authFetch")
       .mockImplementation(async (url, init) => {
         expect(url).toBe(`https://test${delivery}`);
-        expect(new Headers(init?.headers).get("X-Lumora-Accept-Delivery")).toBe(
-          "v2",
-        );
+        expect(
+          new Headers(init?.headers).get("X-NoQuitLingo-Accept-Delivery"),
+        ).toBe("v2");
         return new Response(null, { status: 403 });
       });
     pageImageRead.mockImplementation(async (resource) => {

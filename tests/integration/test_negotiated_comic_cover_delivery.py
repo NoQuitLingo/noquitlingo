@@ -101,10 +101,10 @@ async def test_comic_prepared_variants_are_retained_without_legacy_or_preparatio
         assert response.status_code == 200, response.text
         private_cover(response)
         assert response.headers["content-type"] == "image/webp"
-        assert response.headers["x-lumora-content-key"] == (
+        assert response.headers["x-noquitlingo-content-key"] == (
             f"book-cover/{comic.item_id}/{variant}"
         )
-        assert response.headers["x-lumora-content-revision"] == comic.revision
+        assert response.headers["x-noquitlingo-content-revision"] == comic.revision
         expected = dict(comic.manifest.metadata.cover_variants.images())[variant]
         assert sha256(response.content).hexdigest() == expected.sha256
         rt.provider.calls.clear()
@@ -136,7 +136,7 @@ async def test_comic_prepared_variants_are_retained_without_legacy_or_preparatio
             assert grant["read"]["authorization"] == "capability"
             fallback = await rt.client.get(grant["server"]["url"], headers=headers)
             assert fallback.status_code == 200 and fallback.content == response.content
-            assert fallback.headers["x-lumora-local-retention"] == "v1"
+            assert fallback.headers["x-noquitlingo-local-retention"] == "v1"
         assert not rt.files._readers and rt.engine.pool.checkedout() == 0
 
 
@@ -215,7 +215,7 @@ async def test_comic_cover_rechecks_live_single_unit_before_bytes_or_conditional
             denied = await rt.client.request(method, url, headers={**headers, **extra})
             assert denied.status_code == 404, denied.text
             assert denied.headers["cache-control"] == "private, no-store"
-            assert "x-lumora-local-retention" not in denied.headers
+            assert "x-noquitlingo-local-retention" not in denied.headers
     assert not rt.provider.calls and not rt.provider.signings
 
 

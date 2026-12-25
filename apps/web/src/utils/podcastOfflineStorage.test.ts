@@ -619,7 +619,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(downloadPodcastEpisodeToDesktopPathMock).toHaveBeenCalledWith(
       expect.objectContaining({
         url: "http://localhost/api/podcast/episode/30003/download",
-        headers: { "X-Lumora-Local-Profile-Id": "local-profile-1" },
+        headers: { "X-NoQuitLingo-Local-Profile-Id": "local-profile-1" },
       }),
       undefined,
       undefined,

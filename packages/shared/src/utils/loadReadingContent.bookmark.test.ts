@@ -41,9 +41,9 @@ const coreResponse = (revision = first) =>
     },
     {
       headers: {
-        "X-Lumora-Local-Retention": "v1",
-        "X-Lumora-Content-Key": chapterContentKey(sourceId, false),
-        "X-Lumora-Content-Revision": revision,
+        "X-NoQuitLingo-Local-Retention": "v1",
+        "X-NoQuitLingo-Content-Key": chapterContentKey(sourceId, false),
+        "X-NoQuitLingo-Content-Revision": revision,
         ETag: `"${revision}"`,
         "Cache-Control": "private, max-age=0",
       },

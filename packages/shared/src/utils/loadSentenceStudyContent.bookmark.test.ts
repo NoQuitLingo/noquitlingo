@@ -146,9 +146,9 @@ async function fixture() {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     return Response.json(core, {
       headers: {
-        "X-Lumora-Local-Retention": "v1",
-        "X-Lumora-Content-Key": chapterContentKey(id, true),
-        "X-Lumora-Content-Revision": revision,
+        "X-NoQuitLingo-Local-Retention": "v1",
+        "X-NoQuitLingo-Content-Key": chapterContentKey(id, true),
+        "X-NoQuitLingo-Content-Revision": revision,
         ETag: `"${revision}"`,
         "Cache-Control": "private, max-age=0",
       },

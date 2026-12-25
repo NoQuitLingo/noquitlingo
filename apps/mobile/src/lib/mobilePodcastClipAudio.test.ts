@@ -316,9 +316,9 @@ const audioResponse = () =>
       "Content-Type": "audio/mp4",
       "Content-Length": String(audio.length),
       "Cache-Control": "private, max-age=0",
-      "X-Lumora-Local-Retention": "v1",
-      "X-Lumora-Content-Key": retention.key,
-      "X-Lumora-Content-Revision": retention.revision,
+      "X-NoQuitLingo-Local-Retention": "v1",
+      "X-NoQuitLingo-Content-Key": retention.key,
+      "X-NoQuitLingo-Content-Revision": retention.revision,
       ETag: retention.etag,
     },
   });

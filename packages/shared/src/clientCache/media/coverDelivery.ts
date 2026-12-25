@@ -62,7 +62,7 @@ type Target =
     }
   | NonNullable<ReturnType<typeof originalImageDeliveryTargetFor>>;
 const JSON_LIMIT = 64 * 1024;
-const DELIVERY_TYPE = "application/vnd.lumora.delivery+json";
+const DELIVERY_TYPE = "application/vnd.noquitlingo.delivery+json";
 export const COVER_DELIVERY_MAX_BYTES = 2 * 1024 * 1024;
 const coverProfile = Object.freeze({
   maxBytes: COVER_DELIVERY_MAX_BYTES,
@@ -565,7 +565,7 @@ export class ImageReadSession {
             ...(target.kind === "original-image"
               ? { Accept: originalProfile.mimeTypes.join(",") }
               : {}),
-            "X-Lumora-Accept-Delivery": "v3",
+            "X-NoQuitLingo-Accept-Delivery": "v3",
           },
         }),
       );
@@ -611,7 +611,7 @@ export class ImageReadSession {
             signal: init.signal,
             headers: {
               ...headers,
-              "X-Lumora-Delivery-Capability": route.capability,
+              "X-NoQuitLingo-Delivery-Capability": route.capability,
             },
             cache: "no-store",
             // "error" disguises redirects as network errors eligible for fallback.
@@ -662,7 +662,7 @@ export class ImageReadSession {
             ...sessionInit,
             headers: {
               Accept: DELIVERY_TYPE,
-              "X-Lumora-Accept-Delivery": "v3",
+              "X-NoQuitLingo-Accept-Delivery": "v3",
             },
           }),
         );

@@ -104,7 +104,7 @@ async def test_wordbook_import_names_decode_only_native_filename_encoding(
     response = await client.post(
         "/api/settings/wordbooks/import",
         headers=(
-            {"X-Lumora-Wordbook-Filename-Encoding": "percent-utf8"}
+            {"X-NoQuitLingo-Wordbook-Filename-Encoding": "percent-utf8"}
             if native_encoding
             else {}
         ),

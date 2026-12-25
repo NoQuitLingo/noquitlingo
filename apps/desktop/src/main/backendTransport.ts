@@ -31,8 +31,8 @@ const API_HEADERS = [
   "if-range",
   "range",
   "upload-offset",
-  "x-lumora-accept-delivery",
-  "x-lumora-local-retention",
+  "x-noquitlingo-accept-delivery",
+  "x-noquitlingo-local-retention",
 ];
 
 export function createBackendTransport(
@@ -113,7 +113,7 @@ export function createBackendTransport(
           (request.headers.has("authorization") ||
             !SIGN_IN_REQUESTS.has(`${request.method} ${url.pathname}`))) ||
         url.searchParams.has("local_profile_id") ||
-        request.headers.has("x-lumora-local-profile-id")
+        request.headers.has("x-noquitlingo-local-profile-id")
       )
         return Response.error();
 

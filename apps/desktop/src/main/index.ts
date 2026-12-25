@@ -1806,7 +1806,7 @@ const localRecoveryController = createLocalRecoveryController({
       const response = await fetch(
         `${backendBaseUrl}/api/desktop-local/runtime`,
         {
-          headers: { "X-Lumora-Local-Profile-Id": profile.localProfileId },
+          headers: { "X-NoQuitLingo-Local-Profile-Id": profile.localProfileId },
           signal: AbortSignal.timeout(15_000),
           redirect: "error",
         },

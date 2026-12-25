@@ -46,7 +46,11 @@ def test_podcast_download_uses_authenticated_shared_slice_cache():
     )
     assert 'proxy_set_header Authorization "";' in podcast_conf
     assert 'proxy_set_header Cookie "";' in podcast_conf
-    assert 'proxy_set_header X-Lumora-Local-Profile-Id "";' in podcast_conf
+    assert 'proxy_set_header X-NoQuitLingo-Local-Profile-Id "";' in podcast_conf
+    assert (
+        "proxy_set_header X-NoQuitLingo-Local-Profile-Id $http_x_noquitlingo_local_profile_id;"
+        in podcast_conf
+    )
     assert 'proxy_set_header X-Forwarded-For "";' in podcast_conf
     assert "proxy_hide_header Cache-Control;" in podcast_conf
     assert 'add_header Cache-Control "private, no-store" always;' in podcast_conf

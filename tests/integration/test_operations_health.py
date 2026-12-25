@@ -475,13 +475,13 @@ async def test_scoped_health_endpoint_is_closed_and_noncacheable(fleet):
         for headers in (
             {},
             {"Authorization": "Bearer ordinary-user-token"},
-            {"X-Lumora-Operations-Key": "wrong"},
+            {"X-NoQuitLingo-Operations-Key": "wrong"},
         ):
             response = await client.get("/api/operations/health", headers=headers)
             assert response.status_code == 401
             assert response.headers["cache-control"] == "private, no-store"
         headers = {
-            "X-Lumora-Operations-Key": config.OPERATIONS_READ_KEY.get_secret_value()
+            "X-NoQuitLingo-Operations-Key": config.OPERATIONS_READ_KEY.get_secret_value()
         }
         response = await client.get("/api/operations/health", headers=headers)
         assert response.status_code == 200

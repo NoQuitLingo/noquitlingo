@@ -289,8 +289,8 @@ export function createAssistantSession(options: AssistantOptions) {
       const url = createBackendResolver(origin).resolveWsUrl(path);
       if (!canOpen()) return null;
       const socket = new WebSocket(url, [
-        ...(surface === "fixture" ? ["lumora-assistant-lab-v2"] : []),
-        "lumora-assistant-v2",
+        ...(surface === "fixture" ? ["noquitlingo-assistant-lab-v2"] : []),
+        "noquitlingo-assistant-v2",
         `bearer.${credential.accessToken}`,
       ]);
       if (surface !== "fixture") return socket;

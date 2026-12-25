@@ -163,7 +163,9 @@ async def test_proxy_and_image_endpoints(monkeypatch):
         invalid_variant,
     ):
         assert unavailable.headers["cache-control"] == "no-store"
-        assert not any(header.startswith("x-lumora-") for header in unavailable.headers)
+        assert not any(
+            header.startswith("x-noquitlingo-") for header in unavailable.headers
+        )
 
     with pytest.raises(HTTPException):
         await router.get_feed_image(0, db=object())
@@ -195,16 +197,16 @@ async def test_proxy_and_image_endpoints(monkeypatch):
     ):
         revision = hashlib.sha256(artwork_response.body).hexdigest()
         assert artwork_response.headers["cache-control"] == "private, max-age=0"
-        assert artwork_response.headers["x-lumora-local-retention"] == "v1"
-        assert artwork_response.headers["x-lumora-content-key"] == content_key
-        assert artwork_response.headers["x-lumora-content-revision"] == revision
+        assert artwork_response.headers["x-noquitlingo-local-retention"] == "v1"
+        assert artwork_response.headers["x-noquitlingo-content-key"] == content_key
+        assert artwork_response.headers["x-noquitlingo-content-revision"] == revision
         assert artwork_response.headers["etag"] == f'"{revision}"'
         assert set(artwork_response.headers["vary"].split(", ")) == {
             "Authorization",
-            "X-Lumora-Local-Profile-ID",
-            "X-Lumora-Delivery-Capability",
+            "X-NoQuitLingo-Local-Profile-ID",
+            "X-NoQuitLingo-Delivery-Capability",
             "Accept-Encoding",
-            "X-Lumora-Accept-Delivery",
+            "X-NoQuitLingo-Accept-Delivery",
         }
 
     unchanged = await router.get_feed_artwork(
@@ -216,9 +218,9 @@ async def test_proxy_and_image_endpoints(monkeypatch):
         "cache-control",
         "etag",
         "vary",
-        "x-lumora-local-retention",
-        "x-lumora-content-key",
-        "x-lumora-content-revision",
+        "x-noquitlingo-local-retention",
+        "x-noquitlingo-content-key",
+        "x-noquitlingo-content-revision",
     ):
         assert unchanged.headers[header] == feed_artwork.headers[header]
 
@@ -292,7 +294,7 @@ async def test_episode_artwork_returns_cached_feed_before_origin_and_then_promot
             assert response.body == b"feed-fallback"
             assert response.headers["cache-control"] == "no-store"
             assert "etag" not in response.headers
-            assert not any(h.startswith("x-lumora-") for h in response.headers)
+            assert not any(h.startswith("x-noquitlingo-") for h in response.headers)
         assert not release.is_set()
         assert downloads == [episode_url]
     finally:

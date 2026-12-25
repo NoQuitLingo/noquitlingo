@@ -45,9 +45,9 @@ const headersFor = (value: PodcastClipAudio) => ({
   "Content-Type": "audio/mp4",
   "Content-Length": String(bytes.length),
   "Cache-Control": "private, max-age=0",
-  "X-Lumora-Local-Retention": "v1",
-  "X-Lumora-Content-Key": retention(value).key,
-  "X-Lumora-Content-Revision": value.asset_sha256!,
+  "X-NoQuitLingo-Local-Retention": "v1",
+  "X-NoQuitLingo-Content-Key": retention(value).key,
+  "X-NoQuitLingo-Content-Revision": value.asset_sha256!,
   ETag: retention(value).etag,
 });
 const keyFor = async (value: PodcastClipAudio, ownerScope = scope) =>
@@ -195,16 +195,21 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         "application/octet-stream",
         "invalid-data",
       ],
-      ["missing retention", "X-Lumora-Local-Retention", null, "invalid-data"],
+      [
+        "missing retention",
+        "X-NoQuitLingo-Local-Retention",
+        null,
+        "invalid-data",
+      ],
       [
         "wrong retention key",
-        "X-Lumora-Content-Key",
+        "X-NoQuitLingo-Content-Key",
         "podcast-review-audio/99/v1",
         "invalid-response",
       ],
       [
         "wrong retention revision",
-        "X-Lumora-Content-Revision",
+        "X-NoQuitLingo-Content-Revision",
         "a".repeat(64),
         "invalid-response",
       ],

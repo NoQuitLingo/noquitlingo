@@ -38,7 +38,7 @@ test.setTimeout(150_000);
 
 const deliveryPrefix = "/api/content/delivery/";
 const assetPath = "/api/content/asset";
-const accept = "X-Lumora-Accept-Delivery";
+const accept = "X-NoQuitLingo-Accept-Delivery";
 const limit = 2 * 1024 * 1024;
 const originalPath =
   /^\/api\/content\/delivery\/image\/([1-9][0-9]{0,9})\/(images\/[0-9a-f]{64})$/;
@@ -96,7 +96,7 @@ const mime = (value = "") => {
     "image/png",
     "image/jpeg",
     "application/json",
-    "application/vnd.lumora.delivery+json",
+    "application/vnd.noquitlingo.delivery+json",
   ].includes(type)
     ? type
     : "other";

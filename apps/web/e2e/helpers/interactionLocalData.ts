@@ -60,9 +60,9 @@ export const digestFixture = (value: unknown) =>
 export function retentionHeaders(key: string, revision = interactionRevision) {
   return {
     "cache-control": "private, max-age=0",
-    "x-lumora-local-retention": "v1",
-    "x-lumora-content-key": key,
-    "x-lumora-content-revision": revision,
+    "x-noquitlingo-local-retention": "v1",
+    "x-noquitlingo-content-key": key,
+    "x-noquitlingo-content-revision": revision,
     etag: `"${revision.replace(/^sha256:/, "")}"`,
   };
 }

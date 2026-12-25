@@ -30,7 +30,7 @@ const cdn = "https://cdn.audio-network.test";
 const insecurePublisher = "http://publisher.audio-network.test";
 const authHeaders = {
   Authorization: "Bearer audio-network-fixture-only",
-  "X-Lumora-Local-Profile-Id": "audio-network-fixture-profile",
+  "X-NoQuitLingo-Local-Profile-Id": "audio-network-fixture-profile",
 };
 const timeoutMs = 15_000;
 
@@ -800,8 +800,8 @@ async function run() {
   assert(backendRequest, "backend fixture must receive the admitted download");
   assert.equal(backendRequest.headers.authorization, authHeaders.Authorization);
   assert.equal(
-    backendRequest.headers["x-lumora-local-profile-id"],
-    authHeaders["X-Lumora-Local-Profile-Id"],
+    backendRequest.headers["x-noquitlingo-local-profile-id"],
+    authHeaders["X-NoQuitLingo-Local-Profile-Id"],
   );
   assert.equal(backendRequest.headers.cookie, undefined);
 
@@ -953,7 +953,7 @@ async function run() {
       "cookie",
       "authorization",
       "proxy-authorization",
-      "x-lumora-local-profile-id",
+      "x-noquitlingo-local-profile-id",
       "referer",
     ]) {
       assert.equal(

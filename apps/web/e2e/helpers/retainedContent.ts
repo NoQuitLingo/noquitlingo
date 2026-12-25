@@ -11,9 +11,9 @@ export function retainedContentHeaders(
     throw new Error(`Invalid fixture content revision: ${revision}`);
   return {
     "Cache-Control": "private, max-age=0",
-    "X-Lumora-Local-Retention": "v1",
-    "X-Lumora-Content-Key": key,
-    "X-Lumora-Content-Revision": revision,
+    "X-NoQuitLingo-Local-Retention": "v1",
+    "X-NoQuitLingo-Content-Key": key,
+    "X-NoQuitLingo-Content-Revision": revision,
     ETag: `"${reading ? "reading-core-v1-" : ""}${revision.replace(/^sha256:/, "")}"`,
   };
 }

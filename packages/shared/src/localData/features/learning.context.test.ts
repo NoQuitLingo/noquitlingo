@@ -145,9 +145,9 @@ async function fixture(adapter: "sqlite" | "indexeddb") {
     return Response.json(core, {
       headers: {
         "Cache-Control": "private, max-age=0",
-        "X-Lumora-Local-Retention": "v1",
-        "X-Lumora-Content-Key": chapterContentKey(sourceId, true),
-        "X-Lumora-Content-Revision": core.core_revision,
+        "X-NoQuitLingo-Local-Retention": "v1",
+        "X-NoQuitLingo-Content-Key": chapterContentKey(sourceId, true),
+        "X-NoQuitLingo-Content-Revision": core.core_revision,
         ETag: `"reading-core-v1-${core.core_revision}"`,
       },
     });

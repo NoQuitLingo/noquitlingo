@@ -39,8 +39,8 @@ from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 
-ACCEPT = "X-Lumora-Accept-Delivery"
-MEDIA_TYPE = "application/vnd.lumora.delivery+json"
+ACCEPT = "X-NoQuitLingo-Accept-Delivery"
+MEDIA_TYPE = "application/vnd.noquitlingo.delivery+json"
 
 
 def cover_url(book, variant="cover-thumb", **query):
@@ -49,13 +49,13 @@ def cover_url(book, variant="cover-thumb", **query):
 
 
 def private_cover(response):
-    is_content = response.headers.get("x-lumora-local-retention") == "v1"
+    is_content = response.headers.get("x-noquitlingo-local-retention") == "v1"
     assert response.headers["cache-control"] == (
         "private, max-age=0" if is_content else "private, no-store"
     )
     if is_content:
-        assert response.headers["x-lumora-content-key"].startswith("book-cover/")
-        assert response.headers["x-lumora-content-revision"]
+        assert response.headers["x-noquitlingo-content-key"].startswith("book-cover/")
+        assert response.headers["x-noquitlingo-content-revision"]
         assert response.headers["etag"]
     assert ACCEPT.lower() in {
         value.strip().lower() for value in response.headers["vary"].split(",")
@@ -366,7 +366,7 @@ async def test_local_profile_cover_is_always_a_server_image(delivery, monkeypatc
     book = await publish_book(rt, members=["local:" + profile])
     monkeypatch.setattr(rt.owner.security, "mint", forbid)
     for query, identity in (
-        ({}, {"X-Lumora-Local-Profile-Id": profile}),
+        ({}, {"X-NoQuitLingo-Local-Profile-Id": profile}),
         ({"local_profile_id": profile}, {}),
     ):
         response = await rt.client.get(
@@ -529,7 +529,7 @@ async def test_validation_auth_unknown_items_and_unavailable_owner_all_vary_with
     )
     assert revision_only.status_code == 200 and not revision_only.content
     private_cover(revision_only)
-    assert revision_only.headers["x-lumora-content-revision"] == book.revision
+    assert revision_only.headers["x-noquitlingo-content-revision"] == book.revision
     stale = await rt.client.head(
         cover_url(book, revision="sha256:" + "f" * 64), headers=headers
     )

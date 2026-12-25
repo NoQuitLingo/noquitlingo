@@ -121,7 +121,7 @@ describe("Sentence Study chapter delivery ownership", () => {
     expect(bound.sha256).toBeUndefined();
     const init = {
       signal: new AbortController().signal,
-      headers: { "X-Lumora-Delivery-Capability": "synthetic" },
+      headers: { "X-NoQuitLingo-Delivery-Capability": "synthetic" },
     };
     expect(await bound.edgeRequest(edgeUrl, init)).toBe(response);
     expect(delivery.edgeRequest).toHaveBeenCalledExactlyOnceWith(edgeUrl, init);

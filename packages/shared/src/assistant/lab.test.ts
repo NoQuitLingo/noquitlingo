@@ -256,8 +256,12 @@ it.each(["api", "fixture"] as const)(
     );
     expect(first.protocols).toEqual(
       fixture
-        ? ["lumora-assistant-lab-v2", "lumora-assistant-v2", "bearer.test"]
-        : ["lumora-assistant-v2", "bearer.test"],
+        ? [
+            "noquitlingo-assistant-lab-v2",
+            "noquitlingo-assistant-v2",
+            "bearer.test",
+          ]
+        : ["noquitlingo-assistant-v2", "bearer.test"],
     );
     const start = first.open();
     expect(start).toMatchObject({

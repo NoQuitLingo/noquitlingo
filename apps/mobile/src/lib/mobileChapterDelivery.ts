@@ -61,7 +61,7 @@ export const mobileChapterDelivery: ChapterDeliveryTransport = {
   edgeRequest(url, init) {
     const supplied = new Headers(init.headers);
     const headers = new Headers();
-    for (const name of ["Accept", "X-Lumora-Delivery-Capability"]) {
+    for (const name of ["Accept", "X-NoQuitLingo-Delivery-Capability"]) {
       const value = supplied.get(name);
       if (value !== null) headers.set(name, value);
     }

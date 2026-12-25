@@ -158,9 +158,9 @@ describe("Desktop Local-Only central auth runtime", () => {
       RequestInit,
     ];
     expect(url).toBe("http://127.0.0.1:31801/api/content/continue");
-    expect(new Headers(options.headers).get("X-Lumora-Local-Profile-Id")).toBe(
-      "profile-b",
-    );
+    expect(
+      new Headers(options.headers).get("X-NoQuitLingo-Local-Profile-Id"),
+    ).toBe("profile-b");
     expect(new Headers(options.headers).has("Authorization")).toBe(false);
     expect(options.credentials).toBe("omit");
     expect(resolveApiUrl("/api/content/continue")).toBe(url);
@@ -245,7 +245,7 @@ describe("Desktop Local-Only central auth runtime", () => {
       const [url, options] = fetchMock.mock.calls[0]!;
       expect(url).toBe(`http://127.0.0.1:31801${path}`);
       expect(
-        new Headers(options.headers).get("X-Lumora-Local-Profile-Id"),
+        new Headers(options.headers).get("X-NoQuitLingo-Local-Profile-Id"),
       ).toBe("profile-cursor");
       expect(JSON.parse(String(options.body))).toMatchObject({
         position_seconds: 20,

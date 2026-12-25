@@ -238,7 +238,7 @@ source or reset a selected collection because its directory has not arrived.
 Sentence Study supply `ChapterDeliveryTransport`; no provider picker, token or
 capability becomes resource/Query identity. Plain Text and conditional reads keep
 the ordinary backend path. An unconditional EPUB read may opt in with
-`X-Lumora-Accept-Delivery: v1`; ordinary JSON (including large units) remains valid.
+`X-NoQuitLingo-Accept-Delivery: v1`; ordinary JSON (including large units) remains valid.
 
 Strict chapter descriptors pin canonical/requested IDs, variant, revision and
 binding. Only the relative, field-validated server route goes through authenticated

@@ -297,7 +297,7 @@ async def test_extension_can_request_explanations_only_with_ai_consent(
     }
     staged_headers = {
         **extension_headers,
-        "Accept": "text/event-stream; profile=lumora-context-stages-v1",
+        "Accept": "text/event-stream; profile=noquitlingo-context-stages-v1",
     }
     for path, payload in requests.items():
         blocked = await client.post(path, json=payload, headers=staged_headers)

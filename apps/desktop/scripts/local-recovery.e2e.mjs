@@ -270,7 +270,7 @@ async function api(profile, path, body, method = "POST", expectedStatus = 200) {
     method: body === undefined ? "GET" : method,
     headers: {
       "Content-Type": "application/json",
-      "X-Lumora-Local-Profile-Id": profile.localProfileId,
+      "X-NoQuitLingo-Local-Profile-Id": profile.localProfileId,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
@@ -312,7 +312,7 @@ async function uploadManagedBook(profile) {
   );
   const response = await fetch(`${origin}/api/content/uploads`, {
     method: "POST",
-    headers: { "X-Lumora-Local-Profile-Id": profile.localProfileId },
+    headers: { "X-NoQuitLingo-Local-Profile-Id": profile.localProfileId },
     body: form,
     signal: AbortSignal.timeout(30_000),
   });
@@ -548,7 +548,7 @@ try {
     outbox.items,
   );
   const denied = await fetch(`${origin}/api/content/notes/${note.id}`, {
-    headers: { "X-Lumora-Local-Profile-Id": target.localProfileId },
+    headers: { "X-NoQuitLingo-Local-Profile-Id": target.localProfileId },
     signal: AbortSignal.timeout(5_000),
   });
   assert.equal(denied.status, 401);

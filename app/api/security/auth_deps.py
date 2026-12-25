@@ -19,7 +19,7 @@ from app.services.core.operations_health import bind_verified_identity
 
 # OAuth2 scheme for token extraction from Authorization header
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token", auto_error=False)
-LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id"
+LOCAL_PROFILE_ID_HEADER = "X-NoQuitLingo-Local-Profile-Id"
 _LOCAL_PROFILE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 
 

@@ -131,7 +131,7 @@ export const userSettingsApi = {
       // React Native percent-encodes the display name in Content-Disposition.
       // Leave the picker name and URI untouched and declare that wire encoding.
       formData.append("file", file as any);
-      headers["X-Lumora-Wordbook-Filename-Encoding"] = "percent-utf8";
+      headers["X-NoQuitLingo-Wordbook-Filename-Encoding"] = "percent-utf8";
     }
     const response = await authFetch(
       "/api/settings/wordbooks/import",

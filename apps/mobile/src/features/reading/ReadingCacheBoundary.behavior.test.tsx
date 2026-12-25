@@ -610,9 +610,9 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
       coreRequest.mockResolvedValueOnce(
         Response.json(chapter, {
           headers: {
-            ...(retained && { "X-Lumora-Local-Retention": "v1" }),
-            "X-Lumora-Content-Key": `chapter-core/${encodeURIComponent(id)}/core`,
-            "X-Lumora-Content-Revision": revision,
+            ...(retained && { "X-NoQuitLingo-Local-Retention": "v1" }),
+            "X-NoQuitLingo-Content-Key": `chapter-core/${encodeURIComponent(id)}/core`,
+            "X-NoQuitLingo-Content-Revision": revision,
             ETag: `"${revision}"`,
             "Cache-Control": "private, max-age=0",
           },

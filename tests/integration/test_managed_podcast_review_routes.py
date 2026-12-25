@@ -404,7 +404,7 @@ async def test_local_profile_read_admission_stays_bound_to_the_exact_sidecar(
     url = f"/api/podcast-review/assets/{asset_id}"
     for method in ("GET", "HEAD"):
         own = await client.request(
-            method, url, headers={"X-Lumora-Local-Profile-Id": "review-fixture"}
+            method, url, headers={"X-NoQuitLingo-Local-Profile-Id": "review-fixture"}
         )
         expected = 200 if engine.dialect.name == "sqlite" else 401
         assert own.status_code == expected

@@ -125,9 +125,9 @@ export function retainedPodcastCore(value: Record<string, unknown>) {
     {
       headers: {
         "Cache-Control": "private, max-age=0",
-        "X-Lumora-Local-Retention": "v1",
-        "X-Lumora-Content-Key": "player-core/podcast%3A8/v1",
-        "X-Lumora-Content-Revision": revision,
+        "X-NoQuitLingo-Local-Retention": "v1",
+        "X-NoQuitLingo-Content-Key": "player-core/podcast%3A8/v1",
+        "X-NoQuitLingo-Content-Revision": revision,
         ETag: `"${revision}"`,
       },
     },

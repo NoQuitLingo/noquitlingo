@@ -40,7 +40,7 @@ import {
 
 const DESKTOP_LOCAL_PROFILE_STORAGE_KEY =
   "noquitlingo:desktop-local-profile-id";
-const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
+const LOCAL_PROFILE_ID_HEADER = "X-NoQuitLingo-Local-Profile-Id";
 
 type ProgressCallback = (received: number, total: number) => void;
 

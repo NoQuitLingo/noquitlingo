@@ -69,7 +69,7 @@ export function readPairingQr(
       typeof qr !== "object" ||
       Object.keys(qr).length !== 3 ||
       !("type" in qr) ||
-      qr.type !== "lumoralingo-pairing-v1" ||
+      qr.type !== "noquitlingo-pairing-v1" ||
       !("origin" in qr) ||
       typeof qr.origin !== "string" ||
       !("code" in qr) ||
