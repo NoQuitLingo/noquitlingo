@@ -13,7 +13,7 @@ type StorageWindow = typeof window & {
 test("IndexedDB usage selects exact account and domain sets, including empty selections", async ({
   page,
 }) => {
-  await initialize(page, "lumora-cache-usage-domain-selection");
+  await initialize(page, "noquitlingo-cache-usage-domain-selection");
   const result = await page.evaluate(async () => {
     const path = "/src/lib/indexedDbClientCache.ts";
     const { createIndexedDbClientCache } = (await import(
@@ -55,7 +55,7 @@ test("IndexedDB usage selects exact account and domain sets, including empty sel
     }
     storage.close();
     storage = await createIndexedDbClientCache({
-      databaseName: "lumora-cache-usage-domain-selection",
+      databaseName: "noquitlingo-cache-usage-domain-selection",
     });
     (window as StorageWindow).cacheTestStorage = storage;
     const before = {
@@ -96,14 +96,14 @@ test("IndexedDB usage selects exact account and domain sets, including empty sel
 test("IndexedDB domain fences preserve unrelated writers but reject selected-domain and full clears", async ({
   page,
 }) => {
-  await initialize(page, "lumora-cache-domain-fences");
+  await initialize(page, "noquitlingo-cache-domain-fences");
   const statuses = await page.evaluate(async () => {
     const path = "/src/lib/indexedDbClientCache.ts";
     const { createIndexedDbClientCache } = await import(
       /* @vite-ignore */ path
     );
     const peer = await createIndexedDbClientCache({
-      databaseName: "lumora-cache-domain-fences",
+      databaseName: "noquitlingo-cache-domain-fences",
     });
     const storage = (window as StorageWindow).cacheTestStorage;
     const policy = {
@@ -186,7 +186,7 @@ test("IndexedDB survives a page restart and prevents cross-tab cache resurrectio
   page,
   context,
 }) => {
-  const name = "lumora-client-cache-e2e-restart";
+  const name = "noquitlingo-client-cache-e2e-restart";
   await initialize(page, name);
   const entry: CacheEntry = {
     schema: 1,
@@ -287,7 +287,7 @@ test("IndexedDB survives a page restart and prevents cross-tab cache resurrectio
 test("IndexedDB enforces cross-account budgets without clearing unrelated origin data", async ({
   page,
 }) => {
-  await initialize(page, "lumora-client-cache-e2e-budgets");
+  await initialize(page, "noquitlingo-client-cache-e2e-budgets");
   const result = await page.evaluate(async () => {
     localStorage.setItem("retained-outbox-fixture", "pending mutation");
     const store = (window as StorageWindow).cacheTestStorage;
@@ -345,7 +345,7 @@ test("IndexedDB enforces cross-account budgets without clearing unrelated origin
 test("IndexedDB replaces the page tail atomically and keeps the revision fence after clearing", async ({
   page,
 }) => {
-  await initialize(page, "lumora-client-cache-e2e-pages");
+  await initialize(page, "noquitlingo-client-cache-e2e-pages");
   const result = await page.evaluate(async () => {
     const storage = (window as StorageWindow).cacheTestStorage;
     const limits = {

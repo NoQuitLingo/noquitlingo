@@ -21,10 +21,10 @@ from fastapi import HTTPException
 
 
 _REQUEST_CONTEXT: contextvars.ContextVar[RequestContext | None]
-_REQUEST_CONTEXT = contextvars.ContextVar("lumoralingo_request_context", default=None)
+_REQUEST_CONTEXT = contextvars.ContextVar("noquitlingo_request_context", default=None)
 _SUPPRESS_IMPLICIT_EXCEPTION: contextvars.ContextVar[bool]
 _SUPPRESS_IMPLICIT_EXCEPTION = contextvars.ContextVar(
-    "lumoralingo_suppress_implicit_exception",
+    "noquitlingo_suppress_implicit_exception",
     default=False,
 )
 
@@ -47,9 +47,9 @@ _SECRET_ASSIGNMENT_PATTERN = re.compile(
 )
 _BEARER_PATTERN = re.compile(r"\b(Bearer\s+)[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
 _URL_CREDENTIAL_PATTERN = re.compile(r"(://)[^\s/@:]+:[^\s/@]+@")
-_LOG_RECORD_FACTORY_MARKER = "_lumoralingo_request_context_factory"
-_HANDLER_MARKER = "_lumoralingo_structured_handler"
-_RECENT_ERROR_HANDLER_MARKER = "_lumoralingo_recent_error_handler"
+_LOG_RECORD_FACTORY_MARKER = "_noquitlingo_request_context_factory"
+_HANDLER_MARKER = "_noquitlingo_structured_handler"
+_RECENT_ERROR_HANDLER_MARKER = "_noquitlingo_recent_error_handler"
 _PRIVATE_HTTP_LOGGERS = ("httpx", "httpcore", "openai")
 _MAX_FIELD_DEPTH = 5
 _MAX_FIELD_ITEMS = 50
@@ -347,7 +347,7 @@ class StructuredJsonFormatter(logging.Formatter):
             "service": {
                 key: value
                 for key, value in {
-                    "name": "lumoralingo-backend",
+                    "name": "noquitlingo-backend",
                     "version": os.getenv("RELEASE_VERSION"),
                 }.items()
                 if value

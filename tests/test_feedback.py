@@ -22,7 +22,7 @@ from app.services.core.observability import ApplicationError
 def configured(monkeypatch):
     monkeypatch.setattr(feedback.settings, "FEEDBACK_ENABLED", True)
     monkeypatch.setattr(feedback.settings, "USAGE_ENFORCEMENT", "self_hosted")
-    monkeypatch.setattr(feedback.settings, "LUMORALINGO_EMBEDDED_BACKEND", False)
+    monkeypatch.setattr(feedback.settings, "NOQUITLINGO_EMBEDDED_BACKEND", False)
     monkeypatch.setattr(
         feedback.settings, "FEEDBACK_RELAY_URL", "https://feedback.example/v1/feedback"
     )
@@ -204,7 +204,7 @@ async def test_feedback_requires_explicit_flag_and_account(configured, monkeypat
 @pytest.mark.parametrize(
     "setting,value",
     [
-        ("LUMORALINGO_EMBEDDED_BACKEND", True),
+        ("NOQUITLINGO_EMBEDDED_BACKEND", True),
         ("FEEDBACK_RELAY_URL", ""),
         ("FEEDBACK_RELAY_SECRET", SecretStr("")),
     ],

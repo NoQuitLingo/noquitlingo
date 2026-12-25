@@ -113,7 +113,7 @@ export function registerProtocolClient(
   protocol = DESKTOP_PROTOCOL,
 ): void {
   // Isolated packaged automation must not replace the user's installed handler.
-  if (process.env.LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION === "false") return;
+  if (process.env.NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION === "false") return;
   if (!app.isPackaged && process.platform === "win32") {
     app.setAsDefaultProtocolClient(protocol, process.execPath, [
       process.argv[1],

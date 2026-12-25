@@ -15,8 +15,8 @@ from pydantic import SecretStr
 
 GOOGLE_CLIENT = "test.apps.googleusercontent.com"
 GOOGLE_SECRET = "synthetic-google-client-secret"
-APPLE_IOS = "com.example.lumora.test"
-APPLE_WEB = "com.example.lumora.test.web"
+APPLE_IOS = "com.example.noquitlingo.test"
+APPLE_WEB = "com.example.noquitlingo.test.web"
 APPLE_TEAM = "TESTTEAM01"
 APPLE_KEY = "TESTKEY001"
 

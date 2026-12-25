@@ -4,7 +4,7 @@ This directory is copied into packaged desktop builds as:
 
 - `resources/backend` inside the Electron app directory
 
-Production sidecar backend mode (`LUMORALINGO_DESKTOP_BACKEND_MODE=sidecar`) looks for:
+Production sidecar backend mode (`NOQUITLINGO_DESKTOP_BACKEND_MODE=sidecar`) looks for:
 
 - Windows: `noquitlingo-backend.exe` then `start-backend.cmd`
 - macOS/Linux: `noquitlingo-backend` then `start-backend.sh`

@@ -1154,7 +1154,7 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
             try:
                 audio_path = audio.to_local_path()
                 with tempfile.TemporaryDirectory(
-                    prefix="lumoralingo-aligned-asr-"
+                    prefix="noquitlingo-aligned-asr-"
                 ) as temp_directory:
                     try:
                         chunks = _prepare_audio_chunks(

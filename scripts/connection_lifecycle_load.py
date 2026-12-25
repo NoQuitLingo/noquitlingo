@@ -139,7 +139,7 @@ async def _in_process_client(
 
     async with AsyncExitStack() as resources:
         directory = resources.enter_context(
-            tempfile.TemporaryDirectory(prefix="lumora-lifecycle-")
+            tempfile.TemporaryDirectory(prefix="noquitlingo-lifecycle-")
         )
         database_path = Path(directory) / "load.db"
         engine = create_async_engine(

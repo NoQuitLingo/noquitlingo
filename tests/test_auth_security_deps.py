@@ -199,10 +199,10 @@ async def test_require_current_user_and_get_current_user_id(monkeypatch):
         auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db"
     )
     monkeypatch.setattr(
-        auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db"
+        auth_deps.settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", "local.db"
     )
     monkeypatch.setattr(
-        auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "local-profile-1"
+        auth_deps.settings, "NOQUITLINGO_LOCAL_PROFILE_ID", "local-profile-1"
     )
     assert (
         await auth_deps.get_current_user_id(
@@ -252,7 +252,7 @@ async def test_local_profile_auth_requires_local_sqlite(monkeypatch):
         "DATABASE_URL",
         "postgresql+asyncpg://localhost/lumora",
     )
-    monkeypatch.setattr(auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "")
+    monkeypatch.setattr(auth_deps.settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", "")
 
     with pytest.raises(HTTPException) as exc:
         await auth_deps.get_current_user_id(
@@ -268,10 +268,10 @@ async def test_local_profile_auth_rejects_invalid_profile_id(monkeypatch):
         auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db"
     )
     monkeypatch.setattr(
-        auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db"
+        auth_deps.settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", "local.db"
     )
     monkeypatch.setattr(
-        auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "local-profile-1"
+        auth_deps.settings, "NOQUITLINGO_LOCAL_PROFILE_ID", "local-profile-1"
     )
 
     with pytest.raises(HTTPException) as exc:
@@ -288,10 +288,10 @@ async def test_local_profile_auth_rejects_unbound_profile_id(monkeypatch):
         auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db"
     )
     monkeypatch.setattr(
-        auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db"
+        auth_deps.settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", "local.db"
     )
     monkeypatch.setattr(
-        auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "local-profile-1"
+        auth_deps.settings, "NOQUITLINGO_LOCAL_PROFILE_ID", "local-profile-1"
     )
 
     with pytest.raises(HTTPException) as exc:
@@ -308,10 +308,10 @@ async def test_asset_auth_accepts_local_profile_query_fallback(monkeypatch):
         auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db"
     )
     monkeypatch.setattr(
-        auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db"
+        auth_deps.settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", "local.db"
     )
     monkeypatch.setattr(
-        auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "local-profile-1"
+        auth_deps.settings, "NOQUITLINGO_LOCAL_PROFILE_ID", "local-profile-1"
     )
 
     assert (
@@ -592,9 +592,9 @@ async def test_asset_auth_local_profile_precedes_tokens_without_metadata_or_sql(
         auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db"
     )
     monkeypatch.setattr(
-        auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db"
+        auth_deps.settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", "local.db"
     )
-    monkeypatch.setattr(auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "profile-1")
+    monkeypatch.setattr(auth_deps.settings, "NOQUITLINGO_LOCAL_PROFILE_ID", "profile-1")
     resolve = Mock(wraps=auth_deps.resolve_local_profile_user_id)
     monkeypatch.setattr(auth_deps, "resolve_local_profile_user_id", resolve)
     verify = Mock(side_effect=AssertionError("Unexpected token verification"))

@@ -12,7 +12,7 @@ function outputPathFor(name) {
   const safeName = name.replace(/[^A-Za-z0-9_-]+/g, "-");
   return resolve(
     tmpdir(),
-    `lumoralingo-route-perf-${safeName}-${timestamp}.json`,
+    `noquitlingo-route-perf-${safeName}-${timestamp}.json`,
   );
 }
 

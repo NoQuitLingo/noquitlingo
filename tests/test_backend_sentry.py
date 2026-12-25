@@ -22,9 +22,9 @@ from tests.helpers.sentry import MemorySentryTransport, sentry_settings
     "overrides",
     [
         {"SENTRY_ENABLED": False},
-        {"LUMORALINGO_LOCAL_DATABASE_PATH": "/private/local.sqlite"},
-        {"LUMORALINGO_LOCAL_PROFILE_ID": "local-profile"},
-        {"LUMORALINGO_EMBEDDED_BACKEND": True},
+        {"NOQUITLINGO_LOCAL_DATABASE_PATH": "/private/local.sqlite"},
+        {"NOQUITLINGO_LOCAL_PROFILE_ID": "local-profile"},
+        {"NOQUITLINGO_EMBEDDED_BACKEND": True},
         {"SENTRY_DSN": SecretStr("")},
         {"SENTRY_DSN": SecretStr("http://public@sentry.example.invalid/1")},
         {"SENTRY_ENVIRONMENT": "prd"},
@@ -236,8 +236,8 @@ def test_invalid_reporting_toggles_fail_closed_during_settings_construction(valu
     assert settings.SENTRY_ENABLED is False
     assert (
         sentry_settings(
-            LUMORALINGO_EMBEDDED_BACKEND="invalid"
-        ).LUMORALINGO_EMBEDDED_BACKEND
+            NOQUITLINGO_EMBEDDED_BACKEND="invalid"
+        ).NOQUITLINGO_EMBEDDED_BACKEND
         is True
     )
 

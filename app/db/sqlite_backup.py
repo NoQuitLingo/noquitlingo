@@ -52,7 +52,7 @@ def backup_sqlite_database(
         check_deadline()
 
     with TemporaryDirectory(
-        prefix=".lumora-sqlite-backup-", dir=destination.parent
+        prefix=".noquitlingo-sqlite-backup-", dir=destination.parent
     ) as staging:
         temporary = Path(staging) / "database.sqlite"
         with (

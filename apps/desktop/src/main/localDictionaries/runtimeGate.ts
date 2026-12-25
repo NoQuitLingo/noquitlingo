@@ -8,8 +8,8 @@ export function localDictionariesEnabled() {
 export function dictionaryRuntimeEnabled() {
   return (
     localDictionariesEnabled() &&
-    (process.env.LUMORALINGO_DICTIONARY_RUNTIME_EXPERIMENTAL === undefined ||
-      process.env.LUMORALINGO_DICTIONARY_RUNTIME_EXPERIMENTAL === "1") &&
+    (process.env.NOQUITLINGO_DICTIONARY_RUNTIME_EXPERIMENTAL === undefined ||
+      process.env.NOQUITLINGO_DICTIONARY_RUNTIME_EXPERIMENTAL === "1") &&
     process.versions.electron === "44.9.1" &&
     process.versions.chrome === "152.0.7977.167"
   );

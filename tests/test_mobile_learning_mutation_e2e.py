@@ -29,7 +29,7 @@ def test_postgres_admin_url_is_normalized_without_reusing_configured_database():
 
     database_name = generate_database_name("a1b2c3d4e5f6")
     target_url = build_target_database_url(admin_url, database_name)
-    assert target_url.database == "lumoralingo_maestro_e2e_a1b2c3d4e5f6"
+    assert target_url.database == "noquitlingo_maestro_e2e_a1b2c3d4e5f6"
     assert target_url.password == "secret"
 
 
@@ -51,15 +51,15 @@ def test_postgres_admin_url_rejects_non_postgres_and_remote_hosts_by_default():
 
 def test_owned_database_name_is_strictly_generated_and_cleanup_guarded():
     name = generate_database_name("0123456789ab")
-    assert name == "lumoralingo_maestro_e2e_0123456789ab"
+    assert name == "noquitlingo_maestro_e2e_0123456789ab"
     assert require_owned_database_name(name) == name
 
     for unsafe_name in [
-        "lumoralingo_practice",
-        "lumoralingo_maestro_e2e_",
-        "lumoralingo_maestro_e2e_not-hex",
-        "lumoralingo_maestro_e2e_0123456789ab_extra",
-        'lumoralingo_maestro_e2e_0123"; DROP DATABASE postgres; --',
+        "noquitlingo_practice",
+        "noquitlingo_maestro_e2e_",
+        "noquitlingo_maestro_e2e_not-hex",
+        "noquitlingo_maestro_e2e_0123456789ab_extra",
+        'noquitlingo_maestro_e2e_0123"; DROP DATABASE postgres; --',
     ]:
         with pytest.raises(SuiteError, match="owned database"):
             require_owned_database_name(unsafe_name)
@@ -68,14 +68,14 @@ def test_owned_database_name_is_strictly_generated_and_cleanup_guarded():
 def test_database_url_diagnostics_always_redact_password():
     url = make_url(
         "postgresql+asyncpg://runner:super-secret@localhost:5432/"
-        "lumoralingo_maestro_e2e_0123456789ab"
+        "noquitlingo_maestro_e2e_0123456789ab"
     )
 
     rendered = redact_database_url(url)
 
     assert "super-secret" not in rendered
     assert "***" in rendered
-    assert "lumoralingo_maestro_e2e_0123456789ab" in rendered
+    assert "noquitlingo_maestro_e2e_0123456789ab" in rendered
 
 
 def test_isolated_environment_replaces_state_and_disables_external_providers(
@@ -83,7 +83,7 @@ def test_isolated_environment_replaces_state_and_disables_external_providers(
 ):
     target_url = make_url(
         "postgresql+asyncpg://runner:secret@localhost:5432/"
-        "lumoralingo_maestro_e2e_0123456789ab"
+        "noquitlingo_maestro_e2e_0123456789ab"
     )
     inherited = {
         "DATABASE_URL": "postgresql://production.example/real",
@@ -106,7 +106,7 @@ def test_isolated_environment_replaces_state_and_disables_external_providers(
         "ASR_VOICE_FEATURES": "dictation",
         "ASR_CLIP_API_KEY": "synthetic-clip-key",
         "asr_hidden_endpoint": "https://unexpected.invalid",
-        "LUMORALINGO_ASR_PROCESS_ONLY": "0",
+        "NOQUITLINGO_ASR_PROCESS_ONLY": "0",
         "SOME_UNRELATED_VALUE": "preserved",
     }
 
@@ -129,7 +129,7 @@ def test_isolated_environment_replaces_state_and_disables_external_providers(
     assert child["COLLOCATION_PREFETCH_MAX_CONCURRENT"] == "0"
     assert child["TRANSCRIPTION_SERVICE_API_KEYS"] == "[]"
     assert child["TRANSCRIPTION_LOCAL_ENGINE"] == "disabled"
-    assert child["LUMORALINGO_ASR_PROCESS_ONLY"] == "1"
+    assert child["NOQUITLINGO_ASR_PROCESS_ONLY"] == "1"
     assert not any(key.upper().startswith("ASR_") for key in child)
     assert child["PODCAST_AUTO_REFRESH_ENABLED"] == "false"
     assert child["PODCAST_DISCOVERY_ENABLED_PROVIDERS"] == '["apple"]'

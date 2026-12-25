@@ -32,7 +32,7 @@ afterEach(async () => {
 async function fixture(
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
-  const folder = await mkdtemp(join(tmpdir(), "lumora-media-shelves-"));
+  const folder = await mkdtemp(join(tmpdir(), "noquitlingo-media-shelves-"));
   const file = join(folder, "business.sqlite");
   let sql = await createLocalSqliteFixture(file);
   let cache: ClientReadCache;

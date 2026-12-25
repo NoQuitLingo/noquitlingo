@@ -498,7 +498,7 @@ describe("pre-commit gate planner", () => {
   });
 
   it("captures command stdout and stderr in the hook log", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "lumora-pre-commit-"));
+    const directory = mkdtempSync(join(tmpdir(), "noquitlingo-pre-commit-"));
     const logPath = join(directory, "pre-commit.log");
     const logFd = openSync(logPath, "a");
 
@@ -529,7 +529,7 @@ describe("pre-commit gate planner", () => {
   });
 
   it("preserves a failed command exit code in the hook log", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "lumora-pre-commit-"));
+    const directory = mkdtempSync(join(tmpdir(), "noquitlingo-pre-commit-"));
     const logPath = join(directory, "pre-commit.log");
     const logFd = openSync(logPath, "a");
     let result;

@@ -649,23 +649,24 @@ function createInspectorRecorder(inspector, maxUpdates) {
     async start() {
       if (started) return;
       await inspector.evaluate((limit) => {
-        window.__lumoraActivityJourneyUnsubscribe?.();
-        window.__lumoraActivityJourneyUpdates = [];
-        window.__lumoraActivityJourneyDroppedUpdates = 0;
-        window.__lumoraActivityJourneyTotalUpdates = 0;
-        window.__lumoraActivityJourneyUnsubscribe =
+        window.__noQuitLingoActivityJourneyUnsubscribe?.();
+        window.__noQuitLingoActivityJourneyUpdates = [];
+        window.__noQuitLingoActivityJourneyDroppedUpdates = 0;
+        window.__noQuitLingoActivityJourneyTotalUpdates = 0;
+        window.__noQuitLingoActivityJourneyUnsubscribe =
           window.noQuitLingoContextInspector.subscribe((state) => {
-            const updates = window.__lumoraActivityJourneyUpdates ?? [];
+            const updates = window.__noQuitLingoActivityJourneyUpdates ?? [];
             updates.push(state);
-            window.__lumoraActivityJourneyTotalUpdates =
-              (window.__lumoraActivityJourneyTotalUpdates ?? 0) + 1;
+            window.__noQuitLingoActivityJourneyTotalUpdates =
+              (window.__noQuitLingoActivityJourneyTotalUpdates ?? 0) + 1;
             if (updates.length > limit) {
               const overflow = updates.length - limit;
               updates.splice(0, overflow);
-              window.__lumoraActivityJourneyDroppedUpdates =
-                (window.__lumoraActivityJourneyDroppedUpdates ?? 0) + overflow;
+              window.__noQuitLingoActivityJourneyDroppedUpdates =
+                (window.__noQuitLingoActivityJourneyDroppedUpdates ?? 0) +
+                overflow;
             }
-            window.__lumoraActivityJourneyUpdates = updates;
+            window.__noQuitLingoActivityJourneyUpdates = updates;
           });
       }, maxUpdates);
       started = true;
@@ -674,26 +675,27 @@ function createInspectorRecorder(inspector, maxUpdates) {
       inspector.evaluate(() => window.noQuitLingoContextInspector.getState()),
     reset: () =>
       inspector.evaluate(() => {
-        window.__lumoraActivityJourneyUpdates = [];
-        window.__lumoraActivityJourneyDroppedUpdates = 0;
-        window.__lumoraActivityJourneyTotalUpdates = 0;
+        window.__noQuitLingoActivityJourneyUpdates = [];
+        window.__noQuitLingoActivityJourneyDroppedUpdates = 0;
+        window.__noQuitLingoActivityJourneyTotalUpdates = 0;
       }),
     readCapture: () =>
       inspector.evaluate(() => ({
-        updates: window.__lumoraActivityJourneyUpdates ?? [],
-        droppedUpdateCount: window.__lumoraActivityJourneyDroppedUpdates ?? 0,
+        updates: window.__noQuitLingoActivityJourneyUpdates ?? [],
+        droppedUpdateCount:
+          window.__noQuitLingoActivityJourneyDroppedUpdates ?? 0,
         totalObservedUpdateCount:
-          window.__lumoraActivityJourneyTotalUpdates ?? 0,
+          window.__noQuitLingoActivityJourneyTotalUpdates ?? 0,
       })),
     async stop() {
       if (!started) return;
       await inspector
         .evaluate(() => {
-          window.__lumoraActivityJourneyUnsubscribe?.();
-          delete window.__lumoraActivityJourneyUnsubscribe;
-          delete window.__lumoraActivityJourneyUpdates;
-          delete window.__lumoraActivityJourneyDroppedUpdates;
-          delete window.__lumoraActivityJourneyTotalUpdates;
+          window.__noQuitLingoActivityJourneyUnsubscribe?.();
+          delete window.__noQuitLingoActivityJourneyUnsubscribe;
+          delete window.__noQuitLingoActivityJourneyUpdates;
+          delete window.__noQuitLingoActivityJourneyDroppedUpdates;
+          delete window.__noQuitLingoActivityJourneyTotalUpdates;
         })
         .catch(() => undefined);
       started = false;
@@ -886,7 +888,7 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
   }
   const secrets = [credentials.email, credentials.password].filter(Boolean);
   const userDataDir = mkdtempSync(
-    join(tmpdir(), `lumoralingo-activity-${safeArtifactName(scenario.name)}-`),
+    join(tmpdir(), `noquitlingo-activity-${safeArtifactName(scenario.name)}-`),
   );
   const appDataDir = join(userDataDir, "app-data");
   const report = {
@@ -920,16 +922,16 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
       ],
       env: {
         ...createSafeElectronEnvironment(scenario.launchEnv, secrets),
-        LUMORALINGO_DESKTOP_WEB_URL: startUrl.href,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_TRAY: "false",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-        LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: appDataDir,
+        NOQUITLINGO_DESKTOP_WEB_URL: startUrl.href,
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "false",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        NOQUITLINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: appDataDir,
       },
     });
 

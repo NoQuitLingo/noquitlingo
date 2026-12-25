@@ -12,6 +12,7 @@ wheels/
 !.env.example
 !.env.*.example
 !apps/web/.env.https
+.noquitlingo/
 .lumoralingo/
 
 # Resources (large dictionary files)

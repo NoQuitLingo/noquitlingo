@@ -21,7 +21,7 @@ export function spawnOwnedSidecar(
   options: Omit<SpawnOptions, "stdio">,
 ): ChildProcessWithoutNullStreams {
   const directory = mkdtempSync(
-    join(realpathSync(tmpdir()), "lumora-sidecar-"),
+    join(realpathSync(tmpdir()), "noquitlingo-sidecar-"),
   );
   let child: ChildProcessWithoutNullStreams;
   try {

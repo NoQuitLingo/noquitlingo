@@ -24,8 +24,8 @@ export default createFixtureActivityScenario({
   name: "reading-lookup-feedback",
   strictFixtures: true,
   launchEnv: {
-    LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-    LUMORALINGO_DESKTOP_AUTO_LAUNCH: undefined,
+    NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+    NOQUITLINGO_DESKTOP_AUTO_LAUNCH: undefined,
     ELECTRON_RUN_AS_NODE: undefined,
   },
   async run(journey) {

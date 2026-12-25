@@ -324,7 +324,7 @@ for (const viewport of [
     expect(pageErrors).toEqual([]);
     expect(captures).toEqual([]);
     // Opt-in review artifacts live outside the repository; normal CI stays light.
-    const output = process.env.LUMORA_ANALYTICS_CAPTURE_DIR;
+    const output = process.env.NOQUITLINGO_ANALYTICS_CAPTURE_DIR;
     if (output) {
       await mkdir(output, { recursive: true });
       await panel.screenshot({

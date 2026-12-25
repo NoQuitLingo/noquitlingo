@@ -24,13 +24,13 @@ import { isolatedChildEnv } from "../src/main/isolatedChildEnv.mjs";
 // and the short recovery worker must come from its frozen resources, not .venv.
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const executable =
-  process.env.LUMORA_RECOVERY_TEST_EXECUTABLE ||
+  process.env.NOQUITLINGO_RECOVERY_TEST_EXECUTABLE ||
   join(desktopRoot, "release/win-unpacked/NoQuitLingo.exe");
 assert.ok(
   existsSync(executable),
   "Build an unpacked desktop with both sidecars first",
 );
-const directory = mkdtempSync(join(tmpdir(), "lumora-packaged-recovery-"));
+const directory = mkdtempSync(join(tmpdir(), "noquitlingo-packaged-recovery-"));
 const archive = join(directory, "complete.noquitlingo-recovery");
 const marker = join(directory, "native-events.json");
 const sourceData = join(directory, "source");
@@ -178,21 +178,21 @@ async function start(userData) {
       TEMP: sidecarTemporary,
       TMP: sidecarTemporary,
       TMPDIR: sidecarTemporary,
-      LUMORALINGO_DESKTOP_APP_DATA_DIR: userData,
-      LUMORALINGO_DESKTOP_USER_DATA_DIR: userData,
-      LUMORALINGO_DESKTOP_WEB_URL: `${origin}/settings`,
-      LUMORALINGO_DESKTOP_BACKEND_HOST: "127.0.0.1",
-      LUMORALINGO_DESKTOP_BACKEND_PORT: String(port),
-      LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL: `${origin}/readyz`,
-      LUMORALINGO_DESKTOP_BACKEND_MODE: "sidecar",
-      LUMORALINGO_DESKTOP_DICTIONARY_MODE: "sidecar",
-      LUMORALINGO_DESKTOP_DICTIONARY_HOST: "127.0.0.1",
-      LUMORALINGO_DESKTOP_DICTIONARY_PORT: String(dictionaryPort),
-      LUMORALINGO_DESKTOP_DICTIONARY_HEALTH_URL: `${dictionaryOrigin}/readyz`,
-      LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-      LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-      LUMORALINGO_DESKTOP_TRAY: "false",
-      LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "false",
+      NOQUITLINGO_DESKTOP_APP_DATA_DIR: userData,
+      NOQUITLINGO_DESKTOP_USER_DATA_DIR: userData,
+      NOQUITLINGO_DESKTOP_WEB_URL: `${origin}/settings`,
+      NOQUITLINGO_DESKTOP_BACKEND_HOST: "127.0.0.1",
+      NOQUITLINGO_DESKTOP_BACKEND_PORT: String(port),
+      NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL: `${origin}/readyz`,
+      NOQUITLINGO_DESKTOP_BACKEND_MODE: "sidecar",
+      NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "sidecar",
+      NOQUITLINGO_DESKTOP_DICTIONARY_HOST: "127.0.0.1",
+      NOQUITLINGO_DESKTOP_DICTIONARY_PORT: String(dictionaryPort),
+      NOQUITLINGO_DESKTOP_DICTIONARY_HEALTH_URL: `${dictionaryOrigin}/readyz`,
+      NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+      NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+      NOQUITLINGO_DESKTOP_TRAY: "false",
+      NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "false",
       CACHE_BACKEND: "memory",
       PODCAST_AUTO_REFRESH_ENABLED: "false",
       CONTENT_OCR_PROVIDER: "disabled",
@@ -611,7 +611,7 @@ try {
   await stop();
   if (succeeded) {
     assert.ok(resolve(directory).startsWith(resolve(tmpdir()) + sep));
-    assert.ok(directory.includes("lumora-packaged-recovery-"));
+    assert.ok(directory.includes("noquitlingo-packaged-recovery-"));
     rmSync(directory, { recursive: true, force: true });
   }
 }

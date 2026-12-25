@@ -16,7 +16,7 @@ import { installAuthenticatedSession } from "./helpers/apiMock";
 // The static harness hosts the production shared owner used by Native Reading;
 // it does NOT pretend that Web's unfinished local-first reader is integrated.
 test.skip(
-  process.env.LUMORALINGO_READING_LIVE_BACKEND !== "1",
+  process.env.NOQUITLINGO_READING_LIVE_BACKEND !== "1",
   "Requires the local running FastAPI backend and an indexed EPUB.",
 );
 test.use({ trace: "off", video: "off" }); // Never record login payloads or bearer headers.
@@ -96,9 +96,9 @@ test.beforeAll(async ({ request }) => {
     "Live Reading fixtures are local-development only",
   ).toContain(backend.hostname);
   let credentials: { email: string; password: string; username: string };
-  if (process.env.LUMORALINGO_READING_LIVE_SESSION) {
+  if (process.env.NOQUITLINGO_READING_LIVE_SESSION) {
     credentials = JSON.parse(
-      readFileSync(process.env.LUMORALINGO_READING_LIVE_SESSION, "utf8"),
+      readFileSync(process.env.NOQUITLINGO_READING_LIVE_SESSION, "utf8"),
     ).credentials;
   } else {
     credentials = {

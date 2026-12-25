@@ -4,7 +4,7 @@ import { performance } from "node:perf_hooks";
 const ANSI_ESCAPE_PATTERN = /\u001B\[[0-?]*[ -/]*[@-~]/g;
 
 export function parseTestOutputArgs(argv, env = process.env) {
-  let verbose = env.LUMORA_TEST_VERBOSE === "1";
+  let verbose = env.NOQUITLINGO_TEST_VERBOSE === "1";
   const args = [];
 
   for (const arg of argv) {

@@ -27,7 +27,7 @@ import { UPDATE_IPC_CHANNELS } from "../shared/ipc";
 import { translateDesktopMessage } from "./i18n";
 import { isUpdateVersion, prepareWindowsUpdate } from "./windowsReleaseCheck";
 
-declare const __LUMORALINGO_OFFICIAL_UPDATES__: boolean;
+declare const __NOQUITLINGO_OFFICIAL_UPDATES__: boolean;
 
 const CHECK_URL = "https://api.noquitlingo.net/api/updates/check";
 
@@ -130,9 +130,9 @@ export function createDesktopAutoUpdater(options: {
   ) => Promise<void>;
   logDesktop: (message: string) => void;
 }) {
-  const setting = process.env.LUMORALINGO_DESKTOP_AUTO_UPDATE;
+  const setting = process.env.NOQUITLINGO_DESKTOP_AUTO_UPDATE;
   const enabled =
-    __LUMORALINGO_OFFICIAL_UPDATES__ &&
+    __NOQUITLINGO_OFFICIAL_UPDATES__ &&
     app.isPackaged &&
     process.platform === "win32" &&
     process.arch === "x64" &&

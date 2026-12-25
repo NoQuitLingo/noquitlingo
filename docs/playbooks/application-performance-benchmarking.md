@@ -233,8 +233,8 @@ Playwright/Vitest discovery. Run it on an otherwise idle host, not alongside
 `pnpm test:ci`, builds, or device suites:
 
 ```powershell
-$env:LUMORALINGO_WEB_E2E_PORT='5197'
-$env:LUMORALINGO_WEB_E2E_REUSE_SERVER='1'
+$env:NOQUITLINGO_WEB_E2E_PORT='5197'
+$env:NOQUITLINGO_WEB_E2E_REUSE_SERVER='1'
 pnpm --dir apps/web exec node ../../scripts/run-playwright.mjs test --config playwright.benchmark.config.ts --workers=1 --retries=0
 ```
 

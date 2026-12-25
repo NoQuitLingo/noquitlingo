@@ -111,10 +111,10 @@ function localizedPwaManifestPlugin() {
   );
 
   return {
-    name: "lumoralingo-localized-pwa-manifests",
+    name: "noquitlingo-localized-pwa-manifests",
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
-        const pathname = new URL(request.url || "/", "http://lumoralingo.local")
+        const pathname = new URL(request.url || "/", "http://noquitlingo.local")
           .pathname;
         const source = sourceByPath.get(pathname);
         if (!source) return next();

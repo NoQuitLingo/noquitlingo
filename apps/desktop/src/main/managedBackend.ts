@@ -81,7 +81,7 @@ export function createManagedBackendController({
 
   const getBackendHealthUrl = (): string => {
     return (
-      process.env.LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL ||
+      process.env.NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL ||
       DEFAULT_BACKEND_HEALTH_URL
     );
   };
@@ -112,16 +112,16 @@ export function createManagedBackendController({
   };
 
   const getBackendMode = (): BackendMode => {
-    if (process.env.LUMORALINGO_DESKTOP_MANAGED_BACKEND) {
-      return parseBool(process.env.LUMORALINGO_DESKTOP_MANAGED_BACKEND)
+    if (process.env.NOQUITLINGO_DESKTOP_MANAGED_BACKEND) {
+      return parseBool(process.env.NOQUITLINGO_DESKTOP_MANAGED_BACKEND)
         ? "managed"
         : "external";
     }
-    return parseBackendMode(process.env.LUMORALINGO_DESKTOP_BACKEND_MODE);
+    return parseBackendMode(process.env.NOQUITLINGO_DESKTOP_BACKEND_MODE);
   };
 
   const getBundledBackendCommand = (): string | null => {
-    const override = process.env.LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD;
+    const override = process.env.NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD;
     if (override) {
       return override;
     }
@@ -147,8 +147,8 @@ export function createManagedBackendController({
   };
 
   const getManagedBackendCommand = (): string => {
-    if (process.env.LUMORALINGO_DESKTOP_BACKEND_CMD) {
-      return process.env.LUMORALINGO_DESKTOP_BACKEND_CMD;
+    if (process.env.NOQUITLINGO_DESKTOP_BACKEND_CMD) {
+      return process.env.NOQUITLINGO_DESKTOP_BACKEND_CMD;
     }
     return "uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000";
   };
@@ -227,7 +227,7 @@ export function createManagedBackendController({
         title: translateDesktopMessage("desktop:startup.title"),
         message: translateDesktopMessage("desktop:startup.serviceMissing"),
         diagnosticDetail:
-          "Provide a sidecar backend binary/script in resources/backend or set LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD.",
+          "Provide a sidecar backend binary/script in resources/backend or set NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD.",
       };
     }
 

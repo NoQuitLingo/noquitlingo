@@ -5,8 +5,8 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findNewestDebPath } from "./verify-linux-package.mjs";
 
-const MAINTAINER_ENV = "LUMORALINGO_DESKTOP_LINUX_MAINTAINER";
-const ELECTRON_CACHE_ENV = "LUMORALINGO_ELECTRON_DOWNLOAD_CACHE";
+const MAINTAINER_ENV = "NOQUITLINGO_DESKTOP_LINUX_MAINTAINER";
+const ELECTRON_CACHE_ENV = "NOQUITLINGO_ELECTRON_DOWNLOAD_CACHE";
 
 export function normalizeMaintainer(value) {
   const normalized = String(value || "").trim();

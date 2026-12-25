@@ -187,7 +187,7 @@ def configure(args):
     for name in tuple(os.environ):
         if name.upper().startswith("ASR_"):
             del os.environ[name]
-    os.environ["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+    os.environ["NOQUITLINGO_ASR_PROCESS_ONLY"] = "1"
     os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 
     from pydantic import SecretStr

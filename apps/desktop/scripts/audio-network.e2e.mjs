@@ -178,7 +178,7 @@ async function run() {
     existsSync(mainEntry),
     "Build Desktop before running audio network acceptance",
   );
-  testRoot = mkdtempSync(join(tmpdir(), "lumoralingo-audio-network-"));
+  testRoot = mkdtempSync(join(tmpdir(), "noquitlingo-audio-network-"));
   const userData = join(testRoot, "user-data");
   const appData = join(testRoot, "app-data");
   mkdirSync(userData);
@@ -349,7 +349,7 @@ async function run() {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
       ([key]) =>
-        !key.toUpperCase().startsWith("LUMORALINGO_DESKTOP_") &&
+        !key.toUpperCase().startsWith("NOQUITLINGO_DESKTOP_") &&
         !["ELECTRON_RUN_AS_NODE", "NODE_OPTIONS"].includes(key.toUpperCase()),
     ),
   );
@@ -367,16 +367,16 @@ async function run() {
     timeout: 30_000,
     env: {
       ...env,
-      LUMORALINGO_DESKTOP_WEB_URL: appUrl,
-      LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-      LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-      LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-      LUMORALINGO_DESKTOP_TRAY: "false",
-      LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-      LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-      LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-      LUMORALINGO_DESKTOP_USER_DATA_DIR: userData,
-      LUMORALINGO_DESKTOP_APP_DATA_DIR: appData,
+      NOQUITLINGO_DESKTOP_WEB_URL: appUrl,
+      NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+      NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+      NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+      NOQUITLINGO_DESKTOP_TRAY: "false",
+      NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+      NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+      NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+      NOQUITLINGO_DESKTOP_USER_DATA_DIR: userData,
+      NOQUITLINGO_DESKTOP_APP_DATA_DIR: appData,
     },
   });
   const page = await electronApp.firstWindow({ timeout: 30_000 });
@@ -900,7 +900,7 @@ async function run() {
         audio.resolveHost = async () => ({
           endpoints: [{ address: "198.18.1.134" }, { address: ipv6 }],
         });
-        const key = "LUMORALINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR";
+        const key = "NOQUITLINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR";
         if (cidr === null) delete process.env[key];
         else process.env[key] = cidr;
       },

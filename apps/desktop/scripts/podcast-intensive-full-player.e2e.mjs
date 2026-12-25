@@ -694,7 +694,7 @@ async function run() {
   const { server, state, baseUrl } = await startWebMockServer();
   const waitUrl = `${baseUrl}/__desktop_e2e_wait__`;
   const userDataDir = mkdtempSync(
-    join(tmpdir(), "lumoralingo-desktop-podcast-full-player-"),
+    join(tmpdir(), "noquitlingo-desktop-podcast-full-player-"),
   );
   let electronApp;
   let runError;
@@ -714,18 +714,18 @@ async function run() {
       ],
       env: {
         ...process.env,
-        LUMORALINGO_DESKTOP_WEB_URL: waitUrl,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL: `${baseUrl}/readyz`,
-        LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-        LUMORALINGO_DESKTOP_TRAY: "false",
-        LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_WEB_URL: waitUrl,
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL: `${baseUrl}/readyz`,
+        NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "false",
+        NOQUITLINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });
 

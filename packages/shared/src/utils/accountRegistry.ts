@@ -819,7 +819,7 @@ export async function migrateLegacySingleAccount(
 
   const migratedProfile = await createOrUpdateAccountProfile(
     {
-      email: options.legacyEmail || "legacy-session@lumoralingo.local",
+      email: options.legacyEmail || "legacy-session@noquitlingo.local",
       label: options.legacyLabel || "Legacy Session",
       backendBaseUrl,
       status: "active",
@@ -884,7 +884,7 @@ export function migrateLegacySingleAccountSync(
 
   const migratedProfile = createOrUpdateAccountProfileSync(
     {
-      email: options.legacyEmail || "legacy-session@lumoralingo.local",
+      email: options.legacyEmail || "legacy-session@noquitlingo.local",
       label: options.legacyLabel || "Legacy Session",
       backendBaseUrl,
       status: "active",

@@ -161,8 +161,8 @@ async def delivery(library_database, request, tmp_path, monkeypatch):
         CONTENT_DELIVERY_BACKEND="edge",
         CONTENT_DELIVERY_CLOUDFLARE_URL="https://delivery.example.test",
         CONTENT_DELIVERY_DEPLOYMENT_ID="synthetic-deployment-0001",
-        LUMORALINGO_LOCAL_DATABASE_PATH="",
-        LUMORALINGO_LOCAL_PROFILE_ID="",
+        NOQUITLINGO_LOCAL_DATABASE_PATH="",
+        NOQUITLINGO_LOCAL_PROFILE_ID="",
     )
     monkeypatch.setattr(auth, "settings", config)
     monkeypatch.setattr(auth_deps, "settings", config)
@@ -1068,8 +1068,8 @@ async def test_local_profile_uses_ordinary_local_auth_but_never_mints_an_edge_gr
     local_config = rt.config.model_copy(
         update={
             "DATABASE_URL": "sqlite+aiosqlite:///synthetic-local.db",
-            "LUMORALINGO_LOCAL_DATABASE_PATH": str(rt.root / "synthetic-local.db"),
-            "LUMORALINGO_LOCAL_PROFILE_ID": profile,
+            "NOQUITLINGO_LOCAL_DATABASE_PATH": str(rt.root / "synthetic-local.db"),
+            "NOQUITLINGO_LOCAL_PROFILE_ID": profile,
         }
     )
     monkeypatch.setattr(auth_deps, "settings", local_config)

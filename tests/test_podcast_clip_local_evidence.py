@@ -46,7 +46,7 @@ async def db(db_session):
 @pytest.fixture
 def local_outbox(monkeypatch, tmp_path):
     monkeypatch.setattr(
-        settings, "LUMORALINGO_LOCAL_DATABASE_PATH", str(tmp_path / "local.sqlite")
+        settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", str(tmp_path / "local.sqlite")
     )
 
 

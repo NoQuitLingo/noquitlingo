@@ -77,20 +77,20 @@ pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
 
 - `ELECTRON_MIRROR`: override Electron's binary mirror when GitHub Releases is unavailable
 - `ELECTRON_GET_USE_PROXY`: enable Electron's documented proxy support (with the applicable proxy environment variables)
-- `LUMORALINGO_DESKTOP_WEB_URL`: override URL loaded by desktop app
-- `LUMORALINGO_DESKTOP_OPEN_DEVTOOLS=true`: open devtools automatically in development
-- `LUMORALINGO_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off` (default: dev=`external`, packaged=`sidecar`)
-- `LUMORALINGO_DESKTOP_MANAGED_BACKEND=true`: legacy shortcut for `LUMORALINGO_DESKTOP_BACKEND_MODE=managed`
-- `LUMORALINGO_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000`)
-- `LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
-- `LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/readyz`)
-- `LUMORALINGO_OFFICIAL_UPDATES=true`: build-time opt-in for the official packaged Windows x64 updater
-- `LUMORALINGO_DESKTOP_AUTO_UPDATE=false`: disable the updater for an isolated run. Runtime settings cannot enable an unofficial build or redirect its update feed.
-- `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
-- `LUMORALINGO_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
-- `LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS`: optional comma-separated allowlist for external links (http/https origins)
-- `LUMORALINGO_DESKTOP_USER_DATA_DIR`: optional Chromium profile override, primarily for automation
-- `LUMORALINGO_DESKTOP_APP_DATA_DIR`: optional Electron app-data override; automated runs should isolate this with the user-data directory
+- `NOQUITLINGO_DESKTOP_WEB_URL`: override URL loaded by desktop app
+- `NOQUITLINGO_DESKTOP_OPEN_DEVTOOLS=true`: open devtools automatically in development
+- `NOQUITLINGO_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off` (default: dev=`external`, packaged=`sidecar`)
+- `NOQUITLINGO_DESKTOP_MANAGED_BACKEND=true`: legacy shortcut for `NOQUITLINGO_DESKTOP_BACKEND_MODE=managed`
+- `NOQUITLINGO_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000`)
+- `NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
+- `NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/readyz`)
+- `NOQUITLINGO_OFFICIAL_UPDATES=true`: build-time opt-in for the official packaged Windows x64 updater
+- `NOQUITLINGO_DESKTOP_AUTO_UPDATE=false`: disable the updater for an isolated run. Runtime settings cannot enable an unofficial build or redirect its update feed.
+- `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
+- `NOQUITLINGO_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
+- `NOQUITLINGO_DESKTOP_EXTERNAL_ORIGINS`: optional comma-separated allowlist for external links (http/https origins)
+- `NOQUITLINGO_DESKTOP_USER_DATA_DIR`: optional Chromium profile override, primarily for automation
+- `NOQUITLINGO_DESKTOP_APP_DATA_DIR`: optional Electron app-data override; automated runs should isolate this with the user-data directory
 
 ## Desktop API Bridge (Preload)
 
@@ -139,7 +139,7 @@ Desktop registers `noquitlingo://` protocol on startup.
 
 ## Tray Mode (Optional)
 
-By default tray mode is enabled. Set `LUMORALINGO_DESKTOP_TRAY=false` to disable it.
+By default tray mode is enabled. Set `NOQUITLINGO_DESKTOP_TRAY=false` to disable it.
 
 When tray mode is enabled:
 
@@ -263,8 +263,8 @@ Set a real maintainer identity in the process environment; do not commit a
 developer's private email address:
 
 ```bash
-export LUMORALINGO_DESKTOP_LINUX_MAINTAINER='NoQuitLingo Team <maintainer@example.com>'
-export LUMORALINGO_ELECTRON_DOWNLOAD_CACHE=/absolute/path/to/electron-cache  # optional
+export NOQUITLINGO_DESKTOP_LINUX_MAINTAINER='NoQuitLingo Team <maintainer@example.com>'
+export NOQUITLINGO_ELECTRON_DOWNLOAD_CACHE=/absolute/path/to/electron-cache  # optional
 pnpm --filter @noquitlingo/desktop dist:linux
 ```
 
@@ -347,4 +347,4 @@ key-distribution policy before representing them as signed/trusted packages.
 Desktop packages include `apps/desktop/resources/backend` as sidecar runtime files.
 
 - Sidecar mode expects `noquitlingo-backend.exe` (Windows) or `noquitlingo-backend` (macOS/Linux).
-- If not present, fallback launcher scripts (`start-backend.cmd` / `start-backend.sh`) can dispatch `LUMORALINGO_DESKTOP_BACKEND_CMD`.
+- If not present, fallback launcher scripts (`start-backend.cmd` / `start-backend.sh`) can dispatch `NOQUITLINGO_DESKTOP_BACKEND_CMD`.

@@ -48,7 +48,7 @@ Keep new entries concise and structured:
   changes. This is distinct from a missing worker in a production build.
 - Fix: restart the user-owned dev server with permission, or run verification on
   a fresh test-owned server without stopping the user's process:
-  `LUMORALINGO_WEB_E2E_PORT=5181 pnpm --filter @noquitlingo/web test:e2e`.
+  `NOQUITLINGO_WEB_E2E_PORT=5181 pnpm --filter @noquitlingo/web test:e2e`.
   The existing Playwright config owns and stops this isolated-port server.
   Do not clear account storage/downloads or replace Canvas assertions with
   fallback-image assertions to hide the worker failure.

@@ -186,7 +186,7 @@ Verification: focused real-SDK payload/lifecycle tests are in
 Web admission and Settings behavior use colocated behavior tests; the existing
 `critical-insights-settings.spec.ts` owns the actual-route unconfigured/off and
 wide/narrow reachability check. Optional capture artifacts go outside the repo
-through `LUMORA_ANALYTICS_CAPTURE_DIR`.
+through `NOQUITLINGO_ANALYTICS_CAPTURE_DIR`.
 An isolated Chromium fixture verified no pre-consent SDK download/traffic and
 allowlisted post-consent transport. A standalone Hermes compile succeeded; it is
 not proof of Metro/native fetch behavior, background playback, an installed app,

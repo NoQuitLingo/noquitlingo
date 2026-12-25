@@ -27,7 +27,7 @@ import { readCommittedBusinessRows } from "./helpers/interactionLocalData";
 // account/provider configuration. No API/media routes or media methods are mocked.
 // Seeding an owned download does NOT qualify the download UI. The shared fixture's
 // controlled audiobook ASR engine is unused; Clip validation runs real native code.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(
   !root,
   "Run the podcast review node in tests/e2e/test_managed_audiobook_browser.py",

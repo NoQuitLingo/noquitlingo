@@ -1,4 +1,4 @@
-"""Lumora Realtime Caption Protocol V1 control messages."""
+"""NoQuitLingo Realtime Caption Protocol V1 control messages."""
 
 import json
 from dataclasses import dataclass

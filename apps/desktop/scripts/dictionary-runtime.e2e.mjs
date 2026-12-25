@@ -14,7 +14,7 @@ import { chromium } from "playwright";
 import { DesktopDictionaryCatalog } from "../out/main/localDictionaryCatalog.js";
 const require = createRequire(import.meta.url);
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
-const area = await mkdtemp(join(tmpdir(), "lumora-runtime-integration-"));
+const area = await mkdtemp(join(tmpdir(), "noquitlingo-runtime-integration-"));
 const originals = join(area, "originals"),
   profile = join(area, "profile");
 const suffix = process.platform === "win32" ? ".exe" : "";
@@ -124,16 +124,16 @@ try {
   await new Promise((resolve) => portReservation.close(resolve));
   const env = {
     ...process.env,
-    LUMORALINGO_DESKTOP_WEB_URL: `http://127.0.0.1:${server.address().port}`,
-    LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-    LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-    LUMORALINGO_DESKTOP_TRAY: "false",
-    LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-    LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR: "false",
-    LUMORALINGO_DESKTOP_APP_DATA_DIR: profile,
-    LUMORALINGO_DESKTOP_USER_DATA_DIR: profile,
+    NOQUITLINGO_DESKTOP_WEB_URL: `http://127.0.0.1:${server.address().port}`,
+    NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+    NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+    NOQUITLINGO_DESKTOP_TRAY: "false",
+    NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+    NOQUITLINGO_DESKTOP_CONTEXT_INSPECTOR: "false",
+    NOQUITLINGO_DESKTOP_APP_DATA_DIR: profile,
+    NOQUITLINGO_DESKTOP_USER_DATA_DIR: profile,
     NOQUITLINGO_LINKED_DICTIONARIES_EXPERIMENTAL: "1",
-    LUMORALINGO_DICTIONARY_RUNTIME_EXPERIMENTAL: "1",
+    NOQUITLINGO_DICTIONARY_RUNTIME_EXPERIMENTAL: "1",
   };
   delete env.ELECTRON_RUN_AS_NODE;
   child = spawn(

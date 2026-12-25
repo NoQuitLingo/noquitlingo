@@ -206,7 +206,7 @@ pnpm storybook:web:capture -- --viewport mobile
 pnpm storybook:web:capture -- --viewport-only
 pnpm storybook:web:capture -- --story-prefix patterns-web-reading-
 pnpm storybook:web:capture -- --include-docs
-pnpm storybook:web:capture -- --limit 3 --output C:\Temp\lumora-storybook
+pnpm storybook:web:capture -- --limit 3 --output C:\Temp\noquitlingo-storybook
 pnpm storybook:web:capture -- --list-groups
 pnpm storybook:web:capture -- --list-groups --json
 pnpm storybook:web:capture -- --list-stories --group "Patterns/Web/Reading Recovery States"
@@ -418,7 +418,7 @@ Useful options are:
 pnpm storybook:mobile:preflight -- --device emulator-5554
 pnpm storybook:mobile:capture -- --story-prefix patterns-mobile-reading-
 pnpm storybook:mobile:capture -- --limit 3 --trees --screen-idle
-pnpm storybook:mobile:capture -- --output C:\Temp\lumora-mobile-storybook
+pnpm storybook:mobile:capture -- --output C:\Temp\noquitlingo-mobile-storybook
 pnpm storybook:mobile:capture -- --selection-timeout-ms 30000
 pnpm storybook:mobile:capture -- --list-groups
 pnpm storybook:mobile:capture -- --list-groups --json

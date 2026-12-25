@@ -20,7 +20,7 @@ from app.asr_config import AsrProfiles, parse_asr_profiles
 
 
 def _default_user_home() -> Path:
-    return Path(os.path.expanduser("~/.lumoralingo"))
+    return Path(os.path.expanduser("~/.noquitlingo"))
 
 
 def _parse_string_list(v):
@@ -129,7 +129,7 @@ class Settings(BaseSettings):
     OPERATIONS_SYNTHETIC_EMAIL: SecretStr = SecretStr("")
     # Written by the sidecar entrypoint before app/config imports. Local paths,
     # local profiles and frozen executables also force external reporting off.
-    LUMORALINGO_EMBEDDED_BACKEND: bool = False
+    NOQUITLINGO_EMBEDDED_BACKEND: bool = False
     # Temporary, authenticated ingress for internal Preview builds. The legacy
     # alias keeps already-installed self-host environments enabled during rename.
     PREVIEW_DIAGNOSTICS_ENABLED: bool = Field(
@@ -161,7 +161,7 @@ class Settings(BaseSettings):
         # or mistyped environment value (including inherited Local-Only config).
         return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
-    @field_validator("LUMORALINGO_EMBEDDED_BACKEND", mode="before")
+    @field_validator("NOQUITLINGO_EMBEDDED_BACKEND", mode="before")
     @classmethod
     def validate_embedded_backend(cls, value):
         # An unrecognized hard-off marker must never accidentally enable export.
@@ -501,10 +501,10 @@ class Settings(BaseSettings):
     # Default to local postgres if not set. Users should set this in .env
 
     DATABASE_URL: str = (
-        "postgresql+asyncpg://postgres:postgres@localhost:5432/lumoralingo_practice"
+        "postgresql+asyncpg://postgres:postgres@localhost:5432/noquitlingo_practice"
     )
-    LUMORALINGO_LOCAL_DATABASE_PATH: str = ""
-    LUMORALINGO_LOCAL_PROFILE_ID: str = ""
+    NOQUITLINGO_LOCAL_DATABASE_PATH: str = ""
+    NOQUITLINGO_LOCAL_PROFILE_ID: str = ""
     DESKTOP_LOCAL_SCHEMA_AUTO_CREATE: bool = True
     DESKTOP_LOCAL_SCHEMA_MARKER: str = DEFAULT_LOCAL_SCHEMA_MARKER
     # When true, SQLAlchemy logs executed SQL and bound parameters
@@ -832,7 +832,7 @@ class Settings(BaseSettings):
             # Merge per field, including explicit blanks. Isolated launchers must
             # not resurrect unselected profiles from the developer's dotenv file.
             sources = [env_settings.env_vars, init_settings.init_kwargs]
-            if env_settings.env_vars.get("lumoralingo_asr_process_only") != "1":
+            if env_settings.env_vars.get("noquitlingo_asr_process_only") != "1":
                 sources.insert(0, dotenv_settings.env_vars)
             values = {
                 key.upper(): value
@@ -859,7 +859,7 @@ class Settings(BaseSettings):
             return target
         except PermissionError:
             # Fallback to local dir
-            fallback = Path(__file__).resolve().parent.parent / ".lumoralingo"
+            fallback = Path(__file__).resolve().parent.parent / ".noquitlingo"
             fallback.mkdir(parents=True, exist_ok=True)
             return fallback
 

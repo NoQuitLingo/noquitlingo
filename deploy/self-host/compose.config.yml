@@ -2,7 +2,7 @@
 # Used only by `noquitlingo`; this service is never started.
 services:
   configuration:
-    image: lumoralingo-configuration-input
+    image: noquitlingo-configuration-input
     env_file:
       - path: ${LUMORA_USER_ENV_PATH:?LUMORA_USER_ENV_PATH must be set}
         required: true

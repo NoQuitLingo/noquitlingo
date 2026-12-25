@@ -13,7 +13,7 @@ import { removeLibraryEntryThroughUi } from "./helpers/libraryRemoval";
 // The Python process test owns this directory, real App and synthetic recordings.
 // No API interception or media replacement: only the server's ASR engine is a
 // controlled fixture. This is not live-provider or native-client qualification.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(!root, "Run tests/e2e/test_managed_audiobook_browser.py");
 test.use({ trace: "off", video: "off", screenshot: "off" });
 test.setTimeout(210_000);

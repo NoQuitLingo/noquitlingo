@@ -216,7 +216,7 @@ async def _ensure_startup_local_schema() -> bool:
 
     if not is_desktop_local_sqlite_database(
         database_url=settings.DATABASE_URL,
-        local_database_path=settings.LUMORALINGO_LOCAL_DATABASE_PATH,
+        local_database_path=settings.NOQUITLINGO_LOCAL_DATABASE_PATH,
     ):
         return True
 

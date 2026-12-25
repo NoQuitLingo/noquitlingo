@@ -38,7 +38,7 @@ def _valid(method, *, asynchronous: bool, **kwargs) -> bool:
 async def _load(path: Path, stack: AsyncExitStack) -> Policies:
     if not path.is_absolute() or path.suffix != ".py":
         raise ValueError("Expected an absolute Python file path")
-    name = f"_lumora_policy_{id(stack)}"
+    name = f"_noquitlingo_policy_{id(stack)}"
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
         raise ImportError("Missing policy loader")

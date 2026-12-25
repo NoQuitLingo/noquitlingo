@@ -173,7 +173,7 @@ async def test_save_transcription_job_result_records_metadata_only_outbox(
     )
     monkeypatch.setattr(
         desktop_local_mutation_service.settings,
-        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "NOQUITLINGO_LOCAL_DATABASE_PATH",
         "local-test.sqlite",
     )
 
@@ -222,7 +222,7 @@ async def test_save_transcription_result_records_metadata_only_outbox(
     )
     monkeypatch.setattr(
         desktop_local_mutation_service.settings,
-        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "NOQUITLINGO_LOCAL_DATABASE_PATH",
         "local-test.sqlite",
     )
 
@@ -534,7 +534,7 @@ async def test_start_transcription_job_records_provider_job_outbox(
     )
     monkeypatch.setattr(
         desktop_local_mutation_service.settings,
-        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "NOQUITLINGO_LOCAL_DATABASE_PATH",
         "local-test.sqlite",
     )
 

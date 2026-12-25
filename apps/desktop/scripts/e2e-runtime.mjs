@@ -48,7 +48,7 @@ function delay(ms) {
 
 async function run() {
   const server = await startFixtureServer();
-  const userDataDir = mkdtempSync(join(tmpdir(), "lumoralingo-desktop-e2e-"));
+  const userDataDir = mkdtempSync(join(tmpdir(), "noquitlingo-desktop-e2e-"));
   let electronApp;
   let runError;
 
@@ -65,14 +65,14 @@ async function run() {
       ],
       env: {
         ...process.env,
-        LUMORALINGO_DESKTOP_WEB_URL: BASE_URL,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_TRAY: "true",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_WEB_URL: BASE_URL,
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "true",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });
 
@@ -285,7 +285,7 @@ async function run() {
         return false;
       }
 
-      const filePath = `${tempDir.replace(/[\\/]+$/, "")}${tempDir.includes("\\") ? "\\" : "/"}lumoralingo-desktop-e2e.txt`;
+      const filePath = `${tempDir.replace(/[\\/]+$/, "")}${tempDir.includes("\\") ? "\\" : "/"}noquitlingo-desktop-e2e.txt`;
       const writeOk = await shell.writeTextFile({
         filePath,
         content: "desktop-fs-ok",

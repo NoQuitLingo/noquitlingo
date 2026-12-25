@@ -196,8 +196,8 @@ Use a real project maintainer identity supplied through the environment. Do not
 commit a developer's private Git email as a fallback.
 
 ```bash
-export LUMORALINGO_DESKTOP_LINUX_MAINTAINER='NoQuitLingo Team <maintainer@example.com>'
-export LUMORALINGO_ELECTRON_DOWNLOAD_CACHE=/absolute/cache/path  # optional
+export NOQUITLINGO_DESKTOP_LINUX_MAINTAINER='NoQuitLingo Team <maintainer@example.com>'
+export NOQUITLINGO_ELECTRON_DOWNLOAD_CACHE=/absolute/cache/path  # optional
 pnpm --filter @noquitlingo/desktop dist:linux
 ```
 

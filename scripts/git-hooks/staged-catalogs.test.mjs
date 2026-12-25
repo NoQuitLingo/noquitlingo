@@ -11,7 +11,7 @@ const scripts = fileURLToPath(
   new URL("../../packages/i18n/scripts/", import.meta.url),
 );
 function fixture(t) {
-  const cwd = mkdtempSync(join(tmpdir(), "lumora-test-staged-catalogs-"));
+  const cwd = mkdtempSync(join(tmpdir(), "noquitlingo-test-staged-catalogs-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const env = { ...process.env };
   for (const key of execFileSync("git", ["rev-parse", "--local-env-vars"], {

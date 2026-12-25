@@ -50,7 +50,7 @@ class UserAccessContext:
 def _is_local_profile_auth_enabled() -> bool:
     return is_desktop_local_sqlite_database(
         database_url=settings.DATABASE_URL,
-        local_database_path=settings.LUMORALINGO_LOCAL_DATABASE_PATH,
+        local_database_path=settings.NOQUITLINGO_LOCAL_DATABASE_PATH,
     )
 
 
@@ -62,7 +62,7 @@ def resolve_local_profile_user_id(local_profile_id: str | None) -> str | None:
         return None
     if not _LOCAL_PROFILE_ID_RE.fullmatch(raw):
         return None
-    allowed_profile_id = (settings.LUMORALINGO_LOCAL_PROFILE_ID or "").strip()
+    allowed_profile_id = (settings.NOQUITLINGO_LOCAL_PROFILE_ID or "").strip()
     if not allowed_profile_id or raw != allowed_profile_id:
         return None
     return f"local:{raw}"

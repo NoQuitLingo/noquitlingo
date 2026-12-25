@@ -67,8 +67,8 @@ jobs:
       - name: Build unsigned Windows x64 NSIS installer
         env:
           # Only new Cloud connections use this origin. Saved accounts stay pinned.
-          VITE_LUMORALINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
-          LUMORALINGO_OFFICIAL_UPDATES: "true"
+          VITE_NOQUITLINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
+          NOQUITLINGO_OFFICIAL_UPDATES: "true"
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: pnpm --filter @noquitlingo/desktop run dist:win nsis --x64 --publish never --config.detectUpdateChannel=false
 
@@ -105,12 +105,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'linux'
     runs-on: ubuntu-22.04
     env:
-      LUMORALINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
+      NOQUITLINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
     steps:
       - name: Configure Electron caches
         shell: bash
         run: |
-          echo "LUMORALINGO_ELECTRON_DOWNLOAD_CACHE=${RUNNER_TEMP}/electron-cache" >> "$GITHUB_ENV"
+          echo "NOQUITLINGO_ELECTRON_DOWNLOAD_CACHE=${RUNNER_TEMP}/electron-cache" >> "$GITHUB_ENV"
           echo "ELECTRON_BUILDER_CACHE=${RUNNER_TEMP}/electron-builder-cache" >> "$GITHUB_ENV"
 
       - name: Checkout
@@ -121,7 +121,7 @@ jobs:
       - name: Check Linux package metadata
         shell: bash
         run: |
-          if [[ -z "${LUMORALINGO_DESKTOP_LINUX_MAINTAINER}" ]]; then
+          if [[ -z "${NOQUITLINGO_DESKTOP_LINUX_MAINTAINER}" ]]; then
             echo "::error::Configure repository variable LUMORALINGO_DESKTOP_LINUX_MAINTAINER as 'Name <email@example.com>'."
             exit 1
           fi

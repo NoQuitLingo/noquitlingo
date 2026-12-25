@@ -39,16 +39,16 @@ function startFixtureServer(port) {
 }
 
 async function runDesktopSmoke(rendererUrl) {
-  const userDataDir = mkdtempSync(join(tmpdir(), "lumoralingo-desktop-smoke-"));
+  const userDataDir = mkdtempSync(join(tmpdir(), "noquitlingo-desktop-smoke-"));
   let electronApp;
 
   try {
     const localMediaPath = join(userDataDir, "smoke-local-audio.mp3");
-    writeFileSync(localMediaPath, Buffer.from("ID3lumoralingo-smoke-audio"));
+    writeFileSync(localMediaPath, Buffer.from("ID3noquitlingo-smoke-audio"));
 
     const env = { ...process.env };
-    delete env.LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR;
-    delete env.LUMORALINGO_DESKTOP_AUTO_LAUNCH;
+    delete env.NOQUITLINGO_DESKTOP_CONTEXT_INSPECTOR;
+    delete env.NOQUITLINGO_DESKTOP_AUTO_LAUNCH;
     electronApp = await electron.launch({
       args: [
         ...getElectronTestSandboxArgs(),
@@ -61,16 +61,16 @@ async function runDesktopSmoke(rendererUrl) {
       ],
       env: {
         ...env,
-        LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-        LUMORALINGO_DESKTOP_WEB_URL: TARGET_URL,
+        NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+        NOQUITLINGO_DESKTOP_WEB_URL: TARGET_URL,
         ELECTRON_RENDERER_URL: rendererUrl,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_TRAY: "false",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "false",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });
 

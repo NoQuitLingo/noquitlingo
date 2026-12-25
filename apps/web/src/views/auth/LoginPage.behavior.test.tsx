@@ -723,7 +723,7 @@ describe("LoginPage behavior", () => {
 
   it("keeps a returning Desktop password login at its selected deployment", async () => {
     window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
-    vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", "https://pilot.example");
+    vi.stubEnv("VITE_NOQUITLINGO_CLOUD_API_ORIGIN", "https://pilot.example");
     const registry = authMocks.readAccountRegistry();
     authMocks.readAccountRegistry.mockReturnValue({
       ...registry,
@@ -762,7 +762,7 @@ describe("LoginPage behavior", () => {
     "resolves the official Desktop choice from the build configuration (%s)",
     async (officialOrigin) => {
       window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
-      vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", officialOrigin);
+      vi.stubEnv("VITE_NOQUITLINGO_CLOUD_API_ORIGIN", officialOrigin);
       vi.stubEnv("VITE_OFFICIAL_CLOUD_API_ORIGIN", "");
       try {
         const user = userEvent.setup();

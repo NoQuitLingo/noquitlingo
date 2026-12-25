@@ -15,7 +15,7 @@ import { removeLibraryEntryThroughUi } from "./helpers/libraryRemoval";
 // fresh SQLite, content, actual App, accounts and Vite/backend process lifetimes.
 // Account preferences, authentication, HTTP, upload workers, image decoding
 // and readers are real, with no interception.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(!root, "Run tests/e2e/test_managed_audiobook_browser.py");
 test.use({
   trace: "off",

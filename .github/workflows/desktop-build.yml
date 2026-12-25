@@ -233,12 +233,12 @@ jobs:
     if: ${{ !inputs.publish_unsigned_windows_beta }}
     runs-on: ubuntu-22.04
     env:
-      LUMORALINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
+      NOQUITLINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
     steps:
       - name: Configure Electron caches
         shell: bash
         run: |
-          echo "LUMORALINGO_ELECTRON_DOWNLOAD_CACHE=${RUNNER_TEMP}/electron-cache" >> "$GITHUB_ENV"
+          echo "NOQUITLINGO_ELECTRON_DOWNLOAD_CACHE=${RUNNER_TEMP}/electron-cache" >> "$GITHUB_ENV"
           echo "ELECTRON_BUILDER_CACHE=${RUNNER_TEMP}/electron-builder-cache" >> "$GITHUB_ENV"
 
       - name: Checkout
@@ -247,7 +247,7 @@ jobs:
       - name: Check Linux package metadata
         shell: bash
         run: |
-          if [[ -z "${LUMORALINGO_DESKTOP_LINUX_MAINTAINER}" ]]; then
+          if [[ -z "${NOQUITLINGO_DESKTOP_LINUX_MAINTAINER}" ]]; then
             echo "::error::Configure repository variable LUMORALINGO_DESKTOP_LINUX_MAINTAINER as 'Name <email@example.com>'."
             exit 1
           fi

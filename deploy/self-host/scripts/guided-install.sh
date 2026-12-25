@@ -359,7 +359,7 @@ install_guided_renewal_job() {
   root=${NOQUITLINGO_CRON_ROOT:-/etc/cron.d}
   mkdir -p -- "$root"
   cron_file="$root/$project-tls"
-  temp=$(mktemp "$root/.lumora-tls.XXXXXXXX")
+  temp=$(mktemp "$root/.noquitlingo-tls.XXXXXXXX")
   {
     printf 'SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n'
     printf '23 */6 * * * root NOQUITLINGO_ROOT=%q %q renew-tls\n' "$NOQUITLINGO_ROOT" "$NOQUITLINGO_BIN_PATH"

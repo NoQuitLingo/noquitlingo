@@ -194,18 +194,18 @@ const DIAGNOSTICS_SAFE_IPC_CHANNELS = new Set<string>([
   IPC_CHANNELS.retryLoad,
   IPC_CHANNELS.restoreLocalRecoveryArchive,
 ]);
-const appDataDirOverride = process.env.LUMORALINGO_DESKTOP_APP_DATA_DIR?.trim();
+const appDataDirOverride = process.env.NOQUITLINGO_DESKTOP_APP_DATA_DIR?.trim();
 if (appDataDirOverride) {
   mkdirSync(appDataDirOverride, { recursive: true });
   app.setPath("appData", appDataDirOverride);
 }
 const userDataDirOverride =
-  process.env.LUMORALINGO_DESKTOP_USER_DATA_DIR?.trim();
+  process.env.NOQUITLINGO_DESKTOP_USER_DATA_DIR?.trim();
 if (userDataDirOverride) {
   app.setPath("userData", userDataDirOverride);
   app.setPath("sessionData", join(userDataDirOverride, "session"));
 }
-if (parseBool(process.env.LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION)) {
+if (parseBool(process.env.NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION)) {
   app.disableHardwareAcceleration();
   app.commandLine.appendSwitch("disable-gpu");
 }
@@ -262,7 +262,7 @@ const contextInspectorController = createContextInspectorWindowController({
 });
 
 function getConfiguredExternalOrigins(): Set<string> | null {
-  const raw = process.env.LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS;
+  const raw = process.env.NOQUITLINGO_DESKTOP_EXTERNAL_ORIGINS;
   if (!raw || !raw.trim()) {
     return null;
   }
@@ -403,7 +403,7 @@ function getManagedBackendEnv(): NodeJS.ProcessEnv {
   );
   if (snapshot.desktopRuntimeMode === "local-only") {
     const profile = getDesktopProfileStore().ensureLocalProfile();
-    env.LUMORALINGO_LOCAL_PROFILE_ID = profile.localProfileId;
+    env.NOQUITLINGO_LOCAL_PROFILE_ID = profile.localProfileId;
   }
   env.DICTIONARY_QUERY_MODE = "remote";
   env.DICTIONARY_SERVICE_MANAGED = "false";
@@ -491,7 +491,7 @@ function parseBool(value: string | undefined): boolean {
 }
 
 function getContextInspectorEnvOverride(): boolean | undefined {
-  const value = process.env.LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR;
+  const value = process.env.NOQUITLINGO_DESKTOP_CONTEXT_INSPECTOR;
   return value === undefined ? undefined : parseBool(value);
 }
 
@@ -568,12 +568,12 @@ function shouldEnableTray(): boolean {
   if (
     !Object.prototype.hasOwnProperty.call(
       process.env,
-      "LUMORALINGO_DESKTOP_TRAY",
+      "NOQUITLINGO_DESKTOP_TRAY",
     )
   ) {
     return true;
   }
-  return parseBool(process.env.LUMORALINGO_DESKTOP_TRAY);
+  return parseBool(process.env.NOQUITLINGO_DESKTOP_TRAY);
 }
 
 function applyAutoLaunchSetting(): void {
@@ -584,13 +584,13 @@ function applyAutoLaunchSetting(): void {
   if (
     !Object.prototype.hasOwnProperty.call(
       process.env,
-      "LUMORALINGO_DESKTOP_AUTO_LAUNCH",
+      "NOQUITLINGO_DESKTOP_AUTO_LAUNCH",
     )
   ) {
     return;
   }
 
-  const openAtLogin = parseBool(process.env.LUMORALINGO_DESKTOP_AUTO_LAUNCH);
+  const openAtLogin = parseBool(process.env.NOQUITLINGO_DESKTOP_AUTO_LAUNCH);
   app.setLoginItemSettings({ openAtLogin });
   logDesktop(`Auto-launch setting applied: ${openAtLogin}`);
 }
@@ -978,7 +978,7 @@ function createZipArchive(
 }
 
 function getSmokeExitDelayMs(): number | null {
-  const value = process.env.LUMORALINGO_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS;
+  const value = process.env.NOQUITLINGO_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS;
   if (!value) {
     return null;
   }
@@ -1062,7 +1062,7 @@ function collectLinuxProcSnapshot(pid: number) {
 function attachLinuxSandboxRuntimeReport(win: BrowserWindow): void {
   if (
     process.platform !== "linux" ||
-    !parseBool(process.env.LUMORALINGO_DESKTOP_LINUX_SANDBOX_TEST)
+    !parseBool(process.env.NOQUITLINGO_DESKTOP_LINUX_SANDBOX_TEST)
   ) {
     return;
   }
@@ -1199,8 +1199,8 @@ async function retryDesktopRuntimeLoad(): Promise<void> {
 }
 
 function resolveAppUrl() {
-  if (process.env.LUMORALINGO_DESKTOP_WEB_URL) {
-    return process.env.LUMORALINGO_DESKTOP_WEB_URL;
+  if (process.env.NOQUITLINGO_DESKTOP_WEB_URL) {
+    return process.env.NOQUITLINGO_DESKTOP_WEB_URL;
   }
   return app.isPackaged ? PROD_URL : DEV_URL;
 }
@@ -1546,7 +1546,7 @@ function createMainWindow() {
 
   if (
     !app.isPackaged &&
-    process.env.LUMORALINGO_DESKTOP_OPEN_DEVTOOLS === "true"
+    process.env.NOQUITLINGO_DESKTOP_OPEN_DEVTOOLS === "true"
   ) {
     win.webContents.openDevTools({ mode: "detach" });
   }
@@ -2246,7 +2246,7 @@ ipcMain.handle(IPC_CHANNELS.setNativeTheme, (event, rawTheme: unknown) => {
 });
 
 const allowMultiInstance = parseBool(
-  process.env.LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE,
+  process.env.NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE,
 );
 const lockAcquired = allowMultiInstance || app.requestSingleInstanceLock();
 const rendererOrigin = getOrigin(resolveAppUrl());
@@ -2258,7 +2258,7 @@ const desktopAutoUpdater = createDesktopAutoUpdater({
   rendererOrigin:
     !allowMultiInstance &&
     getSmokeExitDelayMs() === null &&
-    !process.env.LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD &&
+    !process.env.NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD &&
     managedBackendController.getBackendMode() === "sidecar" &&
     isLoopbackHttpUrl(resolveAppUrl()) &&
     rendererOrigin === getOrigin(managedBackendController.getBackendBaseUrl())

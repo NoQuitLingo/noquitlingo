@@ -86,7 +86,7 @@ def test_structured_formatter_includes_context_and_only_redacts_credentials() ->
 
     assert payload["event"] == "provider.request_failed"
     assert payload["schema_version"] == 1
-    assert payload["service"]["name"] == "lumoralingo-backend"
+    assert payload["service"]["name"] == "noquitlingo-backend"
     assert payload["process"]["pid"]
     assert payload["request_id"] == "request-123"
     assert payload["http"]["method"] == "POST"

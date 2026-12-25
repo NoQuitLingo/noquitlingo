@@ -58,7 +58,7 @@ def available() -> bool:
     # The operator-owned relay credential, not AI usage mode, authorizes intake.
     return (
         settings.FEEDBACK_ENABLED
-        and not settings.LUMORALINGO_EMBEDDED_BACKEND
+        and not settings.NOQUITLINGO_EMBEDDED_BACKEND
         and len(settings.FEEDBACK_RELAY_SECRET.get_secret_value()) >= 32
         and url.scheme == "https"
         and bool(url.hostname)

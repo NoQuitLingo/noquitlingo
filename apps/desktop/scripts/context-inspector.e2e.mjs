@@ -188,7 +188,7 @@ async function waitForInspectorState(inspector, matches, timeoutMs = 5_000) {
 async function run() {
   const server = await startFixtureServer();
   const userDataDir = mkdtempSync(
-    join(tmpdir(), "lumoralingo-context-inspector-e2e-"),
+    join(tmpdir(), "noquitlingo-context-inspector-e2e-"),
   );
   writeFileSync(
     join(userDataDir, "desktop-settings.json"),
@@ -212,15 +212,15 @@ async function run() {
       ],
       env: {
         ...process.env,
-        LUMORALINGO_DESKTOP_WEB_URL: BASE_URL,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_TRAY: "false",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "false",
-        LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_WEB_URL: BASE_URL,
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "false",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "false",
+        NOQUITLINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });
 
@@ -957,7 +957,7 @@ async function run() {
       );
     }
 
-    const screenshotPath = process.env.LUMORALINGO_CONTEXT_INSPECTOR_SCREENSHOT;
+    const screenshotPath = process.env.NOQUITLINGO_CONTEXT_INSPECTOR_SCREENSHOT;
     if (screenshotPath) {
       await inspector.screenshot({
         path: resolve(screenshotPath),

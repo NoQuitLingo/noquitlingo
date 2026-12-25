@@ -116,7 +116,7 @@ Do not reuse the authentication secret or a future PostHog identity/key. The Sen
 purpose domain is independent of analytics; no user activity timeline is attached.
 
 Any local database/profile marker, frozen executable, or
-`LUMORALINGO_EMBEDDED_BACKEND=true` forces reporting off even with hosted settings.
+`NOQUITLINGO_EMBEDDED_BACKEND=true` forces reporting off even with hosted settings.
 The desktop sidecar writes that marker before importing the app. This is not a
 client diagnostics SDK or a new app consent popup.
 

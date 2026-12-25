@@ -190,7 +190,7 @@ def _prepare_faster_whisper_input(audio_path: Path) -> Iterator[Path]:
         return
 
     log_event(logger, "transcription.whisper.normalizing_audio", level=logging.WARNING)
-    with tempfile.TemporaryDirectory(prefix="lumoralingo-faster-whisper-") as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="noquitlingo-faster-whisper-") as temp_dir:
         normalized_path = Path(temp_dir) / "normalized.wav"
         try:
             result = subprocess.run(

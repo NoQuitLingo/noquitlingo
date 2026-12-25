@@ -185,17 +185,17 @@ async function runElectronCase({
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
-      LUMORALINGO_DESKTOP_LINUX_SANDBOX_TEST: "true",
-      LUMORALINGO_DESKTOP_WEB_URL: fixtureUrl,
-      LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-      LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-      LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-      LUMORALINGO_DESKTOP_TRAY: "false",
-      LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-      LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-      LUMORALINGO_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS: "1500",
-      LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
-      LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+      NOQUITLINGO_DESKTOP_LINUX_SANDBOX_TEST: "true",
+      NOQUITLINGO_DESKTOP_WEB_URL: fixtureUrl,
+      NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+      NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+      NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+      NOQUITLINGO_DESKTOP_TRAY: "false",
+      NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+      NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+      NOQUITLINGO_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS: "1500",
+      NOQUITLINGO_DESKTOP_APP_DATA_DIR: userDataDir,
+      NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
     },
   });
   child.stdout?.on("data", (chunk) => {
@@ -232,7 +232,7 @@ async function main() {
     return;
   }
 
-  const testRoot = mkdtempSync(join(tmpdir(), "lumoralingo-sandbox-runtime-"));
+  const testRoot = mkdtempSync(join(tmpdir(), "noquitlingo-sandbox-runtime-"));
   const packageRoot = join(testRoot, "package");
   const debPath = resolveDebPath(options.debPath);
   runCommand("dpkg-deb", ["--extract", debPath, packageRoot]);

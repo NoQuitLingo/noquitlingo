@@ -79,7 +79,7 @@ const speech = Object.freeze({
   TRANSCRIPTION_SERVICE_API_KEYS: "synthetic-inbound",
   asr_hidden_endpoint: "https://other.invalid",
   REALTIME_CAPTION_MAX_SECONDS: "45",
-  LUMORALINGO_ASR_PROCESS_ONLY: "0",
+  NOQUITLINGO_ASR_PROCESS_ONLY: "0",
 });
 
 function localBackend(env, providerSettings) {
@@ -113,7 +113,7 @@ test("disabled Desktop domains and auxiliary processes inherit no speech profile
     }),
   ]) {
     assert.deepEqual(profiles(child), {});
-    assert.equal(child.LUMORALINGO_ASR_PROCESS_ONLY, "1");
+    assert.equal(child.NOQUITLINGO_ASR_PROCESS_ONLY, "1");
     assert.equal(child.TRANSCRIPTION_SERVICE_API_KEYS, "[]");
     assert.equal(child.REALTIME_CAPTION_MAX_SECONDS, "45");
   }

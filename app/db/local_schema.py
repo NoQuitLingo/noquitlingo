@@ -793,7 +793,7 @@ async def ensure_local_sqlite_schema(
 
     if engine.dialect.name != "sqlite":
         raise ValueError("Local schema migrations require SQLite")
-    if not engine.get_execution_options().get("lumora_sqlite_transaction_control"):
+    if not engine.get_execution_options().get("noquitlingo_sqlite_transaction_control"):
         raise RuntimeError(
             "Local schema migrations require explicit SQLite transactions"
         )

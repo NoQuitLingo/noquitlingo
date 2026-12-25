@@ -1557,7 +1557,7 @@ describe("SettingsPage Storybook opener", () => {
       "C:\\Users\\Ada\\Downloads",
     );
     settingsMocks.getDesktopLocalRuntimeFromApi.mockResolvedValue({
-      content_root: "C:\\tmp\\lumora-local\\content",
+      content_root: "C:\\tmp\\noquitlingo-local\\content",
     });
 
     renderSettingsPage();
@@ -1565,7 +1565,9 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       await screen.findByText("Learning content download location"),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/C:\\tmp\\lumora-local/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/C:\\tmp\\noquitlingo-local/),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/C:\\from-electron/)).not.toBeInTheDocument();
     expect(screen.queryByText(/C:\\Users\\Ada/)).not.toBeInTheDocument();
     expect(settingsMocks.getDesktopLocalRuntimeFromApi).not.toHaveBeenCalled();
@@ -2993,7 +2995,7 @@ describe("SettingsPage Storybook opener", () => {
       dictionaryBaseUrl: "http://127.0.0.1:8011",
       dictionaryIsLocal: true,
       appUrl: "http://127.0.0.1:5173",
-      logPath: "C:\\Logs\\lumoralingo.log",
+      logPath: "C:\\Logs\\noquitlingo.log",
     });
     settingsMocks.dictionaryGetLocalImportCapabilities.mockResolvedValue(
       createDictionaryImportCapabilities({

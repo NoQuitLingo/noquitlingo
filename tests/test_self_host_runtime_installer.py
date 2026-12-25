@@ -11,11 +11,11 @@ import pytest
 
 RUNTIME_SOURCE = Path("deploy/self-host").resolve()
 INSTALLER = RUNTIME_SOURCE / "install-runtime.sh"
-LUMORA = RUNTIME_SOURCE / "noquitlingo"
+NOQUITLINGO = RUNTIME_SOURCE / "noquitlingo"
 
 
-def _write_sourceable_lumora(tmp_path: Path) -> Path:
-    source = LUMORA.read_text(encoding="utf-8")
+def _write_sourceable_noquitlingo(tmp_path: Path) -> Path:
+    source = NOQUITLINGO.read_text(encoding="utf-8")
     entrypoint = '\nmain "$@"'
     assert source.count(entrypoint) == 1
     library = tmp_path / "noquitlingo-library"
@@ -126,7 +126,7 @@ def test_cross_revision_update_uses_target_backup_validator(tmp_path: Path) -> N
         "{}\n", encoding="utf-8"
     )
     validator_result = tmp_path / "validator-release"
-    library = _write_sourceable_lumora(tmp_path)
+    library = _write_sourceable_noquitlingo(tmp_path)
     target_release = "/releases/target"
     environment = {
         **os.environ,
@@ -167,7 +167,7 @@ create_backup "/releases/source" "pre-update-v2.0.0" \
 """
 
     result = subprocess.run(
-        ["bash", "-c", script, "lumora-test", str(library)],
+        ["bash", "-c", script, "noquitlingo-test", str(library)],
         env=environment,
         text=True,
         capture_output=True,
@@ -177,10 +177,10 @@ create_backup "/releases/source" "pre-update-v2.0.0" \
     assert result.returncode == 0, result.stderr
     assert validator_result.read_text(encoding="utf-8").strip() == target_release
 
-    lumora_source = LUMORA.read_text(encoding="utf-8")
+    noquitlingo_source = NOQUITLINGO.read_text(encoding="utf-8")
     assert (
         'create_backup "$source" "pre-update-$target_version" "$backup_identity" "$target"'
-        in lumora_source
+        in noquitlingo_source
     )
 
 
@@ -198,7 +198,7 @@ def test_retention_keeps_latest_database_and_latest_complete_backups(tmp_path):
             path = backup_root / (name + suffix)
             path.write_bytes(b"retention fixture")
             os.utime(path, (946684800, 946684800))
-    library = _write_sourceable_lumora(tmp_path)
+    library = _write_sourceable_noquitlingo(tmp_path)
     script = r"""
 source "$1"
 env_value() {
@@ -214,7 +214,7 @@ metadata_validate_backup() { [[ "$2" == "$TEST_COMPLETE_BACKUP" ]]; }
 cleanup_backup_retention "$TEST_LATEST_BACKUP"
 """
     result = subprocess.run(
-        ["bash", "-c", script, "lumora-test", str(library)],
+        ["bash", "-c", script, "noquitlingo-test", str(library)],
         env={
             **os.environ,
             "NOQUITLINGO_ROOT": str(tmp_path / "noquitlingo"),
@@ -238,7 +238,7 @@ cleanup_backup_retention "$TEST_LATEST_BACKUP"
 def test_migration_stops_if_database_preparation_fails_in_conditional(
     tmp_path, failure
 ):
-    library = _write_sourceable_lumora(tmp_path)
+    library = _write_sourceable_noquitlingo(tmp_path)
     commands = tmp_path / "commands"
     script = r"""
 source "$1"
@@ -257,7 +257,7 @@ fi
 [[ "$status" == "$TEST_EXPECTED" ]]
 """
     result = subprocess.run(
-        ["bash", "-c", script, "lumora-test", str(library)],
+        ["bash", "-c", script, "noquitlingo-test", str(library)],
         env={
             **os.environ,
             "NOQUITLINGO_ROOT": str(tmp_path / "noquitlingo"),

@@ -53,7 +53,7 @@ export function createManagedDictionaryServiceController({
 
   const getDictionaryHealthUrl = (): string => {
     return (
-      process.env.LUMORALINGO_DESKTOP_DICTIONARY_HEALTH_URL ||
+      process.env.NOQUITLINGO_DESKTOP_DICTIONARY_HEALTH_URL ||
       DEFAULT_DICTIONARY_HEALTH_URL
     );
   };
@@ -81,16 +81,16 @@ export function createManagedDictionaryServiceController({
   };
 
   const getDictionaryMode = (): DictionaryMode => {
-    if (process.env.LUMORALINGO_DESKTOP_MANAGED_DICTIONARY) {
-      return parseBool(process.env.LUMORALINGO_DESKTOP_MANAGED_DICTIONARY)
+    if (process.env.NOQUITLINGO_DESKTOP_MANAGED_DICTIONARY) {
+      return parseBool(process.env.NOQUITLINGO_DESKTOP_MANAGED_DICTIONARY)
         ? "managed"
         : "off";
     }
-    return parseDictionaryMode(process.env.LUMORALINGO_DESKTOP_DICTIONARY_MODE);
+    return parseDictionaryMode(process.env.NOQUITLINGO_DESKTOP_DICTIONARY_MODE);
   };
 
   const getBundledDictionaryCommand = (): string | null => {
-    const override = process.env.LUMORALINGO_DESKTOP_DICTIONARY_SIDECAR_CMD;
+    const override = process.env.NOQUITLINGO_DESKTOP_DICTIONARY_SIDECAR_CMD;
     if (override) return override;
 
     const candidates =
@@ -121,8 +121,8 @@ export function createManagedDictionaryServiceController({
   };
 
   const getManagedDictionaryCommand = (): string => {
-    if (process.env.LUMORALINGO_DESKTOP_DICTIONARY_CMD) {
-      return process.env.LUMORALINGO_DESKTOP_DICTIONARY_CMD;
+    if (process.env.NOQUITLINGO_DESKTOP_DICTIONARY_CMD) {
+      return process.env.NOQUITLINGO_DESKTOP_DICTIONARY_CMD;
     }
     return (
       "uv run uvicorn dictionary_service.main:app " +
@@ -185,7 +185,7 @@ export function createManagedDictionaryServiceController({
         title: translateDesktopMessage("desktop:startup.title"),
         message: translateDesktopMessage("desktop:startup.serviceMissing"),
         diagnosticDetail:
-          "Provide a dictionary sidecar binary/script in resources/backend or set LUMORALINGO_DESKTOP_DICTIONARY_SIDECAR_CMD.",
+          "Provide a dictionary sidecar binary/script in resources/backend or set NOQUITLINGO_DESKTOP_DICTIONARY_SIDECAR_CMD.",
       };
     }
 

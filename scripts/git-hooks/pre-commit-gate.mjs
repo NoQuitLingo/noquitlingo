@@ -29,7 +29,7 @@ const PYTHON_CONFIG_FILES = new Set([
   "uv.lock",
 ]);
 
-const PRE_COMMIT_LOG_GIT_PATH = "lumoralingo-hook-logs/pre-commit.log";
+const PRE_COMMIT_LOG_GIT_PATH = "noquitlingo-hook-logs/pre-commit.log";
 const RUNTIME_SOURCE_DIR = "deploy/self-host/";
 const PREFLIGHT_COMMANDS = new Set([
   "format:staged",

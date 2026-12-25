@@ -6,7 +6,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 _DISCOVERY_ARTWORK_PATH = "/api/podcast/discovery/artwork"
 _PRIVATE_AUTH_PATHS = ("/api/auth/social/", "/api/auth/extension/")
-_FILTER_MARKER = "_lumoralingo_sensitive_query_filter"
+_FILTER_MARKER = "_noquitlingo_sensitive_query_filter"
 _DICTIONARY_SELECTION_PATH = re.compile(
     r"^(/api/dictionary/sources/(?:lookup|[^/]+/(?:lookup|html)))/"
 )
@@ -85,7 +85,7 @@ def redact_sensitive_validation_errors(
 class SensitiveQueryAccessLogFilter(logging.Filter):
     """Rewrite Uvicorn's path argument before any access handler formats it."""
 
-    _lumoralingo_sensitive_query_filter = True
+    _noquitlingo_sensitive_query_filter = True
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args

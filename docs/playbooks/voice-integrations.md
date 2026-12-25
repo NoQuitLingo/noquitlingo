@@ -458,7 +458,7 @@ Web and Electron use the same Web Audio worklet with 40 ms buffers and
 resampling to 16 kHz when needed. Do not hold audio for the camera or split
 already-delayed 100 ms callbacks.
 
-On iOS, `MobileLabAudio.ios.ts` uses the local `LumoraAssistantAudio` module.
+On iOS, `MobileLabAudio.ios.ts` uses the local `NoQuitLingoAssistantAudio` module.
 Speaker routing belongs to the call, not the microphone. Preparation activates
 the route without starting an engine. The first reply or microphone request
 starts I/O. During capture, one voice-processing engine handles both the input

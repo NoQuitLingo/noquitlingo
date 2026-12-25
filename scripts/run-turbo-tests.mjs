@@ -13,7 +13,7 @@ const turboCli = require.resolve("turbo/bin/turbo");
 const { args, verbose } = parseTestOutputArgs(process.argv.slice(2));
 const env = {
   ...process.env,
-  LUMORA_TEST_VERBOSE: verbose ? "1" : "0",
+  NOQUITLINGO_TEST_VERBOSE: verbose ? "1" : "0",
 };
 
 process.exitCode = await runProcess(

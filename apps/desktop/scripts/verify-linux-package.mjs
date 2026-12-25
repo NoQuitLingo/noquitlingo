@@ -456,7 +456,7 @@ export async function verifyPackagedSidecars({
     "Linux sidecars can only be run on Linux",
   );
   const runtimeRoot = mkdtempSync(
-    join(tmpdir(), "lumoralingo-sidecar-verify-"),
+    join(tmpdir(), "noquitlingo-sidecar-verify-"),
   );
   try {
     const contentRoot = join(runtimeRoot, "content");
@@ -475,11 +475,11 @@ export async function verifyPackagedSidecars({
       timeoutMs: 120_000,
       workingDirectory: runtimeRoot,
       env: {
-        LUMORALINGO_DESKTOP_BACKEND_HOST: "127.0.0.1",
-        LUMORALINGO_DESKTOP_BACKEND_PORT: String(backendPort),
+        NOQUITLINGO_DESKTOP_BACKEND_HOST: "127.0.0.1",
+        NOQUITLINGO_DESKTOP_BACKEND_PORT: String(backendPort),
         DATABASE_URL: `sqlite+aiosqlite:///${databasePath}`,
-        LUMORALINGO_LOCAL_DATABASE_PATH: databasePath,
-        LUMORALINGO_LOCAL_PROFILE_ID: "linux-package-verification",
+        NOQUITLINGO_LOCAL_DATABASE_PATH: databasePath,
+        NOQUITLINGO_LOCAL_PROFILE_ID: "linux-package-verification",
         DESKTOP_LOCAL_SCHEMA_AUTO_CREATE: "true",
         CONTENT_ROOT: contentRoot,
         USER_HOME: runtimeRoot,
@@ -509,8 +509,8 @@ export async function verifyPackagedSidecars({
       timeoutMs: 90_000,
       workingDirectory: runtimeRoot,
       env: {
-        LUMORALINGO_DESKTOP_DICTIONARY_HOST: "127.0.0.1",
-        LUMORALINGO_DESKTOP_DICTIONARY_PORT: String(dictionaryPort),
+        NOQUITLINGO_DESKTOP_DICTIONARY_HOST: "127.0.0.1",
+        NOQUITLINGO_DESKTOP_DICTIONARY_PORT: String(dictionaryPort),
         DICTIONARY_ARTIFACTS_DIR: dictionaryArtifacts,
         DICTIONARY_BASE_DIR: dictionaryResources,
         DICTIONARY_SERVICE_PROFILE: "default",
@@ -587,7 +587,7 @@ export async function verifyLinuxPackage({
     ".deb verification must run on Linux",
   );
   const resolvedDebPath = resolveDebPath(debPath);
-  const extractionRoot = mkdtempSync(join(tmpdir(), "lumoralingo-deb-verify-"));
+  const extractionRoot = mkdtempSync(join(tmpdir(), "noquitlingo-deb-verify-"));
   const controlRoot = join(extractionRoot, "control");
   const dataRoot = join(extractionRoot, "data");
   mkdirSync(controlRoot, { recursive: true });

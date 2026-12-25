@@ -34,7 +34,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 async function fixture() {
-  const folder = await mkdtemp(join(tmpdir(), "lumora-shelf-hooks-"));
+  const folder = await mkdtemp(join(tmpdir(), "noquitlingo-shelf-hooks-"));
   const file = join(folder, "business.sqlite");
   let sql = await createLocalSqliteFixture(file);
   let cache: ClientReadCache,

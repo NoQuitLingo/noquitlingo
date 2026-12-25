@@ -582,7 +582,7 @@ checksum. Restart a dev server after installed dependency/patch changes: Vite
 can keep serving an older optimized `pdfjs-dist.js?v=...` even when its unversioned
 URL and the production build contain the new patch. Verify the exact module URL
 from the failing trace. Run browser gates with a fresh owned server, for example
-`LUMORALINGO_WEB_E2E_PORT=5191 pnpm --filter @noquitlingo/web test:e2e`, instead of
+`NOQUITLINGO_WEB_E2E_PORT=5191 pnpm --filter @noquitlingo/web test:e2e`, instead of
 reusing or stopping a user's stale dev server; keep HEAD/Range assertions intact.
 
 A `pdfjs-dist` upgrade is not complete until the repository patch applies to the

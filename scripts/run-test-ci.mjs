@@ -28,7 +28,7 @@ if (parsed.args.length > 0) {
 
 const env = {
   ...process.env,
-  LUMORA_TEST_VERBOSE: parsed.verbose ? "1" : "0",
+  NOQUITLINGO_TEST_VERBOSE: parsed.verbose ? "1" : "0",
 };
 const pnpm = resolvePnpmInvocation();
 

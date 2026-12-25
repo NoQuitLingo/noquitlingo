@@ -49,7 +49,7 @@ This layer does not replace mobile Jest/Vitest behavior tests, mobile route cont
 - `test:e2e:authenticated-live-library` is a non-destructive live-backend acceptance flow. The device must already be signed in to the target account; the flow does not clear state or store credentials.
 - Verify the focused app id is `com.noquitlingo.practice`; the smoke flows do not target Expo Go.
 - Physical or wireless Android devices may deny Maestro `clearState` because it calls `pm clear com.noquitlingo.practice`, which requires `android.permission.CLEAR_APP_USER_DATA`. The state-independent local smoke flows do not use `clearState`; keep state reset flows such as `authenticated-navigation-smoke.yaml` for a fresh install, clearable emulator, or CI device where app data can be cleared safely.
-- The preferred mutation command additionally requires a PostgreSQL role that can create and drop databases. It derives only connection coordinates from `LUMORA_MAESTRO_POSTGRES_URL`, `DATABASE_URL`, or `.env`; it never migrates or mutates the configured database itself.
+- The preferred mutation command additionally requires a PostgreSQL role that can create and drop databases. It derives only connection coordinates from `NOQUITLINGO_MAESTRO_POSTGRES_URL`, `DATABASE_URL`, or `.env`; it never migrates or mutates the configured database itself.
 
 ## Run
 
@@ -130,7 +130,7 @@ copy or source-selector spelling.
 Recommended local setup uses an isolated content root so assertions are not affected by a developer's normal library:
 
 ```powershell
-$env:CONTENT_ROOT = "C:\Users\$env:USERNAME\AppData\Local\Temp\lumoralingo-mobile-e2e-content"
+$env:CONTENT_ROOT = "C:\Users\$env:USERNAME\AppData\Local\Temp\noquitlingo-mobile-e2e-content"
 uv run python scripts/seed_mobile_e2e_content.py --content-root $env:CONTENT_ROOT --force
 uv run python scripts/rebuild_content_index.py --scope all
 ```

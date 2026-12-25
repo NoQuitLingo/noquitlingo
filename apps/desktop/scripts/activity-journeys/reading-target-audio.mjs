@@ -45,7 +45,7 @@ export default createFixtureActivityScenario({
   name: "reading-target-audio",
   startPath: "/nav",
   strictFixtures: true,
-  launchEnv: { LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false" },
+  launchEnv: { NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false" },
   async bootstrap({ page }) {
     writes = [];
     prepares = 0;

@@ -192,7 +192,7 @@ def test_migration_gate_password_stays_out_of_commands_and_failure_output(
             assert command[command.index("--network") + 1] == "none"
         if command[:3] == ["docker", "run", "--rm"]:
             assert command[command.index("--network") + 1].startswith(
-                "container:lumora-migration-gate-"
+                "container:noquitlingo-migration-gate-"
             )
             assert password in kwargs["env"]["DATABASE_URL"]
             assert "127.0.0.1" in kwargs["env"]["DATABASE_URL"]
@@ -243,7 +243,7 @@ def test_self_host_migration_gate_removes_its_anonymous_volume(
     monkeypatch.setattr(self_host_migration_gate.subprocess, "run", record_run)
 
     self_host_migration_gate._remove_container_and_anonymous_volumes(
-        "lumora-migration-gate-test"
+        "noquitlingo-migration-gate-test"
     )
 
     assert calls == [
@@ -253,7 +253,7 @@ def test_self_host_migration_gate_removes_its_anonymous_volume(
                 "rm",
                 "-f",
                 "--volumes",
-                "lumora-migration-gate-test",
+                "noquitlingo-migration-gate-test",
             ],
             {"capture_output": True, "text": True, "check": False},
         )

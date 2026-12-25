@@ -85,7 +85,7 @@ export function stagedCatalogContractChanged(cwd) {
 // Run the real checkers on an index-only snapshot, including their allowlist
 // and generated outputs. Unstaged translations must not make a broken index pass.
 export function checkStagedCatalogs(cwd) {
-  const directory = mkdtempSync(join(tmpdir(), "lumora-staged-i18n-"));
+  const directory = mkdtempSync(join(tmpdir(), "noquitlingo-staged-i18n-"));
   try {
     const paths = git(cwd, [
       "ls-files",

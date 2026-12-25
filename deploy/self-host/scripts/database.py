@@ -146,7 +146,7 @@ def render_environment(
         from app.asr_config import asr_environment
 
         app.update(asr_environment(values))
-        app["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+        app["NOQUITLINGO_ASR_PROCESS_ONLY"] = "1"
     elif any(key.startswith("ASR_") for key in values):
         raise ValueError("The selected App does not support ASR profiles")
     app["DATABASE_URL"] = database_url("runtime")
@@ -443,7 +443,7 @@ def main() -> None:
             for name in tuple(os.environ):
                 if name.upper().startswith("ASR_"):
                     del os.environ[name]
-            os.environ["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+            os.environ["NOQUITLINGO_ASR_PROCESS_ONLY"] = "1"
             from app.config import Settings
 
             result = render_environment(

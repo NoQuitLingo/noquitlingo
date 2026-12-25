@@ -150,7 +150,7 @@ async function setup(options) {
     return;
   }
 
-  const temporaryRoot = mkdtempSync(join(tmpdir(), "lumoralingo-apparmor-"));
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "noquitlingo-apparmor-"));
   const temporaryProfile = join(temporaryRoot, plan.profileName);
   try {
     writeFileSync(temporaryProfile, plan.content, { mode: 0o600 });

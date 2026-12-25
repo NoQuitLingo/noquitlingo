@@ -90,7 +90,7 @@ product default, not release qualification: catalogs remain `qualified: false`. 
   `-PnoQuitLingoLinkedDictionaries=false` to Gradle. Acceptance identity selectors
   remain independent of capability availability.
 - Desktop defaults both existing `NOQUITLINGO_LINKED_DICTIONARIES_EXPERIMENTAL`
-  and `LUMORALINGO_DICTIONARY_RUNTIME_EXPERIMENTAL` gates on when unset. Set
+  and `NOQUITLINGO_DICTIONARY_RUNTIME_EXPERIMENTAL` gates on when unset. Set
   either to `0` to disable its capability. MAS remains unsupported; presentation
   still requires the exact pinned Electron/Chromium engine. Main-process admission
   supplies trusted preload arguments; preload itself remains fail-closed.

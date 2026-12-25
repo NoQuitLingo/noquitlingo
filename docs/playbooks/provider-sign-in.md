@@ -81,7 +81,7 @@ change. Use the same provider client for a given flow and environment.
   claimed with the verifier. If a mobile browser blocks the return, retry from
   the app rather than treating a closed browser as approval.
 - Build a fresh isolated profile with `EXPO_PUBLIC_API_BASE_URL` (Mobile) or
-  `VITE_LUMORALINGO_CLOUD_API_ORIGIN` (Desktop) set to the origin, without `/api`.
+  `VITE_NOQUITLINGO_CLOUD_API_ORIGIN` (Desktop) set to the origin, without `/api`.
   Keep the existing build defaults and website/extension profiles unchanged. To
   stop enrollment, remove the pilot build setting for **new** profiles. Keep both
   live origins until pilot accounts drain; do not relabel or copy their local state.

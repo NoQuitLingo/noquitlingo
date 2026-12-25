@@ -238,7 +238,7 @@ def test_app_does_not_reload_credentials_or_routes_from_dotenv(tmp_path, monkeyp
     app = read_env(tmp_path / "app.env")
     assert app["ASR_SHORT_API_KEY"] == ""
     assert app["DEEPGRAM_API_KEY"] == "tts-only-fixture"
-    assert app["LUMORALINGO_ASR_PROCESS_ONLY"] == "1"
+    assert app["NOQUITLINGO_ASR_PROCESS_ONLY"] == "1"
     for name, value in app.items():
         monkeypatch.setenv(name, value)
     settings = Settings(_env_file=image_env)

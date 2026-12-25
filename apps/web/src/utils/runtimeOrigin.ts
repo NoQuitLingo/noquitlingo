@@ -21,7 +21,7 @@ export function getOfficialCloudApiOrigin(): string {
   // Only a new Desktop connection consumes the cloud build setting. The
   // renderer origin remains the website / legacy same-origin identity.
   const raw =
-    import.meta.env.VITE_LUMORALINGO_CLOUD_API_ORIGIN?.trim() ||
+    import.meta.env.VITE_NOQUITLINGO_CLOUD_API_ORIGIN?.trim() ||
     import.meta.env.VITE_OFFICIAL_CLOUD_API_ORIGIN ||
     "";
   const selected = validateBackendOriginInput(raw);

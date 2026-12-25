@@ -135,9 +135,9 @@ async def test_operational_outcomes_include_initial_delivery_and_exclude_noops(
     monkeypatch.setattr(settings, "OPERATIONS_READ_KEY", SecretStr("k" * 48))
     monkeypatch.setattr(settings, "OPERATIONS_EXPECTED_PRODUCERS", 1)
     monkeypatch.setattr(settings, "OPERATIONS_SYNTHETIC_USER_ID", 0)
-    monkeypatch.setattr(settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "")
-    monkeypatch.setattr(settings, "LUMORALINGO_LOCAL_PROFILE_ID", "")
-    monkeypatch.setattr(settings, "LUMORALINGO_EMBEDDED_BACKEND", False)
+    monkeypatch.setattr(settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", "")
+    monkeypatch.setattr(settings, "NOQUITLINGO_LOCAL_PROFILE_ID", "")
+    monkeypatch.setattr(settings, "NOQUITLINGO_EMBEDDED_BACKEND", False)
     collector = operations_health.OperationsCounters(
         sessions, settings, clock=lambda: now[0].timestamp()
     )

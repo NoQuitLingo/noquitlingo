@@ -396,10 +396,10 @@ async def test_local_profile_read_admission_stays_bound_to_the_exact_sidecar(
     asset_id, _ = await seed_asset(clip_http, tmp_path, user_id="local:review-fixture")
     monkeypatch.setattr(auth_deps.settings, "DATABASE_URL", str(engine.url))
     monkeypatch.setattr(
-        auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", str(engine.url.database)
+        auth_deps.settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", str(engine.url.database)
     )
     monkeypatch.setattr(
-        auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "review-fixture"
+        auth_deps.settings, "NOQUITLINGO_LOCAL_PROFILE_ID", "review-fixture"
     )
     url = f"/api/podcast-review/assets/{asset_id}"
     for method in ("GET", "HEAD"):

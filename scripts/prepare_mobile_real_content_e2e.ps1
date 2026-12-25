@@ -1,5 +1,5 @@
 param(
-    [string]$ContentRoot = "$env:TEMP\lumoralingo-mobile-e2e-content",
+    [string]$ContentRoot = "$env:TEMP\noquitlingo-mobile-e2e-content",
     [switch]$NoForce
 )
 

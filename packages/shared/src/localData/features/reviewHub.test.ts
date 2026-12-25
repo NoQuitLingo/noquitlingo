@@ -173,7 +173,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       vi.spyOn(authService, "captureLocalAdmissionGuard").mockReturnValue(
         () => true,
       );
-      const directory = mkdtempSync(join(tmpdir(), "lumora-review-hub-")),
+      const directory = mkdtempSync(join(tmpdir(), "noquitlingo-review-hub-")),
         filename = join(directory, "business.sqlite");
       disposers.push(() => rmSync(directory, { recursive: true, force: true }));
       const factory = new IDBFactory(),

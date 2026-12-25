@@ -100,7 +100,7 @@ async def podcast_api(tmp_path, monkeypatch):
     service = PodcastService(artwork_prewarm_scheduler=lambda **_: 0)
     service.feed.refresh_runner = runner
     monkeypatch.setattr(routes, "podcast_service", service)
-    monkeypatch.setattr(settings, "LUMORALINGO_LOCAL_DATABASE_PATH", str(file))
+    monkeypatch.setattr(settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", str(file))
 
     async def session():
         async with factory() as db:

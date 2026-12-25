@@ -28,7 +28,7 @@ const executablePath = process.env.LL_CACHE_E2E_EXECUTABLE;
 const fixture = await startCacheFirstPaintFixture({
   webRoot: join(root, "apps/web/dist"),
 });
-const profile = await mkdtemp(join(tmpdir(), "lumora-cache-first-paint-"));
+const profile = await mkdtemp(join(tmpdir(), "noquitlingo-cache-first-paint-"));
 const output =
   process.env.LL_CACHE_E2E_OUTPUT ??
   join(root, ".local/cache-first-paint/desktop-e2e.json");
@@ -50,17 +50,17 @@ async function launch() {
     ],
     env: {
       ...process.env,
-      LUMORALINGO_DESKTOP_WEB_URL: waitUrl,
-      LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL: `${fixture.baseUrl}/readyz`,
-      LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-      LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-      LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-      LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-      LUMORALINGO_DESKTOP_TRAY: "false",
-      LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-      LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-      LUMORALINGO_DESKTOP_APP_DATA_DIR: profile,
-      LUMORALINGO_DESKTOP_USER_DATA_DIR: profile,
+      NOQUITLINGO_DESKTOP_WEB_URL: waitUrl,
+      NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL: `${fixture.baseUrl}/readyz`,
+      NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+      NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+      NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+      NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+      NOQUITLINGO_DESKTOP_TRAY: "false",
+      NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+      NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+      NOQUITLINGO_DESKTOP_APP_DATA_DIR: profile,
+      NOQUITLINGO_DESKTOP_USER_DATA_DIR: profile,
     },
   });
   const page = await app.firstWindow();

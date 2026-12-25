@@ -20,7 +20,7 @@ LLM_PRIMARY_PROVIDER=deepseek
 GEMINI_API_KEY=your_key
 
 # Database
-DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/lumoralingo_practice
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/noquitlingo_practice
 
 # Authentication (Generate with: openssl rand -hex 32)
 SECRET_KEY=your-32-byte-hex-secret-key
@@ -257,7 +257,7 @@ The browser fixture controls Resend HTTP only and does not prove real delivery.
 
 For a backend started directly from the repository, an empty or absent
 `CONTENT_ROOT` resolves to `<USER_HOME>/content`. An empty or absent `USER_HOME`
-resolves to the platform user's `~/.lumoralingo` directory. The application
+resolves to the platform user's `~/.noquitlingo` directory. The application
 creates the resolved directories when they are first used.
 
 A drive-qualified path is never selected as an application default. It comes

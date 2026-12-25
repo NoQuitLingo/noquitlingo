@@ -13,7 +13,7 @@ import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
 // Reuse the Python-owned App/SQLite/local-storage/runtime and real authentication.
 // These are real PNG inputs, not API/media mocks. The shared fixture's controlled
 // ASR engine is unused. This journey makes no native/Electron/migration claims.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(
   !root,
   "Run the avatar node in tests/e2e/test_managed_audiobook_browser.py",

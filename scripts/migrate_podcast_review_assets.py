@@ -81,7 +81,7 @@ async def run(args: argparse.Namespace, *, local_profile_only: bool = False) -> 
 
     url = make_url(settings.DATABASE_URL)
     if local_profile_only:
-        db_path = Path(settings.LUMORALINGO_LOCAL_DATABASE_PATH)
+        db_path = Path(settings.NOQUITLINGO_LOCAL_DATABASE_PATH)
         content_root = Path(settings.CONTENT_ROOT)
         if (
             url.drivername != "sqlite+aiosqlite"

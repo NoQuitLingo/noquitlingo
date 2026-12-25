@@ -116,7 +116,7 @@ adb shell dumpsys media_session
 adb shell cmd media_session list-sessions
 adb shell dumpsys activity services com.noquitlingo.practice
 adb shell run-as com.noquitlingo.practice ls shared_prefs
-adb shell run-as com.noquitlingo.practice cat shared_prefs/lumora_media3_playback_ledger.xml
+adb shell run-as com.noquitlingo.practice cat shared_prefs/noquitlingo_media3_playback_ledger.xml
 ```
 
 Evidence to capture:
@@ -232,7 +232,7 @@ Before forcing transition:
 
 ```powershell
 adb shell dumpsys media_session
-adb shell run-as com.noquitlingo.practice cat shared_prefs/lumora_media3_playback_ledger.xml
+adb shell run-as com.noquitlingo.practice cat shared_prefs/noquitlingo_media3_playback_ledger.xml
 ```
 
 Find duration from native ledger, media session, or logs. Then use CDP to seek near the end and resume:

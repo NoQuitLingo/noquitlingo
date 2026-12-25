@@ -41,7 +41,7 @@ def test_model_supply_chain_metadata_is_pinned_and_synchronized():
     compose = compose_path.read_text(encoding="utf-8")
     assert compose.count("${SPEECH_SYNTHESIS_MODELS_DIR") == 3
     assert compose.count("source: ${SPEECH_SYNTHESIS_MODELS_DIR") == 3
-    assert "LUMORA_SPEECH_RUNTIME_ROOT" not in compose
+    assert "NOQUITLINGO_SPEECH_RUNTIME_ROOT" not in compose
     assert compose.count("target: /models") == 3
     assert compose.count("read_only: true") == 3
     assert "dev-worker-key" not in compose
@@ -141,7 +141,7 @@ def test_product_env_template_does_not_expose_worker_model_storage():
     worker_environment = (SERVICE_ROOT / ".env.example").read_text(encoding="utf-8")
 
     assert "SPEECH_SYNTHESIS_MODELS_DIR" not in product_environment
-    assert "LUMORA_SPEECH_RUNTIME_ROOT" not in product_environment
+    assert "NOQUITLINGO_SPEECH_RUNTIME_ROOT" not in product_environment
     assert "SPEECH_SYNTHESIS_MODELS_DIR=" in worker_environment
 
 

@@ -77,7 +77,7 @@ export function publishApiMutation(
     return;
   let path: string;
   try {
-    path = new URL(url, "http://lumoralingo.local").pathname;
+    path = new URL(url, "http://noquitlingo.local").pathname;
   } catch {
     return;
   }

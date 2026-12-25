@@ -40,9 +40,9 @@ Full Local-Only backup/restore boundaries are maintained in
 [Local Recovery](local-recovery.md); portable logical export and client-cache
 clearing are separate operations.
 
-- Desktop backend modes: `LUMORALINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
-- Desktop dictionary modes: `LUMORALINGO_DESKTOP_DICTIONARY_MODE=external|managed|sidecar|off` (packaged default: `sidecar`, dev default: `off`).
-- The backend sidecar sets `LUMORALINGO_EMBEDDED_BACKEND=true` before app imports.
+- Desktop backend modes: `NOQUITLINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
+- Desktop dictionary modes: `NOQUITLINGO_DESKTOP_DICTIONARY_MODE=external|managed|sidecar|off` (packaged default: `sidecar`, dev default: `off`).
+- The backend sidecar sets `NOQUITLINGO_EMBEDDED_BACKEND=true` before app imports.
   Backend Sentry is hard-off in embedded/frozen and Local-Only runtimes even if
   hosted reporting credentials were inherited. Ordinary managed development
   servers may opt in explicitly; see [Log Bridge](log-bridge.md#optional-backend-only-sentry-errors).
@@ -142,7 +142,7 @@ clearing are separate operations.
 
 ### Windows release detection
 
-Official Windows x64 builds opt in at build time with `LUMORALINGO_OFFICIAL_UPDATES=true`.
+Official Windows x64 builds opt in at build time with `NOQUITLINGO_OFFICIAL_UPDATES=true`.
 The trusted bundled renderer exposes **Settings → About**. Stable is the default;
 Preview also sees compatible Stable upgrades. Changing channels never downgrades
 an installation. Automatic checks use a six-hour cooldown; manual checks bypass it.
@@ -190,10 +190,10 @@ The Windows build runs its normal checks, confirms the installer is unsigned, an
 - Diagnostics export: `exportDiagnosticsBundle` writes ZIP with `runtime.json`, `desktop-main.log`, `desktop-settings.json`. Export is user-initiated and never implies or performs an automatic upload.
 - Log rotation: `desktop-main.log` rotates to `desktop-main.log.1` around ~5MB.
 - Runtime options:
-  - updates: `LUMORALINGO_DESKTOP_AUTO_UPDATE=false` disables the updater for isolated runs. A runtime flag cannot opt a community build in or select an alternate feed.
+  - updates: `NOQUITLINGO_DESKTOP_AUTO_UPDATE=false` disables the updater for isolated runs. A runtime flag cannot opt a community build in or select an alternate feed.
   - deep links: `noquitlingo://`
-  - auto launch: `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`
-  - tray mode: `LUMORALINGO_DESKTOP_TRAY=false` disables close-to-tray
+  - auto launch: `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`
+  - tray mode: `NOQUITLINGO_DESKTOP_TRAY=false` disables close-to-tray
 
 ## Preload IPC Contract
 
@@ -259,7 +259,7 @@ delegate DNS to the configured system proxy, including proxy-only hostnames.
 A TUN may report DIRECT; it must actually route the fake IPs.
 
 If a trusted local TUN uses a different fake IPv6 pool,
-`LUMORALINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR` in the Desktop launch environment
+`NOQUITLINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR` in the Desktop launch environment
 replaces the default with one network-aligned `/64` inside `2001:2::/48`. A
 present but invalid value disables the fake IPv6 exception. Every screened DNS
 lookup still fails if any answer is outside the allowed public and fake pools.
@@ -310,7 +310,7 @@ independently administered; see
 ## Security Guardrails
 
 - Permission requests (`media`, `notifications`) are app-origin only.
-- Optional external-link allowlist via `LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS`.
+- Optional external-link allowlist via `NOQUITLINGO_DESKTOP_EXTERNAL_ORIGINS`.
 - Privileged IPC validates sender origin + main frame.
 - Path-based file-system IPC only accepts absolute paths under approved roots
   (`downloads/documents/desktop/temp/userData` and scoped `appData/noquitlingo`,

@@ -10,7 +10,7 @@ import { createLocalSqliteFixture } from "../../../../packages/shared/src/localD
 /** A business-data restart closes SQLite and binds a NEW cache admission to the
  * same file. Neither QueryClient reuse nor an HTTP cache read proves durability. */
 export async function createWebLocalFixture(cache: ClientReadCache) {
-  const directory = mkdtempSync(join(tmpdir(), "lumora-web-business-"));
+  const directory = mkdtempSync(join(tmpdir(), "noquitlingo-web-business-"));
   const filename = join(directory, "business.sqlite");
   let database = await createLocalSqliteFixture(filename);
   let boundCache = cache;

@@ -14,7 +14,7 @@ _SHA256_PREFIX = "sha256:"
 _HASH_CHUNK_BYTES = 1024 * 1024
 _SNAPSHOT_CACHE_MAX_ENTRIES = 8
 _SNAPSHOT_CACHE_MAX_BYTES = 2 * 1024 * 1024 * 1024
-_snapshot_root = Path(tempfile.mkdtemp(prefix="lumoralingo-source-snapshots-"))
+_snapshot_root = Path(tempfile.mkdtemp(prefix="noquitlingo-source-snapshots-"))
 _snapshot_cache: dict[tuple[str, str], "_SnapshotEntry"] = {}
 _snapshot_lru: list[tuple[str, str]] = []
 _snapshot_builds: dict[tuple[str, str], Event] = {}

@@ -14,7 +14,7 @@ import { createTwoPagePdfBytes } from "./helpers/pdfFixture";
 // Real authentication, picker/intake, native PDF import, SQL, HTTP, PDF.js and
 // stream teardown. Only the offline/cache-miss phases block requests; no
 // synthetic responses. Local/server, not live CF or native OS.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(!root, "Run tests/e2e/test_managed_pdf_browser.py");
 test.describe.configure({ retries: 0 });
 test.use({ trace: "off", video: "off", screenshot: "off" });

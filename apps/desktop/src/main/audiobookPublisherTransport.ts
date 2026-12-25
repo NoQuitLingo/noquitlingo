@@ -356,7 +356,7 @@ async function fetchPublicAudio(
     // Launch configuration is local to main; neither the renderer nor a URL
     // grants fake-IPv6 trust. Keep one policy across redirects of this transfer.
     const allowsDnsAnswer = createPublisherDnsCheck(
-      process.env.LUMORALINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR,
+      process.env.NOQUITLINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR,
     );
     audioSession ??= session.fromPartition(PUBLIC_AUDIO_SESSION_PARTITION, {
       cache: false,

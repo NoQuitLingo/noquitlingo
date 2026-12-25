@@ -358,8 +358,8 @@ async def test_local_profile_cover_is_always_a_server_image(delivery, monkeypatc
         rt.config.model_copy(
             update={
                 "DATABASE_URL": "sqlite+aiosqlite:///synthetic-local.db",
-                "LUMORALINGO_LOCAL_DATABASE_PATH": str(rt.root / "synthetic-local.db"),
-                "LUMORALINGO_LOCAL_PROFILE_ID": profile,
+                "NOQUITLINGO_LOCAL_DATABASE_PATH": str(rt.root / "synthetic-local.db"),
+                "NOQUITLINGO_LOCAL_PROFILE_ID": profile,
             }
         ),
     )

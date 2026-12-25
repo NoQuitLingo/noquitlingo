@@ -186,7 +186,7 @@ describe("real SQLite client cache storage", () => {
     async (status) => {
       const scope = createCacheScope("https://backend.test", "alice");
       const directory = mkdtempSync(
-        join(tmpdir(), "lumora-client-cache-refresh-"),
+        join(tmpdir(), "noquitlingo-client-cache-refresh-"),
       );
       directories.push(directory);
       const path = join(directory, "cache.sqlite");
@@ -318,7 +318,7 @@ describe("real SQLite client cache storage", () => {
 
   it("adds the refresh marker to the legacy schema without changing rows, timestamps or generations", async () => {
     const directory = mkdtempSync(
-      join(tmpdir(), "lumora-client-cache-migration-"),
+      join(tmpdir(), "noquitlingo-client-cache-migration-"),
     );
     directories.push(directory);
     const path = join(directory, "cache.sqlite");
@@ -687,7 +687,9 @@ describe("real SQLite client cache storage", () => {
     ).toMatchObject({ status: "obsolete" });
   });
   it("reopens a disk database with payload, validators and scope generation intact", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "lumora-client-cache-test-"));
+    const directory = mkdtempSync(
+      join(tmpdir(), "noquitlingo-client-cache-test-"),
+    );
     directories.push(directory);
     const path = join(directory, "cache.sqlite");
     const first = open(path);

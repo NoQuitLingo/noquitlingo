@@ -49,7 +49,7 @@ def isolated_side_effects(monkeypatch):
         return None
 
     monkeypatch.setattr(local, "invalidate_vocab_review_content", invalidate_cache)
-    monkeypatch.setattr(settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "")
+    monkeypatch.setattr(settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", "")
 
 
 @asynccontextmanager

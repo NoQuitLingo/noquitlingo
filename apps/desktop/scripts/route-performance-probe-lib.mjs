@@ -402,7 +402,7 @@ export async function runDesktopRoutePerformanceProbe(scenario) {
 
   const session = await login(scenario.authentication);
   const userDataDir = mkdtempSync(
-    join(tmpdir(), `lumoralingo-route-perf-${scenario.name}-`),
+    join(tmpdir(), `noquitlingo-route-perf-${scenario.name}-`),
   );
   const appDataDir = join(userDataDir, "app-data");
   let electronApp;
@@ -422,16 +422,16 @@ export async function runDesktopRoutePerformanceProbe(scenario) {
       ],
       env: {
         ...process.env,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_TRAY: "false",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "false",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
         ...scenario.launchEnv,
-        LUMORALINGO_DESKTOP_WEB_URL: scenario.appUrl,
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: appDataDir,
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_WEB_URL: scenario.appUrl,
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: appDataDir,
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });
 

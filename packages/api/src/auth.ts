@@ -134,7 +134,7 @@ export function subscribeApiRequestObserver(observer: ApiRequestObserver) {
 
 function getObservedRequestPath(url: string): string {
   try {
-    const path = new URL(url, "http://lumoralingo.local").pathname;
+    const path = new URL(url, "http://noquitlingo.local").pathname;
     return path.startsWith("/api/auth/extension/devices/")
       ? "/api/auth/extension/devices/{id}"
       : path;

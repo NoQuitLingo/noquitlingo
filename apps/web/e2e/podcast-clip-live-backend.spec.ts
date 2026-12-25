@@ -13,11 +13,11 @@ import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";
 
 // tests/helpers/managed_audiobook_browser_server.py owns the disposable DB,
 // episode and transcript. Never register against an ambient development server.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 const sourceDurationSeconds = 4.108;
 
 test.skip(
-  process.env.LUMORALINGO_PODCAST_CLIP_LIVE_BACKEND !== "1" || !root,
+  process.env.NOQUITLINGO_PODCAST_CLIP_LIVE_BACKEND !== "1" || !root,
   "Runs only against the isolated local FastAPI Podcast Clip fixture.",
 );
 test.describe.configure({ retries: 0 });
@@ -30,7 +30,7 @@ test.use({
 
 function podcastFixture(baseURL: string | undefined) {
   const api = process.env.VITE_API_TARGET;
-  const webPort = process.env.LUMORALINGO_WEB_E2E_PORT;
+  const webPort = process.env.NOQUITLINGO_WEB_E2E_PORT;
   if (
     !root ||
     !webPort ||
@@ -41,7 +41,7 @@ function podcastFixture(baseURL: string | undefined) {
     !/^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/.test(api) ||
     api === "http://127.0.0.1:8000" ||
     api === baseURL ||
-    process.env.LUMORALINGO_WEB_E2E_REUSE_SERVER !== "0" ||
+    process.env.NOQUITLINGO_WEB_E2E_REUSE_SERVER !== "0" ||
     !existsSync(path.join(root, "server-ready")) ||
     existsSync(path.join(root, "server-stop"))
   ) {

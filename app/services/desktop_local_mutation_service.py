@@ -107,7 +107,7 @@ def _json_safe_payload(payload: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def is_desktop_local_mutation_outbox_enabled(db: AsyncSession) -> bool:
-    return bool(settings.LUMORALINGO_LOCAL_DATABASE_PATH) and (
+    return bool(settings.NOQUITLINGO_LOCAL_DATABASE_PATH) and (
         dialect_name_from_session(db) == "sqlite"
     )
 

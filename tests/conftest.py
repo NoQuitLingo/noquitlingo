@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 # FORCE an isolated test database before app imports. A process-specific file keeps
 # concurrent pytest-xdist workers and simultaneous local runs from racing over one
 # SQLite schema while still allowing services with independent engines to share it.
-TEST_DATABASE_PATH = Path(gettempdir()) / f"lumoralingo-pytest-{os.getpid()}.db"
+TEST_DATABASE_PATH = Path(gettempdir()) / f"noquitlingo-pytest-{os.getpid()}.db"
 TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DATABASE_PATH.as_posix()}"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 # Tests opt into synthetic plugins; never import an operator's Python file.
@@ -65,7 +65,7 @@ def pytest_configure(config: pytest.Config) -> None:
     for name in tuple(os.environ):
         if name.upper().startswith("ASR_"):
             del os.environ[name]
-    os.environ["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+    os.environ["NOQUITLINGO_ASR_PROCESS_ONLY"] = "1"
     os.environ["TRANSCRIPTION_SERVICE_API_KEYS"] = "[]"
     # Clear complete endpoint groups: clearing only keys would leave partial
     # settings when the developer's .env configures text AI.
@@ -104,7 +104,7 @@ async def db_engine():
         # The externally owned rollback transaction must not reserve the writer
         # before an independently owned API session runs. Production IMMEDIATE
         # and pool-size-one behavior has separate real concurrency coverage.
-        execution_options={"lumora_sqlite_begin_mode": "DEFERRED"},
+        execution_options={"noquitlingo_sqlite_begin_mode": "DEFERRED"},
     )
     install_sqlite_pragmas(engine, database_url=TEST_DATABASE_URL)
 

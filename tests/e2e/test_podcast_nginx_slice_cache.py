@@ -330,8 +330,8 @@ def test_authenticated_slice_cache_behaves_correctly_across_failures_and_restart
         fake_plane_port=int(fake_plane.server_port),
     )
     unique = uuid.uuid4().hex[:12]
-    container_name = f"lumora-podcast-nginx-test-{unique}"
-    volume_name = f"lumora-podcast-cache-test-{unique}"
+    container_name = f"noquitlingo-podcast-nginx-test-{unique}"
+    volume_name = f"noquitlingo-podcast-cache-test-{unique}"
 
     def start_nginx() -> None:
         result = _docker(

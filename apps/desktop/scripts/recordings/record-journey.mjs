@@ -18,7 +18,7 @@ import {
 } from "./recording.mjs";
 import { scenarios } from "./scenarios/index.mjs";
 
-const defaultOutputRoot = join(tmpdir(), "lumoralingo-desktop-recordings");
+const defaultOutputRoot = join(tmpdir(), "noquitlingo-desktop-recordings");
 const backendVariable = "LL_DESKTOP_RECORDING_BACKEND_URL";
 const emailVariable = "LL_DESKTOP_RECORDING_EMAIL";
 const passwordVariable = "LL_DESKTOP_RECORDING_PASSWORD";
@@ -82,7 +82,7 @@ async function recordJourney(scenario, outputRoot) {
   mkdirSync(outputRoot, { recursive: true });
   const output = mkdtempSync(join(outputRoot, `${scenario.id}-`));
   const scratch = mkdtempSync(
-    join(tmpdir(), "lumoralingo-desktop-recording-state-"),
+    join(tmpdir(), "noquitlingo-desktop-recording-state-"),
   );
   const started = performance.now();
   const receipt = {

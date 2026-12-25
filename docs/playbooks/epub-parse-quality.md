@@ -251,7 +251,7 @@ Seed and index `scripts/seed_mobile_e2e_content.py` in an isolated backend
 real Playwright gate:
 
 ```powershell
-$env:LUMORALINGO_EPUB_CSS_E2E_BACKEND_URL = "http://127.0.0.1:8000"
+$env:NOQUITLINGO_EPUB_CSS_E2E_BACKEND_URL = "http://127.0.0.1:8000"
 pnpm --filter @noquitlingo/web exec playwright test e2e/epub-css-semantics.real.spec.ts --project=chromium --workers=1
 ```
 

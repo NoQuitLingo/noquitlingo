@@ -42,7 +42,7 @@ async def db(db_session, monkeypatch):
     await _seed_pdf_unit(db_session, owners=("u1", "u2"))
     monkeypatch.setattr(
         desktop_local_mutation_service.settings,
-        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "NOQUITLINGO_LOCAL_DATABASE_PATH",
         "annotation-regression.sqlite",
     )
     async with AsyncSession(

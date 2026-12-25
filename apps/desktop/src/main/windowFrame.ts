@@ -111,7 +111,7 @@ function shouldUseCustomWindowShape(): boolean {
     return false;
   }
 
-  return process.env.LUMORALINGO_DESKTOP_ENABLE_LEGACY_SHAPE === "true";
+  return process.env.NOQUITLINGO_DESKTOP_ENABLE_LEGACY_SHAPE === "true";
 }
 
 export function applyNativeRoundedShape(win: BrowserWindow): void {
