@@ -118,7 +118,7 @@ Needs JDK 17, SDK 36, NDK 27+, Rust Android target, and an authorized USB device
 ```powershell
 rustup target add aarch64-linux-android
 python packages/native/mdict-reader/scripts/build_android.py --install
-adb shell am start -n com.lumoralingo.mdictp0/.MainActivity
+adb shell am start -n com.noquitlingo.mdictp0/.MainActivity
 ```
 
 Provision permitted test files yourself into a local Documents/Download subfolder outside app storage. Developer `adb push` is **test setup**, not app import/copy behavior. Keep licensed files and diagnostic HTML/images out of Git.
@@ -135,6 +135,6 @@ stays unverified, regardless of earlier P0 evidence.
 
 This explicitly reboots, disables Wi-Fi/mobile data, tests the restored read-only grant and previously unseen default `banana` resources, rejects a native non-seekable pipe, and checks cancellation. Original radio settings are persisted before reboot and restored in `finally`; if USB does not return, reconnect/unlock and restore manually. `--after-reboot-offline` resumes after a **documented previous reboot** without another reboot; it cannot prove a reboot by itself. Use different `--word/--image/--audio` arguments for other corpora.
 
-The harness is `com.lumoralingo.mdictp0`, separate from the installed NoQuitLingo app. SDK/generated JNI libraries/build products are ignored. This is not an EAS preview app, production Expo module or packaged desktop release.
+The harness is `com.noquitlingo.mdictp0`, separate from the installed NoQuitLingo app. SDK/generated JNI libraries/build products are ignored. This is not an EAS preview app, production Expo module or packaged desktop release.
 
 See [dependency gate](VENDORED.md), [P0 evidence](../../../docs/plans/2026-10-08-linked-local-dictionaries-p0.md), [active implementation plan](../../../docs/plans/linked-local-dictionaries.md), and [Mac continuation handoff](../../../docs/plans/2026-10-08-linked-local-dictionaries-mac-handoff.md).

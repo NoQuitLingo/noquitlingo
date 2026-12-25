@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Deliberately no INTERNET, storage, or all-files permissions. -->
-    <application android:label="Lumora MDict P0" android:allowBackup="false"
+    <application android:label="NoQuitLingo MDict P0" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">

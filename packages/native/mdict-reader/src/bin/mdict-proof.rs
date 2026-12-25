@@ -1,5 +1,5 @@
 //! Trusted CLI proof: paths are chosen by the operator, not accepted from HTML.
-use lumoralingo_mdict_reader::{Resources, SourceControl, open_scoped};
+use noquitlingo_mdict_reader::{Resources, SourceControl, open_scoped};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,7 +12,7 @@ fn main() {
         std::process::exit(1);
     }
 }
-fn run() -> lumoralingo_mdict_reader::Result<()> {
+fn run() -> noquitlingo_mdict_reader::Result<()> {
     let mut args = std::env::args().skip(1);
     let mut values = std::collections::HashMap::new();
     let mut queries = Vec::new();
@@ -76,7 +76,7 @@ fn run() -> lumoralingo_mdict_reader::Result<()> {
         .get("--css")
         .map(|s| open_scoped(&root, s))
         .transpose()?;
-    let output = lumoralingo_mdict_reader::proof::run_proof(
+    let output = noquitlingo_mdict_reader::proof::run_proof(
         mdx,
         mdd,
         css,
@@ -104,8 +104,8 @@ fn run() -> lumoralingo_mdict_reader::Result<()> {
     println!("{}", serde_json::to_string_pretty(&output.report).unwrap());
     Ok(())
 }
-fn invalid(detail: &str) -> lumoralingo_mdict_reader::ReaderError {
-    lumoralingo_mdict_reader::ReaderError {
+fn invalid(detail: &str) -> noquitlingo_mdict_reader::ReaderError {
+    noquitlingo_mdict_reader::ReaderError {
         code: "invalid-request",
         detail: detail.into(),
     }

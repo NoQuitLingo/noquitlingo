@@ -255,7 +255,7 @@ module.exports = (config) => {
         ],
         OTHER_LDFLAGS: [
           '"$(inherited)"',
-          '"-llumoralingo_mdict_reader"',
+          '"-lnoquitlingo_mdict_reader"',
           '"-lc++"',
           '"-lz"',
           '"-lresolv"',

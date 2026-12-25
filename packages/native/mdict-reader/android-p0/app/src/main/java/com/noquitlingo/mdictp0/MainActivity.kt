@@ -1,4 +1,4 @@
-package com.lumoralingo.mdictp0
+package com.noquitlingo.mdictp0
 
 import android.app.Activity
 import android.content.Intent

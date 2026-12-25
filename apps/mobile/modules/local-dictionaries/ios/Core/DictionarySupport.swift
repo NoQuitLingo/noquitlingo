@@ -120,11 +120,11 @@ final class DictionaryWork {
   private var cancelled = false
   private let deadline = Date().addingTimeInterval(300)
   init() throws {
-    nativeID = lumora_mdict_begin()
+    nativeID = noquitlingo_mdict_begin()
     guard nativeID != 0 else { throw DictionaryFailure("limit-exceeded") }
   }
-  deinit { lumora_mdict_finish(nativeID) }
-  func cancel() { lock.lock(); cancelled = true; lock.unlock(); lumora_mdict_cancel(nativeID) }
+  deinit { noquitlingo_mdict_finish(nativeID) }
+  func cancel() { lock.lock(); cancelled = true; lock.unlock(); noquitlingo_mdict_cancel(nativeID) }
   func check() throws {
     lock.lock(); let stopped = cancelled || Date() >= deadline; lock.unlock()
     if stopped { cancel(); throw DictionaryFailure("cancelled") }
@@ -132,17 +132,17 @@ final class DictionaryWork {
   func run(fd: Int32, command: DictionaryJSON) throws -> (DictionaryJSON, Data?) {
     try check()
     let input = try dictionaryJSON(command)
-    let result = input.withUnsafeBytes { bytes in lumora_mdict_run(nativeID, fd, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count) }
+    let result = input.withUnsafeBytes { bytes in noquitlingo_mdict_run(nativeID, fd, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count) }
     return try consume(result)
   }
   func speex(_ input: Data) throws -> Data {
     try check()
-    let result = input.withUnsafeBytes { bytes in lumora_mdict_speex(nativeID, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count) }
+    let result = input.withUnsafeBytes { bytes in noquitlingo_mdict_speex(nativeID, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count) }
     guard let bytes = try consume(result).1 else { throw DictionaryFailure("read-failed") }
     return bytes
   }
   private func consume(_ result: MdictResponse) throws -> (DictionaryJSON, Data?) {
-    defer { lumora_mdict_free(result) }
+    defer { noquitlingo_mdict_free(result) }
     try check()
     guard let json = result.json, result.json_len <= 4 * 1024 * 1024, result.bytes_len <= 8 * 1024 * 1024 else { throw DictionaryFailure("limit-exceeded") }
     let status = try dictionaryObject(Data(bytes: json, count: result.json_len))

@@ -129,7 +129,7 @@ jobs:
           fi
 
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-            unzip -tq "$tmp_apk" "lib/$abi/liblumoralingo_mdict_reader.so"
+            unzip -tq "$tmp_apk" "lib/$abi/libnoquitlingo_mdict_reader.so"
           done
 
           uv run scripts/build_update_manifest.py android --installer "$tmp_apk" \

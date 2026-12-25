@@ -1,8 +1,8 @@
-package com.lumoralingo.mdictp0
+package com.noquitlingo.mdictp0
 
 /** Test-only native surface; production Expo/IPC integration is a later gate. */
 object NativeReader {
-    init { System.loadLibrary("lumoralingo_mdict_reader") }
+    init { System.loadLibrary("noquitlingo_mdict_reader") }
     @JvmStatic external fun begin(): Long
     @JvmStatic external fun cancel(id: Long)
     @JvmStatic external fun finish(id: Long)

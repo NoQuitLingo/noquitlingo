@@ -85,7 +85,7 @@ def main():
     for target in targets:
         command += [
             "-library",
-            str(build / "cargo" / target / "release/liblumoralingo_mdict_reader.a"),
+            str(build / "cargo" / target / "release/libnoquitlingo_mdict_reader.a"),
             "-headers",
             str(reader / "include"),
         ]

@@ -32,7 +32,7 @@ fn duplicate(fd: jint) -> crate::Result<File> {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lumoralingo_mdictp0_NativeReader_begin(
+pub extern "system" fn Java_com_noquitlingo_mdictp0_NativeReader_begin(
     mut env: JNIEnv,
     _: JClass,
 ) -> jlong {
@@ -50,7 +50,7 @@ pub extern "system" fn Java_com_lumoralingo_mdictp0_NativeReader_begin(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lumoralingo_mdictp0_NativeReader_cancel(
+pub extern "system" fn Java_com_noquitlingo_mdictp0_NativeReader_cancel(
     _: JNIEnv,
     _: JClass,
     id: jlong,
@@ -64,7 +64,7 @@ pub extern "system" fn Java_com_lumoralingo_mdictp0_NativeReader_cancel(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lumoralingo_mdictp0_NativeReader_finish(
+pub extern "system" fn Java_com_noquitlingo_mdictp0_NativeReader_finish(
     _: JNIEnv,
     _: JClass,
     id: jlong,
@@ -77,7 +77,7 @@ pub extern "system" fn Java_com_lumoralingo_mdictp0_NativeReader_finish(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lumoralingo_mdictp0_NativeReader_probePipe(
+pub extern "system" fn Java_com_noquitlingo_mdictp0_NativeReader_probePipe(
     mut env: JNIEnv,
     _: JClass,
     fd: jint,
@@ -98,7 +98,7 @@ pub extern "system" fn Java_com_lumoralingo_mdictp0_NativeReader_probePipe(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lumoralingo_mdictp0_NativeReader_run(
+pub extern "system" fn Java_com_noquitlingo_mdictp0_NativeReader_run(
     mut env: JNIEnv,
     _: JClass,
     id: jlong,
