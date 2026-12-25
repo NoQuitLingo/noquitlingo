@@ -84,22 +84,23 @@ def discover_release_directories(
     keep_versions: frozenset[str],
     *,
     keep_incomplete: bool = False,
-) -> tuple[tuple[Path, ...], tuple[str, ...], frozenset[str]]:
-    """Classify directories and their matching image tags in the same pass."""
+) -> tuple[tuple[Path, ...], tuple[str, ...], frozenset[str], frozenset[str]]:
+    """Classify directories, retained versions and referenced tags in one pass."""
     output_root = _absolute_without_resolving(output_root)
     if _is_link_or_junction(output_root):
         raise CleanupError(f"Release output root must not be a link: {output_root}")
     if not output_root.exists():
-        return (), (), keep_versions
+        return (), (), keep_versions, frozenset()
     if not output_root.is_dir():
         raise CleanupError(f"Release output root is not a directory: {output_root}")
 
     candidates: list[Path] = []
     warnings: list[str] = []
     retained = set(keep_versions)
+    release_refs: dict[str, tuple[str, str]] = {}
     for entry in sorted(output_root.iterdir(), key=lambda path: path.name):
         version = _release_version_from_name(entry.name)
-        if version is None or version in keep_versions:
+        if version is None:
             continue
         if keep_incomplete:
             # Protect the version until the builder's last output is validated.
@@ -131,6 +132,11 @@ def discover_release_directories(
                 )
                 continue
 
+            # A backend-only Release may reuse a Gateway tagged for an older version.
+            images = manifest["images"]
+            release_refs[version] = (images["app"]["ref"], images["gateway"]["ref"])
+            if version in keep_versions:
+                continue
             if keep_incomplete:
                 bootstrap = entry / "release-bootstrap.env"
                 if _is_link_or_junction(bootstrap) or not bootstrap.is_file():
@@ -140,13 +146,19 @@ def discover_release_directories(
                 except MetadataError:
                     warnings.append(f"Skipped Release with invalid bootstrap: {entry}")
                     continue
-        elif keep_incomplete:
+        elif keep_incomplete or version in keep_versions:
             continue
 
         retained.discard(version)
         candidates.append(entry)
 
-    return tuple(candidates), tuple(warnings), frozenset(retained)
+    # The local Docker listing omits the default registry from repository names.
+    protected_refs = frozenset(
+        re.sub(r"^(?:index\.)?docker\.io/", "", ref)
+        for version in retained
+        for ref in release_refs.get(version, ())
+    )
+    return tuple(candidates), tuple(warnings), frozenset(retained), protected_refs
 
 
 def _run(
@@ -194,10 +206,14 @@ def build_cleanup_plan(
     if invalid_versions:
         raise CleanupError(f"Invalid keep version(s): {', '.join(invalid_versions)}")
     output_root = _absolute_without_resolving(output_root)
-    release_directories, warnings, keep_versions = discover_release_directories(
-        output_root, keep_versions, keep_incomplete=keep_incomplete
+    release_directories, warnings, keep_versions, protected_refs = (
+        discover_release_directories(
+            output_root, keep_versions, keep_incomplete=keep_incomplete
+        )
     )
-    image_refs = discover_image_refs(keep_versions)
+    image_refs = tuple(
+        ref for ref in discover_image_refs(keep_versions) if ref not in protected_refs
+    )
     return CleanupPlan(
         output_root=output_root,
         keep_versions=keep_versions,

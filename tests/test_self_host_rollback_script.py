@@ -295,6 +295,10 @@ def _write_runtime(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
 
     fake_bin = tmp_path / "fake-bin"
     fake_bin.mkdir()
+    # The fixture Releases and fake image inspections model an amd64 host.
+    fake_uname = fake_bin / "uname"
+    fake_uname.write_text('#!/bin/sh\n[ "$1" = -m ] || exit 1\necho x86_64\n')
+    fake_uname.chmod(fake_uname.stat().st_mode | stat.S_IXUSR)
     fake_docker = fake_bin / "docker"
     fake_docker.write_text(FAKE_DOCKER, encoding="utf-8")
     fake_docker.chmod(fake_docker.stat().st_mode | stat.S_IXUSR)
@@ -1259,6 +1263,33 @@ def test_content_export_failure_does_not_restart_writers(tmp_path):
     assert (root / "shared/maintenance/enabled").exists()
     log = Path(environment["FAKE_DOCKER_LOG"]).read_text()
     assert "up -d" not in log
+
+
+@pytest.mark.parametrize("owner", ["current", "previous"])
+def test_cleanup_preserves_reused_gateway_for_offline_rollback(tmp_path, owner):
+    root, _, environment = _write_runtime(tmp_path)
+    retired = root / "releases/v0.9.0"
+    retired.mkdir()
+    gateway = "noquitlingo/gateway:v0.9.0-amd64"
+    (retired / "release-bootstrap.env").write_text(
+        f"APP_IMAGE_REF=noquitlingo/app:v0.9.0-amd64\nGATEWAY_IMAGE_REF={gateway}\n"
+    )
+    bootstrap = root / owner / "release-bootstrap.env"
+    lines = bootstrap.read_text().splitlines()
+    reference = next(line for line in lines if line.startswith("GATEWAY_IMAGE_REF="))
+    lines[lines.index(reference)] = f"GATEWAY_IMAGE_REF=docker.io/{gateway}"
+    bootstrap.write_text("\n".join(lines) + "\n")
+
+    result = subprocess.run(
+        ["bash", str(CLI), "cleanup"], env=environment, text=True, capture_output=True
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert not retired.exists()
+    commands = Path(environment["FAKE_DOCKER_LOG"]).read_text().splitlines()
+    assert [line for line in commands if line.startswith("image rm ")] == [
+        "image rm noquitlingo/app:v0.9.0-amd64"
+    ]
 
 
 @pytest.mark.parametrize("invalid", [None, 1, "all"])

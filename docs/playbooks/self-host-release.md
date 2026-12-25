@@ -427,8 +427,11 @@ together under `dist/self-host`. Select the
 second host with `--target`; the helper checks it before reusing the bundle. It
 does not deploy to a second host automatically.
 
-The host keeps its own `current` and `previous` Releases for rollback. A local
-cleanup failure is reported separately from deployment success.
+The host keeps its own `current` and `previous` Releases for rollback. Both
+host and local cleanup protect image references held by retained Releases.
+In particular, a backend-only Release can still need an older Gateway tag
+when the directory that originally built it is retired. A local cleanup
+failure is reported separately from deployment success.
 
 Preview the scoped policy manually (the default is read-only):
 

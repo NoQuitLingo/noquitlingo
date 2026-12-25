@@ -64,7 +64,7 @@ def test_release_discovery_keeps_selected_and_skips_unsafe_metadata(
     (malformed / "release-manifest.json").write_text("{}\n", encoding="utf-8")
     unrelated.mkdir()
 
-    candidates, warnings, _ = cleanup.discover_release_directories(
+    candidates, warnings, _, _ = cleanup.discover_release_directories(
         tmp_path,
         frozenset({"v0.6.11"}),
     )
@@ -114,6 +114,37 @@ def test_deployment_preserves_interrupted_build_and_its_tags(tmp_path, monkeypat
     )
 
     assert plan.release_directories == (old,)
+    assert plan.image_refs == ("noquitlingo/app:v0.6.10-amd64",)
+
+
+def test_kept_releases_protect_reused_gateway_tags(tmp_path, monkeypatch):
+    for version, gateway in (
+        ("v0.6.11", "docker.io/noquitlingo/gateway:v0.6.10-amd64"),
+        ("v0.6.12", "noquitlingo/gateway:v0.6.9-amd64"),
+    ):
+        path = _release_root(tmp_path, version) / "release-manifest.json"
+        _write_release_manifest(path, version)
+        manifest = json.loads(path.read_text())
+        manifest["images"]["gateway"]["ref"] = gateway
+        path.write_text(json.dumps(manifest))
+
+    listing = (
+        "noquitlingo/gateway\tv0.6.9-amd64\n"
+        "noquitlingo/gateway\tv0.6.10-amd64\n"
+        "noquitlingo/app\tv0.6.10-amd64\n"
+    )
+    monkeypatch.setattr(
+        cleanup,
+        "_run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 0, stdout=listing
+        ),
+    )
+
+    # Keep the selected Release and the one still missing its final bootstrap.
+    plan = cleanup.build_cleanup_plan(
+        tmp_path, frozenset({"v0.6.11"}), keep_incomplete=True
+    )
     assert plan.image_refs == ("noquitlingo/app:v0.6.10-amd64",)
 
 

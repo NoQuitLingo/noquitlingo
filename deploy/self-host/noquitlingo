@@ -1204,11 +1204,30 @@ confirm_operation() {
   [[ "$reply" =~ ^[Yy]$ ]] || fail "Operation cancelled."
 }
 
+image_ref_for_comparison() {
+  case "$1" in
+    docker.io/*|index.docker.io/*) printf '%s\n' "${1#*/}" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
 cleanup_releases() {
   local current_path previous_path=
   current_path=$(current_release) || return 0
   previous_path=$(previous_release || true)
-  local release
+  # A backend-only Release can still need an older Gateway for offline rollback.
+  local release key ref comparison kept
+  local -a retained_refs=()
+  for release in "$current_path" "$previous_path"; do
+    [[ -n "$release" ]] || continue
+    for key in APP_IMAGE_REF GATEWAY_IMAGE_REF; do
+      if ! ref=$(bootstrap_value "$release" "$key") || [[ -z "$ref" ]]; then
+        warn "Skipping Release cleanup: cannot determine retained $key."
+        return 0
+      fi
+      retained_refs+=("$(image_ref_for_comparison "$ref")")
+    done
+  done
   shopt -s nullglob
   for release in "$RELEASES_ROOT"/*; do
     [[ -d "$release" ]] || continue
@@ -1220,8 +1239,14 @@ cleanup_releases() {
     app_ref=$(bootstrap_value "$release" APP_IMAGE_REF 2>/dev/null || true)
     gateway_ref=$(bootstrap_value "$release" GATEWAY_IMAGE_REF 2>/dev/null || true)
     rm -rf -- "$release"
-    [[ -z "$app_ref" ]] || docker image rm "$app_ref" >/dev/null 2>&1 || true
-    [[ -z "$gateway_ref" ]] || docker image rm "$gateway_ref" >/dev/null 2>&1 || true
+    for ref in "$app_ref" "$gateway_ref"; do
+      [[ -n "$ref" ]] || continue
+      comparison=$(image_ref_for_comparison "$ref")
+      for kept in "${retained_refs[@]}"; do
+        if [[ "$comparison" == "$kept" ]]; then continue 2; fi
+      done
+      docker image rm "$ref" >/dev/null 2>&1 || true
+    done
   done
   shopt -u nullglob
 }
