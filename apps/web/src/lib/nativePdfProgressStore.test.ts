@@ -169,6 +169,11 @@ describe("native PDF business progress transport", () => {
     first.client.dispose();
     first.host.dispose();
     const second = connect();
+    // A failed native read must not look like an empty store to server resume.
+    vi.spyOn(store, "read").mockRejectedValueOnce(new Error("read failed"));
+    await expect(second.client.read(key)).rejects.toMatchObject({
+      code: "pdf_bookmark_rejected",
+    });
     expect(await second.client.read(key)).toBe(JSON.stringify(bookmark));
     expect(await second.client.keys()).toEqual([key]);
     expect(localStorage.getItem(key)).toBeNull();
