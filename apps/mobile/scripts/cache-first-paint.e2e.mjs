@@ -19,20 +19,23 @@ const { android, scheme, slug } = createRequire(import.meta.url)(
 ).expo;
 const appId = android.package;
 const homeUrl = `${scheme}://nav`;
-const device = process.env.LL_CACHE_E2E_DEVICE;
-const debuggerDevice = process.env.LL_CACHE_E2E_DEBUGGER_DEVICE ?? device;
-const natural = process.env.LL_CACHE_E2E_POPULATION === "natural";
-const startup = process.env.LL_CACHE_E2E_STARTUP === "1";
-const releaseApk = process.env.LL_CACHE_E2E_RELEASE_APK;
-const restoreApk = process.env.LL_CACHE_E2E_RESTORE_APK;
+const device = process.env.NOQUITLINGO_CACHE_E2E_DEVICE;
+const debuggerDevice =
+  process.env.NOQUITLINGO_CACHE_E2E_DEBUGGER_DEVICE ?? device;
+const natural = process.env.NOQUITLINGO_CACHE_E2E_POPULATION === "natural";
+const startup = process.env.NOQUITLINGO_CACHE_E2E_STARTUP === "1";
+const releaseApk = process.env.NOQUITLINGO_CACHE_E2E_RELEASE_APK;
+const restoreApk = process.env.NOQUITLINGO_CACHE_E2E_RESTORE_APK;
 assert(
   !releaseApk || (natural && restoreApk),
   "Release qualification requires natural mode and the original dev-client APK for restoration",
 );
 let releaseInstalled = false;
-const ageMs = Number(process.env.LL_CACHE_E2E_AGE_MS ?? 61_100);
+const ageMs = Number(process.env.NOQUITLINGO_CACHE_E2E_AGE_MS ?? 61_100);
 assert(Number.isInteger(ageMs) && ageMs >= 0 && ageMs <= 120_000);
-const opportunityMs = Number(process.env.LL_CACHE_E2E_OPPORTUNITY_MS ?? 5000);
+const opportunityMs = Number(
+  process.env.NOQUITLINGO_CACHE_E2E_OPPORTUNITY_MS ?? 5000,
+);
 assert(
   Number.isInteger(opportunityMs) &&
     opportunityMs >= 0 &&
@@ -40,12 +43,15 @@ assert(
   "Foreground opportunity must be predeclared between 0 and 30000 ms",
 );
 const immediateExit = natural && opportunityMs === 0;
-const email = process.env.LL_CACHE_E2E_EMAIL;
-const password = process.env.LL_CACHE_E2E_PASSWORD;
+const email = process.env.NOQUITLINGO_CACHE_E2E_EMAIL;
+const password = process.env.NOQUITLINGO_CACHE_E2E_PASSWORD;
 const backend = new URL(
-  process.env.LL_CACHE_E2E_BACKEND ?? "http://127.0.0.1:8000",
+  process.env.NOQUITLINGO_CACHE_E2E_BACKEND ?? "http://127.0.0.1:8000",
 );
-assert(device && email && password, "Set LL_CACHE_E2E_DEVICE/EMAIL/PASSWORD");
+assert(
+  device && email && password,
+  "Set NOQUITLINGO_CACHE_E2E_DEVICE/EMAIL/PASSWORD",
+);
 assert(
   ["127.0.0.1", "localhost"].includes(backend.hostname) &&
     backend.protocol === "http:",
@@ -53,7 +59,7 @@ assert(
 );
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const output = resolve(
-  process.env.LL_CACHE_E2E_OUTPUT ??
+  process.env.NOQUITLINGO_CACHE_E2E_OUTPUT ??
     resolve(root, ".local/cache-first-paint/native"),
 );
 await mkdir(output, { recursive: true });

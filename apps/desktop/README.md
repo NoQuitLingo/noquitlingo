@@ -224,7 +224,7 @@ Desktop route performance journeys use a generic Electron runner with isolated `
 pnpm --filter @noquitlingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
 ```
 
-The Podcast Downloads scenario runs with `pnpm --filter @noquitlingo/desktop diagnose:podcast-downloads` after setting the `LL_PERF_*` environment variables documented in `docs/playbooks/desktop-e2e-automation.md`. Real remote scenarios are diagnostic by default; enforce budgets only against controlled fixtures.
+The Podcast Downloads scenario runs with `pnpm --filter @noquitlingo/desktop diagnose:podcast-downloads` after setting the `NOQUITLINGO_PERF_*` environment variables documented in `docs/playbooks/desktop-e2e-automation.md`. Real remote scenarios are diagnostic by default; enforce budgets only against controlled fixtures.
 
 ## Package Installer
 

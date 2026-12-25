@@ -1256,7 +1256,7 @@ async function run() {
       episodeId: podcastEpisodeId,
       segments: podcastSegments,
       outputDirectory:
-        process.env.LL_PODCAST_INTERACTION_OUTPUT ||
+        process.env.NOQUITLINGO_PODCAST_INTERACTION_OUTPUT ||
         join(workspaceRoot, ".tmp", "podcast-intensive-interactions"),
     });
 

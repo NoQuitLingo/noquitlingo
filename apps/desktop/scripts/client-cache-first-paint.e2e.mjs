@@ -15,22 +15,24 @@ import {
 } from "../../../scripts/testing/cache-first-paint-fixture.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const natural = process.env.LL_CACHE_E2E_POPULATION === "natural";
-const ageMs = Number(process.env.LL_CACHE_E2E_AGE_MS ?? 61_100);
+const natural = process.env.NOQUITLINGO_CACHE_E2E_POPULATION === "natural";
+const ageMs = Number(process.env.NOQUITLINGO_CACHE_E2E_AGE_MS ?? 61_100);
 assert(Number.isInteger(ageMs) && ageMs >= 0 && ageMs <= 120_000);
-const opportunityMs = Number(process.env.LL_CACHE_E2E_OPPORTUNITY_MS ?? 5000);
+const opportunityMs = Number(
+  process.env.NOQUITLINGO_CACHE_E2E_OPPORTUNITY_MS ?? 5000,
+);
 assert(
   Number.isInteger(opportunityMs) &&
     opportunityMs >= 0 &&
     opportunityMs <= 30_000,
 );
-const executablePath = process.env.LL_CACHE_E2E_EXECUTABLE;
+const executablePath = process.env.NOQUITLINGO_CACHE_E2E_EXECUTABLE;
 const fixture = await startCacheFirstPaintFixture({
   webRoot: join(root, "apps/web/dist"),
 });
 const profile = await mkdtemp(join(tmpdir(), "noquitlingo-cache-first-paint-"));
 const output =
-  process.env.LL_CACHE_E2E_OUTPUT ??
+  process.env.NOQUITLINGO_CACHE_E2E_OUTPUT ??
   join(root, ".local/cache-first-paint/desktop-e2e.json");
 const errors = [];
 const observations = [];

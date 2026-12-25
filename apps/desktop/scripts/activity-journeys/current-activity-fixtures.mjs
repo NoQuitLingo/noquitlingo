@@ -1634,7 +1634,7 @@ async function installDeterministicBrowserState(page) {
   );
   await page.evaluate(seedDeterministicAuthState, currentActivityFixture.user);
   await page.addInitScript(() => {
-    window.__LL_ACTIVITY_FIXTURE_CAPTION_FAILURE__ = false;
+    window.__NOQUITLINGO_ACTIVITY_FIXTURE_CAPTION_FAILURE__ = false;
 
     class FixtureAudio extends EventTarget {
       preload = "";
@@ -1648,7 +1648,7 @@ async function installDeterministicBrowserState(page) {
 
       constructor(src) {
         super();
-        window.__LL_ACTIVITY_FIXTURE_AUDIO__ = this;
+        window.__NOQUITLINGO_ACTIVITY_FIXTURE_AUDIO__ = this;
         if (src) this.src = src;
       }
 
@@ -1779,7 +1779,7 @@ async function installDeterministicBrowserState(page) {
 
       constructor() {
         window.setTimeout(() => {
-          if (window.__LL_ACTIVITY_FIXTURE_CAPTION_FAILURE__) {
+          if (window.__NOQUITLINGO_ACTIVITY_FIXTURE_CAPTION_FAILURE__) {
             this.onerror?.(new Event("error"));
             return;
           }

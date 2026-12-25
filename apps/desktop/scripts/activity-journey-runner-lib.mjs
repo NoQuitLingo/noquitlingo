@@ -844,7 +844,7 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
   const appOriginUrl = new URL(
     options.appUrl ??
       scenario.appUrl ??
-      process.env.LL_ACTIVITY_APP_URL ??
+      process.env.NOQUITLINGO_ACTIVITY_APP_URL ??
       DEFAULT_APP_URL,
   );
   assertLoopbackUrl(appOriginUrl);
@@ -865,7 +865,7 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
   const runStamp = new Date().toISOString().replaceAll(":", "-");
   const artifactDir = resolve(
     options.outputDir ??
-      process.env.LL_ACTIVITY_OUTPUT ??
+      process.env.NOQUITLINGO_ACTIVITY_OUTPUT ??
       join(
         workspaceRoot,
         ".tmp",
@@ -877,13 +877,14 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
   mkdirSync(artifactDir, { recursive: true });
 
   const credentials = {
-    email: options.email ?? process.env.LL_ACTIVITY_EMAIL ?? null,
-    password: options.password ?? process.env.LL_ACTIVITY_PASSWORD ?? null,
+    email: options.email ?? process.env.NOQUITLINGO_ACTIVITY_EMAIL ?? null,
+    password:
+      options.password ?? process.env.NOQUITLINGO_ACTIVITY_PASSWORD ?? null,
   };
   if (scenario.credentialsRequired) {
     assert(
       credentials.email && credentials.password,
-      "Set LL_ACTIVITY_EMAIL and LL_ACTIVITY_PASSWORD for this scenario",
+      "Set NOQUITLINGO_ACTIVITY_EMAIL and NOQUITLINGO_ACTIVITY_PASSWORD for this scenario",
     );
   }
   const secrets = [credentials.email, credentials.password].filter(Boolean);

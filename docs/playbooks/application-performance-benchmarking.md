@@ -211,7 +211,7 @@ markers; it does not upload or persist telemetry. Entry/bootstrap, auth admissio
 route focus/selection, metadata commits, shell layout and artwork keep their own
 observation points. Ordinary builds leave the flag unset.
 
-`LL_CACHE_E2E_STARTUP=1` adds `am start -W`, sanitized process-scoped markers and
+`NOQUITLINGO_CACHE_E2E_STARTUP=1` adds `am start -W`, sanitized process-scoped markers and
 one same-process Home/Books return to the native cache journey. This diagnostic
 extension can fail separately after the cache assertions; preserve that distinction.
 Use a fresh output path. An immediate-exit case records observed retention and

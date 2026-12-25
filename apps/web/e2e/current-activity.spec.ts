@@ -958,7 +958,9 @@ test("does not expose the current activity probe unless enabled", async ({
   await page.goto("/nav");
 
   await expect
-    .poll(() => page.evaluate(() => "__LL_CURRENT_ACTIVITY__" in window))
+    .poll(() =>
+      page.evaluate(() => "__NOQUITLINGO_CURRENT_ACTIVITY__" in window),
+    )
     .toBe(false);
 });
 
@@ -988,7 +990,7 @@ test("nav publishes a bounded current activity snapshot", async ({ page }) => {
   await expect
     .poll(async () =>
       page.evaluate(() => {
-        const snapshot = window.__LL_CURRENT_ACTIVITY__?.getContext();
+        const snapshot = window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getContext();
         return {
           sourceId: snapshot?.ongoing.primary?.source.sourceId,
           activity: snapshot?.ongoing.primary?.activity,
@@ -1015,7 +1017,7 @@ test("nav publishes a bounded current activity snapshot", async ({ page }) => {
     });
 
   const payload = await page.evaluate(() =>
-    window.__LL_CURRENT_ACTIVITY__?.getSerializedContext(),
+    window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getSerializedContext(),
   );
   expect(JSON.stringify(payload).toLowerCase()).not.toContain("access_token");
   expect(payload?.ongoing.primary?.state?.type).toBe("navigation");
@@ -1043,7 +1045,7 @@ test("reading publishes article and visible sentence context", async ({
   await expect
     .poll(async () =>
       page.evaluate(() => {
-        const snapshot = window.__LL_CURRENT_ACTIVITY__?.getContext();
+        const snapshot = window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getContext();
         const focus = snapshot?.ongoing.primary?.state;
         return {
           activity: snapshot?.ongoing.primary?.activity,
@@ -1086,7 +1088,7 @@ test("reading lookup records selected term and recent action", async ({
   await expect
     .poll(async () =>
       page.evaluate(() => {
-        const snapshot = window.__LL_CURRENT_ACTIVITY__?.getContext();
+        const snapshot = window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getContext();
         const focus = snapshot?.ongoing.primary?.state;
         const recentAction = snapshot?.recent.find(
           (item) => item.type === "reading.lookup_opened.v1",
@@ -1187,7 +1189,7 @@ test("podcast player publishes media context and interaction events", async ({
   await expect
     .poll(async () =>
       page.evaluate(() => {
-        const snapshot = window.__LL_CURRENT_ACTIVITY__?.getContext();
+        const snapshot = window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getContext();
         const focus = snapshot?.ongoing.primary?.state;
         return {
           activity: snapshot?.ongoing.primary?.activity,
@@ -1222,7 +1224,7 @@ test("podcast player publishes media context and interaction events", async ({
   await expect
     .poll(async () =>
       page.evaluate(() => {
-        const snapshot = window.__LL_CURRENT_ACTIVITY__?.getContext();
+        const snapshot = window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getContext();
         const focus = snapshot?.ongoing.primary?.state;
         return {
           selectedTerm:
@@ -1251,7 +1253,7 @@ test("podcast player publishes media context and interaction events", async ({
     });
 
   const payload = await page.evaluate(() =>
-    window.__LL_CURRENT_ACTIVITY__?.getSerializedContext(),
+    window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getSerializedContext(),
   );
   expect(payload?.ongoing.primary?.state?.type).toBe("media");
   expect(JSON.stringify(payload).toLowerCase()).not.toContain("access_token");
@@ -1333,7 +1335,7 @@ test("audiobook player publishes media context", async ({ page }) => {
   await expect
     .poll(async () =>
       page.evaluate(() => {
-        const snapshot = window.__LL_CURRENT_ACTIVITY__?.getContext();
+        const snapshot = window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getContext();
         const focus = snapshot?.ongoing.primary?.state;
         return {
           resourceType: snapshot?.ongoing.primary?.resource?.type,
@@ -1374,7 +1376,7 @@ test("casual audiobook publishes live playback and replay context", async ({
   await expect
     .poll(() =>
       page.evaluate(() =>
-        window.__LL_CURRENT_ACTIVITY__
+        window.__NOQUITLINGO_CURRENT_ACTIVITY__
           ?.getContext()
           .ongoing.companions.find(
             (activity) => activity.source.sourceId === "web:audiobook-player",
@@ -1403,7 +1405,7 @@ test("casual audiobook publishes live playback and replay context", async ({
   await expect
     .poll(async () =>
       page.evaluate(() => {
-        const snapshot = window.__LL_CURRENT_ACTIVITY__?.getContext();
+        const snapshot = window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getContext();
         const activity = snapshot?.ongoing.primary;
         const focus = activity?.state;
         return {
@@ -1434,7 +1436,7 @@ test("casual audiobook publishes live playback and replay context", async ({
   await expect
     .poll(async () =>
       page.evaluate(() =>
-        window.__LL_CURRENT_ACTIVITY__
+        window.__NOQUITLINGO_CURRENT_ACTIVITY__
           ?.getContext()
           .recent.map((event) => event.type),
       ),
@@ -1461,8 +1463,8 @@ test("route changes clean up page-specific Current Activity", async ({
     .poll(async () =>
       page.evaluate(
         () =>
-          window.__LL_CURRENT_ACTIVITY__?.getContext().ongoing.primary?.state
-            ?.type,
+          window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getContext().ongoing.primary
+            ?.state?.type,
       ),
     )
     .toBe("media");
@@ -1472,7 +1474,7 @@ test("route changes clean up page-specific Current Activity", async ({
   await expect
     .poll(async () =>
       page.evaluate(() => {
-        const context = window.__LL_CURRENT_ACTIVITY__?.getContext();
+        const context = window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getContext();
         const visibleSourceIds = [
           context?.ongoing.primary?.source.sourceId,
           ...(context?.ongoing.companions.map(
@@ -1512,7 +1514,8 @@ test("normal podcast playback publishes a companion activity", async ({
     .poll(async () =>
       page.evaluate(() => {
         const state =
-          window.__LL_CURRENT_ACTIVITY__?.getContext().ongoing.primary?.state;
+          window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getContext().ongoing.primary
+            ?.state;
         return state?.type === "generic"
           ? state.data?.continueListening
           : undefined;
@@ -1537,7 +1540,7 @@ test("normal podcast playback publishes a companion activity", async ({
   await expect
     .poll(async () =>
       page.evaluate(() => {
-        const context = window.__LL_CURRENT_ACTIVITY__?.getContext();
+        const context = window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getContext();
         const playback = context?.ongoing.companions.find(
           (activity) => activity.source.sourceId === "web:podcast-provider",
         );
@@ -1633,7 +1636,7 @@ test("normal podcast playback publishes a companion activity", async ({
     .poll(async () =>
       page.evaluate(
         () =>
-          window.__LL_CURRENT_ACTIVITY__
+          window.__NOQUITLINGO_CURRENT_ACTIVITY__
             ?.getContext()
             .recent.filter((item) => item.type === "media.playback_rewound.v1")
             .length,
@@ -1642,7 +1645,7 @@ test("normal podcast playback publishes a companion activity", async ({
     .toBe(3);
 
   const payload = await page.evaluate(() =>
-    window.__LL_CURRENT_ACTIVITY__?.getSerializedContext(),
+    window.__NOQUITLINGO_CURRENT_ACTIVITY__?.getSerializedContext(),
   );
   expect(payload?.ongoing.primary?.activity).toBe("browsing");
   expect(

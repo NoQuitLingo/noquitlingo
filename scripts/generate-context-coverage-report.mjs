@@ -720,7 +720,7 @@ if (
 const representativeEvidence = [
   {
     path: "apps/web/e2e/current-activity.spec.ts",
-    tokens: ["__LL_CURRENT_ACTIVITY__", ".recent.find"],
+    tokens: ["__NOQUITLINGO_CURRENT_ACTIVITY__", ".recent.find"],
   },
   {
     path: "apps/mobile/src/currentActivity/MobilePodcastActivityBridge.test.tsx",

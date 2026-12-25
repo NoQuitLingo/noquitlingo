@@ -165,7 +165,7 @@ async function withBrowser(appOrigin, usePage) {
 }
 
 async function runPass(index, chosen, output) {
-  const scratch = mkdtempSync(join(tmpdir(), "ll-reading-guide-"));
+  const scratch = mkdtempSync(join(tmpdir(), "noquitlingo-reading-guide-"));
   mkdirSync(join(output, "clips", `pass-${index}`), { recursive: true });
   mkdirSync(join(output, "evidence", `pass-${index}`), { recursive: true });
   const pass = {

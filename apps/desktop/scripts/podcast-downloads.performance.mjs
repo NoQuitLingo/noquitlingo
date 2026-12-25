@@ -23,13 +23,14 @@ function boolEnv(name) {
   return /^(1|true|yes)$/i.test(process.env[name]?.trim() || "");
 }
 
-const appUrl = process.env.LL_PERF_APP_URL?.trim() || "http://127.0.0.1:5173";
-const backendUrl = requireEnv("LL_PERF_BACKEND_URL");
-const contentRoot = requireEnv("LL_PERF_CONTENT_ROOT");
-const audioMapPath = requireEnv("LL_PERF_PODCAST_AUDIO_MAP");
-const expectedDownloads = numberEnv("LL_PERF_EXPECTED_DOWNLOADS", 7);
-const warmBudgetMs = numberEnv("LL_PERF_BUDGET_MS", 1500);
-const coldBudgetMs = numberEnv("LL_PERF_COLD_BUDGET_MS", 2500);
+const appUrl =
+  process.env.NOQUITLINGO_PERF_APP_URL?.trim() || "http://127.0.0.1:5173";
+const backendUrl = requireEnv("NOQUITLINGO_PERF_BACKEND_URL");
+const contentRoot = requireEnv("NOQUITLINGO_PERF_CONTENT_ROOT");
+const audioMapPath = requireEnv("NOQUITLINGO_PERF_PODCAST_AUDIO_MAP");
+const expectedDownloads = numberEnv("NOQUITLINGO_PERF_EXPECTED_DOWNLOADS", 7);
+const warmBudgetMs = numberEnv("NOQUITLINGO_PERF_BUDGET_MS", 1500);
+const coldBudgetMs = numberEnv("NOQUITLINGO_PERF_COLD_BUDGET_MS", 2500);
 const downloadsUrl = new URL("/podcast/downloads", appUrl).toString();
 const libraryUrl = new URL("/podcast", appUrl).toString();
 
@@ -54,12 +55,12 @@ export default {
   name: "podcast-downloads",
   appUrl,
   timeoutMs: 30_000,
-  enforceBudget: boolEnv("LL_PERF_ENFORCE_BUDGET"),
+  enforceBudget: boolEnv("NOQUITLINGO_PERF_ENFORCE_BUDGET"),
   authentication: {
     backendUrl,
-    accountId: requireEnv("LL_PERF_ACCOUNT_ID"),
-    email: requireEnv("LL_PERF_EMAIL"),
-    password: requireEnv("LL_PERF_PASSWORD"),
+    accountId: requireEnv("NOQUITLINGO_PERF_ACCOUNT_ID"),
+    email: requireEnv("NOQUITLINGO_PERF_EMAIL"),
+    password: requireEnv("NOQUITLINGO_PERF_PASSWORD"),
   },
   desktopSettings: {
     desktopRuntimeMode: "cloud",
@@ -98,7 +99,7 @@ export default {
             .replace(/\\/g, "/")
             .toLowerCase()
             .startsWith(`${normalizedRoot.replace(/\/+$/, "")}/`),
-        "Podcast audio map contains a path outside LL_PERF_CONTENT_ROOT",
+        "Podcast audio map contains a path outside NOQUITLINGO_PERF_CONTENT_ROOT",
       );
     }
     const scopeDigest = createHash("sha256")
@@ -124,7 +125,7 @@ export default {
     },
     {
       name: "library-to-downloads",
-      runs: numberEnv("LL_PERF_RUNS", 3),
+      runs: numberEnv("NOQUITLINGO_PERF_RUNS", 3),
       budgetMs: warmBudgetMs,
       afterReadyMs: 150,
       async beforeEach({ page }) {

@@ -2,13 +2,15 @@ import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-acti
 
 declare global {
   interface Window {
-    __LL_CURRENT_ACTIVITY__?: ReturnType<typeof createCurrentActivityTestProbe>;
+    __NOQUITLINGO_CURRENT_ACTIVITY__?: ReturnType<
+      typeof createCurrentActivityTestProbe
+    >;
   }
 }
 
 export function installCurrentActivityProbeForE2E() {
   if (!import.meta.env.VITE_ENABLE_CURRENT_ACTIVITY_PROBE) return;
-  Object.defineProperty(window, "__LL_CURRENT_ACTIVITY__", {
+  Object.defineProperty(window, "__NOQUITLINGO_CURRENT_ACTIVITY__", {
     value: createCurrentActivityTestProbe(),
     configurable: true,
   });

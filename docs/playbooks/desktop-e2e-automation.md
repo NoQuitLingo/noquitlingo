@@ -78,16 +78,16 @@ The runner is `apps/desktop/scripts/activity-journey-runner.mjs`; reusable lifec
 Start the local Web app first. The default scenario and Catalog use deterministic authenticated fixtures and do not require a backend or credentials:
 
 ```powershell
-$env:LL_ACTIVITY_APP_URL = "http://127.0.0.1:5173"
+$env:NOQUITLINGO_ACTIVITY_APP_URL = "http://127.0.0.1:5173"
 pnpm --filter @noquitlingo/desktop diagnose:activity-journey
 
 # Run another scenario.
 pnpm --filter @noquitlingo/desktop diagnose:activity-journey -- scripts/activity-journeys/<scenario>.mjs
 ```
 
-A separately approved scenario may set `credentialsRequired: true`. Inject its local diagnostic account only through `LL_ACTIVITY_EMAIL` and `LL_ACTIVITY_PASSWORD`; never place credentials in a scenario, command line, Electron child environment, or artifact.
+A separately approved scenario may set `credentialsRequired: true`. Inject its local diagnostic account only through `NOQUITLINGO_ACTIVITY_EMAIL` and `NOQUITLINGO_ACTIVITY_PASSWORD`; never place credentials in a scenario, command line, Electron child environment, or artifact.
 
-`LL_ACTIVITY_OUTPUT` may select an artifact directory. Otherwise reports go under ignored `.tmp/desktop-activity-journeys/<scenario>/<timestamp>/`. Never commit credentials or journey artifacts.
+`NOQUITLINGO_ACTIVITY_OUTPUT` may select an artifact directory. Otherwise reports go under ignored `.tmp/desktop-activity-journeys/<scenario>/<timestamp>/`. Never commit credentials or journey artifacts.
 
 A scenario exports a small driver. Every step must provide a deterministic `waitUntil`; do not substitute `networkidle`:
 
@@ -202,7 +202,7 @@ Use [Application Performance Benchmarking](application-performance-benchmarking.
 ```js
 export default {
   name: "feature-route",
-  appUrl: process.env.LL_PERF_APP_URL || "http://127.0.0.1:5173",
+  appUrl: process.env.NOQUITLINGO_PERF_APP_URL || "http://127.0.0.1:5173",
   async prepare(context) {
     // Seed storage or validate fixture prerequisites.
   },
@@ -235,18 +235,18 @@ Use three automation levels deliberately:
 The Podcast Downloads scenario is `apps/desktop/scripts/podcast-downloads.performance.mjs`. Start the Web app first, then provide diagnostic credentials and the exported desktop Podcast audio map:
 
 ```powershell
-$env:LL_PERF_APP_URL = "http://127.0.0.1:5173"
-$env:LL_PERF_BACKEND_URL = "https://backend.example.com"
-$env:LL_PERF_ACCOUNT_ID = "<saved account profile ID from the exported index scope>"
-$env:LL_PERF_EMAIL = "diagnostic-user@example.com"
-$env:LL_PERF_PASSWORD = "<password>"
-$env:LL_PERF_CONTENT_ROOT = "C:\content"
-$env:LL_PERF_PODCAST_AUDIO_MAP = "C:\temp\desktop_exported_audio_map_scope.json"
-$env:LL_PERF_EXPECTED_DOWNLOADS = "7"
+$env:NOQUITLINGO_PERF_APP_URL = "http://127.0.0.1:5173"
+$env:NOQUITLINGO_PERF_BACKEND_URL = "https://backend.example.com"
+$env:NOQUITLINGO_PERF_ACCOUNT_ID = "<saved account profile ID from the exported index scope>"
+$env:NOQUITLINGO_PERF_EMAIL = "diagnostic-user@example.com"
+$env:NOQUITLINGO_PERF_PASSWORD = "<password>"
+$env:NOQUITLINGO_PERF_CONTENT_ROOT = "C:\content"
+$env:NOQUITLINGO_PERF_PODCAST_AUDIO_MAP = "C:\temp\desktop_exported_audio_map_scope.json"
+$env:NOQUITLINGO_PERF_EXPECTED_DOWNLOADS = "7"
 pnpm --filter @noquitlingo/desktop diagnose:podcast-downloads
 ```
 
-The scenario measures cold direct loading plus Library to Downloads navigation and waits for the expected offline episode count. Export a current `desktop_exported_audio_map_v2_<sha256>.json` envelope (`version`, full `scope`, `records`), not a retired bare map. `LL_PERF_ACCOUNT_ID` must be the saved client profile ID from that scope, not the JWT user ID; the probe uses it for the isolated account registry, checks the account/backend scope, and seeds that same v2 envelope. Every audio-map path must stay under `LL_PERF_CONTENT_ROOT`. It is diagnostic by default. Set `LL_PERF_ENFORCE_BUDGET=true` only with a controlled backend and calibrated `LL_PERF_BUDGET_MS`. Reports default to the system temporary directory; set `LL_PERF_OUTPUT` when a stable path is needed.
+The scenario measures cold direct loading plus Library to Downloads navigation and waits for the expected offline episode count. Export a current `desktop_exported_audio_map_v2_<sha256>.json` envelope (`version`, full `scope`, `records`), not a retired bare map. `NOQUITLINGO_PERF_ACCOUNT_ID` must be the saved client profile ID from that scope, not the JWT user ID; the probe uses it for the isolated account registry, checks the account/backend scope, and seeds that same v2 envelope. Every audio-map path must stay under `NOQUITLINGO_PERF_CONTENT_ROOT`. It is diagnostic by default. Set `NOQUITLINGO_PERF_ENFORCE_BUDGET=true` only with a controlled backend and calibrated `NOQUITLINGO_PERF_BUDGET_MS`. Reports default to the system temporary directory; set `NOQUITLINGO_PERF_OUTPUT` when a stable path is needed.
 
 The Library IA has an opt-in real-backend Electron journey. It starts the current Web renderer behind a local Vite proxy, launches the real Electron shell with an isolated profile, verifies all four Home category destinations, and requires a subscribed RSS audiobook to appear in the Audiobooks hub:
 
@@ -271,9 +271,9 @@ to run a registered scenario with a fresh Electron profile and local renderer.
 
 List the available scenarios with `pnpm --filter @noquitlingo/desktop record:journey --list`.
 For a recording, install the Electron runtime and make `ffmpeg` and `ffprobe`
-available on `PATH`. Set `LL_DESKTOP_RECORDING_BACKEND_URL`. For password
-sign-in, supply `LL_DESKTOP_RECORDING_EMAIL` and
-`LL_DESKTOP_RECORDING_PASSWORD` through the local credential loader.
+available on `PATH`. Set `NOQUITLINGO_DESKTOP_RECORDING_BACKEND_URL`. For password
+sign-in, supply `NOQUITLINGO_DESKTOP_RECORDING_EMAIL` and
+`NOQUITLINGO_DESKTOP_RECORDING_PASSWORD` through the local credential loader.
 
 ```powershell
 pnpm --filter @noquitlingo/desktop desktop:runtime:ensure

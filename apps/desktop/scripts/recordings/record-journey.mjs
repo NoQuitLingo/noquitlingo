@@ -19,9 +19,9 @@ import {
 import { scenarios } from "./scenarios/index.mjs";
 
 const defaultOutputRoot = join(tmpdir(), "noquitlingo-desktop-recordings");
-const backendVariable = "LL_DESKTOP_RECORDING_BACKEND_URL";
-const emailVariable = "LL_DESKTOP_RECORDING_EMAIL";
-const passwordVariable = "LL_DESKTOP_RECORDING_PASSWORD";
+const backendVariable = "NOQUITLINGO_DESKTOP_RECORDING_BACKEND_URL";
+const emailVariable = "NOQUITLINGO_DESKTOP_RECORDING_EMAIL";
+const passwordVariable = "NOQUITLINGO_DESKTOP_RECORDING_PASSWORD";
 
 function requiredEnvironment(name) {
   const value = process.env[name];
