@@ -1662,7 +1662,7 @@ async function createDiagnosticWindow(issue: StartupIssue) {
 
 const trayManager = createTrayManager({
   shouldEnableTray,
-  isStarting: () => openingFirstWindow,
+  isStarting: () => openingFirstWindow || isQuitting,
   loadDesktopIcon,
   getDesktopTaskSummary: () => desktopTaskStore.getSummary(),
   contextInspector: {
@@ -2460,13 +2460,15 @@ app.whenReady().then(async () => {
   trayManager.setupTray();
 
   const startupIssue = await startDesktopRuntime();
-  if (isQuitting || localRecoveryInstalling) return;
-  if (startupIssue) {
-    await createDiagnosticWindow(startupIssue);
-  } else {
-    createMainWindow();
+  if (!isQuitting && !localRecoveryInstalling) {
+    if (startupIssue) {
+      await createDiagnosticWindow(startupIssue);
+    } else {
+      createMainWindow();
+    }
   }
 
+  // A cancelled shutdown must still leave Retry available after startup settles.
   openingFirstWindow = false;
   trayManager.rebuildTrayMenu();
 
@@ -2599,6 +2601,7 @@ async function shutdownDesktop(update?: {
       releaseSettings?.();
       shutdownInProgress = false;
       isQuitting = false;
+      trayManager.rebuildTrayMenu();
       if (resumeInspector) syncContextInspectorRuntime();
     }
     if (update) {
