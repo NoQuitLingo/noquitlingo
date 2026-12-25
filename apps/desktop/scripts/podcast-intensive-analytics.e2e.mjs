@@ -332,6 +332,7 @@ async function run() {
       ],
       env: {
         ...process.env,
+        NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
         NOQUITLINGO_DESKTOP_WEB_URL: baseUrl,
         NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
         NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",

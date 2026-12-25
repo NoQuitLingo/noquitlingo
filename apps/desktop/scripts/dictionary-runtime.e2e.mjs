@@ -124,6 +124,7 @@ try {
   await new Promise((resolve) => portReservation.close(resolve));
   const env = {
     ...process.env,
+    NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
     NOQUITLINGO_DESKTOP_WEB_URL: `http://127.0.0.1:${server.address().port}`,
     NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
     NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
