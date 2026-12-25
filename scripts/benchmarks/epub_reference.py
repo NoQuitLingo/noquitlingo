@@ -24,7 +24,7 @@ from _epub_reference_ledger import (
     LEDGER_SCHEMA_VERSION,
     NORMALIZATION_SCHEMA_VERSION,
     build_calibre_ledger,
-    build_lumora_ledger,
+    build_noquitlingo_ledger,
     build_source_ledger,
     compare_ledgers,
     write_gzip_json,
@@ -872,11 +872,11 @@ def _run_book(
                 )
                 return result
         try:
-            lumora = build_lumora_ledger(source_path)
+            noquitlingo = build_noquitlingo_ledger(source_path)
         except Exception as exc:
             result.update(
                 {
-                    "execution_status": "lumora_failed",
+                    "execution_status": "noquitlingo_failed",
                     "fidelity_status": "not_run",
                     "error_type": type(exc).__name__,
                     "error": str(exc)[:2000],
@@ -888,7 +888,7 @@ def _run_book(
         comparison = compare_ledgers(
             source,
             calibre,
-            lumora,
+            noquitlingo,
             css_oracle=css_oracle,
         )
         result.update(
@@ -905,10 +905,10 @@ def _run_book(
                     "digest": calibre["digest"],
                     "elapsed_seconds": calibre.get("elapsed_seconds"),
                 },
-                "lumora": {
-                    **lumora["summary"],
-                    "digest": lumora["digest"],
-                    "elapsed_seconds": lumora.get("elapsed_seconds"),
+                "noquitlingo": {
+                    **noquitlingo["summary"],
+                    "digest": noquitlingo["digest"],
+                    "elapsed_seconds": noquitlingo.get("elapsed_seconds"),
                 },
                 "css_oracle": {
                     "schema_version": css_oracle.get("schema_version"),
@@ -919,12 +919,14 @@ def _run_book(
                     "digest": stable_sha256(css_oracle),
                 },
                 "comparison": comparison,
-                "parse_quality": (lumora.get("metadata") or {}).get("parse_report"),
+                "parse_quality": (noquitlingo.get("metadata") or {}).get(
+                    "parse_report"
+                ),
                 "unit_count": int(
-                    (lumora.get("metadata") or {}).get("unit_count") or 0
+                    (noquitlingo.get("metadata") or {}).get("unit_count") or 0
                 ),
                 "compatibility": dict(
-                    (lumora.get("metadata") or {}).get("compatibility") or {}
+                    (noquitlingo.get("metadata") or {}).get("compatibility") or {}
                 ),
                 "candidate_resources": candidate_resources,
             }
@@ -935,7 +937,7 @@ def _run_book(
             ledger_dir = run_directory / "ledgers" / checksum
             write_gzip_json(ledger_dir / "source.json.gz", source)
             write_gzip_json(ledger_dir / "calibre.json.gz", calibre)
-            write_gzip_json(ledger_dir / "lumora.json.gz", lumora)
+            write_gzip_json(ledger_dir / "noquitlingo.json.gz", noquitlingo)
             write_gzip_json(ledger_dir / "calibre-css-oracle.json.gz", css_oracle)
             result["ledger_directory"] = f"ledgers/{checksum}"
         return result

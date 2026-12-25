@@ -190,14 +190,14 @@ def test_index_materialization_does_not_clone_whole_book_reports_per_unit(artifa
 
 
 def test_reference_ledger_materializes_worker_private_values(artifacts, monkeypatch):
-    from scripts.benchmarks._epub_reference_ledger import build_lumora_ledger
+    from scripts.benchmarks._epub_reference_ledger import build_noquitlingo_ledger
     from pathlib import Path
 
     path = Path(artifacts[0].package.epub_path)
-    normal = build_lumora_ledger(path)
+    normal = build_noquitlingo_ledger(path)
     monkeypatch.setattr(document_parser, "EPUB_DISK_DOM_THRESHOLD_BYTES", 0)
     monkeypatch.setattr(artifact_module, "EPUB_DISK_DOM_THRESHOLD_BYTES", 0)
-    spilled = build_lumora_ledger(path)
+    spilled = build_noquitlingo_ledger(path)
     normal.pop("elapsed_seconds")
     spilled.pop("elapsed_seconds")
     assert spilled == normal

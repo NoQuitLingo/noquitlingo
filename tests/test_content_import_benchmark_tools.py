@@ -498,7 +498,7 @@ def test_epub_reference_archived_comparison_accepts_matching_exceptions_and_reje
         "fidelity_status": "pass",
         "source": {"digest": "source"},
         "calibre": {"digest": "calibre"},
-        "lumora": {"digest": "provenance-can-change"},
+        "noquitlingo": {"digest": "provenance-can-change"},
         "compatibility": compatibility,
     }
     exception = {
@@ -513,8 +513,8 @@ def test_epub_reference_archived_comparison_accepts_matching_exceptions_and_reje
         (path / "comparison.json").write_text(
             json.dumps(
                 {
-                    "ledger_schema_version": 2,
-                    "normalization_schema_version": 4,
+                    "ledger_schema_version": 4,
+                    "normalization_schema_version": 5,
                     "calibre_version": "calibre 9",
                 }
             ),
@@ -534,7 +534,7 @@ def test_epub_reference_archived_comparison_accepts_matching_exceptions_and_reje
         [
             {
                 **passing,
-                "lumora": {"digest": "different-neutral-provenance"},
+                "noquitlingo": {"digest": "different-neutral-provenance"},
                 "candidate_resources": resource_candidate,
             },
             exception,

@@ -155,7 +155,9 @@ uv run python scripts/benchmarks/run_ab.py epub-reference --jobs 2 --assert-gate
 The mode inventories every path, deduplicates execution by SHA-256 while
 preserving aliases, reports corrupt inputs separately, and archives compressed
 source, Calibre, and NoQuitLingo ledgers as `source.json.gz`, `calibre.json.gz`,
-and `lumora.json.gz`, respectively. It compares Calibre structural evidence and
+and `noquitlingo.json.gz`, respectively. Ledger schema 4 uses `noquitlingo` for
+the application result. Compare runs from the same schema; keep older archives
+unchanged. The benchmark compares Calibre structural evidence and
 runs the canonical production `EpubIndexCandidate`. `--jobs 1` runs inline;
 higher values use bounded spawned Python processes so CPU-heavy DOM and parser
 work does not contend on one interpreter GIL. Start with `2` and calibrate before
