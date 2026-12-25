@@ -773,10 +773,10 @@ uv run pytest tests/test_content_runtime_recovery.py
 uv run pytest tests/e2e/test_managed_upload_restart.py
 uv run pytest tests/test_library_entry_migration.py tests/test_content_publication_migration.py tests/test_content_publication_schemas.py
 uv run pytest tests/integration/test_library_entries.py tests/integration/test_content_publications.py -m integration
-# With a loopback test/rehearsal LUMORA_TEST_POSTGRES_URL:
+# With a loopback test/rehearsal NOQUITLINGO_TEST_POSTGRES_URL:
 uv run pytest tests/integration/test_managed_files_postgres.py -m integration
 # Explicit provider-backed test of the module (synthetic object only):
-LUMORA_TEST_S3=1 uv run pytest tests/test_s3_storage_external.py -m external
+NOQUITLINGO_TEST_S3=1 uv run pytest tests/test_s3_storage_external.py -m external
 ```
 
 The live diagnostic loads only the selected env file (default `.env`), with

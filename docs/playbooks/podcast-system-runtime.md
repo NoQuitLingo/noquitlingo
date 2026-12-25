@@ -257,7 +257,7 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 PostgreSQL migration verification is opt-in and must target an isolated test or rehearsal database:
 
 ```powershell
-$env:LUMORA_TEST_POSTGRES_URL = "postgresql://.../lumora_rehearsal"
+$env:NOQUITLINGO_TEST_POSTGRES_URL = "postgresql://.../noquitlingo_rehearsal"
 uv run pytest tests/integration/test_podcast_daily_activity_migration_postgres.py -m integration -v
 ```
 

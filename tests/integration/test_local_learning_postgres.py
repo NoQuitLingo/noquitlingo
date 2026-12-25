@@ -60,7 +60,7 @@ async def rehearsal():
     assert url.host in {"127.0.0.1", "localhost", "::1"}
     assert any(word in (url.database or "").lower() for word in ("test", "rehearsal"))
     url = url.set(drivername="postgresql+asyncpg")
-    schema = "lumora_learning_local_" + uuid4().hex
+    schema = "noquitlingo_learning_local_" + uuid4().hex
     admin = create_async_engine(url)
     engine = create_async_engine(
         url,

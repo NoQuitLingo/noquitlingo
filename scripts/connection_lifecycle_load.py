@@ -464,7 +464,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--access-token-env",
-        default="LUMORA_LOAD_ACCESS_TOKEN",
+        default="NOQUITLINGO_LOAD_ACCESS_TOKEN",
         help="Environment variable containing the external-mode access token.",
     )
     parser.add_argument(

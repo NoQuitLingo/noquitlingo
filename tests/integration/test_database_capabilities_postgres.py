@@ -34,7 +34,7 @@ async def postgres_contract():
     assert url.host in {"127.0.0.1", "localhost", "::1"}
     assert any(part in (url.database or "").lower() for part in ("test", "rehearsal"))
     url = url.set(drivername="postgresql+asyncpg")
-    schema = "lumora_capabilities_" + uuid4().hex
+    schema = "noquitlingo_capabilities_" + uuid4().hex
     admin = create_async_engine(url)
     async with admin.begin() as connection:
         await connection.execute(text(f'CREATE SCHEMA "{schema}"'))

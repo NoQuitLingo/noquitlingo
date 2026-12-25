@@ -37,7 +37,7 @@ def test_self_host_rotates_every_container_log_and_uses_structured_app_logs():
     assert "CONTAINER_LOG_MAX_FILES=10" in environment
 
 
-def test_lumora_install_creates_pg_stat_statements_extension():
+def test_noquitlingo_install_creates_pg_stat_statements_extension():
     cli = Path("deploy/self-host/noquitlingo").read_text(encoding="utf-8")
 
     assert "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" in cli

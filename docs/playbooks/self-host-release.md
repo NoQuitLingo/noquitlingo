@@ -229,7 +229,7 @@ The opt-in regression uses an existing local App image as the dependency base
 and creates disposable PostgreSQL/App/Gateway containers and volumes:
 
 ```bash
-LUMORA_BLUEGREEN_TEST_APP_IMAGE=lumoralingo/app:<local-release>-amd64 \
+NOQUITLINGO_BLUEGREEN_TEST_APP_IMAGE=lumoralingo/app:<local-release>-amd64 \
   uv run pytest tests/e2e/test_self_host_bluegreen.py -s --tb=short
 ```
 

@@ -132,7 +132,7 @@ Record reviewed runs in `docs/evals/connection-lifecycle-capacity-report-templat
 External mode can create real paid Collocation misses and therefore requires both an explicit acknowledgement and a token supplied through an environment variable:
 
 ```powershell
-$env:LUMORA_LOAD_ACCESS_TOKEN = "<test-account-access-token>"
+$env:NOQUITLINGO_LOAD_ACCESS_TOKEN = "<test-account-access-token>"
 uv run python scripts/connection_lifecycle_load.py --base-url https://test.example --users 1 --duration-seconds 5 --provider-delay-seconds 5 --allow-external-provider-work
 ```
 

@@ -31,7 +31,7 @@ async def test_postgres_oversized_epub_preparation_and_publication_guard(
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}
     assert any(word in (url.database or "").lower() for word in ("test", "rehearsal"))
-    schema = "lumora_epub_metadata_" + uuid.uuid4().hex
+    schema = "noquitlingo_epub_metadata_" + uuid.uuid4().hex
     admin = create_async_engine(url.set(drivername="postgresql+asyncpg"))
     engine = create_async_engine(
         url.set(drivername="postgresql+asyncpg"),
