@@ -62,21 +62,21 @@ def test_model_supply_chain_metadata_is_pinned_and_synchronized():
             "cosyvoice3",
             "cosyvoice3/Dockerfile",
             "COSYVOICE_REVISION",
-            "lumoralingo/speech-synthesis-cosyvoice3",
+            "noquitlingo/speech-synthesis-cosyvoice3",
         ),
         (
             "indextts2_5.app",
             "indextts2_5",
             "indextts2_5/Dockerfile",
             "INDEXTTS_REVISION",
-            "lumoralingo/speech-synthesis-indextts2-5",
+            "noquitlingo/speech-synthesis-indextts2-5",
         ),
         (
             "qwen3_tts.app",
             "qwen3_tts_0_6b_base",
             "qwen3_tts/Dockerfile",
             "QWEN3_TTS_REVISION",
-            "lumoralingo/speech-synthesis-qwen3-tts-0-6b",
+            "noquitlingo/speech-synthesis-qwen3-tts-0-6b",
         ),
     )
 
