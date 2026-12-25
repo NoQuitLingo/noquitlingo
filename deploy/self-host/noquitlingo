@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DEFAULT_ROOT=/opt/lumoralingo
-DEFAULT_BIN=/usr/local/bin/lumora
+DEFAULT_ROOT=/opt/noquitlingo
+DEFAULT_BIN=/usr/local/bin/noquitlingo
 SCRIPT_PATH=$(readlink -f -- "${BASH_SOURCE[0]}")
-RUNTIME_ROOT=${LUMORA_RUNTIME_ROOT:-$(dirname "$SCRIPT_PATH")}
-LUMORA_VERSION=$(tr -d '[:space:]' < "$RUNTIME_ROOT/runtime-version")
-LUMORA_ROOT=${LUMORA_ROOT:-$DEFAULT_ROOT}
-LUMORA_BIN_PATH=${LUMORA_BIN_PATH:-$DEFAULT_BIN}
-RELEASES_ROOT="$LUMORA_ROOT/releases"
-SHARED_ROOT="$LUMORA_ROOT/shared"
+RUNTIME_ROOT=${NOQUITLINGO_RUNTIME_ROOT:-$(dirname "$SCRIPT_PATH")}
+NOQUITLINGO_VERSION=$(tr -d '[:space:]' < "$RUNTIME_ROOT/runtime-version")
+NOQUITLINGO_ROOT=${NOQUITLINGO_ROOT:-$DEFAULT_ROOT}
+NOQUITLINGO_BIN_PATH=${NOQUITLINGO_BIN_PATH:-$DEFAULT_BIN}
+RELEASES_ROOT="$NOQUITLINGO_ROOT/releases"
+SHARED_ROOT="$NOQUITLINGO_ROOT/shared"
 USER_ENV="$SHARED_ROOT/.env"
 RUNTIME_ENV="$SHARED_ROOT/runtime.env"
-RELEASE_SOURCE="$LUMORA_ROOT/release-source"
-GUIDED_INSTALL_STATE="$LUMORA_ROOT/connection/pending.sha256"
+RELEASE_SOURCE="$NOQUITLINGO_ROOT/release-source"
+GUIDED_INSTALL_STATE="$NOQUITLINGO_ROOT/connection/pending.sha256"
 SERVICE_ENV_ROOT="$SHARED_ROOT/service-envs"
 RECOVERY_INCOMPLETE="$SHARED_ROOT/recovery-incomplete"
 LOCAL_RECOVERY="$SHARED_ROOT/local-recovery"
 MAINTENANCE_ROOT="$SHARED_ROOT/maintenance"
 ROUTING_ROOT="$SHARED_ROOT/deployment"
-CURRENT_LINK="$LUMORA_ROOT/current"
-PREVIOUS_LINK="$LUMORA_ROOT/previous"
+CURRENT_LINK="$NOQUITLINGO_ROOT/current"
+PREVIOUS_LINK="$NOQUITLINGO_ROOT/previous"
 STAGE_PARENT=
 STAGED_RELEASE=
 INSTALLED_RELEASE=
@@ -55,12 +55,12 @@ finish() {
   cleanup_temporary_files
   if (( status != 0 )) && [[ -f "$MAINTENANCE_ROOT/enabled" ]]; then
     echo "NoQuitLingo remains in maintenance." >&2
-    echo "Inspect: lumora status" >&2
-    echo "Logs:   lumora compose logs --tail=200 app dictionary-service gateway postgres" >&2
+    echo "Inspect: noquitlingo status" >&2
+    echo "Logs:   noquitlingo compose logs --tail=200 app dictionary-service gateway postgres" >&2
     if [[ -n "$LAST_BACKUP" ]]; then
       echo "Safety backup: $LAST_BACKUP" >&2
       if [[ "$LAST_BACKUP_RESTORABLE" == true ]]; then
-        printf "Recover: lumora restore %q --yes\n" "$LAST_BACKUP" >&2
+        printf "Recover: noquitlingo restore %q --yes\n" "$LAST_BACKUP" >&2
       else
         echo "This forensic SQL archive requires manual inspection; retry the original verified input with its original restore mode." >&2
       fi
@@ -88,18 +88,18 @@ require_command() {
 acquire_lifecycle_lock() {
   local wait_seconds=${1:-0}
   require_command flock
-  mkdir -p -- "$LUMORA_ROOT"
-  exec 9>>"$LUMORA_ROOT/.lifecycle.lock"
+  mkdir -p -- "$NOQUITLINGO_ROOT"
+  exec 9>>"$NOQUITLINGO_ROOT/.lifecycle.lock"
   if [[ "$wait_seconds" == 0 ]]; then
-    flock -n 9 || fail "Another lumora lifecycle command is already running."
+    flock -n 9 || fail "Another noquitlingo lifecycle command is already running."
   else
-    flock -w "$wait_seconds" 9 || fail "Timed out waiting for another lumora lifecycle command."
+    flock -w "$wait_seconds" 9 || fail "Timed out waiting for another noquitlingo lifecycle command."
   fi
 }
 
 usage() {
   cat <<'EOF'
-Usage: lumora <command> [options]
+Usage: noquitlingo <command> [options]
 
 Commands:
   version
@@ -129,7 +129,7 @@ pass. Run setup-admin in a terminal to do this later.
 --keep-maintenance holds ingress but still starts services, checks internal health
 and performs normal Release/image cleanup. --defer-start requires --keep-maintenance;
 it leaves managed writers stopped after selection/migrations and skips startup,
-all health checks and Release/image cleanup. Verify data, then run lumora resume.
+all health checks and Release/image cleanup. Verify data, then run noquitlingo resume.
 
 --retain-content is v2 SQL/Clip-only, same-host recovery. It attests that original
 local content, S3 objects and storage configuration remain available and unchanged.
@@ -222,8 +222,8 @@ ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,clip,podcast_transcription
 
   If you edited the file, recreate the App to load the new settings:
 
-    sudo lumora compose up -d --no-build --no-deps --force-recreate app
-    sudo lumora status
+    sudo noquitlingo compose up -d --no-build --no-deps --force-recreate app
+    sudo noquitlingo status
 
   In the app, review Settings → AI permissions. For voice conversations,
   also enable Settings → Beta features → Live Assistant.
@@ -305,7 +305,7 @@ set_release_link() {
   local target=$2
   validate_release_path "$target"
   local temporary
-  temporary="$LUMORA_ROOT/.$(basename "$link").tmp.$$"
+  temporary="$NOQUITLINGO_ROOT/.$(basename "$link").tmp.$$"
   rm -f -- "$temporary"
   ln -s "releases/$(basename "$target")" "$temporary"
   mv -Tf -- "$temporary" "$link"
@@ -359,7 +359,7 @@ load_image_archive() {
 runtime_satisfies() {
   local minimum=$1
   [[ "$minimum" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
-  [[ "$(printf '%s\n%s\n' "$minimum" "$LUMORA_VERSION" | sort -V | head -n 1)" == "$minimum" ]]
+  [[ "$(printf '%s\n%s\n' "$minimum" "$NOQUITLINGO_VERSION" | sort -V | head -n 1)" == "$minimum" ]]
 }
 
 fetch_release_file() {
@@ -394,7 +394,7 @@ fetch_stable_release() {
   openssl pkeyutl -verify -pubin -inkey "$key" -sigfile "$sig" -rawin -in "$document" \
     >/dev/null 2>&1 || fail "Could not verify the release index. Try again later."
   mapfile -t catalog < "$document"
-  [[ ${#catalog[@]} == 4 && "${catalog[0]}" == lumora-release-index-v1 && \
+  [[ ${#catalog[@]} == 4 && "${catalog[0]}" == noquitlingo-release-index-v1 && \
     "${catalog[1]}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && \
     "${catalog[2]}" =~ ^linux/amd64\ [0-9a-f]{64}\ [0-9a-f]{64}$ && \
     "${catalog[3]}" =~ ^linux/arm64\ [0-9a-f]{64}\ [0-9a-f]{64}$ ]] || fail "Invalid stable release index."
@@ -444,8 +444,8 @@ stage_release_descriptor() {
   fi
   case "$contract" in
     single-host-v1)
-      minimum=$(bootstrap_value "$STAGED_RELEASE" MINIMUM_LUMORA_VERSION) || fail "Invalid minimum NoQuitLingo runtime version."
-      runtime_satisfies "$minimum" || fail "Release $version requires lumora >= $minimum; installed: $LUMORA_VERSION."
+      minimum=$(bootstrap_value "$STAGED_RELEASE" MINIMUM_NOQUITLINGO_VERSION) || fail "Invalid minimum NoQuitLingo runtime version."
+      runtime_satisfies "$minimum" || fail "Release $version requires noquitlingo >= $minimum; installed: $NOQUITLINGO_VERSION."
       ;;
     self-host-v2) ;;
     *) fail "Unsupported runtime contract: $contract" ;;
@@ -510,11 +510,11 @@ metadata_validate_user_env() {
   local app_ref
   app_ref=$(bootstrap_value "$release" APP_IMAGE_REF)
   docker run --rm \
-    -v "$env_file:/config/lumora.env:ro" \
+    -v "$env_file:/config/noquitlingo.env:ro" \
     --entrypoint python \
     "$app_ref" \
     /app/scripts/self_host_metadata.py validate-env \
-    --env-file /config/lumora.env >/dev/null
+    --env-file /config/noquitlingo.env >/dev/null
 }
 
 metadata_validate_backup() {
@@ -781,7 +781,7 @@ release_for_revision() {
 
 run_bluegreen() {
   require_command python3
-  python3 "$RUNTIME_ROOT/scripts/bluegreen.py" --root "$LUMORA_ROOT" --runtime "$RUNTIME_ROOT" "$@"
+  python3 "$RUNTIME_ROOT/scripts/bluegreen.py" --root "$NOQUITLINGO_ROOT" --runtime "$RUNTIME_ROOT" "$@"
 }
 
 revision_is_compatible() {
@@ -940,21 +940,21 @@ configure_backup_schedule() {
   schedule=$(env_value "$USER_ENV" BACKUP_SCHEDULE || printf '%s' '0 2 * * *')
   project=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME || printf '%s' lumoralingo)
   [[ "$project" =~ ^[A-Za-z0-9_-]+$ ]] || fail "Invalid Compose project name for backup scheduling."
-  cron_root=${LUMORA_CRON_ROOT:-/etc/cron.d}
+  cron_root=${NOQUITLINGO_CRON_ROOT:-/etc/cron.d}
   cron_file="$cron_root/lumoralingo-$project"
   if [[ "$schedule" == disabled ]]; then
     rm -f -- "$cron_file"
     return
   fi
   validate_backup_schedule "$schedule" || fail "BACKUP_SCHEDULE must contain five numeric cron fields or disabled."
-  [[ "$LUMORA_ROOT$LUMORA_BIN_PATH" != *%* ]] || fail "Cron command paths cannot contain %."
+  [[ "$NOQUITLINGO_ROOT$NOQUITLINGO_BIN_PATH" != *%* ]] || fail "Cron command paths cannot contain %."
   mkdir -p -- "$cron_root" || return $?
   temporary="$cron_file.tmp.$$"
   {
     printf 'SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n'
-    printf '%s root LUMORA_ROOT=%q %q %s\n' "$schedule" "$LUMORA_ROOT" "$LUMORA_BIN_PATH" "$command"
+    printf '%s root NOQUITLINGO_ROOT=%q %q %s\n' "$schedule" "$NOQUITLINGO_ROOT" "$NOQUITLINGO_BIN_PATH" "$command"
     if [[ "$command" == 'pgbackrest backup --scheduled' ]]; then
-      printf '*/5 * * * * root LUMORA_ROOT=%q %q pgbackrest status --check --quiet\n' "$LUMORA_ROOT" "$LUMORA_BIN_PATH"
+      printf '*/5 * * * * root NOQUITLINGO_ROOT=%q %q pgbackrest status --check --quiet\n' "$NOQUITLINGO_ROOT" "$NOQUITLINGO_BIN_PATH"
     fi
   } > "$temporary" || return $?
   chmod 0644 "$temporary" || return $?
@@ -963,18 +963,18 @@ configure_backup_schedule() {
 
 require_backup_cleanup_complete() {
   [[ ! -f "$SHARED_ROOT/pgbackrest/cleanup-incomplete" ]] \
-    || fail "Off-host backup cleanup is incomplete; verify its worker has stopped, then use lumora pgbackrest cleanup-end --token <recorded-token> --worker-stopped --yes."
+    || fail "Off-host backup cleanup is incomplete; verify its worker has stopped, then use noquitlingo pgbackrest cleanup-end --token <recorded-token> --worker-stopped --yes."
 }
 
 require_backup_enable_complete() {
   [[ ! -f "$SHARED_ROOT/pgbackrest/enable-incomplete" ]] \
-    || fail "Online backup enablement is incomplete; retry lumora pgbackrest enable --passphrase-escrowed --yes before other lifecycle commands."
+    || fail "Online backup enablement is incomplete; retry noquitlingo pgbackrest enable --passphrase-escrowed --yes before other lifecycle commands."
 }
 
 start_application_services() {
   local release=$1
   require_backup_enable_complete
-  [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Content recovery is incomplete; retry lumora restore with the verified input and its original restore mode before starting App."
+  [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Content recovery is incomplete; retry noquitlingo restore with the verified input and its original restore mode before starting App."
   prepare_database_access "$release" || return $?
   # Retire any container scheduler left by an older runtime.
   compose_for "$release" stop backup-cron >/dev/null || return $?
@@ -1252,7 +1252,7 @@ generate_install_env() {
         DB_PASSWORD=*) line="DB_PASSWORD='$db_password'" ;;
         SECRET_KEY=*) line="SECRET_KEY='$secret_key'" ;;
         HTTP_BIND_ADDRESS=*) line=HTTP_BIND_ADDRESS=127.0.0.1 ;;
-        *) line=${line/"/opt/lumoralingo/shared/"/"$SHARED_ROOT/"} ;;
+        *) line=${line/"/opt/noquitlingo/shared/"/"$SHARED_ROOT/"} ;;
       esac
       printf '%s\n' "$line"
     done < "$template" > "$1"
@@ -1261,7 +1261,7 @@ generate_install_env() {
 
 cmd_setup_admin() {
   [[ $# == 0 ]] || fail 'setup-admin takes no arguments. Enter credentials only at the prompts.'
-  [[ -t 0 && -t 1 ]] || fail 'Run sudo lumora setup-admin in an interactive terminal.'
+  [[ -t 0 && -t 1 ]] || fail 'Run sudo noquitlingo setup-admin in an interactive terminal.'
   [[ ! -e "$MAINTENANCE_ROOT/enabled" && ! -e "$RECOVERY_INCOMPLETE" ]] || \
     fail 'Finish maintenance or recovery before creating an administrator.'
   local release
@@ -1296,7 +1296,7 @@ cmd_install() {
   [[ -z "$manifest" || -n "$env_file" ]] || fail "--env-file is required when installing a local Release."
   [[ -n "$manifest" || -z "$image_archive" ]] || fail "--image-archive requires a local Release."
   if [[ -e "$GUIDED_INSTALL_STATE" || -L "$GUIDED_INSTALL_STATE" ]]; then
-    (( argc == 0 )) || fail 'Use bare sudo lumora install to check a pending guided setup.'
+    (( argc == 0 )) || fail 'Use bare sudo noquitlingo install to check a pending guided setup.'
     # shellcheck source=deploy/self-host/scripts/guided-install.sh
     source "$RUNTIME_ROOT/scripts/guided-install.sh"
     resume_guided_connection
@@ -1311,10 +1311,10 @@ cmd_install() {
   fi
   [[ -n "$manifest" ]] || require_online_release_source
   prepare_common_tools
-  mkdir -p -- "$LUMORA_ROOT" "$RELEASES_ROOT"
-  stage_release_descriptor "$manifest" "$LUMORA_ROOT"
+  mkdir -p -- "$NOQUITLINGO_ROOT" "$RELEASES_ROOT"
+  stage_release_descriptor "$manifest" "$NOQUITLINGO_ROOT"
   if [[ -z "$env_file" ]]; then
-    env_file="$STAGE_PARENT/lumora.env"
+    env_file="$STAGE_PARENT/noquitlingo.env"
     generated_env=true
     if (( argc == 0 )) && [[ -t 0 && -t 1 ]]; then
       [[ ! -e "$SHARED_ROOT" && ! -L "$SHARED_ROOT" ]] || \
@@ -1441,7 +1441,7 @@ cmd_update() {
   validate_release_path "$source"
   verify_release_images_present "$source"
   metadata_validate_user_env "$source" "$USER_ENV"
-  stage_release_descriptor "$manifest" "$LUMORA_ROOT"
+  stage_release_descriptor "$manifest" "$NOQUITLINGO_ROOT"
   local source_version target_version source_revision target_revision source_pg_major target_pg_major actual_revision
   local active_postgres_version active_postgres_major
   source_version=$(bootstrap_value "$source" RELEASE_VERSION)
@@ -1542,7 +1542,7 @@ cmd_update() {
     echo "Staged NoQuitLingo $target_version; application startup is deferred."
     echo "Maintenance remains enabled; managed writers remain stopped."
     echo "Health checks and Release/image cleanup were not run."
-    echo "After authorized offline work and independent data verification, run: lumora resume"
+    echo "After authorized offline work and independent data verification, run: noquitlingo resume"
     return 0
   fi
   start_application_services "$target"
@@ -1556,7 +1556,7 @@ cmd_update() {
   if [[ "$keep_maintenance" == true ]]; then
     echo "Updated NoQuitLingo to $target_version; maintenance remains enabled."
     echo "Internal health passed. Ingress verification and resume are still pending."
-    echo "After offline migration and independent data gates pass, run: lumora resume"
+    echo "After offline migration and independent data gates pass, run: noquitlingo resume"
   else
     echo "Updated NoQuitLingo to $target_version."
   fi
@@ -1565,7 +1565,7 @@ cmd_update() {
 cmd_drain() {
   local timeout=300
   if [[ $# -gt 0 ]]; then
-    [[ $# -eq 2 && "$1" == --timeout && "$2" =~ ^[1-9][0-9]*$ ]] || fail "Usage: lumora drain [--timeout SECONDS]"
+    [[ $# -eq 2 && "$1" == --timeout && "$2" =~ ^[1-9][0-9]*$ ]] || fail "Usage: noquitlingo drain [--timeout SECONDS]"
     timeout=$2
   fi
   run_bluegreen --timeout "$timeout"
@@ -1678,7 +1678,7 @@ cmd_backup() {
   elif [[ $# -eq 2 && "$1" == --defer-start && "$2" == --yes ]]; then
     defer_start=true
   elif [[ $# -ne 0 ]]; then
-    fail "Usage: lumora backup [--scheduled | --defer-start --yes]"
+    fail "Usage: noquitlingo backup [--scheduled | --defer-start --yes]"
   fi
   prepare_common_tools
   ensure_runtime_postgres_identity
@@ -1707,7 +1707,7 @@ cmd_backup() {
   create_backup "$release" "$label" "$identity_release"
   cleanup_backup_retention "$LAST_BACKUP"
   if [[ "$defer_start" == true ]]; then
-    echo "Verified backup: $LAST_BACKUP. Managed writers remain stopped. Verify offline work, then run lumora resume."
+    echo "Verified backup: $LAST_BACKUP. Managed writers remain stopped. Verify offline work, then run noquitlingo resume."
     return 0
   fi
   if [[ ${#running_services[@]} -gt 0 ]]; then
@@ -1806,7 +1806,7 @@ cmd_restore() {
     shift
   done
   [[ -n "$backup" ]] || fail \
-    "Usage: lumora restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only | --retain-content] [--yes]"
+    "Usage: noquitlingo restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only | --retain-content] [--yes]"
   [[ "$database_only" != true || "$retain_content" != true ]] || fail "--retain-content and --database-only are mutually exclusive."
   if [[ "$retain_content" == true && -f "$LOCAL_RECOVERY" ]]; then
     fail "--retain-content is unavailable after local recovery; it cannot undo local content rebinding. Do not remove recovery markers."
@@ -1850,7 +1850,7 @@ cmd_restore() {
   if [[ ! -d "$target" ]]; then
     [[ -n "$release_manifest" ]] || fail \
       "Release $target_version is not installed; provide --release."
-    stage_release_descriptor "$release_manifest" "$LUMORA_ROOT"
+    stage_release_descriptor "$release_manifest" "$NOQUITLINGO_ROOT"
     [[ "$(bootstrap_value "$STAGED_RELEASE" RELEASE_VERSION)" == "$target_version" ]] || fail \
       "Release manifest does not match backup Release $target_version."
     ensure_release_images "$STAGED_RELEASE"
@@ -1927,7 +1927,7 @@ cmd_restore() {
     wait_for_service "$target" app 180 || fail "Restored App health failed."
     wait_for_service "$target" dictionary-service 180 || fail "Restored dictionary health failed."
     echo "Restored $backup and selected $target_version; maintenance remains enabled."
-    echo "Verify authenticated learning/content/audio flows, then run lumora resume."
+    echo "Verify authenticated learning/content/audio flows, then run noquitlingo resume."
   else
     echo "Imported database-only recovery; maintenance and the incomplete marker remain enabled."
   fi
@@ -2048,7 +2048,7 @@ cmd_status() {
     else
       printf '  "source_dirty": null,\n'
     fi
-    printf '  "lumora_version": "%s",\n' "$(json_escape "$LUMORA_VERSION")"
+    printf '  "noquitlingo_version": "%s",\n' "$(json_escape "$NOQUITLINGO_VERSION")"
     printf '  "platform": "%s",\n' "$(json_escape "$platform")"
     printf '  "maintenance": %s,\n' "$maintenance"
     printf '  "expected_app_image_id": "%s",\n' "$(json_escape "$expected_app_id")"
@@ -2081,11 +2081,11 @@ cmd_status() {
     echo "Previous Release: ${previous_version:-none}"
     echo "Source commit:    ${source_commit:-unavailable}"
     echo "Source dirty:     ${source_dirty:-unknown}"
-    echo "Runtime version:  $LUMORA_VERSION"
+    echo "Runtime version:  $NOQUITLINGO_VERSION"
     echo "Platform:         $platform"
     echo "Maintenance:      $maintenance"
     if [[ -f "$ROUTING_ROOT/pending.json" ]]; then
-      echo "Backend deployment is pending; continue with: lumora drain"
+      echo "Backend deployment is pending; continue with: noquitlingo drain"
     fi
     echo "App image ID:     ${observed_app_id:-unavailable} (expected $expected_app_id)"
     echo "Gateway image ID: ${observed_gateway_id:-unavailable} (expected $expected_gateway_id)"
@@ -2134,14 +2134,14 @@ cleanup_backup_retention() {
 cmd_cleanup() {
   [[ $# -eq 0 ]] || fail "cleanup accepts no arguments."
   cleanup_releases
-  rm -rf -- "$LUMORA_ROOT"/.release.* 2>/dev/null || true
+  rm -rf -- "$NOQUITLINGO_ROOT"/.release.* 2>/dev/null || true
   cleanup_backup_retention
   echo "NoQuitLingo cleanup complete."
 }
 
 cmd_version() {
   [[ $# -eq 0 ]] || fail "version accepts no arguments."
-  echo "$LUMORA_VERSION"
+  echo "$NOQUITLINGO_VERSION"
 }
 
 cmd_reload_tls() {
@@ -2192,8 +2192,8 @@ main() {
       if [[ ${1:-} != status ]]; then
         if [[ ${1:-} == backup && ${2:-} == --scheduled ]]; then
           require_command flock
-          mkdir -p -- "$LUMORA_ROOT"
-          exec 9>>"$LUMORA_ROOT/.lifecycle.lock"
+          mkdir -p -- "$NOQUITLINGO_ROOT"
+          exec 9>>"$NOQUITLINGO_ROOT/.lifecycle.lock"
           if ! flock -n 9; then
             echo '{"status":"skipped","reason":"lifecycle_busy"}'
             return
@@ -2217,7 +2217,7 @@ main() {
   if [[ -f "$ROUTING_ROOT/pending.json" ]]; then
     case "$subcommand:${1:-}" in
       status:*|version:*|drain:*|compose:ps|compose:logs|compose:top|compose:config) ;;
-      *) fail "A backend deployment is unfinished; use lumora status and lumora drain before other lifecycle changes." ;;
+      *) fail "A backend deployment is unfinished; use noquitlingo status and noquitlingo drain before other lifecycle changes." ;;
     esac
   fi
   case "$subcommand:${1:-}" in
@@ -2239,12 +2239,12 @@ main() {
         if cmd_setup_admin; then
           printf '\n✓ NoQuitLingo is ready!\n\n'
           print_getting_started_guide
-          printf '\nShow this guide again: sudo lumora guide\n'
+          printf '\nShow this guide again: sudo noquitlingo guide\n'
         else
-          warn 'NoQuitLingo is installed, but admin setup did not finish. Retry with sudo lumora setup-admin.'
+          warn 'NoQuitLingo is installed, but admin setup did not finish. Retry with sudo noquitlingo setup-admin.'
         fi
       else
-        echo 'To create your first administrator, run sudo lumora setup-admin in a terminal.'
+        echo 'To create your first administrator, run sudo noquitlingo setup-admin in a terminal.'
       fi
       ;;
     setup-admin) cmd_setup_admin "$@" ;;

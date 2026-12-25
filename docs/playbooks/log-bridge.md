@@ -63,13 +63,13 @@ details remain on stdout.
 Trace one production request:
 
 ```bash
-lumora compose logs --since 30m app | grep '<request-id>'
+noquitlingo compose logs --since 30m app | grep '<request-id>'
 ```
 
 Search by stable event or error code when the request ID is not yet known:
 
 ```bash
-lumora compose logs --since 30m app | grep 'COLLOCATION_PROVIDER_OUTPUT_INVALID'
+noquitlingo compose logs --since 30m app | grep 'COLLOCATION_PROVIDER_OUTPUT_INVALID'
 ```
 
 ## Optional backend-only Sentry errors

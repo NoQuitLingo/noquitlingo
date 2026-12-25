@@ -19,25 +19,25 @@ https://github.com/user-attachments/assets/c568cdc0-def6-45c3-8be7-404d5d4f50ee
 **1. 下载安装脚本。** 在服务器上进入有写入权限的目录，从 GitHub 下载[安装脚本](https://github.com/NoQuitLingo/noquitlingo/blob/self-host-downloads/install.sh)：
 
 ```bash
-curl --fail --output lumora-install.sh \
+curl --fail --output noquitlingo-install.sh \
   https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/self-host-downloads/install.sh
 ```
 
-**2. 安装 `lumora` 命令。** 下载完成后，可以先查看 `lumora-install.sh` 的内容，然后在同一目录下运行：
+**2. 安装 `noquitlingo` 命令。** 下载完成后，可以先查看 `noquitlingo-install.sh` 的内容，然后在同一目录下运行：
 
 ```bash
-sudo bash lumora-install.sh
+sudo bash noquitlingo-install.sh
 ```
 
 **3. 启动 NoQuitLingo。** 在同一台服务器上运行以下命令，按提示配置 HTTPS：
 
 ```bash
-sudo lumora install
+sudo noquitlingo install
 ```
 
-如果提示输入 HTTPS 端口，请填写一个空闲端口，或直接按回车键让 `lumora` 自动选择。在防火墙中放行该端口。复制 `Server address:` 后显示的完整 HTTPS 地址，包括端口号（如有）。
+如果提示输入 HTTPS 端口，请填写一个空闲端口，或直接按回车键让 `noquitlingo` 自动选择。在防火墙中放行该端口。复制 `Server address:` 后显示的完整 HTTPS 地址，包括端口号（如有）。
 
-**4. 创建管理员账号。** 输入邮箱地址，再输入两次新密码。默认不需要验证邮箱，创建后即可登录。若要跳过这一步，在提示输入邮箱时直接按回车键，稍后再运行 `sudo lumora setup-admin`。
+**4. 创建管理员账号。** 输入邮箱地址，再输入两次新密码。默认不需要验证邮箱，创建后即可登录。若要跳过这一步，在提示输入邮箱时直接按回车键，稍后再运行 `sudo noquitlingo setup-admin`。
 
 ### 连接服务器
 
@@ -49,7 +49,7 @@ sudo lumora install
 
 ### 更新服务器
 
-在服务器上运行 `sudo lumora update`。该命令会检查是否有已签名的稳定版本，如有新版本则自动安装。
+在服务器上运行 `sudo noquitlingo update`。该命令会检查是否有已签名的稳定版本，如有新版本则自动安装。
 
 服务器指南还介绍了如何[备份与回滚](deploy/self-host/README.md#rollback-backup-and-restore)，以及如何[手动或离线安装](deploy/self-host/README.md#manual-offline-and-unattended-installs)。
 

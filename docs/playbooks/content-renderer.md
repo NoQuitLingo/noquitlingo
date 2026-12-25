@@ -152,8 +152,8 @@ restart the backend:
 uv run python scripts/clear_collocation_cache.py --yes
 ```
 
-For Self-host, run the script through `sudo lumora compose exec -T app ...`,
-restart App, and verify `sudo lumora status`.
+For Self-host, run the script through `sudo noquitlingo compose exec -T app ...`,
+restart App, and verify `sudo noquitlingo status`.
 
 ### Reading Highlight Continuity
 

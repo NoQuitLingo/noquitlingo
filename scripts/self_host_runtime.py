@@ -17,7 +17,7 @@ RUNTIME_VERSION_PATH = (RUNTIME_SOURCE / "runtime-version").as_posix()
 _PREPUBLIC_VERSION_COMMIT = b"79039ffbf32c4c80a13b3ed177094b2b18977640"
 INSTALLED_RUNTIME_FILES = (
     "runtime-version",
-    "lumora",
+    "noquitlingo",
     "compose.rolling.yml",
     "compose.gateway-blue.yml",
     "compose.gateway-green.yml",

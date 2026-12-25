@@ -1,9 +1,9 @@
 # Online PostgreSQL backups and physical recovery exports
 
-Runtime 2.4.0 adds an opt-in `lumora pgbackrest` command family for PostgreSQL 17.
+Runtime 2.4.0 adds an opt-in `noquitlingo pgbackrest` command family for PostgreSQL 17.
 It uses pgBackRest 2.58.0, encrypted S3 storage, zstd compression, daily full
 backups and continuous WAL archiving. Routine backups keep App running. The
-existing `lumora backup` and SQL/content restore commands retain their safety
+existing `noquitlingo backup` and SQL/content restore commands retain their safety
 and maintenance behavior, including during schema changes.
 
 This is a database recovery layer. A physical backup includes the cluster's
@@ -19,10 +19,10 @@ With the default installation root, the files have separate purposes:
 
 | File                                                              | Purpose                                                                                                                                                  |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/opt/lumoralingo/shared/.env`                                    | Existing host/application settings, including `BACKUP_SCHEDULE`. No S3 input-file path variable is needed here.                                          |
+| `/opt/noquitlingo/shared/.env`                                    | Existing host/application settings, including `BACKUP_SCHEDULE`. No S3 input-file path variable is needed here.                                          |
 | `/private/.env.s3` (example)                                      | Private input to `configure --s3-env-file`. The name and directory are operator choices; it may also live at `shared/.env.s3`. Keep permissions at 0600. |
-| `/opt/lumoralingo/shared/pgbackrest/config/pgbackrest.conf`       | Generated repository configuration used by later backups and WAL archiving.                                                                              |
-| `/opt/lumoralingo/shared/pgbackrest/config/repository-passphrase` | Generated encryption passphrase; preserve it securely off-host together with recovery configuration.                                                     |
+| `/opt/noquitlingo/shared/pgbackrest/config/pgbackrest.conf`       | Generated repository configuration used by later backups and WAL archiving.                                                                              |
+| `/opt/noquitlingo/shared/pgbackrest/config/repository-passphrase` | Generated encryption passphrase; preserve it securely off-host together with recovery configuration.                                                     |
 
 Configure the schedule in the existing `shared/.env` before enabling:
 
@@ -74,7 +74,7 @@ rule on a shared application bucket.
 
 ```bash
 sudo chmod 0600 /private/.env.s3
-sudo lumora pgbackrest configure \
+sudo noquitlingo pgbackrest configure \
   --s3-env-file /private/.env.s3 \
   --repo-path /lumoralingo/postgres-backups/your-installation-unique-id \
   --image lumoralingo/pgbackrest:17.11-2.58.0 \
@@ -101,7 +101,7 @@ raw storage errors into shared logs or reports.
 B2 backup keys scoped to `backups/` use a separate, installation-unique path:
 
 ```bash
-sudo lumora pgbackrest configure \
+sudo noquitlingo pgbackrest configure \
   --s3-env-file /private/.env.backups \
   --repo-path /backups/postgres/your-installation-unique-id \
   --image lumoralingo/pgbackrest:17.11-2.58.0 \
@@ -146,7 +146,7 @@ flowchart LR
 ```
 
 Automatic expiration is **disabled by default** for new configurations:
-`lumora pgbackrest configure` writes `expire-auto=n` in the generated private
+`noquitlingo pgbackrest configure` writes `expire-auto=n` in the generated private
 `pgbackrest.conf`. `--no-auto-expire` remains accepted as an explicit choice.
 To opt into automatic expiration on production, pass `--auto-expire`; production
 repository credentials must then permit retention cleanup.
@@ -191,7 +191,7 @@ SSH is noninteractive and requires an already trusted host key. The trusted
 machine must have the exact PostgreSQL/pgBackRest image selected on production
 loaded locally; the script does not pull or build an image automatically.
 
-The script first reserves cleanup through `lumora pgbackrest cleanup-begin`.
+The script first reserves cleanup through `noquitlingo pgbackrest cleanup-begin`.
 Production must have a healthy matching backup and automatic expiration disabled.
 The reservation blocks conflicting lifecycle operations and scheduled backups,
 but does not stop App or continuous WAL archiving. Cleanup runs in a local,
@@ -208,7 +208,7 @@ available. After independently verifying that the named off-host cleanup
 container has stopped, an administrator may release the recorded reservation:
 
 ```bash
-sudo lumora pgbackrest cleanup-end \
+sudo noquitlingo pgbackrest cleanup-end \
   --token <recorded-token> --worker-stopped --yes
 ```
 
@@ -223,11 +223,11 @@ Keep the cleanup job's credentials and schedule outside production.
 After escrow and a maintenance window are arranged:
 
 ```bash
-sudo lumora pgbackrest enable --passphrase-escrowed --yes
-sudo lumora pgbackrest backup
-sudo lumora pgbackrest status
-sudo lumora pgbackrest status --check
-sudo lumora pgbackrest check
+sudo noquitlingo pgbackrest enable --passphrase-escrowed --yes
+sudo noquitlingo pgbackrest backup
+sudo noquitlingo pgbackrest status
+sudo noquitlingo pgbackrest status --check
+sudo noquitlingo pgbackrest check
 ```
 
 The first enable needs a maintenance window because changing PostgreSQL's
@@ -291,9 +291,9 @@ Choose the full backup label from `status`, or use the repository-only command
 when PostgreSQL is unavailable:
 
 ```bash
-sudo lumora pgbackrest info
+sudo noquitlingo pgbackrest info
 # Inspect the repository as it existed before damaged/hidden latest metadata:
-sudo lumora pgbackrest info --repo-target-time 2026-11-11T11:00:00Z
+sudo noquitlingo pgbackrest info --repo-target-time 2026-11-11T11:00:00Z
 ```
 
 `info` uses an offline tool container and does not connect to PostgreSQL, change
@@ -302,7 +302,7 @@ configuration are still required. A restore destination must be a new path below
 `BACKUP_ROOT/physical-exports`; it is separate from live PGDATA:
 
 ```bash
-sudo lumora pgbackrest restore \
+sudo noquitlingo pgbackrest restore \
   --set 20261111-020000F \
   --target 2026-11-11T10:30:00Z \
   --destination /your-backup-root/physical-exports/incident-001

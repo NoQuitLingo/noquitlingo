@@ -9,7 +9,7 @@ description: Deploy and operate the standalone mihomo egress proxy and MetaCubeX
 
 Deploy the proxy outside the NoQuitLingo installation and connect the App to it
 through the explicit `PROXY_URL` setting. The proxy is operator-owned state: a
-normal `lumora install`, update, rollback, restore, or cleanup must not create,
+normal `noquitlingo install`, update, rollback, restore, or cleanup must not create,
 upgrade, or remove it.
 
 The default deployment uses:
@@ -44,7 +44,7 @@ not a read-only metrics endpoint.
 ## 1. Prepare The Host Directory
 
 The examples use `/opt/proxy-client`, deliberately outside
-`/opt/lumoralingo`:
+`/opt/noquitlingo`:
 
 ```bash
 sudo install -d -m 700 -o "$USER" -g "$USER" \
@@ -336,7 +336,7 @@ silently substitute either architecture into this default Compose file.
 Edit the installed Self-host environment:
 
 ```bash
-sudoedit /opt/lumoralingo/shared/.env
+sudoedit /opt/noquitlingo/shared/.env
 ```
 
 Set an explicit authenticated proxy URL. The generated hexadecimal password is
@@ -364,9 +364,9 @@ Use the actual `DOCKER_BRIDGE_IP` and `PROXY_HOST_PORT` from the proxy project's
 Recreate only the App so Compose reloads the edited environment:
 
 ```bash
-sudo lumora compose config --quiet
-sudo lumora compose up -d --no-build --no-deps --force-recreate app
-sudo lumora status
+sudo noquitlingo compose config --quiet
+sudo noquitlingo compose up -d --no-build --no-deps --force-recreate app
+sudo noquitlingo status
 ```
 
 `docker restart` and `docker compose restart` do not reload an env file.
@@ -404,7 +404,7 @@ Replace the bridge address and port when they differ. Expect `HTTP 204`.
 ### Proxy egress from the NoQuitLingo App container
 
 ```bash
-sudo lumora compose exec -T app sh -lc \
+sudo noquitlingo compose exec -T app sh -lc \
   'curl --fail --show-error --silent --proxy "$PROXY_URL" \
     --output /dev/null --write-out "HTTP %{http_code}\n" \
     https://www.gstatic.com/generate_204'
@@ -414,7 +414,7 @@ Expect `HTTP 204`. This proves basic egress but does not exercise podcast URL
 pinning. Run the production RSS transport through the same fixed-IP/SNI path:
 
 ```bash
-sudo lumora compose exec -T app python - <<'PY'
+sudo noquitlingo compose exec -T app python - <<'PY'
 import asyncio
 
 from app.services.content.podcast.podcast_feed_fetch import BoundedPodcastFeedFetcher

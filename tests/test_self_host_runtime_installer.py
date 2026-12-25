@@ -11,14 +11,14 @@ import pytest
 
 RUNTIME_SOURCE = Path("deploy/self-host").resolve()
 INSTALLER = RUNTIME_SOURCE / "install-runtime.sh"
-LUMORA = RUNTIME_SOURCE / "lumora"
+LUMORA = RUNTIME_SOURCE / "noquitlingo"
 
 
 def _write_sourceable_lumora(tmp_path: Path) -> Path:
     source = LUMORA.read_text(encoding="utf-8")
     entrypoint = '\nmain "$@"'
     assert source.count(entrypoint) == 1
-    library = tmp_path / "lumora-library"
+    library = tmp_path / "noquitlingo-library"
     library.write_text(source.rsplit(entrypoint, 1)[0] + "\n", encoding="utf-8")
     return library
 
@@ -28,7 +28,7 @@ def test_runtime_source_contains_host_management_files_only() -> None:
 
     for required in (
         "runtime-version",
-        "lumora",
+        "noquitlingo",
         "compose.yml",
         "compose.https.yml",
         "compose.guided.yml",
@@ -130,8 +130,8 @@ def test_cross_revision_update_uses_target_backup_validator(tmp_path: Path) -> N
     target_release = "/releases/target"
     environment = {
         **os.environ,
-        "LUMORA_ROOT": str(tmp_path / "lumora"),
-        "LUMORA_RUNTIME_ROOT": str(RUNTIME_SOURCE),
+        "NOQUITLINGO_ROOT": str(tmp_path / "noquitlingo"),
+        "NOQUITLINGO_RUNTIME_ROOT": str(RUNTIME_SOURCE),
         "TEST_BACKUP_ROOT": str(backup_root),
         "TEST_VALIDATOR_RESULT": str(validator_result),
     }
@@ -217,8 +217,8 @@ cleanup_backup_retention "$TEST_LATEST_BACKUP"
         ["bash", "-c", script, "lumora-test", str(library)],
         env={
             **os.environ,
-            "LUMORA_ROOT": str(tmp_path / "lumora"),
-            "LUMORA_RUNTIME_ROOT": str(RUNTIME_SOURCE),
+            "NOQUITLINGO_ROOT": str(tmp_path / "noquitlingo"),
+            "NOQUITLINGO_RUNTIME_ROOT": str(RUNTIME_SOURCE),
             "TEST_BACKUP_ROOT": str(backup_root),
             "TEST_COMPLETE_BACKUP": str(backup_root / names[1]),
             "TEST_LATEST_BACKUP": str(backup_root / names[2]),
@@ -260,8 +260,8 @@ fi
         ["bash", "-c", script, "lumora-test", str(library)],
         env={
             **os.environ,
-            "LUMORA_ROOT": str(tmp_path / "lumora"),
-            "LUMORA_RUNTIME_ROOT": str(RUNTIME_SOURCE),
+            "NOQUITLINGO_ROOT": str(tmp_path / "noquitlingo"),
+            "NOQUITLINGO_RUNTIME_ROOT": str(RUNTIME_SOURCE),
             "TEST_FAILURE": failure,
             "TEST_EXPECTED": "17" if failure == "render" else "18",
             "TEST_COMMANDS": str(commands),
@@ -279,12 +279,12 @@ fi
     os.name == "nt", reason="The runtime installer targets Linux hosts."
 )
 def test_runtime_installer_activates_versioned_cli(tmp_path: Path) -> None:
-    root = tmp_path / "lumora"
-    binary = tmp_path / "bin" / "lumora"
+    root = tmp_path / "noquitlingo"
+    binary = tmp_path / "bin" / "noquitlingo"
     environment = {
         **os.environ,
-        "LUMORA_ROOT": str(root),
-        "LUMORA_BIN_PATH": str(binary),
+        "NOQUITLINGO_ROOT": str(root),
+        "NOQUITLINGO_BIN_PATH": str(binary),
     }
 
     result = subprocess.run(
@@ -323,12 +323,12 @@ def test_runtime_installer_activates_versioned_cli(tmp_path: Path) -> None:
     os.name == "nt", reason="The runtime installer targets Linux hosts."
 )
 def test_runtime_installer_refuses_same_version_content_drift(tmp_path: Path) -> None:
-    root = tmp_path / "lumora"
-    binary = tmp_path / "bin" / "lumora"
+    root = tmp_path / "noquitlingo"
+    binary = tmp_path / "bin" / "noquitlingo"
     environment = {
         **os.environ,
-        "LUMORA_ROOT": str(root),
-        "LUMORA_BIN_PATH": str(binary),
+        "NOQUITLINGO_ROOT": str(root),
+        "NOQUITLINGO_BIN_PATH": str(binary),
     }
     first = subprocess.run(
         ["bash", str(INSTALLER), str(RUNTIME_SOURCE)],
@@ -377,8 +377,8 @@ def test_runtime_preflight_detects_template_conflict_before_install(
     root = tmp_path / "target runtime"
     environment = {
         **os.environ,
-        "LUMORA_ROOT": str(root),
-        "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
+        "NOQUITLINGO_ROOT": str(root),
+        "NOQUITLINGO_BIN_PATH": str(tmp_path / "bin" / "noquitlingo"),
     }
 
     def local_bash(runner, command, *, privileged, capture_output, **kwargs):
@@ -426,12 +426,12 @@ def test_runtime_preflight_detects_template_conflict_before_install(
     os.name == "nt", reason="The runtime installer targets Linux hosts."
 )
 def test_runtime_installer_ignores_line_ending_only_drift(tmp_path: Path) -> None:
-    root = tmp_path / "lumora"
-    binary = tmp_path / "bin" / "lumora"
+    root = tmp_path / "noquitlingo"
+    binary = tmp_path / "bin" / "noquitlingo"
     environment = {
         **os.environ,
-        "LUMORA_ROOT": str(root),
-        "LUMORA_BIN_PATH": str(binary),
+        "NOQUITLINGO_ROOT": str(root),
+        "NOQUITLINGO_BIN_PATH": str(binary),
     }
     first = subprocess.run(
         ["bash", str(INSTALLER), str(RUNTIME_SOURCE)],
@@ -462,12 +462,12 @@ def test_runtime_installer_ignores_line_ending_only_drift(tmp_path: Path) -> Non
     os.name == "nt", reason="The runtime installer targets Linux hosts."
 )
 def test_runtime_installer_keeps_newer_active_runtime(tmp_path: Path) -> None:
-    root = tmp_path / "lumora"
-    binary = tmp_path / "bin" / "lumora"
+    root = tmp_path / "noquitlingo"
+    binary = tmp_path / "bin" / "noquitlingo"
     environment = {
         **os.environ,
-        "LUMORA_ROOT": str(root),
-        "LUMORA_BIN_PATH": str(binary),
+        "NOQUITLINGO_ROOT": str(root),
+        "NOQUITLINGO_BIN_PATH": str(binary),
     }
     first = subprocess.run(
         ["bash", str(INSTALLER), str(RUNTIME_SOURCE)],

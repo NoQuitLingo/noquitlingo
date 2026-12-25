@@ -31,7 +31,7 @@ ALLOW_REGISTRATION=true
 
 - Keep runtime app settings in the project root `.env`.
 - Self-host operators start from `deploy/self-host/.env.example`; the installed
-  user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
+  user-owned configuration lives at `/opt/noquitlingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
 ## Optional Backend Error Reporting
@@ -122,7 +122,7 @@ Keep signup closed while deploying the backend and compatible Web/Mobile
 clients. Qualify real-token success followed by replay rejection before opening
 it. Production must not allow `localhost`/`127.0.0.1` or dummy keys. Preserve
 the widget's existing pre-clearance setting. For installed Self-host, edit
-`/opt/lumoralingo/shared/.env` and recreate App using the reload command below;
+`/opt/noquitlingo/shared/.env` and recreate App using the reload command below;
 a container restart alone does not reload configuration.
 
 Focused checks:
@@ -316,7 +316,7 @@ live credentials and must not be persisted. See
 `docs/playbooks/content-upload.md` for lifecycle, recovery, privacy, and
 coordinated backup requirements.
 
-For installed Self-host, edit `/opt/lumoralingo/shared/.env` and recreate App;
+For installed Self-host, edit `/opt/noquitlingo/shared/.env` and recreate App;
 `docker restart` does not apply changed limits.
 
 ## Unified LLM Endpoints and Fallback
@@ -386,11 +386,11 @@ or user text. Enable request bodies only for a bounded diagnostic window, then
 disable the setting again.
 
 For an installed Self-host environment, edit
-`/opt/lumoralingo/shared/.env` and recreate only App so Compose reloads it:
+`/opt/noquitlingo/shared/.env` and recreate only App so Compose reloads it:
 
 ```bash
-sudo lumora compose up -d --no-build --no-deps --force-recreate app
-sudo lumora status
+sudo noquitlingo compose up -d --no-build --no-deps --force-recreate app
+sudo noquitlingo status
 ```
 
 ## Collocation Admission
@@ -711,8 +711,8 @@ Container environment is fixed when the container is created. Neither
 an installed Self-host change with:
 
 ```bash
-sudo lumora compose up -d --no-build --no-deps --force-recreate app
-sudo lumora status
+sudo noquitlingo compose up -d --no-build --no-deps --force-recreate app
+sudo noquitlingo status
 ```
 
 ## Client Policy: Podcast Audio and Beta Features
@@ -739,7 +739,7 @@ The [shared capability response](api-client.md#backend-capabilities) advertises
 response does not grant either opt-in. The server also enforces relay denial.
 
 Restart the backend after editing the environment. On installed Self-host, edit
-`/opt/lumoralingo/shared/.env` and [recreate App](#self-host-quoting-and-reload-semantics);
+`/opt/noquitlingo/shared/.env` and [recreate App](#self-host-quoting-and-reload-semantics);
 restarting the existing container is not enough. Reload or relaunch the client
 for an immediate policy refresh.
 

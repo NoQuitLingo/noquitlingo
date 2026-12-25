@@ -7,13 +7,13 @@ description: Recover a failed Self-host update, rollback, restore, or interrupte
 
 ## Safety Rules
 
-- Keep `/opt/lumoralingo/shared/maintenance/enabled` in place until Release,
+- Keep `/opt/noquitlingo/shared/maintenance/enabled` in place until Release,
   database revision, images, and health agree.
 - Never copy over a live PostgreSQL data directory.
 - Never delete Docker volumes, protected paths, or the printed safety backup.
 - Never run global `docker system prune` during recovery.
 - Never edit `release-bootstrap.env` or `release-manifest.json`.
-- Use `lumora compose`, not a bare Compose command.
+- Use `noquitlingo compose`, not a bare Compose command.
 
 For optional Runtime 2.4.0 physical backups, use the
 [online PostgreSQL backup runbook](postgres-online-backup.md). Its restore command
@@ -24,12 +24,12 @@ these recovery gates.
 ## Capture State
 
 ```bash
-sudo lumora status
-sudo lumora status --json > /root/lumora-recovery-status.json
-sudo readlink -f /opt/lumoralingo/current
-sudo readlink -f /opt/lumoralingo/previous
-sudo lumora compose ps
-sudo lumora compose logs --tail=200 app dictionary-service gateway postgres
+sudo noquitlingo status
+sudo noquitlingo status --json > /root/lumora-recovery-status.json
+sudo readlink -f /opt/noquitlingo/current
+sudo readlink -f /opt/noquitlingo/previous
+sudo noquitlingo compose ps
+sudo noquitlingo compose logs --tail=200 app dictionary-service gateway postgres
 ```
 
 Do not include `shared/.env`, container environment, or secret-bearing logs in a
@@ -42,14 +42,14 @@ safety backup and reports its path. A complete backup restores the database and
 selects the App Release recorded by the backup.
 
 ```bash
-sudo lumora restore <printed-safety-backup.sql.gz> --yes
-sudo lumora status
+sudo noquitlingo restore <printed-safety-backup.sql.gz> --yes
+sudo noquitlingo status
 ```
 
 If the recorded Release was cleaned up:
 
 ```bash
-sudo lumora restore <printed-safety-backup.sql.gz> \
+sudo noquitlingo restore <printed-safety-backup.sql.gz> \
   --release <matching-release-manifest.json> \
   --image-archive <matching-images.tar.gz> --yes
 ```
@@ -61,7 +61,7 @@ unchanged original storage, see [Retained-content recovery](#retained-content-re
 
 ## Successful Deferred Update
 
-With Runtime 2.4.4+, `lumora update <release-manifest.json> --keep-maintenance
+With Runtime 2.4.4+, `noquitlingo update <release-manifest.json> --keep-maintenance
 --defer-start` deliberately succeeds with the target selected, any ordinary schema
 migration completed, maintenance enabled, and managed writers stopped. No target
 application startup, health checks, or Release/image cleanup have run. This is not
@@ -69,32 +69,32 @@ a failed deployment to repair, nor proof of application health. `--keep-maintena
 alone instead starts services, checks internal health and performs normal cleanup.
 
 Keep operator-managed/external writers stopped too. Perform the authorized offline
-work and independent data audits before normal `lumora resume`; do not manually
+work and independent data audits before normal `noquitlingo resume`; do not manually
 start App or remove maintenance to bypass this gate. No new recovery marker is
 created. Resume performs the existing full health gate without migrating SQL,
 rotating Releases or pruning retained descriptors/tags. Older artifacts remain
 available, including Releases outside `current`/`previous`; a later ordinary update
-or `lumora cleanup` can still remove them. If schema migration failed, use the
+or `noquitlingo cleanup` can still remove them. If schema migration failed, use the
 failed-update recovery below rather than treating it as a successful deferred gate.
 
 ## Paused Blue/Green Update
 
-Check `lumora status` for the deployment phase and observed Alembic revision.
+Check `noquitlingo status` for the deployment phase and observed Alembic revision.
 Migration errors and candidate startup errors leave ingress with the source App.
-Use `lumora drain` or the local helper's `--drain` to continue the recorded update.
+Use `noquitlingo drain` or the local helper's `--drain` to continue the recorded update.
 The host retries the upgrade from the recorded starting revision, proceeds to
 candidate startup at the recorded target revision, and stops for inspection if
 PostgreSQL reports another revision. A drain timeout after cutover keeps new
 traffic on the candidate while old requests and work finish.
 
-After a completed blue/green cutover, `lumora rollback` can switch back to the
+After a completed blue/green cutover, `noquitlingo rollback` can switch back to the
 recorded compatible App while preserving the expanded schema and data.
 
 ## Failed Update
 
 On Runtime 2.5.10+, `Automatically restored NoQuitLingo …` means the previous
 Release passed its health checks and is serving again.
-The failed update still returns a nonzero exit status. Use `lumora status` to
+The failed update still returns a nonzero exit status. Use `noquitlingo status` to
 confirm the selected Release and observed database revision before retrying.
 
 If automatic recovery is unavailable or fails, capture the selected Release,
@@ -103,21 +103,21 @@ a successful schema change, an interrupted command, an update begun in
 maintenance, or an explicit `--keep-maintenance` update.
 
 If the database matches `current`, inspect the service logs and correct the
-failure. Once the selected Release is ready to serve, use `lumora resume` to
+failure. Once the selected Release is ready to serve, use `noquitlingo resume` to
 start it and verify readiness and ingress:
 
 ```bash
-sudo lumora resume
-sudo lumora status
+sudo noquitlingo resume
+sudo noquitlingo status
 ```
 
 If the database still matches `previous` and that Release is the intended
-recovery target, `lumora rollback` can start it with the existing database.
+recovery target, `noquitlingo rollback` can start it with the existing database.
 Check the observed revision and run the dry run before applying:
 
 ```bash
-sudo lumora rollback --dry-run
-sudo lumora rollback --yes
+sudo noquitlingo rollback --dry-run
+sudo noquitlingo rollback --yes
 ```
 
 For a failed migration with an intermediate revision or incompatible schema,
@@ -131,7 +131,7 @@ already have changed data, do not infer state from symlinks alone. Restore the
 printed pre-rollback backup to return to its exact newer Release:
 
 ```bash
-sudo lumora restore <pre-rollback-backup.sql.gz> --yes
+sudo noquitlingo restore <pre-rollback-backup.sql.gz> --yes
 ```
 
 If the downgrade completed and only previous-Release startup failed, inspect
@@ -187,7 +187,7 @@ after normal authenticated login, retained learning-state comparisons, content
 reads and audio Range access pass may the recovered installation reopen. Never
 point a disposable restore at the production S3 credentials or start App while
 original S3 receipts remain active. Complete restore holds maintenance after App
-and dictionary readiness pass; run `lumora resume` only after business acceptance.
+and dictionary readiness pass; run `noquitlingo resume` only after business acceptance.
 Retention preserves the newest complete backup even when it has expired.
 
 Treat separately captured SQL, managed and legacy content as an experimental
@@ -200,9 +200,9 @@ Runtime 2.4.3 supports an explicit same-host SQL/Clip restore when the original
 content has not changed:
 
 ```bash
-sudo lumora restore <verified-v2-sql-clip-backup.sql.gz> --retain-content --yes
+sudo noquitlingo restore <verified-v2-sql-clip-backup.sql.gz> --retain-content --yes
 # Verify authenticated learning/content/audio flows while maintenance stays enabled.
-sudo lumora resume
+sudo noquitlingo resume
 ```
 
 `--retain-content` is the operator's attestation, including with `--yes`, that the
@@ -227,7 +227,7 @@ S3 copying. The CLI sets `shared/recovery-incomplete` but not `shared/local-reco
 After SQL revision, Clip import, role provisioning, mount and quiescence checks
 succeed, it clears the incomplete marker through the normal command, starts App
 and dictionary services and checks health. Maintenance stays enabled until business
-acceptance and normal `lumora resume`. This is not evidence of S3 byte integrity.
+acceptance and normal `noquitlingo resume`. This is not evidence of S3 byte integrity.
 
 If a retained-content attempt fails with only `recovery-incomplete` present,
 retry the original verified v2 input with `--retain-content` while the attestation
@@ -249,7 +249,7 @@ recovery as described above. An earlier verified complete safety backup is also
 eligible:
 
 ```bash
-sudo lumora restore <verified-complete-backup.sql.gz> --yes
+sudo noquitlingo restore <verified-complete-backup.sql.gz> --yes
 ```
 
 A partial forensic SQL archive is evidence for manual inspection, not a complete
@@ -259,13 +259,13 @@ Do not run Alembic against a partial import.
 
 ## Interrupted Before Database Mutation
 
-Temporary descriptor directories are named `/opt/lumoralingo/.release.*`.
-`lumora cleanup` may remove incomplete staging after confirming `current` and
+Temporary descriptor directories are named `/opt/noquitlingo/.release.*`.
+`noquitlingo cleanup` may remove incomplete staging after confirming `current` and
 the database were not changed:
 
 ```bash
-sudo lumora status
-sudo lumora cleanup
+sudo noquitlingo status
+sudo noquitlingo cleanup
 ```
 
 An installed but unselected immutable Release may remain after cancellation.
@@ -273,28 +273,28 @@ It is safe for cleanup once it is neither current nor previous.
 
 ## Manual Database Import
 
-Use only when `lumora restore` cannot run and a verified SQL.gz plus matching
+Use only when `noquitlingo restore` cannot run and a verified SQL.gz plus matching
 manifest and Release are available. Keep maintenance enabled. Before the
 incomplete marker exists, stop writers; if it already exists, use the read-only
 service listing to confirm all writers are stopped. Do not continue this manual
 procedure if any writer is running.
 
 ```bash
-if ! sudo test -f /opt/lumoralingo/shared/recovery-incomplete; then
-  sudo lumora compose stop app dictionary-service backup-cron content-export content-restore
+if ! sudo test -f /opt/noquitlingo/shared/recovery-incomplete; then
+  sudo noquitlingo compose stop app dictionary-service backup-cron content-export content-restore
 fi
-sudo lumora compose ps --all app dictionary-service backup-cron content-export content-restore
-sudo touch /opt/lumoralingo/shared/recovery-incomplete \
-  /opt/lumoralingo/shared/local-recovery
-sudo lumora compose exec -T postgres sh -c \
+sudo noquitlingo compose ps --all app dictionary-service backup-cron content-export content-restore
+sudo touch /opt/noquitlingo/shared/recovery-incomplete \
+  /opt/noquitlingo/shared/local-recovery
+sudo noquitlingo compose exec -T postgres sh -c \
   'dropdb --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" -O "$POSTGRES_USER" "$POSTGRES_DB"'
-gzip -dc <backup.sql.gz> | sudo lumora compose exec -T postgres sh -c \
+gzip -dc <backup.sql.gz> | sudo noquitlingo compose exec -T postgres sh -c \
   'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
 This is a database-only forensic import: keep App stopped and preserve both
 markers. SQL import alone does not qualify content or remove source receipts.
-Use `lumora restore` with a verified complete backup to perform offline content
+Use `noquitlingo restore` with a verified complete backup to perform offline content
 verification and rebinding before application startup.
 
 ## Exit Maintenance
@@ -307,9 +307,9 @@ already-started held updates and restores, verify authenticated learning/content
 flows, selected image IDs, revision and readiness, then:
 
 ```bash
-sudo lumora status
-sudo lumora resume
-sudo lumora status
+sudo noquitlingo status
+sudo noquitlingo resume
+sudo noquitlingo status
 ```
 
 Resume runs the full internal and ingress/Web-root checks and re-enables

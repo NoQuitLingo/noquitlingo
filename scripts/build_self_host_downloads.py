@@ -117,7 +117,7 @@ def build_runtime(source: Path, output: Path, base_url: str, public_key: Path) -
                 info.size = len(content)
                 archive.addfile(info, io.BytesIO(content))
     data = stream.getvalue()
-    asset = f"runtime/lumora-runtime-{version}.tar.gz"
+    asset = f"runtime/noquitlingo-runtime-{version}.tar.gz"
     install = template.replace("@RUNTIME_URL@", f"{base_url}/{asset}").replace(
         "@RUNTIME_SHA256@", sha256(data)
     )
@@ -170,7 +170,7 @@ def build_release(output: Path, key: Path, descriptors: list[Path]) -> None:
         expected_identity = (
             version,
             release["source_commit"],
-            bootstrap["MINIMUM_LUMORA_VERSION"],
+            bootstrap["MINIMUM_NOQUITLINGO_VERSION"],
             bootstrap["POSTGRES_MAJOR"],
             bootstrap["ALEMBIC_REVISION"],
         )
@@ -196,7 +196,7 @@ def build_release(output: Path, key: Path, descriptors: list[Path]) -> None:
             "Supply one Release descriptor for each of linux/amd64 and linux/arm64."
         )
     version = identity[0]
-    rows = ["lumora-release-index-v1", version]
+    rows = ["noquitlingo-release-index-v1", version]
     for platform in PLATFORMS:
         manifest, bootstrap = assets[platform]
         rows.append(f"{platform} {sha256(manifest)} {sha256(bootstrap)}")

@@ -49,8 +49,8 @@ def invoke(arguments: list[str], *, timeout: int = 60) -> str:
 def remote(args: argparse.Namespace, *arguments: str) -> str:
     command = [
         "env",
-        f"LUMORA_ROOT={args.root}",
-        "/usr/local/bin/lumora",
+        f"NOQUITLINGO_ROOT={args.root}",
+        "/usr/local/bin/noquitlingo",
         "pgbackrest",
         *arguments,
     ]
@@ -224,7 +224,7 @@ def cleanup(args: argparse.Namespace) -> tuple[dict, int]:
             "reservation_released": released,
             "recovery": (
                 "If a reservation remains, verify the named off-host container has "
-                "stopped before running lumora pgbackrest cleanup-end --token "
+                "stopped before running noquitlingo pgbackrest cleanup-end --token "
                 f"{token} --worker-stopped --yes on the production host."
             ),
         }, 1
@@ -235,7 +235,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", required=True, help="SSH host or user@host")
     parser.add_argument("--port", type=int, default=22)
-    parser.add_argument("--root", default="/opt/lumoralingo")
+    parser.add_argument("--root", default="/opt/noquitlingo")
     parser.add_argument("--sudo", action="store_true", help="Use noninteractive sudo")
     parser.add_argument(
         "--config", type=Path, required=True, help="Private cleanup config"

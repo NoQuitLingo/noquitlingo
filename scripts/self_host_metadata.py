@@ -40,7 +40,7 @@ COMMON_BOOTSTRAP_KEYS = {
 LEGACY_BOOTSTRAP_KEYS = COMMON_BOOTSTRAP_KEYS | {
     "IMAGE_ARCHIVE",
 }
-MANIFEST_BOOTSTRAP_KEYS = COMMON_BOOTSTRAP_KEYS | {"MINIMUM_LUMORA_VERSION"}
+MANIFEST_BOOTSTRAP_KEYS = COMMON_BOOTSTRAP_KEYS | {"MINIMUM_NOQUITLINGO_VERSION"}
 RELEASE_FIELDS = {
     "manifest_version",
     "runtime_contract",
@@ -49,7 +49,7 @@ RELEASE_FIELDS = {
     "release.source_dirty",
     "release.created_at",
     "release.platform",
-    "runtime.minimum_lumora_version",
+    "runtime.minimum_noquitlingo_version",
     "images.app.ref",
     "images.app.image_id",
     "images.gateway.ref",
@@ -201,10 +201,10 @@ def validate_release_manifest(path: Path) -> dict[str, Any]:
 
     if manifest_version == 2:
         runtime = _require_object(data["runtime"], "runtime")
-        _require_exact_keys(runtime, {"minimum_lumora_version"}, "runtime")
+        _require_exact_keys(runtime, {"minimum_noquitlingo_version"}, "runtime")
         _require_string(
-            runtime["minimum_lumora_version"],
-            "runtime.minimum_lumora_version",
+            runtime["minimum_noquitlingo_version"],
+            "runtime.minimum_noquitlingo_version",
             pattern=TOOL_VERSION_RE,
         )
 
@@ -293,8 +293,8 @@ def validate_bootstrap(path: Path, manifest: dict[str, Any]) -> dict[str, str]:
         "ALEMBIC_REVISION": database["alembic_revision"],
     }
     if manifest_version == 2:
-        expected["MINIMUM_LUMORA_VERSION"] = manifest["runtime"][
-            "minimum_lumora_version"
+        expected["MINIMUM_NOQUITLINGO_VERSION"] = manifest["runtime"][
+            "minimum_noquitlingo_version"
         ]
     for key, expected_value in expected.items():
         if values[key] != expected_value:

@@ -332,7 +332,7 @@ def test_active_self_host_baseline_is_pg17_only() -> None:
     migration_gate = (REPO_ROOT / "scripts/self_host_migration_gate.py").read_text(
         encoding="utf-8"
     )
-    runtime = (REPO_ROOT / "deploy/self-host/lumora").read_text(encoding="utf-8")
+    runtime = (REPO_ROOT / "deploy/self-host/noquitlingo").read_text(encoding="utf-8")
 
     assert "postgres:17-alpine@sha256:7456ef82" in builder
     assert "postgres:17-alpine@sha256:dfc27809" in builder
@@ -423,7 +423,7 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
         .read_text(encoding="utf-8")
         .strip()
     )
-    assert manifest["runtime"] == {"minimum_lumora_version": runtime_version}
+    assert manifest["runtime"] == {"minimum_noquitlingo_version": runtime_version}
     assert manifest["images"]["postgres"] == {
         "ref": "lumoralingo/postgres:17-test-amd64",
         "image_id": f"sha256:{'3' * 64}",
@@ -433,7 +433,7 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
 
     bootstrap = bootstrap_path.read_text(encoding="utf-8")
     assert "RUNTIME_CONTRACT=single-host-v1" in bootstrap
-    assert f"MINIMUM_LUMORA_VERSION={runtime_version}" in bootstrap
+    assert f"MINIMUM_NOQUITLINGO_VERSION={runtime_version}" in bootstrap
     assert "RELEASE_VERSION=v0.2.0" in bootstrap
     assert "IMAGE_ARCHIVE=" not in bootstrap
     assert gzip.decompress(image_archive.read_bytes()) == b"fake docker image archive\n"

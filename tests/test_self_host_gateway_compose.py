@@ -47,8 +47,8 @@ def runtime_host(tmp_path):
         "GATEWAY_IMAGE_REF=example/gateway:test\n"
         "RELEASE_VERSION=v1.0.0\n"
     )
-    source = (RUNTIME / "lumora").read_text()
-    library = tmp_path / "lumora-library"
+    source = (RUNTIME / "noquitlingo").read_text()
+    library = tmp_path / "noquitlingo-library"
     library.write_text(source.rsplit('\nmain "$@"', 1)[0] + "\n")
     return root, release, library
 
@@ -67,8 +67,8 @@ def config(runtime_host, entrypoint):
             ],
             env={
                 **os.environ,
-                "LUMORA_ROOT": str(root),
-                "LUMORA_RUNTIME_ROOT": str(RUNTIME),
+                "NOQUITLINGO_ROOT": str(root),
+                "NOQUITLINGO_RUNTIME_ROOT": str(RUNTIME),
             },
             text=True,
             capture_output=True,

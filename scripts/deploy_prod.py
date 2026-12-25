@@ -68,10 +68,10 @@ else:
     )
 
 
-LUMORA_BIN = "/usr/local/bin/lumora"
+NOQUITLINGO_BIN = "/usr/local/bin/noquitlingo"
 PRODUCTION_PLATFORM = "linux/amd64"
-REMOTE_CURRENT_MANIFEST = "/opt/lumoralingo/current/release-manifest.json"
-REMOTE_ENV_FILE = "/opt/lumoralingo/shared/.env"
+REMOTE_CURRENT_MANIFEST = "/opt/noquitlingo/current/release-manifest.json"
+REMOTE_ENV_FILE = "/opt/noquitlingo/shared/.env"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 S3_ENV_FILE = REPO_ROOT / ".env.apk.s3"
 S3_DOWNLOAD_NAME = "deploy_s3_download.py"
@@ -463,7 +463,9 @@ def validate_previous_manifest(
     if not isinstance(release, dict) or not isinstance(database, dict):
         raise DeployError("Current production manifest is incomplete.")
     if release.get("version") != status.get("current_release"):
-        raise DeployError("Current production manifest does not match lumora status.")
+        raise DeployError(
+            "Current production manifest does not match noquitlingo status."
+        )
     if release.get("platform") != PRODUCTION_PLATFORM:
         raise DeployError("Current production manifest reports an unexpected platform.")
     if database.get("alembic_revision") != status["expected_alembic_revision"]:
@@ -514,7 +516,7 @@ def _ssh(
 def _setup_admin(runner: CommandRunner, target: DeploymentTarget) -> None:
     # Use a fresh PTY for sudo and the App's hidden prompts. Never mix account
     # input with the sudo password pipe used by unattended lifecycle commands.
-    command = [LUMORA_BIN, "setup-admin"]
+    command = [NOQUITLINGO_BIN, "setup-admin"]
     if target.use_sudo:
         command = ["sudo", "--", *command]
     try:
@@ -526,7 +528,7 @@ def _setup_admin(runner: CommandRunner, target: DeploymentTarget) -> None:
     except (OSError, subprocess.CalledProcessError, KeyboardInterrupt) as exc:
         raise DeployError(
             "Deployment succeeded, but admin setup did not finish. "
-            "Run 'sudo lumora setup-admin' on the server to retry."
+            "Run 'sudo noquitlingo setup-admin' on the server to retry."
         ) from exc
 
 
@@ -703,7 +705,7 @@ def _remote_status(
 ) -> dict[str, Any]:
     result = _ssh(
         runner,
-        _remote_command([LUMORA_BIN, "status", "--json"]),
+        _remote_command([NOQUITLINGO_BIN, "status", "--json"]),
         timeout=120,
         capture_output=True,
         target=target,
@@ -714,9 +716,9 @@ def _remote_status(
     try:
         status = json.loads(result.stdout)
     except json.JSONDecodeError as exc:
-        raise DeployError("lumora status did not return valid JSON.") from exc
+        raise DeployError("noquitlingo status did not return valid JSON.") from exc
     if not isinstance(status, dict):
-        raise DeployError("lumora status must return a JSON object.")
+        raise DeployError("noquitlingo status must return a JSON object.")
     validate_status(
         status,
         expected_version=expected_version,
@@ -820,7 +822,7 @@ def _head_commit(runner: CommandRunner) -> str:
 @contextmanager
 def _committed_source(runner: CommandRunner, commit: str) -> Iterator[Path]:
     """Export the pinned commit without reading the current index or source files."""
-    with tempfile.TemporaryDirectory(prefix="lumora-release-source-") as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="noquitlingo-release-source-") as temp_dir:
         temporary = Path(temp_dir).resolve()
         archive = temporary / "source.tar"
         try:
@@ -1160,7 +1162,9 @@ def build_release_descriptor(
     previous_manifest["images"]["postgres"] = _target_postgres_binding(
         status, previous_manifest
     )
-    with tempfile.TemporaryDirectory(prefix="lumora-production-release-") as temp_dir:
+    with tempfile.TemporaryDirectory(
+        prefix="noquitlingo-production-release-"
+    ) as temp_dir:
         previous_manifest_path = Path(temp_dir) / "previous-release-manifest.json"
         previous_manifest_path.write_text(
             json.dumps(previous_manifest, indent=2) + "\n",
@@ -1215,7 +1219,7 @@ def _check_target_runtime(
     # installer still checks again under its lifecycle lock after transfer.
     read_installed = r"""
 set -euo pipefail
-root=${LUMORA_ROOT:-/opt/lumoralingo}
+root=${NOQUITLINGO_ROOT:-/opt/noquitlingo}
 version=$1
 shift
 active="$root/active-runtime"
@@ -1343,7 +1347,7 @@ def _stage_release(
     remote_archive = f"{remote_stage}/{archive.name}" if archive is not None else None
     if s3_archive is not None and remote_archive is None:
         raise DeployError("An S3 download requires a local image archive.")
-    with tempfile.TemporaryDirectory(prefix="lumora-runtime-") as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="noquitlingo-runtime-") as temp_dir:
         runtime_dir = Path(temp_dir) / "runtime"
         _copy_runtime_source(source_root / RUNTIME_SOURCE, runtime_dir)
         _ssh(
@@ -1379,7 +1383,9 @@ def _stage_release(
 
 
 def _fetch(url: str) -> tuple[int, bytes, str]:
-    request = urllib.request.Request(url, headers={"User-Agent": "lumora-deploy/2"})
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "noquitlingo-deploy/2"}
+    )
     with urllib.request.urlopen(request, timeout=20) as response:
         return response.status, response.read(1024 * 1024), response.geturl()
 
@@ -1448,7 +1454,7 @@ def _confirm_maintenance(prompt: str, non_interactive: bool) -> None:
 def _lifecycle(runner: CommandRunner, target: DeploymentTarget, *args: str) -> None:
     _ssh(
         runner,
-        _remote_command([LUMORA_BIN, *args]),
+        _remote_command([NOQUITLINGO_BIN, *args]),
         timeout=ONLINE_UPDATE_TIMEOUT,
         target=target,
         privileged=True,
@@ -1542,7 +1548,7 @@ def deploy_release(
             f"{remote_stage}. If the installer reports a substantive Runtime "
             "content conflict, bump deploy/self-host/runtime-version."
         ) from exc
-    update_command = [LUMORA_BIN, "update", remote_manifest]
+    update_command = [NOQUITLINGO_BIN, "update", remote_manifest]
     if blue_green:
         # Older runtimes ask for confirmation even for a required blue/green update.
         update_command.extend(["--blue-green", "--yes"])
@@ -1566,7 +1572,7 @@ def deploy_release(
         verify_source()
 
     # The installer keeps a newer active Runtime when retrying an old manifest.
-    active_version = current_status.get("lumora_version", "")
+    active_version = current_status.get("noquitlingo_version", "")
     source_version = (
         (source_root / RUNTIME_SOURCE / "runtime-version")
         .read_text(encoding="utf-8")
@@ -1614,7 +1620,7 @@ def deploy_release(
             raise DeployError(
                 "New traffic is on the new App; old work is still draining. "
                 "Both containers and deployment staging were retained. "
-                "Continue with deploy-prod.py --drain (or lumora drain on the server)."
+                "Continue with deploy-prod.py --drain (or noquitlingo drain on the server)."
             ) from exc
         raise
     _remote_status(runner, expected_version=descriptor.version, target=target)
@@ -1727,7 +1733,7 @@ def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentPar
     parser.add_argument(
         "--health",
         action="store_true",
-        help="Only verify lumora status and public ingress",
+        help="Only verify noquitlingo status and public ingress",
     )
     parser.add_argument(
         "--blue-green",
@@ -1873,7 +1879,7 @@ def main(
             _ssh(
                 runner,
                 _remote_command(
-                    [LUMORA_BIN, "drain", "--timeout", str(args.drain_timeout)]
+                    [NOQUITLINGO_BIN, "drain", "--timeout", str(args.drain_timeout)]
                 ),
                 timeout=(
                     ONLINE_UPDATE_TIMEOUT
@@ -1995,7 +2001,9 @@ def main(
                     )
                     target_descriptor_root = Path(
                         local_files.enter_context(
-                            tempfile.TemporaryDirectory(prefix="lumora-target-release-")
+                            tempfile.TemporaryDirectory(
+                                prefix="noquitlingo-target-release-"
+                            )
                         )
                     )
                 descriptor = _prepare_reused_release(

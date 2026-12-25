@@ -20,8 +20,8 @@ pytestmark = pytest.mark.skipif(os.name == "nt", reason="The Runtime targets Lin
 
 @pytest.fixture
 def guided_shell(tmp_path):
-    library = tmp_path / "lumora-library"
-    cli = (RUNTIME / "lumora").read_text(encoding="utf-8")
+    library = tmp_path / "noquitlingo-library"
+    cli = (RUNTIME / "noquitlingo").read_text(encoding="utf-8")
     library.write_text(cli.rsplit('\nmain "$@"', 1)[0] + "\n", encoding="utf-8")
     host = tmp_path / "host"
     cron = tmp_path / "cron"
@@ -42,10 +42,10 @@ def guided_shell(tmp_path):
             cwd=tmp_path,
             env=os.environ
             | {
-                "LUMORA_ROOT": str(host),
-                "LUMORA_RUNTIME_ROOT": str(RUNTIME),
-                "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
-                "LUMORA_CRON_ROOT": str(cron),
+                "NOQUITLINGO_ROOT": str(host),
+                "NOQUITLINGO_RUNTIME_ROOT": str(RUNTIME),
+                "NOQUITLINGO_BIN_PATH": str(tmp_path / "bin" / "noquitlingo"),
+                "NOQUITLINGO_CRON_ROOT": str(cron),
             }
             | extra,
             input=input_text,
@@ -224,7 +224,7 @@ def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
     (job,) = cron.iterdir()
     line = job.read_text().splitlines()[-1]
     assert line.startswith("23 */6 * * * root ") and line.endswith(
-        "/bin/lumora renew-tls"
+        "/bin/noquitlingo renew-tls"
     )
     assert (host / "connection/tls/current/privkey.pem").stat().st_mode & 0o777 == 0o600
 
@@ -288,7 +288,7 @@ def test_interactive_install_shows_the_guide_after_skipping_admin(guided_shell):
     result = run(
         """
         cmd_install() { echo 'Installed NoQuitLingo.'; }
-        cmd_setup_admin() { echo 'Skipped admin setup. Run sudo lumora setup-admin to finish later.'; }
+        cmd_setup_admin() { echo 'Skipped admin setup. Run sudo noquitlingo setup-admin to finish later.'; }
         main install
         """,
         terminal=True,
@@ -299,10 +299,10 @@ def test_interactive_install_shows_the_guide_after_skipping_admin(guided_shell):
     assert "NoQuitLingo is ready!" not in guide.stdout
     assert result.stdout.count(guide.stdout) == 1
     assert (
-        result.stdout.index("sudo lumora setup-admin")
+        result.stdout.index("sudo noquitlingo setup-admin")
         < result.stdout.index("✓ NoQuitLingo is ready!")
         < result.stdout.index(guide.stdout)
-        < result.stdout.index("sudo lumora guide")
+        < result.stdout.index("sudo noquitlingo guide")
     )
 
 
@@ -382,7 +382,7 @@ def test_bare_install_only_retries_a_verified_local_install(
             )
         else:
             assert "admin prompt" not in result.stdout
-            assert "sudo lumora setup-admin" in result.stdout
+            assert "sudo noquitlingo setup-admin" in result.stdout
         assert not marker.exists()
 
 

@@ -32,7 +32,7 @@ from scripts.deploy_prod import (  # noqa: E402
     load_deployment_target,
 )
 
-REMOTE_ROOT = "/opt/lumoralingo/shared/landing"
+REMOTE_ROOT = "/opt/noquitlingo/shared/landing"
 ACTIVATE_SCRIPT = APP_ROOT / "deploy/landing/activate.sh"
 COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 

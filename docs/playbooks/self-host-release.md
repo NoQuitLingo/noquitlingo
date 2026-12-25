@@ -24,19 +24,19 @@ updates.
 
 ## Runtime
 
-`deploy/self-host/` is the host Runtime source. It contains `lumora`, Compose
+`deploy/self-host/` is the host Runtime source. It contains `noquitlingo`, Compose
 files, the backup script, environment template, and `runtime-version`.
 Install it independently from an App Release:
 
 ```bash
 sudo bash ./deploy/self-host/install-runtime.sh ./deploy/self-host
-lumora version
+noquitlingo version
 ```
 
 The installer creates:
 
 ```text
-/opt/lumoralingo/
+/opt/noquitlingo/
   active-runtime -> runtimes/<runtime-version>
   runtimes/<runtime-version>/
   current -> releases/<app-version>
@@ -54,7 +54,7 @@ The installer creates:
     backups/
 ```
 
-`/usr/local/bin/lumora` points to `active-runtime/lumora`. App updates do not
+`/usr/local/bin/noquitlingo` points to `active-runtime/noquitlingo`. App updates do not
 replace the Runtime. A Release manifest declares its minimum compatible Runtime
 version. Bump `deploy/self-host/runtime-version` whenever installed Runtime
 files or lifecycle behavior change; an existing Runtime version is immutable.
@@ -107,7 +107,7 @@ To add a target:
    virtual host once. The publisher verifies the configured origin.
    Put custom ports and keys in OpenSSH configuration. Staging
    paths allow letters, digits, `_`, `.`, `/` and `-`, without `.` or `..` path
-   components; staging does not change the Runtime root `/opt/lumoralingo`.
+   components; staging does not change the Runtime root `/opt/noquitlingo`.
 3. Optionally set `default_target` or add `aliases` mapping directly to existing
    target names; aliases cannot shadow target names. `--target` overrides the
    default. No Python changes are required.
@@ -143,7 +143,7 @@ then run the launcher's `--policy-only` for the same target to reconcile and ver
 Online files are applied after a successful Release update. Offline changes are
 incompatible with `--blue-green` and require interactive confirmation. Schema
 changes use the Runtime's pre-update backup. For the same schema or no Release
-change, `lumora backup --defer-start --yes` (public Runtime 1.0.14+) verifies a
+change, `noquitlingo backup --defer-start --yes` (public Runtime 1.0.14+) verifies a
 backup and leaves ingress closed and managed writers stopped. Stop external
 writers separately. Both offline paths require an independent operator check
 before `resume`, then verify the live deployment. On failure inspect maintenance,
@@ -153,8 +153,8 @@ migration. See the
 
 ## Backend blue/green updates
 
-Runtime 2.5.0 adds `lumora update --blue-green` and
-`lumora drain [--timeout SECONDS]`. This path requires deployment protocol 1
+Runtime 2.5.0 adds `noquitlingo update --blue-green` and
+`noquitlingo drain [--timeout SECONDS]`. This path requires deployment protocol 1
 in both App images, identical Gateway image IDs, and compatible persisted content
 formats. Runtime 2.5.11 supports both unchanged schemas and reviewed online
 Alembic expansions. The first protocol-aware
@@ -172,7 +172,7 @@ uv run python scripts/deploy_prod.py --config /private/deployment.json --target 
 reference. The image archive carries only the new App; the verified Gateway
 image already exists on the host. The shared builder exposes this as
 `-ReuseGateway -PreviousManifest <manifest>`. Web/Gateway source changes are not
-part of such a Release. Ordinary `lumora update` automatically selects blue/green
+part of such a Release. Ordinary `noquitlingo update` automatically selects blue/green
 for an eligible candidate. `--blue-green` makes eligibility mandatory.
 
 Declare `online_expand = True` at module level in each Alembic revision that has
@@ -192,7 +192,7 @@ Runtime 2.5.3 also selects Gateway's Compose dependency from the active backend
 slot. Starting Gateway after a blue/green cutover waits for that slot's health,
 without starting the retired `app` service. Operator Compose overrides remain
 last and must not restore a dependency on a retired slot. Certificate renewal
-should use webroot validation and `lumora reload-tls`, not stop/start hooks; see
+should use webroot validation and `noquitlingo reload-tls`, not stop/start hooks; see
 [HTTPS and legacy renewal migration](../../deploy/self-host/README.md#https).
 
 The Gateway stays running. It reloads a single selected upstream, verifies the
@@ -202,7 +202,7 @@ WebSockets, detached work and physical storage work must all finish before the
 old container is stopped. A drain timeout keeps both containers running with
 new traffic on the new instance. The default observation timeout is 300 seconds;
 there is no background watcher or automatic retry after the command exits. Run
-the helper's `--drain` on the same target (or `lumora drain` on that host) to
+the helper's `--drain` on the same target (or `noquitlingo drain` on that host) to
 continue checking and stop the old App once safe. A long WebSocket can keep
 drainage pending indefinitely.
 
@@ -219,7 +219,7 @@ recovery path. Do not remove lock files to resolve a live deployment.
 Blue/green requires Python 3.10 or newer (`python3`) on the host and additional free RAM. The default
 preflight requires 1024 MiB available; `BLUE_GREEN_MIN_AVAILABLE_MB` can set an
 operator-measured startup budget. Runtime 2.5.1 also accepts
-`--blue-green --min-available-mb <MiB>` on `lumora update` and the local helper
+`--blue-green --min-available-mb <MiB>` on `noquitlingo update` and the local helper
 as a per-deployment override, without modifying host configuration. The memory
 check gates candidate startup. Gateway/Web changes and ineligible schema or
 content changes use the maintenance flow. Rollback, restore, backup and ordinary
@@ -284,7 +284,7 @@ place for lifecycle commands that entered maintenance.
 
 To apply this Runtime to an already installed Release, install Runtime 2.2.0,
 enter maintenance, stop App and any operator-managed writers, then use
-`lumora resume`. Service startup provisions the roles and recreates App with
+`noquitlingo resume`. Service startup provisions the roles and recreates App with
 its generated environment. Preserve `shared/.env` and `shared/service-envs/` in
 host configuration backups. Restored SQL intentionally contains neither role
 passwords nor ownership/grants; provisioning reapplies them before App starts.
@@ -340,7 +340,7 @@ The builder records the source commit and `release.source_dirty` in the
 manifest. The production helper builds from committed source and records
 `source_dirty=false`. The builder creates App and Gateway and keeps the supplied
 PostgreSQL binding. For production builds, the helper takes the binding from the
-selected host's `lumora status` (the Runtime pin must match the running image),
+selected host's `noquitlingo status` (the Runtime pin must match the running image),
 not from an older Release manifest. The builder writes:
 
 ```text
@@ -391,7 +391,7 @@ reinterpret existing data, follow the [Production Migration Continuity Gate](dat
 Restore a recent verified production backup into a disposable database, upgrade
 to the exact candidate revision, compare affected user-visible state before and
 after, and exercise affected cross-client flows. Intentional data loss requires
-owner approval and a tested recovery path before `lumora update`.
+owner approval and a tested recovery path before `noquitlingo update`.
 
 ### Local Docker readiness
 
@@ -452,7 +452,7 @@ On the host, install or confirm the Runtime before applying the App Release:
 
 ```bash
 sudo bash ./install-runtime.sh .
-lumora version
+noquitlingo version
 ```
 
 Internal automation may wrap build, transfer, Runtime installation, update, and
@@ -474,7 +474,7 @@ python scripts/build_self_host_downloads.py release --output "$DIST" --private-k
 
 The README always links to `install.sh` on `self-host-downloads`. For a Runtime release, publish the regenerated installer and its new versioned archive in one commit. Keep previous archives: an older installer still expects its original SHA-256. For an App-only release, publish the new versioned descriptors and signed `stable` index together; neither the installer nor the README changes.
 
-Restrict writes to the distribution branch and disallow force pushes: it supplies code users run as root. For a reproducible bootstrap, use a reviewed distribution commit SHA in place of `refs/heads/self-host-downloads` in the raw URL. This pins the installer, not future App updates; `sudo lumora update` still verifies the signed `stable` index.
+Restrict writes to the distribution branch and disallow force pushes: it supplies code users run as root. For a reproducible bootstrap, use a reviewed distribution commit SHA in place of `refs/heads/self-host-downloads` in the raw URL. This pins the installer, not future App updates; `sudo noquitlingo update` still verifies the signed `stable` index.
 
 ### Private S3 relay
 
@@ -516,20 +516,20 @@ backstop for forced termination or a lost upload-creation response.
 Fresh install with locally transferred images:
 
 ```bash
-sudo lumora install ./release-manifest.json \
+sudo noquitlingo install ./release-manifest.json \
   --image-archive ./noquitlingo-images-v0.2.0-linux-amd64.tar.gz \
-  --env-file ./lumora.env
+  --env-file ./noquitlingo.env
 ```
 
 After health checks (and guided HTTPS verification, if applicable), interactive
 installs offer [first-admin setup](user-administration.md#first-administrator).
-Unattended installs skip it. Run `sudo lumora setup-admin` on the host to
+Unattended installs skip it. Run `sudo noquitlingo setup-admin` on the host to
 finish later. This needs Runtime 1.0.13 or newer and an App image with
 `scripts/user_admin.py setup-admin`; publish both for the first rollout.
 
 Starting with Runtime `1.0.19`, the first interactive install prints the
 [optional AI setup examples](../../deploy/self-host/README.md#ai-setup) after
-admin creation or a skip. Run `sudo lumora guide` to view them offline without
+admin creation or a skip. Run `sudo noquitlingo guide` to view them offline without
 reading the operator's `.env` or contacting the App.
 
 The production helper updates an existing installation. To offer the same
@@ -541,12 +541,12 @@ Ordinary updates and unattended deployments do not prompt for an account.
 Update:
 
 ```bash
-sudo lumora update ./release-manifest.json \
+sudo noquitlingo update ./release-manifest.json \
   --image-archive ./noquitlingo-images-v0.3.0-linux-amd64.tar.gz
 ```
 
 When exact images already exist or manifest refs are pullable, omit
-`--image-archive`. `lumora` verifies image ID and platform, pulling a missing ref
+`--image-archive`. `noquitlingo` verifies image ID and platform, pulling a missing ref
 when possible.
 
 Updates accept only greater SemVer. Eligible updates use the
@@ -557,7 +557,7 @@ maintenance is required. Declining or closing stdin cancels the update.
 `--non-interactive` rejects maintenance updates in the helper. When both the
 active and supplied Runtimes predate 2.5.11, the helper confirms ordinary updates
 before invoking them, since the older CLI asks for confirmation before choosing
-a strategy. Direct `lumora update --yes` records operator approval for scripts
+a strategy. Direct `noquitlingo update --yes` records operator approval for scripts
 running on the host.
 
 A same-schema maintenance update switches the descriptor and recreates
@@ -590,11 +590,11 @@ With Runtime 2.4.4 or newer, hold both maintenance and stopped writers after
 Release selection and any required schema migration:
 
 ```bash
-sudo lumora update ./release-manifest.json \
+sudo noquitlingo update ./release-manifest.json \
   --image-archive ./noquitlingo-images-v0.3.0-linux-amd64.tar.gz \
   --keep-maintenance --defer-start
 # Perform the authorized offline work and independent data gates with writers stopped.
-sudo lumora resume
+sudo noquitlingo resume
 ```
 
 `--keep-maintenance` alone (Runtime 2.1.9+) enables maintenance before switching
@@ -617,11 +617,11 @@ created; do not start services prematurely.
 
 Older Release descriptors and App/Gateway tags are retained, including those no
 longer named by `current` or `previous`. Resume does not prune them either. This is
-not a permanent retention policy: a later ordinary update or `lumora cleanup` still
+not a permanent retention policy: a later ordinary update or `noquitlingo cleanup` still
 removes Releases outside `current`/`previous` and their tags. Do not run those commands
 while the retained artifacts are required.
 
-Only after the offline migration and independent data gates pass, run `lumora
+Only after the offline migration and independent data gates pass, run `noquitlingo
 resume` with no arguments. It holds the lifecycle lock, enables maintenance before
 service checks, validates the selected `current` Release, and starts application
 services if needed. The existing complete health gate then checks internal health,
@@ -633,10 +633,10 @@ Releases, or invoke recovery. It is not a failed-migration repair command.
 ## Rollback And Restore
 
 ```bash
-sudo lumora rollback --dry-run
-sudo lumora rollback
-sudo lumora backup
-sudo lumora restore <backup.sql.gz>
+sudo noquitlingo rollback --dry-run
+sudo noquitlingo rollback
+sudo noquitlingo backup
+sudo noquitlingo restore <backup.sql.gz>
 ```
 
 Rollback uses only local `previous` and keeps the current PostgreSQL version.
@@ -655,7 +655,7 @@ If restore needs a cleaned Release, provide its descriptor and optional image
 archive:
 
 ```bash
-sudo lumora restore <backup.sql.gz> \
+sudo noquitlingo restore <backup.sql.gz> \
   --release <release-manifest.json> \
   --image-archive <images.tar.gz>
 ```
@@ -670,7 +670,7 @@ The newest verified complete backup is retained even when newer SQL/Clip-only
 backups exist. By default, SQL/Clip-only restore requires `--database-only` and
 leaves App blocked; it never silently claims that content has been restored.
 
-Runtime 2.4.3 adds explicit `lumora restore <v2-backup.sql.gz> --retain-content`
+Runtime 2.4.3 adds explicit `noquitlingo restore <v2-backup.sql.gz> --retain-content`
 for same-host recovery. The option, including with `--yes`, attests that original
 local content, S3 objects and storage configuration/credentials remain available
 and unchanged. It depends on that external storage and access, does not verify
@@ -685,7 +685,7 @@ Retained-content restore leaves managed bindings and S3 configuration intact.
 It sets only `shared/recovery-incomplete`, clears that gate after SQL revision,
 Clip restoration, role provisioning, mount and quiescence checks, then starts
 App/dictionary and checks health while holding maintenance. Verify authenticated
-learning/content/audio flows before normal `lumora resume`. An incomplete retry
+learning/content/audio flows before normal `noquitlingo resume`. An incomplete retry
 without a local-recovery marker uses the normal forensic backup path; retry the
 original v2 input with `--retain-content`, not manual marker removal. See
 [Retained-content recovery](self-host-recovery.md#retained-content-recovery).
@@ -710,7 +710,7 @@ force local storage and clear original S3 settings. Source `.env` is preserved.
 
 Complete restore starts App/dictionary for acceptance and keeps maintenance
 enabled. Verify ordinary authenticated login, retained learning state, content
-reads and audio Range access before `lumora resume`. Version 1/2 SQL/clip inputs
+reads and audio Range access before `noquitlingo resume`. Version 1/2 SQL/clip inputs
 require `--database-only` unless using the explicit v2 retained-content mode above.
 Database-only restore leaves App stopped and both incomplete/local-recovery markers
 present. A retry from incomplete recovery preserves raw forensic SQL without a
@@ -722,13 +722,13 @@ to the newest Release.
 
 Runtime 2.4.0 adds opt-in [online PostgreSQL backup and physical recovery
 exports](postgres-online-backup.md). Enabling it changes the scheduled command to
-`lumora pgbackrest backup --scheduled`, which keeps App running. It also adds a
+`noquitlingo pgbackrest backup --scheduled`, which keeps App running. It also adds a
 five-minute observational health check. The repository configuration is mounted
 only into PostgreSQL and offline tools. Manual SQL/content safety backups and
 existing recovery gates retain the behavior described below.
 
 By default, Runtime 2.2.1 and newer schedule backups through the host cron daemon, invoking the same
-`lumora backup --scheduled` command and lifecycle lock as manual backup. The host
+`noquitlingo backup --scheduled` command and lifecycle lock as manual backup. The host
 must run cron. The CLI writes a root-owned entry under `/etc/cron.d` when starting
 application services; `BACKUP_SCHEDULE` defaults to `0 2 * * *` (host timezone),
 accepts five numeric cron fields, and may be `disabled`. Configure the host
@@ -788,19 +788,19 @@ Default same-revision update and rollback do not proactively enter maintenance
 because they do not mutate the database. If their final ingress or Web-root check
 fails, the health gate enables maintenance as a fail-closed response. Updates with
 `--keep-maintenance` alone deliberately stop after internal health; ingress and
-Web-root verification are deferred to explicit `lumora resume` after operator-owned
+Web-root verification are deferred to explicit `noquitlingo resume` after operator-owned
 data gates. Adding `--defer-start` skips application startup and all health gates;
 only normal resume performs them after the stopped-writer data gates pass.
 Complete and retained-content restore verify App and dictionary readiness
 while maintenance stays enabled; business acceptance and the full health/ingress
-gate run before `lumora resume` reopens traffic. An incomplete content recovery
+gate run before `noquitlingo resume` reopens traffic. An incomplete content recovery
 blocks resume.
 
-Mutating lifecycle commands and `lumora compose` hold one exclusive host lock.
-A concurrent invocation cannot change lifecycle state; `lumora status` and
-`lumora version` remain available for observation.
+Mutating lifecycle commands and `noquitlingo compose` hold one exclusive host lock.
+A concurrent invocation cannot change lifecycle state; `noquitlingo status` and
+`noquitlingo version` remain available for observation.
 
-`lumora status --json` reports selected Releases, source dirty state, Runtime
+`noquitlingo status --json` reports selected Releases, source dirty state, Runtime
 version, maintenance, expected and observed image identities, expected and
 observed Alembic revision, PostgreSQL version, ingress health, latest complete
 backup, and Compose service state without exposing secrets.
@@ -833,7 +833,7 @@ uv run ruff check \
   tests/test_self_host_rollback_script.py \
   tests/test_self_host_runtime_installer.py
 docker run --rm -v "${PWD}/deploy/self-host:/mnt/deploy/self-host:ro" -w /mnt koalaman/shellcheck:stable \
-  -x deploy/self-host/lumora deploy/self-host/install-runtime.sh \
+  -x deploy/self-host/noquitlingo deploy/self-host/install-runtime.sh \
   deploy/self-host/scripts/backup.sh
 ```
 
@@ -865,11 +865,11 @@ run a DIND fresh-install smoke or a duplicate remote dry-run.
 ## Production Logs
 
 App backend logs are JSON records on stdout and are queried with
-`lumora compose logs`; production does not use or mount `logs/unified.log`.
+`noquitlingo compose logs`; production does not use or mount `logs/unified.log`.
 Every service uses Docker's `json-file` driver with bounded rotation. Defaults
 are 20 MiB per file and 10 files per container, configurable through
 `CONTAINER_LOG_MAX_SIZE` and `CONTAINER_LOG_MAX_FILES` in `shared/.env`.
-Changing either value requires `lumora compose up` so containers are recreated.
+Changing either value requires `noquitlingo compose up` so containers are recreated.
 See `docs/playbooks/log-bridge.md` for request-ID correlation, structured error
 events, and privacy rules.
 
@@ -902,7 +902,7 @@ the operator's host backup policy. Retention never removes the newest complete
 backup solely because it has expired, and does not prune when none is complete.
 Never copy a live PostgreSQL data directory as an ordinary filesystem backup.
 
-`lumora cleanup` removes only incomplete Release staging, expired complete
+`noquitlingo cleanup` removes only incomplete Release staging, expired complete
 backup pairs, and App Releases other than `current` and `previous` with their
 App/Gateway tags. It does not remove installed Runtime versions or protected
 data.

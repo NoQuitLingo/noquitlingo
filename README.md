@@ -19,25 +19,25 @@ Use a Linux server running Docker Engine with Docker Compose 2.30 or newer. See 
 **1. Download the installer.** From a writable directory on the server, download the [installer from GitHub](https://github.com/NoQuitLingo/noquitlingo/blob/self-host-downloads/install.sh):
 
 ```bash
-curl --fail --output lumora-install.sh \
+curl --fail --output noquitlingo-install.sh \
   https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/self-host-downloads/install.sh
 ```
 
-**2. Install the `lumora` command.** Once the download succeeds, you can inspect `lumora-install.sh` before running it from the same directory:
+**2. Install the `noquitlingo` command.** Once the download succeeds, you can inspect `noquitlingo-install.sh` before running it from the same directory:
 
 ```bash
-sudo bash lumora-install.sh
+sudo bash noquitlingo-install.sh
 ```
 
 **3. Start NoQuitLingo.** Run this on the same server and follow the HTTPS prompts:
 
 ```bash
-sudo lumora install
+sudo noquitlingo install
 ```
 
-If asked for an HTTPS port, enter a free port or press Enter to let `lumora` choose one. Allow that port through your firewall. Copy the full HTTPS address printed after `Server address:`, including any port.
+If asked for an HTTPS port, enter a free port or press Enter to let `noquitlingo` choose one. Allow that port through your firewall. Copy the full HTTPS address printed after `Server address:`, including any port.
 
-**4. Create your admin account.** Enter your email and type your new password twice. Email verification is off by default, so you can sign in immediately. To skip, press Enter at the email prompt and run `sudo lumora setup-admin` later.
+**4. Create your admin account.** Enter your email and type your new password twice. Email verification is off by default, so you can sign in immediately. To skip, press Enter at the email prompt and run `sudo noquitlingo setup-admin` later.
 
 ### Connect to your server
 
@@ -49,7 +49,7 @@ Use your HTTPS server address without `/api`. Sign in with the email and passwor
 
 ### Update your server
 
-Run `sudo lumora update` on the server. It checks for a signed stable release and applies it if one is available.
+Run `sudo noquitlingo update` on the server. It checks for a signed stable release and applies it if one is available.
 
 See the server guide for [backups and rollback](deploy/self-host/README.md#rollback-backup-and-restore) or [manual and offline installs](deploy/self-host/README.md#manual-offline-and-unattended-installs).
 

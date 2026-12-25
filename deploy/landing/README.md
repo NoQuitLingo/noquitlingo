@@ -25,7 +25,7 @@ website domain. The HTTP virtual host serves the existing ACME webroot for
 HTTP-01 renewals.
 
 The HTTPS Runtime provides two read-only directory mounts from
-`/opt/lumoralingo/shared`:
+`/opt/noquitlingo/shared`:
 
 | Host directory           | Gateway mount               | Owner                                                    |
 | ------------------------ | --------------------------- | -------------------------------------------------------- |
@@ -35,8 +35,8 @@ The HTTPS Runtime provides two read-only directory mounts from
 With the rendered file on the target, install it as operator-owned configuration:
 
 ```bash
-sudo install -d -o root -g root -m 0755 /opt/lumoralingo/shared/gateway/sites-enabled
-sudo install -o root -g root -m 0644 landing.conf /opt/lumoralingo/shared/gateway/sites-enabled/landing.conf
+sudo install -d -o root -g root -m 0755 /opt/noquitlingo/shared/gateway/sites-enabled
+sudo install -o root -g root -m 0644 landing.conf /opt/noquitlingo/shared/gateway/sites-enabled/landing.conf
 ```
 
 Do not grant a website-only publishing account write access to the Gateway
@@ -56,7 +56,7 @@ mounts before replacing the running Gateway. A Gateway image update can briefly
 interrupt ingress; upgrade targets separately.
 
 Once the new Gateway is running, changes to a site's `.conf` or certificates
-at the same paths can use `sudo lumora reload-tls`. It validates Nginx config
+at the same paths can use `sudo noquitlingo reload-tls`. It validates Nginx config
 before reloading and checks App ingress. Also check the website over HTTPS by
 its own hostname; restore the previous `.conf` and reload if it fails. The
 apex can return 404 until the first site content publish. Website publishing
@@ -83,7 +83,7 @@ Each website target requires `website_domain` as a hostname such as
 only the selected edition from a fresh output directory, not a local preview.
 Both publish and rollback use the domain to verify the selected release.
 When `use_sudo` is enabled, the launcher prompts for the sudo password if
-needed and writes to the prepared directory under `/opt/lumoralingo/shared/landing`.
+needed and writes to the prepared directory under `/opt/noquitlingo/shared/landing`.
 A target with `website_host` instead uses that login without sudo; grant it
 access to the landing directory before publishing.
 

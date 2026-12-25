@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-side single-Gateway backend cutover. Called under lumora's lifecycle lock."""
+"""Host-side single-Gateway backend cutover. Called under noquitlingo's lifecycle lock."""
 
 from __future__ import annotations
 
@@ -124,7 +124,7 @@ class BlueGreen:
         }
         env = None
         if guided:
-            # The same saved bindings take precedence over shell values in lumora.
+            # The same saved bindings take precedence over shell values in noquitlingo.
             try:
                 command += ["--project-name", user_env["COMPOSE_PROJECT_NAME"]]
                 env = {
@@ -344,7 +344,9 @@ done"""
 
     def begin(self, source, target, *, min_available_mb):
         if self.pending.exists():
-            raise DeploymentError("An unfinished deployment exists; run lumora drain.")
+            raise DeploymentError(
+                "An unfinished deployment exists; run noquitlingo drain."
+            )
         source, target = Path(source).resolve(), Path(target).resolve()
         for release in (source, target):
             if release.parent != (self.root / "releases").resolve():
@@ -670,7 +672,7 @@ done"""
                     pass
                 if time.monotonic() >= deadline:
                     raise DeploymentError(
-                        "Candidate is not ready; source traffic is unchanged. Inspect logs, then lumora drain."
+                        "Candidate is not ready; source traffic is unchanged. Inspect logs, then noquitlingo drain."
                     )
                 time.sleep(1)
             state["new_instance"] = candidate["instance_id"]
@@ -723,7 +725,7 @@ done"""
                             ]
                         )
                     raise DeploymentError(
-                        "Gateway destination is unverified; previous route restored when source identity is still serving. Both Apps retained; run lumora drain to retry."
+                        "Gateway destination is unverified; previous route restored when source identity is still serving. Both Apps retained; run noquitlingo drain to retry."
                     )
                 time.sleep(0.25)
             self.select(state)
@@ -758,7 +760,7 @@ done"""
                         break
                 if time.monotonic() >= deadline:
                     print(
-                        "Drain timeout: new traffic stays on the new App; old App is retained. Continue with lumora drain.",
+                        "Drain timeout: new traffic stays on the new App; old App is retained. Continue with noquitlingo drain.",
                         flush=True,
                     )
                     return False
@@ -885,7 +887,7 @@ def main():
         print(f"Blue/green deployment paused: {exc}", file=sys.stderr)
         if deployment.pending.exists():
             print(
-                "Inspect lumora status and logs; continue with lumora drain.",
+                "Inspect noquitlingo status and logs; continue with noquitlingo drain.",
                 file=sys.stderr,
             )
         return 1

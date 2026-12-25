@@ -88,7 +88,7 @@ async def _setup_admin():
         )
         if not raw.strip():
             click.echo(
-                "Skipped admin setup. Run sudo lumora setup-admin to finish later."
+                "Skipped admin setup. Run sudo noquitlingo setup-admin to finish later."
             )
             return
         try:

@@ -31,4 +31,4 @@ curl --disable --fail --silent --show-error --location --proto '=https' --proto-
 mkdir "$work/runtime"
 tar -xzf "$work/runtime.tar.gz" -C "$work/runtime" --no-same-owner --no-same-permissions
 bash "$work/runtime/install-runtime.sh" "$work/runtime"
-printf '\nTo install NoQuitLingo, run: sudo lumora install\n'
+printf '\nTo install NoQuitLingo, run: sudo noquitlingo install\n'

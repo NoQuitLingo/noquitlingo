@@ -17,15 +17,15 @@ pytestmark = pytest.mark.skipif(
     reason="The lifecycle contract runs under the Linux Bash used by Self-host.",
 )
 
-CLI = Path("deploy/self-host/lumora").resolve()
+CLI = Path("deploy/self-host/noquitlingo").resolve()
 
 
 FAKE_DOCKER = r"""#!/bin/bash
 set -euo pipefail
 printf '%s\n' "$*" >> "${FAKE_DOCKER_LOG:?}"
 maintenance=off
-[[ ! -f "${LUMORA_ROOT:?}/shared/maintenance/enabled" ]] || maintenance=on
-printf '%s\t%s\t%s\n' "$maintenance" "$(readlink "${LUMORA_ROOT:?}/current" || true)" "$*" \
+[[ ! -f "${NOQUITLINGO_ROOT:?}/shared/maintenance/enabled" ]] || maintenance=on
+printf '%s\t%s\t%s\n' "$maintenance" "$(readlink "${NOQUITLINGO_ROOT:?}/current" || true)" "$*" \
   >> "${FAKE_DOCKER_STATE:?}/lifecycle.log"
 joined=" $* "
 if [[ "${1:-}" == "compose" ]]; then
@@ -64,7 +64,7 @@ if [[ "${1:-}" == "compose" ]]; then
       ;;
     *" exec -T app curl "*)
       if [[ "${FAKE_APP_HEALTH_FAIL:-}" == 1 ||
-            "${FAKE_UNREADY_RELEASE:-}" == "$(basename "$(readlink "${LUMORA_ROOT:?}/current")")" ]]; then
+            "${FAKE_UNREADY_RELEASE:-}" == "$(basename "$(readlink "${NOQUITLINGO_ROOT:?}/current")")" ]]; then
         echo '{"db_connected":false}'
       else
         echo '{"db_connected":true}'
@@ -73,7 +73,7 @@ if [[ "${1:-}" == "compose" ]]; then
     *" exec -T dictionary-service curl "*) echo '{"status":"ready"}' ;;
     *" exec -T gateway nginx -t "*|*" exec -T gateway nginx -s reload "*) ;;
     *" exec -T gateway wget "*)
-      if [[ -f "${LUMORA_ROOT:?}/shared/maintenance/enabled" ]]; then
+      if [[ -f "${NOQUITLINGO_ROOT:?}/shared/maintenance/enabled" ]]; then
         echo 'Maintenance blocks ingress.' >&2
         exit 22
       fi
@@ -177,7 +177,7 @@ if [[ "${1:-}" == "inspect" ]]; then
   elif [[ "$format" == *".State.Health"* ]]; then
     echo healthy
   elif [[ "$format" == *".Image"* ]]; then
-    current=$(readlink -f "${LUMORA_ROOT:?}/current")
+    current=$(readlink -f "${NOQUITLINGO_ROOT:?}/current")
     case "$container" in
       app-container) sed -n 's/^APP_IMAGE_ID=//p' "$current/release-bootstrap.env" ;;
       gateway-container) sed -n 's/^GATEWAY_IMAGE_ID=//p' "$current/release-bootstrap.env" ;;
@@ -221,7 +221,7 @@ def _write_release(
 ) -> Path:
     release = root / "releases" / version
     (release / "images").mkdir(parents=True)
-    shutil.copy2(CLI, release / "lumora")
+    shutil.copy2(CLI, release / "noquitlingo")
     (release / "compose.yml").write_text("services: {}\n", encoding="utf-8")
     (release / "release-manifest.json").write_text("{}\n", encoding="utf-8")
     app_id = f"sha256:{app_digit * 64}"
@@ -259,7 +259,7 @@ def _write_release(
 
 
 def _write_runtime(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
-    root = tmp_path / "lumora"
+    root = tmp_path / "noquitlingo"
     current = _write_release(root, "v2.0.0", "r2", "2", "4")
     previous = _write_release(root, "v1.0.0", "r1", "1", "3")
     shared = root / "shared"
@@ -304,12 +304,12 @@ def _write_runtime(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     environment.update(
         {
             "PATH": f"{fake_bin}{os.pathsep}{environment['PATH']}",
-            "LUMORA_ROOT": str(root),
-            "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
+            "NOQUITLINGO_ROOT": str(root),
+            "NOQUITLINGO_BIN_PATH": str(tmp_path / "bin" / "noquitlingo"),
             "FAKE_DOCKER_LOG": str(tmp_path / "docker.log"),
             "FAKE_DOCKER_STATE": str(state),
             "FAKE_BACKUP_ROOT": str(backup_root),
-            "LUMORA_CRON_ROOT": str(tmp_path / "cron.d"),
+            "NOQUITLINGO_CRON_ROOT": str(tmp_path / "cron.d"),
         }
     )
     probe = subprocess.run(
@@ -340,7 +340,7 @@ def _write_manifest_release(root: Path, *, revision: str = "r2") -> Path:
     "created_at": "2026-07-20T00:00:00Z",
     "platform": "linux/amd64"
   },
-  "runtime": {"minimum_lumora_version": "1.0.0"},
+  "runtime": {"minimum_noquitlingo_version": "1.0.0"},
   "images": {
     "app": {"ref": "lumoralingo/app:v3.0.0", "image_id": "%s"},
     "gateway": {"ref": "lumoralingo/gateway:v3.0.0", "image_id": "%s"},
@@ -356,7 +356,7 @@ def _write_manifest_release(root: Path, *, revision: str = "r2") -> Path:
         "\n".join(
             [
                 "RUNTIME_CONTRACT=single-host-v1",
-                "MINIMUM_LUMORA_VERSION=1.0.0",
+                "MINIMUM_NOQUITLINGO_VERSION=1.0.0",
                 "RELEASE_VERSION=v3.0.0",
                 "RELEASE_PLATFORM=linux/amd64",
                 "APP_IMAGE_REF=lumoralingo/app:v3.0.0",
@@ -503,9 +503,9 @@ def test_host_schedule_uses_locked_cli_without_container_scheduler(tmp_path):
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    cron = Path(environment["LUMORA_CRON_ROOT"]) / "lumoralingo-test"
+    cron = Path(environment["NOQUITLINGO_CRON_ROOT"]) / "lumoralingo-test"
     entry = cron.read_text(encoding="utf-8")
-    assert "0 2 * * * root LUMORA_ROOT=" in entry
+    assert "0 2 * * * root NOQUITLINGO_ROOT=" in entry
     assert " backup --scheduled\n" in entry
     assert str(root) in entry
     assert "DB_PASSWORD" not in entry
@@ -533,7 +533,7 @@ def test_invalid_backup_schedule_aborts_before_app_start(tmp_path, schedule):
     assert (root / "shared/maintenance/enabled").exists()
     log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
     assert "up -d" not in log
-    assert not Path(environment["LUMORA_CRON_ROOT"]).exists()
+    assert not Path(environment["NOQUITLINGO_CRON_ROOT"]).exists()
 
 
 def test_rollback_dry_run_does_not_change_release_or_database(tmp_path: Path) -> None:
@@ -678,7 +678,7 @@ def test_update_keeps_maintenance_through_internal_health(
     assert (root / "shared/maintenance/enabled").exists()
     assert "maintenance remains enabled" in result.stdout
     assert "Ingress verification and resume are still pending" in result.stdout
-    assert "run: lumora resume" in result.stdout
+    assert "run: noquitlingo resume" in result.stdout
     startup = "up -d --no-build --no-deps dictionary-service app gateway"
     assert docker_log.index(startup) < docker_log.index("exec -T app curl")
     assert "exec -T app curl -fsS http://127.0.0.1:8000/readyz" in docker_log
@@ -1429,4 +1429,4 @@ def test_rollback_health_failure_keeps_maintenance_and_prints_recovery(
     assert (state / "downgraded").exists()
     assert "NoQuitLingo remains in maintenance." in result.stderr
     assert "Safety backup:" in result.stderr
-    assert "Recover: lumora restore" in result.stderr
+    assert "Recover: noquitlingo restore" in result.stderr

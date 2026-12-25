@@ -70,8 +70,8 @@ $resolvedOutputRoot = if ([IO.Path]::IsPathRooted($OutputRoot)) {
     [IO.Path]::GetFullPath((Join-Path $repoRoot $OutputRoot))
 }
 $runtimeVersionPath = Join-Path $repoRoot "deploy/self-host/runtime-version"
-$minimumLumoraVersion = (Get-Content -LiteralPath $runtimeVersionPath -Raw).Trim()
-if ($minimumLumoraVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+$minimumNoQuitLingoVersion = (Get-Content -LiteralPath $runtimeVersionPath -Raw).Trim()
+if ($minimumNoQuitLingoVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
     throw "deploy/self-host/runtime-version is invalid."
 }
 
@@ -258,7 +258,7 @@ $manifest = [ordered]@{
         platform = $Platform
     }
     runtime = [ordered]@{
-        minimum_lumora_version = $minimumLumoraVersion
+        minimum_noquitlingo_version = $minimumNoQuitLingoVersion
     }
     images = [ordered]@{
         app = [ordered]@{ ref = $appTag; image_id = $appImageId }
@@ -279,7 +279,7 @@ $manifest = [ordered]@{
 
 $bootstrap = @(
     "RUNTIME_CONTRACT=single-host-v1"
-    "MINIMUM_LUMORA_VERSION=$minimumLumoraVersion"
+    "MINIMUM_NOQUITLINGO_VERSION=$minimumNoQuitLingoVersion"
     "RELEASE_VERSION=$Version"
     "RELEASE_PLATFORM=$Platform"
     "APP_IMAGE_REF=$appTag"

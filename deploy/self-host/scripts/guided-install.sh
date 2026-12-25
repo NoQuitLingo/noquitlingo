@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Sourced by lumora. This wizard only runs for a bare, interactive first install.
+# Sourced by noquitlingo. This wizard only runs for a bare, interactive first install.
 
-GUIDED_ROOT="$LUMORA_ROOT/connection"
+GUIDED_ROOT="$NOQUITLINGO_ROOT/connection"
 GUIDED_CERTS="$GUIDED_ROOT/tls"
-GUIDED_WEBROOT="$LUMORA_ROOT/acme-challenge"
+GUIDED_WEBROOT="$NOQUITLINGO_ROOT/acme-challenge"
 GUIDED_ACME_METHOD=''
 GUIDED_PORT=''
 
 setup_read() {
   printf '%s' "$1" >&2
-  IFS= read -r SETUP_ANSWER || fail 'Setup canceled. Run sudo lumora install to try again.'
+  IFS= read -r SETUP_ANSWER || fail 'Setup canceled. Run sudo noquitlingo install to try again.'
 }
 
 public_ipv4() {
@@ -86,7 +86,7 @@ setup_port_free() {
 
 check_guided_port() {
   setup_port_free "$GUIDED_PORT" || \
-    fail "TCP $GUIDED_PORT became occupied. NoQuitLingo did not change the listener; inspect with lumora status before retrying."
+    fail "TCP $GUIDED_PORT became occupied. NoQuitLingo did not change the listener; inspect with noquitlingo status before retrying."
 }
 
 pick_guided_port() {
@@ -355,14 +355,14 @@ install_guided_renewal_job() {
   local project root cron_file temp
   [[ "$(env_value "$USER_ENV" LUMORA_GUIDED_MODE)" == automatic ]] || return 0
   project=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME) || fail 'Missing Compose project for TLS renewal.'
-  [[ "$project" =~ ^lumoralingo-[a-f0-9]{16}$ && "$LUMORA_ROOT$LUMORA_BIN_PATH" != *[%$'\r\n']* ]] || fail 'Invalid renewal schedule paths.'
-  root=${LUMORA_CRON_ROOT:-/etc/cron.d}
+  [[ "$project" =~ ^lumoralingo-[a-f0-9]{16}$ && "$NOQUITLINGO_ROOT$NOQUITLINGO_BIN_PATH" != *[%$'\r\n']* ]] || fail 'Invalid renewal schedule paths.'
+  root=${NOQUITLINGO_CRON_ROOT:-/etc/cron.d}
   mkdir -p -- "$root"
   cron_file="$root/$project-tls"
   temp=$(mktemp "$root/.lumora-tls.XXXXXXXX")
   {
     printf 'SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n'
-    printf '23 */6 * * * root LUMORA_ROOT=%q %q renew-tls\n' "$LUMORA_ROOT" "$LUMORA_BIN_PATH"
+    printf '23 */6 * * * root NOQUITLINGO_ROOT=%q %q renew-tls\n' "$NOQUITLINGO_ROOT" "$NOQUITLINGO_BIN_PATH"
   } > "$temp"
   chmod 0644 "$temp"
   if cmp -s -- "$temp" "$cron_file"; then rm -f -- "$temp"; else mv -Tf -- "$temp" "$cron_file"; fi
@@ -385,7 +385,7 @@ verify_guided_address() {
     --include http://127.0.0.1:8000/readyz) || { warn 'Could not read the local App identity.'; return 1; }
   instance=$(setup_instance_header <<< "$local_health")
   if [[ ! "$instance" =~ ^[A-Za-z0-9_-]+$ ]] || ! setup_ready_body <<< "$local_health"; then
-    warn 'The local App did not report a healthy instance. Check lumora status and logs.'
+    warn 'The local App did not report a healthy instance. Check noquitlingo status and logs.'
     return 1
   fi
   # A server-side probe is not proof that an outside client can reach the host.
@@ -434,7 +434,7 @@ finish_guided_connection() {
     if [[ ! -t 0 || ! -t 1 ]]; then exit 4; fi
     printf 'Retry the connection check? [y/N]: ' >&2
     if ! IFS= read -r SETUP_ANSWER || [[ "${SETUP_ANSWER,,}" != y ]]; then
-      echo 'Run sudo lumora install again to resume this check.' >&2
+      echo 'Run sudo noquitlingo install again to resume this check.' >&2
       exit 4
     fi
   done
@@ -485,7 +485,7 @@ cmd_renew_tls() {
       publish_guided_certificate "$host" "$root/fullchain.pem" "$root/privkey.pem" || return
       ;;
     certificate)
-      [[ $# -eq 2 ]] || fail 'Usage: sudo lumora renew-tls <fullchain.pem> <privkey.pem>'
+      [[ $# -eq 2 ]] || fail 'Usage: sudo noquitlingo renew-tls <fullchain.pem> <privkey.pem>'
       publish_guided_certificate "$host" "$1" "$2" || return
       ;;
     *) fail 'The existing HTTPS proxy owns certificate renewal.' ;;

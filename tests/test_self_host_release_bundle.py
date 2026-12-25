@@ -142,7 +142,7 @@ def test_self_host_https_overlay_terminates_tls_at_the_gateway() -> None:
         in https_services["gateway"]["volumes"]
     )
 
-    cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
+    cli = (SELF_HOST_ROOT / "noquitlingo").read_text(encoding="utf-8")
     assert "source shared/.env" not in cli
     assert "compose.https.yml" in cli
     assert "USE_HTTPS must be true or false." in cli
@@ -164,7 +164,7 @@ def test_self_host_dictionary_is_optional_and_read_only() -> None:
 
 
 def test_self_host_cli_uses_manifest_with_optional_local_image_archive() -> None:
-    cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
+    cli = (SELF_HOST_ROOT / "noquitlingo").read_text(encoding="utf-8")
 
     assert "docker load" in cli
     assert "--image-archive" in cli
@@ -183,7 +183,7 @@ def test_self_host_cli_uses_manifest_with_optional_local_image_archive() -> None
 
 def test_postgres_initialization_does_not_bind_release_files() -> None:
     compose = COMPOSE_PATH.read_text(encoding="utf-8")
-    cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
+    cli = (SELF_HOST_ROOT / "noquitlingo").read_text(encoding="utf-8")
 
     assert "./postgres/init.sql" not in compose
     assert "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" in cli
@@ -305,7 +305,7 @@ def test_gateway_serves_acme_challenges_without_stopping_runtime() -> None:
         encoding="utf-8"
     )
     acme = (gateway_root / "acme-challenge.conf").read_text(encoding="utf-8")
-    cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
+    cli = (SELF_HOST_ROOT / "noquitlingo").read_text(encoding="utf-8")
 
     assert "COPY deploy/self-host/gateway/acme-challenge.conf" in dockerfile
     assert "include /etc/nginx/includes/acme-challenge.conf;" in locations

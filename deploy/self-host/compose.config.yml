@@ -1,5 +1,5 @@
 # Resolve operator values with Compose's own quoting/interpolation rules.
-# Used only by `lumora`; this service is never started.
+# Used only by `noquitlingo`; this service is never started.
 services:
   configuration:
     image: lumoralingo-configuration-input

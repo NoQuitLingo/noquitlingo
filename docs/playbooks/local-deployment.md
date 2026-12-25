@@ -43,12 +43,12 @@ single App/Gateway image archive. On the target host:
 
 ```bash
 sudo bash ./deploy/self-host/install-runtime.sh ./deploy/self-host
-cp ./deploy/self-host/.env.example lumora.env
-# Configure secrets and absolute protected-data paths in lumora.env.
-sudo lumora install <release-manifest.json> \
+cp ./deploy/self-host/.env.example noquitlingo.env
+# Configure secrets and absolute protected-data paths in noquitlingo.env.
+sudo noquitlingo install <release-manifest.json> \
   --image-archive <images.tar.gz> \
-  --env-file ./lumora.env
-sudo lumora status
+  --env-file ./noquitlingo.env
+sudo noquitlingo status
 ```
 
 Use `linux/arm64` when the Docker host is ARM64. Build images per platform;
@@ -57,13 +57,13 @@ never use emulation as the normal installation path.
 ## Operations
 
 ```bash
-sudo lumora update <release-manifest.json> --image-archive <images.tar.gz>
-sudo lumora backup
-sudo lumora rollback --dry-run
-sudo lumora status --json
+sudo noquitlingo update <release-manifest.json> --image-archive <images.tar.gz>
+sudo noquitlingo backup
+sudo noquitlingo rollback --dry-run
+sudo noquitlingo status --json
 ```
 
-Use `sudo lumora compose` for manual Compose inspection and execution so the
+Use `sudo noquitlingo compose` for manual Compose inspection and execution so the
 selected Release, user configuration, PostgreSQL runtime image, HTTPS overlay,
 and operator override remain consistent.
 
@@ -73,12 +73,12 @@ After a collocation prompt or schema change, inspect and clear persisted results
 inside the selected App container, then restart the backend:
 
 ```bash
-sudo lumora compose exec -T app \
+sudo noquitlingo compose exec -T app \
   python scripts/clear_collocation_cache.py --dry-run
-sudo lumora compose exec -T app \
+sudo noquitlingo compose exec -T app \
   python scripts/clear_collocation_cache.py --yes
-sudo lumora compose restart app
-sudo lumora status
+sudo noquitlingo compose restart app
+sudo noquitlingo status
 ```
 
 Run cache regeneration during a low-traffic window.

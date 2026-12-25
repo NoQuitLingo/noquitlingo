@@ -21,7 +21,7 @@ def _write_release_manifest(path: Path, version: str) -> None:
                     "created_at": "2026-01-02T03:04:05Z",
                     "platform": "linux/amd64",
                 },
-                "runtime": {"minimum_lumora_version": "1.2.3"},
+                "runtime": {"minimum_noquitlingo_version": "1.2.3"},
                 "images": {
                     "app": {
                         "ref": f"lumoralingo/app:{version}-amd64",

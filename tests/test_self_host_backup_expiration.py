@@ -34,7 +34,7 @@ def operator(tmp_path, monkeypatch):
     return argparse.Namespace(
         host="root@fixture.invalid",
         port=22,
-        root="/opt/lumoralingo",
+        root="/opt/noquitlingo",
         sudo=False,
         config=private,
         yes=False,

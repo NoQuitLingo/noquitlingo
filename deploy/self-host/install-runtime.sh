@@ -3,34 +3,34 @@ set -euo pipefail
 
 source_root=${1:-$(dirname "$(readlink -f -- "${BASH_SOURCE[0]}")")}
 source_root=$(readlink -f -- "$source_root")
-lumora_root=${LUMORA_ROOT:-/opt/lumoralingo}
-lumora_bin=${LUMORA_BIN_PATH:-/usr/local/bin/lumora}
-runtimes_root="$lumora_root/runtimes"
-active_runtime="$lumora_root/active-runtime"
+noquitlingo_root=${NOQUITLINGO_ROOT:-/opt/noquitlingo}
+noquitlingo_bin=${NOQUITLINGO_BIN_PATH:-/usr/local/bin/noquitlingo}
+runtimes_root="$noquitlingo_root/runtimes"
+active_runtime="$noquitlingo_root/active-runtime"
 
 command -v flock >/dev/null 2>&1 || {
   echo "flock is required." >&2
   exit 1
 }
-mkdir -p -- "$lumora_root"
-exec 9>>"$lumora_root/.lifecycle.lock"
+mkdir -p -- "$noquitlingo_root"
+exec 9>>"$noquitlingo_root/.lifecycle.lock"
 flock -w 600 9 || {
   echo "Timed out waiting for another NoQuitLingo lifecycle command." >&2
   exit 1
 }
 
-[[ ! -f "$lumora_root/shared/deployment/pending.json" ]] || {
-  echo "A backend deployment is unfinished; run lumora drain before replacing the Runtime." >&2
+[[ ! -f "$noquitlingo_root/shared/deployment/pending.json" ]] || {
+  echo "A backend deployment is unfinished; run noquitlingo drain before replacing the Runtime." >&2
   exit 1
 }
 
-[[ ! -f "$lumora_root/shared/pgbackrest/cleanup-incomplete" ]] || {
+[[ ! -f "$noquitlingo_root/shared/pgbackrest/cleanup-incomplete" ]] || {
   echo "Off-host backup cleanup is incomplete; verify its worker has stopped and release its reservation before installing a Runtime." >&2
   exit 1
 }
 
 runtime_files=(
-  runtime-version lumora .env.example compose.override.yml.example
+  runtime-version noquitlingo .env.example compose.override.yml.example
   compose.yml compose.rolling.yml compose.gateway-blue.yml compose.gateway-green.yml
   compose.https.yml compose.guided.yml compose.config.yml compose.pgbackrest.yml
   scripts/bluegreen.py scripts/backup.sh scripts/database.py scripts/recovery.py
@@ -43,7 +43,7 @@ for required in "${runtime_files[@]}"; do
   }
 done
 
-release_source="$lumora_root/release-source"
+release_source="$noquitlingo_root/release-source"
 if [[ -f "$source_root/release-source" && ( -e "$release_source" || -L "$release_source" ) ]]; then
   if [[ -L "$release_source" || ! -f "$release_source" ]] || \
     ! cmp -s -- "$source_root/release-source" "$release_source"; then
@@ -93,7 +93,7 @@ if [[ "$selected_version" == "$version" && ! -d "$target" ]]; then
     copy_runtime_file "$source_root/$required" "$staging/$required"
   done
   chmod 0755 "$staging" "$staging/scripts"
-  chmod 0555 "$staging/lumora" "$staging/scripts/backup.sh" "$staging/scripts/pgbackrest.sh"
+  chmod 0555 "$staging/noquitlingo" "$staging/scripts/backup.sh" "$staging/scripts/pgbackrest.sh"
   mv -- "$staging" "$target"
   staging=
   trap - EXIT
@@ -125,7 +125,7 @@ for required in "${runtime_files[@]}"; do
 done
 
 if [[ -f "$source_root/release-source" && ! -e "$release_source" ]]; then
-  temporary_source=$(mktemp "$lumora_root/.release-source.XXXXXX")
+  temporary_source=$(mktemp "$noquitlingo_root/.release-source.XXXXXX")
   trap 'rm -f -- "$temporary_source"' EXIT
   cp -- "$source_root/release-source" "$temporary_source"
   chmod 0644 "$temporary_source"
@@ -133,16 +133,16 @@ if [[ -f "$source_root/release-source" && ! -e "$release_source" ]]; then
   trap - EXIT
 fi
 
-temporary_runtime="$lumora_root/.active-runtime.tmp.$$"
+temporary_runtime="$noquitlingo_root/.active-runtime.tmp.$$"
 rm -f -- "$temporary_runtime"
 ln -s "runtimes/$selected_version" "$temporary_runtime"
 mv -Tf -- "$temporary_runtime" "$active_runtime"
 
-mkdir -p -- "$(dirname "$lumora_bin")"
-temporary_bin="$(dirname "$lumora_bin")/.$(basename "$lumora_bin").tmp.$$"
+mkdir -p -- "$(dirname "$noquitlingo_bin")"
+temporary_bin="$(dirname "$noquitlingo_bin")/.$(basename "$noquitlingo_bin").tmp.$$"
 rm -f -- "$temporary_bin"
-ln -s "$active_runtime/lumora" "$temporary_bin"
-mv -Tf -- "$temporary_bin" "$lumora_bin"
+ln -s "$active_runtime/noquitlingo" "$temporary_bin"
+mv -Tf -- "$temporary_bin" "$noquitlingo_bin"
 
 if [[ "$selected_version" == "$version" ]]; then
   echo "Installed NoQuitLingo runtime $version."
