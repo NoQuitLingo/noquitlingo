@@ -44,9 +44,10 @@ function desktopExecutor(
   if (feature?.state !== "available") return null;
   const executor = feature.desktop_executor;
   if (executor === "server") return executor;
-  return executor === "desktop_local" && !isConnectedOnlyDesktop()
-    ? executor
-    : null;
+  // Without a local backend, Windows can use the same publisher job as Mobile.
+  if (isConnectedOnlyDesktop())
+    return feature.mobile_input === "publisher_url" ? "server" : null;
+  return executor === "desktop_local" ? executor : null;
 }
 
 export function useDesktopPodcastTranscriptionAvailable(localOnly: boolean) {

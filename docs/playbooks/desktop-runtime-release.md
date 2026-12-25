@@ -45,7 +45,7 @@ cross-platform desktop runtime contracts.
 - The pinned `app-builder-lib` patch uses solid 7z compression with a 64 MiB dictionary and the installer's supported BCJ filter for standard NSIS. The updater downloads full installers. Keep `differentialPackage` enabled: disabling it also removes the external blockmap and feed size required by `scripts/build_update_manifest.py`. After upgrading the builder, use a fresh frozen install, verify the feed and compare the extracted payload with `win-unpacked`.
 - Electron serves the bundled UI at `http://127.0.0.1:42853` to keep browser storage stable. Bind before loading the trusted window. A port conflict opens the file-based diagnostics screen; retry only after releasing the port. Do not fall back to a remote renderer or another process's listener.
 - Cloud and self-hosted connections use the native API transport. Downloads follow its active account, not the pending sign-in origin. The local renderer never proxies `/api`. Linked MDX/MDD dictionaries, native downloads and client caches do not require Python.
-- Local-Only and its recovery tools are unavailable. New podcast transcripts require an [available server executor](podcast-transcription-deployment-modes.md); do not fall back to an ASR URL stored on the device.
+- Local-Only and its recovery tools are unavailable. Windows can start a new podcast transcript when the server offers [publisher URL transcription](podcast-transcription-deployment-modes.md) to Mobile or Desktop. Never fall back to a file upload or an ASR URL stored on the device.
 
 ### Development and sidecar packages
 

@@ -657,8 +657,9 @@ TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://app.example.com
   Prepare the engine selected by `TRANSCRIPTION_LOCAL_ENGINE` first. No remote
   staging base is required. The standard App image is not an inference worker.
 - Mobile defaults to `publisher_url`, available only with qualified Alibaba
-  file ASR. Connected Desktop defaults to `desktop_local`. These choices
-  are independent; no failure silently changes the input. See
+  file ASR. Connected-only Windows uses that same offer without a separate
+  Desktop setting. Connected Desktop builds with a local backend still default
+  to `desktop_local`. No failure silently changes the input. See
   [transcription deployment modes](podcast-transcription-deployment-modes.md).
 
 ### Validation and permissions

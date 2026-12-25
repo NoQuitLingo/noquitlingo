@@ -39,12 +39,16 @@ vi.mock("@noquitlingo/shared/client-policy", async (original) => ({
   ...(await original<typeof import("@noquitlingo/shared/client-policy")>()),
   ensureClientCapabilities: ensure,
 }));
-function capabilities(desktop_executor: string, state = "available") {
+function capabilities(
+  desktop_executor: string,
+  mobile_input = "mobile_upload",
+  state = "available",
+) {
   return {
     features: {
       podcast_transcription: {
         state,
-        mobile_input: "mobile_upload",
+        mobile_input,
         desktop_executor,
       },
     },
@@ -70,18 +74,42 @@ afterEach(() => {
 });
 
 describe("Desktop podcast transcription", () => {
-  it("rejects a device executor before registering a job on a connected-only desktop", async () => {
+  it.each([
+    capabilities("desktop_local"),
+    capabilities("desktop_local", "unavailable"),
+    capabilities("desktop_local", "publisher_url", "locked"),
+  ])(
+    "rejects connected-only jobs without an available publisher route: %j",
+    async (snapshot) => {
+      vi.stubGlobal("window", { noQuitLingoDesktop: { connectedOnly: true } });
+      ensure.mockResolvedValue(snapshot);
+      const request = vi.spyOn(authService, "authFetch");
+      await expect(
+        runDesktopPodcastTranscription(input()),
+      ).rejects.toMatchObject({ status: 503 });
+      expect(request).not.toHaveBeenCalled();
+      expect(assertPodcastLocalTranscriptionCanPersist).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves an explicit Desktop server route when Mobile uses uploads", async () => {
     vi.stubGlobal("window", { noQuitLingoDesktop: { connectedOnly: true } });
-    ensure.mockResolvedValue(capabilities("desktop_local"));
-    const request = vi.spyOn(authService, "authFetch");
-    await expect(runDesktopPodcastTranscription(input())).rejects.toMatchObject(
-      { status: 503 },
-    );
-    expect(request).not.toHaveBeenCalled();
+    ensure.mockResolvedValue(capabilities("server", "mobile_upload"));
+    const request = vi
+      .spyOn(authService, "authFetch")
+      .mockResolvedValueOnce(Response.json({ status: "completed" }));
+    await expect(
+      runDesktopPodcastTranscription({ ...input(), force: true }),
+    ).resolves.toBe(true);
+    expect(JSON.parse(String(request.mock.lastCall?.[1]?.body))).toEqual({
+      force: true,
+      executor: "publisher_url",
+    });
   });
 
-  it("tracks the publisher job through completion and deduplicates an in-flight episode", async () => {
+  it("uses Mobile's publisher route on connected-only Windows and tracks one job to completion", async () => {
     vi.stubGlobal("window", { noQuitLingoDesktop: { connectedOnly: true } });
+    ensure.mockResolvedValue(capabilities("desktop_local", "publisher_url"));
     const request = vi
       .spyOn(authService, "authFetch")
       .mockResolvedValueOnce(Response.json({ status: "queued", job_id: "job" }))
@@ -91,11 +119,14 @@ describe("Desktop podcast transcription", () => {
     const outcome = runDesktopPodcastTranscription(callbacks);
     await expect(runDesktopPodcastTranscription(input())).resolves.toBe(false);
     await vi.advanceTimersByTimeAsync(0);
-    expect(callbacks.onAccepted).toHaveBeenCalledOnce();
+    expect(callbacks.onAccepted).toHaveBeenCalledExactlyOnceWith(
+      "publisher_url",
+    );
     expect(ensure).toHaveBeenCalledOnce();
     expect(request.mock.calls[0]?.[0]).toBe(
       "/api/podcast/episode/42/transcription-job",
     );
+    expect(request.mock.calls[0]?.[1]?.method).toBe("POST");
     expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toEqual({
       force: false,
       executor: "publisher_url",
@@ -119,15 +150,7 @@ describe("Desktop podcast transcription", () => {
       const request = vi.spyOn(authService, "authFetch");
       ensure.mockResolvedValue(
         mode === "connected"
-          ? {
-              features: {
-                podcast_transcription: {
-                  state: "available",
-                  mobile_input: "publisher_url",
-                  desktop_executor: "desktop_local",
-                },
-              },
-            }
+          ? capabilities("desktop_local", "publisher_url")
           : null,
       );
       request.mockResolvedValueOnce(
@@ -172,7 +195,7 @@ describe("Desktop podcast transcription", () => {
   it.each([
     null,
     capabilities("unavailable"),
-    capabilities("desktop_local", "locked"),
+    capabilities("desktop_local", "publisher_url", "locked"),
   ])(
     "does not silently run a local job when Desktop is unsupported",
     async (snapshot) => {

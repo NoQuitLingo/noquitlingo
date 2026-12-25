@@ -46,12 +46,15 @@ Mobile never contacts a worker directly or holds provider keys. The authenticate
   `POST /api/podcast/episode/{episode_id}/mobile-transcription-job`.
 - `disabled` leaves existing transcripts readable but does not offer new
   Mobile jobs.
-- `PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR=desktop_local` (default)
-  requires Desktop to have a local backend. The connected-only Windows package
-  offers new jobs only when the server advertises `state=available` and
-  `desktop_executor=server`. To enable this, select `server` and configure the
-  publisher URL route. Existing transcripts remain readable. Neither setting
-  affects Desktop Local-Only.
+- Connected-only Windows can start a publisher job when `state=available` and
+  either `mobile_input=publisher_url` or `desktop_executor=server`. The Mobile
+  route works even with the default `desktop_local` setting. Both offers use
+  the same episode ID request. The Windows package never uploads audio for
+  transcription.
+- Connected Desktop builds with a local backend use
+  `PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR`: `desktop_local` (default)
+  runs locally; `server` uses the publisher URL route. Neither setting affects
+  Desktop Local-Only.
 
 `USAGE_ENFORCEMENT` controls how the chosen job is admitted and metered, not
 which input Mobile sends or whether Desktop uses its own ASR.
@@ -338,7 +341,7 @@ Choose URLs by reachability:
 Use this when the main backend delegates directly to a supported provider adapter such as Aliyun/DashScope.
 
 ```text
-Mobile -> main backend (episode ID; no file)
+Mobile or connected-only Windows -> main backend (episode ID; no file)
 main backend -> official provider (stored publisher URL)
 official provider -> publisher's public audio
 ```
@@ -354,7 +357,6 @@ ASR_FILES_FEATURES=podcast_transcription
 # ASR_FILES_FILE_HOST=dashscope-intl.aliyuncs.com
 
 PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url
-PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR=desktop_local
 ```
 
 The default `fun-asr` model submits and polls on the workspace host. Set
@@ -377,10 +379,11 @@ admission still determines whether an attempt can start.
 
 ### Fun-ASR for public publisher episodes
 
-With `publisher_url`, Mobile posts an authenticated job for the episode ID.
-The server checks episode access and resolves the stored enclosure. With
-`USAGE_ENFORCEMENT=self_hosted` the operator's configured Aliyun account funds
-the job. With `on` the hosted publisher quota and billing contract applies.
+With `publisher_url`, Mobile and connected-only Windows post an authenticated
+job for the episode ID. The server checks episode access and resolves the stored
+enclosure. With `USAGE_ENFORCEMENT=self_hosted` the operator's configured Aliyun
+account funds the job. With `on` the hosted publisher quota and billing contract
+apply.
 Publisher jobs never accept a supplied URL or switch to a file upload.
 
 The job validates the stored enclosure as public HTTPS. Operator-funded jobs
