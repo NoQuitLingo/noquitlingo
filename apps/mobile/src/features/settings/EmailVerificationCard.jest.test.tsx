@@ -1,11 +1,12 @@
 import React from "react";
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { authService } from "@noquitlingo/api";
+import { authService, REGISTRATION_CHALLENGE_MESSAGE } from "@noquitlingo/api";
 import {
   EmailVerificationCard,
   EmailVerificationStatus,
@@ -23,10 +24,12 @@ jest.mock("../../components/ui/NativeBottomSheet", () => ({
   NativeBottomSheet: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-// Widget bridge behavior is covered by RegistrationChallenge.jest.test.tsx.
-jest.mock("../../components/auth/RegistrationChallenge", () => ({
-  RegistrationChallenge: () => null,
-}));
+jest.mock("react-native-webview", () => {
+  const { View } = require("react-native");
+  return {
+    WebView: (props: object) => <View {...props} testID="security-widget" />,
+  };
+});
 
 beforeEach(() => {
   authService.invalidateRuntime();
@@ -50,6 +53,86 @@ beforeEach(() => {
     .mockResolvedValue({ is_verified: true });
 });
 afterEach(() => jest.restoreAllMocks());
+
+it("only sends after a fresh security check, then waits for acceptance before showing code entry", async () => {
+  jest.mocked(authService.getEmailVerificationStatus).mockResolvedValue({
+    available: true,
+    is_verified: false,
+    retry_after_seconds: 0,
+    verification_retry_after_seconds: 0,
+    attempts_remaining: 0,
+    code_active: false,
+    turnstile_required: true,
+    turnstile_site_key: "public-key",
+    challenge_page_url: "https://app.example/auth/bot-check",
+  });
+  const retry = jest
+    .spyOn(authService, "getSecurityRetry")
+    .mockResolvedValue({ retry_after_seconds: 0 });
+  let accept!: () => void;
+  jest.mocked(authService.sendEmailVerification).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        accept = () =>
+          resolve({
+            is_verified: false,
+            expires_in: 600,
+            retry_after_seconds: 60,
+          });
+      }),
+  );
+  await render(
+    <EmailVerificationCard
+      scope="mobile-account"
+      email="learner@example.com"
+      verified={false}
+      required
+      onVerified={jest.fn()}
+    />,
+  );
+  const send = () => screen.getByRole("button", { name: "Send code" });
+  await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+  expect(screen.queryByTestId("registration-challenge-slot")).toBeNull();
+  await fireEvent.press(send());
+  await fireEvent(screen.getByTestId("registration-challenge-slot"), "layout", {
+    nativeEvent: { layout: { width: 320 } },
+  });
+  const proof = () => {
+    const view = screen.getByTestId("security-widget");
+    const url = view.props.source.uri;
+    const requestId = new URLSearchParams(new URL(url).hash.slice(1)).get(
+      "request_id",
+    );
+    const data = JSON.stringify({
+      type: REGISTRATION_CHALLENGE_MESSAGE,
+      requestId,
+      status: "token",
+      token: "proof",
+    });
+    const receive = view.props.onMessage;
+    return () => receive({ nativeEvent: { url, data } });
+  };
+  const cancelled = proof();
+  await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+  await fireEvent.press(send());
+  await act(async () => cancelled());
+  expect(authService.sendEmailVerification).not.toHaveBeenCalled();
+  const current = proof();
+  await act(async () => {
+    current();
+    current();
+  });
+  expect(authService.sendEmailVerification).toHaveBeenCalledTimes(1);
+  expect(authService.sendEmailVerification).toHaveBeenCalledWith(
+    expect.any(AbortSignal),
+    "proof",
+  );
+  expect(screen.getByRole("button", { name: "Sending code…" })).toBeDisabled();
+  expect(screen.queryByLabelText("Verification code")).toBeNull();
+  await act(async () => accept());
+  expect(screen.getByLabelText("Verification code")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Try again in/ })).toBeDisabled();
+});
 
 it("opens from the email indicator, preserves the draft and wait, and hides after verification", async () => {
   jest.mocked(authService.getEmailVerificationStatus).mockResolvedValue({

@@ -48,8 +48,9 @@ const measure = (width: number) =>
   });
 
 it("reserves the fitting height before the widget loads and keeps its bridge scoped", async () => {
+  jest.useFakeTimers();
   const onToken = jest.fn();
-  render(
+  await render(
     <RegistrationChallenge settings={settings} attempt={0} onToken={onToken} />,
   );
   expect(screen.queryByTestId("registration-challenge-webview")).toBeNull();
@@ -89,7 +90,43 @@ it("reserves the fitting height before the widget loads and keeps its bridge sco
   expect(height()).toBe(140);
   await send(compact);
   expect(height()).toBe(140);
+  await act(async () => {
+    jest.advanceTimersByTime(30_000);
+  });
+  await send({ type: REGISTRATION_CHALLENGE_MESSAGE, status: "expired" });
+  expect(onToken).toHaveBeenLastCalledWith(null);
   expect(authService.reportSecurityFailure).not.toHaveBeenCalled();
+  await send({
+    type: REGISTRATION_CHALLENGE_MESSAGE,
+    status: "token",
+    token: "renewed",
+  });
+  expect(onToken).toHaveBeenLastCalledWith("renewed");
+});
+
+it("bounds a stalled document without sending a code and keeps the retry wait", async () => {
+  jest.useFakeTimers();
+  const cancel = jest.fn();
+  await render(
+    <RegistrationChallenge
+      settings={settings}
+      attempt={0}
+      onToken={jest.fn()}
+      onCancelSend={cancel}
+    />,
+  );
+  await measure(320);
+  await screen.findByTestId("registration-challenge-webview");
+  await act(async () => {
+    jest.advanceTimersByTime(25_000);
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Security check failed. No code was sent.",
+  );
+  expect(authService.reportSecurityFailure).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId("registration-challenge-webview")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+  expect(cancel).toHaveBeenCalledTimes(1);
 });
 
 it.each(["ios", "android"] as const)(

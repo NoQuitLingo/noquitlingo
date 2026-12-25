@@ -1,5 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { WebView } from "react-native-webview";
 import { useI18n } from "@noquitlingo/i18n/react";
 import { useSecurityRetry } from "@noquitlingo/shared";
@@ -24,21 +31,25 @@ export function RegistrationChallenge({
   attempt,
   origin,
   onToken,
+  onCancelSend,
+  preflightOnly = false,
   pauseSeconds = 0,
 }: {
   settings: RegistrationStatus;
   attempt: number;
   origin?: string;
   onToken: (token: string | null) => void;
+  onCancelSend?: () => void;
+  /** Check the first-party retry deadline without opening the third-party widget. */
+  preflightOnly?: boolean;
   pauseSeconds?: number;
 }) {
   const { t, formatter } = useI18n();
   const { colors } = useMobileTheme();
   const id = useId();
   const security = useSecurityRetry(id, attempt, origin);
-  const ready = security.ready && pauseSeconds === 0;
+  const ready = !preflightOnly && security.ready && pauseSeconds === 0;
   const [retry, setRetry] = useState(0);
-  const [failed, setFailed] = useState(false);
   const [measuredSize, setMeasuredSize] = useState<TurnstileSize | null>(null);
   const [layout, setLayout] = useState<{
     url: string;
@@ -53,7 +64,7 @@ export function RegistrationChallenge({
     url && pauseSeconds === 0 && (security.loading || ready),
   );
   const retrySeconds = security.retrySeconds;
-  const showFailure = failed || !url || security.failed;
+  const showFailure = !url || security.failed;
   const canRetry = showFailure && retrySeconds === 0 && !security.loading;
   const retryLabel =
     retrySeconds > 0
@@ -65,33 +76,65 @@ export function RegistrationChallenge({
       ? layout.size
       : (measuredSize ?? "normal");
   useEffect(() => {
-    if (!url && security.ready) security.failure();
-  }, [url, security.ready, security.failure]);
+    if (!url && ready) security.failure();
+  }, [url, ready, security.failure]);
   useEffect(() => {
     activeDocument.current = frameUrl;
     onToken(null);
-    setFailed(false);
     return () => {
       activeDocument.current = null;
       onToken(null);
     };
   }, [onToken, frameUrl]);
-  const renderLoading = () => (
-    <View style={styles.loading} pointerEvents="none">
-      <Text
-        accessibilityLiveRegion="polite"
-        className="text-text-muted text-center"
-      >
-        {t("common:status.loading")}
+  // Document load can finish before the hosted page has loaded the widget.
+  // Stop timing as soon as it reports layout; never time a person's answer.
+  const preparing = showSlot && (!frameUrl || layout?.url !== frameUrl);
+  useEffect(() => {
+    if (!preparing || !frameUrl) return;
+    const timeout = setTimeout(() => {
+      if (activeDocument.current !== frameUrl) return;
+      activeDocument.current = null;
+      security.failure();
+    }, 25_000);
+    return () => clearTimeout(timeout);
+  }, [preparing, frameUrl, security.failure]);
+  if (preflightOnly) return null;
+  const failDocument = () => {
+    if (!frameUrl || activeDocument.current !== frameUrl) return;
+    activeDocument.current = null;
+    onToken(null);
+    security.failure();
+  };
+  const cancelSend = onCancelSend ? (
+    <Pressable
+      accessibilityRole="button"
+      className="min-h-11 min-w-11 items-center justify-center"
+      onPress={() => {
+        activeDocument.current = null;
+        setRetry((value) => value + 1);
+        onCancelSend();
+      }}
+    >
+      <Text className="font-semibold text-text-primary">
+        {t("common:actions.cancel")}
       </Text>
-    </View>
-  );
+    </Pressable>
+  ) : null;
   return (
-    <View className="mt-4">
+    <View className={onCancelSend ? "gap-2" : "mt-4"}>
       {showSlot ? (
-        <Text className="text-text-secondary text-center mb-2">
-          {t("auth:register.botCheck.label")}
-        </Text>
+        onCancelSend ? (
+          <View className="flex-row items-center gap-4">
+            <Text className="flex-1 text-text-secondary">
+              {t("auth:verification.securityPrompt")}
+            </Text>
+            {cancelSend}
+          </View>
+        ) : (
+          <Text className="text-text-secondary text-center mb-2">
+            {t("auth:register.botCheck.label")}
+          </Text>
+        )
       ) : null}
       <View
         testID="registration-challenge-slot"
@@ -112,8 +155,7 @@ export function RegistrationChallenge({
             key={frameUrl}
             source={{ uri: frameUrl }}
             style={styles.webView}
-            startInLoadingState
-            renderLoading={renderLoading}
+            scrollEnabled={false}
             originWhitelist={[
               new URL(frameUrl).origin,
               "https://challenges.cloudflare.com",
@@ -166,25 +208,22 @@ export function RegistrationChallenge({
                 setLayout({ url: frameUrl, measuredSize, size: result.size });
                 return;
               }
-              onToken(result.status === "token" ? result.token : null);
-              setFailed(result.status !== "token");
-              if (result.status !== "token") security.failure();
+              // Turnstile refreshes an expired proof or an unanswered prompt
+              // in place. Revoke the proof without reporting a widget failure.
+              if (result.status === "error") failDocument();
+              else onToken(result.status === "token" ? result.token : null);
             }}
-            onError={() => {
-              if (activeDocument.current !== frameUrl) return;
-              onToken(null);
-              setFailed(true);
-              security.failure();
-            }}
-            onHttpError={() => {
-              if (activeDocument.current !== frameUrl) return;
-              onToken(null);
-              setFailed(true);
-              security.failure();
-            }}
+            onError={failDocument}
+            onHttpError={failDocument}
           />
-        ) : showSlot ? (
-          renderLoading()
+        ) : null}
+        {preparing ? (
+          <View style={styles.loading} pointerEvents="none">
+            <ActivityIndicator
+              accessibilityLabel={t("common:status.loading")}
+              color={colors.text.secondary}
+            />
+          </View>
         ) : null}
       </View>
       {/* The signup form owns feedback while its own submission wait is active. */}
@@ -197,7 +236,11 @@ export function RegistrationChallenge({
                 className="text-status-error-fg text-center"
                 style={styles.recoveryCopy}
               >
-                {t("auth:register.botCheck.error")}
+                {t(
+                  onCancelSend
+                    ? "auth:verification.securityFailed"
+                    : "auth:register.botCheck.error",
+                )}
               </Text>
               <View style={styles.recoveryAction}>
                 {retryLabel ? (
@@ -233,6 +276,7 @@ export function RegistrationChallenge({
               {retryLabel}
             </Text>
           )}
+          {!showSlot ? cancelSend : null}
         </View>
       ) : null}
     </View>

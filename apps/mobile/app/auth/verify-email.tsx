@@ -13,14 +13,20 @@ export default function VerifyEmailScreen() {
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         contentContainerStyle={{
           flexGrow: 1,
+          alignSelf: "center",
+          width: "100%",
+          maxWidth: 448,
           justifyContent: "center",
-          padding: 24,
+          paddingHorizontal: 20,
+          paddingVertical: 24,
         }}
       >
         {user && sessionScope ? (
           <EmailVerificationCard
+            key={sessionScope}
             scope={sessionScope}
             email={user.email}
             verified={user.is_verified === true}
