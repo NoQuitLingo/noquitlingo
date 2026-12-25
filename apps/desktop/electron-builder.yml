@@ -15,9 +15,6 @@ buildDependenciesFromSource: false
 compression: normal
 directories:
   output: release
-files:
-  - out/**
-  - package.json
 extraResources:
   - from: resources/mdict
     to: mdict
@@ -33,6 +30,20 @@ extraResources:
       - "**/*"
 asar: true
 win:
+  # Vite bundles the workspace code. Keep only the external updater tree and
+  # third-party notices. Use a FileSet so the module matcher sees reinclusions.
+  files:
+    - from: .
+      filter:
+        - out/**
+        - package.json
+        - "!node_modules/**"
+        - "node_modules/{electron-updater,builder-util-runtime,debug,ms,sax}/**"
+        - "node_modules/{fs-extra,graceful-fs,jsonfile,universalify}/**"
+        - "node_modules/{js-yaml,argparse,lazy-val,semver,tiny-typed-emitter}/**"
+        - "node_modules/{lodash.escaperegexp,lodash.isequal}/**"
+        - "node_modules/**/{*LICENSE*,License*,license*,LICENCE*,COPYING*,*NOTICE*,notices.json,*-OFL.txt}"
+        - "!**/*.map"
   # Windows ships only the connected client, even in a previously used build tree.
   extraResources:
     - from: ../web/dist
@@ -53,6 +64,9 @@ win:
   target:
     - nsis
 mac:
+  files: &sidecarFiles
+    - out/**
+    - package.json
   extraResources: &sidecars
     - from: resources/backend
       to: backend
@@ -65,6 +79,7 @@ mac:
   target:
     - dmg
 linux:
+  files: *sidecarFiles
   extraResources: *sidecars
   executableName: noquitlingo
   icon: assets/icons/app-icon.png

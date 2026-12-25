@@ -41,6 +41,8 @@ cross-platform desktop runtime contracts.
 ### Connected-only Windows package
 
 - Windows packages copy `apps/web/dist` to `resources/web` without the PWA service worker. Neither Python service is packaged. Both service modes stay `off` regardless of launch overrides. Development is unchanged.
+- Keep all Electron language packs and original Web assets. Vite bundles the workspace code, including translations. The Windows `files` filter keeps third-party notices and the external `electron-updater` dependency tree without source maps or a second copy of the speech data. When dependencies change, check the [packaged client](desktop-e2e-automation.md#packaged-windows-acceptance) and update the filter for any changed runtime imports.
+- The pinned `app-builder-lib` patch uses solid 7z compression with a 64 MiB dictionary and the installer's supported BCJ filter for standard NSIS. The updater downloads full installers. Keep `differentialPackage` enabled: disabling it also removes the external blockmap and feed size required by `scripts/build_update_manifest.py`. After upgrading the builder, use a fresh frozen install, verify the feed and compare the extracted payload with `win-unpacked`.
 - Electron serves the bundled UI at `http://127.0.0.1:42853` to keep browser storage stable. Bind before loading the trusted window. A port conflict opens the file-based diagnostics screen; retry only after releasing the port. Do not fall back to a remote renderer or another process's listener.
 - Cloud and self-hosted connections use the native API transport. Downloads follow its active account, not the pending sign-in origin. The local renderer never proxies `/api`. Linked MDX/MDD dictionaries, native downloads and client caches do not require Python.
 - Local-Only and its recovery tools are unavailable. New podcast transcripts require an [available server executor](podcast-transcription-deployment-modes.md); do not fall back to an ASR URL stored on the device.
@@ -96,12 +98,11 @@ clearing are separate operations.
   traversal collector for our pnpm 11 hoisted workspace. CLI listing can both
   exhaust Windows file handles while scanning unused packages and report virtual
   paths that resolve to incorrect installed versions. Do not truncate dependency
-  depth, omit runtime packages or add another collector implementation. Desktop
-  smoke exercises the selected collector, all direct Desktop/updater dependencies
-  and exact installed versions; keep this regression on toolchain upgrades.
-  Invoke it with `node --test` and default process isolation: `temp-file` can
-  register an `async-exit-hook` that overwrites a direct Node test's failure exit
-  with zero, even after explicit temporary-directory cleanup.
+  depth, omit runtime packages or add another collector implementation. The
+  packaged Windows check compares the updater dependency names and versions
+  in `app.asar` against the installed graph. For direct collector tests, use
+  `node --test` with default process isolation: `temp-file` can register an
+  `async-exit-hook` that overwrites a direct Node test's failure exit with zero.
 - Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; the executables are `apps/desktop/resources/backend/noquitlingo-backend(.exe)` and `noquitlingo-dictionary-service(.exe)` beside it.
   Build through `uv run --isolated --no-default-groups --locked`: only declared
   runtime dependencies plus the build tool are available. Reusing the developer's

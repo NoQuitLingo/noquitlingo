@@ -61,7 +61,7 @@ patchedDependencies:
   "@bottom-tabs/react-navigation@1.5.0": 0468d03506adda875501525b7985046cf106142553c17f734168bfc8704c030c
   "@legendapp/list@3.3.3": e2c48d2323380074c76746f59c93673a17cc906f5983784b5520736a0d74b462
   "@react-native/virtualized-lists@0.86.3": 14256f5f30412699a6734a41b0b55febf686d72e644cb9197b847e0070dd9dc9
-  app-builder-lib@26.15.6: 6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d
+  app-builder-lib@26.15.6: b617e643808d2554466f49f2acfdc911ca1c9ff0784bd318d684c0c68d009a95
   expo-android-glass-view@1.0.2: a799dd39f56f58f1d30d292d919fd747a2bb05bf46b0557adc92e5925211d05c
   expo-audio@57.0.5: 97db6c0f4370e3d019086e3d17b847969f8c423044f0bb2c8096b8b9bfc5f4a3
   expo-file-system@57.0.7: dfcbae5c1322fd4ca64cc4217ad3f496c448fefbe5bc4f015c29b53e0dec82f8
@@ -128,6 +128,9 @@ importers:
         specifier: ^6.8.9
         version: 6.8.9
     devDependencies:
+      "@electron/asar":
+        specifier: 3.4.1
+        version: 3.4.1
       "@types/node":
         specifier: ^25.9.5
         version: 25.9.5
@@ -19019,7 +19022,7 @@ snapshots:
       normalize-path: 3.0.0
       picomatch: 2.3.2
 
-  app-builder-lib@26.15.6(patch_hash=6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6):
+  app-builder-lib@26.15.6(patch_hash=b617e643808d2554466f49f2acfdc911ca1c9ff0784bd318d684c0c68d009a95)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6):
     dependencies:
       "@electron/asar": 3.4.1
       "@electron/fuses": 1.8.0
@@ -19980,7 +19983,7 @@ snapshots:
 
   dmg-builder@26.15.6(electron-builder-squirrel-windows@26.15.6):
     dependencies:
-      app-builder-lib: 26.15.6(patch_hash=6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
+      app-builder-lib: 26.15.6(patch_hash=b617e643808d2554466f49f2acfdc911ca1c9ff0784bd318d684c0c68d009a95)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
       builder-util: 26.15.3
       fs-extra: 10.1.0
       js-yaml: 4.3.2
@@ -20046,7 +20049,7 @@ snapshots:
 
   electron-builder-squirrel-windows@26.15.6(dmg-builder@26.15.6):
     dependencies:
-      app-builder-lib: 26.15.6(patch_hash=6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
+      app-builder-lib: 26.15.6(patch_hash=b617e643808d2554466f49f2acfdc911ca1c9ff0784bd318d684c0c68d009a95)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
       builder-util: 26.15.3
       electron-winstaller: 5.4.0
     transitivePeerDependencies:
@@ -20055,7 +20058,7 @@ snapshots:
 
   electron-builder@26.15.6(electron-builder-squirrel-windows@26.15.6):
     dependencies:
-      app-builder-lib: 26.15.6(patch_hash=6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
+      app-builder-lib: 26.15.6(patch_hash=b617e643808d2554466f49f2acfdc911ca1c9ff0784bd318d684c0c68d009a95)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
       builder-util: 26.15.3
       builder-util-runtime: 9.7.0
       chalk: 4.1.2

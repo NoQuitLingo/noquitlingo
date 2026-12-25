@@ -18,8 +18,10 @@ Use this SOP when a flow must prove behavior inside the Electron shell, not only
 After a [Cloud-enabled Windows build](../../apps/desktop/README.md#windows), run
 `pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs`.
 Add `--official` only for a build with `NOQUITLINGO_OFFICIAL_UPDATES=true`.
-The test launches `release/win-unpacked/NoQuitLingo.exe` with disposable profiles,
-blocks external name resolution and disables automatic update checks. It checks
+The test checks `app.asar` for source maps and compares its runtime packages
+with the installed updater dependency tree. It then launches
+`release/win-unpacked/NoQuitLingo.exe` with disposable profiles, blocks
+external name resolution and disables automatic update checks. It checks
 Cloud selection, custom-server discovery, offline file and cache access, a synthetic
 linked dictionary lookup, port ownership, retry and updater admission. It does not
 run setup, authenticate a real account or install an update. Run it serially with

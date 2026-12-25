@@ -4,8 +4,10 @@ import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { extractFile, listPackage } from "@electron/asar";
 import { _electron as electron } from "playwright";
 
 const root = join(import.meta.dirname, "../release/win-unpacked");
@@ -14,6 +16,43 @@ assert(!existsSync(join(resources, "backend")), "Unexpected Python sidecars");
 assert(existsSync(join(resources, "web/index.html")));
 assert(!existsSync(join(resources, "web/sw.js")));
 assert(existsSync(join(resources, "mdict/win32/x64/mdict-host.exe")));
+
+// Check the Windows filter against the installed updater graph, not a second
+// copy of its allowlist. Notice-only directories are not runtime packages.
+function checkRuntimePackages() {
+  const expected = new Set();
+  function visit(name, from) {
+    const require = createRequire(from);
+    const path = require.resolve(`${name}/package.json`);
+    const { version, dependencies } = require(path);
+    const id = `${name}@${version}`;
+    if (expected.has(id)) return;
+    expected.add(id);
+    for (const child of Object.keys(dependencies ?? {})) visit(child, path);
+  }
+  visit("electron-updater", import.meta.url);
+
+  const archive = join(resources, "app.asar");
+  const actual = [];
+  for (const entry of listPackage(archive)) {
+    const path = entry.replaceAll("\\", "/");
+    assert(!path.endsWith(".map"), `Unexpected source map: ${path}`);
+    if (!/\/node_modules\/(?:@[^/]+\/)?[^/]+\/package\.json$/.test(path)) {
+      continue;
+    }
+    const { name, version } = JSON.parse(extractFile(archive, entry.slice(1)));
+    actual.push(`${name}@${version}`);
+  }
+  assert.deepEqual(actual.sort(), [...expected].sort());
+  for (const notice of [
+    "@noquitlingo/shared/src/speech/nano/assets/NOTICE.txt",
+    "@noquitlingo/ui-tokens/assets/provider-sign-in/GoogleSans-OFL.txt",
+  ]) {
+    assert(extractFile(archive, join("node_modules", notice)).length > 0);
+  }
+}
+checkRuntimePackages();
+
 const official = process.argv.includes("--official");
 const area = mkdtempSync(join(tmpdir(), "noquitlingo-connected-"));
 const env = Object.fromEntries(
