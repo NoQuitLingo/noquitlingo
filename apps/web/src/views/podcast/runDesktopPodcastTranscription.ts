@@ -16,6 +16,7 @@ import {
   removePodcastBackgroundTask,
   type PodcastBackgroundTaskActivity,
 } from "@noquitlingo/shared/current-activity";
+import { isConnectedOnlyDesktop } from "../../utils/desktopCapabilities";
 import { subscribeAuthSessionScope } from "../../api/auth";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import {
@@ -34,18 +35,23 @@ import {
   rememberDesktopLocalTranscriptionJob,
 } from "./podcastTranscriptionJobs";
 
-function desktopExecutor(capabilities: ClientCapabilities | null | undefined) {
+function desktopExecutor(
+  localOnly: boolean,
+  capabilities: ClientCapabilities | null | undefined,
+) {
+  if (localOnly) return isConnectedOnlyDesktop() ? null : "desktop_local";
   const feature = capabilities?.features.podcast_transcription;
   if (feature?.state !== "available") return null;
   const executor = feature.desktop_executor;
-  return executor === "server" || executor === "desktop_local"
+  if (executor === "server") return executor;
+  return executor === "desktop_local" && !isConnectedOnlyDesktop()
     ? executor
     : null;
 }
 
 export function useDesktopPodcastTranscriptionAvailable(localOnly: boolean) {
   const capabilities = useClientCapabilities(!localOnly);
-  return localOnly || desktopExecutor(capabilities) !== null;
+  return desktopExecutor(localOnly, capabilities) !== null;
 }
 
 const active = new Map<number, () => boolean>();
@@ -183,9 +189,10 @@ export async function runDesktopPodcastTranscription(
   const isCurrent = authService.captureRuntimeGuard();
   active.set(episodeId, isCurrent);
   try {
-    const executor = localOnly
-      ? "desktop_local"
-      : desktopExecutor(await ensureClientCapabilities());
+    const executor = desktopExecutor(
+      localOnly,
+      localOnly ? null : await ensureClientCapabilities(),
+    );
     if (!isCurrent() || !isSurfaceCurrent()) return false;
     if (!executor) {
       throw new ApiError(503, "Podcast transcription is unavailable.");

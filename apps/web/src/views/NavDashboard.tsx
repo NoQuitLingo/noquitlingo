@@ -46,6 +46,7 @@ import {
   getWebClientCache,
   getWebClientReadQueryClient,
 } from "../lib/webClientCache";
+import { includeDeviceLocalAudiobooks } from "../utils/desktopCapabilities";
 import { isDesktopRuntime } from "../utils/desktopBridge";
 import { getRuntimeOrigin } from "../utils/runtimeOrigin";
 import { parseEpubItemIdFromSourceId } from "../utils/epubSourceId";
@@ -295,7 +296,7 @@ function HomeDashboard() {
     queryClient: getWebClientReadQueryClient(),
     request: authFetch,
     locale,
-    includeDeviceLocal: isDesktopRuntime(),
+    includeDeviceLocal: includeDeviceLocalAudiobooks(),
     previewLimit: HOME_COLLECTION_PREVIEW_LIMIT,
   });
   const { continued, summary } = navigation.data;

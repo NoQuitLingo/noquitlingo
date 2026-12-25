@@ -163,6 +163,7 @@ type NativePathName =
   "home" | "downloads" | "documents" | "desktop" | "temp" | "appData";
 
 export type DesktopApi = {
+  connectedOnly?: boolean;
   updates?: NoQuitLingoDesktopApi["updates"];
   bindBackend?: NoQuitLingoDesktopApi["bindBackend"];
   localDictionaries?: NoQuitLingoDesktopApi["localDictionaries"];

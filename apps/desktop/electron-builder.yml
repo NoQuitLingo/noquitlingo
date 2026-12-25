@@ -23,14 +23,6 @@ extraResources:
     to: mdict
     filter:
       - "**/*"
-  - from: resources/backend
-    to: backend
-    # Do not ship stale binaries left by an earlier local build.
-    filter:
-      - "noquitlingo-backend{,.exe}"
-      - "noquitlingo-dictionary-service{,.exe}"
-      - "start-{backend,dictionary}.{cmd,sh}"
-      - "README.md"
   - from: assets/icons
     to: icons
     filter:
@@ -41,8 +33,17 @@ extraResources:
       - "**/*"
 asar: true
 win:
+  # Windows ships only the connected client, even in a previously used build tree.
+  extraResources:
+    - from: ../web/dist
+      to: web
+      filter:
+        - "**/*"
+        - "!sw.js"
+        - "!workbox-*.js"
   icon: assets/icons/app-icon.ico
-  signAndEditExecutable: false
+  # Keep the app icon and version resources without signing the binaries.
+  signExecutable: false
   # Emit app-update.yml (cache identity) and latest.yml even for a beta.
   # The running client supplies the approved target version's feed separately.
   publish:
@@ -52,10 +53,19 @@ win:
   target:
     - nsis
 mac:
+  extraResources: &sidecars
+    - from: resources/backend
+      to: backend
+      filter:
+        - "noquitlingo-backend"
+        - "noquitlingo-dictionary-service"
+        - "start-{backend,dictionary}.sh"
+        - "README.md"
   icon: assets/icons/app-icon.png
   target:
     - dmg
 linux:
+  extraResources: *sidecars
   executableName: noquitlingo
   icon: assets/icons/app-icon.png
   category: Education

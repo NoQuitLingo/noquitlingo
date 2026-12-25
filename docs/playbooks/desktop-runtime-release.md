@@ -15,7 +15,9 @@ pnpm dev:desktop
 pnpm test:desktop:smoke
 pnpm test:desktop:e2e
 pnpm --filter @noquitlingo/desktop test:audio-network # isolated proxy, media and download IPC
-pnpm dist:desktop:win
+$env:VITE_NOQUITLINGO_CLOUD_API_ORIGIN = 'https://api.noquitlingo.net'
+pnpm --filter @noquitlingo/desktop dist:win nsis --x64 --publish never
+pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs
 ```
 
 Linux-specific commands:
@@ -35,6 +37,15 @@ verification, and Ubuntu qualification are canonical in
 cross-platform desktop runtime contracts.
 
 ## Runtime Modes & Sidecar Build
+
+### Connected-only Windows package
+
+- Windows packages copy `apps/web/dist` to `resources/web` without the PWA service worker. Neither Python service is packaged. Both service modes stay `off` regardless of launch overrides. Development is unchanged.
+- Electron serves the bundled UI at `http://127.0.0.1:42853` to keep browser storage stable. Bind before loading the trusted window. A port conflict opens the file-based diagnostics screen; retry only after releasing the port. Do not fall back to a remote renderer or another process's listener.
+- Cloud and self-hosted connections use the native API transport. Downloads follow its active account, not the pending sign-in origin. The local renderer never proxies `/api`. Linked MDX/MDD dictionaries, native downloads and client caches do not require Python.
+- Local-Only and its recovery tools are unavailable. New podcast transcripts require an [available server executor](podcast-transcription-deployment-modes.md); do not fall back to an ASR URL stored on the device.
+
+### Development and sidecar packages
 
 Full Local-Only backup/restore boundaries are maintained in
 [Local Recovery](local-recovery.md); portable logical export and client-cache
@@ -80,7 +91,7 @@ clearing are separate operations.
   automation-connection cleanup. A forced test cleanup remains a failed normal
   exit; preserve its original error and bounded process/pipe diagnostics instead
   of replacing it with a secondary cleanup or dead-page inspection error.
-- Desktop `dist:*` scripts auto-run `pnpm --filter @noquitlingo/desktop build:sidecar:backend`.
+- macOS and Linux packaging builds the sidecars automatically. The explicit `pnpm --filter @noquitlingo/desktop build:sidecar:backend` command remains available for development, including on Windows.
 - The pinned `app-builder-lib` patch selects its existing declared-dependency
   traversal collector for our pnpm 11 hoisted workspace. CLI listing can both
   exhaust Windows file handles while scanning unused packages and report virtual
@@ -144,7 +155,7 @@ clearing are separate operations.
 ### Windows release detection
 
 Official Windows x64 builds opt in at build time with `NOQUITLINGO_OFFICIAL_UPDATES=true`.
-The trusted bundled renderer exposes **Settings → About**. Stable is the default;
+The updater trusts the main frame only while Electron owns the packaged renderer listener. Signing does not enable the updater. The trusted bundled renderer exposes **Settings → About**. Stable is the default;
 Preview also sees compatible Stable upgrades. Changing channels never downgrades
 an installation. Automatic checks use a six-hour cooldown; manual checks bypass it.
 
@@ -184,7 +195,7 @@ The Windows build runs its normal checks, confirms the installer is unsigned, an
   is allowed and provides the runtime proof; use the printed privileged
   `apparmor_status` command if Electron still fails.
 - On backend/web boot failure, Electron opens a local recovery page with safe guidance plus retry, open-log-folder, diagnostics-export, and close-window actions. Raw exceptions, paths, URLs, modes, and health endpoints stay out of the page query and product copy; technical detail remains in local logs and user-initiated exports.
-- In packaged desktop runtime, Electron starts dictionary sidecar before backend sidecar and injects `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_MANAGED=false`, and `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011` into the backend sidecar environment.
+- In macOS/Linux sidecar packages, Electron starts the dictionary sidecar before the backend sidecar and injects `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_MANAGED=false`, and `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011` into the backend sidecar environment.
 - Packaged desktop should inject or preserve an explicit `CONTENT_OCR_PROVIDER=disabled` for the standard sidecar to avoid routing users to a missing PaddleOCR runtime.
 - Desktop dictionary readiness should probe `http://127.0.0.1:8011/readyz`; the base URL derived for backend injection must strip either `/readyz` or legacy `/healthz` suffixes.
 - Main desktop log: `desktop-main.log` (app userData logs).

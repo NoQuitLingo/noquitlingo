@@ -65,11 +65,23 @@ afterEach(() => {
   authService.setSessionScope(null);
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
 describe("Desktop podcast transcription", () => {
+  it("rejects a device executor before registering a job on a connected-only desktop", async () => {
+    vi.stubGlobal("window", { noQuitLingoDesktop: { connectedOnly: true } });
+    ensure.mockResolvedValue(capabilities("desktop_local"));
+    const request = vi.spyOn(authService, "authFetch");
+    await expect(runDesktopPodcastTranscription(input())).rejects.toMatchObject(
+      { status: 503 },
+    );
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("tracks the publisher job through completion and deduplicates an in-flight episode", async () => {
+    vi.stubGlobal("window", { noQuitLingoDesktop: { connectedOnly: true } });
     const request = vi
       .spyOn(authService, "authFetch")
       .mockResolvedValueOnce(Response.json({ status: "queued", job_id: "job" }))

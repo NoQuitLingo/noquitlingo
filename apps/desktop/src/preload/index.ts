@@ -65,6 +65,7 @@ const updates: NoQuitLingoDesktopApi["updates"] =
 
 contextBridge.exposeInMainWorld("noQuitLingoDesktop", {
   ...(updates ? { updates } : {}),
+  connectedOnly: process.argv.includes("--noquitlingo-connected-only"),
   bindBackend: process.isMainFrame
     ? (slot, origin) =>
         ipcRenderer.invoke(IPC_CHANNELS.bindBackend, slot, origin)

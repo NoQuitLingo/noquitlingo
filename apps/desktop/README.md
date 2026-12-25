@@ -77,9 +77,9 @@ pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
 
 - `ELECTRON_MIRROR`: override Electron's binary mirror when GitHub Releases is unavailable
 - `ELECTRON_GET_USE_PROXY`: enable Electron's documented proxy support (with the applicable proxy environment variables)
-- `NOQUITLINGO_DESKTOP_WEB_URL`: override URL loaded by desktop app
+- `NOQUITLINGO_DESKTOP_WEB_URL`: override the renderer URL outside packaged Windows
 - `NOQUITLINGO_DESKTOP_OPEN_DEVTOOLS=true`: open devtools automatically in development
-- `NOQUITLINGO_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off` (default: dev=`external`, packaged=`sidecar`)
+- `NOQUITLINGO_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off` (dev default `external`, macOS/Linux package default `sidecar`, Windows package always `off`)
 - `NOQUITLINGO_DESKTOP_MANAGED_BACKEND=true`: legacy shortcut for `NOQUITLINGO_DESKTOP_BACKEND_MODE=managed`
 - `NOQUITLINGO_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000`)
 - `NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
@@ -192,7 +192,7 @@ pnpm build:desktop
 
 This builds Electron main/preload bundles under `apps/desktop/out`.
 
-To build the packaged backend and dictionary executables:
+To build the backend and dictionary executables separately (not required for Windows packaging):
 
 ```bash
 pnpm --filter @noquitlingo/desktop build:sidecar:backend
@@ -230,13 +230,18 @@ The Podcast Downloads scenario runs with `pnpm --filter @noquitlingo/desktop dia
 
 ### Windows
 
-```bash
-pnpm dist:desktop:win
+Windows x64 ships the Web UI with Electron. It connects to NoQuitLingo Cloud or a self-hosted server. Neither Python service is built or shipped. Native linked dictionaries, downloads and client caches remain available. Local-Only profiles, their backup/restore tools and on-device podcast transcription require a local backend and are not available in this package.
+
+For a Cloud-enabled unsigned build, install the pinned Rust toolchain and run from the repository root:
+
+```powershell
+rustup toolchain install 1.98.1 --profile minimal --no-self-update
+$env:VITE_NOQUITLINGO_CLOUD_API_ORIGIN = 'https://api.noquitlingo.net'
+pnpm --filter @noquitlingo/desktop dist:win nsis --x64 --publish never
+pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs
 ```
 
-Generated installer artifacts are output to `apps/desktop/release`.
-
-Desktop packaging now automatically builds sidecar backend before `electron-builder`.
+Generated installer artifacts are output to `apps/desktop/release`. The official updater requires a separate build-time opt-in.
 
 Installer defaults:
 
@@ -327,7 +332,7 @@ Build workflow `.github/workflows/desktop-build.yml`:
 - push: Windows typecheck/build/smoke/package
 - workflow_dispatch: additional macOS and verified Linux `.deb` artifacts
 
-After an initial manual install, use **Settings → About** to check for updates, change channels or turn off startup checks. The official catalog selects a compatible version independently of the connected learning server. **Update** downloads and verifies the installer, stops the local services and restarts the app. Windows may still prompt for confirmation. The checksums verify content, not publisher identity. See [Windows release detection](../../docs/playbooks/desktop-runtime-release.md#windows-release-detection).
+After an initial manual install, use **Settings → About** to check for updates, change channels or turn off startup checks. The official catalog selects a compatible version independently of the connected learning server. **Update** downloads and verifies the installer, closes the app and restarts it. Windows may still prompt for confirmation. The checksums verify content, not publisher identity. See [Windows release detection](../../docs/playbooks/desktop-runtime-release.md#windows-release-detection).
 
 Before claiming Ubuntu 22.04, 24.04, or 26.04 support, install the exact same
 checksum-identified `.deb` in clean VMs for all three releases and verify
@@ -342,9 +347,6 @@ copyright holder. Linux packages are currently accompanied by a SHA-256
 checksum but are not repository-signed; add an appropriate signing and
 key-distribution policy before representing them as signed/trusted packages.
 
-## Bundled Backend in Packaged App
+## Bundled Backend on macOS and Linux
 
-Desktop packages include `apps/desktop/resources/backend` as sidecar runtime files.
-
-- Sidecar mode expects `noquitlingo-backend.exe` (Windows) or `noquitlingo-backend` (macOS/Linux).
-- If not present, fallback launcher scripts (`start-backend.cmd` / `start-backend.sh`) can dispatch `NOQUITLINGO_DESKTOP_BACKEND_CMD`.
+These packages include the backend and dictionary service from `apps/desktop/resources/backend`. Sidecar mode expects `noquitlingo-backend`; the fallback launcher `start-backend.sh` can dispatch `NOQUITLINGO_DESKTOP_BACKEND_CMD`.

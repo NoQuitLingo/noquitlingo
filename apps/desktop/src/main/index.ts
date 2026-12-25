@@ -116,6 +116,7 @@ import {
 } from "./localRecoveryCommand";
 import { createLocalRecoveryController } from "./localRecoveryController";
 import { BACKEND_SCHEME, createBackendTransport } from "./backendTransport";
+import { PACKAGED_WEB_ORIGIN, startPackagedWeb } from "./packagedWeb";
 import { createCacheScope } from "@noquitlingo/shared/client-cache";
 import {
   createDesktopSettingsStore,
@@ -153,6 +154,8 @@ if (process.platform === "win32") {
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
+const connectedOnly = app.isPackaged && process.platform === "win32";
+let packagedWeb: Awaited<ReturnType<typeof startPackagedWeb>> | undefined;
 
 let mainWindow: BrowserWindow | null = null;
 let smokeExitScheduled = false;
@@ -192,6 +195,9 @@ const DIAGNOSTICS_SAFE_IPC_CHANNELS = new Set<string>([
   IPC_CHANNELS.exportDiagnosticsBundle,
   IPC_CHANNELS.openLogDir,
   IPC_CHANNELS.retryLoad,
+  IPC_CHANNELS.windowMinimize,
+  IPC_CHANNELS.windowToggleMaximize,
+  IPC_CHANNELS.windowClose,
   IPC_CHANNELS.restoreLocalRecoveryArchive,
 ]);
 const appDataDirOverride = process.env.NOQUITLINGO_DESKTOP_APP_DATA_DIR?.trim();
@@ -241,6 +247,7 @@ const desktopTaskStore = createDesktopTaskStore({
 
 const managedBackendController = createManagedBackendController({
   isPackaged: app.isPackaged,
+  connectedOnly,
   logDesktop,
   getManagedBackendEnv,
 });
@@ -248,6 +255,7 @@ const managedBackendController = createManagedBackendController({
 const managedDictionaryServiceController =
   createManagedDictionaryServiceController({
     isPackaged: app.isPackaged,
+    connectedOnly,
     logDesktop,
     getManagedDictionaryEnv,
   });
@@ -313,10 +321,26 @@ function resolveMainWindowIconPath(): string | undefined {
   return undefined;
 }
 
+function runtimeSettings(
+  snapshot: DesktopSettingsSnapshot,
+): DesktopSettingsSnapshot {
+  if (!connectedOnly || snapshot.desktopRuntimeMode !== "local-only")
+    return snapshot;
+  // Never reinterpret local data as a server account or rewrite its profile.
+  return {
+    ...snapshot,
+    desktopRuntimeMode: "unset",
+    backendOverrideEnabled: false,
+    backendBaseUrl: "",
+    cloudSyncEnabled: false,
+    localMergeRequired: false,
+  };
+}
+
 function readDesktopSettingsSnapshot() {
-  return (
+  return runtimeSettings(
     desktopSettingsStore?.readSettingsSnapshot() ??
-    readDesktopSettingsSnapshotFromPath(getDesktopSettingsPath(), logDesktop)
+      readDesktopSettingsSnapshotFromPath(getDesktopSettingsPath(), logDesktop),
   );
 }
 
@@ -373,6 +397,7 @@ function getDesktopSettingsStore(): DesktopSettingsStore {
 }
 
 function getDesktopProfileStore(): DesktopProfileStore {
+  if (connectedOnly) throw new Error("Local profiles are unavailable");
   if (localRecoveryInstalling || ownersClosing)
     throw new Error("recovery.owner_closed");
   if (!desktopProfileStore) {
@@ -719,6 +744,13 @@ function getOrigin(url: string): string {
 }
 
 function isTrustedIpcSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+  if (
+    connectedOnly &&
+    (!packagedWeb?.listening ||
+      !event.senderFrame ||
+      event.sender !== mainWindow?.webContents)
+  )
+    return false;
   const appOrigin = getOrigin(resolveAppUrl());
   if (!appOrigin) {
     return false;
@@ -740,7 +772,10 @@ function isTrustedDiagnosticsIpcSender(
   event: IpcMainEvent | IpcMainInvokeEvent,
   channel: string,
 ): boolean {
-  if (!DIAGNOSTICS_SAFE_IPC_CHANNELS.has(channel)) {
+  if (
+    event.sender !== mainWindow?.webContents ||
+    !DIAGNOSTICS_SAFE_IPC_CHANNELS.has(channel)
+  ) {
     return false;
   }
 
@@ -1170,6 +1205,21 @@ async function applyManagedBackendSettingsChange(
 }
 
 async function startDesktopRuntime(): Promise<StartupIssue | undefined> {
+  if (connectedOnly) {
+    if (packagedWeb?.listening) return;
+    try {
+      packagedWeb = await startPackagedWeb(join(process.resourcesPath, "web"));
+      if (isQuitting) packagedWeb.close();
+      return;
+    } catch (error) {
+      return {
+        code: "web_app_unreachable",
+        title: translateDesktopMessage("desktop:startup.title"),
+        message: translateDesktopMessage("desktop:startup.connectionFailed"),
+        diagnosticDetail: `Packaged web startup failed: ${(error as NodeJS.ErrnoException).code ?? "missing assets"}`,
+      };
+    }
+  }
   const dictionaryStartupIssue =
     await managedDictionaryServiceController.startIfNeeded();
   if (dictionaryStartupIssue) {
@@ -1214,6 +1264,7 @@ async function retryDesktopRuntimeLoad(): Promise<void> {
 }
 
 function resolveAppUrl() {
+  if (connectedOnly) return PACKAGED_WEB_ORIGIN;
   if (process.env.NOQUITLINGO_DESKTOP_WEB_URL) {
     return process.env.NOQUITLINGO_DESKTOP_WEB_URL;
   }
@@ -1237,6 +1288,8 @@ function isLoopbackHttpUrl(rawUrl: string): boolean {
 }
 
 function getEffectiveBackendBaseUrl(): string {
+  // Native downloads follow the active account, not an in-progress sign-in.
+  if (connectedOnly) return backendTransport.getActiveBase() ?? "";
   const snapshot = readDesktopSettingsSnapshot();
   const overrideEnabled = snapshot?.backendOverrideEnabled === true;
   const overrideBaseUrl =
@@ -1317,8 +1370,9 @@ function getRuntimeInfo(): RuntimeInfo {
     backendMode !== "off" && isLoopbackHttpUrl(managedBackendBaseUrl)
       ? managedBackendBaseUrl
       : undefined;
-  const dictionaryBaseUrl =
-    managedDictionaryServiceController.getDictionaryBaseUrl();
+  const dictionaryBaseUrl = connectedOnly
+    ? ""
+    : managedDictionaryServiceController.getDictionaryBaseUrl();
   const configuredContentRoot =
     normalizeContentDownloadDirFromSettings(snapshot);
   const inheritedContentRoot =
@@ -1334,7 +1388,7 @@ function getRuntimeInfo(): RuntimeInfo {
     recoveryFallback: false,
     backendMode,
     backendBaseUrl,
-    backendIsLocal: isLoopbackHttpUrl(backendBaseUrl),
+    backendIsLocal: !connectedOnly && isLoopbackHttpUrl(backendBaseUrl),
     localContentBaseUrl,
     contentRoot: configuredContentRoot || inheritedContentRoot || undefined,
     dictionaryMode: managedDictionaryServiceController.getDictionaryMode(),
@@ -1455,6 +1509,7 @@ function isSameOriginNavigationAbort(
 }
 
 function bundledServicesReady() {
+  if (connectedOnly) return packagedWeb?.listening === true;
   return (
     managedBackendController.isReady() &&
     managedDictionaryServiceController.isReady()
@@ -1514,6 +1569,7 @@ function applyWindowSecurity(win: BrowserWindow): void {
   win.webContents.on("will-navigate", (event, url) => {
     const targetOrigin = getOrigin(url);
     if (targetOrigin && targetOrigin === appOrigin) {
+      if (connectedOnly && !packagedWeb?.listening) event.preventDefault();
       return;
     }
     event.preventDefault();
@@ -1523,7 +1579,7 @@ function applyWindowSecurity(win: BrowserWindow): void {
   });
 }
 
-function createMainWindow() {
+function createMainWindow(startupIssue?: StartupIssue) {
   if (localRecoveryInstalling || isQuitting) return;
   const windowIconPath = resolveMainWindowIconPath();
   const styleOptions = getDesktopWindowStyleOptions();
@@ -1541,6 +1597,7 @@ function createMainWindow() {
       preload: resolvePreloadPath(),
       additionalArguments: [
         ...desktopAutoUpdater.rendererArguments,
+        ...(connectedOnly ? ["--noquitlingo-connected-only"] : []),
         ...(localDictionariesEnabled()
           ? [
               "--noquitlingo-linked-dictionaries=1",
@@ -1616,11 +1673,14 @@ function createMainWindow() {
     }
   });
 
-  void loadWindowUrl(win);
+  if (startupIssue) void showStartupIssue(win, startupIssue);
+  else void loadWindowUrl(win);
   return win;
 }
 
 async function createDiagnosticWindow(issue: StartupIssue) {
+  // Retry must keep the regular window's preload arguments and origin guards.
+  if (connectedOnly) return createMainWindow(issue);
   const styleOptions = getDesktopWindowStyleOptions();
 
   const win = new BrowserWindow({
@@ -2054,12 +2114,18 @@ ipcMain.handle(IPC_CHANNELS.getSettingsSnapshot, (event) => {
 });
 
 async function commitDesktopSettingsPatch(rawPatch: unknown) {
-  if (isQuitting || !isRecord(rawPatch)) {
+  if (
+    isQuitting ||
+    !isRecord(rawPatch) ||
+    (connectedOnly && rawPatch.desktopRuntimeMode === "local-only")
+  ) {
     return null;
   }
 
   try {
-    return await getDesktopSettingsStore().patchSettingsSnapshot(rawPatch);
+    return runtimeSettings(
+      await getDesktopSettingsStore().patchSettingsSnapshot(rawPatch),
+    );
   } catch (error) {
     logDesktop(
       `Failed to patch desktop settings snapshot: ${error instanceof Error ? error.message : String(error)}`,
@@ -2234,7 +2300,7 @@ ipcMain.handle(IPC_CHANNELS.showNotification, (_event, rawRequest: unknown) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.windowMinimize, (event) => {
-  assertTrustedIpcSender(event, IPC_CHANNELS.windowMinimize);
+  assertTrustedDiagnosticsIpcSender(event, IPC_CHANNELS.windowMinimize);
   const targetWindow = BrowserWindow.fromWebContents(event.sender);
   if (!targetWindow) {
     return false;
@@ -2244,7 +2310,7 @@ ipcMain.handle(IPC_CHANNELS.windowMinimize, (event) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.windowToggleMaximize, (event) => {
-  assertTrustedIpcSender(event, IPC_CHANNELS.windowToggleMaximize);
+  assertTrustedDiagnosticsIpcSender(event, IPC_CHANNELS.windowToggleMaximize);
   const targetWindow = BrowserWindow.fromWebContents(event.sender);
   if (!targetWindow) {
     return false;
@@ -2260,7 +2326,7 @@ ipcMain.handle(IPC_CHANNELS.windowToggleMaximize, (event) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.windowClose, (event) => {
-  assertTrustedIpcSender(event, IPC_CHANNELS.windowClose);
+  assertTrustedDiagnosticsIpcSender(event, IPC_CHANNELS.windowClose);
   const targetWindow = BrowserWindow.fromWebContents(event.sender);
   if (!targetWindow) {
     return false;
@@ -2284,25 +2350,21 @@ const allowMultiInstance = parseBool(
 const lockAcquired = allowMultiInstance || app.requestSingleInstanceLock();
 const rendererOrigin = getOrigin(resolveAppUrl());
 const backendTransport = createBackendTransport(
-  () => mainWindow?.webContents,
+  () =>
+    connectedOnly && !packagedWeb?.listening
+      ? undefined
+      : mainWindow?.webContents,
   rendererOrigin,
 );
 const desktopAutoUpdater = createDesktopAutoUpdater({
   rendererOrigin:
-    !allowMultiInstance &&
-    getSmokeExitDelayMs() === null &&
-    !process.env.NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD &&
-    managedBackendController.getBackendMode() === "sidecar" &&
-    isLoopbackHttpUrl(resolveAppUrl()) &&
-    rendererOrigin === getOrigin(managedBackendController.getBackendBaseUrl())
-      ? rendererOrigin
+    connectedOnly && !allowMultiInstance && getSmokeExitDelayMs() === null
+      ? PACKAGED_WEB_ORIGIN
       : null,
   getMainWindow: () => mainWindow,
   isTrustedSender: isTrustedIpcSender,
   canUpdate: () =>
-    !isQuitting &&
-    !localRecoveryInstalling &&
-    managedBackendController.isActive(),
+    !isQuitting && !localRecoveryInstalling && packagedWeb?.listening === true,
   install: installWindowsUpdate,
   logDesktop,
 });
@@ -2366,6 +2428,7 @@ app.whenReady().then(async () => {
       preferredLanguages: app.getPreferredSystemLanguages(),
     });
     try {
+      if (connectedOnly) throw new Error("recovery.unavailable");
       if (allowMultiInstance) throw new Error("recovery.multiple_instances");
       const command = resolveLocalRecoveryCommand({
         isPackaged: app.isPackaged,
@@ -2449,7 +2512,7 @@ app.whenReady().then(async () => {
   refreshApplicationMenu = () => {
     setupDesktopApplicationMenu({
       getMainWindow: () => mainWindow,
-      loadWindowUrl,
+      loadWindowUrl: connectedOnly ? retryDesktopRuntimeLoad : loadWindowUrl,
       sendRendererKey,
       getDesktopLogDir,
       getDesktopLogPath,
@@ -2635,7 +2698,10 @@ app.on("before-quit", (event) => {
   void shutdownDesktop();
 });
 
-app.once("will-quit", () => contextInspectorController.dispose());
+app.once("will-quit", () => {
+  packagedWeb?.close();
+  contextInspectorController.dispose();
+});
 
 app.on("child-process-gone", (_event, details) => {
   logDesktop(

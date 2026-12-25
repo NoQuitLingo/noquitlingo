@@ -3,6 +3,7 @@ import {
   type ActivityPlatform,
   type ActivityResourceRef,
 } from "@noquitlingo/shared/current-activity";
+import { isConnectedOnlyDesktop } from "../../utils/desktopCapabilities";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import {
   getDesktopRuntimeInfo,
@@ -293,8 +294,10 @@ export async function runDesktopLocalTranscription(
   transcriptionRemoteUrl?: string,
   context?: DesktopLocalTranscriptionContext,
 ): Promise<PodcastLocalTranscriptionResult> {
-  if (!isDesktopRuntime()) {
-    throw new Error("Local podcast transcription requires desktop runtime.");
+  if (!isDesktopRuntime() || isConnectedOnlyDesktop()) {
+    throw new Error(
+      "Local podcast transcription requires the desktop backend.",
+    );
   }
 
   const formData = new FormData();

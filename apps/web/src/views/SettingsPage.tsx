@@ -114,6 +114,7 @@ import {
   type DesktopProviderMode,
   type DesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
+import { isConnectedOnlyDesktop } from "../utils/desktopCapabilities";
 import { getDesktopLocalBackupPayloadFromApi } from "../api/desktopLocalBackup";
 import AppTopNav from "../components/layout/AppTopNav";
 import LocalRecoveryControls from "../components/desktop/LocalRecoveryControls";
@@ -963,7 +964,7 @@ const SettingsPage = () => {
     if (mode === "managed") {
       return t("settings:web.desktop.serviceModes.managed");
     }
-    if (mode === "external") {
+    if (mode === "external" || isConnectedOnlyDesktop()) {
       return t("settings:web.desktop.serviceModes.external");
     }
     if (mode === "off") {
@@ -2924,25 +2925,27 @@ const SettingsPage = () => {
                   </SettingsRow>
                 ) : null}
 
-                <SettingsRow
-                  title={t("settings:web.podcast.transcriptionTitle")}
-                  description={t(
-                    "settings:web.podcast.transcriptionDescription",
-                  )}
-                >
-                  <input
-                    type="url"
-                    aria-label={t("settings:web.podcast.transcriptionTitle")}
-                    value={settings.transcriptionRemoteUrl || ""}
-                    onChange={(e) =>
-                      updateSetting("transcriptionRemoteUrl", e.target.value)
-                    }
-                    placeholder={t(
-                      "settings:web.podcast.transcriptionPlaceholder",
+                {!isConnectedOnlyDesktop() ? (
+                  <SettingsRow
+                    title={t("settings:web.podcast.transcriptionTitle")}
+                    description={t(
+                      "settings:web.podcast.transcriptionDescription",
                     )}
-                    className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full md:w-[22rem] max-w-full font-mono"
-                  />
-                </SettingsRow>
+                  >
+                    <input
+                      type="url"
+                      aria-label={t("settings:web.podcast.transcriptionTitle")}
+                      value={settings.transcriptionRemoteUrl || ""}
+                      onChange={(e) =>
+                        updateSetting("transcriptionRemoteUrl", e.target.value)
+                      }
+                      placeholder={t(
+                        "settings:web.podcast.transcriptionPlaceholder",
+                      )}
+                      className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full md:w-[22rem] max-w-full font-mono"
+                    />
+                  </SettingsRow>
+                ) : null}
               </SettingsSection>
             ) : null}
 

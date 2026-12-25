@@ -72,6 +72,9 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: pnpm --filter @noquitlingo/desktop run dist:win nsis --x64 --publish never --config.detectUpdateChannel=false
 
+      - name: Verify packaged Windows client
+        run: pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs --official
+
       - name: Verify unsigned installer and stage update bundle
         shell: pwsh
         env:

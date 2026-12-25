@@ -1,5 +1,7 @@
 # Desktop Local-Only Recovery
 
+This procedure requires a Desktop build that runs a local backend. The [connected-only Windows installer](desktop-runtime-release.md#connected-only-windows-package) does not include Local-Only or its recovery tools.
+
 The full recovery archive is distinct from the portable logical JSON export and
 from disposable client read caches. Python owns business snapshot/validation and
 archive staging; Electron owns the fixed local profile path, approved content
@@ -160,8 +162,8 @@ pnpm --filter @noquitlingo/desktop test:e2e:local-recovery
 pnpm --filter @noquitlingo/desktop test:e2e:local-recovery --damaged-cache
 ```
 
-The packaged E2E requires a freshly built unpacked desktop (default Windows
-`release/win-unpacked/NoQuitLingo.exe`, or `NOQUITLINGO_RECOVERY_TEST_EXECUTABLE`). Its
+For packaged E2E, set `NOQUITLINGO_RECOVERY_TEST_EXECUTABLE` to a freshly built
+sidecar-capable executable, not the standard Windows package. Its
 temporary profiles, backend homes and dynamic service ports are separate from
 real user data. It runs both frozen backend and dictionary owners and drives
 the actual settings UI, substitutes only native chooser/confirmation responses,

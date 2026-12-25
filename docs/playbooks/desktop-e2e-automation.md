@@ -13,6 +13,18 @@ Use this SOP when a flow must prove behavior inside the Electron shell, not only
 - `full page E2E`: serve the real Web production build from a local HTTP server, mock only backend API routes, then launch real Electron and navigate to the target route. Use this for release/nightly/manual gates when the feature needs a true desktop plus true Web page check.
 - `route performance probe`: launch real Electron against a controlled or remote route, then reuse a generic runner for auth injection, request timelines, repeated measurements, reports, and cleanup. Keep feature behavior in a small scenario module.
 
+## Packaged Windows acceptance
+
+After a [Cloud-enabled Windows build](../../apps/desktop/README.md#windows), run
+`pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs`.
+Add `--official` only for a build with `NOQUITLINGO_OFFICIAL_UPDATES=true`.
+The test launches `release/win-unpacked/NoQuitLingo.exe` with disposable profiles,
+blocks external name resolution and disables automatic update checks. It checks
+Cloud selection, custom-server discovery, offline file and cache access, a synthetic
+linked dictionary lookup, port ownership, retry and updater admission. It does not
+run setup, authenticate a real account or install an update. Run it serially with
+other packaged Windows tests; leave the packaged renderer port free.
+
 ## Standard Flow
 
 1. Build required runtime artifacts before launch: desktop build for every Electron E2E, and Web build for full-page E2E.

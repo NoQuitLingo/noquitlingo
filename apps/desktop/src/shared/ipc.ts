@@ -380,6 +380,7 @@ export type DesktopDirectoryPage =
     };
 
 export type NoQuitLingoDesktopApi = {
+  connectedOnly: boolean;
   updates?: {
     getState(): Promise<UpdateState | null>;
     dispatch(command: UpdateCommand): Promise<UpdateState | null>;

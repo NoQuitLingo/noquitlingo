@@ -31,6 +31,7 @@ export type StartupIssue = {
 
 interface ManagedBackendControllerOptions {
   isPackaged: boolean;
+  connectedOnly: boolean;
   logDesktop: (message: string) => void;
   getManagedBackendEnv: () => NodeJS.ProcessEnv;
 }
@@ -74,6 +75,7 @@ export function normalizeContentDownloadDirFromSettings(
 
 export function createManagedBackendController({
   isPackaged,
+  connectedOnly,
   logDesktop,
   getManagedBackendEnv,
 }: ManagedBackendControllerOptions) {
@@ -114,6 +116,7 @@ export function createManagedBackendController({
   };
 
   const getBackendMode = (): BackendMode => {
+    if (connectedOnly) return "off";
     if (process.env.NOQUITLINGO_DESKTOP_MANAGED_BACKEND) {
       return parseBool(process.env.NOQUITLINGO_DESKTOP_MANAGED_BACKEND)
         ? "managed"

@@ -1,3 +1,4 @@
+import { isConnectedOnlyDesktop } from "../../utils/desktopCapabilities";
 import type { PodcastTranscriptionJobsBatchResponse } from "../../api/podcast";
 import {
   isTranscriptActiveStatus,
@@ -20,7 +21,8 @@ function readDesktopLocalTranscriptionJobMap(): Record<
   string,
   DesktopLocalTranscriptionJobRecord
 > {
-  if (typeof localStorage === "undefined") {
+  // A connected-only client cannot resume a job against a local ASR URL.
+  if (isConnectedOnlyDesktop() || typeof localStorage === "undefined") {
     return {};
   }
   try {
@@ -166,6 +168,7 @@ export function mapActiveTranscriptionJobsToTranscriptStatus(
       const status = resolveTranscriptStatus(job.status);
       acc[job.episode_id] =
         job.trigger === "desktop_local" &&
+        !isConnectedOnlyDesktop() &&
         (status === "pending" || status === "processing") &&
         !hasDesktopLocalTranscriptionJob(job.id, status)
           ? "failed"

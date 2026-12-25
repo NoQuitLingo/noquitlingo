@@ -170,5 +170,5 @@ export function createBackendTransport(
     );
   }
 
-  return { register, disconnect };
+  return { register, disconnect, getActiveBase: () => active?.base };
 }

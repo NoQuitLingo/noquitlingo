@@ -50,24 +50,31 @@ describe("podcastTranscriptionJobs", () => {
     });
   });
 
-  it("does not treat orphaned desktop local queued jobs as active after a renderer restart", () => {
-    expect(
-      mapActiveTranscriptionJobsToTranscriptStatus({
-        jobs: {
-          42: {
-            id: "job-42",
-            episode_id: 42,
-            status: "queued",
-            trigger: "desktop_local",
-            created_at: "2026-07-06T00:00:00Z",
-            updated_at: "2026-07-06T00:00:00Z",
+  it.each([
+    [false, "failed"],
+    [true, "pending"],
+  ] as const)(
+    "only the desktop executor can infer an orphaned job (connected-only: %s)",
+    (connectedOnly, expected) => {
+      vi.stubGlobal("window", { noQuitLingoDesktop: { connectedOnly } });
+      expect(
+        mapActiveTranscriptionJobsToTranscriptStatus({
+          jobs: {
+            42: {
+              id: "job-42",
+              episode_id: 42,
+              status: "queued",
+              trigger: "desktop_local",
+              created_at: "2026-07-06T00:00:00Z",
+              updated_at: "2026-07-06T00:00:00Z",
+            },
           },
-        },
-      }),
-    ).toEqual({
-      42: "failed",
-    });
-  });
+        }),
+      ).toEqual({
+        42: expected,
+      });
+    },
+  );
 
   it("keeps current-session desktop local queued jobs active", () => {
     rememberDesktopLocalTranscriptionJob("job-42", {

@@ -18,6 +18,7 @@ export type DictionaryMode = "external" | "managed" | "sidecar" | "off";
 
 interface ManagedDictionaryServiceControllerOptions {
   isPackaged: boolean;
+  connectedOnly: boolean;
   logDesktop: (message: string) => void;
   getManagedDictionaryEnv: () => NodeJS.ProcessEnv;
 }
@@ -48,6 +49,7 @@ function logManagedDictionaryChunk(
 
 export function createManagedDictionaryServiceController({
   isPackaged,
+  connectedOnly,
   logDesktop,
   getManagedDictionaryEnv,
 }: ManagedDictionaryServiceControllerOptions) {
@@ -83,6 +85,7 @@ export function createManagedDictionaryServiceController({
   };
 
   const getDictionaryMode = (): DictionaryMode => {
+    if (connectedOnly) return "off";
     if (process.env.NOQUITLINGO_DESKTOP_MANAGED_DICTIONARY) {
       return parseBool(process.env.NOQUITLINGO_DESKTOP_MANAGED_DICTIONARY)
         ? "managed"

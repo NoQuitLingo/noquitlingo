@@ -47,8 +47,11 @@ Mobile never contacts a worker directly or holds provider keys. The authenticate
 - `disabled` leaves existing transcripts readable but does not offer new
   Mobile jobs.
 - `PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR=desktop_local` (default)
-  keeps Connected Desktop on its own machine. `server` explicitly selects the
-  publisher job. Neither setting affects Desktop Local-Only.
+  requires Desktop to have a local backend. The connected-only Windows package
+  offers new jobs only when the server advertises `state=available` and
+  `desktop_executor=server`. To enable this, select `server` and configure the
+  publisher URL route. Existing transcripts remain readable. Neither setting
+  affects Desktop Local-Only.
 
 `USAGE_ENFORCEMENT` controls how the chosen job is admitted and metered, not
 which input Mobile sends or whether Desktop uses its own ASR.

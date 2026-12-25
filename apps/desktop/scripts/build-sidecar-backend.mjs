@@ -62,15 +62,16 @@ function runCommand(command, args, cwd = repoRoot) {
 }
 
 function main() {
-  mkdirSync(sidecarDir, { recursive: true });
-  rmSync(tmpDir, { recursive: true, force: true });
-
-  const dataSeparator = isWin ? ";" : ":";
-
   runCommand("pnpm", ["--filter", "@noquitlingo/web", "build"]);
   if (!existsSync(webDistDir)) {
     throw new Error(`Web dist directory not found at ${webDistDir}`);
   }
+  // Generic `dist` targets the current OS. Explicit sidecar builds remain available.
+  if (isWin && process.argv.includes("--for-package")) return;
+
+  mkdirSync(sidecarDir, { recursive: true });
+  rmSync(tmpDir, { recursive: true, force: true });
+  const dataSeparator = isWin ? ";" : ":";
   runCommand("uv", ["--version"]);
   if (isWin) {
     runCommand("uv", [

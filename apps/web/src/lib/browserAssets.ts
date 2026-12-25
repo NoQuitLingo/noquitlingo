@@ -1,3 +1,5 @@
+import { isConnectedOnlyDesktop } from "../utils/desktopCapabilities";
+
 /** Decorative Web fonts and PWA installation belong to the browser app, not
  * the native PDF shell. Neither is a prerequisite for rendering document bytes. */
 export function initializeBrowserAssets(): void {
@@ -10,7 +12,12 @@ export function initializeBrowserAssets(): void {
     document.head.append(stylesheet);
   }
 
-  if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  // The installed Windows UI is already offline and updates with the binary.
+  if (
+    import.meta.env.PROD &&
+    !isConnectedOnlyDesktop() &&
+    "serviceWorker" in navigator
+  ) {
     const register = () => {
       // Preserve the existing load-time registration and auto-update worker
       // policy without forcing a browser reload or deleting existing stores.

@@ -584,6 +584,26 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     expect(firstBody.get("remote_url")).toBe("http://worker/api/transcribe");
   });
 
+  it("never contacts a stored ASR origin without a local runtime", async () => {
+    vi.stubGlobal("window", { noQuitLingoDesktop: { connectedOnly: true } });
+    const key = "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1";
+    const record = JSON.stringify({
+      job: {
+        podcastJobId: "job",
+        episodeId: 42,
+        localAsrJobId: "asr",
+        runtimeOrigin: "http://127.0.0.1:8000",
+        updatedAt: new Date().toISOString(),
+      },
+    });
+    localStorage.setItem(key, record);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await resumePendingPodcastLocalTranscriptionJobs();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBe(record);
+  });
+
   it("resumes a persisted desktop local ASR job and saves the transcript", async () => {
     localStorage.setItem(
       "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1",

@@ -36,13 +36,8 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Setup Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v8.2.0
+      - name: Install pinned native dictionary toolchain
+        run: rustup toolchain install 1.98.1 --profile minimal --no-self-update
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -65,7 +60,11 @@ jobs:
       - name: Package Windows installer
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: pnpm --filter @noquitlingo/desktop dist:win
+          VITE_NOQUITLINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
+        run: pnpm --filter @noquitlingo/desktop dist:win --x64 --publish never
+
+      - name: Verify packaged Windows client
+        run: pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs
 
       - name: Verify Windows installer and blockmap names
         id: windows-installer

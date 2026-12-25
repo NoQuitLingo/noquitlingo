@@ -23,7 +23,7 @@ import {
   refreshPodcastRecentlyPlayedAfterCompletion,
   unsubscribePodcastFeed,
 } from "@noquitlingo/shared/local-data";
-import { isDesktopRuntime } from "../utils/desktopBridge";
+import { includeDeviceLocalAudiobooks } from "../utils/desktopCapabilities";
 import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
 import { readPodcastPreview } from "../lib/podcastPreviewRead";
 import {
@@ -614,7 +614,8 @@ export async function syncPosition(
     request,
   );
   if (runtime && previewCurrent()) {
-    if (periodic) expirePodcastPositionPreviews(runtime, isDesktopRuntime());
+    if (periodic)
+      expirePodcastPositionPreviews(runtime, includeDeviceLocalAudiobooks());
     if (
       finishing &&
       result?.success === true &&

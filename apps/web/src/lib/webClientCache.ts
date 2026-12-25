@@ -12,6 +12,7 @@ import {
   getDesktopMediaCache,
   isDesktopRuntime,
 } from "../utils/desktopBridge";
+import { includeDeviceLocalAudiobooks } from "../utils/desktopCapabilities";
 import { createIndexedDbClientCache } from "./indexedDbClientCache";
 import { buildContentAssetUrl, buildContentImageUrl } from "../utils/mediaUrl";
 import { createWebPodcastClipAudioStorage } from "./webPodcastClipAudio";
@@ -172,7 +173,7 @@ export function getWebClientCache(): ClientReadCache {
     localData,
     authFetch,
     getWebReadingProgressStorage(),
-    isDesktopRuntime(),
+    includeDeviceLocalAudiobooks(),
   );
   const unregisterReading = registerReadingPreparation(
     localData,
