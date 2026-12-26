@@ -115,6 +115,26 @@ export function EmailVerificationCard({
   const [attempt, setAttempt] = useState(0);
   const { retrySeconds: resendWait, wait: delayResend } =
     useRetryCountdown(scope);
+  // Dismissing the sheet cancels the widget, not the server's resend wait.
+  const resendReport = useRef<AbortController | null>(null);
+  useLayoutEffect(
+    () => () => resendReport.current?.abort(),
+    [scope, verified, flow.verified],
+  );
+  const reportResendFailure = useCallback(() => {
+    const pending = pendingSend.current;
+    if (!pending?.current() || pending.scope !== scope) return;
+    resendReport.current?.abort();
+    const controller = new AbortController();
+    resendReport.current = controller;
+    void authService.reportSecurityFailure(controller.signal).then(
+      ({ retry_after_seconds }) => {
+        if (!controller.signal.aborted && pending.current())
+          delayResend(retry_after_seconds);
+      },
+      () => undefined, // Keep the local wait if the report cannot connect.
+    );
+  }, [delayResend, scope]);
   const clearChallenge = useCallback(() => {
     pendingSend.current = null;
     setCheck(null);
@@ -123,7 +143,6 @@ export function EmailVerificationCard({
     (seconds: number) => {
       pendingSend.current = null;
       delayResend(seconds);
-      // Keep the failure report alive without reopening the check on sheet entry.
       setCheck({ scope, blocked: true });
     },
     [delayResend, scope],
@@ -410,6 +429,9 @@ export function EmailVerificationCard({
           onToken={onToken}
           preflightOnly={!showingSecurity}
           onResendWait={flow.codeActive ? restoreCode : undefined}
+          reportFailure={
+            compact && flow.codeActive ? reportResendFailure : undefined
+          }
           onCancelSend={clearChallenge}
         />
       ) : null}

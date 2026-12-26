@@ -58,6 +58,7 @@ export function useSecurityRetry(
   scope: string,
   attempt: number,
   origin?: string,
+  reportFailure?: () => void,
 ) {
   const countdown = useRetryCountdown(scope);
   const [revision, setRevision] = useState(0);
@@ -110,6 +111,8 @@ export function useSecurityRetry(
     setPhase({ key: owner.key, status: "failed" });
     // Hold the UI immediately, even if the failure-report request cannot connect.
     fail();
+    // A dismissible sheet can hand the report to its longer-lived form.
+    if (reportFailure) return reportFailure();
     void authService
       .reportSecurityFailure(owner.controller.signal, origin)
       .then(
@@ -118,7 +121,7 @@ export function useSecurityRetry(
         },
         () => undefined,
       );
-  }, [fail, origin, wait]);
+  }, [fail, origin, reportFailure, wait]);
   return {
     ready:
       phase.key === key &&

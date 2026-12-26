@@ -38,6 +38,7 @@ export function RegistrationChallenge({
   onToken,
   onCancelSend,
   onResendWait,
+  reportFailure,
   preflightOnly = false,
   pauseSeconds = 0,
 }: {
@@ -48,6 +49,7 @@ export function RegistrationChallenge({
   onCancelSend?: () => void;
   /** Restore the previous code without discarding the resend deadline. */
   onResendWait?: (seconds: number) => void;
+  reportFailure?: () => void;
   /** Check the first-party retry deadline without opening the third-party widget. */
   preflightOnly?: boolean;
   pauseSeconds?: number;
@@ -55,7 +57,7 @@ export function RegistrationChallenge({
   const { t, formatter } = useI18n();
   const { colors } = useMobileTheme();
   const id = useId();
-  const security = useSecurityRetry(id, attempt, origin);
+  const security = useSecurityRetry(id, attempt, origin, reportFailure);
   const ready = !preflightOnly && security.ready && pauseSeconds === 0;
   const [retry, setRetry] = useState(0);
   const [measuredSize, setMeasuredSize] = useState<TurnstileSize | null>(null);
@@ -119,8 +121,7 @@ export function RegistrationChallenge({
     layout?.url === url
       ? "auth:verification.securityFailed"
       : "auth:verification.securityUnavailable";
-  // Forward a new or extended deadline, not each tick. The form outlives the
-  // sheet and its WebView, including when the failure report is still pending.
+  // Forward a new or extended deadline, not each tick.
   const previousWait = useRef(0);
   useLayoutEffect(() => {
     if (security.blocked && retrySeconds > previousWait.current)
