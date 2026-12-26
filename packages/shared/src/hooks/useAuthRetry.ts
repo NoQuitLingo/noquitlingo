@@ -22,7 +22,11 @@ export function useRetryCountdown(scope: string, initialSeconds = 0) {
     if (initialSeconds > 0) wait(initialSeconds);
   }, [scope, initialSeconds, wait]);
   useEffect(() => {
-    if (until <= Date.now()) return;
+    if (until <= Date.now()) {
+      // The app can be suspended between recording the wait and this effect.
+      if (until) setNow(until);
+      return;
+    }
     const timer = setInterval(() => {
       const instant = Date.now();
       setNow(instant);
@@ -60,7 +64,7 @@ export function useSecurityRetry(
   const key = `${scope}\u0000${origin ?? ""}\u0000${attempt}\u0000${revision}`;
   const [phase, setPhase] = useState<{
     key: string;
-    status: "loading" | "ready" | "failed";
+    status: "loading" | "ready" | "waiting" | "failed";
   }>({ key: "", status: "loading" });
   const active = useRef<{
     key: string;
@@ -89,7 +93,7 @@ export function useSecurityRetry(
         if (!owner.current()) return;
         const seconds = result.retry_after_seconds ?? 0;
         wait(seconds);
-        setPhase({ key, status: seconds > 0 ? "failed" : "ready" });
+        setPhase({ key, status: seconds > 0 ? "waiting" : "ready" });
       },
       () => {
         if (!owner.current()) return;
@@ -121,11 +125,18 @@ export function useSecurityRetry(
       phase.status === "ready" &&
       countdown.retrySeconds === 0,
     loading: phase.key !== key || phase.status === "loading",
-    failed: phase.key === key && phase.status === "failed",
+    // A pre-existing pause still requires an explicit retry, but it isn't a
+    // failed challenge: the widget hasn't even opened yet.
+    blocked:
+      phase.key === key &&
+      (phase.status === "waiting" || phase.status === "failed")
+        ? phase.status
+        : null,
     retrySeconds: countdown.retrySeconds,
     failure,
     retry: () => {
-      if (countdown.retrySeconds === 0) setRevision((value) => value + 1);
+      // Check the actual deadline on tap, even before the next timer tick.
+      if (wait(0) === 0) setRevision((value) => value + 1);
     },
   };
 }

@@ -131,7 +131,10 @@ it("only sends after a fresh security check, then waits for acceptance before sh
   expect(screen.queryByLabelText("Verification code")).toBeNull();
   await act(async () => accept());
   expect(screen.getByLabelText("Verification code")).toBeTruthy();
-  expect(screen.getByRole("button", { name: /Try again in/ })).toBeDisabled();
+  expect(
+    screen.getByText("Enter the six-digit code from your email."),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: /Resend code in/ })).toBeDisabled();
 });
 
 it("opens from the email indicator, preserves the draft and wait, and hides after verification", async () => {
@@ -169,7 +172,7 @@ it("opens from the email indicator, preserves the draft and wait, and hides afte
     screen.getByRole("button", { name: "Verify your email" }),
   );
   expect(screen.getByLabelText("Verification code").props.value).toBe("012345");
-  expect(screen.getByRole("button", { name: /Try again in/ })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /Resend code in/ })).toBeDisabled();
   await fireEvent.press(screen.getByRole("button", { name: "Verify email" }));
   await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   expect(
@@ -193,12 +196,11 @@ it("provides accessible native code entry, sends and confirms without leaving Ac
     await screen.findByRole("button", { name: "Resend code" }),
   );
   expect(
-    await screen.findByText("Check your email for a six-digit code."),
-  ).toBeTruthy();
-  expect(screen.getByRole("button", { name: /Try again in/ })).toBeDisabled();
+    await screen.findByRole("button", { name: /Resend code in/ }),
+  ).toBeDisabled();
   const input = screen.getByLabelText("Verification code");
   expect(input.props.keyboardType).toBe("number-pad");
-  await fireEvent.changeText(input, "012345");
+  await fireEvent.changeText(input, "012 345");
   await fireEvent.press(screen.getByRole("button", { name: "Verify email" }));
   expect(await screen.findByText("Email verified")).toBeTruthy();
   expect(authService.confirmEmailVerification).toHaveBeenCalledWith(

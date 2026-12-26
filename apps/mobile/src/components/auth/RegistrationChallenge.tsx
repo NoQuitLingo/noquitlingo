@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -26,12 +26,17 @@ import { RetryIconButton } from "../ui/RetryIconButton";
 // Registering onOpenWindow makes WKWebView cancel targetless navigation natively.
 const ignoreNewWindow = () => undefined;
 
+// Android WebViewClient: DNS lookup, connect, I/O and timeout. Never retry
+// certificate errors, HTTP responses or rejected security checks here.
+const transientLoadErrors = new Set([-2, -6, -7, -8]);
+
 export function RegistrationChallenge({
   settings,
   attempt,
   origin,
   onToken,
   onCancelSend,
+  resending = false,
   preflightOnly = false,
   pauseSeconds = 0,
 }: {
@@ -40,6 +45,7 @@ export function RegistrationChallenge({
   origin?: string;
   onToken: (token: string | null) => void;
   onCancelSend?: () => void;
+  resending?: boolean;
   /** Check the first-party retry deadline without opening the third-party widget. */
   preflightOnly?: boolean;
   pauseSeconds?: number;
@@ -57,6 +63,7 @@ export function RegistrationChallenge({
     size: TurnstileSize;
   } | null>(null);
   const activeDocument = useRef<string | null>(null);
+  const retriedLoad = useRef(false);
   const requestId = `${id}-${attempt}-${retry}`;
   const url = registrationChallengeUrl(settings, requestId);
   const frameUrl = ready && measuredSize !== null ? url : null;
@@ -64,8 +71,16 @@ export function RegistrationChallenge({
     url && pauseSeconds === 0 && (security.loading || ready),
   );
   const retrySeconds = security.retrySeconds;
-  const showFailure = !url || security.failed;
+  const showFailure = !url || security.blocked !== null;
   const canRetry = showFailure && retrySeconds === 0 && !security.loading;
+  // If a hidden preflight wait has already elapsed, Send code is the user's
+  // retry. Don't make them tap again or restart a visible check on a timer.
+  const wasPreflight = useRef(preflightOnly);
+  useLayoutEffect(() => {
+    const opening = wasPreflight.current && !preflightOnly;
+    wasPreflight.current = preflightOnly;
+    if (opening && security.blocked) security.retry();
+  }, [preflightOnly, security.blocked, security.retry]);
   const retryLabel =
     retrySeconds > 0
       ? t("auth:verification.wait", { seconds: retrySeconds })
@@ -105,12 +120,19 @@ export function RegistrationChallenge({
     onToken(null);
     security.failure();
   };
+  const retryCheck = () => {
+    onToken(null);
+    retriedLoad.current = false;
+    setRetry((value) => value + 1);
+    security.retry();
+  };
   const cancelSend = onCancelSend ? (
     <Pressable
       accessibilityRole="button"
       className="min-h-11 min-w-11 items-center justify-center"
       onPress={() => {
         activeDocument.current = null;
+        retriedLoad.current = false;
         setRetry((value) => value + 1);
         onCancelSend();
       }}
@@ -120,21 +142,54 @@ export function RegistrationChallenge({
       </Text>
     </Pressable>
   ) : null;
+  if (onCancelSend && (showFailure || retryLabel)) {
+    return (
+      <View className="gap-2">
+        {showFailure && security.blocked !== "waiting" ? (
+          <Text accessibilityRole="alert" className="text-status-error-fg">
+            {t(
+              layout?.url === url
+                ? "auth:verification.securityFailed"
+                : "auth:verification.securityUnavailable",
+            )}
+          </Text>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canRetry }}
+          disabled={!canRetry}
+          onPress={retryCheck}
+          className="min-h-12 items-center justify-center rounded-xl px-4 py-3"
+          style={{
+            backgroundColor: canRetry
+              ? colors.action.primaryBg
+              : colors.surface.subtle,
+          }}
+        >
+          <Text
+            className="text-center font-semibold"
+            style={{
+              color: canRetry ? colors.action.primaryFg : colors.text.secondary,
+            }}
+          >
+            {retryLabel ?? t("auth:register.botCheck.retry")}
+          </Text>
+        </Pressable>
+        {/* Only a resend has an earlier code to go back to. */}
+        {resending ? cancelSend : null}
+      </View>
+    );
+  }
   return (
     <View className={onCancelSend ? "gap-2" : "mt-4"}>
       {showSlot ? (
-        onCancelSend ? (
-          <View className="flex-row items-center gap-4">
-            <Text className="flex-1 text-text-secondary">
-              {t("auth:verification.securityPrompt")}
-            </Text>
-            {cancelSend}
-          </View>
-        ) : (
-          <Text className="text-text-secondary text-center mb-2">
-            {t("auth:register.botCheck.label")}
-          </Text>
-        )
+        <Text className="text-text-secondary text-center mb-2">
+          {t(
+            onCancelSend
+              ? "auth:verification.securityPrompt"
+              : "auth:register.botCheck.label",
+          )}
+        </Text>
       ) : null}
       <View
         testID="registration-challenge-slot"
@@ -213,7 +268,23 @@ export function RegistrationChallenge({
               if (result.status === "error") failDocument();
               else onToken(result.status === "token" ? result.token : null);
             }}
-            onError={failDocument}
+            onError={(event) => {
+              if (activeDocument.current !== frameUrl) return;
+              if (
+                Platform.OS === "android" &&
+                onCancelSend &&
+                preparing &&
+                !retriedLoad.current &&
+                transientLoadErrors.has(event.nativeEvent.code)
+              ) {
+                // Only reload the public page, never a send or verification.
+                activeDocument.current = null;
+                retriedLoad.current = true;
+                setRetry((value) => value + 1);
+                return;
+              }
+              failDocument();
+            }}
             onHttpError={failDocument}
           />
         ) : null}
@@ -226,6 +297,7 @@ export function RegistrationChallenge({
           </View>
         ) : null}
       </View>
+      {showSlot ? cancelSend : null}
       {/* The signup form owns feedback while its own submission wait is active. */}
       {pauseSeconds === 0 && (showFailure || retryLabel) ? (
         <View style={styles.recovery}>
@@ -236,11 +308,7 @@ export function RegistrationChallenge({
                 className="text-status-error-fg text-center"
                 style={styles.recoveryCopy}
               >
-                {t(
-                  onCancelSend
-                    ? "auth:verification.securityFailed"
-                    : "auth:register.botCheck.error",
-                )}
+                {t("auth:register.botCheck.error")}
               </Text>
               <View style={styles.recoveryAction}>
                 {retryLabel ? (
@@ -262,11 +330,7 @@ export function RegistrationChallenge({
                 ) : canRetry ? (
                   <RetryIconButton
                     accessibilityLabel={t("auth:register.botCheck.retry")}
-                    onPress={() => {
-                      onToken(null);
-                      setRetry((value) => value + 1);
-                      security.retry();
-                    }}
+                    onPress={retryCheck}
                   />
                 ) : null}
               </View>
@@ -276,7 +340,6 @@ export function RegistrationChallenge({
               {retryLabel}
             </Text>
           )}
-          {!showSlot ? cancelSend : null}
         </View>
       ) : null}
     </View>

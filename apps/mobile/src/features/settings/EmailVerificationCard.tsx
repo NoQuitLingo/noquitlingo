@@ -123,7 +123,12 @@ export function EmailVerificationCard({
       : !flow.available
         ? t("auth:verification.sendUnavailable")
         : flow.retrySeconds > 0
-          ? t("auth:verification.wait", { seconds: flow.retrySeconds })
+          ? t(
+              enteringCode
+                ? "auth:verification.resendIn"
+                : "auth:verification.wait",
+              { seconds: flow.retrySeconds },
+            )
           : t(
               enteringCode
                 ? "auth:verification.resend"
@@ -146,8 +151,10 @@ export function EmailVerificationCard({
     } else void flow.send();
   };
   const feedback =
-    !flow.statusFailed && flow.feedback !== "wait" ? flow.feedback : null;
-  const failed = feedback !== null && feedback !== "sent";
+    !flow.statusFailed && flow.feedback !== "wait" && flow.feedback !== "sent"
+      ? flow.feedback
+      : null;
+  const isolatedEmail = "\u2068" + email + "\u2069";
   const confirmDisabled =
     busy ||
     flow.code.length !== 6 ||
@@ -159,43 +166,41 @@ export function EmailVerificationCard({
         <>
           <View>
             <Text className="mb-2 text-sm font-medium text-text-primary">
-              {t("auth:verification.codeLabel")}
+              {t("auth:verification.sent")}
             </Text>
             <View>
-              {compact ? (
-                <View
-                  accessible={false}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  className="flex-row gap-2"
-                  style={{ direction: "ltr" }}
-                >
-                  {Array.from({ length: 6 }, (_, index) => (
-                    <View
-                      key={index}
-                      className="h-14 min-w-0 flex-1 items-center justify-center rounded-lg border bg-surface-card"
-                      style={{
-                        borderColor:
-                          codeFocused && index === Math.min(flow.code.length, 5)
-                            ? colors.text.primary
-                            : colors.border.default,
-                      }}
-                    >
-                      <Text className="font-mono text-2xl text-text-primary">
-                        {flow.code[index] || ""}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
+              <View
+                accessible={false}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                className="flex-row gap-2"
+                style={{ direction: "ltr" }}
+              >
+                {Array.from({ length: 6 }, (_, index) => (
+                  <View
+                    key={index}
+                    className="h-14 min-w-0 flex-1 items-center justify-center rounded-lg border bg-surface-card"
+                    style={{
+                      borderColor:
+                        codeFocused && index === Math.min(flow.code.length, 5)
+                          ? colors.text.primary
+                          : colors.border.strong,
+                    }}
+                  >
+                    <Text className="font-mono text-2xl text-text-primary">
+                      {flow.code[index] || ""}
+                    </Text>
+                  </View>
+                ))}
+              </View>
               <TextInput
                 accessibilityLabel={t("auth:verification.codeLabel")}
                 keyboardType="number-pad"
                 autoComplete="one-time-code"
                 textContentType="oneTimeCode"
                 autoFocus={compact}
-                caretHidden={compact}
-                maxLength={6}
+                caretHidden
+                selection={{ start: flow.code.length }}
                 value={flow.code}
                 onChangeText={flow.setCode}
                 editable={!busy}
@@ -204,30 +209,13 @@ export function EmailVerificationCard({
                 onSubmitEditing={() => {
                   if (!confirmDisabled) void flow.confirm();
                 }}
-                className={
-                  compact
-                    ? undefined
-                    : "min-h-12 rounded-xl border bg-surface-card px-4 py-3 font-mono text-xl"
-                }
-                style={
-                  compact
-                    ? {
-                        position: "absolute",
-                        width: "100%",
-                        height: "100%",
-                        opacity: 0.02,
-                        writingDirection: "ltr",
-                      }
-                    : {
-                        borderColor: codeFocused
-                          ? colors.text.primary
-                          : colors.border.default,
-                        color: colors.text.primary,
-                        writingDirection: "ltr",
-                        textAlign: "left",
-                        letterSpacing: 4,
-                      }
-                }
+                style={{
+                  position: "absolute",
+                  width: "100%",
+                  height: "100%",
+                  opacity: 0.02,
+                  writingDirection: "ltr",
+                }}
               />
             </View>
           </View>
@@ -256,12 +244,14 @@ export function EmailVerificationCard({
           attempt={attempt}
           onToken={onToken}
           preflightOnly={!showingSecurity}
+          resending={flow.codeActive}
           onCancelSend={clearChallenge}
         />
       ) : null}
       {!showingSecurity ? (
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={sendLabel}
           accessibilityState={{ disabled: sendDisabled, busy: sendPending }}
           disabled={sendDisabled}
           onPress={requestCode}
@@ -272,7 +262,7 @@ export function EmailVerificationCard({
           }
           style={{
             backgroundColor: enteringCode ? undefined : colors.action.primaryBg,
-            opacity: sendDisabled ? 0.55 : 1,
+            opacity: sendDisabled && !enteringCode ? 0.55 : 1,
           }}
         >
           <Text
@@ -292,13 +282,9 @@ export function EmailVerificationCard({
       ) : null}
       {feedback && !showingSecurity ? (
         <Text
-          accessibilityRole={failed ? "alert" : undefined}
+          accessibilityRole="alert"
           accessibilityLiveRegion="polite"
-          className={
-            failed
-              ? "text-sm text-status-error-fg"
-              : "text-sm text-text-secondary"
-          }
+          className="text-sm text-status-error-fg"
         >
           {t(`auth:verification.${feedback}`)}
         </Text>
@@ -380,7 +366,9 @@ export function EmailVerificationCard({
                   <X color={colors.text.secondary} size={20} />
                 </Pressable>
               </View>
-              <Text className="text-sm text-text-secondary">{email}</Text>
+              <Text className="text-sm text-text-secondary">
+                {isolatedEmail}
+              </Text>
               {form}
             </ScrollView>
           </NativeBottomSheet>
@@ -398,9 +386,9 @@ export function EmailVerificationCard({
           {t("auth:verification.title")}
         </Text>
         <Text className="text-base text-text-secondary">
-          {t("auth:verification.description", {
-            email: "\u2068" + email + "\u2069",
-          })}
+          {required
+            ? isolatedEmail
+            : t("auth:verification.description", { email: isolatedEmail })}
         </Text>
       </View>
       {form}

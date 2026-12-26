@@ -67,7 +67,7 @@ export function RegistrationChallenge({
         ? layout.size
         : measuredSize
     ];
-  const showFailure = failed || !url || security.failed;
+  const showFailure = failed || !url || security.blocked !== null;
   const canRetry = showFailure && retrySeconds === 0 && !security.loading;
   const retryLabel =
     retrySeconds > 0

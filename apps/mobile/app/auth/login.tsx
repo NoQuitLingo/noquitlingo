@@ -10,6 +10,7 @@ import {
   ApiError,
   AuthRuntimeChangedError,
   AuthSessionExpiredError,
+  RequestTimeoutError,
   authService,
   SIGNUP_TERMS_VERSION,
   type SocialProvider,
@@ -473,9 +474,12 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           setError(formatMessage(feedback.messageDescriptor));
         } else {
           signInNoticeId.current = showNativeNotice({
-            message: serverUnavailable
-              ? message("auth:login.errors.serviceUnavailable")
-              : feedback.messageDescriptor,
+            message:
+              caughtError instanceof RequestTimeoutError
+                ? message("auth:login.errors.timeout")
+                : serverUnavailable
+                  ? message("auth:login.errors.serviceUnavailable")
+                  : feedback.messageDescriptor,
             tone: "warning",
             placement: "top",
             dedupeKey: "auth.sign-in.failed",
