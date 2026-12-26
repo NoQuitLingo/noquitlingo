@@ -85,6 +85,7 @@ export interface ContentBlock extends SourceTextLayout {
   audio_url?: string;
   start_time?: number;
   end_time?: number;
+  timed_spans?: import("@noquitlingo/shared").ClipTimedSpans;
 }
 
 // ============================================================

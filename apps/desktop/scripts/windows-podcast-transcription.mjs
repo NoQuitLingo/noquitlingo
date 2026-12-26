@@ -195,6 +195,10 @@ async function checkPlayback(page) {
     );
     return time >= 6 && time < 11;
   });
+  await row
+    .locator("[data-active-transcript-span]")
+    .first()
+    .waitFor({ timeout: 5000 });
 }
 
 export async function verifyOfflineTranscription(withClient, area, models) {

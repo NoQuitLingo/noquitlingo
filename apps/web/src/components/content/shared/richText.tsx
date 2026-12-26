@@ -91,6 +91,16 @@ function wrapSemantic(
 ): React.ReactNode {
   const attributes = span.attributes || {};
   switch (span.kind) {
+    case "playback-word":
+      return (
+        <mark
+          key={key}
+          data-active-transcript-span="true"
+          className="rounded bg-action-primary-bg/20 text-inherit"
+        >
+          {child}
+        </mark>
+      );
     case "superscript":
       return <sup key={key}>{child}</sup>;
     case "subscript":

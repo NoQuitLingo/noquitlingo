@@ -13,6 +13,7 @@ from sqlalchemy.orm import load_only
 from app.api.deps.auth import get_current_user_id
 from app.api.deps.content_runtime import get_managed_files
 from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
+from app.models.content.transcript_timing import read_timed_spans
 from app.services.content.audiobook.managed_audiobook_bundle import (
     audiobook_bundle_response,
     resolve_audiobook_bundle,
@@ -306,14 +307,23 @@ def _build_podcast_player_bundle(episode, feed) -> dict[str, Any]:
         if end_time <= start_time:
             end_time = start_time + 0.05
 
-        blocks.append(
-            {
-                "type": "audio_segment",
-                "text": seg.get("text", ""),
-                "start_time": start_time,
-                "end_time": end_time,
-            }
-        )
+        text = seg.get("text", "")
+        block = {
+            "type": "audio_segment",
+            "text": text,
+            "start_time": start_time,
+            "end_time": end_time,
+        }
+        if seg.get("timed_spans") and isinstance(text, str):
+            spans = read_timed_spans(
+                seg["timed_spans"],
+                text,
+                start_ms=round(start_time * 1000),
+                end_ms=round(end_time * 1000),
+            )
+            if spans:
+                block["timed_spans"] = [span.model_dump() for span in spans]
+        blocks.append(block)
 
     return {
         "id": f"podcast:{episode.id}",

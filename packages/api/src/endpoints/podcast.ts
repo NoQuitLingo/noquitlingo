@@ -154,6 +154,7 @@ export interface PodcastPlayerSegment {
   text: string;
   start_time: number;
   end_time: number;
+  timed_spans?: components["schemas"]["TranscriptTimedSpan"][];
   sentences?: string[];
 }
 

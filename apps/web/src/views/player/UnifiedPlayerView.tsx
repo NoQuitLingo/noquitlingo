@@ -3648,6 +3648,7 @@ function UnifiedPlayerSession({
               }
               onVisibleSegmentRangeChange={handleVisibleSegmentRangeChange}
               segments={subtitleSyncedSegments}
+              subtitleOffsetSeconds={subtitleOffsetSeconds}
               bookmarkedSentenceKeys={bookmarkedSentenceKeys}
               getSentenceKey={getSentenceKey}
               onToggleSentenceBookmark={

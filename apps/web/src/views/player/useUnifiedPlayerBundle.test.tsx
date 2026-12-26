@@ -194,6 +194,9 @@ describe("private Desktop podcast playback", () => {
     text: "Private speech.",
     start_time: 12.5,
     end_time: 14,
+    timed_spans: [
+      { text_start: 0, text_end: 7, start_ms: 12500, end_ms: 13100 },
+    ],
   };
   const transcript = {
     text: segment.text,
@@ -231,7 +234,7 @@ describe("private Desktop podcast playback", () => {
     localStorage.clear();
   });
 
-  it("opens a cold download with local progress without models or a remote bundle", async () => {
+  it("opens a cold download with word timings and local progress without models or a remote bundle", async () => {
     mocks.request.mockRejectedValue(new Error("offline"));
     mocks.getLatestPosition.mockReturnValue(new Promise(() => undefined));
     mocks.getLocalPosition.mockResolvedValue({ position: 13 });

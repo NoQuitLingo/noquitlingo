@@ -65,6 +65,50 @@ const state = (currentTime: number): AudioPlayerState => ({
 });
 
 describe("AudioPlayerUI transcript render isolation", () => {
+  it("follows episode word timing, subtitle offset and masking without highlighting silence", () => {
+    const text = "🌧 Rain today.";
+    const props = {
+      bundle: {
+        id: "podcast:42",
+        source_type: "podcast" as const,
+        title: "Rain",
+        blocks: [
+          {
+            type: "audio_segment" as const,
+            text,
+            timed_spans: [
+              { text_start: 2, text_end: 6, start_ms: 12100, end_ms: 12700 },
+              { text_start: 7, text_end: 12, start_ms: 12800, end_ms: 13500 },
+            ],
+          },
+        ],
+      },
+      segments: [
+        { index: 0, text, sentences: [text], startTime: 13, endTime: 15 },
+      ],
+      subtitleOffsetSeconds: 1,
+      actions,
+    };
+    const { container, rerender } = render(
+      <AudioPlayerUI {...props} state={state(13.25)} />,
+    );
+    const currentWord = () =>
+      container.querySelector("[data-active-transcript-span]")?.textContent;
+    expect(currentWord()).toBe("Rain");
+    rerender(<AudioPlayerUI {...props} state={state(13.75)} />);
+    expect(currentWord()).toBeUndefined();
+    rerender(<AudioPlayerUI {...props} state={state(14)} />);
+    expect(currentWord()).toBe("today");
+    rerender(
+      <AudioPlayerUI
+        {...props}
+        state={state(14)}
+        transcriptVisibility="mask"
+      />,
+    );
+    expect(currentWord()).toBeUndefined();
+  });
+
   it("updates player time without rebuilding the transcript viewport", () => {
     const sharedProps = {
       bundle: {

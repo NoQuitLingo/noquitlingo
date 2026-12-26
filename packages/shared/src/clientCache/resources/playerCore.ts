@@ -1,3 +1,7 @@
+import {
+  projectTimedSpans,
+  type ClipTimedSpans,
+} from "../../utils/clipTranscriptTiming";
 import { CacheReadError } from "../errors";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import type { CacheResource } from "../types";
@@ -20,6 +24,7 @@ export interface PlayerCore {
     text: string;
     start_time: number;
     end_time: number;
+    timed_spans?: ClipTimedSpans;
     sentences?: string[];
     block_id?: string;
     anchor_id?: string;
@@ -179,6 +184,15 @@ export function projectPlayerCore(
         start_time: start,
         end_time: end,
       };
+      if (options.sourceType === "podcast" && block.timed_spans != null) {
+        const spans = projectTimedSpans(
+          block.timed_spans,
+          projected.text,
+          Math.round(start * 1000),
+          Math.round(end * 1000),
+        );
+        if (spans) projected.timed_spans = spans;
+      }
       if (block.sentences != null) {
         if (!Array.isArray(block.sentences)) invalid();
         projected.sentences = (block.sentences as unknown[]).map(string);

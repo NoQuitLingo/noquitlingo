@@ -72,6 +72,7 @@ export function usePrivatePodcastBundle(
           sentences: [segment.text],
           start_time: segment.start_time,
           end_time: segment.end_time,
+          timed_spans: segment.timed_spans,
         })),
         metadata: {
           episode_id: episodeId,

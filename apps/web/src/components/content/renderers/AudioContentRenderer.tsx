@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import {
   useAudioPlayer,
+  clipTranscriptPosition,
+  splitClipTranscript,
   PLAYBACK_RATES,
   type AudioPlayerFailure,
   type AudioSegment,
@@ -35,6 +37,7 @@ import type {
   ContentRenderer,
   ContentRendererProps,
   ContentBundle,
+  ContentInlineSpan,
   Collocation,
 } from "../types";
 import { SentenceBlock } from "../shared";
@@ -99,6 +102,7 @@ export type AudioTranscriptRevealTrigger = "pointer" | "keyboard";
 
 interface AudioSegmentBlockProps {
   segment: AudioSegment;
+  activeWord?: ContentInlineSpan[];
   isActive: boolean;
   transcriptVisibility: PodcastTranscriptVisibility;
   replayContextRevealed: boolean;
@@ -127,6 +131,7 @@ interface AudioSegmentBlockProps {
 
 const AudioSegmentBlock = memo(function AudioSegmentBlock({
   segment,
+  activeWord,
   isActive,
   transcriptVisibility,
   replayContextRevealed,
@@ -357,6 +362,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
           <SentenceBlock
             key={index}
             text={sentence}
+            inlineSpans={transcriptVisible ? activeWord : undefined}
             highlightSet={highlightSet}
             studyWordSet={studyWordSet}
             studyPhraseSet={studyPhraseSet}
@@ -377,6 +383,7 @@ interface TranscriptViewportProps {
   transcriptScrollerRef: React.RefObject<HTMLElement | null>;
   segments: AudioSegment[];
   activeSegmentIndex: number;
+  activeWord?: ContentInlineSpan[];
   visibleRange: SegmentRange | null;
   onVisibleRangeChange: (range: ListRange) => void;
   onSelectSegment: (index: number) => void;
@@ -410,6 +417,7 @@ const TranscriptViewport = memo(function TranscriptViewport({
   transcriptScrollerRef,
   segments,
   activeSegmentIndex,
+  activeWord,
   visibleRange,
   onVisibleRangeChange,
   onSelectSegment,
@@ -466,6 +474,9 @@ const TranscriptViewport = memo(function TranscriptViewport({
             <AudioSegmentBlock
               segment={segment}
               isActive={segment.index === activeSegmentIndex}
+              activeWord={
+                segment.index === activeSegmentIndex ? activeWord : undefined
+              }
               transcriptVisibility={transcriptVisibility}
               replayContextRevealed={replayRevealedSegmentIndexes.has(
                 segment.index,
@@ -901,6 +912,7 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   segments: AudioSegment[];
   state: AudioPlayerState;
   actions: AudioPlayerActions;
+  subtitleOffsetSeconds?: number;
   /** If supplied, the caller owns failure notices. Keep only Retry here. */
   audioRecovery?: { onRetry?: () => void };
   transcriptVisibility?: PodcastTranscriptVisibility;
@@ -929,6 +941,7 @@ export function AudioPlayerUI({
   segments,
   state,
   actions,
+  subtitleOffsetSeconds = 0,
   audioRecovery,
   transcriptVisibility = "show",
   replayRevealedSegmentIndexes = EMPTY_SEGMENT_INDEX_SET,
@@ -1121,6 +1134,39 @@ export function AudioPlayerUI({
       ) || null
     );
   }, [segments, state.activeSegmentIndex, state.currentTime]);
+
+  // Word offsets belong to the exact displayed sentence, regardless of provider.
+  const block = bundle?.blocks?.[state.activeSegmentIndex];
+  const timed =
+    block?.type === "audio_segment" &&
+    activeSegment?.sentences.length === 1 &&
+    block.text === activeSegment.text &&
+    block.text === activeSegment.sentences[0]
+      ? block.timed_spans
+      : undefined;
+  const parts = useMemo(
+    () =>
+      timed?.length && activeSegment
+        ? splitClipTranscript(activeSegment.text, timed)
+        : undefined,
+    [activeSegment, timed],
+  );
+  const wordIndex = timed?.length
+    ? clipTranscriptPosition(timed, state.currentTime - subtitleOffsetSeconds)
+        .active
+    : -1;
+  const activeWord = useMemo(() => {
+    if (wordIndex < 0) return;
+    const part = parts?.find(({ spanIndex }) => spanIndex === wordIndex);
+    if (part)
+      return [
+        {
+          kind: "playback-word",
+          start: part.offset,
+          end: part.offset + part.text.length,
+        },
+      ];
+  }, [parts, wordIndex]);
 
   const activeSegmentSentenceKey = useMemo(() => {
     if (!activeSegment || !getSentenceKey) return null;
@@ -1346,6 +1392,7 @@ export function AudioPlayerUI({
                 transcriptScrollerRef={transcriptScrollerRef}
                 segments={segments}
                 activeSegmentIndex={state.activeSegmentIndex}
+                activeWord={activeWord}
                 visibleRange={visibleRange}
                 onVisibleRangeChange={handleVirtuosoRangeChange}
                 onSelectSegment={handleSegmentClick}
