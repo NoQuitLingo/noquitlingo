@@ -161,7 +161,6 @@ const navScreenStyles = createThemedStyles(({ colors }) => ({
   continueCardSlot: {
     marginEnd: CONTINUE_CARD_GAP,
   },
-  continuePressed: { opacity: 0.72 },
   continueLoadingFrame: {
     alignItems: "center",
     justifyContent: "center",
@@ -1045,6 +1044,7 @@ const NavDashboard = memo(function NavDashboard({
                       )}
                       <ScrollView
                         horizontal
+                        ref={bookHide.rail}
                         testID="mobile-home-continue-rail"
                         onScrollBeginDrag={bookHide.cancel}
                         showsHorizontalScrollIndicator={false}
@@ -1091,6 +1091,7 @@ const NavDashboard = memo(function NavDashboard({
                           return (
                             <View
                               key={item.id}
+                              ref={button ? bookHide.revealedSlot : undefined}
                               style={[
                                 styles.continueCardSlot,
                                 continueCardLayoutStyles.slots.get(item.id),
@@ -1099,9 +1100,6 @@ const NavDashboard = memo(function NavDashboard({
                               <StyledPressable
                                 accessible
                                 accessibilityRole="button"
-                                style={({ pressed }) =>
-                                  pressed && styles.continuePressed
-                                }
                                 disabled={
                                   resolvingAudiobookId === record?.content_id
                                 }
