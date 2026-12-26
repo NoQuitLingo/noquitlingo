@@ -87,7 +87,6 @@ export function RegisterScreen({
   const server = resolveSignInServer(backendOverrideEnabled, backendBaseUrl);
   const origin = server.ok ? server.origin : "";
   const [invite, setInvitation] = useSignupInvitationDraft(origin, addAccount);
-  const requestInvitation = useSignupInvitationPrompt(origin);
   const noticeId = useRef<number | undefined>(undefined);
   const clearNotice = useCallback(() => {
     if (noticeId.current === undefined) return;
@@ -346,17 +345,15 @@ export function RegisterScreen({
     }
   };
 
-  const handleLoginLink = () => {
-    if (addAccount) {
-      router.dismissTo(mobileRoutes.authAddAccount() as never);
-    } else if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/auth/login");
-    }
-  };
+  const handleLoginLink = useCallback(() => {
+    const target = addAccount
+      ? mobileRoutes.authAddAccount()
+      : mobileRoutes.authLogin();
+    router.dismissTo(target as never);
+  }, [addAccount, router]);
 
   const emailInviteSignup = settings?.invite_signup_available === true;
+  const needsInvitation = emailInviteSignup && !invite;
   const registrationOpen =
     settings?.registration_allowed === true || emailInviteSignup;
   // Sign-in discovers eligibility, but direct links can arrive before it does.
@@ -366,18 +363,30 @@ export function RegisterScreen({
   const createDisabled =
     !registrationOpen ||
     loading ||
-    (emailInviteSignup && !invite) ||
+    needsInvitation ||
     retry.retrySeconds > 0 ||
     (settings?.turnstile_required === true && !turnstileToken);
 
-  const enterInvitation = async () => {
-    if (loading || !emailInviteSignup) return;
-    const code = await requestInvitation();
-    if (code) {
-      clearNotice();
-      setInvitation(code);
-    }
-  };
+  const requestInvitation = useSignupInvitationPrompt(
+    needsInvitation && !loading ? origin : "",
+  );
+  useFocusEffect(
+    useCallback(() => {
+      if (!needsInvitation || loading) return;
+      void requestInvitation({ onCancel: handleLoginLink }).then((code) => {
+        if (!code) return;
+        clearNotice();
+        setInvitation(code);
+      });
+    }, [
+      clearNotice,
+      handleLoginLink,
+      loading,
+      needsInvitation,
+      requestInvitation,
+      setInvitation,
+    ]),
+  );
 
   const handleRegister = async () => {
     if (!registrationOpen || createDisabled) return;
@@ -437,19 +446,6 @@ export function RegisterScreen({
               </Text>
             ) : null}
           </View>
-
-          {emailInviteSignup && !invite ? (
-            <TouchableOpacity
-              accessibilityRole="button"
-              className="mb-4 py-3"
-              disabled={loading}
-              onPress={() => void enterInvitation()}
-            >
-              <Text className="text-action-primary-bg">
-                {t("auth:register.invitationLabel")}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
 
           {showForm ? (
             <View className="space-y-4">
@@ -557,7 +553,8 @@ export function RegisterScreen({
                 </Text>
               )}
 
-              {settings?.turnstile_required ? (
+              {/* A direct link or rejected invitation cannot start signup yet. */}
+              {settings?.turnstile_required && !needsInvitation ? (
                 <RegistrationChallenge
                   key={origin}
                   origin={origin}

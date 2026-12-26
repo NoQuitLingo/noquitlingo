@@ -530,9 +530,6 @@ it("keeps Create account email-only and retains the code on return to sign-in", 
   });
   expect(screen.getByDisplayValue(newEmail)).toBeVisible();
   expect(screen.getByRole("button", { name: "Create account" })).toBeDisabled();
-  await user.press(
-    screen.getByRole("button", { name: "Enter your invitation code" }),
-  );
   await confirmInvitationPrompt("replacement-code");
   expect(screen.getByRole("button", { name: "Create account" })).toBeEnabled();
 });

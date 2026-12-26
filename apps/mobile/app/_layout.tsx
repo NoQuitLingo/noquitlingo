@@ -689,6 +689,8 @@ const ReadyAppShell = memo(function ReadyAppShell({
                     onLayout={onLayout}
                   />
                 ) : null}
+                {/* Add Account can request an invitation even during verification. */}
+                <NativeDialogHost />
                 {!requiresVerification ? (
                   <>
                     <NanoPreparationHost />
@@ -697,7 +699,6 @@ const ReadyAppShell = memo(function ReadyAppShell({
                     <MobilePodcastActivityBridge />
                     <MobileAudiobookActivityBridge />
                     <PodcastPlaybackErrorAlert />
-                    <NativeDialogHost />
                     <ApkUpdateHost />
                     <AnalyticsInvitationHost />
                     <MobileGlobalFeedbackHosts />

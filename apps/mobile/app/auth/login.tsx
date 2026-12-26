@@ -197,30 +197,24 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const requestInvitation = useSignupInvitationPrompt(
     canPromptForInvitation ? discoveryOrigin : "",
   );
-  const promptedServers = useRef(new Set<string>());
-  const enterInvitation = useCallback(async () => {
-    const code = await requestInvitation({ cancelToSignIn: true });
-    if (!code) return;
-    setInvitation(code);
-    if (signInNoticeId.current !== undefined) {
-      dismissNativeNotice(signInNoticeId.current);
-      signInNoticeId.current = undefined;
-    }
-  }, [requestInvitation, setInvitation]);
+  const enterInvitation = useCallback(
+    async (oncePerServer = false) => {
+      const code = await requestInvitation({ oncePerServer });
+      if (!code) return;
+      setInvitation(code);
+      if (signInNoticeId.current !== undefined) {
+        dismissNativeNotice(signInNoticeId.current);
+        signInNoticeId.current = undefined;
+      }
+    },
+    [requestInvitation, setInvitation],
+  );
   useFocusEffect(
     useCallback(() => {
-      if (
-        !canPromptForInvitation ||
-        isAddAccountMode ||
-        promptedServers.current.has(discoveryOrigin)
-      )
-        return;
-
-      promptedServers.current.add(discoveryOrigin);
-      if (!invitationCode) void enterInvitation();
+      if (canPromptForInvitation && !isAddAccountMode && !invitationCode)
+        void enterInvitation(true);
     }, [
       canPromptForInvitation,
-      discoveryOrigin,
       enterInvitation,
       invitationCode,
       isAddAccountMode,
