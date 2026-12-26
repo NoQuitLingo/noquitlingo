@@ -22,6 +22,7 @@ import { useEmailVerification, useRetryCountdown } from "@noquitlingo/shared";
 import { RegistrationChallenge } from "../../components/auth/RegistrationChallenge";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
+import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import {
   dismissNativeNotice,
   showNativeNotice,
@@ -59,12 +60,15 @@ export function EmailVerificationCard({
   const [activated, setActivated] = useState(false);
   const [codeFocused, setCodeFocused] = useState(false);
   const [refreshingProfile, setRefreshingProfile] = useState(false);
+  const current = authService.captureRuntimeGuard();
   const refreshProfile = async () => {
+    if (!current()) return;
+    setOpen(false);
     setRefreshingProfile(true);
     try {
       await onVerified();
     } catch {
-      // A rejected refresh and a stale profile both leave the guard in place.
+      // A refresh can reject or resolve with a stale profile. Trust the prop.
     } finally {
       setRefreshingProfile(false);
     }
@@ -73,27 +77,26 @@ export function EmailVerificationCard({
     scope,
     enabled: !verified && (!compact || activated),
     required,
-    onVerified: required ? refreshProfile : onVerified,
+    onVerified: refreshProfile,
   });
+  const profilePending = refreshingProfile || flow.pending !== null;
   const notice = useRef<number | undefined>(undefined);
   const clearNotice = useCallback(() => {
     if (notice.current !== undefined) dismissNativeNotice(notice.current);
     notice.current = undefined;
   }, []);
   const failure =
-    !flow.statusFailed &&
-    (flow.feedback === "failed" || flow.feedback === "unavailable")
-      ? flow.feedback
-      : null;
+    compact && flow.verified && !verified && !profilePending
+      ? "auth:verification.profileRefreshFailed"
+      : !flow.statusFailed && flow.feedback === "failed"
+        ? "auth:verification.failedNotice"
+        : flow.feedback === "unavailable"
+          ? "auth:verification.unavailable"
+          : null;
   useEffect(() => {
     if (!failure) return;
     notice.current = showNativeNotice({
-      message: {
-        id:
-          failure === "failed"
-            ? "auth:verification.failedNotice"
-            : "auth:verification.unavailable",
-      },
+      message: { id: failure },
       tone: "warning",
     });
     return clearNotice;
@@ -144,12 +147,21 @@ export function EmailVerificationCard({
       .send(token)
       .finally(() => setAttempt((value) => value + 1));
   }, []);
+  if (verified && !required) return null;
   if (verified || flow.verified) {
-    if (!required) return null;
-    // The route guard leaves this screen once the refreshed profile is current.
+    // Once the server confirms, the only remaining action is a profile read.
+    if (compact) {
+      return (
+        <RetryIconButton
+          accessibilityLabel={t("common:actions.refresh")}
+          busy={profilePending}
+          onPress={refreshProfile}
+        />
+      );
+    }
     return (
       <View className="mb-6 min-h-11 items-center justify-center">
-        {verified || refreshingProfile || flow.pending ? (
+        {verified || profilePending ? (
           <ActivityIndicator
             color={colors.text.secondary}
             accessibilityLabel={t("common:status.loading")}
