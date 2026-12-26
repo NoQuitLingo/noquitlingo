@@ -28,7 +28,7 @@ import {
 } from "@noquitlingo/shared";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RegistrationChallenge } from "../../components/auth/RegistrationChallenge";
-import { NativeNoticeCard } from "../../components/ui/NativeNoticeHost";
+import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import {
   dismissNativeNotice,
   showNativeNotice,
@@ -48,14 +48,14 @@ import {
 } from "../../utils/mobileActionFailure";
 import { startHomeSetup } from "../nav/useHomeSetup";
 import { resolveSignInServer } from "./signInServer";
+import { useRegistrationChecks } from "./use-sign-in-discovery";
 import { SignupLegalNotice } from "./SignupLegalNotice";
 import {
   useSignupInvitationDraft,
   useSignupInvitationPrompt,
 } from "./signup-invitation";
 
-const INITIAL_STATUS_RETRY_DELAY = 4_000;
-const MAX_STATUS_RETRY_DELAY = 30_000;
+const STATUS_RETRY_DELAY = 4_000;
 
 export function RegisterScreen({
   addAccount = false,
@@ -106,10 +106,14 @@ export function RegisterScreen({
     },
     [clearNotice],
   );
+  const checks = useRegistrationChecks();
   const [availability, setAvailability] = useState<{
     origin: string;
     status: RegistrationStatus | null;
-  } | null>(null);
+  } | null>(() => {
+    const status = checks.peek(origin, addAccount);
+    return status ? { origin, status } : null;
+  });
   const result = availability?.origin === origin ? availability : null;
   const settings = result?.status ?? null;
   const statusFailed = !origin || result?.status === null;
@@ -119,6 +123,12 @@ export function RegisterScreen({
   );
   const [statusReload, setStatusReload] = useState(0);
   const statusCheckPending = useRef(true);
+  const retryStatus = useCallback(() => {
+    if (statusCheckPending.current || !navigation.isFocused()) return;
+    statusCheckPending.current = true;
+    setStatusReload((value) => value + 1);
+  }, [navigation]);
+  const [rechecking, setRechecking] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [challengeAttempt, setChallengeAttempt] = useState(0);
   const statusIsCurrent = useRef<() => boolean>(() => false);
@@ -133,14 +143,14 @@ export function RegisterScreen({
   useEffect(() => {
     // The submit's own account binding must not reload the outgoing form.
     if (submission.current?.handoffOrigin === origin) return;
-    setAvailability(null);
     setTurnstileToken(null);
-    if (!origin) return;
+    if (!origin) {
+      setAvailability(null);
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    let retryDelay = INITIAL_STATUS_RETRY_DELAY;
-
     function scheduleStatusCheck() {
       retryTimer = setTimeout(() => {
         if (
@@ -151,20 +161,23 @@ export function RegisterScreen({
           scheduleStatusCheck();
           return;
         }
-        retryDelay = Math.min(retryDelay * 2, MAX_STATUS_RETRY_DELAY);
-        void checkStatus();
-      }, retryDelay);
+        void checkStatus(false);
+      }, STATUS_RETRY_DELAY);
     }
 
-    async function checkStatus() {
+    async function checkStatus(allowRetry = true) {
       statusCheckPending.current = true;
+      const cached = checks.peek(origin, addAccount);
+      if (!cached) {
+        setAvailability((previous) =>
+          previous?.origin === origin && !previous.status ? previous : null,
+        );
+        setRechecking(true);
+      }
       const isCurrent = authService.captureRuntimeGuard();
       statusIsCurrent.current = () => !signal.aborted && isCurrent();
       try {
-        const status = await authService.checkRegistrationStatus({
-          origin,
-          signal,
-        });
+        const status = cached ?? (await checks.read(origin, addAccount));
         if (signal.aborted) return;
         setAvailability({ origin, status });
         if (
@@ -183,9 +196,12 @@ export function RegisterScreen({
       } catch {
         if (signal.aborted) return;
         setAvailability({ origin, status: null });
-        scheduleStatusCheck();
+        if (allowRetry) scheduleStatusCheck();
       } finally {
-        if (!signal.aborted) statusCheckPending.current = false;
+        if (!signal.aborted) {
+          statusCheckPending.current = false;
+          setRechecking(false);
+        }
       }
     }
 
@@ -194,7 +210,15 @@ export function RegisterScreen({
       controller.abort();
       clearTimeout(retryTimer);
     };
-  }, [navigation, origin, sessionScope, showSignupNotice, statusReload]);
+  }, [
+    addAccount,
+    checks,
+    navigation,
+    origin,
+    sessionScope,
+    showSignupNotice,
+    statusReload,
+  ]);
 
   const submitSignup = async (
     accountEmail: string,
@@ -219,7 +243,9 @@ export function RegisterScreen({
     setLoading(true);
     setValidationError(null);
     clearNotice();
-    // The bot proof is single-use even if signup fails.
+    // Submission can change the server wait. Neither a cached policy nor a
+    // single-use challenge proof should carry over to a new registration.
+    checks.clear();
     setTurnstileToken(null);
     let loginAttempt: LoginAccountAttempt | null = null;
     let requiresVerification = false;
@@ -333,7 +359,12 @@ export function RegisterScreen({
   const emailInviteSignup = settings?.invite_signup_available === true;
   const registrationOpen =
     settings?.registration_allowed === true || emailInviteSignup;
+  // Sign-in discovers eligibility, but direct links can arrive before it does.
+  // The draft stays local; only a confirmed policy can enable submission.
+  const showForm = Boolean(origin) && (!settings || registrationOpen);
+  const checkingStatus = !settings && !statusFailed;
   const createDisabled =
+    !registrationOpen ||
     loading ||
     (emailInviteSignup && !invite) ||
     retry.retrySeconds > 0 ||
@@ -378,18 +409,6 @@ export function RegisterScreen({
       className="flex-1 bg-surface-canvas px-6"
       style={surfaces.page}
     >
-      {statusFailed ? (
-        <View
-          style={{ alignItems: "center", paddingTop: 8, paddingHorizontal: 16 }}
-        >
-          <NativeNoticeCard
-            notice={{
-              message: message("auth:register.errors.statusCheckFailed"),
-              tone: "warning",
-            }}
-          />
-        </View>
-      ) : null}
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView
           contentInsetAdjustmentBehavior="never"
@@ -401,19 +420,19 @@ export function RegisterScreen({
             paddingVertical: 24,
           }}
         >
-          <View className={registrationOpen ? "mb-6" : "mb-10"}>
+          <View className={showForm ? "mb-6" : "mb-10"}>
             <Text className="text-3xl font-serif text-text-primary">
               {t("auth:register.title")}
             </Text>
-            {!registrationOpen && !statusFailed ? (
+            {!showForm ? (
               <Text
                 accessibilityLiveRegion="polite"
                 className="mt-2 text-text-secondary"
               >
                 {t(
-                  settings
+                  origin
                     ? "auth:register.errors.closed"
-                    : "auth:register.checkingAvailability",
+                    : "auth:register.errors.statusCheckFailed",
                 )}
               </Text>
             ) : null}
@@ -432,7 +451,7 @@ export function RegisterScreen({
             </TouchableOpacity>
           ) : null}
 
-          {registrationOpen && settings ? (
+          {showForm ? (
             <View className="space-y-4">
               <View>
                 <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
@@ -538,7 +557,7 @@ export function RegisterScreen({
                 </Text>
               )}
 
-              {settings.turnstile_required ? (
+              {settings?.turnstile_required ? (
                 <RegistrationChallenge
                   key={origin}
                   origin={origin}
@@ -549,39 +568,67 @@ export function RegisterScreen({
                 />
               ) : null}
 
-              <TouchableOpacity
-                className="p-4 rounded-lg mt-4 items-center"
-                style={{
-                  backgroundColor:
-                    createDisabled && !loading
-                      ? colors.surface.subtle
-                      : colors.action.primaryBg,
-                }}
-                accessibilityLabel={t(
-                  loading
-                    ? "auth:register.actions.creating"
-                    : "auth:register.actions.create",
-                )}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: createDisabled, busy: loading }}
-                onPress={handleRegister}
-                disabled={createDisabled}
-              >
-                {loading ? (
-                  <ActivityIndicator color={colors.action.primaryFg} />
-                ) : (
-                  <Text
-                    className="font-bold uppercase tracking-wider"
-                    style={{
-                      color: createDisabled
-                        ? colors.text.muted
-                        : colors.action.primaryFg,
-                    }}
-                  >
-                    {t("auth:register.actions.create")}
-                  </Text>
-                )}
-              </TouchableOpacity>
+              {statusFailed ? (
+                <View className="mt-4">
+                  <ReadFailureRow
+                    variant="footer"
+                    message={t(
+                      rechecking
+                        ? "auth:register.checkingAvailability"
+                        : "auth:register.errors.statusCheckFailed",
+                    )}
+                    retryAccessibilityLabel={t("auth:register.actions.retry")}
+                    onRetry={retryStatus}
+                    retrying={rechecking}
+                  />
+                </View>
+              ) : (
+                <TouchableOpacity
+                  className="p-4 rounded-lg mt-4 items-center"
+                  style={{
+                    backgroundColor:
+                      createDisabled && !loading
+                        ? colors.surface.subtle
+                        : colors.action.primaryBg,
+                  }}
+                  accessibilityLabel={t(
+                    checkingStatus
+                      ? "auth:register.checkingAvailability"
+                      : loading
+                        ? "auth:register.actions.creating"
+                        : "auth:register.actions.create",
+                  )}
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    disabled: createDisabled,
+                    busy: loading || checkingStatus,
+                  }}
+                  onPress={handleRegister}
+                  disabled={createDisabled}
+                >
+                  {checkingStatus ? (
+                    <View className="flex-row items-center gap-2">
+                      <ActivityIndicator color={colors.text.muted} />
+                      <Text className="shrink text-text-secondary">
+                        {t("auth:register.checkingAvailability")}
+                      </Text>
+                    </View>
+                  ) : loading ? (
+                    <ActivityIndicator color={colors.action.primaryFg} />
+                  ) : (
+                    <Text
+                      className="font-bold uppercase tracking-wider"
+                      style={{
+                        color: createDisabled
+                          ? colors.text.muted
+                          : colors.action.primaryFg,
+                      }}
+                    >
+                      {t("auth:register.actions.create")}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              )}
               <View className="mt-3">
                 <SignupLegalNotice />
               </View>
@@ -595,12 +642,10 @@ export function RegisterScreen({
             onPress={handleLoginLink}
           >
             <Text className="text-text-secondary">
-              {registrationOpen
-                ? `${t("auth:register.existingAccount")} `
-                : null}
+              {showForm ? `${t("auth:register.existingAccount")} ` : null}
               <Text className="text-action-primary-bg">
                 {t(
-                  registrationOpen
+                  showForm
                     ? "auth:register.actions.signIn"
                     : "auth:register.actions.backToSignIn",
                 )}

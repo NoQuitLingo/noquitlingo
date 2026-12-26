@@ -4,7 +4,6 @@ import {
   fireEvent,
   userEvent,
   waitFor,
-  within,
 } from "@testing-library/react-native";
 import { Linking, Text } from "react-native";
 import { Link, router, Stack, useSegments } from "expo-router";
@@ -186,7 +185,10 @@ async function openRegistration(addAccount = true, waitForForm = true) {
   }
   if (waitForForm)
     expect(
-      await screen.findByPlaceholderText("Re-enter password"),
+      await screen.findByRole("button", {
+        name: "Create account",
+        busy: false,
+      }),
     ).toBeVisible();
   return user;
 }
@@ -198,9 +200,7 @@ async function confirmInvitationPrompt(code: string) {
   await act(async () => resolveNativeDialog(getActiveNativeDialog()!.id, code));
 }
 
-async function submitRegistration(
-  user: Awaited<ReturnType<typeof openRegistration>>,
-) {
+async function fillRegistration() {
   await fireEvent.changeText(
     screen.getByPlaceholderText("name@example.com"),
     newEmail,
@@ -210,6 +210,12 @@ async function submitRegistration(
     screen.getByPlaceholderText("Re-enter password"),
     password,
   );
+}
+
+async function submitRegistration(
+  user: Awaited<ReturnType<typeof openRegistration>>,
+) {
+  await fillRegistration();
   await user.press(screen.getByRole("button", { name: "Create account" }));
 }
 
@@ -280,10 +286,100 @@ afterEach(() => {
 
 it("opens signup from Add Account and returns to Add Account when choosing Sign in", async () => {
   const user = await openRegistration();
+  expect(authService.checkRegistrationStatus).toHaveBeenCalledTimes(1);
   await user.press(screen.getByText("Sign in"));
   expect(
     await screen.findByRole("header", { name: "Sign in to another account" }),
   ).toBeVisible();
+});
+
+it("joins the pending policy check and honors closure even when sign-in offered registration", async () => {
+  jest.mocked(mobileSocialChannel).mockReturnValue("ios");
+  jest.mocked(getSocialSignInOptions).mockResolvedValue({
+    providers: [],
+    emailRegistrationAllowed: true,
+    providerRegistrationAllowed: false,
+  });
+  let finish!: (status: typeof openStatus) => void;
+  const check = jest.mocked(authService.checkRegistrationStatus);
+  check.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  renderAuthRouter("/auth/add-account");
+  const create = await screen.findByRole("button", { name: /create account/i });
+  expect(check).toHaveBeenCalledTimes(1);
+  await userEvent.setup().press(create);
+  expect(await screen.findByPlaceholderText("Re-enter password")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Checking sign-up…", busy: true }),
+  ).toBeDisabled();
+  expect(check).toHaveBeenCalledTimes(1);
+  await act(async () => finish({ ...openStatus, registration_allowed: false }));
+  expect(screen.getByText("Sign-up is closed.")).toBeVisible();
+  expect(authService.register).not.toHaveBeenCalled();
+});
+
+it("does not restart a server wait when opening a prefetched form", async () => {
+  jest.mocked(authService.checkRegistrationStatus).mockResolvedValue({
+    ...openStatus,
+    retry_after_seconds: 60,
+  });
+  renderAuthRouter("/auth/add-account");
+  const create = await screen.findByRole("button", { name: /create account/i });
+  jest.setSystemTime(Date.now() + 10_000);
+  await fireEvent.press(create);
+  expect(authService.checkRegistrationStatus).toHaveBeenCalledTimes(1);
+  expect(getActiveNativeNotice()).toMatchObject({
+    message: message("auth:verification.wait", { seconds: 50 }),
+  });
+  expect(screen.getByRole("button", { name: "Create account" })).toBeDisabled();
+});
+
+it("rechecks an expired policy instead of enabling signup from a stale result", async () => {
+  const check = jest.mocked(authService.checkRegistrationStatus);
+  check
+    .mockResolvedValueOnce(openStatus)
+    .mockResolvedValueOnce({ ...openStatus, registration_allowed: false });
+  renderAuthRouter("/auth/add-account");
+  const create = await screen.findByRole("button", { name: /create account/i });
+  jest.setSystemTime(Date.now() + 31_000);
+  await fireEvent.press(create);
+  expect(await screen.findByText("Sign-up is closed.")).toBeVisible();
+  expect(check).toHaveBeenCalledTimes(2);
+});
+
+it("discards a fresh result after switching away and back to the same server", async () => {
+  const check = jest.mocked(authService.checkRegistrationStatus);
+  check.mockResolvedValueOnce(openStatus).mockResolvedValue({
+    ...openStatus,
+    registration_allowed: false,
+  });
+  renderAuthRouter("/auth/add-account");
+  await screen.findByRole("button", { name: /create account/i });
+  await act(async () => {
+    useSettingsStore.setState({ backendBaseUrl: "https://another.example" });
+    useSettingsStore.setState({ backendBaseUrl: server });
+  });
+  expect(check).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("button", { name: /create account/i })).toBeNull();
+  expect(authService.register).not.toHaveBeenCalled();
+});
+
+it("restarts a pending policy check when the account changes on the same server", async () => {
+  const check = jest.mocked(authService.checkRegistrationStatus);
+  check.mockReturnValueOnce(new Promise(() => {}));
+  renderAuthRouter("/auth/add-account");
+  await waitFor(() => expect(check).toHaveBeenCalledTimes(1));
+  await act(async () => {
+    useAuthStore.setState({ user: { ...existingUser, id: "2" } });
+  });
+  expect(check.mock.calls[0]?.[0]?.signal?.aborted).toBe(true);
+  expect(
+    await screen.findByRole("button", { name: /create account/i }),
+  ).toBeVisible();
+  expect(check).toHaveBeenCalledTimes(2);
 });
 
 it("keeps the busy form and passed check through automatic sign-in and the Home handoff", async () => {
@@ -644,16 +740,51 @@ it("shows one notice during an overlapping signup and security wait", async () =
   }
 });
 
-it("rechecks a failed status while active before showing the form", async () => {
+it("keeps a direct-entry draft through a failed check and retries only the status", async () => {
+  let rejectStatus!: (error: Error) => void;
+  const check = jest.mocked(authService.checkRegistrationStatus);
+  check.mockReturnValueOnce(
+    new Promise((_, reject) => {
+      rejectStatus = reject;
+    }),
+  );
+  const user = await openRegistration(true, false);
+  const pending = screen.getByRole("button", {
+    name: "Checking sign-up…",
+    busy: true,
+  });
+  expect(pending).toBeDisabled();
+  await fillRegistration();
+  await user.press(pending);
+  await fireEvent(
+    screen.getByPlaceholderText("Re-enter password"),
+    "submitEditing",
+  );
+  expect(authService.register).not.toHaveBeenCalled();
+
+  await act(async () => rejectStatus(new Error("private status error")));
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Can’t sign up right now.",
+  );
+  expect(getActiveNativeNotice()).toBeNull();
+  expect(screen.getByDisplayValue(newEmail)).toBeVisible();
+  await user.press(screen.getByRole("button", { name: "Try again" }));
+  expect(check).toHaveBeenCalledTimes(2);
+  expect(getActiveNativeNotice()).toBeNull();
+  expect(screen.getByDisplayValue(newEmail)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Create account" })).toBeEnabled();
+  expect(authService.register).not.toHaveBeenCalled();
+});
+
+it("bounds a stalled status check and rechecks only while active", async () => {
   jest.useFakeTimers();
   try {
     const check = jest.mocked(authService.checkRegistrationStatus);
-    check.mockRejectedValueOnce(new Error("private status error"));
+    check.mockReturnValueOnce(new Promise(() => {}));
     await openRegistration(true, false);
-    const notice = within(await screen.findByTestId("native-notice"));
-    expect(notice.getByText("Can’t sign up right now.")).toBeVisible();
-    expect(notice.queryByRole("button")).toBeNull();
-    expect(screen.queryByPlaceholderText("name@example.com")).toBeNull();
+    await act(() => jest.advanceTimersByTimeAsync(5_000));
+    expect(check.mock.calls[0]?.[0]?.signal?.aborted).toBe(true);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
 
     focusManager.setFocused(false);
     await act(() => jest.advanceTimersByTimeAsync(4_000));
@@ -661,8 +792,10 @@ it("rechecks a failed status while active before showing the form", async () => 
 
     focusManager.setFocused(true);
     await act(() => jest.advanceTimersByTimeAsync(4_000));
-    expect(screen.getByPlaceholderText("name@example.com")).toBeVisible();
-    expect(screen.queryByTestId("native-notice")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Create account" }),
+    ).toBeEnabled();
+    expect(getActiveNativeNotice()).toBeNull();
     expect(check).toHaveBeenCalledTimes(2);
     expect(authService.register).not.toHaveBeenCalled();
   } finally {

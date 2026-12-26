@@ -165,7 +165,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     ? authService.getBaseUrl()
     : discoveryOrigin;
   const requiredProvider = reauthenticationUser?.passwordless_provider;
-  const signInOptions = useSignInDiscovery(discoveryOrigin);
+  const signInOptions = useSignInDiscovery(discoveryOrigin, isAddAccountMode);
   const providers = requiredProvider
     ? [requiredProvider]
     : (signInOptions?.providers ?? []);

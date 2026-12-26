@@ -285,6 +285,7 @@ describe("LoginScreen behavior", () => {
     loginMocks.socialChannel = "ios";
     loginMocks.fetch
       .mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValueOnce(Response.json({ registration_allowed: false }))
       .mockResolvedValueOnce(
         Response.json({
           providers: ["google", "apple"],
@@ -295,7 +296,7 @@ describe("LoginScreen behavior", () => {
 
     renderWithProviders(<LoginScreen />);
     await advanceDiscovery(0);
-    expect(loginMocks.fetch).toHaveBeenCalledTimes(1);
+    expect(loginMocks.fetch).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("button", { name: "google" })).toBeNull();
     expect(screen.queryByText("Create account")).toBeNull();
     expect(screen.getByTestId("login-submit-button")).toBeTruthy();
@@ -307,6 +308,7 @@ describe("LoginScreen behavior", () => {
     const url = "https://native.test/api/auth/social/providers?channel=ios";
     expect(loginMocks.fetch.mock.calls.map(([target]) => target)).toEqual([
       url,
+      "https://native.test/api/auth/registration-status",
       url,
     ]);
   });
@@ -321,12 +323,12 @@ describe("LoginScreen behavior", () => {
     onlineManager.setOnline(false);
     try {
       await advanceDiscovery(60_000);
-      expect(loginMocks.fetch).toHaveBeenCalledTimes(1);
+      expect(loginMocks.fetch).toHaveBeenCalledTimes(2);
     } finally {
       onlineManager.setOnline(true);
     }
     await advanceDiscovery(60_000);
-    expect(loginMocks.fetch).toHaveBeenCalledTimes(3);
+    expect(loginMocks.fetch).toHaveBeenCalledTimes(4);
     expect(screen.queryByRole("button", { name: "apple" })).toBeNull();
     expect(screen.queryByText("Create account")).toBeNull();
   });
@@ -338,7 +340,9 @@ describe("LoginScreen behavior", () => {
     loginMocks.socialChannel = "ios";
     loginMocks.fetch
       .mockRejectedValueOnce(new TypeError("Network request failed"))
-      .mockResolvedValueOnce(new Response(null, { status: 403 }));
+      .mockResolvedValueOnce(Response.json({ registration_allowed: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(Response.json({ registration_allowed: true }));
     renderWithProviders(<LoginScreen />);
     await advanceDiscovery(0);
     await act(() => {
@@ -350,7 +354,9 @@ describe("LoginScreen behavior", () => {
     await advanceDiscovery(60_000);
     expect(loginMocks.fetch.mock.calls.map(([url]) => url)).toEqual([
       "https://native.test/api/auth/social/providers?channel=ios",
+      "https://native.test/api/auth/registration-status",
       "https://self-hosted.example.com/api/auth/social/providers?channel=ios",
+      "https://self-hosted.example.com/api/auth/registration-status",
     ]);
     expect(screen.queryByText("Create account")).toBeNull();
   });
@@ -361,6 +367,7 @@ describe("LoginScreen behavior", () => {
     const response = deferred<Response>();
     loginMocks.fetch
       .mockReturnValueOnce(response.promise)
+      .mockResolvedValueOnce(Response.json({ registration_allowed: true }))
       .mockResolvedValueOnce(Response.json({ providers: ["apple"] }))
       .mockResolvedValueOnce(Response.json({ registration_allowed: true }));
 
@@ -394,6 +401,7 @@ describe("LoginScreen behavior", () => {
     expect(getActiveNativeDialog()).toBeNull();
     expect(loginMocks.fetch.mock.calls.map(([url]) => url)).toEqual([
       "https://api.noquitlingo.net/api/auth/social/providers?channel=ios",
+      "https://api.noquitlingo.net/api/auth/registration-status",
       "https://self-hosted.example.com/api/auth/social/providers?channel=ios",
       "https://self-hosted.example.com/api/auth/registration-status",
     ]);
