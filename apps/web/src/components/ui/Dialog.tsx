@@ -4,9 +4,55 @@ import { useI18n } from "@noquitlingo/i18n/react";
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useModalFocus } from "../../hooks/useModalFocus";
+import "./compactDialog.css";
 
 export const DIALOG_ROOT_Z_INDEX = 120;
 const DIALOG_ROOT_Z_CLASS = "z-[120]";
+
+const dialogLayouts = {
+  dialog: {
+    backdrop: "bg-action-primary-bg/70 backdrop-blur-md",
+    panel:
+      "rounded-2xl border border-border bg-surface-card shadow-2xl shadow-text-primary/20 zoom-in-95",
+    header: "gap-4 border-b border-border p-5",
+    heading: "text-xl font-semibold tracking-tight",
+    close: "p-2",
+    body: "p-6",
+    content: "leading-relaxed text-text-secondary",
+    footer:
+      "gap-3 rounded-b-2xl border-t border-border bg-surface-raised/80 p-5",
+  },
+  "responsive-sheet": {
+    backdrop: "bg-text-primary/55 backdrop-blur-sm",
+    panel:
+      "overflow-hidden rounded-t-[28px] border border-border-subtle bg-surface-raised shadow-2xl outline-none slide-in-from-bottom-4 sm:rounded-[28px] sm:zoom-in-95",
+    header: "gap-4 border-b border-border-subtle px-5 py-4 sm:px-6 sm:py-5",
+    heading:
+      "font-serif text-[22px] font-bold leading-7 tracking-tight sm:text-2xl",
+    close: "flex h-11 w-11 items-center justify-center bg-surface-subtle",
+    body: "px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:pb-6",
+    content: "leading-relaxed text-text-secondary",
+    footer:
+      "gap-3 border-t border-border-subtle bg-surface-card px-5 py-4 sm:px-6",
+  },
+  compact: {
+    backdrop:
+      "compact-dialog-backdrop backdrop-blur-[5px] backdrop-saturate-[.8]",
+    panel:
+      "compact-dialog-panel bg-surface-card font-sans outline-none [overflow-wrap:anywhere]",
+    header: "shrink-0 gap-2 pe-12 ps-5 pt-[22px] sm:ps-[26px] sm:pt-6",
+    heading:
+      "text-pretty font-sans text-[19px] font-semibold leading-6 tracking-tight",
+    close:
+      "absolute end-2 top-2 grid size-[34px] place-items-center sm:end-3 sm:top-3 [&>svg]:size-[18px]",
+    // Keep focus outlines inside the scroll area without changing the gaps.
+    body: "mt-1 scroll-py-1 overscroll-contain px-5 py-1 sm:px-[26px]",
+    content:
+      "compact-dialog-copy text-pretty text-[15px] leading-[21px] tracking-[-0.012em]",
+    footer:
+      "compact-dialog-actions shrink-0 flex-wrap gap-2 px-5 pb-5 pt-4 sm:px-6 sm:pb-[22px] sm:pt-5",
+  },
+};
 
 interface DialogProps {
   isOpen: boolean;
@@ -19,7 +65,7 @@ interface DialogProps {
   notice?: ReactNode;
   maxWidth?: string;
   closeDisabled?: boolean;
-  presentation?: "dialog" | "responsive-sheet";
+  presentation?: keyof typeof dialogLayouts;
 }
 
 interface DialogButtonProps {
@@ -51,18 +97,24 @@ export const Dialog = ({
   children,
   footer,
   notice,
-  maxWidth = "max-w-md",
+  maxWidth,
   closeDisabled = false,
   presentation = "dialog",
 }: DialogProps) => {
   const { t } = useI18n();
   const titleId = useId();
   const descriptionId = useId();
+  const layout = dialogLayouts[presentation];
   const isResponsiveSheet = presentation === "responsive-sheet";
+  const isCompact = presentation === "compact";
+  const width = maxWidth ?? (isCompact ? "max-w-[428px]" : "max-w-md");
+  const describeBody =
+    isCompact && !description && typeof children === "string";
   // Leave space for the floating notice even before it appears, so showing it
   // doesn't resize the dialog or cover its footer in a short window.
-  const dialogHeight =
-    notice === undefined
+  const dialogHeight = isResponsiveSheet
+    ? "max-h-[92dvh]"
+    : notice === undefined
       ? "max-h-[90vh]"
       : "max-h-[min(90dvh,max(18rem,calc(100dvh-12rem)))]";
   const handleClose = useCallback(() => {
@@ -86,11 +138,7 @@ export const Dialog = ({
       }`}
     >
       <div
-        className={`absolute inset-0 transition-opacity ${
-          isResponsiveSheet
-            ? "bg-text-primary/55 backdrop-blur-sm"
-            : "bg-action-primary-bg/70 backdrop-blur-md"
-        }`}
+        className={`absolute inset-0 transition-opacity ${layout.backdrop}`}
         onClick={handleClose}
         aria-hidden="true"
       />
@@ -101,32 +149,17 @@ export const Dialog = ({
         aria-modal="true"
         aria-label={title ? undefined : t("common:a11y.dialog")}
         aria-labelledby={title ? titleId : undefined}
-        aria-describedby={description ? descriptionId : undefined}
+        aria-describedby={
+          description || describeBody ? descriptionId : undefined
+        }
         data-dialog-presentation={presentation}
         tabIndex={-1}
-        className={`relative flex w-full ${maxWidth} flex-col shadow-2xl opacity-100 animate-in fade-in duration-200 ${
-          isResponsiveSheet
-            ? "max-h-[92dvh] overflow-hidden rounded-t-[28px] border border-border-subtle bg-surface-raised outline-none slide-in-from-bottom-4 sm:rounded-[28px] sm:zoom-in-95"
-            : `${dialogHeight} rounded-2xl border border-border bg-surface-card shadow-text-primary/20 zoom-in-95`
-        }`}
+        className={`relative flex w-full flex-col opacity-100 animate-in fade-in duration-200 ${width} ${dialogHeight} ${layout.panel}`}
       >
-        <div
-          className={`flex items-center justify-between gap-4 border-b ${
-            isResponsiveSheet
-              ? "border-border-subtle px-5 py-4 sm:px-6 sm:py-5"
-              : "border-border p-5"
-          }`}
-        >
+        <div className={`flex items-center justify-between ${layout.header}`}>
           {headerLeading}
           <div className="min-w-0 flex-1">
-            <h2
-              id={titleId}
-              className={
-                isResponsiveSheet
-                  ? "font-serif text-[22px] font-bold leading-7 tracking-tight text-text-primary sm:text-2xl"
-                  : "text-xl font-semibold tracking-tight text-text-primary"
-              }
-            >
+            <h2 id={titleId} className={`text-text-primary ${layout.heading}`}>
               {title}
             </h2>
             {description ? (
@@ -142,11 +175,7 @@ export const Dialog = ({
             type="button"
             onClick={handleClose}
             disabled={closeDisabled}
-            className={`shrink-0 rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg disabled:cursor-not-allowed disabled:opacity-50 ${
-              isResponsiveSheet
-                ? "flex h-11 w-11 items-center justify-center bg-surface-subtle"
-                : "p-2"
-            }`}
+            className={`shrink-0 rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg disabled:cursor-not-allowed disabled:opacity-50 ${layout.close}`}
             aria-label={t("common:a11y.closeDialog")}
           >
             <X className="h-5 w-5" />
@@ -154,25 +183,18 @@ export const Dialog = ({
         </div>
 
         <div
-          className={`custom-scrollbar min-h-0 flex-1 overflow-y-auto ${
-            isResponsiveSheet
-              ? "px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:pb-6"
-              : "p-6"
-          }`}
+          className={`custom-scrollbar min-h-0 flex-1 overflow-y-auto ${layout.body}`}
         >
-          <div className="leading-relaxed text-text-secondary">{children}</div>
+          <div
+            id={describeBody ? descriptionId : undefined}
+            className={layout.content}
+          >
+            {children}
+          </div>
         </div>
 
         {footer ? (
-          <div
-            className={`flex justify-end gap-3 border-t ${
-              isResponsiveSheet
-                ? "border-border-subtle bg-surface-card px-5 py-4 sm:px-6"
-                : "rounded-b-2xl border-border bg-surface-raised/80 p-5"
-            }`}
-          >
-            {footer}
-          </div>
+          <div className={`flex justify-end ${layout.footer}`}>{footer}</div>
         ) : null}
         {notice ? (
           <div className="pointer-events-none fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom,0px))] z-10 flex justify-center lg:inset-x-auto lg:bottom-6 lg:end-6">
@@ -235,6 +257,7 @@ export const ConfirmDialog = ({
 
   return (
     <Dialog
+      presentation="compact"
       isOpen={isOpen}
       onClose={onClose}
       title={title}
@@ -260,7 +283,7 @@ export const ConfirmDialog = ({
         </>
       }
     >
-      {typeof message === "string" ? <p>{message}</p> : message}
+      {message}
     </Dialog>
   );
 };

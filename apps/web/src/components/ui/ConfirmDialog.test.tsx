@@ -78,6 +78,11 @@ describe("ConfirmDialog", () => {
       />,
     );
 
+    const dialog = screen.getByRole("dialog", {
+      name: "Delete saved account?",
+      description: "This removes the saved session on this device.",
+    });
+    expect(dialog.getAttribute("data-dialog-presentation")).toBe("compact");
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
