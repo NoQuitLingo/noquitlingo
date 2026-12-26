@@ -68,9 +68,13 @@ export async function fetchConditionalImage(options: {
               ...limits,
               maxEntryBytes: Math.min(limits.maxEntryBytes, profile.maxBytes),
             };
-          const cacheable = !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(
-            response.headers.get("Cache-Control") ?? "",
-          );
+          // A managed image needs an explicit, validated storage grant.
+          // HTTP revalidation policy alone never authorizes a reusable file.
+          const cacheable = imageSession.managed
+            ? !!imageSession.retention
+            : !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(
+                response.headers.get("Cache-Control") ?? "",
+              );
           const retention =
             imageSession.retention ??
             (options.content &&

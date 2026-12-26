@@ -95,7 +95,11 @@ function View() {
         Focus
       </button>
       {Object.values(desktop.value?.collections ?? {}).flatMap((section) =>
-        section.previews.map((item) => <p key={item.id}>{item.title}</p>),
+        section.previews.map((item) => (
+          <p key={item.id} data-cover={item.cover_url}>
+            {item.title}
+          </p>
+        )),
       )}
     </>
   );
@@ -132,6 +136,61 @@ it("publishes backend metadata while the independent device catalog is unresolve
   await act(async () => finish(local()));
   await screen.findByText("Device book");
   expect(screen.getByText("Backend book")).toBeVisible();
+});
+
+it("fills only missing remote artwork from one admitted catalog page even without a device catalog", async () => {
+  fixture.catalog.mockResolvedValue(null);
+  const summary = emptySourceSummary();
+  summary.collections.audiobook = {
+    count: 3,
+    previews: ["a", "b", "c"].map((id) => ({
+      id: `audiobook:${id}`,
+      item_id: id,
+      title: `Book ${id}`,
+      source_type: "audiobook" as const,
+      cover_url: id === "b" ? "/existing.webp" : null,
+    })),
+  };
+  fixture.request.mockImplementation(async (path: string) => {
+    if (path.includes("/continue?")) return businessJson({ items: [] });
+    if (!path.includes("/audiobook/library?")) return businessJson(summary);
+    return Response.json(
+      {
+        items: ["b", "a"].map((id) => ({
+          id,
+          title: `Book ${id}`,
+          source_kind: "managed",
+          managed: true,
+          cover_image_url: `/api/content/audiobook/${id}/cover?v=published`,
+          track_count: 1,
+          has_subtitles: false,
+          transcript_status: "none",
+          subscribed: false,
+        })),
+        total: 20,
+        limit: 12,
+        offset: 0,
+      },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+  });
+  render(<View />);
+  await waitFor(() =>
+    expect(screen.getByText("Book a")).toHaveAttribute(
+      "data-cover",
+      "/api/content/audiobook/a/cover?v=published",
+    ),
+  );
+  expect(screen.getByText("Book b")).toHaveAttribute(
+    "data-cover",
+    "/existing.webp",
+  );
+  expect(screen.getByText("Book c")).not.toHaveAttribute("data-cover");
+  expect(
+    fixture.request.mock.calls.filter(([path]) =>
+      path.includes("/audiobook/library?"),
+    ),
+  ).toHaveLength(1);
 });
 
 it("keeps a device-only fallback on temporary remote failure but never revives a denied summary", async () => {

@@ -175,6 +175,40 @@ it("uses one negotiated GET when disabled, without a probe or second request", a
   expect(h.edgeRequest).not.toHaveBeenCalled();
 });
 
+it("displays a private pinned cover without treating revalidation as retention", async () => {
+  const h = harness();
+  h.request.mockResolvedValue(
+    image(200, { "Cache-Control": "private, max-age=0" }),
+  );
+  const result = await h.read();
+  expect(result).toMatchObject({
+    status: "modified",
+    bytes: webp,
+    cacheable: false,
+  });
+  expect(result.retention).toBeUndefined();
+});
+
+it.each(["partial", "unversioned", "conditional", "negotiated", "public"])(
+  "rejects a %s cover without a retention grant",
+  async (kind) => {
+    const h = harness();
+    const response = image(200, {
+      "Cache-Control":
+        kind === "public" ? "public, max-age=0" : "private, max-age=0",
+      ...(kind === "partial"
+        ? { "X-NoQuitLingo-Content-Revision": "rev1" }
+        : {}),
+    });
+    if (kind === "unversioned") h.delivery.url = url.split("?")[0];
+    if (kind === "negotiated") h.edgeRequest.mockResolvedValue(response);
+    else h.request.mockResolvedValue(response);
+    await expect(
+      h.read(kind === "conditional" ? { etag: `"${validator}"` } : {}),
+    ).rejects.toMatchObject({ code: "delivery-terminal" });
+  },
+);
+
 it.each(["mime", "signature", "oversize", "truncated", "policy", "etag"])(
   "rejects a disabled/local direct cover with invalid %s without another request",
   async (kind) => {
