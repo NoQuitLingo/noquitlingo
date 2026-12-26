@@ -771,6 +771,25 @@
     },
     "podcast": {
       "sectionTitle": "Inhalt und Wiedergabe",
+      "transcription": {
+        "title": "Podcast-Transkription",
+        "cloud": "In der Cloud",
+        "device": "Auf diesem Gerät",
+        "model": "Transkriptionsmodell",
+        "accuracy": "Höhere Genauigkeit",
+        "installed": "Installiert",
+        "remove": "Entfernen",
+        "removeTitle": "{{model}} entfernen?",
+        "removeMessage": "Das Modell wird von diesem Gerät entfernt. Deine gespeicherten Transkripte bleiben erhalten.",
+        "hardware": "Prozessor",
+        "auto": "Automatisch",
+        "gpuUnavailable": "Ausgewählte GPU nicht verfügbar",
+        "modelsFailed": "Die Transkriptionsmodelle konnten nicht geladen werden.",
+        "devicesFailed": "Die Hardware für die Transkription wurde nicht erkannt. Prüfe, ob Microsoft Visual C++ x64 14.40 oder höher installiert ist.",
+        "installFailed": "Modell nicht installiert. Prüfe die Verbindung und den freien Speicherplatz.",
+        "cancelFailed": "Der Modelldownload konnte nicht abgebrochen werden.",
+        "removeFailed": "Das Transkriptionsmodell konnte nicht entfernt werden."
+      },
       "transcriptionTitle": "Adresse des Transkriptionsdienstes",
       "transcriptionDescription": "Standardmäßig wird der aktuelle Server verwendet.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"

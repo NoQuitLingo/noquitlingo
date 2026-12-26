@@ -50,9 +50,7 @@ import {
   usePodcast,
   usePodcastPlaybackProgress,
 } from "../../context/PodcastContext";
-import { useGlobalState } from "../../context/GlobalContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
-import * as podcastApi from "../../api/podcast";
 import {
   addPodcastFavoriteEpisode,
   getPodcastFavoriteEpisodeIds,
@@ -66,7 +64,6 @@ import {
   getTranscriptBadgeMeta,
   getTranscriptStatusIconKind,
   isTranscriptActiveStatus,
-  resolveTranscriptVisualState,
   shouldRenderTranscriptBadge,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
@@ -83,13 +80,14 @@ import {
 import { listDesktopExportedAudioRecordsAsync } from "../../utils/desktopAudioLibrary";
 import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
 import {
-  runDesktopPodcastTranscription,
-  useDesktopPodcastTranscriptionAvailable,
-} from "./runDesktopPodcastTranscription";
+  cancelPodcastDeviceTranscription,
+  removePrivatePodcastTranscript,
+} from "./podcastDeviceTranscription";
 import {
-  mapActiveTranscriptionJobsToTranscriptStatus,
-  resolveLocalOnlyTranscriptStatus,
-} from "./podcastTranscriptionJobs";
+  usePodcastTranscripts,
+  useSavedPodcastJobCheck,
+} from "./usePodcastTranscripts";
+import { resolveLocalOnlyTranscriptStatus } from "./podcastTranscriptionJobs";
 import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
@@ -138,7 +136,7 @@ interface EpisodeBatchItem {
 const TRANSCRIPTION_STATUS_POLL_INTERVAL_MS = 5000;
 
 interface ConfirmAction {
-  isOpen: boolean;
+  onRemove?: () => void;
   title: string;
   message: string;
   confirmText: string;
@@ -180,9 +178,6 @@ export default function PodcastDownloadsView() {
   const { currentTime, duration } = usePodcastPlaybackProgress();
   const { addToast } = useToast();
   const { formatMessage, formatter, t } = useI18n();
-  const {
-    state: { settings },
-  } = useGlobalState();
 
   const [episodes, setEpisodes] = useState<EpisodeBatchItem[]>([]);
   const [loadedMetadataIdsKey, setLoadedMetadataIdsKey] = useState<
@@ -197,10 +192,6 @@ export default function PodcastDownloadsView() {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
     null,
   );
-  // Transcription state: { [episodeId]: 'none' | 'pending' | 'processing' | 'completed' | 'failed' }
-  const [transcriptStatus, setTranscriptStatus] = useState<
-    Record<number, string>
-  >({});
   const [favoriteEpisodeIds, setFavoriteEpisodeIds] = useState<Set<number>>(
     new Set(),
   );
@@ -219,30 +210,28 @@ export default function PodcastDownloadsView() {
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
     desktopRuntime && desktopRuntimeState?.desktopRuntimeMode === "local-only";
-  const canTranscribe = useDesktopPodcastTranscriptionAvailable(localOnlyMode);
   const runtimeReady = !desktopRuntime || !desktopRuntimeState?.loading;
-  const [retranscribingEpisodeIds, setRetranscribingEpisodeIds] = useState<
-    Record<number, boolean>
-  >({});
-  const resolveEpisodeTranscriptStatus = useCallback(
-    (episodeId: number, remoteStatus?: string) =>
-      resolveTranscriptVisualState({
-        remoteStatus,
-        localStatus: transcriptStatus[episodeId],
-        isRetranscribing: retranscribingEpisodeIds[episodeId] === true,
-      }),
-    [retranscribingEpisodeIds, transcriptStatus],
+  const {
+    device,
+    deviceTask,
+    activeId,
+    scope: transcriptScope,
+    ready,
+    canTranscribe,
+    remoteEpisodeIds,
+    generate,
+    resolveStatus: resolveEpisodeTranscriptStatus,
+    setTranscriptStatus,
+    resetTranscriptStatus,
+    retranscribingEpisodeIds,
+  } = usePodcastTranscripts(
+    localOnlyMode,
+    episodes.map((item) => item.episode.id),
   );
-  const clearRetranscribingEpisode = useCallback((episodeId: number) => {
-    setRetranscribingEpisodeIds((prev) => {
-      if (!prev[episodeId]) {
-        return prev;
-      }
-      const next = { ...prev };
-      delete next[episodeId];
-      return next;
-    });
-  }, []);
+  const checkSavedJobs = useSavedPodcastJobCheck(
+    remoteEpisodeIds,
+    setTranscriptStatus,
+  );
   const episodeMetadataIdsKey = useMemo(() => {
     const offlineIds = Array.from(offlineEpisodes);
     const downloadingIds = Object.entries(downloadState)
@@ -276,7 +265,6 @@ export default function PodcastDownloadsView() {
   const openTranscriptConfirmAction = useCallback(
     (request: TranscriptConfirmRequest) => {
       setConfirmAction({
-        isOpen: true,
         title: formatMessage(request.title),
         message: formatMessage(request.message),
         confirmText: formatMessage(request.confirmText),
@@ -316,6 +304,7 @@ export default function PodcastDownloadsView() {
       if (metadataScopeRef.current !== scope) {
         metadataScopeRef.current = scope;
         setEpisodes([]);
+        resetTranscriptStatus();
       }
       const allIds = episodeMetadataIdsKey
         ? episodeMetadataIdsKey.split(",").map((id) => Number(id))
@@ -409,32 +398,15 @@ export default function PodcastDownloadsView() {
         setEpisodes(nextEpisodes);
         setLoadedMetadataIdsKey(episodeMetadataIdsKey);
         setLoading(false);
-        let activeJobStatuses: Record<number, string> = {};
-        if (!localOnlyMode && nextEpisodes.length > 0) {
-          // Online transcription status must not hide saved episodes offline.
-          const jobs = await podcastApi
-            .getPodcastTranscriptionJobsBatch(
-              nextEpisodes.map((item) => item.episode.id),
-            )
-            .catch(() => ({ jobs: {} }));
-          if (!isCurrent()) return;
-          activeJobStatuses =
-            mapActiveTranscriptionJobsToTranscriptStatus(jobs);
-        }
-        if (nextEpisodes.length > 0) {
-          setTranscriptStatus((prev) => ({
-            ...prev,
-            ...Object.fromEntries(
-              nextEpisodes.map((item) => [
-                item.episode.id,
-                activeJobStatuses[item.episode.id] ||
-                  item.episode.transcript_status ||
-                  item.transcript_status ||
-                  "none",
-              ]),
-            ),
-          }));
-        }
+        const fallback = Object.fromEntries(
+          nextEpisodes.map(({ episode, transcript_status }) => [
+            episode.id,
+            episode.transcript_status || transcript_status || "none",
+          ]),
+        );
+        if (localOnlyMode) setTranscriptStatus(fallback);
+        else
+          checkSavedJobs({ source: "downloads", current: isCurrent, fallback });
       } catch (e: unknown) {
         if (!isCurrent() || retained.size) return;
         setLoadError(
@@ -462,6 +434,9 @@ export default function PodcastDownloadsView() {
       runtimeReady,
       offlineEpisodesLoading,
       offlineEpisodesError,
+      resetTranscriptStatus,
+      setTranscriptStatus,
+      checkSavedJobs,
     ],
   );
 
@@ -493,17 +468,19 @@ export default function PodcastDownloadsView() {
   const activeTranscriptEpisodeIdsKey = useMemo(
     () =>
       episodes
-        .filter((item) =>
-          isTranscriptActiveStatus(
-            resolveEpisodeTranscriptStatus(
-              item.episode.id,
-              item.episode.transcript_status,
+        .filter(
+          (item) =>
+            item.episode.id !== activeId &&
+            isTranscriptActiveStatus(
+              resolveEpisodeTranscriptStatus(
+                item.episode.id,
+                item.episode.transcript_status,
+              ),
             ),
-          ),
         )
         .map((item) => item.episode.id)
         .join(","),
-    [episodes, resolveEpisodeTranscriptStatus],
+    [activeId, episodes, resolveEpisodeTranscriptStatus],
   );
 
   useEffect(() => {
@@ -519,7 +496,7 @@ export default function PodcastDownloadsView() {
   }, [activeTranscriptEpisodeIdsKey, loadEpisodes]);
 
   useEffect(() => {
-    if (!desktopRuntime) {
+    if (!desktopRuntime || device) {
       return;
     }
 
@@ -553,7 +530,14 @@ export default function PodcastDownloadsView() {
         );
       },
     });
-  }, [addToast, capturePageGuard, desktopRuntime, offlineEpisodes]);
+  }, [
+    addToast,
+    capturePageGuard,
+    desktopRuntime,
+    device,
+    offlineEpisodes,
+    setTranscriptStatus,
+  ]);
 
   useEffect(() => {
     void loadFavoriteIds();
@@ -633,6 +617,36 @@ export default function PodcastDownloadsView() {
     }
   };
 
+  const cancelTranscription = async (requestId: string) => {
+    const current = capturePageGuard();
+    try {
+      await cancelPodcastDeviceTranscription(requestId);
+    } catch {
+      if (current()) addToast(t("podcast:errors.actionMessage"), "error");
+    }
+  };
+
+  const confirmRemoveTranscript = (episode: PodcastEpisode) => {
+    if (!transcriptScope) return;
+    const current = capturePageGuard();
+    setConfirmAction({
+      title: t("podcast:device.removeTranscript"),
+      message: episode.title,
+      confirmText: t("podcast:feed.download.removeAction"),
+      isDanger: true,
+      onConfirm: async () => {
+        if (!current()) return;
+        setConfirmAction(null);
+        try {
+          await removePrivatePodcastTranscript(transcriptScope, episode.id);
+          if (current()) addToast(t("podcast:device.removed"), "success");
+        } catch {
+          if (current()) addToast(t("podcast:errors.actionMessage"), "error");
+        }
+      },
+    });
+  };
+
   const taskItems = episodes
     .map((item) => {
       const episodeId = item.episode.id;
@@ -664,6 +678,8 @@ export default function PodcastDownloadsView() {
         };
       }
 
+      // Native transcription already has a scoped Current Activity task.
+      if (episodeId === activeId) return null;
       if (isTranscriptActiveStatus(transcript)) {
         return {
           id: `tx-${episodeId}`,
@@ -858,217 +874,161 @@ export default function PodcastDownloadsView() {
       }
 
       const isSurfaceCurrent = capturePageGuard();
-      let acceptedExecutor: "publisher_url" | "desktop_local" | undefined;
-      try {
-        const completed = await runDesktopPodcastTranscription({
-          episodeId: episode.id,
-          force: forceRestart,
-          localOnly: localOnlyMode,
-          isSurfaceCurrent,
-          onAccepted: (executor) => {
-            acceptedExecutor = executor;
-            if (forceRestart) {
-              setRetranscribingEpisodeIds((prev) => ({
-                ...prev,
-                [episode.id]: true,
-              }));
-            } else {
-              clearRetranscribingEpisode(episode.id);
-            }
-            setTranscriptStatus((prev) => ({
-              ...prev,
-              [episode.id]: "pending",
-            }));
-            if (executor === "desktop_local")
-              void cacheDesktopLocalPodcastEpisode(
-                { ...episode, transcript_status: "pending" },
-                feed,
-              );
-          },
-          needsDownload: !offlineEpisodes.has(episode.id),
-          ensureDownloaded: async () => {
-            void cacheDesktopLocalPodcastEpisode(episode, feed);
-            await startDownload(episode);
-          },
-          onStage: (stage) => {
-            if (!isSurfaceCurrent()) return;
-            if (stage === "downloading") {
-              addToast(
-                t(
-                  forceRestart
-                    ? "podcast:feed.transcript.downloadingAgain"
-                    : "podcast:feed.transcript.downloading",
-                ),
-                "info",
-              );
-              return;
-            }
-            if (stage === "transcribing") {
-              setTranscriptStatus((prev) => ({
-                ...prev,
-                [episode.id]: "processing",
-              }));
-              addToast(
-                t(
-                  acceptedExecutor === "publisher_url"
-                    ? "podcast:transcription.startedNotice"
-                    : forceRestart
-                      ? "podcast:feed.transcript.regenerating"
-                      : "podcast:feed.transcript.generating",
-                ),
-                "info",
-              );
-            }
-          },
-          transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
-          activity: {
-            episodeTitle: episode.title,
-            operation: forceRestart ? "retranscribe" : "transcribe",
-            resource: {
-              type: "podcast_episode",
-              id: String(episode.id),
-              title: episode.title,
-              sourceId: feed?.id === undefined ? undefined : String(feed.id),
-              sourceTitle: feed?.title,
-            },
-          },
-        });
-
-        if (!completed || !isSurfaceCurrent()) return;
-        clearRetranscribingEpisode(episode.id);
-        setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
-        void cacheDesktopLocalPodcastEpisode(
-          { ...episode, transcript_status: "completed" },
-          feed,
-        );
-        setEpisodes((prev) =>
-          prev.map((item) =>
-            item.episode.id === episode.id
-              ? {
-                  ...item,
-                  episode: { ...item.episode, transcript_status: "completed" },
-                }
-              : item,
-          ),
-        );
-        addToast(
-          t(
-            forceRestart
-              ? "podcast:feed.transcript.regeneratedToast"
-              : "podcast:feed.transcript.readyToast",
-          ),
-          "success",
-        );
-      } catch (e: unknown) {
-        if (!isSurfaceCurrent()) return;
-        clearRetranscribingEpisode(episode.id);
-        if (acceptedExecutor) {
-          setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
-          if (acceptedExecutor === "desktop_local")
-            void cacheDesktopLocalPodcastEpisode(
-              { ...episode, transcript_status: "failed" },
-              feed,
-            );
-        }
-        addToast(
-          getErrorMessage(
-            e,
-            describeMessage("podcast:feed.transcript.startFailed"),
-            "podcast.transcription.start",
-          ),
-          "error",
-        );
-      }
+      await generate({
+        episode,
+        feed,
+        forceRestart,
+        isSurfaceCurrent,
+        onPublished: () => {
+          setEpisodes((prev) =>
+            prev.map((item) =>
+              item.episode.id === episode.id
+                ? {
+                    ...item,
+                    episode: {
+                      ...item.episode,
+                      transcript_status: "completed",
+                    },
+                  }
+                : item,
+            ),
+          );
+        },
+      });
     },
     [
       navigate,
       addToast,
-      clearRetranscribingEpisode,
       capturePageGuard,
-      episodes,
-      localOnlyMode,
-      offlineEpisodes,
-      resolveEpisodeTranscriptStatus,
-      settings.transcriptionRemoteUrl,
-      startDownload,
       desktopRuntime,
+      episodes,
+      generate,
+      resolveEpisodeTranscriptStatus,
       t,
     ],
   );
 
-  const createTranscriptPressHandlers = useCallback(
-    (
-      episode: PodcastEpisode,
-      status: TranscriptVisualState,
-      options?: { closeSwipeRail?: boolean },
-    ) => {
-      const closeSwipeRail = options?.closeSwipeRail === true;
-      const closeInteractions = () => {
-        if (closeSwipeRail) {
-          setSwipedEpisodeId(null);
+  // Keep the same single Intensive Listening action on desktop and in the
+  // swipe rail. A provider change must not turn a private retry into a Cloud job.
+  const openPrivateTranscriptActions = (episode: PodcastEpisode) => {
+    if (!device || !canTranscribe) {
+      confirmRemoveTranscript(episode);
+      return;
+    }
+    const current = capturePageGuard();
+    setConfirmAction({
+      title: t("podcast:transcription.action.label"),
+      message: episode.title,
+      onRemove: () => {
+        if (current()) confirmRemoveTranscript(episode);
+      },
+      confirmText: t("podcast:feed.transcript.confirmRegenerateAction"),
+      isDanger: false,
+      onConfirm: () => {
+        setConfirmAction(null);
+        if (current()) void handleIntensiveListening(episode, true);
+      },
+    });
+  };
+
+  const createTranscriptPressHandlers = (
+    episode: PodcastEpisode,
+    status: TranscriptVisualState,
+    options?: { closeSwipeRail?: boolean },
+  ) => {
+    const closeSwipeRail = options?.closeSwipeRail === true;
+    const closeInteractions = () => {
+      if (closeSwipeRail) {
+        setSwipedEpisodeId(null);
+      }
+    };
+    const requestId = activeId === episode.id ? deviceTask?.id : undefined;
+    const hasPrivateTranscript =
+      status === "completed" && ready.has(episode.id);
+    const controller = createTranscriptActionController(status, {
+      navigate: () => {
+        closeInteractions();
+        void handleIntensiveListening(episode);
+      },
+      showProgress: () => {
+        closeInteractions();
+        if (requestId) return void cancelTranscription(requestId);
+        addToast(
+          t(
+            canTranscribe
+              ? "podcast:feed.transcript.progressHint"
+              : "podcast:transcription.inProgressMessage",
+          ),
+          "info",
+        );
+      },
+      startTranscription: (forceRestart) => {
+        closeInteractions();
+        void handleIntensiveListening(episode, forceRestart);
+      },
+      openConfirm: (request) => {
+        closeInteractions();
+        openTranscriptConfirmAction(request);
+      },
+    });
+    const manage = hasPrivateTranscript
+      ? () => {
+          closeInteractions();
+          openPrivateTranscriptActions(episode);
         }
-      };
-      const controller = createTranscriptActionController(status, {
-        navigate: () => {
-          closeInteractions();
-          void handleIntensiveListening(episode);
-        },
-        showProgress: () => {
-          closeInteractions();
-          addToast(
-            t(
-              canTranscribe
-                ? "podcast:feed.transcript.progressHint"
-                : "podcast:transcription.inProgressMessage",
-            ),
-            "info",
-          );
-        },
-        startTranscription: (forceRestart) => {
-          closeInteractions();
-          void handleIntensiveListening(episode, forceRestart);
-        },
-        openConfirm: (request) => {
-          closeInteractions();
-          openTranscriptConfirmAction(request);
-        },
-      });
-      const pressController = createTranscriptLongPressController({
-        onClick: controller.onPrimaryAction,
-        onLongPress: canTranscribe ? controller.onLongPressAction : undefined,
-      });
+      : undefined;
+    const pressController = createTranscriptLongPressController({
+      onClick: controller.onPrimaryAction,
+      onLongPress:
+        manage ??
+        (canTranscribe && !requestId
+          ? controller.onLongPressAction
+          : undefined),
+    });
 
-      return {
-        onClick: (e: MouseEvent<HTMLButtonElement>) => {
-          e.stopPropagation();
-          pressController.onClick(e);
-        },
-        onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
-          e.stopPropagation();
-          pressController.onPointerDown(e);
-        },
-        onPointerUp: (e: PointerEvent<HTMLButtonElement>) => {
-          e.stopPropagation();
-          pressController.onPointerUp();
-        },
-        onPointerLeave: (e: PointerEvent<HTMLButtonElement>) => {
-          e.stopPropagation();
-          pressController.onPointerLeave();
-        },
-        onPointerCancel: (e: PointerEvent<HTMLButtonElement>) => {
-          e.stopPropagation();
-          pressController.onPointerCancel();
-        },
-      };
-    },
-    [
-      addToast,
-      canTranscribe,
-      handleIntensiveListening,
-      openTranscriptConfirmAction,
-      t,
-    ],
-  );
+    return {
+      title: requestId
+        ? t("podcast:device.cancel")
+        : hasPrivateTranscript
+          ? t("podcast:device.manageHint")
+          : status === "none"
+            ? t(
+                closeSwipeRail
+                  ? "podcast:feed.transcript.generate"
+                  : "podcast:feed.transcript.generateForIntensive",
+              )
+            : formatMessage(
+                getTranscriptActionMeta(status, canTranscribe).title,
+              ),
+      onContextMenu: manage
+        ? (e: MouseEvent<HTMLButtonElement>) => {
+            e.preventDefault();
+            e.stopPropagation();
+            manage();
+          }
+        : undefined,
+      onClick: (e: MouseEvent<HTMLButtonElement>) => {
+        e.stopPropagation();
+        pressController.onClick(e);
+      },
+      onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+        e.stopPropagation();
+        pressController.onPointerDown(e);
+      },
+      onPointerUp: (e: PointerEvent<HTMLButtonElement>) => {
+        e.stopPropagation();
+        pressController.onPointerUp();
+      },
+      onPointerLeave: (e: PointerEvent<HTMLButtonElement>) => {
+        e.stopPropagation();
+        pressController.onPointerLeave();
+      },
+      onPointerCancel: (e: PointerEvent<HTMLButtonElement>) => {
+        e.stopPropagation();
+        pressController.onPointerCancel();
+      },
+    };
+  };
 
   // Render intensive listening button
   const renderIntensiveListeningButton = (
@@ -1081,20 +1041,11 @@ export default function PodcastDownloadsView() {
     if (!canShowPodcastTranscriptAction(status, canTranscribe)) return null;
     const desktopButtonClass = getTranscriptDesktopButtonClass(status);
     const pressHandlers = createTranscriptPressHandlers(episode, status);
-    const title =
-      status === "none"
-        ? t("podcast:feed.transcript.generateForIntensive")
-        : formatMessage(getTranscriptActionMeta(status, canTranscribe).title);
 
     return (
       <button
-        onClick={pressHandlers.onClick}
-        onPointerDown={pressHandlers.onPointerDown}
-        onPointerUp={pressHandlers.onPointerUp}
-        onPointerLeave={pressHandlers.onPointerLeave}
-        onPointerCancel={pressHandlers.onPointerCancel}
+        {...pressHandlers}
         className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${desktopButtonClass}`}
-        title={title}
       >
         <PodcastEpisodeTranscriptIcon status={status} />
       </button>
@@ -1127,8 +1078,10 @@ export default function PodcastDownloadsView() {
         finished: item.episode.is_finished ?? item.is_finished,
         offline: offlineEpisodes.has(item.episode.id),
         downloadStatus: downloadState[item.episode.id]?.status,
-        transcriptStatus:
-          transcriptStatus[item.episode.id] || item.episode.transcript_status,
+        transcriptStatus: resolveEpisodeTranscriptStatus(
+          item.episode.id,
+          item.episode.transcript_status,
+        ),
       })),
       storage: storageInfo
         ? { usedMB: storageInfo.usedMB, quotaMB: storageInfo.quotaMB }
@@ -1284,7 +1237,11 @@ export default function PodcastDownloadsView() {
                       void cacheDesktopLocalPodcastEpisode(ep, item.feed);
                       void startDownload(ep);
                     }}
-                    onCancel={() => cancelDownload(ep.id)}
+                    onCancel={() => {
+                      if (deviceTask && activeId === ep.id)
+                        void cancelTranscription(deviceTask.id);
+                      else cancelDownload(ep.id);
+                    }}
                   />
                 );
               }
@@ -1365,17 +1322,8 @@ export default function PodcastDownloadsView() {
                     mobileTranscriptStatus,
                     canTranscribe,
                   ),
-                  onClick: mobileTranscriptPressHandlers.onClick,
-                  onPointerDown: mobileTranscriptPressHandlers.onPointerDown,
-                  onPointerUp: mobileTranscriptPressHandlers.onPointerUp,
-                  onPointerLeave: mobileTranscriptPressHandlers.onPointerLeave,
-                  onPointerCancel:
-                    mobileTranscriptPressHandlers.onPointerCancel,
+                  ...mobileTranscriptPressHandlers,
                   className: `${transcriptActionMeta.className} border`,
-                  title:
-                    mobileTranscriptStatus === "none"
-                      ? t("podcast:feed.transcript.generate")
-                      : formatMessage(transcriptActionMeta.title),
                 },
                 {
                   icon: deleting[ep.id] ? (
@@ -1569,11 +1517,21 @@ export default function PodcastDownloadsView() {
         )}
 
         <Dialog
-          isOpen={Boolean(confirmAction?.isOpen)}
+          isOpen={Boolean(confirmAction)}
           onClose={() => setConfirmAction(null)}
           title={confirmAction?.title}
           footer={
-            <>
+            <div className="flex w-full flex-wrap justify-end gap-3">
+              {confirmAction?.onRemove && (
+                <div className="me-auto">
+                  <DialogButton
+                    variant="danger"
+                    onClick={confirmAction.onRemove}
+                  >
+                    {t("podcast:feed.download.removeAction")}
+                  </DialogButton>
+                </div>
+              )}
               <DialogButton
                 variant="ghost"
                 onClick={() => setConfirmAction(null)}
@@ -1586,7 +1544,7 @@ export default function PodcastDownloadsView() {
               >
                 {confirmAction?.confirmText || t("common:actions.confirm")}
               </DialogButton>
-            </>
+            </div>
           }
         >
           <p>{confirmAction?.message}</p>

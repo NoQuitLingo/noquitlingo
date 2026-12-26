@@ -723,6 +723,7 @@ describe("SettingsPage Storybook opener", () => {
     ).not.toBeInTheDocument();
 
     const contentPlayback = sectionNamed("Content & Playback");
+    expect(contentPlayback.queryByText("Podcast transcription")).toBeNull();
     expect(
       contentPlayback.getByText("Default podcast speed"),
     ).toBeInTheDocument();
@@ -741,6 +742,28 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       screen.queryByText("Realtime Caption Provider"),
     ).not.toBeInTheDocument();
+  });
+
+  it("offers Cloud by default on supported desktops without probing device resources", () => {
+    const podcastTranscription = { models: vi.fn(), devices: vi.fn() };
+    vi.stubGlobal("noQuitLingoDesktop", {
+      connectedOnly: true,
+      podcastTranscription,
+    });
+    try {
+      renderSettingsPage();
+      const playback = sectionNamed("Content & Playback");
+      expect(
+        playback.getByRole("button", { name: "Cloud", pressed: true }),
+      ).toBeInTheDocument();
+      expect(
+        playback.queryByLabelText("Audio transcription service URL"),
+      ).toBeNull();
+      expect(podcastTranscription.models).not.toHaveBeenCalled();
+      expect(podcastTranscription.devices).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("clears Updated only for the approved permission and keeps Live CC on during alignment review", async () => {

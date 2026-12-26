@@ -100,6 +100,7 @@ import {
 } from "../api/userSettings";
 import {
   exportDesktopDiagnosticsBundle,
+  getDesktopPodcastTranscription,
   getDesktopRuntimeInfo,
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
@@ -138,6 +139,7 @@ import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
 import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
 import { AssistantBetaSettings } from "./settings/AssistantBetaSettings";
 import { NanoPreparationRow } from "./settings/NanoPreparationRow";
+import { PodcastTranscriptionSettings } from "./settings/PodcastTranscriptionSettings";
 import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
 import { AiPermissionsPanel } from "./settings/AiPermissionsPanel";
 import {
@@ -829,6 +831,7 @@ const SettingsPage = () => {
   const toast = useOptionalToast();
   const betaOptInAvailable = useBetaOptInAvailable();
   const podcastAudioRelayAllowed = usePodcastAudioRelayAllowed();
+  const podcastTranscription = getDesktopPodcastTranscription();
   const profileRevalidationStartedRef = useRef(false);
   const [desktopInfoLoading, setDesktopInfoLoading] = useState(true);
   const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(
@@ -2925,7 +2928,9 @@ const SettingsPage = () => {
                   </SettingsRow>
                 ) : null}
 
-                {!isConnectedOnlyDesktop() ? (
+                {podcastTranscription ? (
+                  <PodcastTranscriptionSettings api={podcastTranscription} />
+                ) : !isConnectedOnlyDesktop() ? (
                   <SettingsRow
                     title={t("settings:web.podcast.transcriptionTitle")}
                     description={t(

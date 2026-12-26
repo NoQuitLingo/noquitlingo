@@ -79,6 +79,7 @@ import {
   type DesktopLocalDataStore,
 } from "./localDataStore";
 import { registerLocalDataIpcHandlers } from "./localDataIpc";
+import { registerPodcastTranscription } from "./podcastTranscription/ipc";
 import { createDesktopMediaCacheStore } from "./mediaCacheStore";
 import { registerMediaCacheIpcHandlers } from "./mediaCacheIpc";
 import {
@@ -841,20 +842,22 @@ function getDesktopReadCacheStore() {
   return desktopClientCacheStore;
 }
 
+function getDesktopLocalDataStore() {
+  if (ownersClosing) throw new Error("Desktop is shutting down");
+  desktopLocalDataStore ??= createDesktopLocalDataStore(
+    join(app.getPath("userData"), "client-data", "client-data.sqlite"),
+  ).catch((error: unknown) => {
+    desktopLocalDataStore = null;
+    throw error;
+  });
+  return desktopLocalDataStore;
+}
+
 registerLocalDataIpcHandlers({
   logDesktop,
   handle: (channel, listener) => ipcMain.handle(channel, listener),
   assertTrusted: assertTrustedIpcSender,
-  getStore: () => {
-    if (ownersClosing) throw new Error("Desktop is shutting down");
-    desktopLocalDataStore ??= createDesktopLocalDataStore(
-      join(app.getPath("userData"), "client-data", "client-data.sqlite"),
-    ).catch((error: unknown) => {
-      desktopLocalDataStore = null;
-      throw error;
-    });
-    return desktopLocalDataStore;
-  },
+  getStore: getDesktopLocalDataStore,
   notifyPeers: (event, change) => {
     for (const win of BrowserWindow.getAllWindows()) {
       if (
@@ -1649,16 +1652,19 @@ function createMainWindow(startupIssue?: StartupIssue) {
   syncContextInspectorRuntime();
   win.webContents.on("did-start-navigation", (event) => {
     if (event.isMainFrame && !event.isSameDocument) {
+      podcastTranscription?.disconnect();
       backendTransport.disconnect();
       desktopAutoUpdater.disconnect();
     }
   });
   win.webContents.on("render-process-gone", () => {
+    podcastTranscription?.disconnect();
     backendTransport.disconnect();
     desktopAutoUpdater.disconnect();
     desktopActivityHub.disconnectDesktopRenderer();
   });
   win.on("closed", () => {
+    podcastTranscription?.disconnect();
     backendTransport.disconnect();
     desktopAutoUpdater.disconnect();
     desktopActivityHub.disconnectDesktopRenderer();
@@ -2356,6 +2362,14 @@ const backendTransport = createBackendTransport(
       : mainWindow?.webContents,
   rendererOrigin,
 );
+const podcastTranscription =
+  connectedOnly && process.arch === "x64"
+    ? registerPodcastTranscription({
+        assertTrusted: assertTrustedIpcSender,
+        getStore: getDesktopLocalDataStore,
+        backend: backendTransport.getActiveBase,
+      })
+    : undefined;
 const desktopAutoUpdater = createDesktopAutoUpdater({
   rendererOrigin:
     connectedOnly && !allowMultiInstance && getSmokeExitDelayMs() === null
@@ -2597,6 +2611,7 @@ async function shutdownDesktop(update?: {
 }) {
   shutdownInProgress = true;
   isQuitting = true;
+  podcastTranscription?.disconnect();
   let shutdownPhase = "recovery";
   let releaseSettings: (() => void) | undefined;
   const services = [

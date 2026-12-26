@@ -39,6 +39,8 @@ import {
 } from "@noquitlingo/shared/local-data";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { getSegmentSentences } from "./segmentText";
+import type { usePodcastPlaybackSource } from "./usePodcastPlaybackSource";
+import { usePrivatePodcastBundle } from "./usePrivatePodcastBundle";
 
 const INVALID_LINK = new Error("incomplete_content_link");
 const NO_OFFLINE_AUDIOBOOKS: readonly AudioDownloadRecord[] = [];
@@ -51,6 +53,7 @@ export function useUnifiedPlayerCore(options: {
   audiobookTrackIndex: number;
   audiobookOrigin: AudiobookContentOrigin;
   reloadVersion: number;
+  podcastPlayback?: ReturnType<typeof usePodcastPlaybackSource>;
 }) {
   const {
     sourceType,
@@ -503,10 +506,18 @@ export function useUnifiedPlayerCore(options: {
     validLink,
   ]);
   const currentRss = rssState?.identity === identity ? rssState : undefined;
+  const privatePodcast = usePrivatePodcastBundle(
+    downloadOwnerScope === scope ? downloadOwnerScope : null,
+    validLink && sourceType === "podcast" ? Number(contentId) : undefined,
+    options.podcastPlayback,
+  );
+  const isPrivatePodcast = Boolean(privatePodcast.bundle);
   const remoteEnabled = Boolean(
     scope &&
     validLink &&
     supported &&
+    !privatePodcast.pending &&
+    !isPrivatePodcast &&
     !rssAudiobook &&
     (!localProbe || currentLocal?.remote),
   );
@@ -517,9 +528,13 @@ export function useUnifiedPlayerCore(options: {
     locale,
   });
   const remote = useWebClientReadModel(resource, remoteEnabled);
-  const coreBundle = (currentRss?.bundle ??
+  // Disabled queries can still expose a warm snapshot. Do not display it
+  // while the playback owner's downloaded copy is being verified.
+  const coreBundle = (privatePodcast.bundle ??
+    currentRss?.bundle ??
     currentLocal?.bundle ??
-    remote.data.value) as ContentBundle | undefined;
+    (remoteEnabled ? remote.data.value : undefined)) as
+    ContentBundle | undefined;
   const usesLocalAudiobookMedia = Boolean(
     sourceType === "audiobook" && localProbe && currentLocal?.bundle,
   );
@@ -548,6 +563,7 @@ export function useUnifiedPlayerCore(options: {
       !validLink ||
       !contentId ||
       !hasCore ||
+      isPrivatePodcast ||
       (sourceType === "audiobook" && !audiobookTranscriptReady) ||
       (sourceType !== "podcast" && sourceType !== "audiobook")
     )
@@ -574,6 +590,7 @@ export function useUnifiedPlayerCore(options: {
     sourceType,
     audiobookTrackIndex,
     hasCore,
+    isPrivatePodcast,
     audiobookTranscriptReady,
     locale,
   ]);
@@ -814,7 +831,8 @@ export function useUnifiedPlayerCore(options: {
       !scope ||
       !validLink ||
       !contentId ||
-      !supported
+      !supported ||
+      (sourceType === "podcast" && !remoteEnabled)
     )
       return;
     const coreRetry = retryActiveAudioPreparation(
@@ -845,6 +863,7 @@ export function useUnifiedPlayerCore(options: {
     identity,
     locale,
     refreshCore,
+    remoteEnabled,
     retrySubtitleStatus,
     retryPodcastStatus,
     scope,
@@ -856,6 +875,8 @@ export function useUnifiedPlayerCore(options: {
     identity,
     scope,
     bundle: bundle as ContentBundle | undefined,
+    isPrivatePodcast,
+    checkingPrivatePodcast: privatePodcast.pending,
     audioError: currentLiveMedia?.error ?? null,
     error: !validLink
       ? INVALID_LINK
@@ -875,9 +896,9 @@ export function useUnifiedPlayerCore(options: {
     ),
     audiobookTranscriptReady,
     refreshFailed: Boolean(
-      remote.data.cacheResult?.refreshFailed ||
+      (remoteEnabled && remote.data.cacheResult?.refreshFailed) ||
       subtitleUpdates.data.error ||
-      podcastUpdates.data.error,
+      (remoteEnabled && podcastUpdates.data.error),
     ),
     refresh,
     transcriptChoices,

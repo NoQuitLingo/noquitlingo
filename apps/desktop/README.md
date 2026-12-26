@@ -230,7 +230,11 @@ The Podcast Downloads scenario runs with `pnpm --filter @noquitlingo/desktop dia
 
 ### Windows
 
-Windows x64 ships the Web UI with Electron. It connects to NoQuitLingo Cloud or a self-hosted server. Neither Python service is built or shipped. Native linked dictionaries, downloads and client caches remain available. Local-Only profiles, their backup/restore tools and on-device podcast transcription require a local backend and are not available in this package.
+Windows x64 ships the Web UI with Electron. It connects to NoQuitLingo Cloud or a self-hosted server. Neither Python service is built or shipped. Native linked dictionaries, downloads and client caches remain available. Local-Only profiles and their backup/restore tools still require a local backend and are not available in this package.
+
+For private podcast transcripts, open **Settings → Content & Playback → Podcast transcription → On this device**. Cloud remains the default. Select and download Cohere Transcribe 2.0 Nano (528 MB) or Full (2.35 GB), then download an episode. In **Podcast → Downloads**, click the Intensive Listening book to transcribe offline. Click the spinner to cancel, or click the finished book to listen with sentence seeking. Right-click or hold the book to retranscribe or remove the private transcript. Removing a model keeps saved transcripts intact.
+
+The packaged Windows x64 engine uses Windows Media Foundation and requires the Microsoft Visual C++ x64 runtime 14.40 or later. Auto can use Vulkan or CPU; you can also pin CPU or a detected GPU. No CUDA installation is required. See [On-device podcast transcription](../../docs/playbooks/podcast-transcription-deployment-modes.md#on-device-transcription-on-windows-x64) for limits and privacy boundaries.
 
 For a Cloud-enabled unsigned build, install the pinned Rust toolchain and run from the repository root:
 

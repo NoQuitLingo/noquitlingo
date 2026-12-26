@@ -588,6 +588,13 @@
     "flagged_many": "{{formattedCount}} marcados",
     "flagged_other": "{{formattedCount}} marcados"
   },
+  "device": {
+    "manageHint": "Haz clic para entrar en la escucha intensiva. Haz clic derecho o mantén presionado para ver las opciones de transcripción.",
+    "installFirst": "Instala el modelo seleccionado en Configuración o elige «Nube».",
+    "removeTranscript": "Quitar la transcripción de este dispositivo",
+    "removed": "Se quitó la transcripción privada",
+    "cancel": "Cancelar transcripción"
+  },
   "transcription": {
     "inProgressTitle": "Transcripción en curso",
     "inProgressMessage": "Espera a que termine la transcripción.",

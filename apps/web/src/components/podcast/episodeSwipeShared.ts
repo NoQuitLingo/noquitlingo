@@ -3,6 +3,7 @@ import type { MouseEventHandler, PointerEventHandler, ReactNode } from "react";
 export interface SwipeAction {
   icon: ReactNode;
   onClick: MouseEventHandler<HTMLButtonElement>;
+  onContextMenu?: MouseEventHandler<HTMLButtonElement>;
   onPointerDown?: PointerEventHandler<HTMLButtonElement>;
   onPointerUp?: PointerEventHandler<HTMLButtonElement>;
   onPointerLeave?: PointerEventHandler<HTMLButtonElement>;

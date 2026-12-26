@@ -1,0 +1,14 @@
+Cohere Transcribe 2 Nano and Cohere Transcribe 2
+
+Developed by Cohere and Cohere Labs. The optional downloads are third-party
+GGUF conversions quantized to Q8_0 by handy-computer for transcribe.cpp,
+not the original weights. The model cards and GGUF files specify the Apache
+License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+Nano — source cited by the converter and GGUF model card:
+https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/blob/f99c59783033a47d6258fc658ed64b6e5be9c2de/README.md
+https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/blob/e964315c3683c5c767418452ccce0819f455ac11/README.md
+
+Full — source cited by the converter and GGUF model card:
+https://huggingface.co/CohereLabs/cohere-transcribe-2.0/blob/2562dea0dd1c526a942d5e5c2b53a2af53d8b401/README.md
+https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/blob/c5ee570b152bafdede71a08da15a10526d889209/README.md

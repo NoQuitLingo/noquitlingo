@@ -33,6 +33,7 @@ export interface KeyboardSentenceNavigationTrigger {
 
 interface UsePlayerHotkeysParams {
   sourceType: string | undefined;
+  studyActionsEnabled?: boolean;
   showHotkeyHelp: boolean;
   setShowHotkeyHelp: (updater: (prev: boolean) => boolean) => void;
   selectedWord: string | null;
@@ -165,6 +166,7 @@ const suppressFocusedShortcutControlFocusRing = () => {
 
 export function usePlayerHotkeys({
   sourceType,
+  studyActionsEnabled = true,
   showHotkeyHelp,
   setShowHotkeyHelp,
   selectedWord,
@@ -259,7 +261,7 @@ export function usePlayerHotkeys({
         return;
       }
 
-      if (quickJumpActive) {
+      if (studyActionsEnabled && quickJumpActive) {
         if (event.key === "Escape") {
           event.preventDefault();
           exitQuickJump();
@@ -352,6 +354,7 @@ export function usePlayerHotkeys({
       }
 
       if (
+        studyActionsEnabled &&
         event.key.toLowerCase() === "c" &&
         !hasCommandModifier &&
         handleClipCurrentMoment
@@ -399,11 +402,13 @@ export function usePlayerHotkeys({
         event.preventDefault();
         if (event.repeat) return;
         suppressFocusedShortcutControlFocusRing();
-        navigateStudyBasketItem(studyBasketNavigationDirection);
+        if (studyActionsEnabled)
+          navigateStudyBasketItem(studyBasketNavigationDirection);
         return;
       }
 
       if (
+        studyActionsEnabled &&
         event.key.toLowerCase() === "b" &&
         !event.ctrlKey &&
         !event.altKey &&
@@ -420,6 +425,7 @@ export function usePlayerHotkeys({
       }
 
       if (
+        studyActionsEnabled &&
         (event.key === "m" || event.key === "M") &&
         !event.ctrlKey &&
         !event.altKey &&
@@ -491,7 +497,7 @@ export function usePlayerHotkeys({
         ctrlKey: event.ctrlKey,
         keymapMode,
       });
-      if (sKeyAction === "quick-jump") {
+      if (studyActionsEnabled && sKeyAction === "quick-jump") {
         event.preventDefault();
         suppressFocusedShortcutControlFocusRing();
         enterQuickJump();
@@ -504,6 +510,7 @@ export function usePlayerHotkeys({
     };
   }, [
     sourceType,
+    studyActionsEnabled,
     quickJumpActive,
     quickJumpTargets,
     quickJumpIndex,

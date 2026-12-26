@@ -79,6 +79,10 @@ vi.mock("@noquitlingo/api", async (original) => {
     podcastApi: { getEpisode: mocks.getEpisode },
   };
 });
+import {
+  getDesktopExportedAudioRecord,
+  setDesktopExportedAudioPath,
+} from "../../utils/desktopAudioLibrary";
 import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
 import { useUnifiedPlayerCore } from "./useUnifiedPlayerCore";
 import {
@@ -175,6 +179,154 @@ afterEach(() => {
   mocks.cache.dispose();
   authService.setSessionScope(null);
   vi.restoreAllMocks();
+});
+
+describe("private Desktop podcast playback", () => {
+  const owner = "backend-a/account-a";
+  const file = {
+    path: "D:/podcasts/7.mp3",
+    sourceTitle: "Downloaded episode",
+    size: 4096,
+    mtimeMs: 1234,
+  };
+  const mediaUrl = "noquitlingo-media://local-audio/owned/7.mp3";
+  const segment = {
+    text: "Private speech.",
+    start_time: 12.5,
+    end_time: 14,
+  };
+  const transcript = {
+    text: segment.text,
+    segments: [segment],
+    durationMs: 42000,
+    revision: "device-only",
+    audioSha256: "a".repeat(64),
+  };
+  const read = vi.fn();
+  beforeEach(async () => {
+    authService.setSessionScope(owner);
+    vi.spyOn(authService, "getVerifiedLocalSubject").mockResolvedValue(
+      "account-a",
+    );
+    await setDesktopExportedAudioPath(7, file.path, file);
+    read.mockResolvedValue({
+      ...transcript,
+      updatedAt: getDesktopExportedAudioRecord(7)!.updatedAt,
+    });
+    vi.stubGlobal("noQuitLingoDesktop", {
+      podcastTranscription: { read },
+      statPath: async () => ({ ...file, exists: true, isDirectory: false }),
+      createLocalMediaUrl: async (path: string) =>
+        path === file.path ? mediaUrl : null,
+    });
+    const actual = await vi.importActual<typeof import("./podcastAudioSource")>(
+      "./podcastAudioSource",
+    );
+    mocks.resolvePodcastAudioSource.mockImplementation(
+      actual.resolvePodcastAudioSource,
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("opens a cold download with local progress without models or a remote bundle", async () => {
+    mocks.request.mockRejectedValue(new Error("offline"));
+    mocks.getLatestPosition.mockReturnValue(new Promise(() => undefined));
+    mocks.getLocalPosition.mockResolvedValue({ position: 13 });
+    const { result } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() =>
+      expect(result.current.bundle?.metadata?.position_seconds).toBe(13),
+    );
+    expect(read).toHaveBeenCalledExactlyOnceWith(owner, 7);
+    expect(result.current).toMatchObject({
+      isPrivatePodcast: true,
+      loading: false,
+      error: null,
+      audioUrl: mediaUrl,
+      podcastAudioSource: "desktop-file",
+      bundle: {
+        title: file.sourceTitle,
+        metadata: { episode_id: 7, duration_seconds: 42 },
+        full_text: segment.text,
+        blocks: [
+          { ...segment, type: "audio_segment", sentences: [segment.text] },
+        ],
+      },
+    });
+    expect(
+      result.current.bundle?.metadata?.transcript_revision,
+    ).toBeUndefined();
+    expect(mocks.request).not.toHaveBeenCalled();
+    expect(mocks.statusRequest).not.toHaveBeenCalled();
+    expect(mocks.getEpisode).not.toHaveBeenCalled();
+    expect((await mocks.cache.usage()).entries).toBe(0);
+  });
+
+  it("waits ahead of a warm shared transcript and rejects a receipt for another download", async () => {
+    await mocks.cache.read(resource());
+    const pending = deferred<unknown>();
+    read.mockReturnValue(pending.promise);
+    const { result } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    expect(result.current.bundle).toBeNull();
+    await act(async () =>
+      pending.resolve({ ...transcript, updatedAt: "old-copy" }),
+    );
+    await waitFor(() =>
+      expect(result.current.bundle?.metadata?.transcript_revision).toBe(
+        "legacy",
+      ),
+    );
+    expect(result.current.isPrivatePodcast).toBe(false);
+    expect(result.current.audioUrl).toBe(mediaUrl);
+  });
+
+  it("discards a late private read across a batched account change back to the same scope", async () => {
+    const pending = deferred<unknown>();
+    const updatedAt = getDesktopExportedAudioRecord(7)!.updatedAt;
+    read.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(null);
+    const { result } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    act(() => {
+      authService.setSessionScope("backend-a/account-b");
+      mocks.cache.setScope("backend-a/account-b");
+      authService.setSessionScope(owner);
+      mocks.cache.setScope(owner);
+    });
+    await waitFor(() =>
+      expect(result.current.bundle?.title).toBe(podcast.title),
+    );
+    await act(async () => pending.resolve({ ...transcript, updatedAt }));
+    expect(result.current.isPrivatePodcast).toBe(false);
+    expect(result.current.bundle?.blocks[0].text).toBe("Listen.");
+  });
+
+  it("withdraws private text on a same-episode retry that falls back to the publisher", async () => {
+    const { result } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() => expect(result.current.isPrivatePodcast).toBe(true));
+    const publisher = deferred<unknown>();
+    mocks.getEpisode.mockReturnValue(publisher.promise);
+    mocks.resolvePodcastAudioSource.mockImplementation(
+      async (_id: number, audioUrl: string) => ({ audioUrl, source: "remote" }),
+    );
+    act(() => result.current.retryPodcastAudio());
+    expect(result.current.bundle).toBeNull();
+    await waitFor(() =>
+      expect(result.current.bundle?.blocks[0].text).toBe("Listen."),
+    );
+    expect(result.current.audioSourcePending).toBe(true);
+    await act(async () =>
+      publisher.resolve({ id: 7, audio_url: podcast.audio_url }),
+    );
+    await waitFor(() =>
+      expect(result.current.audioUrl).toBe(podcast.audio_url),
+    );
+    expect(result.current.isPrivatePodcast).toBe(false);
+    expect(result.current.bundle?.metadata?.transcript_revision).toBe("legacy");
+    expect(read).toHaveBeenCalledOnce();
+  });
 });
 
 describe("retained RSS Intensive playback", () => {

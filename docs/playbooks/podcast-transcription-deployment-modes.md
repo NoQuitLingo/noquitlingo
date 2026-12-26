@@ -9,7 +9,7 @@ description: Configure podcast transcription for all-local installs, production-
 
 ## Mental Model
 
-Podcast transcription has two roles:
+Server-managed podcast transcription has two roles:
 
 - **Main backend**: owns users, podcast permissions, mobile upload, staged artifact URLs, queue state, and transcript persistence.
 - **Executor**: runs ASR on the main backend, a separate authenticated worker, or Alibaba Cloud. The backend normalizes the result to `TranscriptionResult`.
@@ -58,6 +58,15 @@ Mobile never contacts a worker directly or holds provider keys. The authenticate
 
 `USAGE_ENFORCEMENT` controls how the chosen job is admitted and metered, not
 which input Mobile sends or whether Desktop uses its own ASR.
+
+## On-device transcription on Windows x64
+
+The [connected Windows app](../../apps/desktop/README.md#windows) offers a separate **On this device** choice for podcasts. This is not the Python `desktop_local` executor or a server profile. Cloud stays the default, and device, model and hardware choices are not synced. The device path requires an admitted account, respects explicit policy locks and does not need an available server executor.
+
+- The app downloads only a selected model. [The catalog](../../apps/desktop/src/main/podcastTranscription/models.ts) pins both Q8_0 conversions by URL, revision, byte length and SHA-256. See [model notices](../../apps/desktop/src/main/podcastTranscription/MODEL-NOTICES.txt). Downloading a model or a missing episode needs connectivity; transcribing an already downloaded episode does not.
+- A single disposable Electron utility process decodes the local file with Media Foundation (16 kHz mono; at most two hours of decoded audio) and runs `transcribe-cpp`. Unsupported codecs and invalid timing fail without switching models or contacting a transcription service. Auto uses engine selection, not a speed benchmark, and may retry once on CPU after an accelerator failure. A missing or failed pinned GPU needs an explicit new choice.
+- No device audio or transcript is submitted to the server. Normal account, library and playback-position traffic is separate. Private playback disables shared study evidence, Clip uploads and contextual lookups. Live CC and Mobile are unchanged.
+- Electron saves a complete, versioned result in Local Data (`generated-results`) for the backend, account, episode and audio SHA-256. A matching result takes precedence over shared transcripts regardless of provider choice. Different audio, including changed ads, cannot reuse its timestamps. Cancelling an attempt or removing a model does not erase a saved result. Downloads reuses the Intensive Listening control on the row and swipe rail. Click its spinner to cancel a device job. Right-click the completed book or press and hold it for transcript actions. Removal needs confirmation and leaves the audio intact. A saved private result can still be removed after switching back to Cloud.
 
 ## Key Environment Variables
 

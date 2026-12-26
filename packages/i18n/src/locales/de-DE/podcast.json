@@ -578,6 +578,13 @@
     "flagged_one": "{{formattedCount}} markiert",
     "flagged_other": "{{formattedCount}} markiert"
   },
+  "device": {
+    "manageHint": "Klicken, um intensives Hören zu öffnen. Rechtsklicken oder gedrückt halten für Transkriptoptionen.",
+    "installFirst": "Installiere das ausgewählte Modell in den Einstellungen oder wähle „In der Cloud“.",
+    "removeTranscript": "Transkript von diesem Gerät entfernen",
+    "removed": "Privates Transkript entfernt",
+    "cancel": "Transkription abbrechen"
+  },
   "transcription": {
     "inProgressTitle": "Transkription läuft",
     "inProgressMessage": "Warten Sie, bis die Transkription abgeschlossen ist.",

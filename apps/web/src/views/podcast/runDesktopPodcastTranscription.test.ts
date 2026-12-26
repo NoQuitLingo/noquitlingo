@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authService } from "@noquitlingo/api";
 import { getPodcastBackgroundTasks } from "@noquitlingo/shared/current-activity";
+import * as policy from "@noquitlingo/shared/client-policy";
+import * as audio from "../../utils/desktopAudioLibrary";
+import { setPodcastDevicePreferences } from "../../utils/devicePodcast";
+import type { getDesktopPodcastTranscription } from "../../utils/desktopBridge";
 import { getDesktopLocalTranscriptionJobRecords } from "./podcastTranscriptionJobs";
 import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
 import {
@@ -71,6 +75,141 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+describe("private on-device podcast transcription", () => {
+  type Bridge = NonNullable<ReturnType<typeof getDesktopPodcastTranscription>>;
+  function prepare() {
+    const job = Promise.withResolvers<void>();
+    const unsubscribe = vi.fn();
+    const device = {
+      models: vi.fn(async () => [{ id: "full", installed: true }]),
+      subscribe: vi.fn(
+        (_listener: Parameters<Bridge["subscribe"]>[0]) => unsubscribe,
+      ),
+      start: vi.fn((_input: Parameters<Bridge["start"]>[0]) => job.promise),
+      cancel: vi.fn(async () => {}),
+    };
+    vi.stubGlobal("window", {
+      localStorage,
+      noQuitLingoDesktop: { connectedOnly: true, podcastTranscription: device },
+    });
+    setPodcastDevicePreferences({
+      provider: "device",
+      model: "full",
+      hardware: "cpu",
+    });
+    const owner = vi
+      .spyOn(authService, "getVerifiedLocalSubject")
+      .mockResolvedValue("verified");
+    const request = vi.spyOn(authService, "authFetch");
+    const resolveAudio = vi
+      .spyOn(audio, "resolveDesktopExportedAudioForPlayback")
+      .mockResolvedValue({
+        path: "C:/private/audio.mp3",
+        size: 100,
+        mtimeMs: 10,
+        updatedAt: "2026-01-01",
+      });
+    return { device, request, job, owner, resolveAudio, unsubscribe };
+  }
+
+  it("reuses verified audio offline, tracks only its native stages and never creates or publishes a server job", async () => {
+    const { device, request, job, unsubscribe } = prepare();
+    const callbacks = input();
+    const result = runDesktopPodcastTranscription(callbacks);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(device.start).toHaveBeenCalledExactlyOnceWith({
+      episodeId: 42,
+      scope: "podcast-owner",
+      model: "full",
+      hardware: "cpu",
+      requestId: expect.any(String),
+    });
+    expect(callbacks.ensureDownloaded).not.toHaveBeenCalled();
+    expect(callbacks.onAccepted).toHaveBeenCalledExactlyOnceWith("device");
+    const { requestId } = device.start.mock.calls[0][0];
+    const report = device.subscribe.mock.calls[0][0];
+    report({ type: "job", requestId: "retired", stage: "saving" });
+    expect(callbacks.onStage).not.toHaveBeenCalled();
+    report({ type: "job", requestId, stage: "transcribing", device: "CPU" });
+    report({ type: "job", requestId, stage: "saving" });
+    expect(getPodcastBackgroundTasks()).toMatchObject([
+      { stage: "saving", progress: undefined, resource: { id: "42" } },
+    ]);
+    expect(callbacks.onStage.mock.calls).toEqual([
+      ["transcribing", "CPU"],
+      ["saving"],
+    ]);
+    job.resolve();
+    await expect(result).resolves.toBe(true);
+    report({ type: "job", requestId, stage: "transcribing" });
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(getPodcastBackgroundTasks()).toHaveLength(0);
+    expect(ensure).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    expect(cache.refreshScope).not.toHaveBeenCalled();
+    expect(runPodcastLocalTranscriptionFlow).not.toHaveBeenCalled();
+  });
+
+  it("revalidates a requested download, never starts with a partial file, and allows a retry", async () => {
+    const { device, resolveAudio, job } = prepare();
+    resolveAudio
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
+    const callbacks = input();
+    await expect(runDesktopPodcastTranscription(callbacks)).rejects.toThrow();
+    expect(device.start).not.toHaveBeenCalled();
+    expect(getPodcastBackgroundTasks()).toHaveLength(0);
+    job.resolve();
+    await expect(runDesktopPodcastTranscription(callbacks)).resolves.toBe(true);
+    expect(callbacks.ensureDownloaded).toHaveBeenCalledTimes(2);
+    expect(device.start).toHaveBeenCalledOnce();
+  });
+
+  it("blocks an explicit restriction, absent verified owner and Local-Only without provider fallback", async () => {
+    const { device, request, owner } = prepare();
+    vi.spyOn(policy, "getClientCapabilitiesSnapshot").mockReturnValueOnce({
+      schema_version: 1,
+      backend_version: null,
+      features: {
+        podcast_transcription: {
+          state: "locked",
+          mobile_input: "unavailable",
+          desktop_executor: "unavailable",
+        },
+      },
+    });
+    await expect(runDesktopPodcastTranscription(input())).rejects.toThrow();
+    owner.mockResolvedValueOnce(null);
+    await expect(runDesktopPodcastTranscription(input())).rejects.toThrow();
+    await expect(runDesktopPodcastTranscription(input(true))).rejects.toThrow();
+    expect(device.models).not.toHaveBeenCalled();
+    expect(ensure).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("retires native progress and ignores late completion after A to B to A", async () => {
+    const { device, job } = prepare();
+    const callbacks = input();
+    const result = runDesktopPodcastTranscription(callbacks);
+    await vi.advanceTimersByTimeAsync(0);
+    const { requestId } = device.start.mock.calls[0][0];
+    authService.setSessionScope("other-owner");
+    authService.setSessionScope("podcast-owner");
+    expect(device.cancel).toHaveBeenCalledExactlyOnceWith(requestId);
+    expect(getPodcastBackgroundTasks()).toHaveLength(0);
+    device.subscribe.mock.calls[0][0]({
+      type: "job",
+      requestId,
+      stage: "saving",
+    });
+    job.resolve();
+    await expect(result).resolves.toBe(false);
+    expect(callbacks.onStage).not.toHaveBeenCalled();
+    expect(getPodcastBackgroundTasks()).toHaveLength(0);
+  });
 });
 
 describe("Desktop podcast transcription", () => {

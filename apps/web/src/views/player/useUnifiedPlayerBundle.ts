@@ -36,23 +36,24 @@ export function useUnifiedPlayerBundle({
 }: UseUnifiedPlayerBundleParams) {
   const [reloadVersion, setReloadVersion] = useState(0);
   const [audioRetryVersion, setAudioRetryVersion] = useState(0);
+  const liveAudio = usePodcastPlaybackSource({
+    episodeId: sourceType === "podcast" ? Number(contentId) : undefined,
+    proxyPlaybackEnabled: podcastProxyPlaybackEnabled,
+    reloadVersion: reloadVersion + audioRetryVersion,
+  });
   const core = useUnifiedPlayerCore({
     sourceType,
     contentId,
     audiobookTrackIndex,
     audiobookOrigin,
     reloadVersion,
+    podcastPlayback: desktopLocal ? undefined : liveAudio,
   });
   const { identity, scope, refresh } = core;
   const [position, setPosition] = useState<{
     identity: string;
     metadata: Record<string, unknown>;
   }>();
-  const liveAudio = usePodcastPlaybackSource({
-    episodeId: sourceType === "podcast" ? Number(contentId) : undefined,
-    proxyPlaybackEnabled: podcastProxyPlaybackEnabled,
-    reloadVersion: reloadVersion + audioRetryVersion,
-  });
   const [progressError, setProgressError] = useState<{
     identity: string;
     error: unknown;
@@ -238,6 +239,8 @@ export function useUnifiedPlayerBundle({
 
   return {
     bundle,
+    isPrivatePodcast: core.isPrivatePodcast,
+    checkingPrivatePodcast: core.checkingPrivatePodcast,
     loading: core.loading,
     retryable,
     error: !bundle || hasUnusableAudiobookBundle ? feedback : null,

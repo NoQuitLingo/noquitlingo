@@ -170,6 +170,7 @@ export type DesktopApi = {
   mediaCache?: NoQuitLingoDesktopApi["mediaCache"];
   clientCache?: NoQuitLingoDesktopApi["clientCache"];
   localData?: NoQuitLingoDesktopApi["localData"];
+  podcastTranscription?: NoQuitLingoDesktopApi["podcastTranscription"];
   platform?: string;
   retryLoad?: () => void;
   writeRendererLog?: (payload: {
@@ -338,6 +339,10 @@ function bytesToBase64(bytes: Uint8Array): string {
 
 export function isDesktopRuntime(): boolean {
   return Boolean(getDesktopApi());
+}
+
+export function getDesktopPodcastTranscription() {
+  return getDesktopApi()?.podcastTranscription;
 }
 
 export function getDesktopUpdates() {

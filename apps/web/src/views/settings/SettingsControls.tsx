@@ -376,6 +376,7 @@ export const Select = ({
         <button
           type="button"
           key={opt}
+          aria-pressed={value === opt}
           onClick={() => onChange(opt)}
           className={`min-w-0 w-full sm:w-auto [overflow-wrap:anywhere] px-2 lg:px-4 py-2 text-xs font-medium rounded-md transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${
             value === opt

@@ -1543,12 +1543,14 @@ export function QuickJumpOverlay({
 }
 
 interface HotkeyHelpModalProps {
+  studyActionsEnabled?: boolean;
   showHotkeyHelp: boolean;
   setShowHotkeyHelp: (next: boolean) => void;
   keymapMode: "vim" | "standard";
 }
 
 export function HotkeyHelpModal({
+  studyActionsEnabled = true,
   showHotkeyHelp,
   setShowHotkeyHelp,
   keymapMode,
@@ -1617,14 +1619,18 @@ export function HotkeyHelpModal({
             <div className="font-mono">
               {keymapMode === "vim" ? "k / j" : "ArrowUp / ArrowDown"}
             </div>
-            <div className="text-text-muted">
-              {t("player:hotkeys.prevNextBasket")}
-            </div>
-            <div className="font-mono">
-              {keymapMode === "vim"
-                ? "Shift+K / Shift+J"
-                : "Shift+ArrowUp / Shift+ArrowDown"}
-            </div>
+            {studyActionsEnabled && (
+              <>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.prevNextBasket")}
+                </div>
+                <div className="font-mono">
+                  {keymapMode === "vim"
+                    ? "Shift+K / Shift+J"
+                    : "Shift+ArrowUp / Shift+ArrowDown"}
+                </div>
+              </>
+            )}
             <div className="text-text-muted">{t("player:hotkeys.seek")}</div>
             <div className="font-mono">{t("player:hotkeys.arrows")}</div>
             <div className="text-text-muted">
@@ -1639,30 +1645,38 @@ export function HotkeyHelpModal({
               {t("player:hotkeys.playbackSpeed")}
             </div>
             <div className="font-mono">- / +</div>
-            <div className="text-text-muted">
-              {t("player:hotkeys.quickJump")}
-            </div>
-            <div className="font-mono">
-              {keymapMode === "vim" ? "s" : "Ctrl+Enter"}
-            </div>
-            <div className="text-text-muted">
-              {t("player:hotkeys.bookmark")}
-            </div>
-            <div className="font-mono">B</div>
-            <div className="text-text-muted">{t("player:hotkeys.clip")}</div>
-            <div className="font-mono">C</div>
-            <div className="text-text-muted">
-              {t("player:hotkeys.lookupSelected")}
-            </div>
-            <div className="font-mono">{t("player:hotkeys.enterShiftK")}</div>
-            <div className="text-text-muted">
-              {t("player:hotkeys.jumpCycle")}
-            </div>
-            <div className="font-mono">; / ,</div>
-            <div className="text-text-muted">
-              {t("player:hotkeys.markUnclear")}
-            </div>
-            <div className="font-mono">M</div>
+            {studyActionsEnabled && (
+              <>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.quickJump")}
+                </div>
+                <div className="font-mono">
+                  {keymapMode === "vim" ? "s" : "Ctrl+Enter"}
+                </div>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.bookmark")}
+                </div>
+                <div className="font-mono">B</div>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.clip")}
+                </div>
+                <div className="font-mono">C</div>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.lookupSelected")}
+                </div>
+                <div className="font-mono">
+                  {t("player:hotkeys.enterShiftK")}
+                </div>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.jumpCycle")}
+                </div>
+                <div className="font-mono">; / ,</div>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.markUnclear")}
+                </div>
+                <div className="font-mono">M</div>
+              </>
+            )}
             <div className="text-text-muted">
               {t("player:hotkeys.closePanel")}
             </div>

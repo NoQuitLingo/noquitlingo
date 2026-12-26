@@ -788,6 +788,25 @@
     },
     "podcast": {
       "sectionTitle": "Conteúdo e reprodução",
+      "transcription": {
+        "title": "Transcrição de podcasts",
+        "cloud": "Nuvem",
+        "device": "Neste dispositivo",
+        "model": "Modelo de transcrição",
+        "accuracy": "Maior precisão",
+        "installed": "Instalado",
+        "remove": "Remover",
+        "removeTitle": "Remover {{model}}?",
+        "removeMessage": "O modelo será removido deste dispositivo. Suas transcrições salvas serão mantidas.",
+        "hardware": "Processador",
+        "auto": "Automático",
+        "gpuUnavailable": "A GPU selecionada não está disponível",
+        "modelsFailed": "Não foi possível carregar os modelos de transcrição.",
+        "devicesFailed": "Não foi possível detectar o hardware de transcrição. Confira se o Microsoft Visual C++ x64 14.40 ou posterior está instalado.",
+        "installFailed": "O modelo não foi instalado. Verifique a conexão e o espaço livre em disco.",
+        "cancelFailed": "Não foi possível cancelar o download do modelo.",
+        "removeFailed": "Não foi possível remover o modelo de transcrição."
+      },
       "transcriptionTitle": "Endereço do serviço de transcrição de áudio",
       "transcriptionDescription": "Por padrão, usa o servidor atual.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"

@@ -52,6 +52,9 @@ vi.mock(
   "../../components/CachedImage",
   () => import("../../test/uncachedImageViewMock"),
 );
+vi.mock("../../lib/podcastArtworkPreview", () => ({
+  preparePodcastArtworkPreview: vi.fn(),
+}));
 vi.mock("./resolvePodcastReadAction", () => ({
   resolvePodcastReadAction: vi.fn(),
 }));
@@ -173,11 +176,14 @@ vi.mock("../../components/podcast/PlaylistPickerDialog", () => ({
 vi.mock("../../utils/desktopBridge", () => ({
   getDesktopLocalPodcastEpisodesBatch: vi.fn(async () => []),
   getDesktopLocalPodcastFeedDetail: vi.fn(async () => null),
-  isDesktopRuntime: () => false,
+  isDesktopRuntime: () => Boolean(window.noQuitLingoDesktop),
+  getDesktopPodcastTranscription: () =>
+    window.noQuitLingoDesktop?.podcastTranscription,
   upsertDesktopLocalPodcastEpisode: vi.fn(async () => null),
 }));
 
 vi.mock("./runPodcastLocalTranscriptionFlow", () => ({
+  resumePendingPodcastLocalTranscriptionJobs: vi.fn(async () => undefined),
   runPodcastLocalTranscriptionFlow: vi.fn(async () => undefined),
 }));
 
@@ -213,6 +219,7 @@ describe("PodcastFeedDetailView", () => {
     cacheFixture.queries.dispose();
     cacheFixture.cache.dispose();
     authService.setSessionScope(null);
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -475,6 +482,10 @@ describe("PodcastFeedDetailView", () => {
             path="/podcast/feed/:feedId"
             element={<PodcastFeedDetailView />}
           />
+          <Route
+            path="/player/podcast/101"
+            element={<div>Intensive player</div>}
+          />
         </Routes>
       </MemoryRouter>,
     );
@@ -681,6 +692,35 @@ describe("PodcastFeedDetailView", () => {
       expect.stringContaining("/feed/2?"),
       expect.anything(),
     );
+  });
+
+  it("opens a verified private transcript without a live episode or jobs preflight", async () => {
+    const pending = createDeferred<number[]>();
+    const ready = vi.fn(() => pending.promise);
+    vi.stubGlobal("noQuitLingoDesktop", {
+      connectedOnly: true,
+      podcastTranscription: { ready },
+    });
+    vi.spyOn(authService, "getVerifiedLocalSubject").mockResolvedValue(
+      "reader",
+    );
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      offlineEpisodes: new Set([101]),
+    });
+    renderDetail();
+    await waitFor(() => expect(ready).toHaveBeenCalledWith(scope, [101]));
+    await act(async () => pending.resolve([101]));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /enter intensive listening/i }),
+    );
+    expect(await screen.findByText("Intensive player")).toBeTruthy();
+    expect(resolvePodcastReadAction).not.toHaveBeenCalled();
+    expect(
+      cacheFixture.request.mock.calls.some(([path]) =>
+        path.includes("transcription-jobs"),
+      ),
+    ).toBe(false);
   });
 
   it("marks a transcript request busy immediately and clears it after a failed preflight", async () => {
