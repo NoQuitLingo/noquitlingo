@@ -72,7 +72,8 @@ export function getMobileAuthGuardRedirect({
   const isVerifyEmailRoute = segments[1] === "verify-email";
   // The add-account sign-in and registration routes keep the current session.
   const isDedicatedAddAccountRoute = segments[1] === "add-account";
-  if (!hasUser && !inAuthGroup) {
+  // Unlike sign-in and registration, verification needs a current user.
+  if (!hasUser && (!inAuthGroup || isVerifyEmailRoute)) {
     return mobileRoutes.authLogin();
   }
 

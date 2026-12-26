@@ -226,6 +226,15 @@ describe("mobile auth guard under Jest", () => {
     },
   );
 
+  it("redirects a signed-out visit to email verification to sign-in", () => {
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: false,
+        segments: ["auth", "verify-email"],
+      }),
+    ).toBe("/auth/login");
+  });
+
   it("handles ordinary auth, query-array add-account mode and redirect identities", () => {
     for (const segments of [
       ["auth", "login"],

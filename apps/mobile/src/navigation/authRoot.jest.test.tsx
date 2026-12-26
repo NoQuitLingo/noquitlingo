@@ -12,6 +12,7 @@ import {
   waitFor,
 } from "expo-router/testing-library";
 
+import VerifyEmailScreen from "../../app/auth/verify-email";
 import SettingsLayout from "../../app/settings/_layout";
 import { DeleteOnlineAccount } from "../features/settings/DeleteOnlineAccount";
 import {
@@ -23,6 +24,9 @@ import { useMobileAuthRedirect } from "./useMobileAuthRedirect";
 jest.mock("lucide-react-native", () => ({ Info: "Info", Trash2: "Trash2" }));
 jest.mock("../components/ui/NativeBottomSheet", () => ({
   NativeBottomSheet: ({ children }: { children: React.ReactNode }) => children,
+}));
+jest.mock("../features/settings/EmailVerificationCard", () => ({
+  EmailVerificationCard: () => null,
 }));
 jest.mock("../lib/platform-init", () => ({
   readMobileAccountRegistry: async () => ({ activeAccountId: null }),
@@ -44,16 +48,22 @@ beforeEach(() => useAuthStore.setState({ user }));
 afterEach(() => {
   jest.restoreAllMocks();
   authService.setSessionScope(null);
+  useAuthStore.getState()._bindSession(null);
   useAuthStore.getState()._clearSession();
 });
 
 function Root() {
-  const hasUser = useAuthStore((state) => !!state.user);
+  const currentUser = useAuthStore((state) => state.user);
+  const hasUser = !!currentUser;
+  const requiresVerification = Boolean(
+    currentUser?.email_verification_required &&
+    currentUser.is_verified !== true,
+  );
   const segments = useSegments();
   const redirect = useMobileAuthRedirect();
   const sentRequest = useRef<string | null>(null);
   useEffect(() => {
-    const input = { hasUser, segments };
+    const input = { hasUser, requiresVerification, segments };
     const target = getMobileAuthGuardRedirect(input);
     if (!target) {
       sentRequest.current = null;
@@ -65,7 +75,7 @@ function Root() {
     });
     if (sentRequest.current !== key && redirect(target))
       sentRequest.current = key;
-  }, [hasUser, redirect, segments]);
+  }, [hasUser, requiresVerification, redirect, segments]);
 
   return (
     <>
@@ -112,6 +122,31 @@ it("removes authenticated Back history when the root routes logout to sign-in", 
   await waitFor(() => expect(app.getPathname()).toBe("/auth/login"));
   expect(screen.getByText("Sign in")).toBeTruthy();
   expect(router.canGoBack()).toBe(false);
+});
+
+it("leaves email verification on logout before the remote request finishes", async () => {
+  const pending = Promise.withResolvers<void>();
+  jest.spyOn(authService, "logout").mockReturnValue(pending.promise);
+  useAuthStore.setState({
+    user: { ...user, is_verified: false, email_verification_required: true },
+    sessionScope: JSON.stringify([server, "test-account"]),
+  });
+  const app = renderRouter(
+    {
+      _layout: Root,
+      "auth/_layout": () => <Stack screenOptions={{ headerShown: false }} />,
+      "auth/login": () => <Text>Sign in</Text>,
+      "auth/verify-email": VerifyEmailScreen,
+    },
+    { initialUrl: "/auth/verify-email" },
+  );
+
+  fireEvent.press(screen.getByRole("button", { name: "Log out" }));
+  expect(authService.logout).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(app.getPathname()).toBe("/auth/login"));
+  expect(screen.getByText("Sign in")).toBeVisible();
+  expect(router.canGoBack()).toBe(false);
+  await act(async () => pending.resolve());
 });
 
 it("keeps the same sign-in entry when confirmed deletion finishes device cleanup", async () => {
