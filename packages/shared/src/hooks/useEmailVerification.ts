@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
+  RequestTimeoutError,
   authService,
   type EmailVerificationStatus,
   type RegistrationStatus,
@@ -37,6 +38,27 @@ interface State {
 
 const deadline = (seconds: number | undefined, now: number) =>
   seconds && seconds > 0 ? now + seconds * 1000 : 0;
+
+async function confirmCode(code: string, active: Lifetime) {
+  const { signal } = active.controller;
+  try {
+    const result = await authService.confirmEmailVerification(code, signal);
+    if (result?.is_verified === true) return result;
+  } catch (error) {
+    const interrupted =
+      error instanceof RequestTimeoutError ||
+      error instanceof TypeError || // fetch transport failure
+      error instanceof SyntaxError || // incomplete JSON
+      (error instanceof ApiError &&
+        (error.status === 408 || error.isServerError()) &&
+        error.code !== "auth.email.verification.unavailable");
+    if (!interrupted) throw error;
+  }
+  // The write may have committed even though its reply was lost. Reconcile
+  // once against the same account, never by submitting the code again.
+  if (!active.current()) return;
+  return authService.getEmailVerificationStatus(signal);
+}
 
 /** Account-scoped UI state; only the backend can grant learning access. */
 export function useEmailVerification({
@@ -228,11 +250,10 @@ export function useEmailVerification({
         if (result.is_verified === true)
           await verifiedCallback.current().catch(() => undefined);
       } else {
-        const result = await authService.confirmEmailVerification(
-          current.code,
-          active.controller.signal,
-        );
-        if (!active.current() || result.is_verified !== true) return;
+        const result = await confirmCode(current.code, active);
+        if (!active.current()) return;
+        if (result?.is_verified !== true)
+          throw new Error("Email verification not confirmed");
         setState((value) =>
           value?.lifetime === active
             ? {

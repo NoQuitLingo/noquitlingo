@@ -84,11 +84,9 @@ export function EmailVerificationCard({
         >
           {t("auth:verification.verified")}
         </Text>
-        {required && !verified ? (
+        {required && !verified && !flow.pending ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: flow.pending !== null }}
-            disabled={flow.pending !== null}
             onPress={flow.reload}
             className="mt-3 min-h-11 items-center justify-center rounded-lg bg-action-primary-bg px-4"
           >
@@ -154,11 +152,20 @@ export function EmailVerificationCard({
     !flow.statusFailed && flow.feedback !== "wait" && flow.feedback !== "sent"
       ? flow.feedback
       : null;
+  const invalidCode = enteringCode && feedback === "invalid";
+  const codeError = invalidCode
+    ? flow.attemptsRemaining !== undefined &&
+      flow.attemptsRemaining > 0 &&
+      flow.attemptsRemaining < 3
+      ? t("auth:verification.incorrect", { remaining: flow.attemptsRemaining })
+      : t("auth:verification.invalid")
+    : null;
+  const waitingToConfirm = flow.confirmRetrySeconds > 0;
   const isolatedEmail = "\u2068" + email + "\u2069";
   const confirmDisabled =
     busy ||
     flow.code.length !== 6 ||
-    flow.confirmRetrySeconds > 0 ||
+    waitingToConfirm ||
     flow.feedback === "exhausted";
   const form = (
     <>
@@ -181,8 +188,9 @@ export function EmailVerificationCard({
                     key={index}
                     className="h-14 min-w-0 flex-1 items-center justify-center rounded-lg border bg-surface-card"
                     style={{
-                      borderColor:
-                        codeFocused && index === Math.min(flow.code.length, 5)
+                      borderColor: invalidCode
+                        ? colors.status.error
+                        : codeFocused && index === Math.min(flow.code.length, 5)
                           ? colors.text.primary
                           : colors.border.strong,
                     }}
@@ -195,12 +203,18 @@ export function EmailVerificationCard({
               </View>
               <TextInput
                 accessibilityLabel={t("auth:verification.codeLabel")}
+                accessibilityHint={codeError ?? undefined}
                 keyboardType="number-pad"
                 autoComplete="one-time-code"
                 textContentType="oneTimeCode"
                 autoFocus={compact}
                 caretHidden
-                selection={{ start: flow.code.length }}
+                selectionColor="transparent"
+                selection={
+                  invalidCode
+                    ? { start: 0, end: flow.code.length }
+                    : { start: flow.code.length }
+                }
                 value={flow.code}
                 onChangeText={flow.setCode}
                 editable={!busy}
@@ -213,24 +227,50 @@ export function EmailVerificationCard({
                   position: "absolute",
                   width: "100%",
                   height: "100%",
-                  opacity: 0.02,
+                  color: "transparent",
+                  backgroundColor: "transparent",
                   writingDirection: "ltr",
                 }}
               />
             </View>
+            {codeError ? (
+              <Text
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                className="mt-2 text-sm font-medium text-status-error-fg"
+              >
+                {codeError}
+              </Text>
+            ) : null}
           </View>
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: confirmDisabled }}
             disabled={confirmDisabled}
             onPress={() => void flow.confirm()}
-            className="min-h-11 items-center justify-center rounded-xl bg-action-primary-bg px-4 py-3"
-            style={{ opacity: confirmDisabled ? 0.5 : 1 }}
+            className="min-h-11 items-center justify-center rounded-xl px-4 py-3"
+            style={{
+              backgroundColor: waitingToConfirm
+                ? colors.surface.subtle
+                : colors.action.primaryBg,
+              opacity: confirmDisabled && !waitingToConfirm ? 0.5 : 1,
+            }}
           >
-            <Text className="font-semibold text-action-primary-fg">
+            <Text
+              className="text-center font-semibold"
+              style={{
+                color: waitingToConfirm
+                  ? colors.text.secondary
+                  : colors.action.primaryFg,
+              }}
+            >
               {flow.pending === "confirm"
                 ? t("common:status.loading")
-                : t("auth:verification.confirm")}
+                : waitingToConfirm
+                  ? t("auth:verification.wait", {
+                      seconds: flow.confirmRetrySeconds,
+                    })
+                  : t("auth:verification.confirm")}
             </Text>
           </Pressable>
         </>
@@ -280,30 +320,13 @@ export function EmailVerificationCard({
           </Text>
         </Pressable>
       ) : null}
-      {feedback && !showingSecurity ? (
+      {feedback && !codeError && !showingSecurity ? (
         <Text
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
           className="text-sm text-status-error-fg"
         >
           {t(`auth:verification.${feedback}`)}
-        </Text>
-      ) : null}
-      {!compact &&
-      enteringCode &&
-      flow.attemptsRemaining !== undefined &&
-      flow.attemptsRemaining < 3 ? (
-        <Text className="text-sm text-text-muted">
-          {t("auth:verification.attempts", {
-            remaining: flow.attemptsRemaining,
-          })}
-        </Text>
-      ) : null}
-      {!showingSecurity && flow.confirmRetrySeconds > 0 ? (
-        <Text className="text-sm text-text-muted">
-          {t("auth:verification.codeWait", {
-            seconds: flow.confirmRetrySeconds,
-          })}
         </Text>
       ) : null}
     </>

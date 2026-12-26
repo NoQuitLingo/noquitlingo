@@ -6,7 +6,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { authService, REGISTRATION_CHALLENGE_MESSAGE } from "@noquitlingo/api";
+import {
+  ApiError,
+  authService,
+  REGISTRATION_CHALLENGE_MESSAGE,
+} from "@noquitlingo/api";
 import {
   EmailVerificationCard,
   EmailVerificationStatus,
@@ -208,6 +212,41 @@ it("provides accessible native code entry, sends and confirms without leaving Ac
     expect.any(AbortSignal),
   );
   expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it("marks a wrong code beside the input and keeps the retry wait while editing", async () => {
+  jest.mocked(authService.confirmEmailVerification).mockRejectedValueOnce(
+    new ApiError(400, "private", undefined, {
+      code: "auth.email.verification.invalid",
+      params: {
+        attempts_remaining: 2,
+        retry_after_seconds: 60,
+        code_active: true,
+      },
+      retryable: false,
+    }),
+  );
+  const refresh = jest.fn();
+  await render(
+    <EmailVerificationCard
+      scope="mobile-account"
+      email="learner@example.com"
+      required
+      verified={false}
+      onVerified={refresh}
+    />,
+  );
+  const input = await screen.findByLabelText("Verification code");
+  await fireEvent.changeText(input, "012345");
+  await fireEvent.press(screen.getByRole("button", { name: "Verify email" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Incorrect code. Attempts left: 2",
+  );
+  expect(authService.getEmailVerificationStatus).toHaveBeenCalledTimes(1);
+  expect(refresh).not.toHaveBeenCalled();
+  await fireEvent.changeText(input, "012346");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: /Try again in/ })).toBeDisabled();
 });
 
 it("uses the send button to recheck unavailable email delivery", async () => {

@@ -7,7 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, authService } from "@noquitlingo/api";
+import { ApiError, RequestTimeoutError, authService } from "@noquitlingo/api";
 import { ToastProvider } from "../ui/Toast";
 import {
   EmailVerificationCard,
@@ -134,6 +134,42 @@ describe("email verification account controls", () => {
     );
     expect(refresh).toHaveBeenCalledTimes(1);
   });
+
+  it.each([true, false])(
+    "checks status once after a lost reply and proceeds only if verified (%s)",
+    async (verified) => {
+      const refresh = vi.fn().mockResolvedValue(undefined);
+      render(
+        <EmailVerificationCard {...props} required onVerified={refresh} />,
+      );
+      await enterCode();
+      vi.mocked(authService.confirmEmailVerification).mockRejectedValueOnce(
+        new RequestTimeoutError(),
+      );
+      vi.mocked(authService.getEmailVerificationStatus).mockResolvedValueOnce({
+        ...verificationStatus,
+        is_verified: verified,
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Verify email" }));
+      if (verified) {
+        expect(await screen.findByText("Email verified")).toBeInTheDocument();
+        expect(refresh).toHaveBeenCalledTimes(1);
+      } else {
+        await waitFor(() =>
+          expect(
+            screen.getByRole("button", { name: /Verify email 1 min/ }),
+          ).toBeDisabled(),
+        );
+        expect(screen.getByLabelText("Verification code")).toHaveValue(
+          "012345",
+        );
+        expect(refresh).not.toHaveBeenCalled();
+      }
+      expect(authService.getEmailVerificationStatus).toHaveBeenCalledTimes(2);
+      expect(authService.confirmEmailVerification).toHaveBeenCalledTimes(1);
+      expect(authService.sendEmailVerification).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps code input and actionable feedback after an invalid code or delivery failure", async () => {
     vi.mocked(authService.sendEmailVerification).mockRejectedValue(
