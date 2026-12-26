@@ -17,6 +17,8 @@
  */
 
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useTimedSegmentIndex } from "./usePodcastWordFocus";
+import type { ClipTimedSpans } from "../utils/clipTranscriptTiming";
 
 // ============================================================
 // Types
@@ -28,6 +30,7 @@ export interface AudioSegment {
   sentences: string[];
   startTime: number; // seconds
   endTime: number; // seconds
+  timedSpans?: ClipTimedSpans;
 }
 
 export type AudioPlayerErrorCode =
@@ -47,6 +50,9 @@ export interface UseAudioPlayerOptions {
 
   /** Subtitle segments for sync */
   segments?: AudioSegment[];
+
+  /** Opt in to exact timed-word row boundaries instead of sentence lookahead. */
+  wordFocusEnabled?: boolean;
 
   /** Callback when active segment changes */
   onSegmentChange?: (index: number) => void;
@@ -462,6 +468,7 @@ export function useAudioPlayer(
   const {
     audioUrl,
     segments = [],
+    wordFocusEnabled = false,
     onSegmentChange,
     initialPlaybackRate = DEFAULT_PLAYBACK_RATE,
     autoPlay = false,
@@ -503,14 +510,28 @@ export function useAudioPlayer(
     return buildActiveSegmentLookup(segments);
   }, [segments]);
 
-  // Computed: active segment index
+  const readPosition = useCallback(() => audioRef.current?.currentTime, []);
+  const timedIndex = useTimedSegmentIndex(
+    segments,
+    {
+      position: currentTime,
+      playing: isPlaying && !isLoading && !error,
+      rate: playbackRate,
+      readPosition,
+    },
+    setCurrentTime,
+    wordFocusEnabled,
+  );
   const activeSegmentIndex = useMemo(() => {
-    return findActiveSegmentIndex(
-      currentTime,
-      activeSegmentLookup,
-      SEGMENT_SYNC_TOLERANCE_SECONDS,
+    return (
+      timedIndex ??
+      findActiveSegmentIndex(
+        currentTime,
+        activeSegmentLookup,
+        SEGMENT_SYNC_TOLERANCE_SECONDS,
+      )
     );
-  }, [activeSegmentLookup, currentTime]);
+  }, [activeSegmentLookup, currentTime, timedIndex]);
 
   // Computed: progress percentage
   const progress = useMemo(() => {
@@ -635,6 +656,7 @@ export function useAudioPlayer(
     };
 
     const handlePause = () => {
+      setCurrentTime(audio.currentTime);
       setIsPlaying(false);
     };
 

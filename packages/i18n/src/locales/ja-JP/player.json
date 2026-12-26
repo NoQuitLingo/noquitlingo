@@ -141,6 +141,7 @@
     "replayCount": "再生回数",
     "replayCountA11y_other": "合計 {{count}} 回再生",
     "revealFinal": "最後の再生で文脈を表示",
+    "highlightSpokenWords": "音声に合わせて単語を強調表示",
     "subtitleOffset": "字幕オフセット",
     "decreaseOffset": "字幕オフセットを小さくする",
     "resetOffset": "字幕オフセットをリセット",

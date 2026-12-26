@@ -142,6 +142,7 @@ export * from "./hooks/useReadingContentReadModel";
 export * from "./utils/readingProgressPreparation";
 export * from "./hooks/useSentenceExplainer";
 export * from "./hooks/useAudioPlayer";
+export * from "./hooks/usePodcastWordFocus";
 export * from "./hooks/usePodcastTranscriptAlignment";
 export * from "./hooks/usePodcastRecentTranscription";
 export * from "./utils/recentPodcastSegment";

@@ -79,6 +79,7 @@ export interface GlobalSettings {
   activeWordbookPhrases: string[];
   podcastSpeed: number;
   podcastProxyPlaybackEnabled: boolean;
+  podcastWordFocusEnabled: boolean;
   podcastKeymapMode: "standard" | "vim";
   focusListeningQuickMarkEnabled: boolean;
   unclearMarkAutoReplayCount: number;
@@ -131,6 +132,7 @@ export const DEFAULT_SETTINGS = {
   activeWordbookPhrases: [] as string[],
   podcastSpeed: 1.0,
   podcastProxyPlaybackEnabled: false,
+  podcastWordFocusEnabled: false,
   podcastKeymapMode: "vim" as const,
   focusListeningQuickMarkEnabled: true,
   unclearMarkAutoReplayCount: 2,
@@ -306,6 +308,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
         ? {
             ...parsed,
             betaFeaturesEnabled: parsed.betaFeaturesEnabled === true,
+            podcastWordFocusEnabled: parsed.podcastWordFocusEnabled === true,
             showLiveAssistantShortcut:
               typeof parsed.showLiveAssistantShortcut === "boolean"
                 ? parsed.showLiveAssistantShortcut

@@ -144,6 +144,7 @@
     "replayCountA11y_one": "कुल {{count}} बार चलाएँ",
     "replayCountA11y_other": "कुल {{count}} बार चलाएँ",
     "revealFinal": "अंतिम रीप्ले पर संदर्भ दिखाएँ",
+    "highlightSpokenWords": "बोले जा रहे शब्द हाइलाइट करें",
     "subtitleOffset": "सबटाइटल ऑफ़सेट",
     "decreaseOffset": "सबटाइटल ऑफ़सेट घटाएँ",
     "resetOffset": "सबटाइटल ऑफ़सेट रीसेट करें",

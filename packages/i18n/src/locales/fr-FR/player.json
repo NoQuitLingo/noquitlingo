@@ -147,6 +147,7 @@
     "replayCountA11y_many": "Relire pour un total de {{count}} lectures",
     "replayCountA11y_other": "Relire pour un total de {{count}} lectures",
     "revealFinal": "Afficher le contexte à la dernière relecture",
+    "highlightSpokenWords": "Mettre en évidence les mots prononcés",
     "subtitleOffset": "Décalage des sous-titres",
     "decreaseOffset": "Réduire le décalage des sous-titres",
     "resetOffset": "Réinitialiser le décalage des sous-titres",

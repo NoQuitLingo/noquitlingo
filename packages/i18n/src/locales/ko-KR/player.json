@@ -144,6 +144,7 @@
     "replayCountA11y_one": "총 {{count}}회 재생",
     "replayCountA11y_other": "총 {{count}}회 재생",
     "revealFinal": "마지막 재생에서 문맥 표시",
+    "highlightSpokenWords": "음성에 맞춰 단어 강조",
     "subtitleOffset": "자막 오프셋",
     "decreaseOffset": "자막 오프셋 줄이기",
     "resetOffset": "자막 오프셋 초기화",

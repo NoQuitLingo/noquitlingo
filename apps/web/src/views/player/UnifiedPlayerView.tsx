@@ -60,7 +60,11 @@ import {
   usePodcastClipPractice,
   usePodcastTranscriptAlignment,
 } from "@noquitlingo/shared";
-import type { AudioLoopReplayEvent, LookupOrigin } from "@noquitlingo/shared";
+import type {
+  AudioLoopReplayEvent,
+  AudioSegment,
+  LookupOrigin,
+} from "@noquitlingo/shared";
 import {
   mediaActivity,
   type LookupSelectionActivityState,
@@ -74,7 +78,8 @@ import {
   snapSegmentRangeToVisibilityBuckets,
   type SegmentRange,
 } from "../../components/content/shared/collocationWindow";
-import type { Collocation, ContentBlock } from "../../components/content/types";
+import type { Collocation } from "../../components/content/types";
+import { buildAudioSegments } from "./segmentText";
 
 // Import the component directly (not the class)
 import {
@@ -171,14 +176,6 @@ import type { WebAudioOwnershipLease } from "../../services/WebAudioOwnership";
 import { claimAudioWithActivity } from "../../telemetry/claimAudioWithActivity";
 import { webUsageActivity } from "../../telemetry/invitationActivity";
 import { useActiveLearning } from "../../telemetry/useActiveLearning";
-
-interface AudioSegment {
-  index: number;
-  text: string;
-  sentences: string[];
-  startTime: number;
-  endTime: number;
-}
 
 interface PodcastBehaviorTrigger {
   inputMethod?: PodcastIntensiveInputMethod;
@@ -1081,20 +1078,13 @@ function UnifiedPlayerSession({
     [getSentenceText],
   );
 
-  // Convert ContentBlocks to AudioSegments
-  const segments = useMemo(() => {
-    if (!bundle?.blocks) return [];
-    return bundle.blocks
-      .filter((block: ContentBlock) => block.type === "audio_segment")
-      .map((block: ContentBlock, idx: number) => ({
-        index: idx,
-        text: block.text || "",
-        sentences: block.sentences || [block.text || ""],
-        startTime: block.start_time || 0,
-        endTime: block.end_time || 0,
-      })) as AudioSegment[];
-  }, [bundle?.blocks]);
+  const segments = useMemo(
+    () => buildAudioSegments(bundle?.blocks, bundle?.source_type),
+    [bundle?.blocks, bundle?.source_type],
+  );
 
+  const wordFocusEnabled =
+    sourceType === "podcast" && settings.podcastWordFocusEnabled === true;
   const subtitleSyncedSegments = useMemo(() => {
     if (subtitleOffsetSeconds === 0) return segments;
     return segments.map((segment) => {
@@ -1320,6 +1310,7 @@ function UnifiedPlayerSession({
   } = useAudioPlayer({
     audioUrl: playerAudioUrl,
     segments: subtitleSyncedSegments,
+    wordFocusEnabled,
     crossOrigin: canCapturePodcastAudio ? "anonymous" : undefined,
     initialPlaybackRate: settings.podcastSpeed || 1,
     autoPlay: shouldAutoPlay,
@@ -3528,6 +3519,11 @@ function UnifiedPlayerSession({
           onCloseMenu={() => setShowSessionSettings(false)}
           onOpenShortcutMap={() => setShowHotkeyHelp(true)}
           onTranscriptVisibilityChange={handleTranscriptVisibilityChange}
+          wordFocus={{
+            enabled: wordFocusEnabled,
+            onChange: (enabled) =>
+              updateSetting("podcastWordFocusEnabled", enabled),
+          }}
           replayEnabled={unclearAutoReplayCount > 0}
           replayCount={unclearAutoReplayCount || lastEnabledReplayCount}
           revealContextOnFinalReplay={revealContextOnFinalReplay}
@@ -3639,6 +3635,7 @@ function UnifiedPlayerSession({
               }
               transcriptControlsRef={transcriptControlsRef}
               showPodcastIntensiveControls={sourceType === "podcast"}
+              wordFocusEnabled={wordFocusEnabled}
               podcastKeymapMode={settings.podcastKeymapMode || "vim"}
               podcastUnclearCount={sortedUnclearMarks.length}
               onPodcastMark={
@@ -3649,6 +3646,7 @@ function UnifiedPlayerSession({
               onVisibleSegmentRangeChange={handleVisibleSegmentRangeChange}
               segments={subtitleSyncedSegments}
               subtitleOffsetSeconds={subtitleOffsetSeconds}
+              audioRef={audioRef}
               bookmarkedSentenceKeys={bookmarkedSentenceKeys}
               getSentenceKey={getSentenceKey}
               onToggleSentenceBookmark={

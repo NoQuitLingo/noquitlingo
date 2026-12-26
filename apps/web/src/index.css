@@ -283,6 +283,34 @@
     box-shadow: 0 0 0 2px rgb(var(--color-action-primary-bg-rgb));
   }
 
+  /* The media clock, not a CSS transition, owns the outgoing word's fade. */
+  .podcast-focus-word[data-active-transcript-span] {
+    color: rgb(var(--color-text-primary-rgb));
+  }
+
+  .podcast-focus-word[data-subdued] {
+    --reading-ink: 0.8;
+    color: rgb(var(--color-text-primary-rgb) / var(--reading-ink));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .podcast-focus-word[data-subdued] {
+      --release-ink: calc(
+        (1 - var(--reading-ink)) * var(--podcast-word-release, 0)
+      );
+      color: rgb(
+        var(--color-text-primary-rgb) /
+          calc(var(--reading-ink) + var(--release-ink))
+      );
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .podcast-focus-word[data-subdued] {
+      --reading-ink: 0.88;
+    }
+  }
+
   .noquitlingo-pdf-text-layer {
     color-scheme: only light;
     text-align: initial;

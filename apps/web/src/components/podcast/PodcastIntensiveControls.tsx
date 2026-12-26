@@ -156,6 +156,7 @@ function ReplayCountControl({
 }
 
 interface PodcastSessionToolsPanelProps {
+  wordFocus?: { enabled: boolean; onChange: (enabled: boolean) => void };
   replayEnabled: boolean;
   replayCount: number;
   revealContextOnFinalReplay: boolean;
@@ -173,6 +174,7 @@ interface PodcastSessionToolsPanelProps {
 }
 
 function PodcastSessionToolsPanel({
+  wordFocus,
   replayEnabled,
   replayCount,
   revealContextOnFinalReplay,
@@ -246,6 +248,22 @@ function PodcastSessionToolsPanel({
           />
         </div>
       </section>
+
+      {wordFocus ? (
+        <section
+          data-session-tool-panel="word-focus"
+          className="flex items-center justify-between gap-4 border-t border-border px-4 py-3"
+        >
+          <p className="text-xs text-text-primary">
+            {t("player:session.highlightSpokenWords")}
+          </p>
+          <PreferenceSwitch
+            checked={wordFocus.enabled}
+            label={t("player:session.highlightSpokenWords")}
+            onChange={wordFocus.onChange}
+          />
+        </section>
+      ) : null}
 
       <section
         data-session-tool-panel="timing"

@@ -150,6 +150,7 @@
     "replayCountA11y_many": "Воспроизвести всего {{count}} раз",
     "replayCountA11y_other": "Воспроизвести всего {{count}} раза",
     "revealFinal": "Показать контекст при последнем повторе",
+    "highlightSpokenWords": "Выделять произносимые слова",
     "subtitleOffset": "Смещение субтитров",
     "decreaseOffset": "Уменьшить смещение субтитров",
     "resetOffset": "Сбросить смещение субтитров",

@@ -25,8 +25,8 @@ import {
 } from "lucide-react";
 import {
   useAudioPlayer,
-  clipTranscriptPosition,
-  splitClipTranscript,
+  PodcastWordFocusContext,
+  usePodcastWordFocus,
   PLAYBACK_RATES,
   type AudioPlayerFailure,
   type AudioSegment,
@@ -47,7 +47,10 @@ import {
   type SegmentRange,
 } from "../shared/collocationWindow";
 import { resolveBackendResourceUrl } from "../../../utils/mediaUrl";
-import { getSegmentSentences } from "../../../views/player/segmentText";
+import {
+  buildAudioSegments,
+  getSegmentSentences,
+} from "../../../views/player/segmentText";
 import { PlaybackSeekTrack } from "../../audio/PlaybackSeekTrack";
 import {
   PodcastTranscriptActionDock,
@@ -102,7 +105,8 @@ export type AudioTranscriptRevealTrigger = "pointer" | "keyboard";
 
 interface AudioSegmentBlockProps {
   segment: AudioSegment;
-  activeWord?: ContentInlineSpan[];
+  wordFocus?: ReturnType<typeof usePodcastWordFocus>;
+  wordFocusEnabled: boolean;
   isActive: boolean;
   transcriptVisibility: PodcastTranscriptVisibility;
   replayContextRevealed: boolean;
@@ -131,7 +135,8 @@ interface AudioSegmentBlockProps {
 
 const AudioSegmentBlock = memo(function AudioSegmentBlock({
   segment,
-  activeWord,
+  wordFocus,
+  wordFocusEnabled,
   isActive,
   transcriptVisibility,
   replayContextRevealed,
@@ -157,10 +162,22 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
   const transcriptMasked = transcriptVisibility === "mask";
   const transcriptVisible =
     !transcriptMasked || replayContextRevealed || manuallyRevealed;
+  const timedRow = wordFocusEnabled && Boolean(segment.timedSpans?.length);
+  const focusReading = timedRow && transcriptVisible;
   const timestampVisible = transcriptVisible;
   const maskedPeekAvailable = !transcriptVisible;
   const canLookupWords = transcriptVisible && (isActive || transcriptMasked);
   const segmentSentences = getSegmentSentences(segment);
+  const wordSpans = useMemo<ContentInlineSpan[] | undefined>(
+    () =>
+      wordFocus?.parts.map(({ start, end, index }) => ({
+        kind: "playback-word",
+        start,
+        end,
+        attributes: { index: String(index) },
+      })),
+    [wordFocus],
+  );
   const bookmarkActionLabel = t(
     bookmarked
       ? "content:audio.removeBookmark"
@@ -246,10 +263,10 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
         ${maskedPeekAvailable ? "focus-visible:ring-2 focus-visible:ring-action-primary-bg/60" : ""}
         ${
           isActive
-            ? "bg-surface-card border-s-4 border-action-primary-bg shadow-soft opacity-100 sm:scale-[1.01]"
+            ? `bg-surface-card border-s-4 border-action-primary-bg shadow-soft opacity-100 ${timedRow ? "" : "sm:scale-[1.01]"}`
             : replayContextRevealed
               ? "bg-surface-card/75 border-s-4 border-transparent opacity-100"
-              : "hover:bg-surface-raisedHover border-s-4 border-transparent opacity-70 hover:opacity-100"
+              : `hover:bg-surface-raisedHover border-s-4 border-transparent ${focusReading ? "" : "opacity-70 hover:opacity-100"}`
         }
       `}
     >
@@ -275,7 +292,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
                 aria-hidden="true"
                 className={`relative flex h-1.5 w-1.5 ${transcriptMasked ? "invisible" : ""}`}
               >
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-action-primary-bg opacity-75" />
+                <span className="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-action-primary-bg opacity-75" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-action-primary-bg" />
               </span>
             ) : null}
@@ -354,25 +371,27 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
         data-audio-segment-text="true"
         aria-hidden={!transcriptVisible || undefined}
         inert={!transcriptVisible || undefined}
-        className={`space-y-0.5 font-sans text-base leading-snug sm:text-lg ${isActive ? "text-text-primary" : "text-text-secondary"} ${!transcriptVisible ? "pointer-events-none select-none opacity-80 blur-[3px]" : ""}`}
+        className={`space-y-0.5 font-sans text-base leading-snug sm:text-lg ${isActive ? "text-text-primary" : focusReading ? "text-text-primary/80" : "text-text-secondary"} ${!transcriptVisible ? "pointer-events-none select-none opacity-80 blur-[3px]" : ""}`}
       >
         {/* Mask changes paint only: plain-text replacements wrap differently
             from SentenceBlock and invalidate the virtual list's row heights. */}
-        {segmentSentences.map((sentence: string, index: number) => (
-          <SentenceBlock
-            key={index}
-            text={sentence}
-            inlineSpans={transcriptVisible ? activeWord : undefined}
-            highlightSet={highlightSet}
-            studyWordSet={studyWordSet}
-            studyPhraseSet={studyPhraseSet}
-            wordbookPhraseSet={wordbookPhraseSet}
-            knownWords={knownWords}
-            showHighlights={showHighlights}
-            collocations={getCollocations?.(sentence)}
-            interactiveWords={canLookupWords}
-          />
-        ))}
+        <PodcastWordFocusContext.Provider value={wordFocus ?? null}>
+          {segmentSentences.map((sentence: string, index: number) => (
+            <SentenceBlock
+              key={index}
+              text={sentence}
+              inlineSpans={transcriptVisible ? wordSpans : undefined}
+              highlightSet={highlightSet}
+              studyWordSet={studyWordSet}
+              studyPhraseSet={studyPhraseSet}
+              wordbookPhraseSet={wordbookPhraseSet}
+              knownWords={knownWords}
+              showHighlights={showHighlights}
+              collocations={getCollocations?.(sentence)}
+              interactiveWords={canLookupWords}
+            />
+          ))}
+        </PodcastWordFocusContext.Provider>
       </div>
     </div>
   );
@@ -383,7 +402,8 @@ interface TranscriptViewportProps {
   transcriptScrollerRef: React.RefObject<HTMLElement | null>;
   segments: AudioSegment[];
   activeSegmentIndex: number;
-  activeWord?: ContentInlineSpan[];
+  wordFocus: ReturnType<typeof usePodcastWordFocus>;
+  wordFocusEnabled: boolean;
   visibleRange: SegmentRange | null;
   onVisibleRangeChange: (range: ListRange) => void;
   onSelectSegment: (index: number) => void;
@@ -417,7 +437,8 @@ const TranscriptViewport = memo(function TranscriptViewport({
   transcriptScrollerRef,
   segments,
   activeSegmentIndex,
-  activeWord,
+  wordFocus,
+  wordFocusEnabled,
   visibleRange,
   onVisibleRangeChange,
   onSelectSegment,
@@ -474,8 +495,9 @@ const TranscriptViewport = memo(function TranscriptViewport({
             <AudioSegmentBlock
               segment={segment}
               isActive={segment.index === activeSegmentIndex}
-              activeWord={
-                segment.index === activeSegmentIndex ? activeWord : undefined
+              wordFocusEnabled={wordFocusEnabled}
+              wordFocus={
+                segment.index === activeSegmentIndex ? wordFocus : undefined
               }
               transcriptVisibility={transcriptVisibility}
               replayContextRevealed={replayRevealedSegmentIndexes.has(
@@ -912,6 +934,7 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   segments: AudioSegment[];
   state: AudioPlayerState;
   actions: AudioPlayerActions;
+  audioRef?: React.RefObject<HTMLAudioElement | null>;
   subtitleOffsetSeconds?: number;
   /** If supplied, the caller owns failure notices. Keep only Retry here. */
   audioRecovery?: { onRetry?: () => void };
@@ -921,6 +944,7 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   onMaskedPeek?: (index: number, trigger: AudioTranscriptRevealTrigger) => void;
   transcriptControlsRef?: React.Ref<AudioTranscriptControls>;
   showPodcastIntensiveControls?: boolean;
+  wordFocusEnabled?: boolean;
   podcastKeymapMode?: PodcastKeymapMode;
   podcastUnclearCount?: number;
   onPodcastMark?: () => void;
@@ -941,6 +965,7 @@ export function AudioPlayerUI({
   segments,
   state,
   actions,
+  audioRef,
   subtitleOffsetSeconds = 0,
   audioRecovery,
   transcriptVisibility = "show",
@@ -949,6 +974,7 @@ export function AudioPlayerUI({
   onMaskedPeek,
   transcriptControlsRef,
   showPodcastIntensiveControls = false,
+  wordFocusEnabled = false,
   podcastKeymapMode = "standard",
   podcastUnclearCount = 0,
   onPodcastMark,
@@ -1135,38 +1161,32 @@ export function AudioPlayerUI({
     );
   }, [segments, state.activeSegmentIndex, state.currentTime]);
 
-  // Word offsets belong to the exact displayed sentence, regardless of provider.
-  const block = bundle?.blocks?.[state.activeSegmentIndex];
-  const timed =
-    block?.type === "audio_segment" &&
-    activeSegment?.sentences.length === 1 &&
-    block.text === activeSegment.text &&
-    block.text === activeSegment.sentences[0]
-      ? block.timed_spans
-      : undefined;
-  const parts = useMemo(
-    () =>
-      timed?.length && activeSegment
-        ? splitClipTranscript(activeSegment.text, timed)
-        : undefined,
-    [activeSegment, timed],
+  const visible =
+    transcriptVisibility === "show" ||
+    manuallyRevealedSegmentIndexes.has(state.activeSegmentIndex) ||
+    replayRevealedSegmentIndexes.has(state.activeSegmentIndex);
+  const readPosition = useCallback(
+    () => audioRef?.current?.currentTime,
+    [audioRef],
   );
-  const wordIndex = timed?.length
-    ? clipTranscriptPosition(timed, state.currentTime - subtitleOffsetSeconds)
-        .active
-    : -1;
-  const activeWord = useMemo(() => {
-    if (wordIndex < 0) return;
-    const part = parts?.find(({ spanIndex }) => spanIndex === wordIndex);
-    if (part)
-      return [
-        {
-          kind: "playback-word",
-          start: part.offset,
-          end: part.offset + part.text.length,
-        },
-      ];
-  }, [parts, wordIndex]);
+  const nextSegment = activeSegment && segments[activeSegment.index + 1];
+  const wordFocus = usePodcastWordFocus({
+    text: activeSegment?.text ?? "",
+    spans: wordFocusEnabled && visible ? activeSegment?.timedSpans : undefined,
+    nextStart: nextSegment
+      ? nextSegment.startTime - subtitleOffsetSeconds
+      : undefined,
+    // Negative offsets may have clamped the first displayed row to zero.
+    start: activeSegment?.startTime
+      ? activeSegment.startTime - subtitleOffsetSeconds
+      : 0,
+    end: (activeSegment?.endTime ?? 0) - subtitleOffsetSeconds,
+    position: state.currentTime,
+    offset: subtitleOffsetSeconds,
+    playing: state.isPlaying && !state.isLoading && !state.error,
+    rate: state.playbackRate,
+    readPosition,
+  });
 
   const activeSegmentSentenceKey = useMemo(() => {
     if (!activeSegment || !getSentenceKey) return null;
@@ -1392,7 +1412,8 @@ export function AudioPlayerUI({
                 transcriptScrollerRef={transcriptScrollerRef}
                 segments={segments}
                 activeSegmentIndex={state.activeSegmentIndex}
-                activeWord={activeWord}
+                wordFocus={wordFocus}
+                wordFocusEnabled={wordFocusEnabled}
                 visibleRange={visibleRange}
                 onVisibleRangeChange={handleVirtuosoRangeChange}
                 onSelectSegment={handleSegmentClick}
@@ -1549,18 +1570,10 @@ function AudioContentRendererComponent(props: ContentRendererProps) {
   const { onAudioPlaybackContextChange, onAudioSegmentReplay } =
     props as ContentRendererProps & AudioContextCallbacks;
 
-  // Convert ContentBlocks to AudioSegments
-  const segments: AudioSegment[] = useMemo(() => {
-    return bundle.blocks
-      .filter((block) => block.type === "audio_segment")
-      .map((block, idx) => ({
-        index: idx,
-        text: block.text || "",
-        sentences: getSegmentSentences(block),
-        startTime: block.start_time || 0,
-        endTime: block.end_time || 0,
-      }));
-  }, [bundle.blocks]);
+  const segments = useMemo(
+    () => buildAudioSegments(bundle.blocks, bundle.source_type),
+    [bundle.blocks, bundle.source_type],
+  );
 
   const handleLoopReplay = useCallback(
     (event: {
@@ -1592,7 +1605,7 @@ function AudioContentRendererComponent(props: ContentRendererProps) {
   }, []);
 
   // Audio player hook
-  const { state, actions } = useAudioPlayer({
+  const { state, actions, audioRef } = useAudioPlayer({
     audioUrl: resolveBackendResourceUrl(bundle.audio_url || "", {
       accessTokenFallback: "never",
     }),
@@ -1632,6 +1645,7 @@ function AudioContentRendererComponent(props: ContentRendererProps) {
     <AudioPlayerUI
       {...props}
       segments={segments}
+      audioRef={audioRef}
       state={state}
       actions={actions}
       onAudioSegmentReplay={onAudioSegmentReplay}

@@ -93,7 +93,15 @@ const bundle = {
     local_content_revision: "a".repeat(64),
   },
   blocks: [
-    { type: "audio_segment", text: "Listen.", start_time: 1, end_time: 4 },
+    {
+      type: "audio_segment",
+      text: "Listen.",
+      start_time: 1,
+      end_time: 4,
+      timed_spans: [
+        { text_start: 0, text_end: 6, start_ms: 1100, end_ms: 1800 },
+      ],
+    },
   ],
 };
 function retainedCore(value: {
@@ -344,6 +352,7 @@ describe("mobile player durable content and live playback", () => {
     await flush();
     expect(model.error).toBeNull();
     expect(model.segments[0].text).toBe("Listen.");
+    expect(model.segments[0].timedSpans).toEqual(bundle.blocks[0].timed_spans);
     expect(mocks.request).toHaveBeenCalledTimes(2);
     expect(
       await (await business.runtime.context()).checkpoint("audio:active"),

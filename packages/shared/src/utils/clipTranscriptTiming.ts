@@ -80,7 +80,8 @@ export function splitClipTranscript(
 export function clipTranscriptPosition(spans: ClipTimedSpans, seconds: number) {
   if (!spans?.length || !Number.isFinite(seconds))
     return { active: -1, next: -1 };
-  const ms = seconds * 1000;
+  // E.g. (11.11 - 10) * 1000 can fall just below an exact 1110 ms cue.
+  const ms = Math.round(seconds * 1_000_000) / 1000;
   let low = 0;
   let high = spans.length;
   while (low < high) {

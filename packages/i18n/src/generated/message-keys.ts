@@ -2543,6 +2543,7 @@ export const MESSAGE_KEYS = [
   "player:session.decreaseOffset",
   "player:session.focus",
   "player:session.focusListening",
+  "player:session.highlightSpokenWords",
   "player:session.increaseOffset",
   "player:session.intensive",
   "player:session.intensiveListening",

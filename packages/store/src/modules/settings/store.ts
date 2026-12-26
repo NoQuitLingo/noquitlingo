@@ -84,6 +84,7 @@ export const useSettingsStore = create<SettingsState>()(
       podcastClipShakeEnabled: true,
       podcastClipShakeStrength: DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH,
       podcastProxyPlaybackEnabled: false,
+      podcastWordFocusEnabled: false,
       podcastLiveCaptionLookaheadSeconds: 4,
       podcastKeymapMode: "vim",
       voiceId: "en-US-AndrewMultilingualNeural",
@@ -133,6 +134,8 @@ export const useSettingsStore = create<SettingsState>()(
       },
       setPodcastProxyPlaybackEnabled: (podcastProxyPlaybackEnabled) =>
         set({ podcastProxyPlaybackEnabled }),
+      setPodcastWordFocusEnabled: (podcastWordFocusEnabled) =>
+        set({ podcastWordFocusEnabled }),
       setPodcastLiveCaptionLookaheadSeconds: (
         podcastLiveCaptionLookaheadSeconds,
       ) => set({ podcastLiveCaptionLookaheadSeconds }),
@@ -210,6 +213,8 @@ export const useSettingsStore = create<SettingsState>()(
           ...supportedPersisted,
           liveAssistantModel: current.liveAssistantModel,
           betaFeaturesEnabled: supportedPersisted.betaFeaturesEnabled === true,
+          podcastWordFocusEnabled:
+            supportedPersisted.podcastWordFocusEnabled === true,
           showLiveAssistantShortcut:
             typeof supportedPersisted.showLiveAssistantShortcut === "boolean"
               ? supportedPersisted.showLiveAssistantShortcut

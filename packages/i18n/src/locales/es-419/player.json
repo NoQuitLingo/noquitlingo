@@ -147,6 +147,7 @@
     "replayCountA11y_many": "Reproducir {{count}} veces en total",
     "replayCountA11y_other": "Reproducir {{count}} veces en total",
     "revealFinal": "Revelar contexto en la última repetición",
+    "highlightSpokenWords": "Resaltar cada palabra al pronunciarse",
     "subtitleOffset": "Desfase de subtítulos",
     "decreaseOffset": "Reducir desfase de subtítulos",
     "resetOffset": "Restablecer desfase",

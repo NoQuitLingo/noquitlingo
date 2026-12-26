@@ -141,6 +141,7 @@
     "replayCount": "จำนวนครั้งที่เล่นซ้ำ",
     "replayCountA11y_other": "เล่นทั้งหมด {{count}} ครั้ง",
     "revealFinal": "แสดงบริบทในการเล่นซ้ำครั้งสุดท้าย",
+    "highlightSpokenWords": "เน้นคำที่กำลังพูด",
     "subtitleOffset": "ระยะเหลื่อมคำบรรยาย",
     "decreaseOffset": "ลดระยะเหลื่อมคำบรรยาย",
     "resetOffset": "รีเซ็ตระยะเหลื่อมคำบรรยาย",

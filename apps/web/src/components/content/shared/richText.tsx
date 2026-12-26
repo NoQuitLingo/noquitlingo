@@ -1,4 +1,5 @@
 import React from "react";
+import { PlaybackWord } from "./PlaybackWord";
 
 import type {
   ContentBlock,
@@ -93,13 +94,9 @@ function wrapSemantic(
   switch (span.kind) {
     case "playback-word":
       return (
-        <mark
-          key={key}
-          data-active-transcript-span="true"
-          className="rounded bg-action-primary-bg/20 text-inherit"
-        >
+        <PlaybackWord key={key} index={Number(attributes.index)}>
           {child}
-        </mark>
+        </PlaybackWord>
       );
     case "superscript":
       return <sup key={key}>{child}</sup>;
