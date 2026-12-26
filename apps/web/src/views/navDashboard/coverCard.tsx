@@ -23,6 +23,7 @@ interface CoverCardItem {
   coverImage?: string;
   type?: string;
   sourceType?: string;
+  showTypeLabel?: boolean;
   modeBadge?: string;
   chapterBadge?: string;
   progress?: number;
@@ -252,7 +253,8 @@ export const CoverCard = ({
       {revealOnLoad ? <CoverRevealPlaceholder /> : null}
       <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/35" />
       <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-        {(item.collectionId === "audiobook" && isAudiobook) ||
+        {item.showTypeLabel === false ||
+        (item.collectionId === "audiobook" && isAudiobook) ||
         (hideIllustratedTypeBadge && coverImage && !coverUnavailable) ? (
           <span />
         ) : (

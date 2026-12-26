@@ -1,7 +1,9 @@
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { BookOpen } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 
+import { buildContinueItems } from "./continueItems";
 import { StackedContinueCard } from "./stackedContinueCard";
 import type { ContinueItem } from "./types";
 
@@ -187,6 +189,33 @@ describe("StackedContinueCard", () => {
 
     expect(screen.queryByTestId("stacked-continue-card")).toBeNull();
     expect(container.querySelector("[data-continue-stack-layer]")).toBeNull();
+    expect(screen.getByText("Reading")).toBeVisible();
     expect(screen.getByText("Ch 1")).toBeVisible();
+  });
+
+  it("shows Comic without the redundant Visual Reading badge", async () => {
+    const runtime = await createTestI18nRuntime("en-US");
+    const [item] = buildContinueItems(
+      [
+        {
+          id: "comic:panels",
+          source_type: "comic",
+          content_id: "panels",
+          mode: "visual_reading",
+          title: "Panels",
+          path: "/comic/panels",
+        },
+      ],
+      {
+        t: (id, values) => runtime.t(id, values),
+        formatNumber: (value, options) =>
+          runtime.formatter.formatNumber(value, options),
+      },
+    );
+
+    render(<StackedContinueCard item={item} onOpen={vi.fn()} />);
+
+    expect(screen.queryByText("Visual Reading")).not.toBeInTheDocument();
+    expect(screen.getByText("Comic")).toBeVisible();
   });
 });
