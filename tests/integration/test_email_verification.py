@@ -149,7 +149,7 @@ async def test_operational_outcomes_include_initial_delivery_and_exclude_noops(
         headers=auth(tokens),
     )
     assert invalid.status_code == 400
-    now[0] += timedelta(seconds=61)
+    assert invalid.json()["params"]["retry_after_seconds"] == 0
     for _ in range(2):
         assert (
             await client.post(
@@ -277,7 +277,7 @@ async def test_malformed_http_codes_persist_backoff_without_spending_guesses(
 ):
     owner, _, client, tokens, sent, now = verification
     await owner.send(1, 0)
-    for malformed, seconds in zip(("", "12345", "abcdef"), (60, 120, 300), strict=True):
+    for malformed, seconds in zip(("", "12345", "abcdef"), (0, 60, 60), strict=True):
         invalid = await client.post(
             "/api/auth/email-verification/confirm",
             json={"code": malformed},
@@ -295,6 +295,8 @@ async def test_malformed_http_codes_persist_backoff_without_spending_guesses(
         ).json()
         assert status["verification_retry_after_seconds"] == seconds
         assert status["attempts_remaining"] == 3
+        if not seconds:
+            continue
         assert (
             await client.post(
                 "/api/auth/email-verification/confirm",
@@ -342,7 +344,7 @@ async def test_attempts_survive_restart_resend_replaces_and_expiry_is_enforced(
     owner, sessions, _, _, sent, now = verification
     await owner.send(1, 0)
     original = sent[0][1]
-    for index, seconds in enumerate((60, 120, 300)):
+    for index, seconds in enumerate((0, 60, 60)):
         with pytest.raises(ApplicationError) as failure:
             await owner.confirm(1, 0, "000000")
         assert failure.value.status_code == 400
@@ -356,12 +358,12 @@ async def test_attempts_survive_restart_resend_replaces_and_expiry_is_enforced(
     assert blocked.value.status_code == 429
     async with sessions() as db:
         assert (await db.get(User, 1)).email_verification_attempts == 3
-    # A fresh code has new guesses, but cannot erase the account's 300s wait.
+    # A fresh code has new guesses, but cannot erase the account's retry wait.
     await restarted.send(1, 0)
     with pytest.raises(ApplicationError) as still_waiting:
         await restarted.confirm(1, 0, sent[-1][1])
-    assert still_waiting.value.headers["Retry-After"] == "300"
-    now[0] += timedelta(seconds=300)
+    assert still_waiting.value.headers["Retry-After"] == "60"
+    now[0] += timedelta(seconds=60)
     await restarted.confirm(1, 0, sent[-1][1])
     async with sessions() as db:
         assert (await db.get(User, 1)).is_verified
@@ -383,10 +385,10 @@ async def test_concurrent_sends_and_guesses_are_serialized(verification):
     guesses = await asyncio.gather(
         *(owner.confirm(1, 0, "000000") for _ in range(7)), return_exceptions=True
     )
-    assert all(isinstance(result, ApplicationError) for result in guesses)
+    assert sorted(result.status_code for result in guesses) == [400, 400] + [429] * 5
     async with sessions() as db:
-        assert (await db.get(User, 1)).email_verification_attempts == 1
-        assert (await db.get(User, 1)).email_verification_failures == 1
+        assert (await db.get(User, 1)).email_verification_attempts == 2
+        assert (await db.get(User, 1)).email_verification_failures == 2
     with pytest.raises(ApplicationError):
         await owner.confirm(1, 0, sent[0][1])
 
@@ -658,13 +660,14 @@ async def test_ip_global_limits_do_not_shorten_wait_or_block_correct_codes(
     await owner.confirm(1, 0, sent[0][1])
 
 
-async def test_expired_code_consumes_no_guess_but_has_a_retry_wait(verification):
+async def test_expired_code_consumes_no_guess_but_counts_as_a_failure(verification):
     owner, sessions, _, _, sent, now = verification
     await owner.send(1, 0)
     now[0] += timedelta(minutes=10)
-    with pytest.raises(ApplicationError) as expired:
-        await owner.confirm(1, 0, sent[0][1])
-    assert expired.value.headers["Retry-After"] == "60"
+    for seconds in (0, 60):
+        with pytest.raises(ApplicationError) as expired:
+            await owner.confirm(1, 0, sent[0][1])
+        assert expired.value.headers["Retry-After"] == str(seconds)
     async with sessions() as db:
         assert (await db.get(User, 1)).email_verification_attempts == 0
 

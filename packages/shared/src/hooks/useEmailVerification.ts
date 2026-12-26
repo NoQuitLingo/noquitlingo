@@ -36,6 +36,11 @@ interface State {
   confirmFailures: number;
 }
 
+const fallbackRetrySeconds = {
+  send: [60, 120, 300],
+  confirm: [0, 60, 60],
+} as const;
+
 const deadline = (seconds: number | undefined, now: number) =>
   seconds && seconds > 0 ? now + seconds * 1000 : 0;
 
@@ -285,14 +290,15 @@ export function useEmailVerification({
               : api?.code === "auth.email.verification.unavailable"
                 ? "unavailable"
                 : "failed";
+      const waits = fallbackRetrySeconds[kind];
       const failures = Math.min(
-        3,
+        waits.length,
         (kind === "send" ? current.sendFailures : current.confirmFailures) + 1,
       );
       const seconds =
         typeof api?.params.retry_after_seconds === "number"
           ? Math.max(0, api.params.retry_after_seconds)
-          : [60, 120, 300][failures - 1]!;
+          : waits[failures - 1]!;
       const instant = Date.now();
       setNow(instant);
       setState((value) =>
@@ -301,13 +307,14 @@ export function useEmailVerification({
               ...value,
               feedback,
               ...(kind === "send"
-                ? { sendFailures: failures }
-                : { confirmFailures: failures }),
-              ...(seconds
-                ? kind === "send"
-                  ? { retryAt: deadline(seconds, instant) }
-                  : { confirmRetryAt: deadline(seconds, instant) }
-                : {}),
+                ? {
+                    sendFailures: failures,
+                    retryAt: deadline(seconds, instant),
+                  }
+                : {
+                    confirmFailures: failures,
+                    confirmRetryAt: deadline(seconds, instant),
+                  }),
               ...(attempts !== undefined
                 ? {
                     status: {

@@ -1,4 +1,5 @@
 import React from "react";
+import { AppState } from "react-native";
 import {
   act,
   fireEvent,
@@ -11,6 +12,11 @@ import {
   authService,
   REGISTRATION_CHALLENGE_MESSAGE,
 } from "@noquitlingo/api";
+import { NativeNoticeHost } from "../../components/ui/NativeNoticeHost";
+import {
+  resetNativeNoticesForTests,
+  showNativeNotice,
+} from "../../components/ui/nativeNotice";
 import {
   EmailVerificationCard,
   EmailVerificationStatus,
@@ -22,10 +28,11 @@ jest.mock(
 );
 jest.mock("lucide-react-native", () => ({
   CircleAlert: () => null,
+  RefreshCw: () => null,
   X: () => null,
 }));
 jest.mock("../../components/ui/NativeBottomSheet", () => ({
-  NativeBottomSheet: ({ children }: { children: React.ReactNode }) => children,
+  NativeBottomSheet: require("react-native").View,
 }));
 
 jest.mock("react-native-webview", () => {
@@ -35,18 +42,25 @@ jest.mock("react-native-webview", () => {
   };
 });
 
+const activeStatus = {
+  available: true,
+  is_verified: false,
+  retry_after_seconds: 0,
+  verification_retry_after_seconds: 0,
+  attempts_remaining: 3,
+  code_active: true,
+  turnstile_required: false,
+};
+
+const originalAppState = AppState.currentState;
+
 beforeEach(() => {
+  AppState.currentState = "active";
   authService.invalidateRuntime();
   authService.setSessionScope("mobile-account");
-  jest.spyOn(authService, "getEmailVerificationStatus").mockResolvedValue({
-    available: true,
-    is_verified: false,
-    retry_after_seconds: 0,
-    verification_retry_after_seconds: 0,
-    attempts_remaining: 3,
-    code_active: true,
-    turnstile_required: false,
-  });
+  jest
+    .spyOn(authService, "getEmailVerificationStatus")
+    .mockResolvedValue(activeStatus);
   jest.spyOn(authService, "sendEmailVerification").mockResolvedValue({
     is_verified: false,
     expires_in: 600,
@@ -56,7 +70,12 @@ beforeEach(() => {
     .spyOn(authService, "confirmEmailVerification")
     .mockResolvedValue({ is_verified: true });
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  AppState.currentState = originalAppState;
+  act(() => resetNativeNoticesForTests());
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
 
 it("only sends after a fresh security check, then waits for acceptance before showing code entry", async () => {
   jest.mocked(authService.getEmailVerificationStatus).mockResolvedValue({
@@ -206,7 +225,10 @@ it("provides accessible native code entry, sends and confirms without leaving Ac
   expect(input.props.keyboardType).toBe("number-pad");
   await fireEvent.changeText(input, "012 345");
   await fireEvent.press(screen.getByRole("button", { name: "Verify email" }));
-  expect(await screen.findByText("Email verified")).toBeTruthy();
+  await waitFor(() =>
+    expect(screen.queryByLabelText("Verification code")).toBeNull(),
+  );
+  expect(screen.queryByText("Email verified")).toBeNull();
   expect(authService.confirmEmailVerification).toHaveBeenCalledWith(
     "012345",
     expect.any(AbortSignal),
@@ -214,18 +236,22 @@ it("provides accessible native code entry, sends and confirms without leaving Ac
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 
-it("marks a wrong code beside the input and keeps the retry wait while editing", async () => {
-  jest.mocked(authService.confirmEmailVerification).mockRejectedValueOnce(
+it("allows immediate correction once, then keeps the second wait while editing", async () => {
+  jest.useFakeTimers();
+  const wrongCode = (remaining: number, seconds: number) =>
     new ApiError(400, "private", undefined, {
       code: "auth.email.verification.invalid",
       params: {
-        attempts_remaining: 2,
-        retry_after_seconds: 60,
+        attempts_remaining: remaining,
+        retry_after_seconds: seconds,
         code_active: true,
       },
       retryable: false,
-    }),
-  );
+    });
+  jest
+    .mocked(authService.confirmEmailVerification)
+    .mockRejectedValueOnce(wrongCode(2, 0))
+    .mockRejectedValueOnce(wrongCode(1, 60));
   const refresh = jest.fn();
   await render(
     <EmailVerificationCard
@@ -246,7 +272,117 @@ it("marks a wrong code beside the input and keeps the retry wait while editing",
   expect(refresh).not.toHaveBeenCalled();
   await fireEvent.changeText(input, "012346");
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(screen.getByRole("button", { name: /Try again in/ })).toBeDisabled();
+  await fireEvent.press(screen.getByRole("button", { name: "Verify email" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Incorrect code. Attempts left: 1",
+  );
+  await fireEvent.changeText(input, "012347");
+  await act(async () => jest.advanceTimersByTimeAsync(59_000));
+  expect(
+    screen.getByRole("button", { name: /Try again in 1s/ }),
+  ).toBeDisabled();
+  await act(async () => jest.advanceTimersByTimeAsync(1_000));
+  expect(screen.getByRole("button", { name: "Verify email" })).toBeEnabled();
+});
+
+function renderAccountWithNotices() {
+  return render(
+    <>
+      <EmailVerificationStatus
+        scope="mobile-account"
+        email="learner@example.com"
+        verified={false}
+        onVerified={jest.fn()}
+      />
+      <NativeNoticeHost />
+    </>,
+  );
+}
+
+function expectScreenNotice(message: string) {
+  const notice = screen.getByTestId("native-notice");
+  expect(notice).toHaveTextContent(message);
+  expect(screen.getByTestId("email-verification-sheet")).not.toContainElement(
+    notice,
+  );
+}
+
+it("restores the previous code automatically when a resend stalls and waits before another resend", async () => {
+  jest.useFakeTimers();
+  jest.mocked(authService.getEmailVerificationStatus).mockResolvedValue({
+    ...activeStatus,
+    turnstile_required: true,
+    turnstile_site_key: "public-key",
+    challenge_page_url: "https://app.example/auth/bot-check",
+  });
+  const preflight = jest
+    .spyOn(authService, "getSecurityRetry")
+    .mockResolvedValue({ retry_after_seconds: 0 });
+  const report = Promise.withResolvers<{ retry_after_seconds: number }>();
+  jest
+    .spyOn(authService, "reportSecurityFailure")
+    .mockReturnValue(report.promise);
+  await renderAccountWithNotices();
+  const open = () =>
+    fireEvent.press(screen.getByRole("button", { name: "Verify your email" }));
+  await open();
+  await fireEvent.changeText(
+    await screen.findByLabelText("Verification code"),
+    "012",
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Resend code" }));
+  await fireEvent(
+    await screen.findByTestId("registration-challenge-slot"),
+    "layout",
+    {
+      nativeEvent: { layout: { width: 320 } },
+    },
+  );
+  await screen.findByTestId("security-widget");
+  await act(async () => jest.advanceTimersByTimeAsync(25_000));
+  expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  expect(screen.getByLabelText("Verification code").props.value).toBe("012");
+  expect(screen.getByRole("button", { name: /Resend code in/ })).toBeDisabled();
+  expectScreenNotice("Can’t load the security check. No code sent.");
+  expect(authService.reportSecurityFailure).toHaveBeenCalledTimes(1);
+  await act(async () => report.resolve({ retry_after_seconds: 120 }));
+  await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByTestId("native-notice")).toBeNull();
+  await open();
+  expect(screen.queryByTestId("native-notice")).toBeNull();
+  expect(screen.getByLabelText("Verification code").props.value).toBe("012");
+  await act(async () => jest.advanceTimersByTimeAsync(60_000));
+  expect(screen.getByRole("button", { name: /Resend code in/ })).toBeDisabled();
+  expect(preflight).toHaveBeenCalledTimes(1);
+  await act(async () => jest.advanceTimersByTimeAsync(60_000));
+  await fireEvent.press(screen.getByRole("button", { name: "Resend code" }));
+  expect(await screen.findByTestId("registration-challenge-slot")).toBeTruthy();
+  expect(authService.sendEmailVerification).not.toHaveBeenCalled();
+});
+
+it("shows one screen-level failure outside the sheet without replaying it on reopen", async () => {
+  jest
+    .mocked(authService.confirmEmailVerification)
+    .mockRejectedValueOnce(new TypeError("transport"));
+  await renderAccountWithNotices();
+  const open = () =>
+    fireEvent.press(screen.getByRole("button", { name: "Verify your email" }));
+  await open();
+  await fireEvent.changeText(
+    await screen.findByLabelText("Verification code"),
+    "012345",
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Verify email" }));
+  await waitFor(() => expectScreenNotice("Couldn’t verify your email."));
+  expect(screen.queryByRole("alert")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+  await open();
+  expect(screen.queryByTestId("native-notice")).toBeNull();
+  expect(screen.getByLabelText("Verification code").props.value).toBe("012345");
+  expect(screen.getByRole("button", { name: "Verify email" })).toBeEnabled();
+  await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+  act(() => showNativeNotice({ message: "Saved" }));
+  expect(screen.getByTestId("native-notice")).toHaveTextContent("Saved");
 });
 
 it("uses the send button to recheck unavailable email delivery", async () => {

@@ -206,8 +206,10 @@ strings or implicit email-based account linking are accepted.
 Use `GET /api/auth/email-verification/status`,
 `POST /api/auth/email-verification/send`, and
 `POST /api/auth/email-verification/confirm`. Codes have six digits, expire after
-**10 minutes**, and allow **3 guesses per issued code**. Failed code checks and
-resends have independent **60 → 120 → 300 second** waits, capped at 300 seconds.
+**10 minutes**, and allow **3 guesses per issued code**. After the first failed
+check, the user can **retry immediately**. Each subsequent failure requires a
+**60-second** wait.
+Resends use a separate **60 → 120 → 300 second** schedule, capped at 300 seconds.
 A new code replaces the old one and has three guesses, but does not clear the
 account's outstanding verification wait or broader failure history. Expired or
 malformed codes consume no wrong-code guess. The initial attempt has no artificial
@@ -234,7 +236,7 @@ not a replay of its proof at another endpoint. The existing widget action remain
 `registration`. `GET /api/auth/security-retry` restores security waits;
 `POST /api/auth/security-retry` accepts a JSON widget-failure report and can only
 add a wait, never grant proof or account access. Signup and security failures use
-the same progressive schedule. Reports during an existing wait do not extend it.
+the same schedule as resends. Reports during an existing wait do not extend it.
 An explicit self-host bot-check opt-out ignores these security waits.
 
 A failed or uncertain delivery still consumes the send limit. A code that arrives

@@ -22,6 +22,7 @@ import {
 } from "@noquitlingo/api";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { RetryIconButton } from "../ui/RetryIconButton";
+import { dismissNativeNotice, showNativeNotice } from "../ui/nativeNotice";
 
 // Registering onOpenWindow makes WKWebView cancel targetless navigation natively.
 const ignoreNewWindow = () => undefined;
@@ -36,7 +37,7 @@ export function RegistrationChallenge({
   origin,
   onToken,
   onCancelSend,
-  resending = false,
+  onResendWait,
   preflightOnly = false,
   pauseSeconds = 0,
 }: {
@@ -45,7 +46,8 @@ export function RegistrationChallenge({
   origin?: string;
   onToken: (token: string | null) => void;
   onCancelSend?: () => void;
-  resending?: boolean;
+  /** Restore the previous code without discarding the resend deadline. */
+  onResendWait?: (seconds: number) => void;
   /** Check the first-party retry deadline without opening the third-party widget. */
   preflightOnly?: boolean;
   pauseSeconds?: number;
@@ -113,6 +115,30 @@ export function RegistrationChallenge({
     }, 25_000);
     return () => clearTimeout(timeout);
   }, [preparing, frameUrl, security.failure]);
+  const failureMessage =
+    layout?.url === url
+      ? "auth:verification.securityFailed"
+      : "auth:verification.securityUnavailable";
+  // Forward a new or extended deadline, not each tick. The form outlives the
+  // sheet and its WebView, including when the failure report is still pending.
+  const previousWait = useRef(0);
+  useLayoutEffect(() => {
+    if (security.blocked && retrySeconds > previousWait.current)
+      onResendWait?.(retrySeconds);
+    previousWait.current = retrySeconds;
+  }, [onResendWait, retrySeconds, security.blocked]);
+  const notifyFailure =
+    !!onCancelSend &&
+    security.blocked === "failed" &&
+    (!preflightOnly || !!onResendWait);
+  useEffect(() => {
+    if (!notifyFailure) return;
+    const id = showNativeNotice({
+      message: { id: failureMessage },
+      tone: "warning",
+    });
+    return () => dismissNativeNotice(id);
+  }, [notifyFailure, failureMessage]);
   if (preflightOnly) return null;
   const failDocument = () => {
     if (!frameUrl || activeDocument.current !== frameUrl) return;
@@ -144,40 +170,27 @@ export function RegistrationChallenge({
   ) : null;
   if (onCancelSend && (showFailure || retryLabel)) {
     return (
-      <View className="gap-2">
-        {showFailure && security.blocked !== "waiting" ? (
-          <Text accessibilityRole="alert" className="text-status-error-fg">
-            {t(
-              layout?.url === url
-                ? "auth:verification.securityFailed"
-                : "auth:verification.securityUnavailable",
-            )}
-          </Text>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canRetry }}
-          disabled={!canRetry}
-          onPress={retryCheck}
-          className="min-h-12 items-center justify-center rounded-xl px-4 py-3"
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !canRetry }}
+        disabled={!canRetry}
+        onPress={retryCheck}
+        className="min-h-12 items-center justify-center rounded-xl px-4 py-3"
+        style={{
+          backgroundColor: canRetry
+            ? colors.action.primaryBg
+            : colors.surface.subtle,
+        }}
+      >
+        <Text
+          className="text-center font-semibold"
           style={{
-            backgroundColor: canRetry
-              ? colors.action.primaryBg
-              : colors.surface.subtle,
+            color: canRetry ? colors.action.primaryFg : colors.text.secondary,
           }}
         >
-          <Text
-            className="text-center font-semibold"
-            style={{
-              color: canRetry ? colors.action.primaryFg : colors.text.secondary,
-            }}
-          >
-            {retryLabel ?? t("auth:register.botCheck.retry")}
-          </Text>
-        </Pressable>
-        {/* Only a resend has an earlier code to go back to. */}
-        {resending ? cancelSend : null}
-      </View>
+          {retryLabel ?? t("auth:register.botCheck.retry")}
+        </Text>
+      </Pressable>
     );
   }
   return (

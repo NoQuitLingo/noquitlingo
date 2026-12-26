@@ -184,32 +184,6 @@ it("retries an Android connection error once, before the widget opens", async ()
   expect(onToken).not.toHaveBeenCalledWith(expect.any(String));
 });
 
-it("bounds a stalled resend but still lets the user return to their code", async () => {
-  jest.useFakeTimers();
-  const cancel = jest.fn();
-  await render(
-    <RegistrationChallenge
-      settings={settings}
-      attempt={0}
-      onToken={jest.fn()}
-      onCancelSend={cancel}
-      resending
-    />,
-  );
-  await measure(320);
-  await screen.findByTestId("registration-challenge-webview");
-  await act(async () => {
-    jest.advanceTimersByTime(25_000);
-  });
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    "Can’t load the security check. No code sent.",
-  );
-  expect(authService.reportSecurityFailure).toHaveBeenCalledTimes(1);
-  expect(screen.queryByTestId("registration-challenge-webview")).toBeNull();
-  await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
-  expect(cancel).toHaveBeenCalledTimes(1);
-});
-
 it.each(["ios", "android"] as const)(
   "allows only existing about:srcdoc subframes on %s",
   async (platform) => {

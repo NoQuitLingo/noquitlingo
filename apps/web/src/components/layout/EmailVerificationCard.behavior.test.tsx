@@ -157,8 +157,8 @@ describe("email verification account controls", () => {
       } else {
         await waitFor(() =>
           expect(
-            screen.getByRole("button", { name: /Verify email 1 min/ }),
-          ).toBeDisabled(),
+            screen.getByRole("button", { name: "Verify email" }),
+          ).toBeEnabled(),
         );
         expect(screen.getByLabelText("Verification code")).toHaveValue(
           "012345",

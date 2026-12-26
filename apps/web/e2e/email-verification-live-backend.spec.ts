@@ -9,7 +9,7 @@ test.skip(
   "Run through the owned email-verification pytest browser node",
 );
 test.use({ trace: "off", video: "off", screenshot: "off" });
-// Includes the server's real 60-second wrong-code cooldown and cold Vite loads.
+// Allow for cold Vite loads and the second browser context.
 test.setTimeout(190_000);
 
 const homePaths = ["/api/content/continue", "/api/content/source-summary"];
@@ -161,9 +161,8 @@ test("signup verifies email and opens Home without a reload or retry", async ({
       "This code is invalid or expired.",
     );
     await expect(page.getByText(/Guesses remaining/)).toHaveCount(0);
-    await expect(verify).toBeDisabled();
+    await expect(verify).toBeEnabled();
     await input.fill(code!);
-    await expect(verify).toBeEnabled({ timeout: 68_000 });
     await verify.click();
     await assertHomeReady(page, "signup");
     expect(prematureHomeReads).toEqual([]);
