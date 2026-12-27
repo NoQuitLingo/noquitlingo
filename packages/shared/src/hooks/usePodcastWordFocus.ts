@@ -237,10 +237,14 @@ export function usePodcastWordFocus({
   nextStart?: number;
   reduceMotion?: boolean;
 }) {
-  const focus = useMemo(
-    () => prepareFocus(text, spans, start, end),
-    [text, spans, start, end],
-  );
+  const focus = useMemo(() => {
+    const row = prepareFocus(text, spans, start, end);
+    // Paint the incoming word on the first commit. Waiting for the layout
+    // effect adds a second native text pass that can outlast a short word.
+    // Clock inputs only seed new rows. The effect keeps the same store live.
+    row?.update(position - offset, nextStart, reduceMotion);
+    return row;
+  }, [text, spans, start, end]);
   useLayoutEffect(() => {
     if (!focus) return;
     const sync = (seconds: number) => {

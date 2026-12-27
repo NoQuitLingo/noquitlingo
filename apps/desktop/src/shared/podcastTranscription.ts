@@ -1,8 +1,14 @@
-export type PodcastModelId = "nano" | "full";
+export type PodcastModelId =
+  | "nano"
+  | "full"
+  | "faster-whisper-large-v3"
+  | "fun-asr-nano-2512"
+  | "qwen3-asr-1.7b";
 export type PodcastDevice = { id: string; name: string };
 export type PodcastDevicePreferences = {
   provider: "cloud" | "device";
-  model: PodcastModelId;
+  /** A retired or unreadable selection requires an explicit new choice. */
+  model: PodcastModelId | null;
   /** auto, cpu, or a hardware identifier reported by the native engine. */
   hardware: string;
 };

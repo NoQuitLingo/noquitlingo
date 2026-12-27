@@ -11,7 +11,7 @@ import { loadDesktopTs } from "./test-helpers/typescript-runtime.mjs";
 async function fixture(t, fetch, statfs = files.statfs) {
   const directory = await files.mkdtemp(path.join(tmpdir(), "podcast-models-"));
   t.after(() => files.rm(directory, { recursive: true, force: true }));
-  const { PodcastModels, modelCatalog } = loadDesktopTs(
+  const { PodcastModels, modelCatalog, modelsOverlap } = loadDesktopTs(
     "main/podcastTranscription/models.ts",
     {
       "node:crypto": crypto,
@@ -22,11 +22,20 @@ async function fixture(t, fetch, statfs = files.statfs) {
     { URL, fetch },
   );
   // Substitute the three bytes "abc" only in this test's isolated module.
-  Object.assign(modelCatalog.nano, {
+  const tiny = {
     bytes: 3,
     sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-  });
-  return { directory, models: new PodcastModels(directory) };
+  };
+  for (const { model, dependencies } of Object.values(modelCatalog)) {
+    Object.assign(model, tiny);
+    for (const file of Object.values(dependencies)) Object.assign(file, tiny);
+  }
+  return {
+    directory,
+    models: new PodcastModels(directory),
+    modelCatalog,
+    modelsOverlap,
+  };
 }
 
 const signal = new AbortController().signal;
@@ -43,7 +52,7 @@ test("only explicit installs fetch, follow anonymous HF redirects and publish ve
     return new Response(Readable.from([Buffer.from("a"), Buffer.from("bc")]));
   });
   assert.equal((await models.status())[0].installed, false);
-  await assert.rejects(models.verifiedPath("nano", signal));
+  await assert.rejects(models.verifiedModel("nano", signal));
   assert.equal(requests.length, 0);
   const progress = [];
   await models.install("nano", signal, (received) => progress.push(received));
@@ -54,13 +63,54 @@ test("only explicit installs fetch, follow anonymous HF redirects and publish ve
   assert.equal(requests[1], cdn);
   assert.deepEqual(progress, [1, 3]);
   assert.equal((await models.status())[0].installed, true);
-  const file = await models.verifiedPath("nano", signal);
+  const { modelPath: file } = await models.verifiedModel("nano", signal);
   await files.writeFile(file, "abd");
-  await assert.rejects(models.verifiedPath("nano", signal));
+  await assert.rejects(models.verifiedModel("nano", signal));
   assert.equal((await models.status())[0].installed, false);
   await models.remove("nano");
   await assert.rejects(files.stat(file), { code: "ENOENT" });
   assert.equal(requests.length, 2);
+});
+
+test("verified aligner files are installed atomically, shared and retained until the last consumer is removed", async (t) => {
+  const id = "qwen3-asr-1.7b";
+  let corrupt = true;
+  const requests = [];
+  const { directory, models, modelCatalog, modelsOverlap } = await fixture(
+    t,
+    async (url) => {
+      requests.push(url);
+      return new Response(
+        corrupt && url.includes("tokenizer.json") ? "bad" : "abc",
+      );
+    },
+  );
+  await assert.rejects(models.install(id, signal, () => {}));
+  assert.deepEqual(await files.readdir(directory), []);
+  corrupt = false;
+  const progress = [];
+  await models.install(id, signal, (received) => progress.push(received));
+  assert.deepEqual(progress, [3, 6, 9]);
+  const {
+    dependencies: { weights },
+  } = await models.verifiedModel(id, signal);
+  // A second consumer is modeled only in this loader's isolated catalog.
+  modelCatalog.full.dependencies = modelCatalog[id].dependencies;
+  assert.equal(modelsOverlap(id, "full"), true);
+  assert.equal(modelsOverlap(id, "fun-asr-nano-2512"), false);
+  requests.length = 0;
+  await models.install("full", signal, () => {});
+  assert.equal(requests.length, 1);
+  await models.remove("full");
+  await models.verifiedModel(id, signal);
+  await files.writeFile(weights, "bad");
+  await assert.rejects(models.verifiedModel(id, signal));
+  assert.equal(
+    (await models.status()).find((m) => m.id === id).installed,
+    false,
+  );
+  await models.remove(id);
+  assert.deepEqual(await files.readdir(directory), []);
 });
 
 test("invalid transfers and cancellation leave a working model and no partials", async (t) => {
@@ -84,7 +134,7 @@ test("invalid transfers and cancellation leave a working model and no partials",
     models.install("nano", controller.signal, () => controller.abort()),
     { name: "AbortError" },
   );
-  await models.verifiedPath("nano", signal);
+  await models.verifiedModel("nano", signal);
   assert.equal(
     (await files.stat(installed, { bigint: true })).ino,
     original.ino,
@@ -116,7 +166,13 @@ test("rejects paths and insufficient disk space before downloading", async (t) =
     bavail: 0,
     bsize: 4096,
   }));
-  await assert.rejects(models.remove("../nano"), /Invalid model ID/);
+  for (const id of [
+    "../nano",
+    "toString",
+    "qwen3-aligner-0.6b.safetensors",
+    ["nano"],
+  ])
+    await assert.rejects(models.remove(id), /Invalid model ID/);
   await assert.rejects(
     models.install("nano", signal, () => {}),
     /disk space/,

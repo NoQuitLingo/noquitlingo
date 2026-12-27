@@ -11,7 +11,14 @@ import type {
 } from "../../shared/podcastTranscription";
 import type { DesktopLocalDataStore } from "../localDataStore";
 import { isDesktopPathAllowed } from "../pathSecurity";
-import { PodcastModels, modelCatalog, type ModelId } from "./models";
+import {
+  PodcastModels,
+  modelCatalog,
+  modelBytes,
+  modelId,
+  modelsOverlap,
+  type ModelId,
+} from "./models";
 import { listDevices, transcribe } from "./engine";
 import { readAudioIndex, resolveAudio } from "./audio";
 import {
@@ -22,10 +29,6 @@ import {
   versionFor,
 } from "./results";
 
-function modelId(value: unknown) {
-  if (value !== "nano" && value !== "full") throw new Error("Invalid model");
-  return value;
-}
 function episodeId(value: unknown): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1)
     throw new Error("Invalid episode");
@@ -88,7 +91,11 @@ export function registerPodcastTranscription(options: {
   ) {
     const { scope, hardware, model, requestId, episodeId: id } = job;
     requireOwner(scope);
-    if (active || changes.has(model) || removals.has(id))
+    if (
+      active ||
+      [...changes.keys()].some((id) => modelsOverlap(model, id)) ||
+      removals.has(id)
+    )
       throw new Error("Already busy");
     const controller = new AbortController();
     active = { job, controller };
@@ -110,11 +117,11 @@ export function registerPodcastTranscription(options: {
       const generation = await store.generation(scope);
       if (!generation) throw new Error("Unavailable local owner");
       const file = await audio();
-      const modelPath = await models.verifiedPath(model, signal);
+      const verified = await models.verifiedModel(model, signal);
       check();
       const transcript = await transcribe(
         file.path,
-        modelPath,
+        verified,
         hardware,
         signal,
         (device) => {
@@ -184,16 +191,19 @@ export function registerPodcastTranscription(options: {
       case "install":
       case "removeModel": {
         const id = modelId(arg);
-        if (changes.has(id) || active?.job.model === id)
+        if (
+          [...changes.keys()].some((changed) => modelsOverlap(changed, id)) ||
+          (active && modelsOverlap(active.job.model, id))
+        )
           throw new Error("Model busy");
         const change = new AbortController();
         changes.set(id, change);
         try {
           if (action === "removeModel") return await models.remove(id);
+          const total = modelBytes(id);
           let last = 0;
           await models.install(id, change.signal, (received) => {
-            if (received !== modelCatalog[id].bytes && Date.now() - last < 150)
-              return;
+            if (received !== total && Date.now() - last < 150) return;
             last = Date.now();
             send({ type: "install", model: id, received });
           });

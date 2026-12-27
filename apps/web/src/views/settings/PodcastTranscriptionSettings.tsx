@@ -19,16 +19,12 @@ import {
   resolveWebActionFailure,
 } from "../../utils/actionFailureReporting";
 import {
+  podcastModelNames as modelNames,
   setPodcastDevicePreferences,
   usePodcastDevicePreferences,
   type PodcastDevicePreferences,
 } from "../../utils/devicePodcast";
 import { Select, SettingsRow } from "./SettingsControls";
-
-const modelNames = {
-  nano: "Cohere Transcribe 2.0 Nano",
-  full: "Cohere Transcribe 2.0",
-};
 
 // A multi-GB download can outlive the Settings route. Reattach to its completion
 // rather than offering a second install when the user comes back.
@@ -239,7 +235,10 @@ function DeviceOptions({
   };
 
   const gpus =
-    devices.items?.filter(({ id }) => id !== "cpu" && id !== "auto") ?? [];
+    preferences.model === "faster-whisper-large-v3"
+      ? []
+      : (devices.items?.filter(({ id }) => id !== "cpu" && id !== "auto") ??
+        []);
   const hardwareTitle = t("settings:web.podcast.transcription.hardware");
   return (
     <>
@@ -263,6 +262,7 @@ function DeviceOptions({
           ) : (
             models.items.map(({ id, installed, bytes }) => {
               const name = modelNames[id];
+              const cpuOnly = id === "faster-whisper-large-v3";
               const downloading = install?.model === id;
               const progress = downloading ? install.received / bytes : 0;
               return (
@@ -278,6 +278,10 @@ function DeviceOptions({
                       name="podcast-transcription-model"
                       aria-label={name}
                       className="size-4 shrink-0 accent-action-primary-bg"
+                      disabled={
+                        cpuOnly &&
+                        !["cpu", "auto"].includes(preferences.hardware)
+                      }
                       checked={preferences.model === id}
                       onChange={() => save({ model: id })}
                     />
@@ -289,13 +293,25 @@ function DeviceOptions({
                         {name}
                       </bdi>
                       <span className="flex flex-wrap items-center gap-x-2 text-xs text-text-muted">
-                        {!downloading && (
+                        {!downloading && (id === "nano" || id === "full") && (
                           <span>
                             {t(
                               id === "nano"
                                 ? "desktop:firstRun.recommended"
                                 : "settings:web.podcast.transcription.accuracy",
                             )}
+                          </span>
+                        )}
+                        <span>
+                          {t(
+                            id === "fun-asr-nano-2512"
+                              ? "settings:web.podcast.transcription.tokenTiming"
+                              : "settings:web.podcast.transcription.wordTiming",
+                          )}
+                        </span>
+                        {cpuOnly && (
+                          <span>
+                            {t("settings:web.podcast.transcription.cpuOnly")}
                           </span>
                         )}
                         <span>{formatter.formatFileSize(bytes)}</span>

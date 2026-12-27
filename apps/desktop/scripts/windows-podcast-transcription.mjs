@@ -176,7 +176,20 @@ async function checkInterruptedReplacement(page, owner, path) {
   assert.equal(restored, before);
 }
 
-async function checkPlayback(page) {
+async function generateFromDownloads(page) {
+  await page.goto(new URL("/podcast/downloads", page.url()).href);
+  await page
+    .getByRole("button", {
+      name: "Generate transcript for intensive listening",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("button", { name: /Click to enter intensive listening/ })
+    .waitFor({ timeout: 180_000 });
+}
+
+async function checkPlayback(page, { firstPlayback = false } = {}) {
   await page.waitForLoadState("domcontentloaded");
   await page.goto(new URL(`/player/podcast/${episodeId}`, page.url()).href);
   const row = page.locator('[data-audio-segment-index="2"]');
@@ -188,13 +201,38 @@ async function checkPlayback(page) {
   if (await show.isVisible()) await show.click();
   await row.waitFor();
   assert.match(await row.innerText(), /street was almost empty/i);
-  await row.locator("[data-audio-segment-time]").click();
-  await page.waitForFunction(() => {
-    const time = Number(
-      document.querySelector('[aria-label="Seek audio"]')?.value,
-    );
-    return time >= 6 && time < 11;
+  const sessionTools = page.getByRole("button", { name: "Session tools" });
+  await sessionTools.click();
+  const wordFocus = page.getByRole("switch", {
+    name: "Highlight spoken words",
   });
+  if (firstPlayback) {
+    assert.equal(await wordFocus.getAttribute("aria-checked"), "false");
+    await wordFocus.click();
+  }
+  assert.equal(
+    await wordFocus.getAttribute("aria-checked"),
+    "true",
+    "Word highlighting must stay enabled across offline restarts",
+  );
+  await sessionTools.click();
+
+  // Clear any restored position before starting real playback. From zero,
+  // playing through cannot reach this sentence within the seek deadline.
+  const seek = page.locator('input[aria-label="Seek audio"]:enabled');
+  await seek.press("Home");
+  assert.equal(await seek.inputValue(), "0");
+  await row.locator("[data-audio-segment-time]").click();
+  await page.waitForFunction(
+    () => {
+      const time = Number(
+        document.querySelector('[aria-label="Seek audio"]')?.value,
+      );
+      return time >= 6 && time < 11;
+    },
+    undefined,
+    { timeout: 3000 },
+  );
   await row
     .locator("[data-active-transcript-span]")
     .first()
@@ -205,11 +243,29 @@ export async function verifyOfflineTranscription(withClient, area, models) {
   const profile = mkdtempSync(join(area, "podcast-"));
   const modelDirectory = join(profile, "podcast-models");
   mkdirSync(modelDirectory);
-  for (const id of ["nano", "full"])
-    copyFileSync(
-      join(models, `${id}.gguf`),
-      join(modelDirectory, `${id}.gguf`),
+  const extraEngines = process.argv.includes("--podcast-engines")
+    ? [
+        ["faster-whisper-large-v3", "Faster Whisper large-v3"],
+        ["fun-asr-nano-2512", "Fun-ASR-Nano-2512"],
+        ["qwen3-asr-1.7b", "Qwen3-ASR 1.7B + Qwen3 Forced Aligner 0.6B"],
+      ]
+    : [];
+  const files = ["nano.gguf", "full.gguf"];
+  if (extraEngines.length)
+    files.push(
+      "large-v3.model.bin",
+      "large-v3.config.json",
+      "large-v3.vocabulary.json",
+      "silero-vad-v6.2.gguf",
+      "fun-asr-nano-2512.gguf",
+      "fun-asr-nano-2512.ctc.onnx",
+      "fun-asr-nano-2512.tiktoken",
+      "qwen3-asr-1.7b.gguf",
+      "qwen3-aligner-0.6b.safetensors",
+      "qwen3-aligner-0.6b.tokenizer.json",
     );
+  for (const file of files)
+    copyFileSync(join(models, file), join(modelDirectory, file));
   const path = join(profile, "episode.mp3");
   copyFileSync(
     join(
@@ -267,7 +323,7 @@ export async function verifyOfflineTranscription(withClient, area, models) {
           await page
             .getByRole("group", { name, exact: true })
             .getByText("Installed", { exact: true })
-            .waitFor();
+            .waitFor({ timeout: 120_000 });
         }
         await page
           .getByRole("group", { name: "Hardware", exact: true })
@@ -276,16 +332,7 @@ export async function verifyOfflineTranscription(withClient, area, models) {
         await page.getByRole("button", { name: "CPU", exact: true }).click();
         await fixture.close();
         online = false;
-        await page.goto(new URL("/podcast/downloads", page.url()).href);
-        await page
-          .getByRole("button", {
-            name: "Generate transcript for intensive listening",
-            exact: true,
-          })
-          .click();
-        await page
-          .getByRole("button", { name: /Click to enter intensive listening/ })
-          .waitFor({ timeout: 120_000 });
+        await generateFromDownloads(page);
         await checkInterruptedReplacement(page, owner, path);
         if (process.argv.includes("--podcast-gpu")) await checkGpu(page, owner);
         await page.evaluate(() =>
@@ -304,7 +351,7 @@ export async function verifyOfflineTranscription(withClient, area, models) {
     for (const model of ["nano", "full"]) {
       await withClient(
         async (page) => {
-          await checkPlayback(page);
+          await checkPlayback(page, { firstPlayback: previous === undefined });
           const result = await page.evaluate(async ({ scope, episodeId }) => {
             const api = window.noQuitLingoDesktop.podcastTranscription;
             const { revision, segments } = await api.read(scope, episodeId);
@@ -341,6 +388,86 @@ export async function verifyOfflineTranscription(withClient, area, models) {
         },
         profile,
         settings,
+      );
+    }
+    // Cohere is now uninstalled and its transcript removed. Select the other
+    // engines through Settings; none may borrow word times from a prior job.
+    for (const [id, name] of extraEngines) {
+      await withClient(
+        async (page) => {
+          await page.waitForLoadState("domcontentloaded");
+          await page.goto(new URL("/settings", page.url()).href);
+          const device = page.getByRole("button", {
+            name: "On this device",
+            exact: true,
+          });
+          await device.click();
+          const row = page.getByRole("group", { name, exact: true });
+          await row
+            .getByText(
+              id === "fun-asr-nano-2512" ? "Token timing" : "Word timing",
+            )
+            .waitFor({ timeout: 120_000 });
+          await row.getByText("Installed", { exact: true }).waitFor();
+          await row.getByRole("radio").check();
+          await generateFromDownloads(page);
+          const result = await page.evaluate(
+            async ({ scope, episodeId, id }) => {
+              const api = window.noQuitLingoDesktop.podcastTranscription;
+              const saved = await api.read(scope, episodeId);
+              await api.removeModel(id);
+              return saved;
+            },
+            { ...owner, id },
+          );
+          assert.notEqual(result.revision, previous);
+          previous = result.revision;
+          assert.equal(result.segments.length, 9);
+          const spans = result.segments.flatMap((s) => s.timed_spans);
+          // Decoder wording can differ ("stop" vs "let up"). Require one
+          // span per spoken term on this English fixture, not a reference count.
+          assert.equal(spans.length, result.text.trim().split(/\s+/u).length);
+          assert(spans.length >= 60);
+          assert(
+            spans.every(
+              (span, i) =>
+                span.start_ms >= (spans[i - 1]?.end_ms ?? 0) &&
+                span.end_ms > span.start_ms &&
+                span.end_ms <= result.durationMs,
+            ),
+          );
+          assert.equal(
+            spans.filter((s, i) => i && s.start_ms - spans[i - 1].end_ms > 800)
+              .length,
+            8,
+          );
+          assert.match(result.segments[8].text, /waited for the rain/i);
+        },
+        profile,
+        settings,
+      );
+      await withClient(
+        async (page) => {
+          await page.waitForLoadState("domcontentloaded");
+          await page.goto(new URL("/settings", page.url()).href);
+          const radio = page.getByRole("radio", { name, exact: true });
+          await radio.waitFor({ timeout: 120_000 });
+          assert(await radio.isChecked());
+          await checkPlayback(page);
+          await page.evaluate(
+            ({ scope, episodeId }) =>
+              window.noQuitLingoDesktop.podcastTranscription.removeTranscript(
+                scope,
+                episodeId,
+              ),
+            owner,
+          );
+        },
+        profile,
+        settings,
+      );
+      console.log(
+        `Packaged podcast transcription: ${name} offline generation, restart, seeking and timed speech passed.`,
       );
     }
     assert(

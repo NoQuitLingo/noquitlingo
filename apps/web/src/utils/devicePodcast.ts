@@ -1,7 +1,18 @@
 import { useSyncExternalStore } from "react";
-import type { PodcastDevicePreferences } from "../../../desktop/src/shared/podcastTranscription";
+import type {
+  PodcastDevicePreferences,
+  PodcastModelId,
+} from "../../../desktop/src/shared/podcastTranscription";
 
 export type { PodcastDevicePreferences };
+
+export const podcastModelNames = {
+  nano: "Cohere Transcribe 2.0 Nano",
+  full: "Cohere Transcribe 2.0",
+  "faster-whisper-large-v3": "Faster Whisper large-v3",
+  "fun-asr-nano-2512": "Fun-ASR-Nano-2512",
+  "qwen3-asr-1.7b": "Qwen3-ASR 1.7B + Qwen3 Forced Aligner 0.6B",
+} satisfies Record<PodcastModelId, string>;
 
 // Device choices are deliberately not part of the synced user settings.
 const storageKey = "noquitlingo.podcast.transcription.v1";
@@ -11,7 +22,7 @@ const defaults: PodcastDevicePreferences = {
   hardware: "auto",
 };
 const unavailable: PodcastDevicePreferences = {
-  ...defaults,
+  model: null,
   provider: "device",
   hardware: "unavailable",
 };
@@ -32,12 +43,15 @@ export function getPodcastDevicePreferences(): PodcastDevicePreferences {
       raw === null ? defaults : JSON.parse(raw);
     if (
       (value.provider === "cloud" || value.provider === "device") &&
-      (value.model === "nano" || value.model === "full") &&
       typeof value.hardware === "string" &&
       value.hardware.length > 0 &&
       value.hardware.length <= 128
     ) {
-      snapshot = value;
+      snapshot =
+        typeof value.model === "string" &&
+        Object.hasOwn(podcastModelNames, value.model)
+          ? value
+          : { ...value, model: null };
       previous = raw;
       return snapshot;
     }

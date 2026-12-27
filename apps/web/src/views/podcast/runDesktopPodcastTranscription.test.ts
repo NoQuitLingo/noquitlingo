@@ -152,6 +152,16 @@ describe("private on-device podcast transcription", () => {
     expect(runPodcastLocalTranscriptionFlow).not.toHaveBeenCalled();
   });
 
+  it("does not use installed Full or Cloud when the selected local engine is missing", async () => {
+    const { device, request, resolveAudio } = prepare();
+    setPodcastDevicePreferences({ model: "qwen3-asr-1.7b" });
+    await expect(runDesktopPodcastTranscription(input())).rejects.toThrow();
+    expect(device.start).not.toHaveBeenCalled();
+    expect(resolveAudio).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    expect(ensure).not.toHaveBeenCalled();
+  });
+
   it("revalidates a requested download, never starts with a partial file, and allows a retry", async () => {
     const { device, resolveAudio, job } = prepare();
     resolveAudio

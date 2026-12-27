@@ -956,17 +956,31 @@ async function run() {
     await window.keyboard.press("Space");
     await waitForEpisodeAudioPaused(false);
 
-    await window
-      .locator('[data-audio-segment-index="0"] span[data-word]')
-      .first()
-      .waitFor({ state: "visible", timeout: 5000 });
     const activeTranscriptSegment = window.locator(
       '[data-audio-segment-active="true"]',
     );
+    await activeTranscriptSegment
+      .locator('[data-word="analytics"]')
+      .waitFor({ state: "visible", timeout: 5000 });
+    const activeWord = activeTranscriptSegment.locator(
+      "[data-active-transcript-span]",
+    );
     assert.equal(
-      await activeTranscriptSegment
-        .locator("[data-active-transcript-span]")
-        .innerText({ timeout: 5000 }),
+      await activeWord.count(),
+      0,
+      "The first timed word should not be highlighted by default",
+    );
+    const sessionTools = window.getByRole("button", { name: "Session tools" });
+    await sessionTools.click();
+    const wordFocus = window.getByRole("switch", {
+      name: "Highlight spoken words",
+    });
+    assert.equal(await wordFocus.getAttribute("aria-checked"), "false");
+    await wordFocus.click();
+    assert.equal(await wordFocus.getAttribute("aria-checked"), "true");
+    await sessionTools.click();
+    assert.equal(
+      await activeWord.innerText({ timeout: 5000 }),
       "Analytics",
       "Server-provided word times should follow the seek back to the first sentence",
     );

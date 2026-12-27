@@ -13,6 +13,9 @@ const gpu = { id: "vulkan:1", name: "NVIDIA GeForce RTX 4070" };
 const models = [
   { id: "nano", bytes: 512 * 1024 ** 2, installed: false },
   { id: "full", bytes: 2 * 1024 ** 3, installed: true },
+  { id: "faster-whisper-large-v3", bytes: 3089595801, installed: false },
+  { id: "fun-asr-nano-2512", bytes: 1155710369, installed: false },
+  { id: "qwen3-asr-1.7b", bytes: 4032006426, installed: false },
 ];
 
 afterEach(() => {
@@ -54,6 +57,7 @@ it("saves explicit model and GPU choices without downloading or falling back whe
   await user.click(screen.getByRole("radio", { name: full }));
   await user.click(screen.getByRole("button", { name: "Auto" }));
   await user.click(screen.getByRole("button", { name: gpu.name }));
+  expect(screen.getByRole("radio", { name: /Faster Whisper/ })).toBeDisabled();
   view.unmount();
   api.devices.mockResolvedValue([]);
   mount();
@@ -72,6 +76,33 @@ it("saves explicit model and GPU choices without downloading or falling back whe
   await user.click(screen.getByRole("button", { name: "Cloud" }));
   expect(screen.queryByRole("radio", { name: full })).toBeNull();
   expect(getPodcastDevicePreferences().provider).toBe("cloud");
+});
+
+it("shows timing and hardware limits and retains each engine choice without auto-installing", async () => {
+  const { user, api, view, mount } = await setup();
+  expect(
+    within(screen.getByRole("group", { name: nano })).getByText("Word timing"),
+  ).toBeVisible();
+  for (const [name, id] of [
+    ["Faster Whisper large-v3", "faster-whisper-large-v3"],
+    ["Fun-ASR-Nano-2512", "fun-asr-nano-2512"],
+    ["Qwen3-ASR 1.7B + Qwen3 Forced Aligner 0.6B", "qwen3-asr-1.7b"],
+  ]) {
+    const row = within(screen.getByRole("group", { name }));
+    expect(
+      row.getByText(
+        id === "fun-asr-nano-2512" ? "Token timing" : "Word timing",
+      ),
+    ).toBeVisible();
+    if (id === "faster-whisper-large-v3")
+      expect(row.getByText("CPU only")).toBeVisible();
+    await user.click(row.getByRole("radio"));
+    expect(getPodcastDevicePreferences().model).toBe(id);
+  }
+  view.unmount();
+  mount();
+  expect(await screen.findByRole("radio", { name: /Qwen3-ASR/ })).toBeChecked();
+  expect(api.install).not.toHaveBeenCalled();
 });
 
 it("tracks only the chosen model's progress, reattaches on return, and cancels without a failure notice", async () => {

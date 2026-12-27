@@ -1,12 +1,12 @@
 import { utilityProcess } from "electron";
 import { join } from "node:path";
 import { toTimedTranscript } from "./timing";
+import type { PodcastModels } from "./models";
 import type { PodcastDevice } from "../../shared/podcastTranscription";
 
-type Run = {
+type Run = Awaited<ReturnType<PodcastModels["verifiedModel"]>> & {
   type: "transcribe";
   hardware: string;
-  modelPath: string;
   audioPath: string;
 };
 type Reply =
@@ -44,7 +44,7 @@ function invoke(
     ),
   );
   const child = utilityProcess.fork(join(directory, "utility.mjs"), [], {
-    env,
+    env: { ...env, ORT_DISABLE_TELEMETRY: "1" },
     cwd: directory,
     stdio: "ignore",
     serviceName: "Podcast transcription",
@@ -91,12 +91,23 @@ export async function listDevices(signal: AbortSignal) {
 
 export async function transcribe(
   audioPath: string,
-  modelPath: string,
+  model: Awaited<ReturnType<PodcastModels["verifiedModel"]>>,
   hardware: string,
   signal: AbortSignal,
   onRunning: (device: string) => void,
 ) {
-  const request: Run = { type: "transcribe", audioPath, modelPath, hardware };
+  if (
+    model.id === "faster-whisper-large-v3" &&
+    hardware !== "auto" &&
+    hardware !== "cpu"
+  )
+    throw new Error("Unsupported Whisper hardware");
+  const request: Run = {
+    ...model,
+    type: "transcribe",
+    audioPath,
+    hardware,
+  };
   let actual: string | undefined;
   const running = (device: string) => {
     actual = device;

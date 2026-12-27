@@ -85,7 +85,7 @@ export async function runPodcastDeviceTranscription(
   if (!current() || !isSurfaceCurrent()) return false;
   const models = await api.models();
   if (!current() || !isSurfaceCurrent()) return false;
-  if (!models.some((item) => item.id === model && item.installed))
+  if (!model || !models.some((item) => item.id === model && item.installed))
     throw new PodcastModelNotInstalledError();
   if (currentRequest || restricted()) throw new Error();
 

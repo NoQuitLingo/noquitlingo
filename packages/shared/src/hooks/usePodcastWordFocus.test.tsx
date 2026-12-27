@@ -17,7 +17,9 @@ const spans = [
 const rendered = vi.fn();
 const Run = memo(function Run({ index }: { index: number }) {
   const tone = usePodcastWordTone(index);
-  rendered(index);
+  React.useLayoutEffect(() => {
+    rendered(index, tone);
+  });
   return <span>{tone} </span>;
 });
 function Sentence(props: {
@@ -55,6 +57,10 @@ it("bridges only tiny gaps, follows offset/rate changes and releases the timer o
   const readPosition = vi.fn(() => clock);
   const props = { position: clock, offset: 10, rate: 1, spans, readPosition };
   const { container, rerender, unmount } = render(<Sentence {...props} />);
+  // The short opening word must already be present on the first commit.
+  expect(rendered.mock.calls.find(([index]) => index === 0)?.[1]).toBe(
+    "spoken",
+  );
   expect(container.textContent?.trim()).toBe("spoken quiet quiet");
   rendered.mockClear();
   clock = 11.1;
@@ -67,7 +73,7 @@ it("bridges only tiny gaps, follows offset/rate changes and releases the timer o
     vi.advanceTimersByTime(16);
   });
   expect(container.textContent?.trim()).toBe("quiet spoken quiet");
-  expect(rendered).not.toHaveBeenCalledWith(2);
+  expect(rendered).not.toHaveBeenCalledWith(2, expect.anything());
   rerender(<Sentence {...props} rate={2} />);
   clock = 11.2;
   act(() => {

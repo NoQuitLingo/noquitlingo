@@ -2,6 +2,7 @@
 import { copyFileSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { createRequire, findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
+import { buildEngines } from "./build-podcast-engines.mjs";
 
 if (process.platform !== "win32" && process.argv.includes("--for-package")) {
   process.exit(0);
@@ -44,10 +45,20 @@ function stagePackage(name, version, files, from = import.meta.url) {
 
 // Never leave stale backend DLLs in the directory scanned by ggml.
 rmSync(output, { recursive: true, force: true });
-for (const file of ["utility.mjs", "decode.mjs"]) {
+for (const file of [
+  "utility.mjs",
+  "decode.mjs",
+  "inference.mjs",
+  "alignment.mjs",
+  "whisper.mjs",
+  "fbank.mjs",
+  "funasr.mjs",
+]) {
   copy(join(source, "native", file), join(output, file));
 }
 copy(join(source, "MODEL-NOTICES.txt"), join(output, "MODEL-NOTICES.txt"));
+
+await buildEngines(join(source, "native"), output);
 
 const version = devDependencies["transcribe-cpp"];
 const binding = stagePackage("transcribe-cpp", version, [

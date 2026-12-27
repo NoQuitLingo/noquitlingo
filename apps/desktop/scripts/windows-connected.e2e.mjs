@@ -36,6 +36,15 @@ const provider = "node_modules/@transcribe-cpp/win32-x64-cpu-vulkan";
 for (const file of [
   "utility.mjs",
   "decode.mjs",
+  "inference.mjs",
+  "alignment.mjs",
+  "whisper.mjs",
+  "funasr.mjs",
+  "fbank.mjs",
+  "qwen-aligner.dll",
+  "podcast-whisper.dll",
+  "node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime.dll",
+  "node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node",
   "MODEL-NOTICES.txt",
   "node_modules/@koromix/koffi-win32-x64/win32_x64/koffi.node",
   `${provider}/transcribe.dll`,
@@ -44,7 +53,16 @@ for (const file of [
 ]) {
   assert(existsSync(join(worker, file)), `Missing transcriber file: ${file}`);
 }
-assert(!files(resources).some((file) => /\.gguf$/i.test(file)));
+assert(
+  !files(resources).some((file) =>
+    /\.(gguf|safetensors|tiktoken)$|large-v3\.model\.bin$/i.test(file),
+  ),
+);
+assert(
+  !files(worker).some((file) =>
+    /\.(onnx|pyd|py|whl)$|python.*\.dll$/i.test(file),
+  ),
+);
 
 // Check the Windows filter against the installed updater graph, not a second
 // copy of its allowlist. Notice-only directories are not runtime packages.

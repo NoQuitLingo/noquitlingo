@@ -2,8 +2,15 @@
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { recognizePodcast } from "./inference.mjs";
+import { whisper } from "./whisper.mjs";
 
 const port = process.parentPort;
+const isModelPath = (value) =>
+  typeof value === "string" &&
+  /^[a-z]:[\\/][^:\0]+\.(gguf|bin|json|safetensors|tiktoken|onnx)$/i.test(
+    value,
+  );
 
 function prepareWindows(koffi, provider) {
   const kernel = koffi.load("kernel32.dll");
@@ -81,6 +88,16 @@ async function loadEngine() {
     if (!realpathSync.native(entry).startsWith(join(modules, name) + "\\"))
       throw new Error("Unexpected binding");
   }
+  for (const file of [
+    "qwen-aligner.dll",
+    "podcast-whisper.dll",
+    "node_modules/onnxruntime-node",
+    "node_modules/onnxruntime-common",
+  ]) {
+    const local = join(import.meta.dirname, file);
+    if (realpathSync.native(local) !== local)
+      throw new Error("Redirected native dependency");
+  }
   // Its import configures Koffi's worker stack. This MUST precede any koffi.load,
   // including kernel32 and the decoder. No ASR DLL loads until version() below.
   const engine = await import("transcribe-cpp");
@@ -103,7 +120,7 @@ async function loadEngine() {
   engine.setLogHandler(null);
   if (engine.version().version !== "0.6.0")
     throw new Error("Unexpected engine");
-  return engine;
+  return { engine, koffi };
 }
 
 function hardwareId(device) {
@@ -122,7 +139,7 @@ function deviceName(device) {
 port.once("message", async ({ data }) => {
   let code = "runtime";
   try {
-    const engine = await loadEngine();
+    const { engine, koffi } = await loadEngine();
     const devices = await engine.getAvailableBackendsAsync();
     // A UUID is not guaranteed unique. Never bind an ambiguous or stale selection.
     const exact = new Map();
@@ -140,8 +157,8 @@ port.once("message", async ({ data }) => {
     }
     if (
       data?.type !== "transcribe" ||
-      typeof data.modelPath !== "string" ||
-      !/^[a-z]:[\\/][^:\0]+\.gguf$/i.test(data.modelPath)
+      !isModelPath(data.modelPath) ||
+      !Object.values(data.dependencies).every(isModelPath)
     ) {
       throw new Error("Invalid job");
     }
@@ -155,6 +172,22 @@ port.once("message", async ({ data }) => {
     const { decodePodcast, SAMPLE_RATE } = await import("./decode.mjs");
     const pcm = decodePodcast(audioPath);
     code = "runtime";
+    if (data.id === "faster-whisper-large-v3") {
+      if (
+        !modelPath.endsWith(".model.bin") ||
+        (hardware !== "auto" && hardware !== "cpu")
+      )
+        throw new Error("Invalid Whisper request");
+      port.postMessage({ type: "running", device: "CPU" });
+      code = "inference";
+      const result = await whisper(engine, koffi, pcm, data);
+      port.postMessage({
+        type: "result",
+        durationMs: Math.ceil((pcm.length * 1000) / SAMPLE_RATE),
+        result,
+      });
+      return;
+    }
     const options = hardware === "auto" ? { backend: "auto" } : { device };
     const model = await engine.TranscribeModel.load(modelPath, options).catch(
       (error) => {
@@ -175,18 +208,7 @@ port.once("message", async ({ data }) => {
         throw new Error("Device changed");
       port.postMessage({ type: "running", device: deviceName(actual) });
       code = "inference";
-      const { text, words, timestampKind, aborted, truncated } =
-        await model.transcribe(pcm, {
-          timestamps: "word",
-          transcriptStyle: "verbatim",
-        });
-      result = {
-        text,
-        words: words.map(({ text, t0Ms, t1Ms }) => ({ text, t0Ms, t1Ms })),
-        timestampKind,
-        aborted,
-        truncated,
-      };
+      result = await recognizePodcast(koffi, model, pcm, data);
     } finally {
       model.dispose();
     }

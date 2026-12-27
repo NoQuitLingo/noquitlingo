@@ -47,6 +47,7 @@ cross-platform desktop runtime contracts.
 - Cloud and self-hosted connections use the native API transport. Downloads follow its active account, not the pending sign-in origin. The local renderer never proxies `/api`. Linked MDX/MDD dictionaries, native downloads and client caches do not require Python.
 - Local-Only and its recovery tools are unavailable. Cloud podcast transcription requires a server publisher URL offer. The separate [on-device provider](podcast-transcription-deployment-modes.md#on-device-transcription-on-windows-x64) uses downloaded audio, not a server job, upload or configurable ASR endpoint.
 - `build:podcast-transcriber` stages the pinned Windows x64 CPU/Vulkan libraries, Koffi, utility entry point and notices in `resources/podcast-transcriber/win32-x64`, outside ASAR. Keep the Windows optional packages installed at build time. Do not add model weights to the installer.
+- [Native adapter build](../../apps/desktop/scripts/build-podcast-engines.mjs): install MSVC x64 with CMake/Ninja and Rust 1.98.1. Pinned CTranslate2 CPU sources (including ruy) and Microsoft ONNX Runtime Node archives are cached by SHA-256 under `.tmp/podcast-native`. Only verified archives are reused. Build Whisper statically without MKL, CUDA or a Python wheel, and compile the Rust aligner as a separate DLL. Stage only ONNX Runtime's CPU binding and JavaScript; keep telemetry disabled before loading it. Run the [packaged gate](desktop-e2e-automation.md#packaged-windows-acceptance) after changes.
 
 ### Development and sidecar packages
 

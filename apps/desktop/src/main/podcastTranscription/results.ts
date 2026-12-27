@@ -19,6 +19,7 @@ type Version = {
   sourceRevision: string;
   conversionRevision: string;
   helperVersion: string;
+  dependencies?: Record<string, string>;
 };
 type Manifest = Record<string, Version>;
 type Store = Pick<DesktopLocalDataStore, "query" | "apply">;
@@ -153,6 +154,12 @@ export async function replaceResult(
       sourceRevision: model.sourceRevision,
       conversionRevision: model.conversionRevision,
       helperVersion: model.helperVersion,
+      dependencies: Object.fromEntries(
+        Object.entries(model.dependencies).map(([role, file]) => [
+          role,
+          file.sha256,
+        ]),
+      ),
     };
     partIds(episode, sha, parts).forEach((part, i) => {
       upserts.push(record(part, revision, raw.slice(i * size, (i + 1) * size)));
