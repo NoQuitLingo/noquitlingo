@@ -16,11 +16,14 @@ permissions:
   contents: read
 
 jobs:
-  windows-update:
+  desktop-source:
     if: >-
       (github.event_name == 'push' && github.event.created) ||
       (github.event_name == 'workflow_dispatch' && inputs.target == 'windows')
-    runs-on: windows-latest
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.source.outputs.version }}
+      tag: ${{ steps.source.outputs.tag }}
     steps:
       - name: Require release tags to belong to the default branch
         if: github.event_name == 'push'
@@ -48,6 +51,18 @@ jobs:
       - name: Check desktop tag, source version and release notes
         id: source
         run: uv run scripts/build_update_manifest.py desktop --check
+
+  windows-update:
+    needs: desktop-source
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
@@ -78,7 +93,7 @@ jobs:
       - name: Verify unsigned installer and stage update bundle
         shell: pwsh
         env:
-          EXPECTED_VERSION: ${{ steps.source.outputs.version }}
+          EXPECTED_VERSION: ${{ needs.desktop-source.outputs.version }}
         run: |
           $installers = @(Get-ChildItem -LiteralPath apps/desktop/release -Filter '*.exe' -File)
           if ($installers.Count -ne 1) {
@@ -97,12 +112,152 @@ jobs:
       - name: Upload verified Windows update bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ github.event_name == 'push' && 'update' || 'rehearsal' }}-${{ steps.source.outputs.tag }}
+          name: ${{ github.event_name == 'push' && 'update' || 'rehearsal' }}-${{ needs.desktop-source.outputs.tag }}
           path: ${{ runner.temp }}/update/
           if-no-files-found: error
           archive: true
           compression-level: 0
           retention-days: 7
+
+  macos-dmg:
+    needs: desktop-source
+    if: github.repository == 'NoQuitLingo/noquitlingo' && github.event_name == 'push' && github.event.created
+    runs-on: macos-26
+    environment: macos-release
+    timeout-minutes: 90
+    outputs:
+      artifact: ${{ steps.stage.outputs.name }}
+    env:
+      DMG: noquitlingo-desktop-${{ needs.desktop-source.outputs.version }}-mac-arm64.dmg
+      UV_MANAGED_PYTHON: "true"
+      UV_PYTHON: "3.13.15"
+    steps:
+      - name: Recheck the approved tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$(uname -m)" == arm64 ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          enable-cache: false
+
+      - name: Prepare dependencies and build before importing the identity
+        env:
+          VITE_NOQUITLINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update
+          pnpm install --frozen-lockfile
+          uv sync --locked --no-default-groups
+          uv pip install pyinstaller==6.22.3
+          pnpm --filter @noquitlingo/desktop build
+          pnpm --filter @noquitlingo/desktop build:mdict
+          pnpm --filter @noquitlingo/web build
+
+      - name: Import Developer ID into a temporary keychain
+        id: signing
+        uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
+        with:
+          keychain: ${{ runner.temp }}/noquitlingo
+          p12-file-base64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+
+      - name: Sign native helpers, application and disk image
+        working-directory: apps/desktop
+        env:
+          IDENTITIES: ${{ steps.signing.outputs.identities }}
+        run: |
+          set -euo pipefail
+          export CSC_KEYCHAIN="$RUNNER_TEMP/noquitlingo.keychain"
+          trap 'security lock-keychain "$CSC_KEYCHAIN"' EXIT
+          identity=$(jq -er 'select(length == 1) | .[0] | select(.name | startswith("Developer ID Application: "))' <<< "$IDENTITIES")
+          echo "::add-mask::$(jq -r .name <<< "$identity")"
+          CSC_NAME=$(jq -er '.hash | select(test("^[0-9A-F]{40}$"))' <<< "$identity")
+          echo "::add-mask::$CSC_NAME"
+          echo "CSC_NAME=$CSC_NAME" >> "$GITHUB_ENV"
+          export CSC_NAME
+          unset IDENTITIES
+          node scripts/build-sidecar-backend.mjs --mac-release
+          codesign --force --timestamp --options runtime --keychain "$CSC_KEYCHAIN" --sign "$CSC_NAME" resources/mdict/darwin/arm64/mdict-host
+          pnpm exec electron-builder --config electron-builder.mac-release.yml --mac dmg --arm64 --publish never
+          codesign --verify --strict -R="anchor apple generic and certificate leaf = H\"$CSC_NAME\"" "release/$DMG"
+
+      - name: Notarize the signed DMG and staple Apple's ticket
+        working-directory: apps/desktop/release
+        env:
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keydir=$(mktemp -d "$RUNNER_TEMP/notary.XXXXXXXX")
+          trap 'rm -rf "$keydir"' EXIT
+          printf '%s' "${APPLE_API_KEY_BASE64:?Missing App Store Connect key}" | base64 --decode > "$keydir/AuthKey.p8"
+          unset APPLE_API_KEY_BASE64
+          xcrun notarytool submit "$DMG" --wait --timeout 35m --output-format json \
+            --key "$keydir/AuthKey.p8" --key-id "${APPLE_API_KEY_ID:?}" --issuer "${APPLE_API_ISSUER:?}" > "$keydir/result.json"
+          jq -er 'if .status == "Accepted" then .status else error("Notarization not accepted: \(.status)") end' "$keydir/result.json"
+          xcrun stapler staple "$DMG"
+
+      - name: Verify Gatekeeper, the copied app and packaged services
+        id: stage
+        working-directory: apps/desktop
+        run: |
+          bash scripts/verify-macos-release.sh --release
+          mkdir "$RUNNER_TEMP/macos"
+          mv "release/$DMG" "$RUNNER_TEMP/macos/"
+          cd "$RUNNER_TEMP/macos"
+          shasum -a 256 "$DMG" > "$DMG.sha256"
+          echo "name=macos-arm64-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - name: Stage only the verified DMG and its final checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.stage.outputs.name }}
+          path: ${{ runner.temp }}/macos/
+          if-no-files-found: error
+          archive: true
+          compression-level: 0
+          retention-days: 1
+
+  draft-macos-release:
+    needs: macos-dmg
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Create a draft only, without checking out or executing release code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.macos-dmg.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT"
+          version=${GITHUB_REF_NAME#desktop-v}
+          dmg="noquitlingo-desktop-$version-mac-arm64.dmg"
+          sha256sum "$dmg" | cmp - "$dmg.sha256"
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "$GITHUB_REF_NAME" <<< "$tags"; then
+            echo '::error::A release or draft already exists for this tag. Nothing was replaced.'
+            exit 1
+          fi
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+          flags=(--draft --verify-tag --latest=false)
+          if [[ "$version" == *-beta.* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" "$dmg" "$dmg.sha256" --repo "$GITHUB_REPOSITORY" \
+            "${flags[@]}" --title "NoQuitLingo Desktop $version" \
+            --notes "macOS (Apple Silicon): Developer ID signed and notarized. Source: $GITHUB_SHA."
 
   verified-linux-release:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'linux'

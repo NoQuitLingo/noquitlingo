@@ -1,0 +1,15 @@
+extends: ./electron-builder.yml
+mac:
+  type: distribution
+  forceCodeSigning: true
+  hardenedRuntime: true
+  # Submit the outer DMG, not the intermediate app, to Apple's notary service.
+  notarize: false
+  # Preserve these helpers' own signatures instead of granting Electron entitlements.
+  signIgnore:
+    - /Contents/Resources/backend/noquitlingo-(backend|dictionary-service)$
+    - /Contents/Resources/mdict/darwin/arm64/mdict-host$
+dmg:
+  sign: true
+  # A pre-stapling blockmap would no longer describe the final download.
+  writeUpdateInfo: false
