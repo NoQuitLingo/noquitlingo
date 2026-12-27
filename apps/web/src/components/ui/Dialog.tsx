@@ -71,7 +71,7 @@ interface DialogProps {
 interface DialogButtonProps {
   children: ReactNode;
   onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
-  variant?: "primary" | "danger" | "secondary" | "ghost";
+  variant?: "primary" | "danger" | "secondary" | "tonal" | "ghost";
   disabled?: boolean;
 }
 
@@ -219,7 +219,9 @@ export const DialogButton = ({
     primary:
       "bg-action-primary-bg text-action-primary-fg enabled:hover:bg-action-primary-bgHover enabled:active:bg-action-primary-bgPressed",
     danger:
-      "bg-status-error-fg/10 text-status-error-fg enabled:hover:bg-status-error-fg/20 enabled:active:bg-status-error-fg/30 border border-status-error-fg/20",
+      "bg-action-destructive-bgHover text-action-destructive-fg enabled:hover:bg-action-destructive-bgPressed enabled:active:bg-action-destructive-bgPressed",
+    tonal:
+      "border border-border bg-action-secondary-bg text-action-secondary-fg enabled:hover:bg-action-secondary-bgHover enabled:active:bg-action-secondary-bgPressed",
     secondary:
       "border border-border-input bg-surface-card text-text-primary enabled:hover:bg-surface-raisedHover enabled:active:bg-action-secondary-bgHover",
     ghost:
@@ -257,6 +259,27 @@ export const ConfirmDialog = ({
   cancelDisabled = confirmDisabled,
 }: ConfirmDialogProps) => {
   const { t } = useI18n();
+  const destructive = confirmVariant === "danger";
+  const actions = (
+    <>
+      <DialogButton
+        variant={destructive ? "tonal" : "ghost"}
+        onClick={onCancel}
+        disabled={cancelDisabled}
+      >
+        {cancelText ?? t("common:actions.cancel")}
+      </DialogButton>
+      <DialogButton
+        variant={confirmVariant}
+        disabled={confirmDisabled}
+        onClick={() => {
+          void onConfirm();
+        }}
+      >
+        {confirmText ?? t("common:actions.confirm")}
+      </DialogButton>
+    </>
+  );
 
   return (
     <Dialog
@@ -266,24 +289,11 @@ export const ConfirmDialog = ({
       title={title}
       closeDisabled={cancelDisabled}
       footer={
-        <>
-          <DialogButton
-            variant="ghost"
-            onClick={onCancel}
-            disabled={cancelDisabled}
-          >
-            {cancelText ?? t("common:actions.cancel")}
-          </DialogButton>
-          <DialogButton
-            variant={confirmVariant}
-            disabled={confirmDisabled}
-            onClick={() => {
-              void onConfirm();
-            }}
-          >
-            {confirmText ?? t("common:actions.confirm")}
-          </DialogButton>
-        </>
+        destructive ? (
+          <div className="compact-dialog-pair">{actions}</div>
+        ) : (
+          actions
+        )
       }
     >
       {message}

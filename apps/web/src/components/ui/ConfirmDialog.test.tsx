@@ -83,7 +83,11 @@ describe("ConfirmDialog", () => {
       description: "This removes the saved session on this device.",
     });
     expect(dialog.getAttribute("data-dialog-presentation")).toBe("compact");
-    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    const remove = screen.getByRole("button", { name: "Delete" });
+    expect(cancel.classList.contains("bg-action-secondary-bg")).toBe(true);
+    expect(remove.classList.contains("text-action-destructive-fg")).toBe(true);
+    await userEvent.click(remove);
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(nativeConfirm).not.toHaveBeenCalled();
