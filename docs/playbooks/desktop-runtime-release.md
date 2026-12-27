@@ -142,10 +142,12 @@ clearing are separate operations.
   `desktop-vX.Y.Z-beta.N` tag against the default branch, source version and
   release notes before starting Windows x64, Linux amd64 and the protected
   Apple Silicon build. Approve macOS signing in `macos-release`. After all
-  three builds pass, a separate job verifies the installers and creates one
-  **draft** GitHub Release. Review the draft and publish manually. A tag does
-  not publish a release or activate an update. Manual Windows or Linux runs
-  rehearse only the selected target and do not create a draft.
+  three builds pass, a separate job verifies and attests the EXE, stapled DMG
+  and DEB. The provenance record is public. Only the draft job can write a
+  release; it rechecks the installers against the attested checksums. Review
+  the **draft** and publish manually. A tag does not publish a release or
+  activate an update. Manual Windows or Linux runs rehearse only the selected
+  target and create neither attestations nor drafts.
 - Linux CI requires repository variable
   `LUMORALINGO_DESKTOP_LINUX_MAINTAINER=Name <email@example.com>` and fails
   clearly when it is absent. Never commit a private developer email as a

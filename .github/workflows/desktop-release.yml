@@ -135,8 +135,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$(uname -m)" == arm64 ]]
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+          [[ "$(uname -m)" == arm64 ]] || { echo '::error::Expected an ARM64 macOS runner'; exit 1; }
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]] || { echo '::error::Release tag no longer matches the source revision'; exit 1; }
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -153,7 +153,7 @@ jobs:
         env:
           VITE_NOQUITLINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
         run: |
-          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo '::error::Checked out the wrong source revision'; exit 1; }
           rustup toolchain install 1.98.1 --profile minimal --no-self-update
           pnpm install --frozen-lockfile
           uv sync --locked --no-default-groups
@@ -306,15 +306,21 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'push' && 7 || 1 }}
 
-  draft-desktop-release:
+  attest-desktop:
     needs: [windows-update, macos-dmg, verified-linux-release]
     if: github.event_name == 'push' && github.event.created
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       actions: read
-      contents: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
     steps:
-      - name: Verify the three installers and create one draft without checking out code
+      - &verify-desktop
+        name: Download and verify the final desktop installers without checking out code
+        id: verify
         env:
           GH_TOKEN: ${{ github.token }}
           MAC_ARTIFACT: ${{ needs.macos-dmg.outputs.artifact }}
@@ -344,7 +350,36 @@ jobs:
             echo '::error::A release or draft already exists for this tag. Nothing was replaced.'
             exit 1
           fi
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]] || { echo '::error::Release tag no longer matches the source revision'; exit 1; }
+          printf 'version=%s\nexe=%s\ndmg=%s\ndeb=%s\n' "$version" "$exe" "$dmg" "$deb" >> "$GITHUB_ENV"
+          digest=$(sha256sum "windows/$exe.sha256" "macos/$dmg.sha256" "linux/$deb.sha256" | sha256sum)
+          echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Attest Windows, stapled macOS and Linux installers
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            windows/${{ env.exe }}
+            macos/${{ env.dmg }}
+            linux/${{ env.deb }}
+
+  draft-desktop-release:
+    needs: [attest-desktop, macos-dmg]
+    if: github.event_name == 'push' && github.event.created
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - *verify-desktop
+      - name: Create one draft only for the attested installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTESTED: ${{ needs.attest-desktop.outputs.digest }}
+          VERIFIED: ${{ steps.verify.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ -n "$ATTESTED" && "$VERIFIED" == "$ATTESTED" ]] || { echo '::error::Installer digest differs from the attested build'; exit 1; }
           flags=(--draft --verify-tag --latest=false)
           if [[ "$version" == *-beta.* ]]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
