@@ -990,6 +990,12 @@ test("podcast downloads lists offline episodes and removes a download", async ({
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Delete downloaded episode" }).click();
+  const removal = page.getByRole("dialog", {
+    name: "Delete download?",
+    exact: true,
+  });
+  await expect(removal).toContainText("Downloaded Context Episode");
+  await removal.getByRole("button", { name: "Remove", exact: true }).click();
 
   await expect(page.getByText("No downloaded episodes")).toBeVisible();
   await expect(
@@ -1021,9 +1027,13 @@ test("podcast playlists can delete an existing playlist and create a new one", a
   await page
     .getByRole("button", { name: "Delete playlist Focused Listening" })
     .click();
-  await page
-    .getByRole("button", { name: "Confirm delete playlist Focused Listening" })
-    .click();
+  const deletion = page.getByRole("dialog", {
+    name: "Delete Focused Listening?",
+    exact: true,
+  });
+  await expect(deletion).toBeVisible();
+  expect(deletes).toEqual([]);
+  await deletion.getByRole("button", { name: "Delete", exact: true }).click();
 
   await expect.poll(() => deletes).toEqual(["pl-existing"]);
   await expect(page.getByText("No playlists yet")).toBeVisible();

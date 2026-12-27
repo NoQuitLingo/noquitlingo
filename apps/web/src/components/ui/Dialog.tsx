@@ -83,6 +83,8 @@ interface ConfirmDialogProps {
   message: ReactNode;
   confirmText?: ReactNode;
   cancelText?: ReactNode;
+  /** Override only when an explicit decline differs from dismissal. */
+  onCancel?: () => void;
   confirmVariant?: "primary" | "danger";
   confirmDisabled?: boolean;
   cancelDisabled?: boolean;
@@ -249,6 +251,7 @@ export const ConfirmDialog = ({
   message,
   confirmText,
   cancelText,
+  onCancel = onClose,
   confirmVariant = "primary",
   confirmDisabled = false,
   cancelDisabled = confirmDisabled,
@@ -266,7 +269,7 @@ export const ConfirmDialog = ({
         <>
           <DialogButton
             variant="ghost"
-            onClick={onClose}
+            onClick={onCancel}
             disabled={cancelDisabled}
           >
             {cancelText ?? t("common:actions.cancel")}

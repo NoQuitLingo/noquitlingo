@@ -1,5 +1,12 @@
 import type { ReactNode } from "react";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +15,7 @@ import { podcastPlaylistsLocalResource } from "@noquitlingo/shared/local-data";
 import type { ClientReadCache } from "@noquitlingo/shared/client-cache";
 import {
   createPodcastBusinessFixture,
+  localOperationCommand,
   podcastTestCache,
   type PodcastBusinessFixture,
 } from "./testing/localPodcastFixture";
@@ -25,19 +33,6 @@ vi.mock("@noquitlingo/api", async (original) => ({
 }));
 vi.mock("../../components/podcast/PodcastLayout", () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-}));
-vi.mock("../../components/podcast/PodcastPlaylistRailRow", () => ({
-  default: ({
-    onOpenPlaylist,
-    playlist,
-  }: {
-    onOpenPlaylist: (playlist: { id: string; name: string }) => void;
-    playlist: { id: string; name: string };
-  }) => (
-    <button type="button" onClick={() => onOpenPlaylist(playlist)}>
-      Open {playlist.name}
-    </button>
-  ),
 }));
 vi.mock("../../components/podcast/PodcastCoverPlayButton", () => ({
   default: () => <button type="button">Play episode</button>,
@@ -197,6 +192,50 @@ describe("podcast playlist navigation", () => {
     },
   );
 
+  it("does not queue a playlist deletion until the owner dialog is confirmed", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <PodcastPlaylistsView />
+      </MemoryRouter>,
+      { wrapper: business.wrapper },
+    );
+    const options = await screen.findByRole("button", {
+      name: "More options for Learning Mix",
+    });
+    await user.click(options);
+    await user.click(
+      within(options.parentElement!).getByRole("button", {
+        name: "Delete playlist Learning Mix",
+      }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Delete Learning Mix?" });
+    expect(dialog).toHaveAttribute("data-dialog-presentation", "compact");
+    await user.keyboard("{Escape}");
+    expect(dialog).not.toBeInTheDocument();
+    expect(options).toHaveFocus();
+    expect(
+      await business.storage.operations(cache.getScope()!, 100),
+    ).toHaveLength(0);
+
+    await user.click(
+      screen.getByRole("button", { name: "Delete playlist Learning Mix" }),
+    );
+    await user.click(
+      within(
+        screen.getByRole("dialog", { name: "Delete Learning Mix?" }),
+      ).getByRole("button", { name: "Delete" }),
+    );
+    expect(await screen.findByText("No playlists yet")).toBeVisible();
+    const operations = await business.storage.operations(
+      cache.getScope()!,
+      100,
+    );
+    expect(
+      operations.map(({ payload }) => localOperationCommand(payload).action),
+    ).toEqual(["delete"]);
+  });
+
   it("does not flash a loading label while entering a saved playlist or returning through held SQL reads", async () => {
     const detailRead = deferred<void>(),
       episodeLoad = deferred<typeof episodeBatch>(),
@@ -248,7 +287,7 @@ describe("podcast playlist navigation", () => {
     );
     const user = userEvent.setup();
     await user.click(
-      await screen.findByRole("button", { name: "Open Learning Mix" }),
+      await screen.findByRole("button", { name: "Open playlist Learning Mix" }),
     );
     expect(screen.getByLabelText("current location")).toHaveTextContent(
       "/podcast/playlist/pl_learning",
@@ -270,7 +309,7 @@ describe("podcast playlist navigation", () => {
     });
     expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
     await act(async () => returnRead.resolve());
-    await screen.findByRole("button", { name: "Open Learning Mix" });
+    await screen.findByRole("button", { name: "Open playlist Learning Mix" });
     expect(mocks.apiGet).toHaveBeenCalledTimes(1);
     expect(mocks.playEpisode).not.toHaveBeenCalled();
     expect(

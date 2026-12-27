@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { EpubTocItem } from "@noquitlingo/shared";
 
-import { ReadingConfirmDialog } from "../../components/reading/ReadingConfirmDialog";
 import ReadingTocPanel from "../../components/reading/ReadingTocPanel";
 import { StoryGrid, StorySection } from "../storybook-layout";
 
@@ -44,11 +43,11 @@ const toc: EpubTocItem[] = [
   },
 ];
 
-export const TocAndConfirmation: Story = {
+export const TableOfContents: Story = {
   render: () => (
     <div className="min-h-screen bg-surface-canvas p-6">
       <StorySection
-        title="Reading TOC + confirmation"
+        title="Reading TOC"
         description="Navigation surfaces used by EPUB reading mode."
       >
         <StoryGrid>
@@ -58,19 +57,6 @@ export const TocAndConfirmation: Story = {
               currentSourceId="chapter-2"
               onClose={noop}
               onSelectSourceId={noop}
-            />
-          </div>
-          <div className="relative h-[520px] overflow-hidden rounded-3xl border border-border bg-surface-raised p-6">
-            <ReadingConfirmDialog
-              action={{
-                isOpen: true,
-                title: "Complete chapter review?",
-                message:
-                  "This marks the current content review as complete and keeps collected difficult items in your review history.",
-                confirmText: "Complete",
-                onConfirm: noop,
-              }}
-              onClose={noop}
             />
           </div>
         </StoryGrid>

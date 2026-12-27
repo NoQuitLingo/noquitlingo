@@ -76,8 +76,10 @@ export const usePdfAnnotations = ({
   const [highlightSelection, setHighlightSelection] =
     useState<PdfSavedHighlightClick | null>(null);
   const [failure, setFailure] = useState<AnnotationFailure | null>(null);
-  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] =
-    useState<PdfAnnotationId | null>(null);
+  const [pendingDeletion, setPendingDeletion] = useState<{
+    ids: PdfAnnotationId[];
+    fromSelection: boolean;
+  } | null>(null);
   const activeWrite = useRef<AnnotationWriteIntent | null>(null);
   const writing = useRef(false);
 
@@ -88,6 +90,7 @@ export const usePdfAnnotations = ({
 
   const clearSelection = useCallback(() => {
     retireWrite();
+    setPendingDeletion(null);
     setTextSelection(null);
     setHighlightSelection(null);
     window.getSelection()?.removeAllRanges();
@@ -113,10 +116,6 @@ export const usePdfAnnotations = ({
   );
 
   useLayoutEffect(() => {
-    setPendingDeleteHighlightId(null);
-  }, [admission, resourceKey]);
-
-  useLayoutEffect(() => {
     clearSelection();
     return () => {
       activeWrite.current = null;
@@ -124,15 +123,16 @@ export const usePdfAnnotations = ({
   }, [admission, clearSelection, pageIndex, resourceKey, zoom]);
 
   useEffect(() => {
+    if (pendingDeletion) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") clearSelection();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [clearSelection]);
+  }, [clearSelection, pendingDeletion]);
 
   useEffect(() => {
-    if (!textSelection && !highlightSelection) return;
+    if (pendingDeletion || (!textSelection && !highlightSelection)) return;
     const handleMouseDown = (event: MouseEvent) => {
       if (
         event.target instanceof Element &&
@@ -146,7 +146,7 @@ export const usePdfAnnotations = ({
     };
     window.addEventListener("mousedown", handleMouseDown);
     return () => window.removeEventListener("mousedown", handleMouseDown);
-  }, [clearSelection, highlightSelection, textSelection]);
+  }, [clearSelection, highlightSelection, pendingDeletion, textSelection]);
 
   const savedHighlights = useMemo<PdfSavedHighlight[]>(
     () =>
@@ -356,7 +356,6 @@ export const usePdfAnnotations = ({
     async (ids: PdfAnnotationId[], clearAfter: boolean) => {
       if (ids.length === 0 || !documentRevision || !sourceId || writing.current)
         return;
-      setPendingDeleteHighlightId(null);
       let next = 0;
       await beginWrite({
         fallback: message("content:pdf.highlightRemoveFailed"),
@@ -391,19 +390,14 @@ export const usePdfAnnotations = ({
     ],
   );
 
-  const removeHighlights = () =>
-    removeSavedHighlights(overlappingHighlightIds, true);
+  const removeHighlights = (ids: PdfAnnotationId[]) =>
+    removeSavedHighlights(ids, true);
   const deleteHighlight = async (annotationId: PdfAnnotationId) => {
     if (annotations.some((item) => item.id === annotationId))
       await removeSavedHighlights(
         [annotationId],
         highlightSelection?.highlightId === annotationId,
       );
-  };
-
-  const setPendingDeleteHighlight = (annotationId: PdfAnnotationId | null) => {
-    retireWrite();
-    setPendingDeleteHighlightId(annotationId);
   };
 
   const selectionMenuAnchor =
@@ -417,7 +411,7 @@ export const usePdfAnnotations = ({
       writeFailure: failure?.kind === "write" ? failure : null,
       annotationReadError: annotationModel.data.error,
       annotationIssue: annotationModel.data.issue,
-      pendingDeleteHighlightId,
+      pendingDeletion,
       savedHighlights,
       savedHighlightsByPage,
       overlappingHighlightIds,
@@ -432,7 +426,7 @@ export const usePdfAnnotations = ({
       createHighlight,
       removeHighlights,
       deleteHighlight,
-      setPendingDeleteHighlight,
+      setPendingDeletion,
     },
   };
 };

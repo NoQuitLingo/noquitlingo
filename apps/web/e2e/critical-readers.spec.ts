@@ -813,9 +813,13 @@ test("pdf reader restores progress, manages highlights, and scans OCR", async ({
   ).toBeVisible();
   await expect(page.getByText("Saved PDF context highlight")).toBeVisible();
   await page.getByRole("button", { name: "Delete highlight 7701" }).click();
-  await page
-    .getByRole("button", { name: "Confirm delete highlight 7701" })
-    .click();
+  const deletion = page.getByRole("dialog", {
+    name: "Delete highlight",
+    exact: true,
+  });
+  await expect(deletion).toContainText("Saved PDF context highlight");
+  expect(deletedHighlights).toEqual([]);
+  await deletion.getByRole("button", { name: "Delete", exact: true }).click();
 
   await expect.poll(() => deletedHighlights).toEqual([7701]);
   await expect(page.getByText("No highlights yet.")).toBeVisible();

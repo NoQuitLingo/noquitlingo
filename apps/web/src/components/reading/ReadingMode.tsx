@@ -47,7 +47,6 @@ import { ReadingOpeningState } from "./ReadingOpeningState";
 import ReaderView from "./ReaderView";
 import { useReadingFlowNavigation } from "./useReadingFlowNavigation";
 import type { ReadingTocProgress } from "./ReadingTocPanel";
-import { ReadingConfirmDialog } from "./ReadingConfirmDialog";
 import { ReadingLookupPanel } from "./ReadingLookupPanel";
 import type {
   ReadingReviewPosition,
@@ -340,15 +339,6 @@ const getReadingArticleSentenceCount = (article: ReadingArticleData | null) => {
     blockCount,
   );
 };
-
-interface ConfirmAction {
-  isOpen: boolean;
-  title: string;
-  message: string;
-  confirmText: string;
-  onConfirm: () => void | Promise<void>;
-  onCancel?: () => void;
-}
 
 interface LightboxImage {
   src: string;
@@ -1210,11 +1200,6 @@ const ScopedReadingMode = ({
         initialCollocations.length > 0,
       ]),
     });
-
-  // Dialog & Toast
-  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
-    null,
-  );
 
   const getFilteredCollocations = useCallback(
     (sentence: string) => {
@@ -4048,11 +4033,6 @@ const ScopedReadingMode = ({
           setSelectedSentenceInfo(null);
         }}
         onAssistanceRequested={handleSentenceAssistanceRequested}
-      />
-
-      <ReadingConfirmDialog
-        action={confirmAction}
-        onClose={() => setConfirmAction(null)}
       />
 
       {isWaitingForInitialPosition ? <ReadingOpeningState overlay /> : null}

@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import * as api from "@noquitlingo/api";
@@ -52,11 +53,6 @@ vi.mock("../../components/podcast/PlaylistPickerDialog", () => ({
 
 vi.mock("../../components/ui", () => ({
   useToast: () => ({ addToast: mocks.addToast }),
-  Dialog: ({ children, isOpen }: { children: ReactNode; isOpen?: boolean }) =>
-    isOpen ? <div>{children}</div> : null,
-  DialogButton: ({ children }: { children: ReactNode }) => (
-    <button>{children}</button>
-  ),
 }));
 
 vi.mock("../../context/PodcastContext", () => ({
@@ -473,7 +469,45 @@ describe("PodcastDownloadsView", () => {
       screen.getByRole("button", { name: "Cancel download for Science Hour" }),
     );
     expect(mocks.usePodcast().cancelDownload).toHaveBeenCalledWith(42);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByText("Transcript Missing")).not.toBeInTheDocument();
+  });
+
+  it("keeps completed audio on Cancel and removes only the confirmed download", async () => {
+    const context = mocks.usePodcast();
+    context.removeDownload.mockResolvedValue(true);
+    mocks.usePodcast.mockReturnValue({ ...context, downloadState: {} });
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Science Hour");
+    const [swipeDelete, rowDelete] = screen.getAllByRole("button", {
+      name: "Delete downloaded episode",
+    });
+    fireEvent.click(swipeDelete);
+    const dialog = screen.getByRole("dialog", { name: "Delete download?" });
+    expect(dialog).toHaveTextContent("Science Hour");
+    expect(dialog).toHaveAttribute("data-dialog-presentation", "compact");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(dialog).not.toBeInTheDocument();
+    expect(context.removeDownload).not.toHaveBeenCalled();
+    expect(screen.getByText("Science Hour")).toBeVisible();
+
+    fireEvent.click(rowDelete);
+    fireEvent.click(
+      within(
+        screen.getByRole("dialog", { name: "Delete download?" }),
+      ).getByRole("button", { name: "Remove" }),
+    );
+    await waitFor(() => expect(screen.queryByText("Science Hour")).toBeNull());
+    expect(context.removeDownload).toHaveBeenCalledExactlyOnceWith(
+      42,
+      "https://example.com/science.mp3",
+    );
+    expect(context.cancelDownload).not.toHaveBeenCalled();
   });
 
   it("follows saved, refreshed and late completion progress without reopening Downloads", async () => {

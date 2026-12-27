@@ -58,7 +58,8 @@ import {
   getPodcastFavoriteEpisodeIds,
   removePodcastFavoriteEpisode,
 } from "../../utils/podcastFavorites";
-import { useToast, Dialog, DialogButton } from "../../components/ui";
+import { useToast } from "../../components/ui";
+import { usePodcastEpisodeConfirmation } from "./usePodcastEpisodeConfirmation";
 import {
   getTranscriptDesktopButtonClass,
   canShowPodcastTranscriptAction,
@@ -90,10 +91,7 @@ import {
   mapActiveTranscriptionJobsToTranscriptStatus,
   resolveLocalOnlyTranscriptStatus,
 } from "./podcastTranscriptionJobs";
-import {
-  createTranscriptActionController,
-  type TranscriptConfirmRequest,
-} from "./transcriptActionBehavior";
+import { createTranscriptActionController } from "./transcriptActionBehavior";
 import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
 import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 import { formatDuration, getErrorMessage } from "./podcastFeedFormat";
@@ -136,15 +134,6 @@ interface EpisodeBatchItem {
 }
 
 const TRANSCRIPTION_STATUS_POLL_INTERVAL_MS = 5000;
-
-interface ConfirmAction {
-  isOpen: boolean;
-  title: string;
-  message: string;
-  confirmText: string;
-  isDanger: boolean;
-  onConfirm: () => Promise<void> | void;
-}
 
 export default function PodcastDownloadsView() {
   const [pageLifetime, setPageLifetime] = useState<AbortSignal>();
@@ -194,9 +183,16 @@ export default function PodcastDownloadsView() {
   const metadataScopeRef = useRef<string | null>(null);
   // storageInfo is now from context
   const [deleting, setDeleting] = useState<Record<number, boolean>>({});
-  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
-    null,
-  );
+  const { confirmation, openTranscriptConfirmAction, confirmDownloadRemoval } =
+    usePodcastEpisodeConfirmation(
+      ({ id, audio_url }) =>
+        offlineEpisodes.has(id) &&
+        downloadState[id]?.status !== "downloading" &&
+        episodes.some(
+          ({ episode }) => episode.id === id && episode.audio_url === audio_url,
+        ),
+      capturePageGuard,
+    );
   // Transcription state: { [episodeId]: 'none' | 'pending' | 'processing' | 'completed' | 'failed' }
   const [transcriptStatus, setTranscriptStatus] = useState<
     Record<number, string>
@@ -273,26 +269,6 @@ export default function PodcastDownloadsView() {
         : null,
     [episodes, playlistDialogEpisode],
   );
-  const openTranscriptConfirmAction = useCallback(
-    (request: TranscriptConfirmRequest) => {
-      setConfirmAction({
-        isOpen: true,
-        title: formatMessage(request.title),
-        message: formatMessage(request.message),
-        confirmText: formatMessage(request.confirmText),
-        isDanger: false,
-        onConfirm: async () => {
-          try {
-            await request.onConfirm();
-          } finally {
-            setConfirmAction(null);
-          }
-        },
-      });
-    },
-    [formatMessage],
-  );
-
   const loadFavoriteIds = useCallback(async () => {
     try {
       const result = await getPodcastFavoriteEpisodeIds();
@@ -588,7 +564,7 @@ export default function PodcastDownloadsView() {
     }
   };
 
-  const handleDelete = async (item: EpisodeBatchItem) => {
+  const handleDelete = (item: EpisodeBatchItem) => {
     const episodeId = item.episode.id;
 
     // If it's downloading, cancel it
@@ -599,38 +575,23 @@ export default function PodcastDownloadsView() {
       return;
     }
 
-    setDeleting((prev) => ({ ...prev, [episodeId]: true }));
-
-    try {
-      const success = await removeDownload(episodeId, item.episode.audio_url);
-      if (success) {
-        // List update is handled by useEffect on offlineEpisodes change
-        // but we can optimistically filter locally to avoid flicker
-        setEpisodes((prev) => prev.filter((ep) => ep.episode.id !== episodeId));
-        setSwipedEpisodeId(null);
-        addToast(t("podcast:downloads.episodeRemoved"), "success");
-      } else {
-        addToast(
-          getErrorMessage(
-            { code: "podcast_download_remove_failed" },
-            describeMessage("podcast:downloads.removeFailed"),
-            "podcast.download.remove",
-          ),
-          "error",
-        );
+    confirmDownloadRemoval(item.episode, async (isCurrent) => {
+      setDeleting((prev) => ({ ...prev, [episodeId]: true }));
+      try {
+        const removed = await removeDownload(episodeId, item.episode.audio_url);
+        if (removed && isCurrent()) {
+          setEpisodes((prev) =>
+            prev.filter((ep) => ep.episode.id !== episodeId),
+          );
+          setSwipedEpisodeId(null);
+          addToast(t("podcast:downloads.episodeRemoved"), "success");
+        }
+        return removed;
+      } finally {
+        if (isCurrent())
+          setDeleting((prev) => ({ ...prev, [episodeId]: false }));
       }
-    } catch (e: unknown) {
-      addToast(
-        getErrorMessage(
-          e,
-          describeMessage("podcast:downloads.removeFailed"),
-          "podcast.download.remove",
-        ),
-        "error",
-      );
-    } finally {
-      setDeleting((prev) => ({ ...prev, [episodeId]: false }));
-    }
+    });
   };
 
   const taskItems = episodes
@@ -1568,29 +1529,7 @@ export default function PodcastDownloadsView() {
           </div>
         )}
 
-        <Dialog
-          isOpen={Boolean(confirmAction?.isOpen)}
-          onClose={() => setConfirmAction(null)}
-          title={confirmAction?.title}
-          footer={
-            <>
-              <DialogButton
-                variant="ghost"
-                onClick={() => setConfirmAction(null)}
-              >
-                {t("common:actions.cancel")}
-              </DialogButton>
-              <DialogButton
-                variant={confirmAction?.isDanger ? "danger" : "primary"}
-                onClick={confirmAction?.onConfirm}
-              >
-                {confirmAction?.confirmText || t("common:actions.confirm")}
-              </DialogButton>
-            </>
-          }
-        >
-          <p>{confirmAction?.message}</p>
-        </Dialog>
+        {confirmation}
 
         <PlaylistPickerDialog
           isOpen={playlistDialogEpisode !== null}

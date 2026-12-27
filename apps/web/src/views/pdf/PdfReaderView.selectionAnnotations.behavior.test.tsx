@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -444,23 +444,31 @@ describe("PdfReaderView selection and annotations", () => {
     );
   });
 
-  it("removes overlapping saved PDF highlights from the selection menu", async () => {
+  const savedHighlight = {
+    id: 7,
+    user_id: "u1",
+    source_type: "pdf",
+    source_id: "pdf:sample-pdf:0",
+    annotation_type: "highlight",
+    page_index: 0,
+    text: "opaque",
+    rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
+    color: "yellow",
+    created_at: "2026-06-21T00:00:00Z",
+    updated_at: "2026-06-21T00:00:00Z",
+  };
+
+  it("confirms all overlapping PDF highlights together before removing them from a text selection", async () => {
     const user = userEvent.setup();
     mockRangeClientRects();
     contentAnnotationMocks.getContentAnnotations.mockResolvedValueOnce({
       items: [
+        savedHighlight,
         {
-          id: 7,
-          user_id: "u1",
-          source_type: "pdf",
-          source_id: "pdf:sample-pdf:0",
-          annotation_type: "highlight",
-          page_index: 0,
-          text: "opaque",
-          rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
-          color: "yellow",
-          created_at: "2026-06-21T00:00:00Z",
-          updated_at: "2026-06-21T00:00:00Z",
+          ...savedHighlight,
+          id: 8,
+          text: "opaque rule",
+          rects: [{ left: 0.125, top: 0.1, width: 0.15, height: 0.02 }],
         },
       ],
     });
@@ -486,32 +494,31 @@ describe("PdfReaderView selection and annotations", () => {
     expect(removeHighlightButton).not.toHaveTextContent("Remove highlight");
     await user.click(removeHighlightButton);
 
+    const dialog = screen.getByRole("dialog", { name: "Confirm delete" });
+    expect(within(dialog).getByText("opaque")).toBeVisible();
+    expect(within(dialog).getByText("opaque rule")).toBeVisible();
+    expect(
+      contentAnnotationMocks.deleteContentAnnotation,
+    ).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
     await waitFor(() =>
+      expect(document.querySelector("[data-saved-highlight-id]")).toBeNull(),
+    );
+    expect(
+      contentAnnotationMocks.deleteContentAnnotation,
+    ).toHaveBeenCalledTimes(2);
+    for (const id of [7, 8]) {
       expect(
         contentAnnotationMocks.deleteContentAnnotation,
-      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION, "pdf:sample-pdf:0"),
-    );
-    expect(document.querySelector('[data-saved-highlight-id="7"]')).toBeNull();
+      ).toHaveBeenCalledWith(id, PDF_DOCUMENT_REVISION, "pdf:sample-pdf:0");
+    }
   });
 
-  it("opens remove actions when clicking an existing saved PDF highlight", async () => {
+  it("preserves the clicked highlight selection when Escape dismisses its delete dialog", async () => {
     const user = userEvent.setup();
     contentAnnotationMocks.getContentAnnotations.mockResolvedValueOnce({
-      items: [
-        {
-          id: 7,
-          user_id: "u1",
-          source_type: "pdf",
-          source_id: "pdf:sample-pdf:0",
-          annotation_type: "highlight",
-          page_index: 0,
-          text: "opaque",
-          rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
-          color: "yellow",
-          created_at: "2026-06-21T00:00:00Z",
-          updated_at: "2026-06-21T00:00:00Z",
-        },
-      ],
+      items: [savedHighlight],
     });
     renderReader();
 
@@ -526,7 +533,25 @@ describe("PdfReaderView selection and annotations", () => {
       await screen.findByRole("toolbar", { name: "PDF selection actions" }),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Remove highlight" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete highlight" });
+    expect(dialog).toHaveTextContent("opaque");
+    await user.keyboard("{Escape}");
 
+    expect(dialog).not.toBeInTheDocument();
+    expect(
+      contentAnnotationMocks.deleteContentAnnotation,
+    ).not.toHaveBeenCalled();
+    const toolbar = screen.getByRole("toolbar", {
+      name: "PDF selection actions",
+    });
+    await user.click(
+      within(toolbar).getByRole("button", { name: "Remove highlight" }),
+    );
+    await user.click(
+      within(
+        screen.getByRole("dialog", { name: "Delete highlight" }),
+      ).getByRole("button", { name: "Delete" }),
+    );
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,

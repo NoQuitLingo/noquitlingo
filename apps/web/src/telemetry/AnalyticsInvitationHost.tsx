@@ -5,7 +5,7 @@ import {
   type AnalyticsInvitationOffer,
   type UsageAnalytics,
 } from "@noquitlingo/shared/telemetry";
-import { Dialog, DialogButton } from "../components/ui/Dialog";
+import { ConfirmDialog } from "../components/ui/Dialog";
 import { useToast } from "../components/ui/Toast";
 import { webAudioOwnership } from "../services/WebAudioOwnership";
 import { isDesktopRuntime } from "../utils/desktopBridge";
@@ -155,64 +155,56 @@ export function AnalyticsInvitationHost() {
 
   if (!prompt) return null;
   return (
-    <Dialog
+    <ConfirmDialog
       isOpen
       onClose={prompt.close}
+      onCancel={() => prompt.choose("denied")}
+      onConfirm={() => prompt.choose("granted")}
       title={t("settings:usageAnalytics.invitationTitle")}
-      footer={
-        <>
-          <DialogButton
-            variant="secondary"
-            onClick={() => prompt.choose("denied")}
+      cancelText={t("settings:usageAnalytics.decline")}
+      confirmText={t("settings:usageAnalytics.allow")}
+      message={
+        <div className="space-y-3">
+          <p>{t("settings:usageAnalytics.invitationBody")}</p>
+          <p>{t("settings:usageAnalytics.invitationPrivacy")}</p>
+          <details className="rounded-lg border border-border-subtle p-3 text-sm">
+            <summary className="cursor-pointer font-semibold text-action-primary-bg">
+              {t("settings:usageAnalytics.dataAction")}
+            </summary>
+            <h3 className="mt-3 font-semibold">
+              {t("settings:usageAnalytics.dataTitle")}
+            </h3>
+            <p>{t("settings:usageAnalytics.dataDescription")}</p>
+            <pre
+              aria-label={t("settings:usageAnalytics.dataLabel")}
+              tabIndex={0}
+              className="mt-2 max-h-44 overflow-auto rounded-md bg-surface-raised p-2 text-xs"
+            >
+              {JSON.stringify(
+                getUsageAnalyticsDataExample(
+                  isDesktopRuntime() ? "desktop" : "web",
+                ),
+                null,
+                2,
+              )}
+            </pre>
+          </details>
+          <p>
+            {t("settings:usageAnalytics.recipient", {
+              recipient: prompt.offer.recipient,
+              origin: prompt.offer.captureOrigin,
+            })}
+          </p>
+          <a
+            href={prompt.offer.privacyNotice}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-action-primary-bg underline"
           >
-            {t("settings:usageAnalytics.decline")}
-          </DialogButton>
-          <DialogButton onClick={() => prompt.choose("granted")}>
-            {t("settings:usageAnalytics.allow")}
-          </DialogButton>
-        </>
+            {t("settings:usageAnalytics.privacyNotice")}
+          </a>
+        </div>
       }
-    >
-      <div className="space-y-3">
-        <p>{t("settings:usageAnalytics.invitationBody")}</p>
-        <p>{t("settings:usageAnalytics.invitationPrivacy")}</p>
-        <details className="rounded-lg border border-border-subtle p-3 text-sm">
-          <summary className="cursor-pointer font-semibold text-action-primary-bg">
-            {t("settings:usageAnalytics.dataAction")}
-          </summary>
-          <h3 className="mt-3 font-semibold">
-            {t("settings:usageAnalytics.dataTitle")}
-          </h3>
-          <p>{t("settings:usageAnalytics.dataDescription")}</p>
-          <pre
-            aria-label={t("settings:usageAnalytics.dataLabel")}
-            tabIndex={0}
-            className="mt-2 max-h-44 overflow-auto rounded-md bg-surface-raised p-2 text-xs"
-          >
-            {JSON.stringify(
-              getUsageAnalyticsDataExample(
-                isDesktopRuntime() ? "desktop" : "web",
-              ),
-              null,
-              2,
-            )}
-          </pre>
-        </details>
-        <p>
-          {t("settings:usageAnalytics.recipient", {
-            recipient: prompt.offer.recipient,
-            origin: prompt.offer.captureOrigin,
-          })}
-        </p>
-        <a
-          href={prompt.offer.privacyNotice}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-action-primary-bg underline"
-        >
-          {t("settings:usageAnalytics.privacyNotice")}
-        </a>
-      </div>
-    </Dialog>
+    />
   );
 }
