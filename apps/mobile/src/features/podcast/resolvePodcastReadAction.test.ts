@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DownloadedEpisode } from "@lumoralingo/store";
+import type { DownloadedEpisode } from "@noquitlingo/store";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 
 const fixture = vi.hoisted(() => ({
@@ -9,11 +9,11 @@ const fixture = vi.hoisted(() => ({
   getItem: vi.fn(),
   downloads: {} as Record<string, DownloadedEpisode>,
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   podcastApi: { getEpisode: fixture.getEpisode },
 }));
-vi.mock("@lumoralingo/store", () => ({
+vi.mock("@noquitlingo/store", () => ({
   useDownloadStore: { getState: () => ({ downloads: fixture.downloads }) },
 }));
 vi.mock("expo-file-system/legacy", () => ({ getInfoAsync: fixture.getInfo }));

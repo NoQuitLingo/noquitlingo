@@ -5,15 +5,15 @@ import {
   AuthRuntimeChangedError,
   authService,
   type SocialProvider,
-} from "@lumoralingo/api";
-import { message } from "@lumoralingo/i18n";
-import { useAuthStore } from "@lumoralingo/store";
-import { socialSignInErrorKey } from "@lumoralingo/shared";
+} from "@noquitlingo/api";
+import { message } from "@noquitlingo/i18n";
+import { useAuthStore } from "@noquitlingo/store";
+import { socialSignInErrorKey } from "@noquitlingo/shared";
 import { signInWithMobileProvider } from "../auth/mobileProviderSignIn";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
-import { accountDeletionErrorKey } from "@lumoralingo/shared/accounts";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { MessageKey } from "@lumoralingo/i18n";
+import { accountDeletionErrorKey } from "@noquitlingo/shared/accounts";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { MessageKey } from "@noquitlingo/i18n";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import {
   SettingsActionButton,

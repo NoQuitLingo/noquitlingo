@@ -2,7 +2,7 @@ import {
   matchEntries,
   type SourceRange,
   type TextOrigin,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 export interface ReadingReviewTarget {
   kind: "word" | "phrase" | "sentence";

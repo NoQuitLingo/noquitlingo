@@ -15,7 +15,7 @@ import {
   aiConsentApi,
   notifyContentUploadBatchCompleted,
   publishApiMutation,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   createWebLocalFixture,
   businessJson,
@@ -24,7 +24,7 @@ import {
 import {
   snapshotLocalResource,
   registerNavigationPreparation,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 let business: WebLocalFixture;
 let cacheStorage: ReturnType<typeof createMemoryCacheStorage>;
 let removePreparation: (() => void) | undefined;
@@ -69,11 +69,11 @@ import {
   navigationContinueResource,
   navigationSummaryResource,
   type NavigationSummary,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   createClientReadQueryClient,
   hideContinueBook,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { authFetch } from "../api/auth";
 
 const cacheFixture = vi.hoisted(() => ({
@@ -82,7 +82,7 @@ const cacheFixture = vi.hoisted(() => ({
   request: vi.fn(),
 }));
 const featureSettings = vi.hoisted(() => ({ betaFeaturesEnabled: true }));
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@noquitlingo/shared/client-policy", () => ({
   useBetaOptInAvailable: () => true,
 }));
 vi.mock("../context/GlobalContext", () => ({
@@ -257,8 +257,8 @@ vi.mock("../features/content-upload/ContentUploadExperience", () => {
   };
 });
 
-vi.mock("@lumoralingo/shared", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
+vi.mock("@noquitlingo/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@noquitlingo/shared")>();
   return {
     ...actual,
     subscribeContentProgressChanged: navMocks.subscribeContentProgressChanged,

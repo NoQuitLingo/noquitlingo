@@ -6,7 +6,7 @@ description: Use when diagnosing Electron startup on Linux, changing Linux sandb
 # Desktop Linux Sandbox & `.deb` Release
 
 > **When to use:** Electron exits on Linux before application main code runs,
-> `chrome-sandbox`/user-namespace/AppArmor errors appear, or a LumoraLingo
+> `chrome-sandbox`/user-namespace/AppArmor errors appear, or a NoQuitLingo
 > `.deb` must be changed, packaged, verified, or released.
 
 ## Stable Contracts
@@ -43,7 +43,7 @@ description: Use when diagnosing Electron startup on Linux, changing Linux sandb
 | Electron/Chromium         | Implements renderer process isolation, namespaces, and seccomp                                 | Does not install host AppArmor policy or call `sudo`                        |
 | electron-builder          | Creates `.deb` maintainer scripts, AppArmor profile, desktop entry, and Chromium SUID fallback | Does not configure a source checkout's dynamic `node_modules/electron` path |
 | Linux kernel/distribution | Decides whether user namespaces, SUID, seccomp, and AppArmor are usable                        | Does not infer application-specific policy from Electron version            |
-| LumoraLingo tooling       | Diagnoses the host, provides explicit dev setup, verifies the final artifact, and gates CI     | Must not silently disable the sandbox                                       |
+| NoQuitLingo tooling       | Diagnoses the host, provides explicit dev setup, verifies the final artifact, and gates CI     | Must not silently disable the sandbox                                       |
 
 Upgrading Electron supplies newer Chromium code and security fixes, but cannot
 grant a process permission to create a user namespace. Host policy is evaluated
@@ -77,8 +77,8 @@ a complete replacement sandbox for the application.
    detail:
 
    ```bash
-   pnpm --filter @lumoralingo/desktop sandbox:doctor
-   pnpm --filter @lumoralingo/desktop sandbox:doctor --json
+   pnpm --filter @noquitlingo/desktop sandbox:doctor
+   pnpm --filter @noquitlingo/desktop sandbox:doctor --json
    ```
 
 5. Interpret the result:
@@ -96,9 +96,9 @@ a complete replacement sandbox for the application.
    path-specific development profile, then rerun doctor:
 
    ```bash
-   pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor
-   pnpm --filter @lumoralingo/desktop sandbox:doctor
-   pnpm --filter @lumoralingo/desktop dev
+   pnpm --filter @noquitlingo/desktop sandbox:setup:apparmor
+   pnpm --filter @noquitlingo/desktop sandbox:doctor
+   pnpm --filter @noquitlingo/desktop dev
    ```
 
    The setup helper validates and loads the profile through an explicit `sudo`
@@ -109,7 +109,7 @@ a complete replacement sandbox for the application.
 7. Remove the development profile explicitly when no longer needed:
 
    ```bash
-   pnpm --filter @lumoralingo/desktop sandbox:remove:apparmor
+   pnpm --filter @noquitlingo/desktop sandbox:remove:apparmor
    ```
 
 The development profile identity includes the UID and workspace hash and binds
@@ -140,7 +140,7 @@ host terminal before changing the host.
 ### Unsafe development fallback
 
 ```bash
-pnpm --filter @lumoralingo/desktop dev:unsafe-linux
+pnpm --filter @noquitlingo/desktop dev:unsafe-linux
 ```
 
 This command is Linux-only, explicit, and warning-heavy. Use it only to prove a
@@ -196,9 +196,9 @@ Use a real project maintainer identity supplied through the environment. Do not
 commit a developer's private Git email as a fallback.
 
 ```bash
-export LUMORALINGO_DESKTOP_LINUX_MAINTAINER='LumoraLingo Team <maintainer@example.com>'
-export LUMORALINGO_ELECTRON_DOWNLOAD_CACHE=/absolute/cache/path  # optional
-pnpm --filter @lumoralingo/desktop dist:linux
+export NOQUITLINGO_DESKTOP_LINUX_MAINTAINER='NoQuitLingo Team <maintainer@example.com>'
+export NOQUITLINGO_ELECTRON_DOWNLOAD_CACHE=/absolute/cache/path  # optional
+pnpm --filter @noquitlingo/desktop dist:linux
 ```
 
 `dist:linux` builds the Electron bundles and both native sidecars, creates the
@@ -208,7 +208,7 @@ pnpm --filter @lumoralingo/desktop dist:linux
 Recommended user installation:
 
 ```bash
-sudo apt install ./lumoralingo-desktop-*-linux-amd64.deb
+sudo apt install ./noquitlingo-desktop-*-linux-amd64.deb
 ```
 
 Raw `dpkg -i` executes `postinst` but does not resolve missing dependencies, so
@@ -219,18 +219,18 @@ it is not the primary user instruction.
 Run independently when reviewing an existing artifact:
 
 ```bash
-pnpm --filter @lumoralingo/desktop verify:linux-package
+pnpm --filter @noquitlingo/desktop verify:linux-package
 ```
 
 The verifier must check at least:
 
 - Debian package/version/architecture/maintainer/homepage/license fields;
-- `/opt/LumoraLingo/lumoralingo`, `resources/app.asar`, and both sidecars;
+- `/opt/NoQuitLingo/noquitlingo`, `resources/app.asar`, and both sidecars;
 - root ownership and executable modes from the archive listing;
 - official conditional `0755`/`4755` maintainer-script behavior;
 - exact-path AppArmor profile with `userns,`;
 - official profile removal behavior;
-- desktop `Exec=/opt/LumoraLingo/lumoralingo %U`;
+- desktop `Exec=/opt/NoQuitLingo/noquitlingo %U`;
 - absence of `--no-sandbox` from package launch surfaces;
 - sidecar `/readyz` responses and backend SQLite connectivity;
 - a reproducible SHA-256 file.
@@ -262,7 +262,7 @@ ready.
 ### Chromium renderer
 
 ```bash
-pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime
+pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime
 ```
 
 The runtime report is test-only and written to a fixed filename under isolated
@@ -283,7 +283,7 @@ only when doctor independently reports that the managed host cannot launch the
 positive control. Release CI uses:
 
 ```bash
-pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required
+pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime:required
 ```
 
 and must never skip the positive control.
@@ -315,9 +315,9 @@ For each row:
 
 1. Verify SHA-256 before installation.
 2. Install with `sudo apt install ./artifact.deb`.
-3. Record `stat` owner/mode for `/opt/LumoraLingo/chrome-sandbox`; both official
+3. Record `stat` owner/mode for `/opt/NoQuitLingo/chrome-sandbox`; both official
    `0755` userns and root-owned `4755` SUID outcomes require runtime evidence.
-4. Confirm `/etc/apparmor.d/lumoralingo` and its loaded state where applicable.
+4. Confirm `/etc/apparmor.d/noquitlingo` and its loaded state where applicable.
 5. Launch from both CLI and desktop entry; verify no `--no-sandbox`.
 6. Run representative sidecar-backed application behavior, not readiness alone.
 7. Upgrade from the previous supported package.

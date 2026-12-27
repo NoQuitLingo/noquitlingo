@@ -15,7 +15,7 @@ vi.mock("expo-router", () => ({
   useLocalSearchParams: () => route.search,
   useRoute: () => ({ params: route.raw }),
 }));
-vi.mock("@lumoralingo/store", () => ({ useAuthStore: () => "learner" }));
+vi.mock("@noquitlingo/store", () => ({ useAuthStore: () => "learner" }));
 vi.mock("./PodcastEpisodeReviewScreen", () => ({
   PodcastEpisodeReviewScreen: vi.fn(() => null),
   ReturnFromUnavailableClip: vi.fn(() => null),

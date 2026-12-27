@@ -113,7 +113,7 @@
       "allEmptyTitle": "Mulai belajar",
       "allEmptyDescription": "Lain kali, Anda bisa melanjutkan membaca atau mendengarkan dari sini.",
       "firstSessionTitle": "Mulai sesi 5 menit pertama Anda",
-      "firstSessionDescription": "Pilih item dan LumoraLingo akan mengingat progres Anda di sini.",
+      "firstSessionDescription": "Pilih item dan NoQuitLingo akan mengingat progres Anda di sini.",
       "oneTapDescription": "Satu ketukan membuka ruang kerja belajar."
     },
     "actions": {
@@ -160,9 +160,9 @@
       "sourceNotFoundMessage": "Sumber ini mungkin telah dihapus atau tidak tersedia dalam koleksi saat ini.",
       "sourceUnavailable": "Sumber tidak tersedia",
       "unreadableArchive": "Arsip tidak dapat dibaca",
-      "unreadableArchiveMessage": "LumoraLingo menemukan komik ini, tetapi tidak berisi halaman gambar yang dapat dibaca.",
+      "unreadableArchiveMessage": "NoQuitLingo menemukan komik ini, tetapi tidak berisi halaman gambar yang dapat dibaca.",
       "sourceUnavailableMessage": "Sumber ini tidak dapat dibuka saat ini.",
-      "archiveUnreadable": "LumoraLingo menemukan arsip ini tetapi tidak dapat membacanya.",
+      "archiveUnreadable": "NoQuitLingo menemukan arsip ini tetapi tidak dapat membacanya.",
       "readingSourceTitle": "Sumber bacaan tidak tersedia",
       "readingDetailsMessage": "Kami tidak dapat memuat detail buku ini. Coba lagi.",
       "readingSourcesMessage": "Kami tidak dapat memuat sumber bacaan Anda. Coba lagi.",
@@ -217,7 +217,7 @@
       "untitledComic": "Komik tanpa judul",
       "comicFormat": "Komik {{format}}",
       "comicSummary": "Cerita bergambar dengan progres halaman tersimpan.",
-      "comicUnavailableMessage": "LumoraLingo menemukan berkas ini, tetapi tidak dapat dibuka sebagai cerita visual yang bisa dibaca.",
+      "comicUnavailableMessage": "NoQuitLingo menemukan berkas ini, tetapi tidak dapat dibuka sebagai cerita visual yang bisa dibaca.",
       "needsAttention": "Perlu perhatian",
       "pageCount_other": "{{formattedCount}} halaman",
       "trackCount_other": "{{formattedCount}} trek",
@@ -303,7 +303,7 @@
     },
     "visualReading": {
       "emptyTitle": "Tambahkan komik atau EPUB halaman gambar untuk mulai membaca visual.",
-      "emptyMessage": "LumoraLingo memindai pustaka lokal Anda dan menyimpan progres halaman di Web dan Mobile.",
+      "emptyMessage": "NoQuitLingo memindai pustaka lokal Anda dan menyimpan progres halaman di Web dan Mobile.",
       "formats": "Format yang didukung: .cbz, .zip, .cbr, .rar, .epub halaman gambar",
       "unavailableTitle": "Bacaan visual tidak tersedia",
       "unavailableMessage": "Kami tidak dapat memuat sumber bacaan visual Anda. Coba lagi.",

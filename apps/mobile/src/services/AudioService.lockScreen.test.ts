@@ -3,9 +3,9 @@ import {
   useDownloadStore,
   usePodcastStore,
   useSettingsStore,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 import { createAudioPlayer } from "expo-audio";
-import { authService, podcastApi } from "@lumoralingo/api";
+import { authService, podcastApi } from "@noquitlingo/api";
 import { getInfoAsync } from "expo-file-system/legacy";
 import { Platform } from "react-native";
 import {
@@ -58,7 +58,7 @@ vi.mock("react-native", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   localStorageAdapter: {
     getItem: vi.fn(() => null),
     setItem: vi.fn(),
@@ -95,7 +95,7 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   isPodcastPlaybackNearCompletion: (position: number, duration: number) =>
     Number.isFinite(position) &&
     position >= 0 &&
@@ -223,7 +223,7 @@ describe("AudioService lock screen", () => {
         true,
         expect.objectContaining({
           title: "Status bar episode",
-          artist: "LumoraLingo Podcast",
+          artist: "NoQuitLingo Podcast",
           artworkUrl: "https://example.com/status.jpg",
         }),
         expect.objectContaining({

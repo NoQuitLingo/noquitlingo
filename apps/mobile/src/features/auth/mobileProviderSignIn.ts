@@ -7,7 +7,7 @@ import {
   startSocialLogin,
   type SocialChannel,
   type SocialProvider,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { requireOptionalNativeModule } from "expo";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Crypto from "expo-crypto";
@@ -24,7 +24,7 @@ export function mobileSocialChannel(): SocialChannel | null {
 function callbackUrl(): string | null {
   const scheme = Constants.expoConfig?.scheme;
   return typeof scheme === "string" &&
-    /^lumoralingo(?:-[a-z0-9]{1,32})?$/.test(scheme)
+    /^noquitlingo(?:-[a-z0-9]{1,32})?$/.test(scheme)
     ? `${scheme}://auth/provider-return`
     : null;
 }

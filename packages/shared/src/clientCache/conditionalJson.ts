@@ -1,5 +1,5 @@
 import { CacheReadError, cacheReadErrorForStatus } from "./errors";
-import { runWithRequestDeadline } from "@lumoralingo/api";
+import { runWithRequestDeadline } from "@noquitlingo/api";
 import type { CacheFetchResult, CacheValidators } from "./types";
 import { readBoundedCacheJson } from "./boundedJson";
 import { readContentRetention } from "./localRetention";

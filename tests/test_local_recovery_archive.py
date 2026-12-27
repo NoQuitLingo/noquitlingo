@@ -93,7 +93,7 @@ async def recovery_source(tmp_path):
         "business_database": business,
         "profile_database": profile,
         "roots": {"content": content, "dictionary": dictionary},
-        "destination": tmp_path / "backup.lumora-recovery",
+        "destination": tmp_path / "backup.noquitlingo-recovery",
         "expected_profile_id": "profile_fixture",
     }, staging
 
@@ -140,7 +140,7 @@ async def test_full_archive_retains_profile_note_outbox_and_actual_content(
     assert source[
         "business_database"
     ].exists()  # Staging never installs/deletes active data.
-    assert not list(source["destination"].parent.glob(".lumora-recovery-*"))
+    assert not list(source["destination"].parent.glob(".noquitlingo-recovery-*"))
 
 
 @pytest.mark.asyncio
@@ -310,7 +310,7 @@ def _record_older_schema(database, revision):
             "VALUES (71, 'https://example.test/feed.xml', 'Retained podcast')"
         )
         if revision < 34:
-            db.execute("DROP TABLE extension_authorization_codes")
+            db.execute("DROP TABLE extension_pairing_requests")
             db.execute("DROP TABLE extension_sessions")
         if revision < 33:
             db.execute("ALTER TABLE source_items DROP COLUMN catalog_metadata_json")
@@ -399,10 +399,10 @@ async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
     user_data = parent / "device"
     user_data.mkdir()
     (user_data / "local").mkdir()
-    (user_data / "local/lumoralingo.sqlite").write_bytes(
+    (user_data / "local/noquitlingo.sqlite").write_bytes(
         b"old business retained in safety bank"
     )
-    (user_data / "lumoralingo.sqlite").write_bytes(
+    (user_data / "noquitlingo.sqlite").write_bytes(
         b"old profile retained in safety bank"
     )
     (user_data / "desktop-settings.json").write_text(
@@ -422,7 +422,7 @@ async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
     assert result["profile"]["local_profile_id"] == "profile_fixture"
     # The actual restored DB goes through the same bootstrap as a restarted
     # Local-Only owner, not a replacement DB or a rewritten migration ledger.
-    restored = user_data / "local/lumoralingo.sqlite"
+    restored = user_data / "local/noquitlingo.sqlite"
     url = f"sqlite+aiosqlite:///{restored.as_posix()}"
     engine = create_async_engine(url)
     install_sqlite_pragmas(engine, database_url=url)
@@ -430,14 +430,14 @@ async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
         await ensure_local_sqlite_schema(engine)
     finally:
         await engine.dispose()
-    with closing(sqlite3.connect(user_data / "lumoralingo.sqlite")) as db:
+    with closing(sqlite3.connect(user_data / "noquitlingo.sqlite")) as db:
         assert db.execute(
             "SELECT local_profile_id, device_id FROM local_profiles"
         ).fetchone() == (
             "profile_fixture",
             "device_fixture",
         )
-    with closing(sqlite3.connect(user_data / "local/lumoralingo.sqlite")) as db:
+    with closing(sqlite3.connect(user_data / "local/noquitlingo.sqlite")) as db:
         history = db.execute(
             "SELECT revision, name, applied_at FROM local_schema_migrations ORDER BY revision"
         ).fetchall()
@@ -542,7 +542,7 @@ async def test_changed_preview_is_rejected_before_active_files_change(recovery_s
     (stage / "files/content/book.epub").write_bytes(b"changed after dialog opened")
     with pytest.raises(recovery.RecoveryArchiveError, match="checksum_mismatch"):
         coordinator.install_local_recovery(user_data, preview["stage_id"])
-    assert not (user_data / "lumoralingo.sqlite").exists()
+    assert not (user_data / "noquitlingo.sqlite").exists()
     coordinator.discard_local_recovery(user_data, preview["stage_id"])
     assert list((user_data / "local/recovery-staging").iterdir()) == []
 
@@ -712,4 +712,4 @@ def test_startup_cancels_delayed_install_before_it_acquires_lock(tmp_path):
                 "intent_id": identifier,
             }
         )
-    assert not (tmp_path / "local/lumoralingo.sqlite").exists()
+    assert not (tmp_path / "local/noquitlingo.sqlite").exists()

@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ContentUpload } from "@lumoralingo/api";
+import type { ContentUpload } from "@noquitlingo/api";
 import type {
   ContentUploadDestinationChoice,
   ContentUploadQueueItem,
   ContentUploadQueueSnapshot,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { Button } from "../../components/ui";
 import { ContentUploadDestinationDialog } from "../../features/content-upload/ContentUploadDestinationDialog";
 import { useStoryPortalTheme } from "../useStoryPortalTheme";

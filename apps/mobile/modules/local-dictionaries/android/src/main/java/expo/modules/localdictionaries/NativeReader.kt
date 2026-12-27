@@ -2,7 +2,7 @@ package expo.modules.localdictionaries
 
 /** Only called by the scoped native host. Never exposed to the document. */
 object NativeReader {
-  init { System.loadLibrary("lumoralingo_mdict_reader") }
+  init { System.loadLibrary("noquitlingo_mdict_reader") }
   @JvmStatic external fun begin(): Long
   @JvmStatic external fun cancel(id: Long)
   @JvmStatic external fun finish(id: Long)

@@ -62,11 +62,11 @@ def main() -> None:
             env=env,
             check=True,
         )
-        destination = MODULE / "android/src/main/jniLibs" / abi
+        destination = MODULE / "android/build/generated/mdictJniLibs" / abi
         destination.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(
-            CORE / "target" / target / "release/liblumoralingo_mdict_reader.so",
-            destination / "liblumoralingo_mdict_reader.so",
+            CORE / "target" / target / "release/libnoquitlingo_mdict_reader.so",
+            destination / "libnoquitlingo_mdict_reader.so",
         )
 
 

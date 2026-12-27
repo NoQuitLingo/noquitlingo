@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Text } from "react-native";
-import type { AudiobookLibraryItem } from "@lumoralingo/api";
+import type { AudiobookLibraryItem } from "@noquitlingo/api";
 
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import {
@@ -35,7 +35,7 @@ const subtitleBook: AudiobookLibraryItem = {
 const multiTrackBook: AudiobookLibraryItem = {
   id: "story-audio-multi-track",
   title: "English Listening Field Notes",
-  author: "Lumora Studio",
+  author: "NoQuitLingo Studio",
   has_subtitles: true,
   transcript_status: "completed",
   track_count: 12,

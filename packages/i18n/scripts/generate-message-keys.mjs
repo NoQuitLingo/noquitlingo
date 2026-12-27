@@ -41,7 +41,7 @@ if (checkOnly) {
   }
   if (current !== output) {
     console.error(
-      "Generated i18n message keys are stale. Run: pnpm --filter @lumoralingo/i18n generate",
+      "Generated i18n message keys are stale. Run: pnpm --filter @noquitlingo/i18n generate",
     );
     process.exitCode = 1;
   } else {

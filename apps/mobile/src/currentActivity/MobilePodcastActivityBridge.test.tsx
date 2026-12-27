@@ -1,11 +1,11 @@
 import React from "react";
 import { act, cleanup, render } from "@testing-library/react-native/pure";
-import { usePodcastStore } from "@lumoralingo/store";
+import { usePodcastStore } from "@noquitlingo/store";
 import {
   createCurrentActivityTestProbe,
   podcastTaskActivity,
-} from "@lumoralingo/shared/current-activity";
-import { podcastApi } from "@lumoralingo/api";
+} from "@noquitlingo/shared/current-activity";
+import { podcastApi } from "@noquitlingo/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MobilePodcastActivityBridge } from "./MobilePodcastActivityBridge";

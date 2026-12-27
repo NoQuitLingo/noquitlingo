@@ -11,13 +11,13 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SentenceRange } from "./readingNodes";
-import { authService } from "@lumoralingo/api";
-import { message } from "@lumoralingo/i18n";
+import { authService } from "@noquitlingo/api";
+import { message } from "@noquitlingo/i18n";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 const cacheOwner = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
@@ -111,7 +111,7 @@ describe("ReaderView visible sentence ownership", () => {
     authService.setSessionScope(scope);
     renderer.publishOnMount = true;
     renderer.publish = null;
-    window.localStorage.removeItem("lumoralingo:reading-guide:v1:dismissed");
+    window.localStorage.removeItem("noquitlingo:reading-guide:v1:dismissed");
     vi.stubGlobal(
       "IntersectionObserver",
       class {

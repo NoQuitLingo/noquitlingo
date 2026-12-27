@@ -57,7 +57,7 @@ export async function preparePasswordLogin({
   await page.addStyleTag({
     content: `
       input[type="email"], input[type="password"] { -webkit-text-security: disc !important; }
-      [data-lumoralingo-account-details="true"] > span { filter: blur(8px); }
+      [data-noquitlingo-account-details="true"] > span { filter: blur(8px); }
     `,
   });
   assertLoginPage();

@@ -1,4 +1,4 @@
-import { isLearningLanguage } from "@lumoralingo/language-core";
+import { isLearningLanguage } from "@noquitlingo/language-core";
 import { apiGet, apiPost, apiPut } from "./auth";
 import type {
   PracticeAIFeedback,

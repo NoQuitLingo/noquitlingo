@@ -405,7 +405,7 @@ def audiobook_bundle_response(
         headers={
             "Cache-Control": "private, no-store",
             "Content-Encoding": "identity",
-            "Vary": "Authorization, X-Lumora-Local-Profile-ID, Accept-Encoding",
+            "Vary": "Authorization, X-NoQuitLingo-Local-Profile-ID, Accept-Encoding",
             "X-Content-Type-Options": "nosniff",
         },
     )

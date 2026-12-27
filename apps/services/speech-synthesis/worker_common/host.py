@@ -22,7 +22,7 @@ from .engine import OutputFormat, SynthesisEngine, SynthesisInput
 from .errors import WorkerRequestError, invalid_request, unsupported_capability
 from .protocol import SynthesisRequest
 
-LOGGER = logging.getLogger("lumora.speech_synthesis.worker")
+LOGGER = logging.getLogger("noquitlingo.speech_synthesis.worker")
 WORKER_PROTOCOL_VERSION = 1
 
 
@@ -142,7 +142,7 @@ def create_worker_app(
             await runtime.close()
 
     app = FastAPI(
-        title=f"Lumora Speech Synthesis Worker ({engine.metadata.engine_id})",
+        title=f"NoQuitLingo Speech Synthesis Worker ({engine.metadata.engine_id})",
         lifespan=lifespan,
     )
     app.state.runtime = runtime
@@ -306,9 +306,9 @@ def create_worker_app(
             response_chunks(),
             media_type=audio.media_type,
             headers={
-                "X-Lumora-Audio-Sample-Rate-Hz": str(audio.sample_rate_hz),
-                "X-Lumora-Audio-Channels": str(audio.channels),
-                "X-Lumora-Queue-Wait-Ms": "0",
+                "X-NoQuitLingo-Audio-Sample-Rate-Hz": str(audio.sample_rate_hz),
+                "X-NoQuitLingo-Audio-Channels": str(audio.channels),
+                "X-NoQuitLingo-Queue-Wait-Ms": "0",
             },
             close_callback=close_audio,
         )
@@ -417,7 +417,9 @@ async def _save_reference_audio(upload: UploadFile, *, max_bytes: int) -> Path:
 
 
 def _create_reference_audio_file(suffix: str) -> Path:
-    file_descriptor, raw_path = tempfile.mkstemp(prefix="lumora-tts-", suffix=suffix)
+    file_descriptor, raw_path = tempfile.mkstemp(
+        prefix="noquitlingo-tts-", suffix=suffix
+    )
     try:
         return Path(raw_path)
     finally:

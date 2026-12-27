@@ -39,7 +39,7 @@ AsyncSessionLocal = async_sessionmaker(
 )
 AsyncSessionFactory: TypeAlias = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
-_POOL_HOLD_STARTED_KEY = "lumora_runtime_metrics_checkout_started"
+_POOL_HOLD_STARTED_KEY = "noquitlingo_runtime_metrics_checkout_started"
 
 
 def _pool_value(pool: Any, method_name: str) -> int | None:
@@ -71,9 +71,9 @@ def refresh_runtime_pool_metrics() -> None:
 
 def _install_pool_metrics() -> None:
     pool = engine.sync_engine.pool
-    if getattr(pool, "_lumora_runtime_metrics_installed", False):
+    if getattr(pool, "_noquitlingo_runtime_metrics_installed", False):
         return
-    setattr(pool, "_lumora_runtime_metrics_installed", True)
+    setattr(pool, "_noquitlingo_runtime_metrics_installed", True)
 
     @event.listens_for(pool, "checkout")
     def _record_checkout(_connection, connection_record, _proxy) -> None:

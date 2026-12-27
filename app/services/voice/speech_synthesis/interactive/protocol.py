@@ -1,4 +1,4 @@
-"""Lumora Interactive Speech Synthesis Protocol V1 control messages."""
+"""NoQuitLingo Interactive Speech Synthesis Protocol V1 control messages."""
 
 import json
 import re

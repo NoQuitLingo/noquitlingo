@@ -1,6 +1,6 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { authFetch } from "@lumoralingo/api";
+import { authFetch } from "@noquitlingo/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
 
@@ -70,8 +70,8 @@ vi.mock("expo-audio", () => ({
   setAudioModeAsync: vi.fn(async () => undefined),
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(async () => ({
     google: {
       voices: [{ id: "google-voice", name: "Google voice" }],
@@ -98,8 +98,8 @@ vi.mock("../../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => ({}),
 }));
 
-vi.mock("@lumoralingo/shared", async () => ({
-  ...(await import("@lumoralingo/shared/feedback")),
+vi.mock("@noquitlingo/shared", async () => ({
+  ...(await import("@noquitlingo/shared/feedback")),
   useCacheAdmission: () => ({ scope: "voice-lab-test", epoch: 1 }),
   createBackendResolver: vi.fn(() => ({
     resolveWsUrl: (path: string) => `ws://localhost:8000${path}`,

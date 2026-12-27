@@ -1,4 +1,4 @@
-import { usePodcastStore } from "@lumoralingo/store";
+import { usePodcastStore } from "@noquitlingo/store";
 
 // Completion comes from a saved flag or the playback owner, not the seek clock.
 export function usePodcastEpisodeFinished(

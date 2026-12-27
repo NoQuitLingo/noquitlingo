@@ -211,7 +211,7 @@ markers; it does not upload or persist telemetry. Entry/bootstrap, auth admissio
 route focus/selection, metadata commits, shell layout and artwork keep their own
 observation points. Ordinary builds leave the flag unset.
 
-`LL_CACHE_E2E_STARTUP=1` adds `am start -W`, sanitized process-scoped markers and
+`NOQUITLINGO_CACHE_E2E_STARTUP=1` adds `am start -W`, sanitized process-scoped markers and
 one same-process Home/Books return to the native cache journey. This diagnostic
 extension can fail separately after the cache assertions; preserve that distinction.
 Use a fresh output path. An immediate-exit case records observed retention and
@@ -233,8 +233,8 @@ Playwright/Vitest discovery. Run it on an otherwise idle host, not alongside
 `pnpm test:ci`, builds, or device suites:
 
 ```powershell
-$env:LUMORALINGO_WEB_E2E_PORT='5197'
-$env:LUMORALINGO_WEB_E2E_REUSE_SERVER='1'
+$env:NOQUITLINGO_WEB_E2E_PORT='5197'
+$env:NOQUITLINGO_WEB_E2E_REUSE_SERVER='1'
 pnpm --dir apps/web exec node ../../scripts/run-playwright.mjs test --config playwright.benchmark.config.ts --workers=1 --retries=0
 ```
 

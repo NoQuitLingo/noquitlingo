@@ -1,4 +1,4 @@
-import { ApiError, authService, studyBasketApi } from "@lumoralingo/api";
+import { ApiError, authService, studyBasketApi } from "@noquitlingo/api";
 import {
   buildAudiobookStudyScopeId,
   buildAudiobookStudySyncPayload,
@@ -6,7 +6,7 @@ import {
   type AudiobookStudyCollections,
   type AudiobookStudyIdentity,
   type LocalAudiobookStudyDocument,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import {
   acknowledgeLocalAudiobookStudyDocument,

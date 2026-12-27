@@ -10,4 +10,4 @@ export {
   upsertActivitySource,
   useActivitySource,
   useCurrentActivityContext,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";

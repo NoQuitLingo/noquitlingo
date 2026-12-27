@@ -3,10 +3,10 @@ import {
   apiPost,
   authService,
   bindPodcastRecordIngestion,
-} from "@lumoralingo/api";
-import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
 
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@noquitlingo/shared/client-policy", () => ({
   ensurePodcastAudioRelayAllowed: vi.fn(),
 }));
 
@@ -473,7 +473,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(downloadEpisodeMock).not.toHaveBeenCalled();
     expect(setDesktopExportedAudioPathMock).toHaveBeenCalledWith(
       30001,
-      `D:/Downloads/podcasts/30001_Missing Index Episode.lumora-${"a".repeat(64)}.mp3`,
+      `D:/Downloads/podcasts/30001_Missing Index Episode.noquitlingo-${"a".repeat(64)}.mp3`,
       {
         size: 2048,
         mtimeMs: 88,
@@ -517,7 +517,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(downloadPodcastEpisodeToDesktopPathMock).toHaveBeenCalledWith(
       expect.objectContaining({
         directoryPath: "D:/Downloads/podcasts",
-        fileName: `30002_Streaming Episode.lumora-${"a".repeat(64)}.mp3`,
+        fileName: `30002_Streaming Episode.noquitlingo-${"a".repeat(64)}.mp3`,
         url: "https://cdn.example/streaming.mp3",
         headers: undefined,
       }),
@@ -529,7 +529,7 @@ describe("downloadEpisodeForRuntime", () => {
 
   it("removes both repaired and retained source audio", async () => {
     getDesktopExportedAudioRecordAsyncMock.mockResolvedValue({
-      path: "D:/podcasts/42_episode.lumora-repaired.mp3",
+      path: "D:/podcasts/42_episode.noquitlingo-repaired.mp3",
       size: 1500,
       mtimeMs: 20,
       updatedAt: "2026-07-27T00:00:00.000Z",
@@ -544,14 +544,14 @@ describe("downloadEpisodeForRuntime", () => {
     );
     expect(deleteDesktopPathMock).toHaveBeenNthCalledWith(
       2,
-      "D:/podcasts/42_episode.lumora-repaired.mp3",
+      "D:/podcasts/42_episode.noquitlingo-repaired.mp3",
     );
     expect(removeDesktopExportedAudioPathMock).toHaveBeenCalledWith(42);
   });
 
   it("clears repaired downloads together with retained sources", async () => {
     getDesktopExportedAudioRecordAsyncMock.mockResolvedValue({
-      path: "D:/podcasts/42_episode.lumora-repaired.mp3",
+      path: "D:/podcasts/42_episode.noquitlingo-repaired.mp3",
       size: 1500,
       mtimeMs: 20,
       updatedAt: "2026-07-27T00:00:00.000Z",
@@ -561,7 +561,7 @@ describe("downloadEpisodeForRuntime", () => {
       {
         episodeId: 42,
         record: {
-          path: "D:/podcasts/42_episode.lumora-repaired.mp3",
+          path: "D:/podcasts/42_episode.noquitlingo-repaired.mp3",
           size: 1500,
           mtimeMs: 20,
           updatedAt: "2026-07-27T00:00:00.000Z",
@@ -573,7 +573,7 @@ describe("downloadEpisodeForRuntime", () => {
     await clearOfflineForRuntime(true);
 
     expect(deleteDesktopPathMock).toHaveBeenCalledWith(
-      "D:/podcasts/42_episode.lumora-repaired.mp3",
+      "D:/podcasts/42_episode.noquitlingo-repaired.mp3",
     );
     expect(deleteDesktopPathMock).toHaveBeenCalledWith(
       "D:/podcasts/42_episode.mp3",
@@ -586,7 +586,7 @@ describe("downloadEpisodeForRuntime", () => {
     vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
     getAccessTokenMock.mockResolvedValue(null);
     localStorage.setItem(
-      "lumoralingo:desktop-local-profile-id",
+      "noquitlingo:desktop-local-profile-id",
       "local-profile-1",
     );
     statDesktopPathMock
@@ -619,7 +619,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(downloadPodcastEpisodeToDesktopPathMock).toHaveBeenCalledWith(
       expect.objectContaining({
         url: "http://localhost/api/podcast/episode/30003/download",
-        headers: { "X-Lumora-Local-Profile-Id": "local-profile-1" },
+        headers: { "X-NoQuitLingo-Local-Profile-Id": "local-profile-1" },
       }),
       undefined,
       undefined,

@@ -11,7 +11,7 @@ export const presentationAssetBase = (
   presentationId: string,
   capability: string,
 ) =>
-  `${platform === "desktop" ? "lumora-dictionary://assets" : "https://appassets.androidplatform.net"}/dictionary/${presentationId}/${capability}/asset/`;
+  `${platform === "desktop" ? "noquitlingo-dictionary://assets" : "https://appassets.androidplatform.net"}/dictionary/${presentationId}/${capability}/asset/`;
 export function validPresentationSession(
   session: DictionaryPresentationSession,
 ) {
@@ -37,7 +37,7 @@ export function dictionaryPresentationCsp(
 ) {
   if (
     !/^[A-Za-z0-9+/]{43}=$/.test(bridgeHash) ||
-    !/^(lumora-dictionary:\/\/assets|https:\/\/appassets\.androidplatform\.net)\/dictionary\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\/asset\/$/.test(
+    !/^(noquitlingo-dictionary:\/\/assets|https:\/\/appassets\.androidplatform\.net)\/dictionary\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\/asset\/$/.test(
       assetBase,
     )
   )

@@ -106,7 +106,7 @@ def test_ticket_is_locally_verifiable_without_backend_or_minting_key():
     assert public["kid"] == hashlib.sha256(decode(public["key"])).hexdigest()[:16]
     assert json.loads(decode(header)) == {
         "alg": "EdDSA",
-        "typ": "lumora-delivery+jwt",
+        "typ": "noquitlingo-delivery+jwt",
         "kid": public["kid"],
     }
     Ed25519PublicKey.from_public_bytes(decode(public["key"])).verify(

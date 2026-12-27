@@ -2,7 +2,7 @@ import { randomBytes, randomUUID, createHash } from "node:crypto";
 import {
   validateLocalDictionaryRequest,
   type LocalDictionaryResponse,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import {
   createDictionaryPage,
   dictionaryPresentationCsp,
@@ -14,7 +14,7 @@ import {
   type DictionaryPresentationSession,
   type PreparedDictionaryDocument,
   type DictionaryPresentationRequest,
-} from "@lumoralingo/shared/local-dictionaries/presentation";
+} from "@noquitlingo/shared/local-dictionaries/presentation";
 import { DesktopDictionaryCatalog } from "./catalog";
 import { DictionaryHostError } from "./helper";
 
@@ -272,7 +272,7 @@ export class DesktopDictionaryPresentation {
       if (request.method !== "GET") return blocked();
       const url = new URL(request.url);
       if (
-        url.protocol !== "lumora-dictionary:" ||
+        url.protocol !== "noquitlingo-dictionary:" ||
         url.hostname !== "assets" ||
         url.username ||
         url.password ||

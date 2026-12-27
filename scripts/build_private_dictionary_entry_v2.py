@@ -9,15 +9,15 @@ import sqlite3
 import time
 from pathlib import Path
 
-from lumoralingo_dictionary.compilers.build_utils import input_inventory, inventory_hash
-from lumoralingo_dictionary.compilers.html_artifact import (
+from noquitlingo_dictionary.compilers.build_utils import input_inventory, inventory_hash
+from noquitlingo_dictionary.compilers.html_artifact import (
     MDXHtmlArtifactCompiler,
     HtmlDictionaryRecord,
 )
-from lumoralingo_dictionary.compilers.structured_html import (
+from noquitlingo_dictionary.compilers.structured_html import (
     StructuredHtmlArtifactCompiler,
 )
-from lumoralingo_dictionary.schemas.artifact import DictionaryLicense
+from noquitlingo_dictionary.schemas.artifact import DictionaryLicense
 from prepare_dictionary_entry_v2_samples import FOCUS, write_scope
 
 

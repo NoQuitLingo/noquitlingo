@@ -31,12 +31,12 @@ def ledger_module():
         sys.modules.pop("_epub_reference_ledger", None)
 
 
-def _lumora_from_reference(reference: dict) -> dict:
+def _noquitlingo_from_reference(reference: dict) -> dict:
     blocks = copy.deepcopy(reference["blocks"])
     for block in blocks:
         block["sentences"] = [block["text"]] if block["text"] else []
     return {
-        "kind": "lumora",
+        "kind": "noquitlingo",
         "metadata": {
             "document_dispositions": [
                 {"document": doc["document"], "disposition": "selected"}
@@ -105,13 +105,13 @@ def test_strict_diff_detects_missing_duplicate_reorder_and_semantic_loss(
     source = ledger_module.build_source_ledger(epub)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
-    lumora = _lumora_from_reference(source)
-    original = copy.deepcopy(lumora["blocks"])
-    lumora["blocks"] = [original[1], original[0], original[0]]
-    lumora["text"] = " ".join(block["text"] for block in lumora["blocks"])
-    lumora["semantic_counts"]["superscript"] = 0
+    noquitlingo = _noquitlingo_from_reference(source)
+    original = copy.deepcopy(noquitlingo["blocks"])
+    noquitlingo["blocks"] = [original[1], original[0], original[0]]
+    noquitlingo["text"] = " ".join(block["text"] for block in noquitlingo["blocks"])
+    noquitlingo["semantic_counts"]["superscript"] = 0
 
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
 
     assert comparison["fidelity_status"] == "fail"
     assert comparison["gates"]["unexplained_missing_source_blocks"] == 1
@@ -139,9 +139,9 @@ def test_strict_diff_passes_identical_normalized_ledgers(
     source = ledger_module.build_source_ledger(epub)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
-    lumora = _lumora_from_reference(source)
+    noquitlingo = _noquitlingo_from_reference(source)
 
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
 
     assert comparison["fidelity_status"] == "pass"
     assert not any(comparison["gates"].values())
@@ -245,12 +245,12 @@ def test_css_range_oracle_gates_fail_for_each_deliberate_mutation(
     source = ledger_module.build_source_ledger(epub)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
-    lumora = ledger_module.build_lumora_ledger(epub)
-    projection = lumora["metadata"]["production_projection"]
+    noquitlingo = ledger_module.build_noquitlingo_ledger(epub)
+    projection = noquitlingo["metadata"]["production_projection"]
     projection["index_entry_count"] = projection["article_count"]
     oracle_documents = []
     oracle_blocks = []
-    for document in lumora["documents"]:
+    for document in noquitlingo["documents"]:
         blocks = []
         for block in document["blocks"]:
             ranges = [
@@ -303,7 +303,7 @@ def test_css_range_oracle_gates_fail_for_each_deliberate_mutation(
     }
 
     baseline = ledger_module.compare_ledgers(
-        source, calibre, lumora, css_oracle=css_oracle
+        source, calibre, noquitlingo, css_oracle=css_oracle
     )
     assert baseline["fidelity_status"] == "pass", {
         key: value for key, value in baseline["gates"].items() if value
@@ -314,7 +314,7 @@ def test_css_range_oracle_gates_fail_for_each_deliberate_mutation(
     assert not ledger_module.compare_ledgers(
         source,
         calibre,
-        lumora,
+        noquitlingo,
         css_oracle=duplicate_hidden_text,
     )["gates"]["hidden_calibre_text_leaks"]
 
@@ -326,7 +326,7 @@ def test_css_range_oracle_gates_fail_for_each_deliberate_mutation(
         "superscript",
         "subscript",
     }:
-        missing = copy.deepcopy(lumora)
+        missing = copy.deepcopy(noquitlingo)
         for block in missing["documents"][0]["blocks"]:
             block["inline_spans"] = [
                 span
@@ -338,7 +338,7 @@ def test_css_range_oracle_gates_fail_for_each_deliberate_mutation(
         )
         assert comparison["gates"]["missing_calibre_css_semantic_ranges"] == 1
 
-    unexpected = copy.deepcopy(lumora)
+    unexpected = copy.deepcopy(noquitlingo)
     unexpected["documents"][0]["blocks"][0]["inline_spans"].append(
         {"kind": "strong", "start": 2, "end": 16, "attributes": {}}
     )
@@ -349,7 +349,7 @@ def test_css_range_oracle_gates_fail_for_each_deliberate_mutation(
         == 1
     )
 
-    leaked = copy.deepcopy(lumora)
+    leaked = copy.deepcopy(noquitlingo)
     leaked["documents"][0]["text"] += " hidden leak marker"
     assert (
         ledger_module.compare_ledgers(source, calibre, leaked, css_oracle=css_oracle)[
@@ -362,7 +362,7 @@ def test_css_range_oracle_gates_fail_for_each_deliberate_mutation(
     unclassified_oracle["documents"][0]["matched_declarations"]["future-property"] = 1
     assert (
         ledger_module.compare_ledgers(
-            source, calibre, lumora, css_oracle=unclassified_oracle
+            source, calibre, noquitlingo, css_oracle=unclassified_oracle
         )["gates"]["unclassified_matched_css_declarations"]
         == 1
     )
@@ -371,12 +371,12 @@ def test_css_range_oracle_gates_fail_for_each_deliberate_mutation(
     broken_stylesheet_oracle["documents"][0]["stylesheet_failures"] = ["missing.css"]
     assert (
         ledger_module.compare_ledgers(
-            source, calibre, lumora, css_oracle=broken_stylesheet_oracle
+            source, calibre, noquitlingo, css_oracle=broken_stylesheet_oracle
         )["gates"]["css_oracle_stylesheet_failures"]
         == 1
     )
 
-    missing_document = copy.deepcopy(lumora)
+    missing_document = copy.deepcopy(noquitlingo)
     missing_document["documents"] = []
     assert (
         ledger_module.compare_ledgers(
@@ -410,12 +410,12 @@ def test_strict_diff_explains_only_transformations_proven_by_calibre(
         text_sha256="calibre-repaired",
     )
     calibre["text"] = calibre["blocks"][0]["text"]
-    lumora = _lumora_from_reference(calibre)
-    lumora["metadata"]["document_dispositions"] = [
+    noquitlingo = _noquitlingo_from_reference(calibre)
+    noquitlingo["metadata"]["document_dispositions"] = [
         {"document": source["documents"][0]["document"], "disposition": "selected"}
     ]
 
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
 
     assert comparison["fidelity_status"] == "pass"
     assert comparison["gates"]["unexplained_missing_source_blocks"] == 0
@@ -424,8 +424,8 @@ def test_strict_diff_explains_only_transformations_proven_by_calibre(
     assert len(explained["missing_blocks"]) == 1
     assert len(explained["added_blocks"]) == 1
 
-    lumora["blocks"][0].update(text="Candidate-only rewrite.", text_sha256="bad")
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    noquitlingo["blocks"][0].update(text="Candidate-only rewrite.", text_sha256="bad")
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
     assert comparison["fidelity_status"] == "fail"
     assert comparison["gates"]["missing_calibre_blocks"] == 1
     assert comparison["gates"]["added_calibre_text_blocks"] == 1
@@ -465,13 +465,13 @@ def test_source_proven_blocks_explain_calibre_omission_and_multiplicity(
         ),
     )
     source = ledger_module.build_source_ledger(epub)
-    lumora = _lumora_from_reference(source)
+    noquitlingo = _noquitlingo_from_reference(source)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
     calibre["blocks"] = calibre["blocks"][:1]
     calibre["text"] = calibre["blocks"][0]["text"]
 
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
 
     assert comparison["fidelity_status"] == "pass"
     assert comparison["gates"]["duplicated_calibre_blocks"] == 0
@@ -495,13 +495,13 @@ def test_source_proven_cover_label_explains_calibre_omission(
         ),
     )
     source = ledger_module.build_source_ledger(epub)
-    lumora = _lumora_from_reference(source)
+    noquitlingo = _noquitlingo_from_reference(source)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
     calibre["blocks"] = []
     calibre["text"] = ""
 
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
 
     assert comparison["fidelity_status"] == "pass"
     assert comparison["gates"]["added_calibre_text_blocks"] == 0
@@ -608,20 +608,20 @@ def test_strict_diff_detects_unexplained_added_text(
     source = ledger_module.build_source_ledger(epub)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
-    lumora = _lumora_from_reference(source)
-    added = copy.deepcopy(lumora["blocks"][0])
+    noquitlingo = _noquitlingo_from_reference(source)
+    added = copy.deepcopy(noquitlingo["blocks"][0])
     added.update(text="Text synthesized by the candidate.", text_sha256="added")
-    lumora["blocks"].append(added)
+    noquitlingo["blocks"].append(added)
 
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
 
     assert comparison["gates"]["unexplained_added_text_blocks"] == 1
-    assert comparison["source_to_lumora"]["added"][0]["example"].startswith(
+    assert comparison["source_to_noquitlingo"]["added"][0]["example"].startswith(
         "Text synthesized"
     )
 
 
-def test_lumora_ledger_records_production_image_and_index_projection(
+def test_noquitlingo_ledger_records_production_image_and_index_projection(
     ledger_module, tmp_path: Path
 ) -> None:
     epub = write_epub_fixture(
@@ -649,8 +649,10 @@ def test_lumora_ledger_records_production_image_and_index_projection(
         ),
     )
 
-    lumora = ledger_module.build_lumora_ledger(epub)
-    projection = lumora["metadata"]["production_projection"]
+    noquitlingo = ledger_module.build_noquitlingo_ledger(epub)
+    assert noquitlingo["kind"] == "noquitlingo"
+    assert noquitlingo["schema_version"] == 4
+    projection = noquitlingo["metadata"]["production_projection"]
 
     assert len(projection["retained_supported_image_events"]) == 1
     assert (
@@ -671,7 +673,7 @@ def test_lumora_ledger_records_production_image_and_index_projection(
     }
 
 
-def test_lumora_compatibility_snapshot_is_deterministic_and_index_complete(
+def test_noquitlingo_compatibility_snapshot_is_deterministic_and_index_complete(
     ledger_module, tmp_path: Path
 ) -> None:
     epub = write_epub_fixture(
@@ -691,8 +693,8 @@ def test_lumora_compatibility_snapshot_is_deterministic_and_index_complete(
         ),
     )
 
-    first = ledger_module.build_lumora_ledger(epub)
-    second = ledger_module.build_lumora_ledger(epub)
+    first = ledger_module.build_noquitlingo_ledger(epub)
+    second = ledger_module.build_noquitlingo_ledger(epub)
     compatibility = first["metadata"]["compatibility"]
 
     assert compatibility == second["metadata"]["compatibility"]
@@ -851,7 +853,7 @@ def test_random_access_probe_records_fresh_process_bundle_hash(
     assert result["results"][0]["peak_rss_bytes"] > 0
 
 
-def test_lumora_ledger_reuses_one_parsed_artifact_for_index_projection(
+def test_noquitlingo_ledger_reuses_one_parsed_artifact_for_index_projection(
     ledger_module,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -894,9 +896,9 @@ def test_lumora_ledger_reuses_one_parsed_artifact_for_index_projection(
         counting_builder,
     )
 
-    lumora = ledger_module.build_lumora_ledger(epub)
+    noquitlingo = ledger_module.build_noquitlingo_ledger(epub)
 
-    assert lumora["metadata"]["production_projection"]["index_entry_count"] == 1
+    assert noquitlingo["metadata"]["production_projection"]["index_entry_count"] == 1
     assert build_calls == 1
 
 
@@ -930,9 +932,9 @@ def test_image_alt_metadata_does_not_create_reference_text_failures(
     source = ledger_module.build_source_ledger(epub)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
-    lumora = ledger_module.build_lumora_ledger(epub)
+    noquitlingo = ledger_module.build_noquitlingo_ledger(epub)
 
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
 
     assert comparison["gates"]["unexplained_missing_source_blocks"] == 0
     assert comparison["gates"]["missing_calibre_blocks"] == 0
@@ -971,8 +973,8 @@ def test_business_gates_reject_structurally_retained_but_unusable_images(
     source = ledger_module.build_source_ledger(epub)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
-    lumora = _lumora_from_reference(source)
-    lumora["metadata"]["production_projection"] = {
+    noquitlingo = _noquitlingo_from_reference(source)
+    noquitlingo["metadata"]["production_projection"] = {
         "retained_supported_image_events": [
             {
                 "document": "Text/page.xhtml",
@@ -1004,7 +1006,7 @@ def test_business_gates_reject_structurally_retained_but_unusable_images(
         ],
     }
 
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
 
     assert comparison["gates"]["lost_supported_semantic_events"] == 0
     assert comparison["gates"]["missing_calibre_resources"] == 0
@@ -1033,7 +1035,7 @@ def test_image_profile_gate_uses_explicit_article_evidence(
     source = ledger_module.build_source_ledger(epub)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
-    lumora = _lumora_from_reference(source)
+    noquitlingo = _noquitlingo_from_reference(source)
     projection = {
         "retained_supported_image_events": [
             {
@@ -1052,9 +1054,9 @@ def test_image_profile_gate_uses_explicit_article_evidence(
         "index_source_item_identity_mismatches": [],
         "image_only_non_image_profile_articles": [],
     }
-    lumora["metadata"]["production_projection"] = projection
+    noquitlingo["metadata"]["production_projection"] = projection
 
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
     assert comparison["gates"]["image_dominant_content_without_image_profile"] == 0
 
     projection["image_only_non_image_profile_articles"] = [
@@ -1065,7 +1067,7 @@ def test_image_profile_gate_uses_explicit_article_evidence(
             "image_count": 1,
         }
     ]
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
     assert comparison["gates"]["image_dominant_content_without_image_profile"] == 1
 
 
@@ -1096,16 +1098,16 @@ def test_source_resources_are_package_normalized_and_strictly_compared(
     source = ledger_module.build_source_ledger(epub)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
-    lumora = _lumora_from_reference(source)
+    noquitlingo = _noquitlingo_from_reference(source)
 
     assert source["resources"] == ["Images/picture.png"]
     assert (
-        ledger_module.compare_ledgers(source, calibre, lumora)["fidelity_status"]
+        ledger_module.compare_ledgers(source, calibre, noquitlingo)["fidelity_status"]
         == "pass"
     )
 
-    lumora["resources"] = ["Images/wrong.png"]
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    noquitlingo["resources"] = ["Images/wrong.png"]
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
     assert comparison["gates"]["missing_source_resources"] == 1
     assert comparison["gates"]["unexplained_added_resources"] == 1
 
@@ -1125,18 +1127,18 @@ def test_strict_diff_detects_source_range_and_unit_span_anomalies(
     source = ledger_module.build_source_ledger(epub)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
-    lumora = _lumora_from_reference(source)
-    lumora["blocks"][0]["source_range"] = {
+    noquitlingo = _noquitlingo_from_reference(source)
+    noquitlingo["blocks"][0]["source_range"] = {
         "document": "one.xhtml",
         "start": 10,
         "end": 20,
     }
-    lumora["blocks"][1]["source_range"] = {
+    noquitlingo["blocks"][1]["source_range"] = {
         "document": "one.xhtml",
         "start": 5,
         "end": 8,
     }
-    lumora["metadata"].update(
+    noquitlingo["metadata"].update(
         linear_documents=["one.xhtml", "two.xhtml"],
         unit_spans=[
             {"unit_index": 0, "documents": ["two.xhtml"]},
@@ -1144,7 +1146,7 @@ def test_strict_diff_detects_source_range_and_unit_span_anomalies(
         ],
     )
 
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
 
     assert comparison["gates"]["reordered_source_blocks"] == 1
     assert comparison["gates"]["overlapping_source_ranges"] == 1
@@ -1166,13 +1168,13 @@ def test_every_linear_document_requires_a_disposition(
     source = ledger_module.build_source_ledger(epub)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
-    lumora = _lumora_from_reference(source)
-    lumora["metadata"]["linear_documents"] = ["one.xhtml", "two.xhtml"]
-    lumora["metadata"]["document_dispositions"] = [
+    noquitlingo = _noquitlingo_from_reference(source)
+    noquitlingo["metadata"]["linear_documents"] = ["one.xhtml", "two.xhtml"]
+    noquitlingo["metadata"]["document_dispositions"] = [
         {"document": "one.xhtml", "disposition": "selected"}
     ]
 
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
 
     assert comparison["gates"]["linear_spine_documents_without_disposition"] == 1
     assert comparison["linear_spine_documents_without_disposition"] == ["two.xhtml"]
@@ -1234,14 +1236,14 @@ def test_protected_abbreviation_and_numbered_prefix_are_machine_readable(
     source = ledger_module.build_source_ledger(epub)
     calibre = copy.deepcopy(source)
     calibre["kind"] = "calibre"
-    lumora = _lumora_from_reference(source)
-    lumora["blocks"][0]["sentences"] = [
+    noquitlingo = _noquitlingo_from_reference(source)
+    noquitlingo["blocks"][0]["sentences"] = [
         "Green Tea Inc.",
         "expects demand to remain strong.",
     ]
 
-    lumora["blocks"][1]["sentences"] = ["1.", "Follow this instruction."]
-    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    noquitlingo["blocks"][1]["sentences"] = ["1.", "Follow this instruction."]
+    comparison = ledger_module.compare_ledgers(source, calibre, noquitlingo)
 
     assert comparison["gates"]["protected_sentence_boundary_failures"] == 2
     assert comparison["protected_sentence_boundaries"][0]["before"].endswith("Inc.")

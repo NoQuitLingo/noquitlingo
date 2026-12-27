@@ -3,7 +3,7 @@ import type {
   WordWiseClient,
   WordWiseResponse,
   WordWiseTarget,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { buildWordWiseTarget, createReadingWordWise } from "./readingWordWise";
 
 const responseFor = (items: WordWiseTarget[]): WordWiseResponse => ({

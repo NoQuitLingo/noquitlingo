@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useDictionaryResourceAssignments } from "@lumoralingo/shared/local-dictionaries/view-model";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useDictionaryResourceAssignments } from "@noquitlingo/shared/local-dictionaries/view-model";
 import type {
   DictionaryResourceAssignment,
   LocalDictionaryPort,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import { Button } from "../../components/ui";
 
 export function DictionaryResourceAssignments({

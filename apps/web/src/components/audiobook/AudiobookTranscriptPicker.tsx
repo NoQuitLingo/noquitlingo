@@ -1,5 +1,5 @@
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { AudiobookTranscriptChoicesModel } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { AudiobookTranscriptChoicesModel } from "@noquitlingo/shared";
 import { Dialog, DialogButton } from "../ui/Dialog";
 
 export function AudiobookTranscriptPicker({

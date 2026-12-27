@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from app.language_core import DEFAULT_LEARNING_LANGUAGE
 from app.services.core.observability import log_event
-from lumoralingo_dictionary.schemas.artifact import (
+from noquitlingo_dictionary.schemas.artifact import (
     DictionaryLookupResponse,
     DictionarySourceListResponse,
 )

@@ -1,6 +1,6 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
-- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- openLink: "noquitlingo://auth/add-account?maestroLogin=dev-admin"
 - runFlow: accept-ios-open-link.yaml
 - tapOn:
     text: "Continue"
@@ -11,7 +11,7 @@ appId: com.lumoralingo.practice
 - tapOn:
     text: "Close"
     optional: true
-- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- openLink: "noquitlingo://auth/add-account?maestroLogin=dev-admin"
 - runFlow: accept-ios-open-link.yaml
 - extendedWaitUntil:
     visible:

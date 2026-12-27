@@ -7,7 +7,7 @@ import {
   fetchPodcastPublisher,
 } from "./audiobookPublisherTransport";
 
-export const PODCAST_MEDIA_SCHEME = "lumoralingo-podcast";
+export const PODCAST_MEDIA_SCHEME = "noquitlingo-podcast";
 
 type Source = {
   owner: number;

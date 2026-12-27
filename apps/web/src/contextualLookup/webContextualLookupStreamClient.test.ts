@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   ContextualLookupStreamHandlers,
   ContextualLookupTurnRequest,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import {
   createWebContextualLookupStreamClient,

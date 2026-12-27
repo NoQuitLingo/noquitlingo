@@ -6,7 +6,7 @@ import {
   authService,
   type ReviewWorkspaceScope,
   type ReviewWorkspaceTask,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { usePodcastEpisodeReview } from "./usePodcastEpisodeReview";
 import {

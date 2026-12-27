@@ -1,5 +1,5 @@
 import { expect, type Route } from "@playwright/test";
-import type { LearningSnapshot } from "@lumoralingo/api";
+import type { LearningSnapshot } from "@noquitlingo/api";
 import { learningEnvelope } from "./interactionLocalData";
 
 /** Backend study preparation/receipt envelopes, not a seeded local Subject. */

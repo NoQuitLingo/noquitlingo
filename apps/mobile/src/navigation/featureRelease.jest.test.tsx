@@ -2,15 +2,15 @@ import React from "react";
 import { I18nManager, Platform, StyleSheet, Text } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderWithProviders as render } from "../test/renderWithProviders";
-import { useSettingsStore } from "@lumoralingo/store";
-import { useBetaOptInAvailable } from "@lumoralingo/shared/client-policy";
+import { useSettingsStore } from "@noquitlingo/store";
+import { useBetaOptInAvailable } from "@noquitlingo/shared/client-policy";
 import { FeatureRoute } from "../components/FeatureRoute";
 import LibraryTabRoute from "../../app/(tabs)/library";
 
 let mockParams: { category?: string } = {};
 const mockMount = jest.fn();
 const mockUnmount = jest.fn();
-jest.mock("@lumoralingo/shared/client-policy", () => ({
+jest.mock("@noquitlingo/shared/client-policy", () => ({
   useBetaOptInAvailable: jest.fn(),
   useClientPolicyReady: () => true,
 }));

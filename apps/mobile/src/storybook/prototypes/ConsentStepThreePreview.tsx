@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Platform, ScrollView, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { ExplanationLocale } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { ExplanationLocale } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   AiConsentOptions,
   type ConsentOption,

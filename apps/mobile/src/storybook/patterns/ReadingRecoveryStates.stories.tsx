@@ -1,4 +1,4 @@
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 

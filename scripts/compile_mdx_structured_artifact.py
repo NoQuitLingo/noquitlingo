@@ -4,11 +4,11 @@ import argparse
 import json
 from pathlib import Path
 
-from lumoralingo_dictionary.benchmarking import (
+from noquitlingo_dictionary.benchmarking import (
     get_benchmark_word_profiles,
     get_benchmark_words,
 )
-from lumoralingo_dictionary.compilers.structured_html import (
+from noquitlingo_dictionary.compilers.structured_html import (
     MDXStructuredArtifactCompiler,
     StructuredHtmlArtifactCompileProgress,
     infer_structured_html_parser,
@@ -24,7 +24,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sidecar", action="append", type=Path, default=None)
     parser.add_argument("--plan-json", type=Path, default=None)
     parser.add_argument("--plan-source-id", default=None)
-    parser.add_argument("--output-root", type=Path, default=Path("dictionary-artifacts"))
+    parser.add_argument(
+        "--output-root", type=Path, default=Path("dictionary-artifacts")
+    )
     parser.add_argument("--source-id", default=None)
     parser.add_argument("--display-name", default=None)
     parser.add_argument(

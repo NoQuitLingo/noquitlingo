@@ -1,4 +1,4 @@
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import { resolvePodcastEpisodeArtworkImageUrl } from "./podcastHomeHelpers";
@@ -9,15 +9,16 @@ export function withFeedImageFallback(
   feedImageSourceUrl?: string,
 ): PodcastEpisode {
   const fallback = feedImageUrl?.trim();
-  const feed = fallback || feedImageSourceUrl?.trim()
-    ? {
-        image_url: feedImageSourceUrl || fallback,
-        artwork:
-          fallback && feedImageSourceUrl
-            ? { thumbnail_url: fallback, image_url: feedImageSourceUrl }
-            : undefined,
-      }
-    : undefined;
+  const feed =
+    fallback || feedImageSourceUrl?.trim()
+      ? {
+          image_url: feedImageSourceUrl || fallback,
+          artwork:
+            fallback && feedImageSourceUrl
+              ? { thumbnail_url: fallback, image_url: feedImageSourceUrl }
+              : undefined,
+        }
+      : undefined;
   const episodeImage = resolvePodcastEpisodeArtworkImageUrl(
     episode,
     feed,

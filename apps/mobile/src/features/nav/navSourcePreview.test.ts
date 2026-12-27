@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickRandomPreviewSources } from "@lumoralingo/shared";
+import { pickRandomPreviewSources } from "@noquitlingo/shared";
 
 describe("pickRandomPreviewSources", () => {
   it("samples three distinct preview covers using the supplied random source", () => {

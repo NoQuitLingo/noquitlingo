@@ -1,6 +1,6 @@
 import type { ChangeEvent } from "react";
 import { Check, FileUp, RefreshCw, Trash2 } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import type { WordbookSummary } from "../../api/userSettings";
 import { SettingsRow } from "./SettingsControls";

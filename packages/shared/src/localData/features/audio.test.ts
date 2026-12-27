@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
-import { audiobookApi } from "@lumoralingo/api";
+import { audiobookApi } from "@noquitlingo/api";
 import { bindLocalDataRuntime, LocalDataRuntime } from "../runtime";
 import type { PreparationRecipe } from "../contracts";
 import {
@@ -148,9 +148,9 @@ it("binds completed RSS transcript retention to both source and transcript revis
   const request = vi.fn().mockResolvedValue(
     new Response(JSON.stringify(payload), {
       headers: {
-        "X-Lumora-Local-Retention": "v1",
-        "X-Lumora-Content-Key": "audiobook-transcript/rss-book%2Ftrack/v1",
-        "X-Lumora-Content-Revision": `${source}:${transcript}`,
+        "X-NoQuitLingo-Local-Retention": "v1",
+        "X-NoQuitLingo-Content-Key": "audiobook-transcript/rss-book%2Ftrack/v1",
+        "X-NoQuitLingo-Content-Revision": `${source}:${transcript}`,
         ETag: `W/"${"c".repeat(64)}"`,
         "Cache-Control": "private, max-age=0",
       },
@@ -209,9 +209,9 @@ const retainedPlayer = (id = "7") =>
     }),
     {
       headers: {
-        "X-Lumora-Local-Retention": "v1",
-        "X-Lumora-Content-Key": `player-core/podcast%3A${id}/v1`,
-        "X-Lumora-Content-Revision": "a".repeat(64),
+        "X-NoQuitLingo-Local-Retention": "v1",
+        "X-NoQuitLingo-Content-Key": `player-core/podcast%3A${id}/v1`,
+        "X-NoQuitLingo-Content-Revision": "a".repeat(64),
         ETag: `"${"a".repeat(64)}"`,
         "Cache-Control": "private, max-age=0",
       },
@@ -226,9 +226,9 @@ const missingPublication = () =>
 function unretainedPlayer(id = "7") {
   const response = retainedPlayer(id);
   for (const header of [
-    "X-Lumora-Local-Retention",
-    "X-Lumora-Content-Key",
-    "X-Lumora-Content-Revision",
+    "X-NoQuitLingo-Local-Retention",
+    "X-NoQuitLingo-Content-Key",
+    "X-NoQuitLingo-Content-Revision",
   ])
     response.headers.delete(header);
   return response;

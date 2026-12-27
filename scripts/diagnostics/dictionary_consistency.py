@@ -13,7 +13,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from lumoralingo_dictionary.importers.mdict import iter_mdx_items
+from noquitlingo_dictionary.importers.mdict import iter_mdx_items
 
 DICT_BASE_DIR = Path("resources/dictionaries")
 

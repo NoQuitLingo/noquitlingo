@@ -6,8 +6,8 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
-NATIVE_API_SCOPE = "lumora.native_api"
-_WEB_ONLY_API = ("/api/auth/extension", "/api/desktop-local")
+NATIVE_API_SCOPE = "noquitlingo.native_api"
+_WEB_ONLY_API = ("/api/desktop-local",)
 _HEALTH_PATHS = frozenset({"/health", "/readyz"})
 _LOCAL_AUTHORITIES = frozenset({b"localhost:8000", b"127.0.0.1:8000", b"[::1]:8000"})
 

@@ -12,7 +12,7 @@ import { uploadReadingBook } from "./helpers/managedReading";
 import { removeLibraryEntryThroughUi } from "./helpers/libraryRemoval";
 
 // Fresh Python-owned App/SQLite/roots/accounts; no API or reader response mocks.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(!root, "Run tests/e2e/test_managed_audiobook_browser.py");
 test.use({ trace: "off", video: "off", screenshot: "off" });
 test.setTimeout(150_000);

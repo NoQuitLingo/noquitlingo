@@ -9,9 +9,9 @@ This skill covers user management operations using the `scripts/user_admin.py` C
 
 ## First administrator
 
-An interactive `sudo lumora install` offers to create the first administrator.
+An interactive `sudo noquitlingo install` offers to create the first administrator.
 Press Enter at the email prompt to skip. To finish later, run
-`sudo lumora setup-admin` on the server. From source, use the same command
+`sudo noquitlingo setup-admin` on the server. From source, use the same command
 against the intended backend database with `uv run python scripts/user_admin.py setup-admin`.
 
 This works with public registration closed. It never promotes an existing user,
@@ -66,7 +66,7 @@ protection settings. Invite mode exposes email signup in compatible Mobile and
 connected Desktop builds; browser Web and older clients still see public signup
 as closed. Local-Only Desktop does not use server signup.
 
-On installed Self-host, edit `/opt/lumoralingo/shared/.env` and
+On installed Self-host, edit `/opt/noquitlingo/shared/.env` and
 [recreate App](environment-configuration.md#self-host-quoting-and-reload-semantics).
 Keep both signup flags false to pause all new enrollment. Keeping the legacy
 public flag false also prevents opening public signup on rollback. Neither
@@ -83,8 +83,8 @@ uv run python scripts/user_admin.py revoke-invite
 On installed Self-host:
 
 ```bash
-sudo lumora compose exec -T app python /app/scripts/user_admin.py issue-invite
-sudo lumora compose exec app python /app/scripts/user_admin.py revoke-invite
+sudo noquitlingo compose exec -T app python /app/scripts/user_admin.py issue-invite
+sudo noquitlingo compose exec app python /app/scripts/user_admin.py revoke-invite
 ```
 
 Each issuance prints a new independent code; it doesn't send mail. Codes aren't

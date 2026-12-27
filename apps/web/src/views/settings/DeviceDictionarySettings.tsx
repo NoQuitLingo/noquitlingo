@@ -25,13 +25,13 @@ import { CSS } from "@dnd-kit/utilities";
 import { Button } from "../../components/ui";
 import { ConfirmDialog, Dialog } from "../../components/ui/Dialog";
 import { DictionaryResourceAssignments } from "./DictionaryResourceAssignments";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
-import { dictionaryRequestId } from "@lumoralingo/shared/local-dictionaries/reader";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useDeviceDictionaryCatalog } from "@noquitlingo/shared/local-dictionaries/view-model";
+import { dictionaryRequestId } from "@noquitlingo/shared/local-dictionaries/reader";
 import type {
   DeviceFolder,
   DeviceSource,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 const stateKeys = {
   ready: "dictionary:linked.states.ready",
   preparing: "dictionary:linked.states.preparing",
@@ -184,7 +184,7 @@ export function DeviceDictionarySettings({
   };
 } = {}) {
   const { t, formatter } = useI18n();
-  const port = window.lumoraDesktop?.localDictionaries;
+  const port = window.noQuitLingoDesktop?.localDictionaries;
   const model = useDeviceDictionaryCatalog(port?.available ? port : undefined);
   const [remove, setRemove] = useState<DeviceFolder>();
   const [selection, setSelection] = useState<Selection>();

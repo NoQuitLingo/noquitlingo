@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import type { SourceShelfItem } from "@lumoralingo/api";
+import type { SourceShelfItem } from "@noquitlingo/api";
 
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 import {

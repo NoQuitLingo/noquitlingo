@@ -5,7 +5,7 @@ import {
   type PdfReaderSession,
   type PageProgressStore,
   type PdfProgressHostMessage,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 import {
   getNativePdfSession,
   isNativePdfSessionActive,

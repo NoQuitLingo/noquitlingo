@@ -23,9 +23,9 @@ import {
   authService,
   audiobookApi,
   type AudiobookFeedPreview,
-} from "@lumoralingo/api";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { AudiobookAddSheetFrame } from "./AudiobookAddSheetFrame";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";

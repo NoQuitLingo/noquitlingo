@@ -14,19 +14,21 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 pnpm dev:desktop
 pnpm test:desktop:smoke
 pnpm test:desktop:e2e
-pnpm --filter @lumoralingo/desktop test:audio-network # isolated proxy, media and download IPC
-pnpm dist:desktop:win
+pnpm --filter @noquitlingo/desktop test:audio-network # isolated proxy, media and download IPC
+$env:VITE_NOQUITLINGO_CLOUD_API_ORIGIN = 'https://api.noquitlingo.net'
+pnpm --filter @noquitlingo/desktop dist:win nsis --x64 --publish never
+pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs
 ```
 
 Linux-specific commands:
 
 ```bash
-pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
-pnpm --filter @lumoralingo/desktop sandbox:doctor
-pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor
-pnpm --filter @lumoralingo/desktop dist:linux
-pnpm --filter @lumoralingo/desktop verify:linux-package
-pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime
+pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
+pnpm --filter @noquitlingo/desktop sandbox:doctor
+pnpm --filter @noquitlingo/desktop sandbox:setup:apparmor
+pnpm --filter @noquitlingo/desktop dist:linux
+pnpm --filter @noquitlingo/desktop verify:linux-package
+pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime
 ```
 
 Linux sandbox diagnosis, official electron-builder `.deb` behavior, artifact
@@ -36,13 +38,27 @@ cross-platform desktop runtime contracts.
 
 ## Runtime Modes & Sidecar Build
 
+### Connected-only Windows package
+
+- Windows packages copy `apps/web/dist` to `resources/web` without the PWA service worker. Neither Python service is packaged. Both service modes stay `off` regardless of launch overrides. Development is unchanged.
+- Keep all Electron language packs and original Web assets. Vite bundles the workspace code, including translations. The Windows `files` filter keeps third-party notices and the external `electron-updater` dependency tree without source maps or a second copy of the speech data. When dependencies change, check the [packaged client](desktop-e2e-automation.md#packaged-windows-acceptance) and update the filter for any changed runtime imports.
+- The pinned `app-builder-lib` patch uses solid 7z compression with a 64 MiB dictionary and the installer's supported BCJ filter for standard NSIS. The updater downloads full installers. Keep `differentialPackage` enabled: disabling it also removes the external blockmap and feed size required by `scripts/build_update_manifest.py`. After upgrading the builder, use a fresh frozen install, verify the feed and compare the extracted payload with `win-unpacked`.
+- Electron serves the bundled UI at `http://127.0.0.1:42853` to keep browser storage stable. Bind before loading the trusted window. A port conflict opens the file-based diagnostics screen; retry only after releasing the port. Do not fall back to a remote renderer or another process's listener.
+- Cloud and self-hosted connections use the native API transport. Downloads follow its active account, not the pending sign-in origin. The local renderer never proxies `/api`. Linked MDX/MDD dictionaries, native downloads and client caches do not require Python.
+- Local-Only and its recovery tools are unavailable. Cloud podcast transcription requires a server publisher URL offer. The separate [on-device provider](podcast-transcription-deployment-modes.md#on-device-transcription-on-windows-x64) uses downloaded audio, not a server job, upload or configurable ASR endpoint.
+- `build:podcast-transcriber` stages the pinned Windows x64 CPU/Vulkan libraries, Koffi, utility entry point and notices in `resources/podcast-transcriber/win32-x64`, outside ASAR. Keep the Windows optional packages installed at build time. Do not add model weights to the installer.
+- [Native adapter build](../../apps/desktop/scripts/build-podcast-engines.mjs): install MSVC x64 with CMake/Ninja and Rust 1.98.1. Pinned CTranslate2 CPU sources (including ruy) and Microsoft ONNX Runtime Node archives are cached by SHA-256 under `.tmp/podcast-native`. Only verified archives are reused. Build Whisper statically without MKL, CUDA or a Python wheel, and compile the Rust aligner as a separate DLL. Stage only ONNX Runtime's CPU binding and JavaScript; keep telemetry disabled before loading it. Run the [packaged gate](desktop-e2e-automation.md#packaged-windows-acceptance) after changes.
+
+### Development and sidecar packages
+
 Full Local-Only backup/restore boundaries are maintained in
 [Local Recovery](local-recovery.md); portable logical export and client-cache
 clearing are separate operations.
 
-- Desktop backend modes: `LUMORALINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
-- Desktop dictionary modes: `LUMORALINGO_DESKTOP_DICTIONARY_MODE=external|managed|sidecar|off` (packaged default: `sidecar`, dev default: `off`).
-- The backend sidecar sets `LUMORALINGO_EMBEDDED_BACKEND=true` before app imports.
+- Desktop backend modes: `NOQUITLINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
+- Desktop dictionary modes: `NOQUITLINGO_DESKTOP_DICTIONARY_MODE=external|managed|sidecar|off` (packaged default: `sidecar`, dev default: `off`).
+- Bundled sidecars receive separate, fresh `NOQUITLINGO_DESKTOP_SIDECAR_ID` labels from Electron. A successful readiness response must return that child's `X-NoQuitLingo-Sidecar` value before Desktop opens the renderer. This prevents accidentally using another installation's listener without changing the packaged origin. The label is not an authentication credential. Do not set it in `.env`. External services and custom launch commands retain their own readiness contracts.
+- The backend sidecar sets `NOQUITLINGO_EMBEDDED_BACKEND=true` before app imports.
   Backend Sentry is hard-off in embedded/frozen and Local-Only runtimes even if
   hosted reporting credentials were inherited. Ordinary managed development
   servers may opt in explicitly; see [Log Bridge](log-bridge.md#optional-backend-only-sentry-errors).
@@ -79,18 +95,17 @@ clearing are separate operations.
   automation-connection cleanup. A forced test cleanup remains a failed normal
   exit; preserve its original error and bounded process/pipe diagnostics instead
   of replacing it with a secondary cleanup or dead-page inspection error.
-- Desktop `dist:*` scripts auto-run `pnpm --filter @lumoralingo/desktop build:sidecar:backend`.
+- macOS and Linux packaging builds the sidecars automatically. The explicit `pnpm --filter @noquitlingo/desktop build:sidecar:backend` command remains available for development, including on Windows.
 - The pinned `app-builder-lib` patch selects its existing declared-dependency
   traversal collector for our pnpm 11 hoisted workspace. CLI listing can both
   exhaust Windows file handles while scanning unused packages and report virtual
   paths that resolve to incorrect installed versions. Do not truncate dependency
-  depth, omit runtime packages or add another collector implementation. Desktop
-  smoke exercises the selected collector, all direct Desktop/updater dependencies
-  and exact installed versions; keep this regression on toolchain upgrades.
-  Invoke it with `node --test` and default process isolation: `temp-file` can
-  register an `async-exit-hook` that overwrites a direct Node test's failure exit
-  with zero, even after explicit temporary-directory cleanup.
-- Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; backend output stays under `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and dictionary output is `lumoralingo-dictionary-service(.exe)` beside it.
+  depth, omit runtime packages or add another collector implementation. The
+  packaged Windows check compares the updater dependency names and versions
+  in `app.asar` against the installed graph. For direct collector tests, use
+  `node --test` with default process isolation: `temp-file` can register an
+  `async-exit-hook` that overwrites a direct Node test's failure exit with zero.
+- Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; the executables are `apps/desktop/resources/backend/noquitlingo-backend(.exe)` and `noquitlingo-dictionary-service(.exe)` beside it.
   Build through `uv run --isolated --no-default-groups --locked`: only declared
   runtime dependencies plus the build tool are available. Reusing the developer's
   `.venv` can silently bundle optional local Torch/CUDA/OCR engines, adding
@@ -137,13 +152,13 @@ clearing are separate operations.
 - Verification commands:
   - `pnpm test:desktop:smoke`
   - `pnpm test:desktop:e2e`
-  - `pnpm --filter @lumoralingo/desktop verify:linux-package`
-  - `pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required` (release CI only)
+  - `pnpm --filter @noquitlingo/desktop verify:linux-package`
+  - `pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime:required` (release CI only)
 
 ### Windows release detection
 
-Official Windows x64 builds opt in at build time with `LUMORALINGO_OFFICIAL_UPDATES=true`.
-The trusted bundled renderer exposes **Settings → About**. Stable is the default;
+Official Windows x64 builds opt in at build time with `NOQUITLINGO_OFFICIAL_UPDATES=true`.
+The updater trusts the main frame only while Electron owns the packaged renderer listener. Signing does not enable the updater. The trusted bundled renderer exposes **Settings → About**. Stable is the default;
 Preview also sees compatible Stable upgrades. Changing channels never downgrades
 an installation. Automatic checks use a six-hour cooldown; manual checks bypass it.
 
@@ -183,17 +198,17 @@ The Windows build runs its normal checks, confirms the installer is unsigned, an
   is allowed and provides the runtime proof; use the printed privileged
   `apparmor_status` command if Electron still fails.
 - On backend/web boot failure, Electron opens a local recovery page with safe guidance plus retry, open-log-folder, diagnostics-export, and close-window actions. Raw exceptions, paths, URLs, modes, and health endpoints stay out of the page query and product copy; technical detail remains in local logs and user-initiated exports.
-- In packaged desktop runtime, Electron starts dictionary sidecar before backend sidecar and injects `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_MANAGED=false`, and `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011` into the backend sidecar environment.
+- In macOS/Linux sidecar packages, Electron starts the dictionary sidecar before the backend sidecar and injects `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_MANAGED=false`, and `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011` into the backend sidecar environment.
 - Packaged desktop should inject or preserve an explicit `CONTENT_OCR_PROVIDER=disabled` for the standard sidecar to avoid routing users to a missing PaddleOCR runtime.
 - Desktop dictionary readiness should probe `http://127.0.0.1:8011/readyz`; the base URL derived for backend injection must strip either `/readyz` or legacy `/healthz` suffixes.
 - Main desktop log: `desktop-main.log` (app userData logs).
 - Diagnostics export: `exportDiagnosticsBundle` writes ZIP with `runtime.json`, `desktop-main.log`, `desktop-settings.json`. Export is user-initiated and never implies or performs an automatic upload.
 - Log rotation: `desktop-main.log` rotates to `desktop-main.log.1` around ~5MB.
 - Runtime options:
-  - updates: `LUMORALINGO_DESKTOP_AUTO_UPDATE=false` disables the updater for isolated runs. A runtime flag cannot opt a community build in or select an alternate feed.
-  - deep links: `lumoralingo://`
-  - auto launch: `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`
-  - tray mode: `LUMORALINGO_DESKTOP_TRAY=false` disables close-to-tray
+  - updates: `NOQUITLINGO_DESKTOP_AUTO_UPDATE=false` disables the updater for isolated runs. A runtime flag cannot opt a community build in or select an alternate feed.
+  - deep links: `noquitlingo://`
+  - auto launch: `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`
+  - tray mode: `NOQUITLINGO_DESKTOP_TRAY=false` disables close-to-tray
 
 ## Preload IPC Contract
 
@@ -211,7 +226,7 @@ The Windows build runs its normal checks, confirms the installer is unsigned, an
   original retention lifetime and never freshens older entries. Do not relax the
   SQLite index's future-timestamp guard.
 
-- Contract source: `apps/desktop/src/shared/ipc.ts`, exposed as `window.lumoraDesktop`.
+- Contract source: `apps/desktop/src/shared/ipc.ts`, exposed as `window.noQuitLingoDesktop`.
 - Runtime/diagnostics APIs: `retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, `exportDiagnosticsBundle`.
 - Dialog/file APIs: `pickFileFromDialog`, `saveFileToDialog`, `saveFileToPath`, `readTextFile`, `writeTextFile`, `deletePath`, `pathExists`, `statPath`, `listDirectory`, `listDirectoryPage`.
 - `listDirectoryPage(directoryPath, after?)` returns `DesktopDirectoryPage` from
@@ -246,7 +261,7 @@ The Windows build runs its normal checks, confirms the installer is unsigned, an
 
 Podcast publisher playback, direct Podcast file downloads, and retained audiobook
 publisher downloads use Electron `net.request` through the nonpersistent
-`lumoralingo-public-audio` session. The session uses system proxy/PAC configuration,
+`noquitlingo-public-audio` session. The session uses system proxy/PAC configuration,
 disables disk caching, and omits cookies and session authentication. Publisher
 requests never carry renderer headers or application credentials.
 
@@ -259,7 +274,7 @@ delegate DNS to the configured system proxy, including proxy-only hostnames.
 A TUN may report DIRECT; it must actually route the fake IPs.
 
 If a trusted local TUN uses a different fake IPv6 pool,
-`LUMORALINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR` in the Desktop launch environment
+`NOQUITLINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR` in the Desktop launch environment
 replaces the default with one network-aligned `/64` inside `2001:2::/48`. A
 present but invalid value disables the fake IPv6 exception. Every screened DNS
 lookup still fails if any answer is outside the allowed public and fake pools.
@@ -310,10 +325,10 @@ independently administered; see
 ## Security Guardrails
 
 - Permission requests (`media`, `notifications`) are app-origin only.
-- Optional external-link allowlist via `LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS`.
+- Optional external-link allowlist via `NOQUITLINGO_DESKTOP_EXTERNAL_ORIGINS`.
 - Privileged IPC validates sender origin + main frame.
 - Path-based file-system IPC only accepts absolute paths under approved roots
-  (`downloads/documents/desktop/temp/userData` and scoped `appData/lumoralingo`,
+  (`downloads/documents/desktop/temp/userData` and scoped `appData/noquitlingo`,
   not all of `home` or `appData`). Directory-page requests and each scanned child
   use that approval boundary; sender origin/main-frame validation remains required
   on every continuation. User-selected dialog operations are separate capabilities.
@@ -343,7 +358,7 @@ independently administered; see
   root with an owner-hashed serialized index. Main streams to an owned partial,
   enforces positive bounded completed size and response length when supplied,
   computes SHA-256 locally, and atomically publishes before returning
-  `lumoralingo-audiobook://download/...`. Publisher-declared length is not an
+  `noquitlingo-audiobook://download/...`. Publisher-declared length is not an
   exact-byte prerequisite. Source revision is metadata evidence, not that hash.
   Startup removes only managed partials and unindexed orphan payloads. Failed
   index publication removes the new payload without replacing retained history.
@@ -370,7 +385,7 @@ independently administered; see
 
 - NSIS creates desktop/start-menu shortcuts and can auto-run app after install.
 - Window/tray icons come from `apps/desktop/assets/icons` and are packaged to runtime `resources/icons`.
-- Tray artwork stays in `tray-icon.svg` and `tray-icon-win.svg`. After editing either source, run `pnpm --filter @lumoralingo/desktop icons:generate` with the pinned Electron runtime and commit the generated assets.
+- Tray artwork stays in `tray-icon.svg` and `tray-icon-win.svg`. After editing either source, run `pnpm --filter @noquitlingo/desktop icons:generate` with the pinned Electron runtime and commit the generated assets.
 - Windows prefers the file-backed `tray-icon-win.ico`, with directly rendered frames at 16–64px (4px steps) plus 256px. Generation also refreshes the 64px `tray-icon-win.png` fallback. Electron selects the system small-icon size from the ICO; do not resize or PNG-round-trip that `NativeImage`, which discards its ICO path.
 - Keep the Windows tray tile flat: no tinted outline or inset border, which reads as a blurry rim at notification-area sizes. Regression tests must check that straight perimeter pixels equal the tile fill, not only that generated assets match the SVG. Normal antialiasing at rounded corners and logo curves should remain.
 - macOS prefers `tray-iconTemplate.png` (18px) with `tray-iconTemplate@2x.png` (36px). Preserve both representations and the template flag; normalizing to a single 18px PNG makes Retina menu bars blurry. The existing PNG normalization is an emergency fallback only for these platforms; Linux retains its existing path.
@@ -411,15 +426,15 @@ readiness probe or a larger test timeout.
 When `frame: false` + custom titlebar are enabled, desktop layout must treat the titlebar as a viewport crop, not extra document spacing.
 
 - Do NOT use `body padding-top` as titlebar compensation while app content still uses `100vh/100dvh`; this double-counts height and creates ghost scrolling.
-- Pin the app root to the usable rectangle: `#root { position: fixed; top: var(--lumoralingo-titlebar-height); right: 0; bottom: 0; left: 0; }`.
+- Pin the app root to the usable rectangle: `#root { position: fixed; top: var(--noquitlingo-titlebar-height); right: 0; bottom: 0; left: 0; }`.
 - Keep document-level scrolling disabled (`html/body`) and let route content own scrolling inside the root viewport.
-- Any `min-height: calc(100dvh-...)` formula in web routes must subtract `var(--lumoralingo-titlebar-height, 0px)` to stay desktop-safe.
-- Fullscreen route wrappers should use a titlebar-aware viewport utility (for example `height: calc(100dvh - var(--lumoralingo-titlebar-height, 0px))`) instead of raw `100dvh`/`h-safe-viewport`.
+- Any `min-height: calc(100dvh-...)` formula in web routes must subtract `var(--noquitlingo-titlebar-height, 0px)` to stay desktop-safe.
+- Fullscreen route wrappers should use a titlebar-aware viewport utility (for example `height: calc(100dvh - var(--noquitlingo-titlebar-height, 0px))`) instead of raw `100dvh`/`h-safe-viewport`.
 - Renderer polish ordering matters: apply injected CSS first, then run geometry/titlebar script; parallel execution can trigger delayed root reflow and visible page jump.
 
 Quick debug checklist (desktop ghost scroll):
 
 - Confirm which layer scrolls (`html`, `body`, `#root`, or route container) via `scrollHeight > clientHeight`.
 - Verify titlebar offset is applied exactly once (either geometry crop or spacing, never both).
-- Check route-specific `100vh/100dvh` formulas for missing `--lumoralingo-titlebar-height` subtraction.
+- Check route-specific `100vh/100dvh` formulas for missing `--noquitlingo-titlebar-height` subtraction.
 - If layout shifts after initial paint (~1s), check desktop polish injection order (`insertCSS` before geometry `executeJavaScript`).

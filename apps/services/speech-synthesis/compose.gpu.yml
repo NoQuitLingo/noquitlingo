@@ -4,7 +4,7 @@ services:
     build:
       context: ../../..
       dockerfile: apps/services/speech-synthesis/cosyvoice3/Dockerfile
-    image: lumoralingo/speech-synthesis-cosyvoice3:074ca6dc
+    image: noquitlingo/speech-synthesis-cosyvoice3:074ca6dc
     ports: ["127.0.0.1:8021:8021"]
     environment:
       SPEECH_SYNTHESIS_WORKER_API_KEY: ${SPEECH_SYNTHESIS_WORKER_API_KEY:?set SPEECH_SYNTHESIS_WORKER_API_KEY}
@@ -32,7 +32,7 @@ services:
     build:
       context: ../../..
       dockerfile: apps/services/speech-synthesis/indextts2_5/Dockerfile
-    image: lumoralingo/speech-synthesis-indextts2-5:a371df7d
+    image: noquitlingo/speech-synthesis-indextts2-5:a371df7d
     ports: ["127.0.0.1:8022:8022"]
     environment:
       SPEECH_SYNTHESIS_WORKER_API_KEY: ${SPEECH_SYNTHESIS_WORKER_API_KEY:?set SPEECH_SYNTHESIS_WORKER_API_KEY}
@@ -59,7 +59,7 @@ services:
     build:
       context: ../../..
       dockerfile: apps/services/speech-synthesis/qwen3_tts/Dockerfile
-    image: lumoralingo/speech-synthesis-qwen3-tts-0-6b:022e286b
+    image: noquitlingo/speech-synthesis-qwen3-tts-0-6b:022e286b
     ports: ["127.0.0.1:8023:8023"]
     environment:
       SPEECH_SYNTHESIS_WORKER_API_KEY: ${SPEECH_SYNTHESIS_WORKER_API_KEY:?set SPEECH_SYNTHESIS_WORKER_API_KEY}

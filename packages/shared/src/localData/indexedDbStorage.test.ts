@@ -99,7 +99,7 @@ it.each([1, 2, 3])("upgrades v%i to v4", async (version) => {
   };
   const factory = new IDBFactory();
   const legacy = await new Promise<IDBDatabase>((resolve, reject) => {
-    const opening = factory.open("lumoralingo-client-data", version);
+    const opening = factory.open("noquitlingo-client-data", version);
     opening.onerror = () => reject(opening.error);
     opening.onsuccess = () => resolve(opening.result);
     opening.onupgradeneeded = () => {

@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   UsageAnalytics,
   type AnalyticsConfiguration,
-} from "@lumoralingo/shared/telemetry";
+} from "@noquitlingo/shared/telemetry";
 import { AnalyticsInvitationHost } from "./AnalyticsInvitationHost";
 import { webUsageActivity } from "./invitationActivity";
 import { webAudioOwnership } from "../services/WebAudioOwnership";
@@ -110,7 +110,7 @@ it("waits for a safe stop, holds the cross-tab lock through the choice, and does
     releases.push(webUsageActivity.beginStoppingPoint(() => true));
   });
   expect(
-    await screen.findByRole("dialog", { name: "Help improve LumoraLingo" }),
+    await screen.findByRole("dialog", { name: "Help improve NoQuitLingo" }),
   ).toBeVisible();
   expect(h.held()).toBe(true);
   expect(
@@ -131,6 +131,20 @@ it("waits for a safe stop, holds the cross-tab lock through the choice, and does
   });
   await vi.dynamicImportSettled();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(h.loadAdapter).not.toHaveBeenCalled();
+});
+
+it("releases the invitation lock on Escape without recording a decline", async () => {
+  const h = await setup();
+  act(() => {
+    releases.push(webUsageActivity.beginStoppingPoint(() => true));
+  });
+  await screen.findByRole("dialog", { name: "Help improve NoQuitLingo" });
+  await userEvent.keyboard("{Escape}");
+
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await waitFor(() => expect(h.held()).toBe(false));
+  expect(h.runtime.consent.snapshot().decision).toBe("unset");
   expect(h.loadAdapter).not.toHaveBeenCalled();
 });
 

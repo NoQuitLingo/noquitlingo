@@ -555,11 +555,11 @@ persist them. The free-space reserve applies before reception and publication.
 Admission has no unbounded wait queue; overload and hourly starts return `429`
 with `Retry-After`.
 
-For Self-host, edit `/opt/lumoralingo/shared/.env`, then recreate App:
+For Self-host, edit `/opt/noquitlingo/shared/.env`, then recreate App:
 
 ```bash
-sudo lumora compose up -d --no-build --no-deps --force-recreate app
-sudo lumora status
+sudo noquitlingo compose up -d --no-build --no-deps --force-recreate app
+sudo noquitlingo status
 ```
 
 `docker restart` does not reload environment values.
@@ -628,7 +628,7 @@ publication and entry rows live in PostgreSQL (or Desktop Local SQLite). Back up
 SQL and all referenced durable objects as one coordinated logical point; temporary
 workspaces are not the backup authority.
 
-- Self-host `lumora backup` does **not** include managed upload bytes.
+- Self-host `noquitlingo backup` does **not** include managed upload bytes.
 - Desktop Local recovery archives do **not** include managed upload bytes.
 - Self-host operators need a host-level snapshot of the App content tree paired
   with the SQL backup.
@@ -663,8 +663,8 @@ uv run pytest \
 uv run pytest tests/integration/test_content_upload_api.py -m integration -v
 uv run pytest tests/test_managed_bulk_import.py tests/integration/test_managed_bulk_import.py
 pnpm check:api-types
-pnpm --filter @lumoralingo/api typecheck
-pnpm --filter @lumoralingo/shared test -- contentUploadQueue.test.ts
+pnpm --filter @noquitlingo/api typecheck
+pnpm --filter @noquitlingo/shared test -- contentUploadQueue.test.ts
 ```
 
 For a release, also run the Reading and Audiobook regression surfaces and the

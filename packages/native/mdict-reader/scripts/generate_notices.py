@@ -38,7 +38,7 @@ def main() -> None:
         root_id = next(
             p["id"]
             for p in metadata["packages"]
-            if p["name"] == "lumoralingo-mdict-reader"
+            if p["name"] == "noquitlingo-mdict-reader"
         )
         pending, seen = [root_id], set()
         while pending:

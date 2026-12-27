@@ -48,7 +48,7 @@ write_surface() {
 }
 
 {
-    printf 'map "$host|$http_host" $lumora_surface {\n'
+    printf 'map "$host|$http_host" $noquitlingo_surface {\n'
     if [ -n "${AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN:-}" ]; then
         printf '    default unknown;\n    "gateway|gateway" probe;\n    "127.0.0.1|127.0.0.1" local;\n'
         write_surface "$AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN" native

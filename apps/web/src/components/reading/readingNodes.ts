@@ -3,7 +3,7 @@ import {
   getSourceTextLayout,
   type ReadingTextLayout,
   type MathImageCompanion,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type { ContentBlock, ContentInlineSpan } from "../content/types";
 import { getSentenceInlineSpans } from "../content/shared/richText";
 

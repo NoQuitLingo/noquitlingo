@@ -150,7 +150,7 @@ describe("actual pinned PostHog Core adapter", () => {
           definition_version: 1,
           $geoip_disable: true,
           $process_person_profile: false,
-          $lib: "lumoralingo-posthog-core",
+          $lib: "noquitlingo-posthog-core",
           $lib_version: "1.64.0",
         },
       },

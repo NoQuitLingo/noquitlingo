@@ -1,4 +1,4 @@
-import { parseResumeAnchor, type ArticleDetail } from "@lumoralingo/shared";
+import { parseResumeAnchor, type ArticleDetail } from "@noquitlingo/shared";
 
 export type ReaderResumeAnchor =
   { kind: "sentence"; index: number } | { kind: "page"; index: number };

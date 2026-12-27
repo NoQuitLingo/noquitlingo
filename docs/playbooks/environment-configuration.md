@@ -20,7 +20,7 @@ LLM_PRIMARY_PROVIDER=deepseek
 GEMINI_API_KEY=your_key
 
 # Database
-DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/lumoralingo_practice
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/noquitlingo_practice
 
 # Authentication (Generate with: openssl rand -hex 32)
 SECRET_KEY=your-32-byte-hex-secret-key
@@ -31,7 +31,7 @@ ALLOW_REGISTRATION=true
 
 - Keep runtime app settings in the project root `.env`.
 - Self-host operators start from `deploy/self-host/.env.example`; the installed
-  user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
+  user-owned configuration lives at `/opt/noquitlingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
 ## Optional Backend Error Reporting
@@ -54,6 +54,28 @@ approved live verification. Ordinary logs still use the existing local policy.
 
 See [Google and Apple sign-in](provider-sign-in.md) for backend variables, provider-console callback URLs, native build requirements, and the staging checklist. Both providers are off by default.
 
+## Chrome extension pairing
+
+For self-hosted installations, copy the ID from your browser’s extensions page.
+Replace the example below with that exact ID (32 lowercase letters, `a`–`p`).
+The default `{}` disables pairing. Use the exact client ID shown by the
+installed extension. A fresh NoQuitLingo build uses `noquitlingo-extension`.
+Pairing, refresh and revocation require the same registered client ID;
+a session issued to another client cannot be reused.
+
+```dotenv
+AUTH_EXTENSION_PAIRING_CLIENTS='{"noquitlingo-extension":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}'
+```
+
+Use the same server in the extension and the mobile app. On your phone, open
+**Settings → Account → Connected extensions → Connect extension**. Scan the
+QR code or enter the eight letters within two minutes. Check that the codes
+match before approving. Confirm the email in the extension to start syncing.
+
+Only confirmed connections appear in **Connected extensions**. Revoke access
+there without signing out of the app. Removing an extension ID from the list
+also blocks its existing sessions.
+
 ## Public Signup Bot Protection
 
 Enable Turnstile on the hosted service with backend-owned configuration:
@@ -62,8 +84,8 @@ Enable Turnstile on the hosted service with backend-owned configuration:
 AUTH_TURNSTILE_REQUIRED=true
 TURNSTILE_SITE_KEY='your-public-site-key'
 TURNSTILE_SECRET_KEY='your-private-widget-secret'
-TURNSTILE_ALLOWED_HOSTNAMES='["app.lumoralingo.com"]'
-AUTH_CHALLENGE_PAGE_URL='https://app.lumoralingo.com/auth/bot-check'
+TURNSTILE_ALLOWED_HOSTNAMES='["app.noquitlingo.com"]'
+AUTH_CHALLENGE_PAGE_URL='https://app.noquitlingo.com/auth/bot-check'
 ```
 
 Use the actual hostnames configured on that environment's existing widget. Keep
@@ -102,16 +124,16 @@ Keep signup closed while deploying the backend and compatible Web/Mobile
 clients. Qualify real-token success followed by replay rejection before opening
 it. Production must not allow `localhost`/`127.0.0.1` or dummy keys. Preserve
 the widget's existing pre-clearance setting. For installed Self-host, edit
-`/opt/lumoralingo/shared/.env` and recreate App using the reload command below;
+`/opt/noquitlingo/shared/.env` and recreate App using the reload command below;
 a container restart alone does not reload configuration.
 
 Focused checks:
 
 ```bash
 uv run pytest tests/test_registration_challenge.py tests/test_core_auth_router.py tests/integration/test_auth_api_flow.py -m "not external and not manual"
-pnpm --filter @lumoralingo/api test src/auth.registration.test.ts
-pnpm --filter @lumoralingo/web test:ui src/main.bootstrap.behavior.test.tsx src/views/auth/RegistrationChallenge.behavior.test.tsx src/views/auth/TurnstileChallengePage.behavior.test.tsx
-pnpm --filter @lumoralingo/mobile test:jest --runTestsByPath src/components/auth/RegistrationChallenge.jest.test.tsx
+pnpm --filter @noquitlingo/api test src/auth.registration.test.ts
+pnpm --filter @noquitlingo/web test:ui src/main.bootstrap.behavior.test.tsx src/views/auth/RegistrationChallenge.behavior.test.tsx src/views/auth/TurnstileChallengePage.behavior.test.tsx
+pnpm --filter @noquitlingo/mobile test:jest --runTestsByPath src/components/auth/RegistrationChallenge.jest.test.tsx
 ```
 
 ## Optional business policies
@@ -156,7 +178,7 @@ continues to require the durable `users.is_verified` flag.
 ```dotenv
 AUTH_EMAIL_VERIFICATION_ENABLED=true
 RESEND_API_KEY='your-domain-restricted-sending-key'
-AUTH_EMAIL_FROM='LumoraLingo <no-reply@auth.lumoralingo.com>'
+AUTH_EMAIL_FROM='NoQuitLingo <no-reply@auth.noquitlingo.com>'
 AUTH_EMAIL_IP_SENDS_PER_HOUR=30
 AUTH_EMAIL_GLOBAL_SENDS_PER_HOUR=1000
 ```
@@ -184,8 +206,10 @@ strings or implicit email-based account linking are accepted.
 Use `GET /api/auth/email-verification/status`,
 `POST /api/auth/email-verification/send`, and
 `POST /api/auth/email-verification/confirm`. Codes have six digits, expire after
-**10 minutes**, and allow **3 guesses per issued code**. Failed code checks and
-resends have independent **60 → 120 → 300 second** waits, capped at 300 seconds.
+**10 minutes**, and allow **3 guesses per issued code**. After the first failed
+check, the user can **retry immediately**. Each subsequent failure requires a
+**60-second** wait.
+Resends use a separate **60 → 120 → 300 second** schedule, capped at 300 seconds.
 A new code replaces the old one and has three guesses, but does not clear the
 account's outstanding verification wait or broader failure history. Expired or
 malformed codes consume no wrong-code guess. The initial attempt has no artificial
@@ -212,7 +236,7 @@ not a replay of its proof at another endpoint. The existing widget action remain
 `registration`. `GET /api/auth/security-retry` restores security waits;
 `POST /api/auth/security-retry` accepts a JSON widget-failure report and can only
 add a wait, never grant proof or account access. Signup and security failures use
-the same progressive schedule. Reports during an existing wait do not extend it.
+the same schedule as resends. Reports during an existing wait do not extend it.
 An explicit self-host bot-check opt-out ignores these security waits.
 
 A failed or uncertain delivery still consumes the send limit. A code that arrives
@@ -237,7 +261,7 @@ The browser fixture controls Resend HTTP only and does not prove real delivery.
 
 For a backend started directly from the repository, an empty or absent
 `CONTENT_ROOT` resolves to `<USER_HOME>/content`. An empty or absent `USER_HOME`
-resolves to the platform user's `~/.lumoralingo` directory. The application
+resolves to the platform user's `~/.noquitlingo` directory. The application
 creates the resolved directories when they are first used.
 
 A drive-qualified path is never selected as an application default. It comes
@@ -296,7 +320,7 @@ live credentials and must not be persisted. See
 `docs/playbooks/content-upload.md` for lifecycle, recovery, privacy, and
 coordinated backup requirements.
 
-For installed Self-host, edit `/opt/lumoralingo/shared/.env` and recreate App;
+For installed Self-host, edit `/opt/noquitlingo/shared/.env` and recreate App;
 `docker restart` does not apply changed limits.
 
 ## Unified LLM Endpoints and Fallback
@@ -366,11 +390,11 @@ or user text. Enable request bodies only for a bounded diagnostic window, then
 disable the setting again.
 
 For an installed Self-host environment, edit
-`/opt/lumoralingo/shared/.env` and recreate only App so Compose reloads it:
+`/opt/noquitlingo/shared/.env` and recreate only App so Compose reloads it:
 
 ```bash
-sudo lumora compose up -d --no-build --no-deps --force-recreate app
-sudo lumora status
+sudo noquitlingo compose up -d --no-build --no-deps --force-recreate app
+sudo noquitlingo status
 ```
 
 ## Collocation Admission
@@ -496,8 +520,10 @@ clients cannot supply a key, endpoint or model override.
 When at least one model is configured and available to the account, enable
 **Beta features → Live Assistant** on the client. Use HTTPS for remote backends.
 The self-hosted gateway must forward WebSocket upgrades for `/api/assistant/v2/ws`.
-For a separate Web or connected Desktop renderer, allow its exact origin in
-`CORS_ALLOWED_ORIGINS` and, if configured, `WS_ALLOWED_ORIGINS`.
+For a separate browser SPA, allow its exact origin in `CORS_ALLOWED_ORIGINS`
+and, if configured, `WS_ALLOWED_ORIGINS`. Connected Desktop uses native HTTP
+and the selected backend origin for product WebSockets. Development fixture
+sockets still use the renderer origin (see [Assistant Lab](voice-integrations.md#live-assistant-beta-protocol-v2)).
 Camera sharing requires a capable session and device, an explicit user action
 and permission, not another environment switch.
 
@@ -633,8 +659,9 @@ TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://app.example.com
   Prepare the engine selected by `TRANSCRIPTION_LOCAL_ENGINE` first. No remote
   staging base is required. The standard App image is not an inference worker.
 - Mobile defaults to `publisher_url`, available only with qualified Alibaba
-  file ASR. Connected Desktop defaults to `desktop_local`. These choices
-  are independent; no failure silently changes the input. See
+  file ASR. Connected-only Windows uses that same offer without a separate
+  Desktop setting. Connected Desktop builds with a local backend still default
+  to `desktop_local`. No failure silently changes the input. See
   [transcription deployment modes](podcast-transcription-deployment-modes.md).
 
 ### Validation and permissions
@@ -691,8 +718,8 @@ Container environment is fixed when the container is created. Neither
 an installed Self-host change with:
 
 ```bash
-sudo lumora compose up -d --no-build --no-deps --force-recreate app
-sudo lumora status
+sudo noquitlingo compose up -d --no-build --no-deps --force-recreate app
+sudo noquitlingo status
 ```
 
 ## Client Policy: Podcast Audio and Beta Features
@@ -719,7 +746,7 @@ The [shared capability response](api-client.md#backend-capabilities) advertises
 response does not grant either opt-in. The server also enforces relay denial.
 
 Restart the backend after editing the environment. On installed Self-host, edit
-`/opt/lumoralingo/shared/.env` and [recreate App](#self-host-quoting-and-reload-semantics);
+`/opt/noquitlingo/shared/.env` and [recreate App](#self-host-quoting-and-reload-semantics);
 restarting the existing container is not enough. Reload or relaunch the client
 for an immediate policy refresh.
 
@@ -735,7 +762,7 @@ PODCAST_DISCOVERY_ENABLED_PROVIDERS=apple
 PODCAST_DISCOVERY_ALLOW_EXPLICIT=false
 PODCAST_INDEX_API_KEY='<secret>'
 PODCAST_INDEX_API_SECRET='<secret>'
-PODCAST_INDEX_USER_AGENT=LumoraLingo/<version> (<contact>)
+PODCAST_INDEX_USER_AGENT=NoQuitLingo/<version> (<contact>)
 ```
 
 `PODCAST_DISCOVERY_ENABLED_PROVIDERS` is the only provider-selection setting and

@@ -39,7 +39,7 @@ private files; Web uses IndexedDB and Cache Storage.
 
 Comic/PDF page bookmarks and pending conditional sync are business records owned
 by `packages/shared/src/utils/pageProgress.ts`, outside this cache. Web/Desktop
-use the separate `lumoralingo-page-progress` IndexedDB business database with
+use the separate `noquitlingo-page-progress` IndexedDB business database with
 transactional CAS (also on HTTP origins without Web Locks); Mobile uses business
 MMKV, including embedded PDF through a separate session-scoped bridge. Cache
 clearing never deletes these records. Restoring eligible content may enable local
@@ -105,14 +105,14 @@ owned by that admission/resource identity, not inherited by a new runtime.
 
 ## First-paint automation
 
-- Browser: `pnpm --filter @lumoralingo/web test:e2e e2e/client-cache-first-paint.spec.ts e2e/client-cache-home.spec.ts e2e/client-cache-library.spec.ts --workers=1 --retries=0`.
-- Electron + production Web + real main-process SQLite: `pnpm --filter @lumoralingo/desktop test:e2e:cache`.
-- Android dev-client + real local backend + OP-SQLite: set `LL_CACHE_E2E_DEVICE`, `LL_CACHE_E2E_EMAIL`, and `LL_CACHE_E2E_PASSWORD`, then run `pnpm --filter @lumoralingo/mobile test:e2e:cache`. Metro must already serve current code on 8081, with the device's port reverse configured. With multiple attached devices, set `LL_CACHE_E2E_DEBUGGER_DEVICE` to the exact logical target returned by Argent. Use an English local test account with Continue history and Books; never production credentials.
+- Browser: `pnpm --filter @noquitlingo/web test:e2e e2e/client-cache-first-paint.spec.ts e2e/client-cache-home.spec.ts e2e/client-cache-library.spec.ts --workers=1 --retries=0`.
+- Electron + production Web + real main-process SQLite: `pnpm --filter @noquitlingo/desktop test:e2e:cache`.
+- Android dev-client + real local backend + OP-SQLite: set `NOQUITLINGO_CACHE_E2E_DEVICE`, `NOQUITLINGO_CACHE_E2E_EMAIL`, and `NOQUITLINGO_CACHE_E2E_PASSWORD`, then run `pnpm --filter @noquitlingo/mobile test:e2e:cache`. Metro must already serve current code on 8081, with the device's port reverse configured. With multiple attached devices, set `NOQUITLINGO_CACHE_E2E_DEBUGGER_DEVICE` to the exact logical target returned by Argent. Use an English local test account with Continue history and Books; never production credentials.
 - Native automation creates a test-owned loopback forwarding origin/profile, saves a non-token restoration record before switching, and restores the exact original account set in `finally`. It never clears app data or alters learning records. Artifacts default to `.local/cache-first-paint/`; keep them untracked.
-- Release Android: build a non-debuggable APK from the candidate and save the exact installed dev-client APK first. Set `LL_CACHE_E2E_RELEASE_APK` and `LL_CACHE_E2E_RESTORE_APK` with natural mode. Dev tools provision verified auth, retire mounted owners and clear only the test-owned scope before installing with `adb install -r`. The journey then uses native UI only; no Metro/debugger dependency until teardown restores the original APK and account. Never uninstall or wipe app data to bypass signing incompatibility. Require a populated Books count and actual Home preview, not only a static collection header. When returning to the dev client, start its native launcher before the Metro URL to avoid Expo context-creation races. One recorded clean-relaunch recovery is allowed only during teardown; never rerun the measured release journey into a pass. Preserve failed/interrupted artifacts and verify the exact saved account set after manual recovery.
-- Packaged Desktop: set `LL_CACHE_E2E_EXECUTABLE` to a newly built candidate, not an old installed artifact. The natural journey kills the complete test-owned process tree and inspects SQLite read-only only after termination. Provision and gracefully close the authentication-only wait document before the first measured SPA visit, then assert the same saved account identity on restart. Do not seed another account/token on the second launch. Otherwise abrupt early exit can lose newly migrated Chromium auth storage and test a different scope despite intact SQLite rows. The fixture uses current externally served production Web assets; this does not qualify packaged asset delivery or the sidecar.
-- Repeated qualification: `node scripts/testing/cache-natural-population.mjs android` (or `desktop`) requires the matching release artifact variables above. Default: one normal journey, one early exit, one stale restart. Prefer this small representative sample; use larger repetition only when it answers an unresolved statistical question. The predeclared schedule and SHA-256 identities are saved before running; a failure stops the batch and is not retried into a pass. `LL_CACHE_E2E_RUNS` explicitly selects additional normal samples. `LL_CACHE_QUALIFICATION_OUTPUT` selects an ignored artifact directory. `LL_CACHE_E2E_AGE_MS` is physical stopped-process aging, not a fake clock.
-- Set `LL_CACHE_E2E_POPULATION=natural` to diagnose ordinary native population without preparation reads. This starts at admission of the new empty scoped account and enables bounded memory-only persistence attribution before admission. After Home → Books → Details, `LL_CACHE_E2E_OPPORTUNITY_MS` declares the foreground window (default 5000; use 0 for the early-exit variant). Snapshot diagnostics once, force-stop, age while stopped, then restart with responses held. Never poll durable rows or issue additional cache-owner reads in this mode. Report the actual window including diagnostic/ADB overhead. This remains a development-client diagnostic, not release qualification.
+- Release Android: build a non-debuggable APK from the candidate and save the exact installed dev-client APK first. Set `NOQUITLINGO_CACHE_E2E_RELEASE_APK` and `NOQUITLINGO_CACHE_E2E_RESTORE_APK` with natural mode. Dev tools provision verified auth, retire mounted owners and clear only the test-owned scope before installing with `adb install -r`. The journey then uses native UI only; no Metro/debugger dependency until teardown restores the original APK and account. Never uninstall or wipe app data to bypass signing incompatibility. Require a populated Books count and actual Home preview, not only a static collection header. When returning to the dev client, start its native launcher before the Metro URL to avoid Expo context-creation races. One recorded clean-relaunch recovery is allowed only during teardown; never rerun the measured release journey into a pass. Preserve failed/interrupted artifacts and verify the exact saved account set after manual recovery.
+- Packaged Desktop: set `NOQUITLINGO_CACHE_E2E_EXECUTABLE` to a newly built candidate, not an old installed artifact. The natural journey kills the complete test-owned process tree and inspects SQLite read-only only after termination. Provision and gracefully close the authentication-only wait document before the first measured SPA visit, then assert the same saved account identity on restart. Do not seed another account/token on the second launch. Otherwise abrupt early exit can lose newly migrated Chromium auth storage and test a different scope despite intact SQLite rows. The fixture uses current externally served production Web assets; this does not qualify packaged asset delivery or the sidecar.
+- Repeated qualification: `node scripts/testing/cache-natural-population.mjs android` (or `desktop`) requires the matching release artifact variables above. Default: one normal journey, one early exit, one stale restart. Prefer this small representative sample; use larger repetition only when it answers an unresolved statistical question. The predeclared schedule and SHA-256 identities are saved before running; a failure stops the batch and is not retried into a pass. `NOQUITLINGO_CACHE_E2E_RUNS` explicitly selects additional normal samples. `NOQUITLINGO_CACHE_QUALIFICATION_OUTPUT` selects an ignored artifact directory. `NOQUITLINGO_CACHE_E2E_AGE_MS` is physical stopped-process aging, not a fake clock.
+- Set `NOQUITLINGO_CACHE_E2E_POPULATION=natural` to diagnose ordinary native population without preparation reads. This starts at admission of the new empty scoped account and enables bounded memory-only persistence attribution before admission. After Home → Books → Details, `NOQUITLINGO_CACHE_E2E_OPPORTUNITY_MS` declares the foreground window (default 5000; use 0 for the early-exit variant). Snapshot diagnostics once, force-stop, age while stopped, then restart with responses held. Never poll durable rows or issue additional cache-owner reads in this mode. Report the actual window including diagnostic/ADB overhead. This remains a development-client diagnostic, not release qualification.
 - Distinguish cold metadata/action assertions from retained-disk fixture preparation. Optional cold persistence can miss its budget on busy development clients. The retained fixture uses real authenticated resource reads through the cache owner, confirms exact SQLite entities, and respects the existing repair cooldown before an actual process restart. No direct SQL seeding, lease extension, fake native clock, or mocked backend payloads. These are behavior gates, not release-device startup benchmarks.
 
 ## Read Lifecycle
@@ -238,7 +238,7 @@ source or reset a selected collection because its directory has not arrived.
 Sentence Study supply `ChapterDeliveryTransport`; no provider picker, token or
 capability becomes resource/Query identity. Plain Text and conditional reads keep
 the ordinary backend path. An unconditional EPUB read may opt in with
-`X-Lumora-Accept-Delivery: v1`; ordinary JSON (including large units) remains valid.
+`X-NoQuitLingo-Accept-Delivery: v1`; ordinary JSON (including large units) remains valid.
 
 Strict chapter descriptors pin canonical/requested IDs, variant, revision and
 binding. Only the relative, field-validated server route goes through authenticated
@@ -715,9 +715,9 @@ cross-client gates for shared impact or uncertain coverage; the commands below a
 available gates, not a mandatory sequence for every edit:
 
 ```bash
-pnpm --filter @lumoralingo/shared test
-pnpm --filter @lumoralingo/web test
-pnpm --filter @lumoralingo/mobile test
+pnpm --filter @noquitlingo/shared test
+pnpm --filter @noquitlingo/web test
+pnpm --filter @noquitlingo/mobile test
 pnpm test:desktop:smoke
 pnpm test:desktop:e2e
 ```

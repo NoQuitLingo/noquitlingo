@@ -1,10 +1,10 @@
 import {
   readPageOcr,
   type PageOcrReadOptions,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { authFetch } from "./auth";
 import { getWebClientCache } from "../lib/webClientCache";
-import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
+import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
 
 export function captureWebOcrRuntime() {
   const isCurrent = authService.captureRuntimeGuard();

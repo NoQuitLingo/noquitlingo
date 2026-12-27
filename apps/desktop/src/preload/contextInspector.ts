@@ -4,11 +4,11 @@ import {
   type ContextInspectorPointerMode,
   type ContextInspectorSurfaceRect,
   type CurrentActivityInspectorStateV1,
-  type LumoraContextInspectorApi,
+  type NoQuitLingoContextInspectorApi,
 } from "../shared/ipc";
 import { CONTEXT_INSPECTOR_IPC_CHANNELS as IPC_CHANNELS } from "../shared/contextInspectorIpcChannels";
 
-contextBridge.exposeInMainWorld("lumoraContextInspector", {
+contextBridge.exposeInMainWorld("noQuitLingoContextInspector", {
   getState: async () => {
     return (await ipcRenderer.invoke(
       IPC_CHANNELS.contextInspectorGetState,
@@ -43,4 +43,4 @@ contextBridge.exposeInMainWorld("lumoraContextInspector", {
   close: () => {
     ipcRenderer.send(IPC_CHANNELS.contextInspectorClose);
   },
-} satisfies LumoraContextInspectorApi);
+} satisfies NoQuitLingoContextInspectorApi);

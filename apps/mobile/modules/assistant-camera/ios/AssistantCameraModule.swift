@@ -6,7 +6,7 @@ import UIKit
 
 public final class AssistantCameraModule: Module {
   public func definition() -> ModuleDefinition {
-    Name("LumoraAssistantCamera")
+    Name("NoQuitLingoAssistantCamera")
     View(AssistantCameraView.self) {
       Events("onCameraReady", "onMountError")
       AsyncFunction("captureNextFrame") { (view: AssistantCameraView, promise: Promise) in
@@ -104,7 +104,7 @@ private final class AssistantCameraView: ExpoView {
 private final class FrameSource: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   typealias Reply = ([String: Any]?) -> Void
   let session = AVCaptureSession()
-  private let queue = DispatchQueue(label: "app.lumoralingo.assistant.camera", qos: .userInitiated)
+  private let queue = DispatchQueue(label: "app.noquitlingo.assistant.camera", qos: .userInitiated)
   private let output = AVCaptureVideoDataOutput()
   private let context = CIContext(options: [.cacheIntermediates: false])
   private let lock = NSLock()

@@ -24,15 +24,15 @@ import {
   apiGet,
   apiErrorFromResponse,
   usageFailureFromPayload,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import {
   message as describeMessage,
   type MessageDescriptor,
   type MessageKey,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { createBackendResolver, useCacheAdmission } from "@lumoralingo/shared";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { createBackendResolver, useCacheAdmission } from "@noquitlingo/shared";
 import {
   Beaker,
   Mic,

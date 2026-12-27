@@ -3,12 +3,12 @@ import {
   apiPost,
   contentOcrApi,
   contentProgressApi,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   getSemanticBackgroundTasks,
   removeSemanticBackgroundTask,
   visualActivity,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import type {
   ContentOcrJobResponse,
   ContentOcrJobStatusResponse,
@@ -16,10 +16,10 @@ import type {
   ContentOcrResult,
   ContentOcrRegion,
   ContentProgressResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { getComicSourceId } from "./comicReaderState";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
-import { isExactDocumentRevision } from "@lumoralingo/shared/client-cache";
+import { isExactDocumentRevision } from "@noquitlingo/shared/client-cache";
 import {
   readMobilePageOcr,
   type PageOcrRequestOptions,

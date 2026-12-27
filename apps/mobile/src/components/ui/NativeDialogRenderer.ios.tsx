@@ -6,7 +6,7 @@ import {
   disabled,
   textInputAutocapitalization,
 } from "@expo/ui/swift-ui/modifiers";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import type { NativeDialogRendererProps } from "./NativeDialogRenderer.types";
 import { NativeDialogWithDetails } from "./NativeDialogWithDetails.ios";

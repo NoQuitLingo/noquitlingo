@@ -12,8 +12,8 @@ import {
   runWithRequestDeadline,
   type PodcastPreparedAudio,
   type PodcastRecentTranscriptionResponse,
-} from "@lumoralingo/api";
-import type { MessageDescriptor } from "@lumoralingo/i18n";
+} from "@noquitlingo/api";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
 import {
   getClientCapabilitiesSnapshot,
   refreshCapabilitiesOnRejection,

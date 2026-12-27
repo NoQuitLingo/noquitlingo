@@ -24,7 +24,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { type AnimatedProps } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { ChevronDown, SkipBack, SkipForward } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { ActionRail } from "../../components/ui/ActionRail";
 import { rgbaToken, spacingTokens } from "../../styles/tokens";
@@ -274,11 +274,14 @@ export function PodcastArtworkTitleStage({
   const onIdentityLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     setIdentityHeight(nativeEvent.layout.height);
   }, []);
-  const preferredHeight = Math.max(0, Math.min(
-    size / Math.max(1, safeArtworkAspectRatio),
-    maxArtworkHeight ?? Infinity,
-    fullWidth && artworkViewport ? artworkViewport.height : Infinity,
-  ));
+  const preferredHeight = Math.max(
+    0,
+    Math.min(
+      size / Math.max(1, safeArtworkAspectRatio),
+      maxArtworkHeight ?? Infinity,
+      fullWidth && artworkViewport ? artworkViewport.height : Infinity,
+    ),
+  );
   // The title measures independently of the cover, so changing cover size
   // can't feed back into its own budget. If even a small cover doesn't fit,
   // the stage still scrolls without moving the playback controls.
@@ -289,21 +292,32 @@ export function PodcastArtworkTitleStage({
           preferredHeight,
           Math.max(
             MIN_ARTWORK_HEIGHT,
-            artworkHeightBudget - (artworkOnly ? 0 : identityHeight + stageGaps),
+            artworkHeightBudget -
+              (artworkOnly ? 0 : identityHeight + stageGaps),
           ),
         );
   const identityLayout =
     artworkHeightBudget === undefined ? undefined : onIdentityLayout;
   const identityStyle = fullWidth ? s.fullIdentity : s.identity;
   const identity = fullWidth ? (
-    <PlaybackIdentity title={title} subtitle={subtitle} compact={compactIdentity} />
+    <PlaybackIdentity
+      title={title}
+      subtitle={subtitle}
+      compact={compactIdentity}
+    />
   ) : (
     <>
-      <Text className="text-text-primary text-2xl font-bold font-serif text-center" numberOfLines={3}>
+      <Text
+        className="text-text-primary text-2xl font-bold font-serif text-center"
+        numberOfLines={3}
+      >
         {title}
       </Text>
       {subtitle ? (
-        <Text className="text-text-secondary text-sm text-center mt-2" numberOfLines={1}>
+        <Text
+          className="text-text-secondary text-sm text-center mt-2"
+          numberOfLines={1}
+        >
           {subtitle}
         </Text>
       ) : null}
@@ -359,7 +373,10 @@ export function PodcastArtworkTitleStage({
           {identity}
         </TouchableOpacity>
       ) : (
-        <View style={[identityStyle, compactIdentity && { marginBottom: 0 }]} onLayout={identityLayout}>
+        <View
+          style={[identityStyle, compactIdentity && { marginBottom: 0 }]}
+          onLayout={identityLayout}
+        >
           {identity}
         </View>
       )}
@@ -470,8 +487,20 @@ export function PlaybackTimeline({
     <View className="w-full" style={{ marginBottom: compact ? 10 : 28 }}>
       {children}
       <View className="flex-row justify-between" style={{ direction: "ltr" }}>
-        <Text className="text-text-muted font-mono" style={clock} maxFontSizeMultiplier={1.8}>{elapsed}</Text>
-        <Text className="text-text-muted font-mono" style={clock} maxFontSizeMultiplier={1.8}>{end}</Text>
+        <Text
+          className="text-text-muted font-mono"
+          style={clock}
+          maxFontSizeMultiplier={1.8}
+        >
+          {elapsed}
+        </Text>
+        <Text
+          className="text-text-muted font-mono"
+          style={clock}
+          maxFontSizeMultiplier={1.8}
+        >
+          {end}
+        </Text>
       </View>
     </View>
   );
@@ -619,25 +648,26 @@ export function PodcastListenBody({
 }) {
   const s = useThemedStyles(styles);
   const [viewport, setViewport] = useState<StageViewport>();
-  const onStageLayout = useCallback(
-    ({ nativeEvent }: LayoutChangeEvent) => {
-      const { width, height } = nativeEvent.layout;
-      setViewport((previous) =>
-        previous &&
-        previous.height === height &&
-        previous.width === width
-          ? previous
-          : { width, height },
-      );
-    },
-    [],
-  );
+  const onStageLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
+    const { width, height } = nativeEvent.layout;
+    setViewport((previous) =>
+      previous && previous.height === height && previous.width === width
+        ? previous
+        : { width, height },
+    );
+  }, []);
   const stagePadding = tools ? 0 : spacingTokens.md;
-  const stageHeight = Math.max(0, (viewport?.height ?? Infinity) - stagePadding);
+  const stageHeight = Math.max(
+    0,
+    (viewport?.height ?? Infinity) - stagePadding,
+  );
   const bodyWidth = Math.min(fitWidth ?? 0, 2 * PLAYER_COLUMN);
   const widePane = roomy || (sideBySide && !playbackTitle && bodyWidth >= 658);
   const paneWidth = sideBySide
-    ? Math.max(bodyWidth / 2, widePane ? WIDE_PLAYBACK_WIDTH : MIN_PLAYBACK_WIDTH)
+    ? Math.max(
+        bodyWidth / 2,
+        widePane ? WIDE_PLAYBACK_WIDTH : MIN_PLAYBACK_WIDTH,
+      )
     : 0;
   const stageViewport = fitWidth
     ? { width: bodyWidth - paneWidth, height: Infinity }
@@ -662,16 +692,36 @@ export function PodcastListenBody({
         playbackTitle={playbackTitle}
       />
     ),
-    [actions, progress, transport, tools, pinPlayback, sideBySide, roomy, widePane, playbackTitle, liveCaptionsVisible],
+    [
+      actions,
+      progress,
+      transport,
+      tools,
+      pinPlayback,
+      sideBySide,
+      roomy,
+      widePane,
+      playbackTitle,
+      liveCaptionsVisible,
+    ],
   );
   if (pinPlayback) {
     return (
       <View
         testID="normal-player-body"
-        style={[s.stageViewport, tools && s.playerBody, sideBySide && s.splitBody]}
+        style={[
+          s.stageViewport,
+          tools && s.playerBody,
+          sideBySide && s.splitBody,
+        ]}
       >
         {liveCaptionsVisible ? (
-          <View style={[s.stageViewport, sideBySide ? s.splitCaptions : s.liveStage]}>
+          <View
+            style={[
+              s.stageViewport,
+              sideBySide ? s.splitCaptions : s.liveStage,
+            ]}
+          >
             {stageContent}
           </View>
         ) : fitWidth ? (
@@ -749,7 +799,11 @@ const styles = createThemedStyles(({ colors }) => ({
     overflow: "hidden",
   },
   stageViewport: { flex: 1, minHeight: 0 },
-  playerBody: { width: "100%", maxWidth: 2 * PLAYER_COLUMN, alignSelf: "center" },
+  playerBody: {
+    width: "100%",
+    maxWidth: 2 * PLAYER_COLUMN,
+    alignSelf: "center",
+  },
   splitBody: { flexDirection: "row" },
   centerColumn: { width: "100%", maxWidth: PLAYER_COLUMN, alignSelf: "center" },
   playbackPane: {

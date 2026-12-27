@@ -9,13 +9,13 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService, MAX_AVATAR_FILE_BYTES } from "@lumoralingo/api";
+import { authService, MAX_AVATAR_FILE_BYTES } from "@noquitlingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
-import { I18nProvider } from "@lumoralingo/i18n/react";
-import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+} from "@noquitlingo/shared/client-cache";
+import { I18nProvider } from "@noquitlingo/i18n/react";
+import { createTestI18nRuntime } from "@noquitlingo/i18n/testing";
 
 import { AccountMenu } from "./AccountMenu";
 

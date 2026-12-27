@@ -1,6 +1,6 @@
 import { Loader2, RefreshCw } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { ForwardArrowIcon } from "../ui/DirectionalIcons";
 

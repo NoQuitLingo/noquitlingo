@@ -1,4 +1,4 @@
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 export const PODCAST_PLAYBACK_ERROR_CATEGORIES = [
   "insecure_audio_source",

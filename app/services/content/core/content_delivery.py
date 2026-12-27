@@ -697,7 +697,7 @@ class ContentDelivery:
         if resolution is not None:
             return JSONResponse(
                 resolution.model_dump(mode="json"),
-                media_type="application/vnd.lumora.delivery+json",
+                media_type="application/vnd.noquitlingo.delivery+json",
                 headers=_CONTROL_HEADERS,
             )
         if not plan.has_body:
@@ -788,7 +788,7 @@ class ContentDelivery:
         if resolution is not None:
             return JSONResponse(
                 resolution.model_dump(mode="json"),
-                media_type="application/vnd.lumora.delivery+json",
+                media_type="application/vnd.noquitlingo.delivery+json",
                 headers=_CONTROL_HEADERS,
             )
         if not plan.has_body:
@@ -997,10 +997,10 @@ class ContentDelivery:
         )
         return JSONResponse(
             resolution.model_dump(mode="json"),
-            media_type="application/vnd.lumora.chapter-delivery+json",
+            media_type="application/vnd.noquitlingo.chapter-delivery+json",
             headers={
                 **_CONTROL_HEADERS,
-                "Vary": "Authorization, X-Lumora-Accept-Delivery",
+                "Vary": "Authorization, X-NoQuitLingo-Accept-Delivery",
             },
         )
 
@@ -1051,7 +1051,7 @@ class ContentDelivery:
             user_id=actor.user_id,
             recheck=recheck,
         )
-        response.headers.add_vary_header("X-Lumora-Accept-Delivery")
+        response.headers.add_vary_header("X-NoQuitLingo-Accept-Delivery")
         return response
 
     async def _chapter_authority(self, admitted, *, expires_at: int):

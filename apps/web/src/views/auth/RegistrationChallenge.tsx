@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useSecurityRetry } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useSecurityRetry } from "@noquitlingo/shared";
 import {
   registrationChallengeUrl,
   parseRegistrationChallengeMessage,
@@ -9,7 +9,7 @@ import {
   TURNSTILE_NORMAL_WIDTH,
   type RegistrationStatus,
   type TurnstileSize,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { Button } from "../../components/ui";
 
 function sizeForWidth(width: number): TurnstileSize {
@@ -67,7 +67,7 @@ export function RegistrationChallenge({
         ? layout.size
         : measuredSize
     ];
-  const showFailure = failed || !url || security.failed;
+  const showFailure = failed || !url || security.blocked !== null;
   const canRetry = showFailure && retrySeconds === 0 && !security.loading;
   const retryLabel =
     retrySeconds > 0

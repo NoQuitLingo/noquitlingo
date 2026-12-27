@@ -19,7 +19,7 @@ _CODE = re.compile(r"[A-Za-z0-9_-]{32}")
 def invite_signup_enabled() -> bool:
     return (
         settings.AUTH_INVITE_SIGNUP_ENABLED
-        and not settings.LUMORALINGO_EMBEDDED_BACKEND
+        and not settings.NOQUITLINGO_EMBEDDED_BACKEND
     )
 
 

@@ -1,5 +1,5 @@
-import { useI18n } from "@lumoralingo/i18n/react";
-import { hideContinueBook } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { hideContinueBook } from "@noquitlingo/shared";
 import {
   useEffect,
   useRef,

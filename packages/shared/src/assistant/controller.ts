@@ -2,12 +2,12 @@ import {
   authService,
   type LiveAssistantModelId,
   type LiveAssistantProviderId,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { AssistantSurface } from "./useLiveAssistantModels";
 import {
   isAssistantMessage,
   type components,
-} from "@lumoralingo/api/src/assistant-v2";
+} from "@noquitlingo/api/src/assistant-v2";
 import { newLocalEvidenceId } from "../localData/identity";
 import { CameraCapture, CameraSlot, type CameraLimits } from "./camera";
 import { UserSpeechActivity } from "./speechActivity";

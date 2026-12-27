@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { Platform, ScrollView, Text, View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { readReleaseNotes } from "@lumoralingo/shared/release-notes";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { readReleaseNotes } from "@noquitlingo/shared/release-notes";
 
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { MobileTabScreen } from "../../navigation/MobileTabScreen";

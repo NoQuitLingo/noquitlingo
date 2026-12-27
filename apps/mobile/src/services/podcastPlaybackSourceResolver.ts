@@ -1,9 +1,9 @@
-import type { PodcastEpisode } from "@lumoralingo/api";
-import type { DownloadedEpisode } from "@lumoralingo/store";
+import type { PodcastEpisode } from "@noquitlingo/api";
+import type { DownloadedEpisode } from "@noquitlingo/store";
 import {
   assertSecurePodcastAudioUrl,
   isInsecurePodcastAudioError,
-} from "@lumoralingo/shared/podcast-media";
+} from "@noquitlingo/shared/podcast-media";
 import { getInfoAsync } from "expo-file-system/legacy";
 
 import { getScopedPodcastDownload } from "../features/podcast/downloadScope";

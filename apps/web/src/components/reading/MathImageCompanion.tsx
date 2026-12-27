@@ -1,6 +1,6 @@
 import { Loader2, Maximize2, RotateCcw } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { MathImageCompanion as CompanionImage } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { MathImageCompanion as CompanionImage } from "@noquitlingo/shared";
 import OriginalReaderImage from "../OriginalReaderImage";
 import { buildContentImageUrl } from "../../utils/mediaUrl";
 

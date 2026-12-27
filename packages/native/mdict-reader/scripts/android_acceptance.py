@@ -15,7 +15,7 @@ import tarfile
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.lumoralingo.mdictp0"
+PACKAGE = "com.noquitlingo.mdictp0"
 
 
 def main() -> None:
@@ -56,7 +56,7 @@ def main() -> None:
             return tar.extractfile(name).read()
 
     def dump():
-        adb("shell", "uiautomator", "dump", "/sdcard/LumoraMdictP0-ui.xml")
+        adb("shell", "uiautomator", "dump", "/sdcard/NoQuitLingoMdictP0-ui.xml")
         archive = adb(
             "exec-out",
             "tar",
@@ -64,11 +64,11 @@ def main() -> None:
             "-",
             "-C",
             "/sdcard",
-            "LumoraMdictP0-ui.xml",
+            "NoQuitLingoMdictP0-ui.xml",
             binary=True,
         )
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-            raw = tar.extractfile("LumoraMdictP0-ui.xml").read()
+            raw = tar.extractfile("NoQuitLingoMdictP0-ui.xml").read()
         (args.output / "current-ui.xml").write_bytes(raw)
         return ET.fromstring(raw)
 

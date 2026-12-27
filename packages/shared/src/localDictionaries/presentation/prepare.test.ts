@@ -6,7 +6,8 @@ import {
   resolveDictionaryLogicalPath,
   validatePreparedDictionaryDocument,
 } from "./policy";
-const assetBase = "lumora-dictionary://assets/presentation/capability/asset/";
+const assetBase =
+  "noquitlingo-dictionary://assets/presentation/capability/asset/";
 const prepare = (text: string, extra = {}) =>
   prepareDictionaryDocument({ text, assetBase, ...extra });
 describe("inert linked dictionary presentation", () => {

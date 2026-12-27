@@ -1,4 +1,4 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { Platform } from "react-native";
 

@@ -1,4 +1,4 @@
-import type { NavigationIconId } from "@lumoralingo/shared/navigation-icon-motion";
+import type { NavigationIconId } from "@noquitlingo/shared/navigation-icon-motion";
 
 export interface TopNavMotionSelection {
   tab: NavigationIconId;

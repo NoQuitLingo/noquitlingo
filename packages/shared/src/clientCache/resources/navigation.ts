@@ -2,7 +2,7 @@ import type {
   ContinueVisibility,
   SourceSummaryResponse,
   SourceSummaryPreviewItem,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { EpubNextChapterHandoff } from "../../utils/groupEpubContinueItems";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { CacheReadError } from "../errors";

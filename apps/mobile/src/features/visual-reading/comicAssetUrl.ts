@@ -1,7 +1,7 @@
 import {
   isOriginalImageDeliveryCandidate,
   projectOriginalImageDeliveryUrls,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { isProtectedAssetUrl, resolveAssetUrl } from "../../utils/navHelpers";
 
 export type ComicImageSource = {

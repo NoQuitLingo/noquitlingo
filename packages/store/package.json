@@ -1,5 +1,5 @@
 {
-  "name": "@lumoralingo/store",
+  "name": "@noquitlingo/store",
   "version": "0.1.0",
   "license": "AGPL-3.0-only",
   "private": true,
@@ -10,10 +10,10 @@
     "./auth": "./src/modules/auth/index.ts"
   },
   "dependencies": {
-    "@lumoralingo/language-core": "workspace:*",
-    "@lumoralingo/api": "workspace:*",
-    "@lumoralingo/i18n": "workspace:*",
-    "@lumoralingo/shared": "workspace:*",
+    "@noquitlingo/language-core": "workspace:*",
+    "@noquitlingo/api": "workspace:*",
+    "@noquitlingo/i18n": "workspace:*",
+    "@noquitlingo/shared": "workspace:*",
     "zustand": "^5.0.16"
   },
   "peerDependencies": {

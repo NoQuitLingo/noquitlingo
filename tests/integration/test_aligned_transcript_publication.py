@@ -97,3 +97,9 @@ async def test_aligned_text_survives_publication_and_player_response(
         ("It’s a well-known fact.", 0.5, 2.5),
         ("Ready?", 2.5, 3.0),
     ]
+    assert blocks[1]["timed_spans"][2] == {
+        "text_start": 7,
+        "text_end": 17,
+        "start_ms": 1500,
+        "end_ms": 2000,
+    }

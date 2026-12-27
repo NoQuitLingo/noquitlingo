@@ -1,4 +1,4 @@
-import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
+import { lexicalFields, materialLanguage } from "@noquitlingo/language-core";
 import { playMobileHaptic } from "../../src/lib/mobileHaptics";
 import {
   useActiveLearning,
@@ -19,7 +19,7 @@ import {
   normalizeReadingLookupText,
   resolveReadingReviewTarget,
   type SentenceHelpTarget,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { ReadingFinale } from "../../src/features/reading/native/ReadingFinale";
 import { ReserveStackedHints } from "../../src/features/reading/native/proseLayout";
 import {
@@ -48,8 +48,8 @@ import {
   useRouter,
 } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   useReadingWordWise,
   getActionFailureFeedback,
@@ -67,12 +67,12 @@ import {
   type EpubTocItem,
   type LookupOrigin,
   type ReviewActivityItem,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   createReadingActivityContribution,
   reviewActivity,
   selectLatestReadingLookupHistory,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import {
   recordMobileReadingAssistanceActivity,
   recordMobileReadingLookupActivity,
@@ -80,7 +80,7 @@ import {
 import { useEventCallback } from "../../src/hooks/useEventCallback";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
 import { useAiFeaturePermission } from "../../src/features/ai-consent/useAiPermissions";
-import { vocabularyApi, type ReviewWorkspaceEntry } from "@lumoralingo/api";
+import { vocabularyApi, type ReviewWorkspaceEntry } from "@noquitlingo/api";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
 import {
   lexicalMasteryApi,
@@ -91,9 +91,9 @@ import {
   contentProgressApi,
   readingApi,
   type ContentAnchor,
-} from "@lumoralingo/api";
-import { useSettingsStore, useAuthStore } from "@lumoralingo/store";
-import { useReaderNanoWarmup } from "@lumoralingo/shared/speech/nano/use-preparation";
+} from "@noquitlingo/api";
+import { useSettingsStore, useAuthStore } from "@noquitlingo/store";
+import { useReaderNanoWarmup } from "@noquitlingo/shared/speech/nano/use-preparation";
 import {
   nativeNanoPreparation,
   warmNativeNanoSpeech,
@@ -211,7 +211,7 @@ import {
 } from "../../src/features/reading/native/ReadingGuide";
 import { CollapsibleReadingToolbar } from "../../src/features/reading/native/CollapsibleReadingToolbar";
 import { ArrowUp } from "lucide-react-native";
-import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
+import { useReaderChrome } from "@noquitlingo/shared/reader-chrome";
 import { MobileReadingLoadState } from "../../src/features/reading/native/MobileReadingLoadState";
 import {
   NativePageReadingRenderer,
@@ -914,9 +914,10 @@ function ReadyReadingScreen({
   const [visibleSentenceIndex, setVisibleSentenceIndex] = useState<
     number | null
   >(null);
-  const [activityReadyPageSource, setActivityReadyPageSource] = useState<
-    string | null
-  >(null);
+  const [readyPage, setReadyPage] = useState<VisiblePageReadinessEvent | null>(
+    null,
+  );
+  const continuingSourceRef = useRef<string | null>(null);
   const visibleSentenceIndexRef = useRef<number | null>(null);
   const readingReviewContextSequenceRef = useRef(0);
   visibleSentenceIndexRef.current = visibleSentenceIndex;
@@ -1812,6 +1813,7 @@ function ReadyReadingScreen({
         if (readerProgressOwnerKeyRef.current && isReaderScrollingRef.current) {
           rendererRef.current?.publishCurrentAnchor();
         }
+        continuingSourceRef.current = null;
         setIsReaderFocused(false);
         flushReadingOnBlur({ flushProgress, flushActivity });
       };
@@ -2040,7 +2042,7 @@ function ReadyReadingScreen({
     !shouldSuppressAnchorReportForRestore(restorePhase) &&
     (!isContentReviewMode || targetLocatorReady) &&
     (isPageReader
-      ? activityReadyPageSource === articleSourceId
+      ? readyPage?.sourceId === articleSourceId
       : visibleSentenceIndex !== null);
   const recordActiveLearning = useActiveLearning(
     readerPositionReady,
@@ -2508,7 +2510,7 @@ function ReadyReadingScreen({
       !isContentReviewMode &&
       readerBootstrapReady &&
       article?.source_type === "epub" &&
-      (!isPageReader || activityReadyPageSource === articleSourceId)
+      (!isPageReader || readyPage?.sourceId === articleSourceId)
       ? articleSourceId
       : undefined,
     "reading",
@@ -2539,6 +2541,7 @@ function ReadyReadingScreen({
     onEntryReadyChange(true);
     return () => onEntryReadyChange(false);
   }, [isContentReviewMode, onEntryReadyChange, preparingEntry]);
+  const wordWiseNoticeRef = useRef<number | null>(null);
   const {
     data: { controller: wordWise },
   } = useReadingWordWise({
@@ -2561,10 +2564,19 @@ function ReadyReadingScreen({
     paused:
       (!preparingResume && isReaderScrolling) ||
       (!stageProseResume && shouldSuppressAnchorReportForRestore(restorePhase)),
-    onFailure: () => {
-      showNativeNotice({
-        message: t("reading:wordWise.hintUnavailable"),
+    onFailure: (retry) => {
+      const admitted = authService.captureLocalAdmissionGuard();
+      wordWiseNoticeRef.current = showNativeNotice({
+        message: t("reading:wordWise.failed"),
         tone: "warning",
+        durationMs: 6000,
+        action: {
+          label: t("common:actions.retry"),
+          showLabel: true,
+          onPress: () => {
+            if (admitted()) retry();
+          },
+        },
       });
     },
     onUsageDenied: (error, automatic) => {
@@ -2581,6 +2593,14 @@ function ReadyReadingScreen({
       });
     },
   });
+  useEffect(() => {
+    return () => {
+      if (wordWiseNoticeRef.current !== null) {
+        dismissNativeNotice(wordWiseNoticeRef.current);
+        wordWiseNoticeRef.current = null;
+      }
+    };
+  }, [wordWise, isReaderFocused]);
   const richWindowCenterIndex = isRichWindowExpanded
     ? richWindowAnchorIndex
     : visibleSentenceIndex;
@@ -2944,6 +2964,7 @@ function ReadyReadingScreen({
 
   const handleVisibleSentenceChange = useCallback(
     (sentenceIndex: number) => {
+      if (continuingSourceRef.current === articleSourceId) return;
       const normalizedSourceId = articleSourceId.trim();
       const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
       const hasSentenceResume =
@@ -2990,13 +3011,37 @@ function ReadyReadingScreen({
   const handleVisiblePageReadyChange = useCallback(
     (event: VisiblePageReadinessEvent) => {
       if (event.sourceId === articleSourceId)
-        setActivityReadyPageSource(event.ready ? event.sourceId : null);
+        setReadyPage(event.ready ? event : null);
     },
     [articleSourceId],
   );
+  // A single image may never scroll. Its visible image load, not the initial
+  // page selection or a preload, is the first real view of its last page.
+  useEffect(() => {
+    if (
+      !isPageReader ||
+      readyPage?.pageCount !== 1 ||
+      !readerPositionReady ||
+      !entryVisible ||
+      !isReaderFocused ||
+      isContentReviewMode
+    )
+      return;
+    claimReaderProgressOwnership();
+    trackPageView(0, { immediate: true });
+  }, [
+    claimReaderProgressOwnership,
+    entryVisible,
+    isContentReviewMode,
+    isPageReader,
+    isReaderFocused,
+    readerPositionReady,
+    readyPage?.pageCount,
+    trackPageView,
+  ]);
   const handleVisiblePageChange = useCallback(
     (event: VisiblePageProgressEvent) => {
-      if (preloading) return;
+      if (preloading || continuingSourceRef.current === event.sourceId) return;
       recordReadingPreviewDiagnostic("page.visible", {
         measurements: {
           page_index: event.pageIndex,
@@ -3006,7 +3051,7 @@ function ReadyReadingScreen({
       const progressSuppressed = shouldSuppressAnchorReportForRestore(
         restorePhaseRef.current,
       );
-      if (progressSuppressed) {
+      if (progressSuppressed || event.pageCount === 1) {
         return;
       }
       if (event.sourceId) {
@@ -3717,6 +3762,38 @@ function ReadyReadingScreen({
       restorePhase,
       router,
       tocItems,
+    ],
+  );
+
+  const handleSectionContinuation = useCallback(
+    async (sourceId: string) => {
+      // Page readers also use this callback for Previous. TOC jumps go
+      // directly to handleNavigateToSourceId and never imply completion.
+      if (sourceId !== nextPageSection?.sourceId || isContentReviewMode) {
+        handleNavigateToSourceId(sourceId);
+        return;
+      }
+      if (!chapterNavigation.isFocused()) return;
+      // A late scroll/blur measurement must not replace the terminal anchor.
+      continuingSourceRef.current = articleSourceId;
+      try {
+        const saved = await reader.saveChapterEnd();
+        if (continuingSourceRef.current !== articleSourceId) return;
+        if (!saved) throw new Error("Could not save the chapter end");
+        handleNavigateToSourceId(sourceId);
+      } catch (error) {
+        continuingSourceRef.current = null;
+        // Let the existing continuation footer offer retry without leaving.
+        throw error;
+      }
+    },
+    [
+      articleSourceId,
+      chapterNavigation,
+      handleNavigateToSourceId,
+      isContentReviewMode,
+      nextPageSection?.sourceId,
+      reader.saveChapterEnd,
     ],
   );
 
@@ -4523,7 +4600,7 @@ function ReadyReadingScreen({
                             }
                           : null
                       }
-                      onNavigateToSection={handleNavigateToSourceId}
+                      onNavigateToSection={handleSectionContinuation}
                       onImagePress={handleImagePress}
                       onVisiblePageChange={handleVisiblePageChange}
                       onVisiblePageReadyChange={handleVisiblePageReadyChange}
@@ -4584,7 +4661,7 @@ function ReadyReadingScreen({
                       initialSentenceIndex={resumeSentenceIndex}
                       onUserScrollBegin={handleReaderUserScrollBegin}
                       nextSection={proseNextSection}
-                      onNavigateToSection={handleNavigateToSourceId}
+                      onNavigateToSection={handleSectionContinuation}
                     />
                   ) : (
                     <NativeReadingRenderer
@@ -4677,7 +4754,7 @@ function ReadyReadingScreen({
                       }
                       initialSentenceIndex={resumeSentenceIndex}
                       nextSection={chapter ? undefined : proseNextSection}
-                      onNavigateToSection={handleNavigateToSourceId}
+                      onNavigateToSection={handleSectionContinuation}
                     />
                   )}
                 </View>

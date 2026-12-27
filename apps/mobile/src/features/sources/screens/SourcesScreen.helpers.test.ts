@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SourceShelfItem } from "@lumoralingo/api";
+import type { SourceShelfItem } from "@noquitlingo/api";
 
 import {
   type LibraryCollectionOption,

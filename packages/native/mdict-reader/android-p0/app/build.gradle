@@ -1,9 +1,9 @@
 plugins { id 'com.android.application' }
 android {
-    namespace 'com.lumoralingo.mdictp0'
+    namespace 'com.noquitlingo.mdictp0'
     compileSdk 36
     defaultConfig {
-        applicationId 'com.lumoralingo.mdictp0'
+        applicationId 'com.noquitlingo.mdictp0'
         minSdk 26
         targetSdk 36
         versionCode 1
@@ -14,5 +14,6 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    sourceSets.main.jniLibs.srcDirs = ['build/generated/mdictJniLibs']
     packaging { jniLibs { useLegacyPackaging = false } }
 }

@@ -1,9 +1,9 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { MouseEvent } from "react";
-import type { SentenceReviewAction } from "@lumoralingo/api";
-import type { MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { normalizeStudyHighlights } from "@lumoralingo/shared";
+import type { SentenceReviewAction } from "@noquitlingo/api";
+import type { MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { normalizeStudyHighlights } from "@noquitlingo/shared";
 import {
   BookOpen,
   CheckCircle,

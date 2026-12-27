@@ -84,7 +84,7 @@ export function studyBasketPresentationKey(
   resource: { sourceType: string; contentId: string } | null,
 ) {
   return scope && resource
-    ? `lumoralingo:study-basket-view:v1:${encodeURIComponent(JSON.stringify(resource))}::${encodeURIComponent(scope)}`
+    ? `noquitlingo:study-basket-view:v1:${encodeURIComponent(JSON.stringify(resource))}::${encodeURIComponent(scope)}`
     : undefined;
 }
 

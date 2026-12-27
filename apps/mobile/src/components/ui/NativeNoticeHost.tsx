@@ -1,4 +1,10 @@
-import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   AccessibilityInfo,
   AppState,
@@ -10,8 +16,8 @@ import {
   type AppStateStatus,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { isMessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { isMessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { X } from "lucide-react-native";
 import Animated, {
   cancelAnimation,
@@ -277,8 +283,12 @@ export function NativeNoticeHost({
   const gutter = presentedNotice.layout === "wide" ? 8 : 16;
   // Use the empty player status slot instead of covering the artwork.
   // Only the split header reserves the same inset on both sides.
-  const headerHint = headerHintStart && presentedNotice.singleLine &&
-    !presentedNotice.title && !presentedNotice.action && !presentedNotice.placement;
+  const headerHint =
+    headerHintStart &&
+    presentedNotice.singleLine &&
+    !presentedNotice.title &&
+    !presentedNotice.action &&
+    !presentedNotice.placement;
   const side = width > height ? Math.max(insets.left, insets.right) : 0;
   const leading = I18nManager.isRTL ? insets.right : insets.left;
   const trailing = I18nManager.isRTL ? insets.left : insets.right;

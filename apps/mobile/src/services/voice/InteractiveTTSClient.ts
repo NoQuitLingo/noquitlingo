@@ -3,11 +3,11 @@ import {
   type components,
   isUsageErrorCode,
   safeUsageParams,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   getSafeVoiceErrorCode,
   getSafeVoiceProtocolId,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import * as Crypto from "expo-crypto";
 
 import {

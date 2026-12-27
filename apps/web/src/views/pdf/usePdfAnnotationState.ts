@@ -5,8 +5,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { authService, runWithRequestDeadline } from "@lumoralingo/api";
-import { message, type MessageDescriptor } from "@lumoralingo/i18n";
+import { authService, runWithRequestDeadline } from "@noquitlingo/api";
+import { message, type MessageDescriptor } from "@noquitlingo/i18n";
 import {
   createContentAnnotation,
   deleteContentAnnotation,

@@ -262,7 +262,7 @@ describe("PdfReaderView document lifecycle and progress", () => {
   it.each(["page", "scroll"] as const)(
     "keeps the loading status until the current canvas paints in %s mode",
     async (mode) => {
-      window.localStorage.setItem("lumoralingo.pdf.readerMode", mode);
+      window.localStorage.setItem("noquitlingo.pdf.readerMode", mode);
       let complete!: () => void;
       const pending = new Promise<void>((resolve) => {
         complete = resolve;

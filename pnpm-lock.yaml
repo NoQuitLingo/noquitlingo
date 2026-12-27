@@ -61,23 +61,23 @@ patchedDependencies:
   "@bottom-tabs/react-navigation@1.5.0": 0468d03506adda875501525b7985046cf106142553c17f734168bfc8704c030c
   "@legendapp/list@3.3.3": e2c48d2323380074c76746f59c93673a17cc906f5983784b5520736a0d74b462
   "@react-native/virtualized-lists@0.86.3": 14256f5f30412699a6734a41b0b55febf686d72e644cb9197b847e0070dd9dc9
-  app-builder-lib@26.15.6: 6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d
+  app-builder-lib@26.15.6: b617e643808d2554466f49f2acfdc911ca1c9ff0784bd318d684c0c68d009a95
   expo-android-glass-view@1.0.2: a799dd39f56f58f1d30d292d919fd747a2bb05bf46b0557adc92e5925211d05c
-  expo-audio@57.0.5: 5883fcf0b5e12914f8d79199a3b6c90506c9921d1f811e542fc1f6b12c03f50b
+  expo-audio@57.0.5: 0f0f2046cb170f8490848dd5a636397104da6d12e58106d52e6694d6d6159ea4
   expo-file-system@57.0.7: dfcbae5c1322fd4ca64cc4217ad3f496c448fefbe5bc4f015c29b53e0dec82f8
   expo-network@57.0.3: ae1f30e4c63d4b75e32e69e483440b838b717f2ceb2c9685e4592e0ce6fb9f90
   expo-sensors@57.0.3: afc7922d1beda806321543c2bedea31ff74638b855059092bca4b5e9319dd9d9
   mediabunny@1.55.2: eb31e15f7182e4c82c50cc1a4fc7493ccde5e0b14a051d985cf4e02821722d83
   node-gyp@12.4.0: abc858ce1a8bd0f60f157d52e4f4a25180076bf5b10a44f5672cef36014f3b8f
   onnxruntime-react-native@1.24.3: 226f454475419000516fa49768ccda05235ee6a12e6aa14a64e652fdd10ab7ff
-  pdfjs-dist@6.2.108: f92ca5fed47a1defb0422865dbf91512d9c84c3337dfd1e4ddd1fbd05840a4d1
+  pdfjs-dist@6.2.108: e0cea694135415a7efb44eb0626280e2d84f48660f2d40decd36e660558c29c7
   query-string@7.1.3: 26035ca14cc168b9ee3ea4afabacacbd696efdbc92fc6842dad45899287b2003
   react-native-audio-api@0.13.3: 5875750f67a8f21e3101a256aa0019969cb1604d46efed236a360d0e61ad012e
   react-native-css-interop@0.2.7: 9decb682c851ba03af9e91a6a921f43773b095cad274176e4d0c4589fa7cd1fe
   react-native-reanimated@4.5.1: 957324599a7c8cc6cc225daf25f2e78e1123f44a9c261a65adc90a2d7e17efb4
   react-native-safe-area-context@5.7.0: 129d0cb8141f7285a35076149e11df8b32d5b4a67797e71102d999c11d3f7a62
-  react-native-screens@4.26.2: 6412053421267005cd4ceb5b8a26d243426d9ba14f9315e71b5c7431ba90cfe3
-  react-native-webview@13.16.1: 9dfc213f959ada93984403936fcdfef53ad85ad680b327066ede635a9360a585
+  react-native-screens@4.26.2: 99f576a0f37d11d5dca78aaeba5ce8e257c490414032f2348e3f5f3d271ec712
+  react-native-webview@13.16.1: 025032526419c7a2a30ea2d7263a65272299d9da05a24c609c3423fd5247361a
 
 importers:
   .:
@@ -112,22 +112,25 @@ importers:
 
   apps/desktop:
     dependencies:
-      "@lumoralingo/i18n":
+      "@noquitlingo/i18n":
         specifier: workspace:*
         version: link:../../packages/i18n
-      "@lumoralingo/language-core":
+      "@noquitlingo/language-core":
         specifier: workspace:*
         version: link:../../packages/language-core
-      "@lumoralingo/shared":
+      "@noquitlingo/shared":
         specifier: workspace:*
         version: link:../../packages/shared
-      "@lumoralingo/ui-tokens":
+      "@noquitlingo/ui-tokens":
         specifier: workspace:*
         version: link:../../packages/ui-tokens
       electron-updater:
         specifier: ^6.8.9
         version: 6.8.9
     devDependencies:
+      "@electron/asar":
+        specifier: 3.4.1
+        version: 3.4.1
       "@types/node":
         specifier: ^25.9.5
         version: 25.9.5
@@ -146,9 +149,15 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      koffi:
+        specifier: 3.5.1
+        version: 3.5.1
       playwright:
         specifier: ^1.62.1
         version: 1.62.1
+      transcribe-cpp:
+        specifier: 0.6.0
+        version: 0.6.0
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -179,27 +188,27 @@ importers:
       "@legendapp/list":
         specifier: 3.3.3
         version: 3.3.3(patch_hash=e2c48d2323380074c76746f59c93673a17cc906f5983784b5520736a0d74b462)(react-dom@19.2.3(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
-      "@lumoralingo/api":
-        specifier: workspace:*
-        version: link:../../packages/api
-      "@lumoralingo/i18n":
-        specifier: workspace:*
-        version: link:../../packages/i18n
-      "@lumoralingo/language-core":
-        specifier: workspace:*
-        version: link:../../packages/language-core
-      "@lumoralingo/shared":
-        specifier: workspace:*
-        version: link:../../packages/shared
-      "@lumoralingo/store":
-        specifier: workspace:*
-        version: link:../../packages/store
-      "@lumoralingo/ui-tokens":
-        specifier: workspace:^
-        version: link:../../packages/ui-tokens
       "@noble/hashes":
         specifier: 2.3.0
         version: 2.3.0
+      "@noquitlingo/api":
+        specifier: workspace:*
+        version: link:../../packages/api
+      "@noquitlingo/i18n":
+        specifier: workspace:*
+        version: link:../../packages/i18n
+      "@noquitlingo/language-core":
+        specifier: workspace:*
+        version: link:../../packages/language-core
+      "@noquitlingo/shared":
+        specifier: workspace:*
+        version: link:../../packages/shared
+      "@noquitlingo/store":
+        specifier: workspace:*
+        version: link:../../packages/store
+      "@noquitlingo/ui-tokens":
+        specifier: workspace:^
+        version: link:../../packages/ui-tokens
       "@op-engineering/op-sqlite":
         specifier: 18.2.5
         version: 18.2.5(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
@@ -223,7 +232,7 @@ importers:
         version: 57.0.22(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)(typescript@5.9.3)
       expo-audio:
         specifier: ~57.0.5
-        version: 57.0.5(patch_hash=5883fcf0b5e12914f8d79199a3b6c90506c9921d1f811e542fc1f6b12c03f50b)(expo-asset@57.0.22(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)(typescript@5.9.3))(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
+        version: 57.0.5(patch_hash=0f0f2046cb170f8490848dd5a636397104da6d12e58106d52e6694d6d6159ea4)(expo-asset@57.0.22(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)(typescript@5.9.3))(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
       expo-blur:
         specifier: ~57.0.3
         version: 57.0.3(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
@@ -343,7 +352,7 @@ importers:
         version: 5.7.0(patch_hash=129d0cb8141f7285a35076149e11df8b32d5b4a67797e71102d999c11d3f7a62)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
       react-native-screens:
         specifier: ~4.26.2
-        version: 4.26.2(patch_hash=6412053421267005cd4ceb5b8a26d243426d9ba14f9315e71b5c7431ba90cfe3)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
+        version: 4.26.2(patch_hash=99f576a0f37d11d5dca78aaeba5ce8e257c490414032f2348e3f5f3d271ec712)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
       react-native-sortables:
         specifier: ^1.10.0
         version: 1.10.0(27892d94d5ea177ad1d38191ad3ebd24)
@@ -358,7 +367,7 @@ importers:
         version: 0.21.2(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       react-native-webview:
         specifier: 13.16.1
-        version: 13.16.1(patch_hash=9dfc213f959ada93984403936fcdfef53ad85ad680b327066ede635a9360a585)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
+        version: 13.16.1(patch_hash=025032526419c7a2a30ea2d7263a65272299d9da05a24c609c3423fd5247361a)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
       react-native-worklets:
         specifier: 0.10.1
         version: 0.10.1(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
@@ -417,21 +426,21 @@ importers:
       "@floating-ui/react-dom":
         specifier: ^2.1.9
         version: 2.1.9(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
-      "@lumoralingo/i18n":
-        specifier: workspace:*
-        version: link:../../packages/i18n
-      "@lumoralingo/language-core":
-        specifier: workspace:*
-        version: link:../../packages/language-core
-      "@lumoralingo/ui-tokens":
-        specifier: workspace:^
-        version: link:../../packages/ui-tokens
       "@mediabunny/aac-encoder":
         specifier: 1.55.2
         version: 1.55.2(mediabunny@1.55.2(patch_hash=eb31e15f7182e4c82c50cc1a4fc7493ccde5e0b14a051d985cf4e02821722d83))
       "@noble/hashes":
         specifier: 2.3.0
         version: 2.3.0
+      "@noquitlingo/i18n":
+        specifier: workspace:*
+        version: link:../../packages/i18n
+      "@noquitlingo/language-core":
+        specifier: workspace:*
+        version: link:../../packages/language-core
+      "@noquitlingo/ui-tokens":
+        specifier: workspace:^
+        version: link:../../packages/ui-tokens
       canvas-confetti:
         specifier: 1.9.4
         version: 1.9.4
@@ -455,7 +464,7 @@ importers:
         version: 1.24.3
       pdfjs-dist:
         specifier: ^6.2.108
-        version: 6.2.108(patch_hash=f92ca5fed47a1defb0422865dbf91512d9c84c3337dfd1e4ddd1fbd05840a4d1)
+        version: 6.2.108(patch_hash=e0cea694135415a7efb44eb0626280e2d84f48660f2d40decd36e660558c29c7)
       react:
         specifier: 19.2.3
         version: 19.2.3
@@ -481,10 +490,10 @@ importers:
       "@eslint/js":
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.10.0(jiti@2.7.0))
-      "@lumoralingo/api":
+      "@noquitlingo/api":
         specifier: workspace:*
         version: link:../../packages/api
-      "@lumoralingo/shared":
+      "@noquitlingo/shared":
         specifier: workspace:*
         version: link:../../packages/shared
       "@playwright/test":
@@ -589,7 +598,7 @@ importers:
 
   packages/api:
     dependencies:
-      "@lumoralingo/language-core":
+      "@noquitlingo/language-core":
         specifier: workspace:*
         version: link:../language-core
     devDependencies:
@@ -630,18 +639,18 @@ importers:
 
   packages/shared:
     dependencies:
-      "@lumoralingo/api":
-        specifier: workspace:*
-        version: link:../api
-      "@lumoralingo/i18n":
-        specifier: workspace:*
-        version: link:../i18n
-      "@lumoralingo/language-core":
-        specifier: workspace:*
-        version: link:../language-core
       "@noble/hashes":
         specifier: ^2.3.0
         version: 2.3.0
+      "@noquitlingo/api":
+        specifier: workspace:*
+        version: link:../api
+      "@noquitlingo/i18n":
+        specifier: workspace:*
+        version: link:../i18n
+      "@noquitlingo/language-core":
+        specifier: workspace:*
+        version: link:../language-core
       "@posthog/core":
         specifier: 1.64.0
         version: 1.64.0
@@ -682,16 +691,16 @@ importers:
 
   packages/store:
     dependencies:
-      "@lumoralingo/api":
+      "@noquitlingo/api":
         specifier: workspace:*
         version: link:../api
-      "@lumoralingo/i18n":
+      "@noquitlingo/i18n":
         specifier: workspace:*
         version: link:../i18n
-      "@lumoralingo/language-core":
+      "@noquitlingo/language-core":
         specifier: workspace:*
         version: link:../language-core
-      "@lumoralingo/shared":
+      "@noquitlingo/shared":
         specifier: workspace:*
         version: link:../shared
       react:
@@ -3558,6 +3567,166 @@ packages:
         integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==,
       }
 
+  "@koromix/koffi-android-arm64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-9SmF2Loz4vhZKLjS4bN7pj5q+d1sDjRzJd99QPHVu+lDVh7TEKbFl3ByFz81GagwDgHZ+cJzd77L6Uu+d883CQ==,
+      }
+    cpu: [arm64]
+    os: [android]
+
+  "@koromix/koffi-android-x64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-pg3IC66VGprYxqhhno203EzLmkpVPCm5h5Y2L1WnRIL4U/NOIYxgQ2156R3o0tJjhm7vXzFruGwVZ+/ffC3pzg==,
+      }
+    cpu: [x64]
+    os: [android]
+
+  "@koromix/koffi-darwin-arm64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-zG+PeEzi0EKVWmN8dQZE8SYNmtrj95si2Lg5jqV+lh7QQDd4xTIAazkyS2iRTGMGpXfFNlvzC6V8nqND5ucZSA==,
+      }
+    cpu: [arm64]
+    os: [darwin]
+
+  "@koromix/koffi-darwin-x64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-vM0VWeSvfMRwDlEd2X+/cAiroe5EYweHMJLfFLNRDehYJnZ/2XPBmTZtJDD+JJZbgB7uOTlmg4YVBMsdI91ZwQ==,
+      }
+    cpu: [x64]
+    os: [darwin]
+
+  "@koromix/koffi-freebsd-arm64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-sf7BV1avmqdPFU0ZtG4a+CrCJyjtJ8CYTjOLgeJIEh5wn34X/uolyPJ0HM7AQpR8eh7ufrhOMGx2NCAXvi2etA==,
+      }
+    cpu: [arm64]
+    os: [freebsd]
+
+  "@koromix/koffi-freebsd-ia32@3.5.1":
+    resolution:
+      {
+        integrity: sha512-42txNGzZbk80NRUJ4OALX5DX/w7Xn88nyROb84qonwsd4A3stEmj9pZLPi9u5XlfgfjWpt26i1Gpt4Wj65u6NA==,
+      }
+    cpu: [ia32]
+    os: [freebsd]
+
+  "@koromix/koffi-freebsd-x64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-KGo2WGkP7Pv+m0Kuc56I8cfRFsgmUmKDJq+km6mkj9sj3+i3Raup42PJlJ8dDXZbBLdGtoTbzXdcxJdv4I4kAA==,
+      }
+    cpu: [x64]
+    os: [freebsd]
+
+  "@koromix/koffi-linux-arm64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-8vw6pFLGK4qkdY5q4NiWPOFKs0sNTREkxdyi41EpCSusGEEPmCIdJ5bbGxviY4ccoE2+P5VHqFZbl+y6hqkQWA==,
+      }
+    cpu: [arm64]
+    os: [linux]
+
+  "@koromix/koffi-linux-arm@3.5.1":
+    resolution:
+      {
+        integrity: sha512-SWR3bbOt22u3+kPrxIo7i6bbt4viYKorr6IiXHXQ2CDsM74PB1ANby91e3RqKdriH4QW5dV4uxOaU45zOTxfQw==,
+      }
+    cpu: [arm]
+    os: [linux]
+
+  "@koromix/koffi-linux-ia32@3.5.1":
+    resolution:
+      {
+        integrity: sha512-zH8fzOj7R1Aa2ZlPMGIYK4T7PhdzEY6nE6cNNqRGhvD9FA4sCMlYjuuveAF9tnREEBuHrUKpITyoYatoItIL6g==,
+      }
+    cpu: [ia32]
+    os: [linux]
+
+  "@koromix/koffi-linux-loong64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-6wm1ksHAIk3uIRrY/rodqu9p4sS573SWYDf4uRWqg/1twXpBpT1XHfCoJ9aYqPWvk26er1UyQUB3QGtPKrFE/A==,
+      }
+    cpu: [loong64]
+    os: [linux]
+
+  "@koromix/koffi-linux-ppc64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-/Z3IQjhEtD4EgIuqIS9AxP4/OCIywMXsZX2x6jTrrv1JlU+s9X3LVEuQsI5kUh9d92QBQ6kNy09o+fx5z3qKHg==,
+      }
+    cpu: [ppc64]
+    os: [linux]
+
+  "@koromix/koffi-linux-riscv64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-etfo9ETdwizSMbcQIPdurV/sI649HkX65EPGBL/eWWIYq928839QbBrQHbnBIjIkN7euI2fNZEWKFkcGwUJn9w==,
+      }
+    cpu: [riscv64]
+    os: [linux]
+
+  "@koromix/koffi-linux-x64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-JgonkVeXsic592tPyo7SWPouzxYRUi3dwHZwa7YY+Vkji1IYhz5CtmRzu8OP2wEINinPi1LtNDsvpa0y+a8MwA==,
+      }
+    cpu: [x64]
+    os: [linux]
+
+  "@koromix/koffi-openbsd-arm64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-aEt5RfpvAQujqoNbN3EqHPGYAnmB3SNyKqNlHhhuQ5lJ42mqikmonsTKrtsezoCRSbJkZ8DtdY46pkSepnSB1g==,
+      }
+    cpu: [arm64]
+    os: [openbsd]
+
+  "@koromix/koffi-openbsd-ia32@3.5.1":
+    resolution:
+      {
+        integrity: sha512-wghRnmYxbpBOUBb4Rxbs0FIfgaDKrgBf3lSdv40jTzvIrXerdL4/awI/M0W6yhDd0tSIJXmB4mDJcFegqz6VnQ==,
+      }
+    cpu: [ia32]
+    os: [openbsd]
+
+  "@koromix/koffi-openbsd-x64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-CDE74dKKx012JfJtaCiBSrVGSR/SdSu8Ie4FeyM/f5jLlMyCtLjQrJQH42UKFVexotfoFBjm0652GqacvKJRfg==,
+      }
+    cpu: [x64]
+    os: [openbsd]
+
+  "@koromix/koffi-win32-arm64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-C4KUSK9lwmug57dP22nKDt88+FE7pzVC4fMeZCMAbVW36Erta5I5avJpb5Lkt1i6I5Lh0hmJ0KMMc3OefZ0hTA==,
+      }
+    cpu: [arm64]
+    os: [win32]
+
+  "@koromix/koffi-win32-ia32@3.5.1":
+    resolution:
+      {
+        integrity: sha512-/MrHkUUE5bhQeW1tSfBeOnF7BGYZ8v77nfLNDXEEhbjm92ZKBdBdKmA0t94IY/ULPh2c9SJzNCSSIm1C4jK5BA==,
+      }
+    cpu: [ia32]
+    os: [win32]
+
+  "@koromix/koffi-win32-x64@3.5.1":
+    resolution:
+      {
+        integrity: sha512-bQum9wgEKRQKlMSRdbt2AMFO14SJLgOqKiJUdoQLwQXu1Qx9nbj8lAVezayDk68ZbSSI+CyXLQYp0PD2OI06yg==,
+      }
+    cpu: [x64]
+    os: [win32]
+
   "@kurkle/color@0.3.4":
     resolution:
       {
@@ -3578,9 +3747,6 @@ packages:
         optional: true
       react-native:
         optional: true
-
-  "@lumoralingo/glob-compat@file:patches/glob-compat":
-    resolution: { directory: patches/glob-compat, type: directory }
 
   "@malept/cross-spawn-promise@2.0.0":
     resolution:
@@ -3778,6 +3944,9 @@ packages:
         integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==,
       }
     engines: { node: ">= 8" }
+
+  "@noquitlingo/glob-compat@file:patches/glob-compat":
+    resolution: { directory: patches/glob-compat, type: directory }
 
   "@nozbe/microfuzz@1.0.0":
     resolution:
@@ -5343,6 +5512,48 @@ packages:
         integrity: sha512-HqmEUIGRJ5fSXchkVgR5F7qn48bDBzv0kWj/Kfu5e6uci4UlEeng4331LnBkWffb++Ei3FOVLxo8JJWMFBDMeQ==,
       }
     engines: { node: ">= 10" }
+
+  "@transcribe-cpp/darwin-arm64-metal@0.6.0":
+    resolution:
+      {
+        integrity: sha512-T0hXEe/osxe6WVkWGEwyQbCvWy78rJrvEa+iKuvPldSvuWocBFb97kfs7BB+h888kSLovL+ElW/lKuC5UIm6Uw==,
+      }
+    cpu: [arm64]
+    os: [darwin]
+
+  "@transcribe-cpp/darwin-x64-cpu@0.6.0":
+    resolution:
+      {
+        integrity: sha512-iv/oGJZbllafV7P9FI6q06WHlABl9Ut3B1q1+qGOLytaD6bQSdBqQTzxv0gDhsFxDh7PMh5+JL5pKPRH0tPM5w==,
+      }
+    cpu: [x64]
+    os: [darwin]
+
+  "@transcribe-cpp/linux-arm64-cpu-vulkan@0.6.0":
+    resolution:
+      {
+        integrity: sha512-e5enhwuzJ9EdO9U/JrLCYunZ8cQm1065GCpI2g4LJ6zz7mSdTfSUegDpLlUX+ScKYUOtjNVT22boWkR8XOITdw==,
+      }
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  "@transcribe-cpp/linux-x64-cpu-vulkan@0.6.0":
+    resolution:
+      {
+        integrity: sha512-e263U+LEvahKQS907B+/gKymIQf0Znl8VzkD2VpJlkzYCj1W6dIkzr7qZcoy/EmKgmEg2g0xqapTZ0OrudIbUA==,
+      }
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  "@transcribe-cpp/win32-x64-cpu-vulkan@0.6.0":
+    resolution:
+      {
+        integrity: sha512-G9em/adZI7z/vvYcU1253b3qe2QaXvbKC9qqJCrAtXMFAEtAY/PFRdA64jIkiMETWamQ69FDDjhf9bfb9fQ51g==,
+      }
+    cpu: [x64]
+    os: [win32]
 
   "@trickfilm400/rollup-plugin-off-main-thread@3.0.0-pre1":
     resolution:
@@ -10384,6 +10595,12 @@ packages:
       }
     engines: { node: ">=6" }
 
+  koffi@3.5.1:
+    resolution:
+      {
+        integrity: sha512-pCmXjnf0KQWd0b6mUwQiN0Rgf5DBqKiCDHa/zxNDFuQIOTg42GZPSXNohER/kvwZNFKxLXmFZz4Frv74VsYOkg==,
+      }
+
   lan-network@0.2.1:
     resolution:
       {
@@ -14100,6 +14317,13 @@ packages:
       }
     engines: { node: ">=20" }
 
+  transcribe-cpp@0.6.0:
+    resolution:
+      {
+        integrity: sha512-tWm0W3i+Z6momq8xEV303TdD2tUCfg7OCeZBZ/C3X/8YmQVE7ncjYkwFtYNAuigrT7/uOQQp7NP5A76VKZn0HQ==,
+      }
+    engines: { node: ">=22" }
+
   tree-dump@1.1.0:
     resolution:
       {
@@ -16291,7 +16515,7 @@ snapshots:
   "@electron/asar@3.4.1":
     dependencies:
       commander: 5.1.0
-      glob: "@lumoralingo/glob-compat@file:patches/glob-compat"
+      glob: "@noquitlingo/glob-compat@file:patches/glob-compat"
       minimatch: 3.1.5
 
   "@electron/fuses@1.8.0":
@@ -17183,7 +17407,7 @@ snapshots:
       chalk: 4.1.2
       collect-v8-coverage: 1.0.3
       exit: 0.1.2
-      glob: "@lumoralingo/glob-compat@file:patches/glob-compat"
+      glob: "@noquitlingo/glob-compat@file:patches/glob-compat"
       graceful-fs: 4.2.11
       istanbul-lib-coverage: 3.2.2
       istanbul-lib-instrument: 6.0.3
@@ -17427,6 +17651,66 @@ snapshots:
 
   "@keyv/serialize@1.1.1": {}
 
+  "@koromix/koffi-android-arm64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-android-x64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-darwin-arm64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-darwin-x64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-freebsd-arm64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-freebsd-ia32@3.5.1":
+    optional: true
+
+  "@koromix/koffi-freebsd-x64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-linux-arm64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-linux-arm@3.5.1":
+    optional: true
+
+  "@koromix/koffi-linux-ia32@3.5.1":
+    optional: true
+
+  "@koromix/koffi-linux-loong64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-linux-ppc64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-linux-riscv64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-linux-x64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-openbsd-arm64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-openbsd-ia32@3.5.1":
+    optional: true
+
+  "@koromix/koffi-openbsd-x64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-win32-arm64@3.5.1":
+    optional: true
+
+  "@koromix/koffi-win32-ia32@3.5.1":
+    optional: true
+
+  "@koromix/koffi-win32-x64@3.5.1":
+    optional: true
+
   "@kurkle/color@0.3.4": {}
 
   "@legendapp/list@3.3.3(patch_hash=e2c48d2323380074c76746f59c93673a17cc906f5983784b5520736a0d74b462)(react-dom@19.2.3(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)":
@@ -17436,10 +17720,6 @@ snapshots:
     optionalDependencies:
       react-dom: 19.2.3(react@19.2.3)
       react-native: 0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3)
-
-  "@lumoralingo/glob-compat@file:patches/glob-compat":
-    dependencies:
-      glob: 14.0.9
 
   "@malept/cross-spawn-promise@2.0.0":
     dependencies:
@@ -17544,6 +17824,10 @@ snapshots:
     dependencies:
       "@nodelib/fs.scandir": 2.1.5
       fastq: 1.20.1
+
+  "@noquitlingo/glob-compat@file:patches/glob-compat":
+    dependencies:
+      glob: 14.0.9
 
   "@nozbe/microfuzz@1.0.0": {}
 
@@ -18551,6 +18835,21 @@ snapshots:
 
   "@tootallnate/once@2.0.1": {}
 
+  "@transcribe-cpp/darwin-arm64-metal@0.6.0":
+    optional: true
+
+  "@transcribe-cpp/darwin-x64-cpu@0.6.0":
+    optional: true
+
+  "@transcribe-cpp/linux-arm64-cpu-vulkan@0.6.0":
+    optional: true
+
+  "@transcribe-cpp/linux-x64-cpu-vulkan@0.6.0":
+    optional: true
+
+  "@transcribe-cpp/win32-x64-cpu-vulkan@0.6.0":
+    optional: true
+
   "@trickfilm400/rollup-plugin-off-main-thread@3.0.0-pre1":
     dependencies:
       ejs: 3.1.10
@@ -19019,7 +19318,7 @@ snapshots:
       normalize-path: 3.0.0
       picomatch: 2.3.2
 
-  app-builder-lib@26.15.6(patch_hash=6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6):
+  app-builder-lib@26.15.6(patch_hash=b617e643808d2554466f49f2acfdc911ca1c9ff0784bd318d684c0c68d009a95)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6):
     dependencies:
       "@electron/asar": 3.4.1
       "@electron/fuses": 1.8.0
@@ -19980,7 +20279,7 @@ snapshots:
 
   dmg-builder@26.15.6(electron-builder-squirrel-windows@26.15.6):
     dependencies:
-      app-builder-lib: 26.15.6(patch_hash=6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
+      app-builder-lib: 26.15.6(patch_hash=b617e643808d2554466f49f2acfdc911ca1c9ff0784bd318d684c0c68d009a95)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
       builder-util: 26.15.3
       fs-extra: 10.1.0
       js-yaml: 4.3.2
@@ -20046,7 +20345,7 @@ snapshots:
 
   electron-builder-squirrel-windows@26.15.6(dmg-builder@26.15.6):
     dependencies:
-      app-builder-lib: 26.15.6(patch_hash=6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
+      app-builder-lib: 26.15.6(patch_hash=b617e643808d2554466f49f2acfdc911ca1c9ff0784bd318d684c0c68d009a95)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
       builder-util: 26.15.3
       electron-winstaller: 5.4.0
     transitivePeerDependencies:
@@ -20055,7 +20354,7 @@ snapshots:
 
   electron-builder@26.15.6(electron-builder-squirrel-windows@26.15.6):
     dependencies:
-      app-builder-lib: 26.15.6(patch_hash=6117e862e2022f2cbec99e06a31b4731c21192250d9d43c7243b06c78afe4e7d)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
+      app-builder-lib: 26.15.6(patch_hash=b617e643808d2554466f49f2acfdc911ca1c9ff0784bd318d684c0c68d009a95)(dmg-builder@26.15.6)(electron-builder-squirrel-windows@26.15.6)
       builder-util: 26.15.3
       builder-util-runtime: 9.7.0
       chalk: 4.1.2
@@ -20496,7 +20795,7 @@ snapshots:
       - supports-color
       - typescript
 
-  expo-audio@57.0.5(patch_hash=5883fcf0b5e12914f8d79199a3b6c90506c9921d1f811e542fc1f6b12c03f50b)(expo-asset@57.0.22(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)(typescript@5.9.3))(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3):
+  expo-audio@57.0.5(patch_hash=0f0f2046cb170f8490848dd5a636397104da6d12e58106d52e6694d6d6159ea4)(expo-asset@57.0.22(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)(typescript@5.9.3))(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3):
     dependencies:
       expo: 57.0.34(97c2b4d4b6b0c05b33be9da9c5d9da7b)
       expo-asset: 57.0.22(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)(typescript@5.9.3)
@@ -20718,7 +21017,7 @@ snapshots:
       react-native: 0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3)
       react-native-drawer-layout: 4.2.12(27892d94d5ea177ad1d38191ad3ebd24)
       react-native-safe-area-context: 5.7.0(patch_hash=129d0cb8141f7285a35076149e11df8b32d5b4a67797e71102d999c11d3f7a62)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
-      react-native-screens: 4.26.2(patch_hash=6412053421267005cd4ceb5b8a26d243426d9ba14f9315e71b5c7431ba90cfe3)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
+      react-native-screens: 4.26.2(patch_hash=99f576a0f37d11d5dca78aaeba5ce8e257c490414032f2348e3f5f3d271ec712)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
       server-only: 0.0.1
       sf-symbols-typescript: 2.2.0
       shallowequal: 1.1.0
@@ -20840,7 +21139,7 @@ snapshots:
       "@expo/metro-runtime": 57.0.19(@expo/log-box@57.0.5)(expo@57.0.34)(react-dom@19.2.3(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
       react-dom: 19.2.3(react@19.2.3)
       react-native-web: 0.21.2(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
-      react-native-webview: 13.16.1(patch_hash=9dfc213f959ada93984403936fcdfef53ad85ad680b327066ede635a9360a585)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
+      react-native-webview: 13.16.1(patch_hash=025032526419c7a2a30ea2d7263a65272299d9da05a24c609c3423fd5247361a)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
     transitivePeerDependencies:
       - "@babel/core"
       - bufferutil
@@ -21660,7 +21959,7 @@ snapshots:
       chalk: 4.1.2
       ci-info: 3.9.0
       deepmerge: 4.3.1
-      glob: "@lumoralingo/glob-compat@file:patches/glob-compat"
+      glob: "@noquitlingo/glob-compat@file:patches/glob-compat"
       graceful-fs: 4.2.11
       jest-circus: 29.7.0
       jest-environment-node: 29.7.0
@@ -21877,7 +22176,7 @@ snapshots:
       chalk: 4.1.2
       cjs-module-lexer: 1.4.3
       collect-v8-coverage: 1.0.3
-      glob: "@lumoralingo/glob-compat@file:patches/glob-compat"
+      glob: "@noquitlingo/glob-compat@file:patches/glob-compat"
       graceful-fs: 4.2.11
       jest-haste-map: 29.7.0
       jest-message-util: 29.7.0
@@ -22113,6 +22412,29 @@ snapshots:
       "@keyv/serialize": 1.1.1
 
   kleur@3.0.3: {}
+
+  koffi@3.5.1:
+    optionalDependencies:
+      "@koromix/koffi-android-arm64": 3.5.1
+      "@koromix/koffi-android-x64": 3.5.1
+      "@koromix/koffi-darwin-arm64": 3.5.1
+      "@koromix/koffi-darwin-x64": 3.5.1
+      "@koromix/koffi-freebsd-arm64": 3.5.1
+      "@koromix/koffi-freebsd-ia32": 3.5.1
+      "@koromix/koffi-freebsd-x64": 3.5.1
+      "@koromix/koffi-linux-arm": 3.5.1
+      "@koromix/koffi-linux-arm64": 3.5.1
+      "@koromix/koffi-linux-ia32": 3.5.1
+      "@koromix/koffi-linux-loong64": 3.5.1
+      "@koromix/koffi-linux-ppc64": 3.5.1
+      "@koromix/koffi-linux-riscv64": 3.5.1
+      "@koromix/koffi-linux-x64": 3.5.1
+      "@koromix/koffi-openbsd-arm64": 3.5.1
+      "@koromix/koffi-openbsd-ia32": 3.5.1
+      "@koromix/koffi-openbsd-x64": 3.5.1
+      "@koromix/koffi-win32-arm64": 3.5.1
+      "@koromix/koffi-win32-ia32": 3.5.1
+      "@koromix/koffi-win32-x64": 3.5.1
 
   lan-network@0.2.1: {}
 
@@ -23319,7 +23641,7 @@ snapshots:
 
   pathval@2.0.1: {}
 
-  pdfjs-dist@6.2.108(patch_hash=f92ca5fed47a1defb0422865dbf91512d9c84c3337dfd1e4ddd1fbd05840a4d1):
+  pdfjs-dist@6.2.108(patch_hash=e0cea694135415a7efb44eb0626280e2d84f48660f2d40decd36e660558c29c7):
     optionalDependencies:
       "@napi-rs/canvas": 1.0.8
 
@@ -23739,7 +24061,7 @@ snapshots:
       react: 19.2.3
       react-native: 0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3)
 
-  react-native-screens@4.26.2(patch_hash=6412053421267005cd4ceb5b8a26d243426d9ba14f9315e71b5c7431ba90cfe3)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3):
+  react-native-screens@4.26.2(patch_hash=99f576a0f37d11d5dca78aaeba5ce8e257c490414032f2348e3f5f3d271ec712)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3):
     dependencies:
       react: 19.2.3
       react-freeze: 1.0.4(react@19.2.3)
@@ -23793,7 +24115,7 @@ snapshots:
     transitivePeerDependencies:
       - encoding
 
-  react-native-webview@13.16.1(patch_hash=9dfc213f959ada93984403936fcdfef53ad85ad680b327066ede635a9360a585)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3):
+  react-native-webview@13.16.1(patch_hash=025032526419c7a2a30ea2d7263a65272299d9da05a24c609c3423fd5247361a)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3):
     dependencies:
       escape-string-regexp: 4.0.0
       invariant: 2.2.4
@@ -24071,7 +24393,7 @@ snapshots:
 
   rimraf@2.6.3:
     dependencies:
-      glob: "@lumoralingo/glob-compat@file:patches/glob-compat"
+      glob: "@noquitlingo/glob-compat@file:patches/glob-compat"
 
   roarr@2.15.4:
     dependencies:
@@ -24671,7 +24993,7 @@ snapshots:
   test-exclude@6.0.0:
     dependencies:
       "@istanbuljs/schema": 0.1.6
-      glob: "@lumoralingo/glob-compat@file:patches/glob-compat"
+      glob: "@noquitlingo/glob-compat@file:patches/glob-compat"
       minimatch: 3.1.5
 
   thenify-all@1.6.0:
@@ -24765,6 +25087,16 @@ snapshots:
   tr46@6.0.0:
     dependencies:
       punycode: 2.3.1
+
+  transcribe-cpp@0.6.0:
+    dependencies:
+      koffi: 3.5.1
+    optionalDependencies:
+      "@transcribe-cpp/darwin-arm64-metal": 0.6.0
+      "@transcribe-cpp/darwin-x64-cpu": 0.6.0
+      "@transcribe-cpp/linux-arm64-cpu-vulkan": 0.6.0
+      "@transcribe-cpp/linux-x64-cpu-vulkan": 0.6.0
+      "@transcribe-cpp/win32-x64-cpu-vulkan": 0.6.0
 
   tree-dump@1.1.0(tslib@2.8.1):
     dependencies:

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { getLocalDataRuntime } from "../localData/runtime";
 import { localInputDigest } from "../localData/identity";

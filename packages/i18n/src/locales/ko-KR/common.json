@@ -1,7 +1,7 @@
 {
-  "appName": "LumoraLingo",
+  "appName": "NoQuitLingo",
   "appMetadata": {
-    "title": "LumoraLingo",
+    "title": "NoQuitLingo",
     "description": "읽기, 듣기, 말하기, 어휘 연습을 한곳에서 제공하는 영어 학습 플랫폼"
   },
   "refreshFailures": {
@@ -28,7 +28,7 @@
   },
   "status": {
     "loading": "불러오는 중…",
-    "loadingApp": "LumoraLingo를 불러오는 중…"
+    "loadingApp": "NoQuitLingo를 불러오는 중…"
   },
   "a11y": {
     "dialog": "대화상자",
@@ -37,13 +37,13 @@
     "dismissNotification": "알림 닫기"
   },
   "recovery": {
-    "title": "LumoraLingo를 다시 불러와야 합니다",
+    "title": "NoQuitLingo를 다시 불러와야 합니다",
     "message": "예기치 않은 문제가 발생했습니다. 앱을 다시 불러오면 최근에 저장된 진도부터 계속할 수 있습니다.",
-    "action": "LumoraLingo 다시 불러오기"
+    "action": "NoQuitLingo 다시 불러오기"
   },
   "desktopSetup": {
     "unavailableTitle": "데스크톱 설정이 준비되지 않았습니다",
-    "unavailableMessage": "LumoraLingo에서 이 기기 전용 프로필을 열지 못했습니다. 설정에서 데스크톱 구성을 확인하거나 진단 정보를 내보내세요."
+    "unavailableMessage": "NoQuitLingo에서 이 기기 전용 프로필을 열지 못했습니다. 설정에서 데스크톱 구성을 확인하거나 진단 정보를 내보내세요."
   },
   "placeholders": {
     "learn": "학습 보기(출시 예정)",

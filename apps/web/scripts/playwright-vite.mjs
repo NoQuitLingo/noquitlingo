@@ -13,7 +13,7 @@ const server = await createServer({
   server: { host: "127.0.0.1", port, strictPort: true },
   plugins: [
     {
-      name: "lumoralingo-playwright-readiness",
+      name: "noquitlingo-playwright-readiness",
       configureServer(server) {
         server.middlewares.use("/__playwright-ready", (_request, response) => {
           response.writeHead(ready ? 204 : 503).end();

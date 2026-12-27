@@ -1,7 +1,7 @@
 import React from "react";
 import { act, cleanupAsync, render } from "@testing-library/react-native/pure";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AudiobookBook } from "@lumoralingo/api";
+import type { AudiobookBook } from "@noquitlingo/api";
 
 const mocks = vi.hoisted(() => ({
   epoch: 1,
@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   getBook: vi.fn(),
   refreshScope: vi.fn(),
 }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   audiobookApi: { getBookDetails: mocks.getBook },
   authService: {
     captureRuntimeGuard: () => {
@@ -23,7 +23,7 @@ vi.mock("@lumoralingo/api", () => ({
     signal: AbortSignal,
   ) => operation(signal),
 }));
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   useCacheAdmission: () => mocks.admission,
 }));
 vi.mock("../features/audiobook/useAudiobookPlayback", () => ({
@@ -42,7 +42,7 @@ vi.mock("../lib/mobileClientCache", () => {
   };
   return { getMobileClientCache: () => cache };
 });
-vi.mock("@lumoralingo/shared/current-activity", async (load) => ({
+vi.mock("@noquitlingo/shared/current-activity", async (load) => ({
   ...(await load<object>()),
   useActivitySource: vi.fn(),
 }));
@@ -50,7 +50,7 @@ vi.mock("@lumoralingo/shared/current-activity", async (load) => ({
 import {
   getAudiobookBackgroundTasks,
   resetAudiobookBackgroundTasks,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { registerMobileAudiobookTranscriptionTask } from "../services/AudiobookBackgroundTaskService";
 import { MobileAudiobookActivityBridge } from "./MobileAudiobookActivityBridge";
 

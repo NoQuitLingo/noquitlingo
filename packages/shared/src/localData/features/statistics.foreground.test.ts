@@ -10,7 +10,7 @@ import {
   apiPut,
   ApiError,
   RequestTimeoutError,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { createCacheScope } from "../../clientCache/identity";
 import type { CacheSqlConnection } from "../../clientCache/sqliteStorage";
 import {
@@ -34,14 +34,14 @@ import {
   synchronizeStatistics,
 } from "./statistics";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
   apiPut: vi.fn(),
 }));
-vi.mock("@lumoralingo/i18n", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/i18n")>()),
+vi.mock("@noquitlingo/i18n", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/i18n")>()),
   resolveTimeZone: () => "Pacific/Kiritimati",
 }));
 

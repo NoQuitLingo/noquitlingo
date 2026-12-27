@@ -6,7 +6,7 @@ import {
   splitStreamingRevealPieces,
   usePacedStreamingTextReveal,
   type StreamingRevealRange,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 interface HastPosition {
   start?: { offset?: number };

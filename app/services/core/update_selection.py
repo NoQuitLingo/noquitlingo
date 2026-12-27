@@ -30,7 +30,7 @@ class PublishedRelease:
         def artifact(file: UpdateFile) -> UpdateArtifact:
             return UpdateArtifact(
                 **file.model_dump(),
-                url=f"https://downloads.lumoralingo.com/{folder}/{file.name}",
+                url=f"https://downloads.noquitlingo.com/{folder}/{file.name}",
                 fallback_url=f"https://github.com/{self.mirror}/releases/download/{release.tag}/{file.name}",
             )
 

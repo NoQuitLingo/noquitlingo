@@ -41,12 +41,15 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { authService } from "@lumoralingo/api";
-import { usePodcastStore } from "@lumoralingo/store";
+import { authService } from "@noquitlingo/api";
+import { usePodcastStore } from "@noquitlingo/store";
 
 import type { PlayerBarHandoff } from "../../components/ui/useMiniPlayerMotion";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
-import { isBoundedViewport, useMobileWindowFrame } from "../../lib/mobileWindowInsets";
+import {
+  isBoundedViewport,
+  useMobileWindowFrame,
+} from "../../lib/mobileWindowInsets";
 import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { useAudiobookPlaybackValue } from "../audiobook/useAudiobookPlayback";
 import { audiobookPlaybackService } from "../../services/AudiobookPlaybackService";
@@ -161,7 +164,10 @@ export function PlayerFeedbackFrame({
     <Animated.View
       pointerEvents="box-none"
       animatedProps={props}
-      style={[{ position: "absolute", top: 0, start: 0, width, height, zIndex: 900 }, style]}
+      style={[
+        { position: "absolute", top: 0, start: 0, width, height, zIndex: 900 },
+        style,
+      ]}
     >
       {children}
     </Animated.View>
@@ -187,20 +193,41 @@ export function useFullPlayerCover(
   // provider. Ancestor padding then moves the face without another local
   // onLayout. During opening, land on the face actually on screen.
   useAnimatedReaction(
-    () => landing && handoff?.active.value &&
-      handoff.destination.value === "full" && !handoff.preparing?.value
+    () =>
+      landing &&
+      handoff?.active.value &&
+      handoff.destination.value === "full" &&
+      !handoff.preparing?.value
         ? handoff.progress.value
         : null,
     (progress) => {
-      if (progress === null || !landing || !root || root() == null || artworkRef() == null) return;
+      if (
+        progress === null ||
+        !landing ||
+        !root ||
+        root() == null ||
+        artworkRef() == null
+      )
+        return;
       const face = measure(artworkRef);
       const origin = measure(root);
       if (!face || !origin || face.width <= 0 || face.height <= 0) return;
       const x = face.pageX - origin.pageX;
       const y = face.pageY - origin.pageY;
       const pose = landing.value;
-      if (pose.x !== x || pose.y !== y || pose.width !== face.width || pose.height !== face.height) {
-        landing.value = { x, y, width: face.width, height: face.height, radius: pose.radius };
+      if (
+        pose.x !== x ||
+        pose.y !== y ||
+        pose.width !== face.width ||
+        pose.height !== face.height
+      ) {
+        landing.value = {
+          x,
+          y,
+          width: face.width,
+          height: face.height,
+          radius: pose.radius,
+        };
       }
     },
   );
@@ -513,7 +540,8 @@ export function PlayerCoverTransitionProvider({
         landing.viewportKey === viewportKey &&
         landing.layoutKey === targets.current[to]?.layoutKey,
       );
-      const canFly = imageReady.current === imageIdentity && (from === "mini" || hasLanding);
+      const canFly =
+        imageReady.current === imageIdentity && (from === "mini" || hasLanding);
       const surfaceOnly = bounded && from === "full" && !canFly;
       if (!surfaceOnly && (reduceMotion || !canFly)) {
         // Without admitted artwork (or a return target), ordinary navigation
@@ -578,9 +606,13 @@ export function PlayerCoverTransitionProvider({
             if (!isCurrent()) return finish(id);
             runOnUI(() => {
               if (!active.value) return;
-              progress.value = withTiming(1, { duration: reduceMotion ? 0 : 220 }, (done) => {
-                if (done) scheduleOnRN(finish, id);
-              });
+              progress.value = withTiming(
+                1,
+                { duration: reduceMotion ? 0 : 220 },
+                (done) => {
+                  if (done) scheduleOnRN(finish, id);
+                },
+              );
             })();
           },
         };
@@ -807,14 +839,25 @@ export function PlayerCoverTransitionProvider({
     // a second set of controls. Generated covers keep their surface fade.
     const flying = bounded && !preparing.value;
     const fade = opening
-      // Don't expose an almost-empty page while the cover is tiny.
-      // The mini leaves first; reveal the page as the artwork grows.
-      ? (flying ? [0.04, 0.42] : [0, 0.8])
-      : (flying ? [0.48, 0.6] : [0, bounded && preparing.value ? 1 : 0.35]);
+      ? // Don't expose an almost-empty page while the cover is tiny.
+        // The mini leaves first; reveal the page as the artwork grows.
+        flying
+        ? [0.04, 0.42]
+        : [0, 0.8]
+      : flying
+        ? [0.48, 0.6]
+        : [0, bounded && preparing.value ? 1 : 0.35];
     return {
       opacity: active.value
-        ? interpolate(progress.value, fade, opening ? [0, 1] : [1, 0], Extrapolation.CLAMP)
-        : surfaceShown.value ? 1 : 0,
+        ? interpolate(
+            progress.value,
+            fade,
+            opening ? [0, 1] : [1, 0],
+            Extrapolation.CLAMP,
+          )
+        : surfaceShown.value
+          ? 1
+          : 0,
       ...(orderedSurfaceFade ? { backfaceVisibility: "visible" as const } : {}),
     };
   });

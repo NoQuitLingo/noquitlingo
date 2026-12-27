@@ -1,5 +1,5 @@
 {
-  "name": "@lumoralingo/api",
+  "name": "@noquitlingo/api",
   "version": "0.1.0",
   "license": "AGPL-3.0-only",
   "private": true,
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@lumoralingo/language-core": "workspace:*"
+    "@noquitlingo/language-core": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

@@ -2,7 +2,7 @@ import {
   createReadingActivityContribution,
   type ActivityContributionV1,
   type LookupSelectionActivityState,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { getActivityPlatform } from "./platform";
 
 interface ReadingBlockInput {
@@ -26,7 +26,7 @@ interface ReadingArticleInput {
 export interface BuildReadingActivityContributionInput {
   article: ReadingArticleInput | null | undefined;
   learningLanguage?:
-    import("@lumoralingo/language-core").LearningLanguage | null;
+    import("@noquitlingo/language-core").LearningLanguage | null;
   visibleRange?: { start: number; end: number } | null;
   selectedLookup?: LookupSelectionActivityState;
   recentLookups?: LookupSelectionActivityState[];

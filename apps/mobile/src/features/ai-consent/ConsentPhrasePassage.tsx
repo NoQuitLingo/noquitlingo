@@ -2,7 +2,7 @@ import { Text, View } from "react-native";
 import {
   consentSampleChapter as chapter,
   consentSamplePhrase,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";

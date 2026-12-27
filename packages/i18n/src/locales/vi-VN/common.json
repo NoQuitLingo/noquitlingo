@@ -1,7 +1,7 @@
 {
-  "appName": "LumoraLingo",
+  "appName": "NoQuitLingo",
   "appMetadata": {
-    "title": "LumoraLingo",
+    "title": "NoQuitLingo",
     "description": "Học tiếng Anh qua đọc, nghe, nói và luyện từ vựng"
   },
   "refreshFailures": {
@@ -28,7 +28,7 @@
   },
   "status": {
     "loading": "Đang tải…",
-    "loadingApp": "Đang tải LumoraLingo…"
+    "loadingApp": "Đang tải NoQuitLingo…"
   },
   "a11y": {
     "dialog": "Hộp thoại",
@@ -37,13 +37,13 @@
     "dismissNotification": "Bỏ qua thông báo"
   },
   "recovery": {
-    "title": "LumoraLingo cần được tải lại",
+    "title": "NoQuitLingo cần được tải lại",
     "message": "Đã xảy ra sự cố ngoài dự kiến. Hãy tải lại ứng dụng để tiếp tục từ tiến độ được lưu gần nhất.",
-    "action": "Tải lại LumoraLingo"
+    "action": "Tải lại NoQuitLingo"
   },
   "desktopSetup": {
     "unavailableTitle": "Thiết lập máy tính chưa sẵn sàng",
-    "unavailableMessage": "LumoraLingo không thể mở hồ sơ chỉ dành cho thiết bị này. Hãy mở Cài đặt để kiểm tra thiết lập máy tính hoặc xuất dữ liệu chẩn đoán."
+    "unavailableMessage": "NoQuitLingo không thể mở hồ sơ chỉ dành cho thiết bị này. Hãy mở Cài đặt để kiểm tra thiết lập máy tính hoặc xuất dữ liệu chẩn đoán."
   },
   "placeholders": {
     "learn": "Chế độ Học (Sắp ra mắt)",

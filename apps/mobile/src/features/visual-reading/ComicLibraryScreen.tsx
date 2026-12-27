@@ -16,7 +16,7 @@ import {
 import { LegendList } from "@legendapp/list/react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { authFetch, authService } from "@lumoralingo/api";
+import { authFetch, authService } from "@noquitlingo/api";
 import {
   assertReadRefreshSucceeded,
   buildLibraryCatalogCollectionOptions,
@@ -28,14 +28,14 @@ import {
   useComicLibraryReadModel,
   useLibraryCollectionsReadModel,
   useLibraryEntryRemoval,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   refreshCapabilitiesOnRejection,
   useClientCapabilities,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import { Images, RefreshCw } from "lucide-react-native";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { BookCoverAnimationProvider } from "../../components/library/BookCoverAnimation";
 import { LibraryCategoryNav } from "../../components/library/LibraryCategoryNav";
@@ -65,6 +65,8 @@ import {
 } from "../../utils/mobileActionFailure";
 import { useManualRefresh } from "../../hooks/useManualRefresh";
 import { LibraryCollectionOrganizer } from "../sources/screens/LibraryCollectionOrganizer";
+import { buildSourceCoverImageSource } from "../sources/sourceCoverImage";
+import { resolveSourceCoverUrl } from "../sources/sourceCoverUrl";
 import { useComicOcrItemJobs } from "../nav/useComicOcrItemJobs";
 import { ComicLibraryCard } from "./ComicLibraryParts";
 import {
@@ -227,6 +229,10 @@ function ComicLibraryContent({
     [collectionFilteredItems, librarySearchQuery, locale],
   );
   const paddingBottom = useTabScrollPadding(142);
+  const removalId = removal.data.selection?.target.itemId;
+  const removalItem = removalId
+    ? library.data.items.find((item) => item.id === removalId)
+    : undefined;
   const { listRef, columnCount, coverWidth, onLayout, scrollProps } =
     useLegendCoverGrid(visibleItems, {
       itemKey: "id",
@@ -567,7 +573,14 @@ function ComicLibraryContent({
           )
         }
       />
-      <LibraryEntryRemovalSheet {...removal} />
+      <LibraryEntryRemovalSheet
+        {...removal}
+        cover={buildSourceCoverImageSource(
+          resolveSourceCoverUrl(removalItem?.thumbnail_url),
+          imageAuthToken,
+          { accessTokenQueryFallback: false },
+        )}
+      />
     </>
   );
 

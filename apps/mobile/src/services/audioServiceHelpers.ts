@@ -1,5 +1,5 @@
 import type { AudioMetadata } from "expo-audio";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 import { resolvePodcastArtworkDescriptor } from "../features/podcast/podcastArtworkMetadata";
 import {
@@ -7,7 +7,7 @@ import {
   resolveScopedPersistenceKey,
 } from "../lib/persistenceScope";
 
-const DEFAULT_PODCAST_ARTIST = "LumoraLingo Podcast";
+const DEFAULT_PODCAST_ARTIST = "NoQuitLingo Podcast";
 
 type PodcastEpisodeMetadata = PodcastEpisode & {
   author?: string | null;
@@ -99,7 +99,9 @@ export function buildPodcastMetadataFingerprint(episode: PodcastEpisode) {
   ]);
 }
 
-export function buildLockScreenMetadata(episode: PodcastEpisode): AudioMetadata {
+export function buildLockScreenMetadata(
+  episode: PodcastEpisode,
+): AudioMetadata {
   const richEpisode = episode as PodcastEpisodeMetadata;
   const artworkUrl = resolvePodcastArtworkDescriptor(episode).primaryUrl;
   const metadata: AudioMetadata = {

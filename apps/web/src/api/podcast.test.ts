@@ -10,7 +10,7 @@ vi.mock("../../../../packages/api/src/auth", async (original) => ({
 }));
 vi.mock("./auth", async (original) => {
   const { apiDelete, apiGet, apiPatch, apiPost } =
-    await import("@lumoralingo/api");
+    await import("@noquitlingo/api");
   return {
     ...(await original<typeof import("./auth")>()),
     apiDelete,
@@ -22,9 +22,9 @@ vi.mock("./auth", async (original) => {
 });
 vi.mock("../lib/webClientCache", async () => {
   const { ClientReadCache, createMemoryCacheStorage } =
-    await import("@lumoralingo/shared/client-cache");
+    await import("@noquitlingo/shared/client-cache");
   const { createClientReadQueryClient } =
-    await import("@lumoralingo/shared/client-cache/react-query");
+    await import("@noquitlingo/shared/client-cache/react-query");
   const cache = new ClientReadCache(createMemoryCacheStorage());
   const queries = createClientReadQueryClient(cache);
   return {
@@ -34,7 +34,7 @@ vi.mock("../lib/webClientCache", async () => {
 });
 
 import { apiDelete, apiGet, apiPatch, apiPost, authFetch } from "./auth";
-import { authService, subscribeApiMutations } from "@lumoralingo/api";
+import { authService, subscribeApiMutations } from "@noquitlingo/api";
 import {
   createPodcastPlaylist,
   deletePodcastPlaylist,

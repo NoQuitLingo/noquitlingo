@@ -1,8 +1,8 @@
-import { parseReviewBrowseLocation } from "@lumoralingo/shared";
+import { parseReviewBrowseLocation } from "@noquitlingo/shared";
 import {
   getLocalDataRuntime,
   reviewWorkspaceResource,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 
 // Page size is part of the workspace identity. Use the same sizes for the

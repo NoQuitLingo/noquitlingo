@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { useContentUploadSelection } from "./useContentUploadSelection";
 
 type Source = { name: string; grant: object };

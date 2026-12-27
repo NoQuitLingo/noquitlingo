@@ -5,7 +5,7 @@ import {
   useAuthStore,
   useSettingsStore,
   waitForSettingsStoreHydration,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 import { nativeNanoPreparation } from "./NanoSpeechService";
 
 /** Optional app-lived preparation. No route, splash, playback, or microphone owns it. */

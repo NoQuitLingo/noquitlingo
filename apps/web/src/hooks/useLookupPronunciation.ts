@@ -5,27 +5,27 @@ import {
   useRef,
   useState,
 } from "react";
-import { isUsageErrorCode } from "@lumoralingo/api";
-import type { MessageDescriptor } from "@lumoralingo/i18n";
+import { isUsageErrorCode } from "@noquitlingo/api";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
 import {
   claimShortAudio,
   getActionFailureFeedback,
   lookupPronunciationCapability,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   DEFAULT_NANO_VOICE,
   type NanoVoiceId,
-} from "@lumoralingo/shared/speech/nano/catalog";
+} from "@noquitlingo/shared/speech/nano/catalog";
 import { TtsPlaybackSession } from "../utils/ttsAudio";
 import {
   NanoPlaybackSession,
   webNanoPreparation,
 } from "../services/NanoSpeechService";
-import { useNanoPreparationStatus } from "@lumoralingo/shared/speech/nano/use-preparation";
+import { useNanoPreparationStatus } from "@noquitlingo/shared/speech/nano/use-preparation";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 type PronunciationTrigger = "explicit" | "auto";

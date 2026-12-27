@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   ApiError: class ApiError extends Error {},
   apiDelete: vi.fn(async () => ({ ok: true })),
   apiGet: mocks.sharedApiGet,
@@ -57,7 +57,7 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   createAccountAwareTokenStorage: vi.fn(),
   normalizeBackendOrigin: (value: string) => value,
 }));
@@ -117,7 +117,7 @@ describe("desktop local profile API auth", () => {
     expect(mocks.requestHeadersProvider).toEqual(expect.any(Function));
     await expect(mocks.requestHeadersProvider?.()).resolves.toEqual({
       "Accept-Language": "en-US",
-      "X-Lumora-Local-Profile-Id": "local-profile-1",
+      "X-NoQuitLingo-Local-Profile-Id": "local-profile-1",
     });
   });
 
@@ -145,18 +145,20 @@ describe("desktop local profile API auth", () => {
     await authFetch("/api/podcast/opml/export");
 
     expect(
-      headerFromCall(mocks.sharedApiGet).get("X-Lumora-Local-Profile-Id"),
+      headerFromCall(mocks.sharedApiGet).get("X-NoQuitLingo-Local-Profile-Id"),
     ).toBe("local-profile-1");
     expect(headerFromCall(mocks.sharedApiPost, 0, 2).get("X-Existing")).toBe(
       "1",
     );
     expect(
       headerFromCall(mocks.sharedApiPost, 0, 2).get(
-        "X-Lumora-Local-Profile-Id",
+        "X-NoQuitLingo-Local-Profile-Id",
       ),
     ).toBe("local-profile-1");
     expect(
-      headerFromCall(mocks.sharedAuthFetch).get("X-Lumora-Local-Profile-Id"),
+      headerFromCall(mocks.sharedAuthFetch).get(
+        "X-NoQuitLingo-Local-Profile-Id",
+      ),
     ).toBe("local-profile-1");
   });
 
@@ -172,7 +174,7 @@ describe("desktop local profile API auth", () => {
     await apiGet("/api/podcast/playlists");
 
     expect(
-      headerFromCall(mocks.sharedApiGet).has("X-Lumora-Local-Profile-Id"),
+      headerFromCall(mocks.sharedApiGet).has("X-NoQuitLingo-Local-Profile-Id"),
     ).toBe(false);
   });
 
@@ -192,7 +194,7 @@ describe("desktop local profile API auth", () => {
     await apiGet("/api/podcast/playlists");
 
     expect(
-      headerFromCall(mocks.sharedApiGet).has("X-Lumora-Local-Profile-Id"),
+      headerFromCall(mocks.sharedApiGet).has("X-NoQuitLingo-Local-Profile-Id"),
     ).toBe(false);
   });
 });

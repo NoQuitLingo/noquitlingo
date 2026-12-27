@@ -16,7 +16,7 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import PodcastDetailScreen from "../../../app/podcast/[id]";
 import {
   createMobileLocalFixture,
@@ -33,7 +33,7 @@ async function reopenBusiness() {
   fixture.cache.setScope(scopeA);
   await business.reopen(fixture.cache);
 }
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import {
   getActiveNativeNotice,
   resetNativeNoticesForTests,
@@ -57,17 +57,17 @@ const fixture = vi.hoisted(() => ({
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => fixture.cache,
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   authFetch: fixture.request,
   podcastApi: {
-    ...(await original<typeof import("@lumoralingo/api")>()).podcastApi,
+    ...(await original<typeof import("@noquitlingo/api")>()).podcastApi,
     getFeed: fixture.getFeed,
     refreshFeed: fixture.refreshFeed,
   },
 }));
-vi.mock("@lumoralingo/shared", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/shared")>()),
+vi.mock("@noquitlingo/shared", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/shared")>()),
   useFavoriteEpisodeIds: () => ({ ids: [] }),
   usePodcastMutations: () => ({
     subscribe: fixture.subscribe,
@@ -76,7 +76,7 @@ vi.mock("@lumoralingo/shared", async (original) => ({
     isSubscribing: false,
   }),
 }));
-vi.mock("@lumoralingo/store", () => ({
+vi.mock("@noquitlingo/store", () => ({
   usePodcastStore: (selector: (state: object) => unknown) =>
     selector({ currentEpisode: null, isPlaying: false, isBuffering: false }),
   selectCurrentEpisode: (state: { currentEpisode: null }) =>

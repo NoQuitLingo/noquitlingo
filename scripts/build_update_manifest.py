@@ -36,10 +36,12 @@ def read_json(path: str):
 def release_inputs(client: str) -> tuple[str, dict]:
     if client == "desktop":
         config = read_json("apps/desktop/package.json")
-        minimum = config.get("lumoralingo", {}).get("minimumServerVersion")
+        minimum = config.get("noquitlingo", {}).get("minimumServerVersion")
         target = dict(platform="windows", arch="x64", distribution="nsis")
     else:
         config = read_json("apps/mobile/app.json")["expo"]
+        if config["android"]["package"] != "com.noquitlingo.practice":
+            raise ValueError("Expected the NoQuitLingo Android package")
         minimum = config.get("extra", {}).get("minimumServerVersion")
         target = dict(platform="android", arch="universal", distribution="apk")
 
@@ -120,7 +122,7 @@ def windows_assets(
     if (
         config.get("provider") != "generic"
         or config.get("url")
-        != f"https://github.com/lumoralingo/releases/releases/download/desktop-v{version}/"
+        != f"https://github.com/NoQuitLingo/noquitlingo/releases/download/desktop-v{version}/"
         or config.get("channel") != "latest"
         or config.get("publisherName")
         or not config.get("updaterCacheDirName")
@@ -169,13 +171,13 @@ def main() -> None:
     if not args.installer or (args.client == "android") != (args.build is not None):
         parser.error("Staging requires --installer and, for Android only, --build")
     if args.client == "desktop":
-        name = f"lumoralingo-desktop-{version}-win-x64.exe"
+        name = f"noquitlingo-desktop-{version}-win-x64.exe"
         if args.installer.name != name:
             parser.error(f"Expected {name}")
     else:
         if args.installer.suffix != ".apk":
             parser.error("Expected an APK installer")
-        name = f"lumoralingo-android-v{version}-{args.build}.apk"
+        name = f"noquitlingo-android-v{version}-{args.build}.apk"
 
     with tempfile.TemporaryDirectory(dir=args.output.parent) as directory:
         stage = Path(directory)

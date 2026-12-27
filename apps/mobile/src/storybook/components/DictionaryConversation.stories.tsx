@@ -1,4 +1,4 @@
-import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import type { ContextualLookupConversationViewModel } from "@noquitlingo/shared";
 import { Check, RotateCcw } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";

@@ -1,4 +1,4 @@
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import type { NativeNoticeOptions } from "../../components/ui/nativeNotice";
 import { getPodcastTranscriptionFailureFeedback } from "../transcription/transcriptionFailureFeedback";
 

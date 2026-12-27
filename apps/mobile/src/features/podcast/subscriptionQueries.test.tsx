@@ -7,9 +7,9 @@ import {
   createMemoryCacheStorage,
   podcastRecentResource,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { authFetch, authService, publishApiMutation } from "@lumoralingo/api";
-import { usePodcastMutations } from "@lumoralingo/shared";
+} from "@noquitlingo/shared/client-cache";
+import { authFetch, authService, publishApiMutation } from "@noquitlingo/api";
+import { usePodcastMutations } from "@noquitlingo/shared";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -46,14 +46,14 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   cache: null as unknown as ClientReadCache,
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   authFetch: mocks.request,
 }));
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mocks.cache,
 }));
-vi.mock("@lumoralingo/i18n/react", () => ({
+vi.mock("@noquitlingo/i18n/react", () => ({
   useI18n: () => ({ locale: "en-US" }),
 }));
 

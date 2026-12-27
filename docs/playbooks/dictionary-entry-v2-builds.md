@@ -2,7 +2,7 @@
 
 The dictionary pipeline converts original source data into independently usable SQLite artifacts, validates the audit representation, then exports a lean runtime representation. `entry.v2` is a direct protocol migration. Old or missing schema declarations are rejected; rebuild and activate the new artifacts together with the code that reads them.
 
-This playbook complements [Dictionary Runtime](dictionary-runtime.md) and [Dictionary Maintenance](dictionary-maintenance.md). The editable protocol lives in [entry.py](../../packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/schemas/entry.py). Physical SQLite tables remain at artifact version 1.
+This playbook complements [Dictionary Runtime](dictionary-runtime.md) and [Dictionary Maintenance](dictionary-maintenance.md). The editable protocol lives in [entry.py](../../packages/python/noquitlingo_dictionary/src/noquitlingo_dictionary/schemas/entry.py). Physical SQLite tables remain at artifact version 1.
 
 ## Content and Translation Contract
 

@@ -17,20 +17,20 @@ import {
   screen,
   within,
 } from "@testing-library/react-native";
-import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
+import { useDownloadStore, useSettingsStore } from "@noquitlingo/store";
 import {
   aiConsentApi,
   podcastApi,
   podcastReviewApi,
   type AiConsentRead,
   type PodcastAlignmentResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
-import { createI18nRuntime, type I18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared/client-cache";
+import { createI18nRuntime, type I18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 import { LegendList } from "@legendapp/list/react-native";
 
 import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
@@ -90,7 +90,7 @@ function subtitleConsent(enabled: boolean, available: boolean): AiConsentRead {
         feature: "live_cc",
         enabled,
         disclosure_version: "fixture-subtitles",
-        recipients: ["LumoraLingo"],
+        recipients: ["NoQuitLingo"],
         ...(available && {
           alignment_recipients: ["Alibaba Cloud"],
           alignment_enabled: enabled,
@@ -126,6 +126,8 @@ const mockAudio = {
   currentAudioSeconds: 3,
   totalAudioSeconds: 120,
   hasAudioPlayer: () => true,
+  readPlaybackPosition: () => mockAudio.audioPositionSecondsRef.current,
+  syncTranscriptPosition: jest.fn(),
   observeAudio: () => ({
     ready: mockAudio.isAudioReady,
     playing: mockAudio.isAudioPlaying,
@@ -243,8 +245,8 @@ jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
   useIsFocused: () => true,
 }));
-jest.mock("@lumoralingo/shared/client-policy", () => ({
-  ...jest.requireActual("@lumoralingo/shared/client-policy"),
+jest.mock("@noquitlingo/shared/client-policy", () => ({
+  ...jest.requireActual("@noquitlingo/shared/client-policy"),
   useClientCapabilities: () => ({
     features: mockAlignmentOffered
       ? {
@@ -257,8 +259,8 @@ jest.mock("@lumoralingo/shared/client-policy", () => ({
       : {},
   }),
 }));
-jest.mock("@lumoralingo/shared", () => ({
-  ...jest.requireActual("@lumoralingo/shared"),
+jest.mock("@noquitlingo/shared", () => ({
+  ...jest.requireActual("@noquitlingo/shared"),
   useLocalHighlights: () => ({ data: undefined }),
   useCollocationLoader: () => ({
     collocationStore: mockCollocationStore,
@@ -270,8 +272,8 @@ jest.mock("@lumoralingo/shared", () => ({
     actions: { load: jest.fn() },
   }),
 }));
-jest.mock("@lumoralingo/shared/current-activity", () => ({
-  ...jest.requireActual("@lumoralingo/shared/current-activity"),
+jest.mock("@noquitlingo/shared/current-activity", () => ({
+  ...jest.requireActual("@noquitlingo/shared/current-activity"),
   mediaActivity: {
     lookupOpened: jest.fn(),
     unclearMarked: jest.fn(),
@@ -355,12 +357,12 @@ jest.mock("../../currentActivity/useFocusedActivitySource", () => ({
 }));
 jest.mock("../ai-consent/useAiPermissions", () => ({
   useAiFeaturePermission: (
-    feature: import("@lumoralingo/shared").AiPermissionUse,
+    feature: import("@noquitlingo/shared").AiPermissionUse,
     active: boolean,
   ) =>
     jest
-      .requireActual<typeof import("@lumoralingo/shared")>(
-        "@lumoralingo/shared",
+      .requireActual<typeof import("@noquitlingo/shared")>(
+        "@noquitlingo/shared",
       )
       .useAiFeaturePermission(
         mockSubtitleCache,
@@ -589,6 +591,8 @@ beforeEach(() => {
   mockAudio.isAudioPlaying = false;
   mockAudio.isAudioPlayingRef.current = false;
   useSettingsStore.setState({
+    podcastWordFocusEnabled:
+      useSettingsStore.getInitialState().podcastWordFocusEnabled,
     unclearMarkAutoReplayCount: 1,
     unclearMarkRevealContextOnFinalReplay: true,
     collocationDisplayLevel: "full",
@@ -1395,6 +1399,53 @@ it("retires old subtitle lookups on an unsupported track without seeking or paus
   expect(screen.getByText(segments[0].text)).toBeVisible();
   expect(getUnderlinedTokens()).toHaveLength(0);
   expect(mockAudio.toggleAudioPlay).not.toHaveBeenCalled();
+  expect(mockSeek).not.toHaveBeenCalled();
+});
+
+it("follows short words in a revealed collocation without replacing the lookup or scrolling the list", async () => {
+  const timed = [
+    {
+      ...segments[0],
+      timedSpans: [
+        { text_start: 0, text_end: 4, start_ms: 3000, end_ms: 3090 },
+        { text_start: 5, text_end: 9, start_ms: 3100, end_ms: 3250 },
+      ],
+    },
+    ...segments.slice(1),
+  ];
+  mockContent.segments = mockContent.adjustedSegments = timed;
+  mockAudio.isAudioPlaying = true;
+  await renderPlayer();
+  fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+  const highlight = screen.getByLabelText("Highlight spoken words");
+  expect(highlight.props.value).toBe(false);
+  fireEvent(highlight, "valueChange", true);
+  expect(useSettingsStore.getState().podcastWordFocusEnabled).toBe(true);
+  fireEvent.press(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByText("Take")).toBeNull();
+  fireEvent.press(
+    screen.getAllByRole("button", { name: "Masked transcript sentence" })[0],
+  );
+  const ink = (word: string) =>
+    StyleSheet.flatten(screen.getByText(word).props.style)?.color;
+  const spoken = ink("Take");
+  const quiet = ink("care");
+  expect(spoken).toBeDefined();
+  expect(quiet).not.toBe(spoken);
+  const original = screen.getByText("care");
+  mockScrollToTranscriptIndex.mockClear();
+  mockAudio.audioPositionSecondsRef.current = 3.12;
+  await act(async () => {
+    jest.advanceTimersByTime(100);
+  });
+  expect(ink("Take")).toBe(quiet);
+  expect(ink("care")).toBe(spoken);
+  expect(screen.getByText("care")).toBe(original);
+  expect(mockScrollToTranscriptIndex).not.toHaveBeenCalled();
+  fireEvent.press(original, { stopPropagation: jest.fn() });
+  expect(mockOpenLookup).toHaveBeenCalledWith(
+    expect.objectContaining({ text: "take care", keyWord: "care" }),
+  );
   expect(mockSeek).not.toHaveBeenCalled();
 });
 

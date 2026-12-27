@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { authService, podcastApi } from "@lumoralingo/api";
+import { authService, podcastApi } from "@noquitlingo/api";
 import { PodcastSessionTracker } from "./PodcastSessionTracker";
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   podcastApi: {
     session: {
       startV2: vi.fn(),

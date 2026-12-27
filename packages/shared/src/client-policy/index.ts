@@ -1,4 +1,4 @@
-import type { ClientCapabilities } from "@lumoralingo/api";
+import type { ClientCapabilities } from "@noquitlingo/api";
 import {
   ensureClientCapabilities,
   useClientPolicyFlag,

@@ -6,7 +6,7 @@ import {
   TURNSTILE_LAYOUT_MESSAGE,
   authService,
   type RegistrationStatus,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { RegistrationChallenge } from "./RegistrationChallenge";
 
 jest.mock("react-native-webview", () => {
@@ -48,8 +48,9 @@ const measure = (width: number) =>
   });
 
 it("reserves the fitting height before the widget loads and keeps its bridge scoped", async () => {
+  jest.useFakeTimers();
   const onToken = jest.fn();
-  render(
+  await render(
     <RegistrationChallenge settings={settings} attempt={0} onToken={onToken} />,
   );
   expect(screen.queryByTestId("registration-challenge-webview")).toBeNull();
@@ -89,7 +90,98 @@ it("reserves the fitting height before the widget loads and keeps its bridge sco
   expect(height()).toBe(140);
   await send(compact);
   expect(height()).toBe(140);
+  await act(async () => {
+    jest.advanceTimersByTime(30_000);
+  });
+  await send({ type: REGISTRATION_CHALLENGE_MESSAGE, status: "expired" });
+  expect(onToken).toHaveBeenLastCalledWith(null);
   expect(authService.reportSecurityFailure).not.toHaveBeenCalled();
+  await send({
+    type: REGISTRATION_CHALLENGE_MESSAGE,
+    status: "token",
+    token: "renewed",
+  });
+  expect(onToken).toHaveBeenLastCalledWith("renewed");
+});
+
+it("shows an existing wait without accusing the user of a failed check", async () => {
+  jest.useFakeTimers();
+  jest.mocked(authService.getSecurityRetry).mockResolvedValueOnce({
+    retry_after_seconds: 8,
+  });
+  await render(
+    <RegistrationChallenge
+      settings={settings}
+      attempt={0}
+      onToken={jest.fn()}
+      onCancelSend={jest.fn()}
+    />,
+  );
+  expect(
+    await screen.findByRole("button", { name: "Try again in 8s." }),
+  ).toBeDisabled();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByTestId("registration-challenge-webview")).toBeNull();
+  await act(async () => jest.advanceTimersByTimeAsync(8_000));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Retry security check" }),
+  );
+  await measure(320);
+  expect(
+    await screen.findByTestId("registration-challenge-webview"),
+  ).toBeTruthy();
+  expect(authService.reportSecurityFailure).not.toHaveBeenCalled();
+});
+
+it("uses the first Send tap to recheck a wait that expired while hidden", async () => {
+  jest.useFakeTimers();
+  jest.mocked(authService.getSecurityRetry).mockResolvedValueOnce({
+    retry_after_seconds: 8,
+  });
+  const props = {
+    settings,
+    attempt: 0,
+    onToken: jest.fn(),
+    onCancelSend: jest.fn(),
+  };
+  const view = render(<RegistrationChallenge {...props} preflightOnly />);
+  await act(async () => jest.advanceTimersByTimeAsync(0));
+  // A suspended app resumes after the deadline, before timers run.
+  jest.setSystemTime(Date.now() + 9_000);
+  expect(authService.getSecurityRetry).toHaveBeenCalledTimes(1);
+  await view.rerender(<RegistrationChallenge {...props} />);
+  await screen.findByTestId("registration-challenge-slot");
+  expect(authService.getSecurityRetry).toHaveBeenCalledTimes(2);
+  await measure(320);
+  expect(
+    await screen.findByTestId("registration-challenge-webview"),
+  ).toBeTruthy();
+});
+
+it("retries an Android connection error once, before the widget opens", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  const onToken = jest.fn();
+  await render(
+    <RegistrationChallenge
+      settings={settings}
+      attempt={0}
+      onToken={onToken}
+      onCancelSend={jest.fn()}
+    />,
+  );
+  await measure(320);
+  const first = await screen.findByTestId("registration-challenge-webview");
+  const initialUrl = first.props.source.uri;
+  const timeout = { nativeEvent: { code: -8 } };
+  await fireEvent(first, "error", timeout);
+  const next = await screen.findByTestId("registration-challenge-webview");
+  expect(next.props.source.uri).not.toBe(initialUrl);
+  expect(authService.reportSecurityFailure).not.toHaveBeenCalled();
+  await fireEvent(next, "error", timeout);
+  expect(authService.reportSecurityFailure).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId("registration-challenge-webview")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  expect(onToken).not.toHaveBeenCalledWith(expect.any(String));
 });
 
 it.each(["ios", "android"] as const)(

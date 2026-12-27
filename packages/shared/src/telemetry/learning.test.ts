@@ -112,7 +112,7 @@ describe("local invitation total", () => {
     // A legacy stored decision is promoted to the independently sticky marker.
     values.clear();
     values.set(
-      "lumora:analytics:invitation:v1",
+      "noquitlingo:analytics:invitation:v1",
       JSON.stringify({
         version: 1,
         activeMs: 0,
@@ -121,7 +121,7 @@ describe("local invitation total", () => {
     );
     new AnalyticsInvitation(disk);
     values.set(
-      "lumora:analytics:invitation:v1",
+      "noquitlingo:analytics:invitation:v1",
       JSON.stringify({
         version: 1,
         activeMs: 0,

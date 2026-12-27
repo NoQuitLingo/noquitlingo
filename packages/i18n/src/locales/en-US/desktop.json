@@ -34,7 +34,7 @@
   },
   "tray": {
     "summary": "Tasks: {{running}} running, {{failed}} failed",
-    "tooltip": "LumoraLingo ({{running}} running, {{failed}} failed)",
+    "tooltip": "NoQuitLingo ({{running}} running, {{failed}} failed)",
     "showApp": "Show app",
     "openTaskCenter": "Open task center",
     "retryLoad": "Retry load",
@@ -49,18 +49,18 @@
   "updater": {
     "unavailableTitle": "Updates unavailable",
     "unavailableMessage": "This installation can't check for updates automatically.",
-    "unavailableDetail": "Install the latest version from the same place you installed LumoraLingo.",
+    "unavailableDetail": "Install the latest version from the same place you installed NoQuitLingo.",
     "checkFailedTitle": "Couldn't check for updates",
-    "checkFailedMessage": "LumoraLingo couldn't check for updates.",
+    "checkFailedMessage": "NoQuitLingo couldn't check for updates.",
     "checkFailedDetail": "Check your connection, then try again.",
     "updateFoundTitle": "Update found",
-    "releaseAvailableMessage": "LumoraLingo {{version}} is available.",
-    "updateFoundMessage": "LumoraLingo {{version}} is downloading in the background.",
+    "releaseAvailableMessage": "NoQuitLingo {{version}} is available.",
+    "updateFoundMessage": "NoQuitLingo {{version}} is downloading in the background.",
     "updateFoundDetail": "You can keep using the app while the download finishes.",
-    "upToDateTitle": "LumoraLingo is up to date",
+    "upToDateTitle": "NoQuitLingo is up to date",
     "upToDateMessage": "You're using the latest available version.",
     "readyTitle": "Update ready",
-    "readyMessage": "LumoraLingo {{version}} is ready to install.",
+    "readyMessage": "NoQuitLingo {{version}} is ready to install.",
     "readyDetail": "If you choose Later, the update will install automatically when you quit the app.",
     "actions": {
       "close": "Close",
@@ -72,23 +72,23 @@
     }
   },
   "startup": {
-    "title": "LumoraLingo couldn't start",
-    "serviceMissing": "A required local service is missing. Reinstall LumoraLingo, then try again. Your learning data remains on this device.",
-    "serviceTimeout": "A local service took too long to start. Try again. If it keeps happening, restart LumoraLingo.",
-    "connectionFailed": "LumoraLingo couldn't connect. Check your connection, then try again. Your local learning data remains on this device.",
+    "title": "NoQuitLingo couldn't start",
+    "serviceMissing": "A required local service is missing. Reinstall NoQuitLingo, then try again. Your learning data remains on this device.",
+    "serviceTimeout": "A local service took too long to start. Try again. If it keeps happening, restart NoQuitLingo.",
+    "connectionFailed": "NoQuitLingo couldn't connect. Check your connection, then try again. Your local learning data remains on this device.",
     "restart": {
-      "title": "LumoraLingo needs to restart",
-      "message": "LumoraLingo ran into a problem.",
+      "title": "NoQuitLingo needs to restart",
+      "message": "NoQuitLingo ran into a problem.",
       "detail": "Relaunch to continue. Changes that were not saved on the current screen may need to be entered again.",
       "relaunch": "Relaunch",
       "closeApp": "Close app"
     }
   },
   "recovery": {
-    "documentTitle": "LumoraLingo startup recovery",
+    "documentTitle": "NoQuitLingo startup recovery",
     "eyebrow": "Startup recovery",
-    "defaultTitle": "LumoraLingo couldn't start",
-    "defaultMessage": "LumoraLingo couldn't finish starting. Try again to continue.",
+    "defaultTitle": "NoQuitLingo couldn't start",
+    "defaultMessage": "NoQuitLingo couldn't finish starting. Try again to continue.",
     "dataSafeStrong": "Your local learning data remains on this device.",
     "guidance": "Retry first. If the problem continues, you can open local logs or export a diagnostics bundle for support.",
     "actionsLabel": "Startup recovery actions",
@@ -98,10 +98,10 @@
     "exporting": "Exporting…",
     "openLogs": "Open local logs",
     "close": "Close window",
-    "privacy": "Exporting creates a file on your device. LumoraLingo does not upload it automatically.",
+    "privacy": "Exporting creates a file on your device. NoQuitLingo does not upload it automatically.",
     "status": {
-      "retrying": "Trying to start LumoraLingo again. This may take a moment.",
-      "retryFailed": "LumoraLingo couldn't retry. Close the app, reopen it, and try once more.",
+      "retrying": "Trying to start NoQuitLingo again. This may take a moment.",
+      "retryFailed": "NoQuitLingo couldn't retry. Close the app, reopen it, and try once more.",
       "diagnosticsUnavailable": "Diagnostics aren't available in this installation. Open local logs instead.",
       "diagnosticsSaved": "Diagnostics were saved to the folder you chose. Nothing was uploaded.",
       "diagnosticsCancelled": "No diagnostics bundle was saved. Try again or open local logs.",
@@ -113,11 +113,11 @@
   },
   "firstRun": {
     "eyebrow": "Desktop setup",
-    "title": "Choose where LumoraLingo keeps your learning data",
+    "title": "Choose where NoQuitLingo keeps your learning data",
     "description": "You can use the hosted service or connect to your own server. AI, image reading, transcription, and voice features become available after you set up their services in Settings.",
     "recommended": "Recommended",
     "cloud": {
-      "title": "Use LumoraLingo Cloud",
+      "title": "Use NoQuitLingo Cloud",
       "description": "Sync supported learning data after login. Imported books and downloaded media stay local unless a separate upload is confirmed.",
       "hint": "Sign in to sync across devices"
     },
@@ -128,12 +128,12 @@
     },
     "server": {
       "title": "Connect to my server",
-      "description": "Use your self-hosted LumoraLingo server while keeping supported content available offline.",
+      "description": "Use your self-hosted NoQuitLingo server while keeping supported content available offline.",
       "address": "Server address",
       "connect": "Connect to my server"
     },
     "errors": {
-      "cloudBuild": "LumoraLingo Cloud isn't available in this desktop build.",
+      "cloudBuild": "NoQuitLingo Cloud isn't available in this desktop build.",
       "cloudTitle": "Cloud setup unavailable",
       "cloudMessage": "We couldn't start Cloud setup. Try again.",
       "localTitle": "Device-only setup unavailable",
@@ -145,7 +145,7 @@
   },
   "offline": {
     "defaultTitle": "Connect to a server to use this feature",
-    "defaultDescription": "This feature isn't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+    "defaultDescription": "This feature isn't available with device-only storage yet. Connect to NoQuitLingo Cloud or a self-hosted server to continue.",
     "setupTitle": "Service setup required",
     "setupDescription": "Set up the required AI, speech, image-reading, or transcription service in Desktop Settings to use this feature.",
     "pendingTitle": "Not available in device-only mode",
@@ -175,12 +175,12 @@
       "voiceSetup": "Voice practice needs AI, speech, or live-caption services to be set up in Desktop Settings.",
       "voicePending": "Voice practice isn't available with device-only storage yet, even after voice services are set up.",
       "sourceLibrary": "Imported reading content and podcast subscriptions are available on this device. Online catalogs and discovery need a server connection.",
-      "pdf": "PDF and visual reading aren't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
-      "audiobook": "Audiobooks aren't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
-      "comic": "Comics aren't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+      "pdf": "PDF and visual reading aren't available with device-only storage yet. Connect to NoQuitLingo Cloud or a self-hosted server to continue.",
+      "audiobook": "Audiobooks aren't available with device-only storage yet. Connect to NoQuitLingo Cloud or a self-hosted server to continue.",
+      "comic": "Comics aren't available with device-only storage yet. Connect to NoQuitLingo Cloud or a self-hosted server to continue.",
       "podcastTranscript": "Saved episodes, listening progress, and existing transcripts remain on this device. Creating a new transcript needs a transcription service.",
       "podcastTranscriptConfigured": "Podcast listening, progress, and transcript creation are available with your configured transcription service.",
-      "contentSource": "This content source isn't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+      "contentSource": "This content source isn't available with device-only storage yet. Connect to NoQuitLingo Cloud or a self-hosted server to continue.",
       "analytics": "Stats are calculated from learning activity, reviews, podcasts, and content progress stored on this device.",
       "debug": "This debug tool isn't available with device-only storage.",
       "sentenceStudy": "Sentence Study content, progress, and reviews are stored on this device. AI explanations and collocation help require an AI service configured in Settings."
@@ -203,9 +203,9 @@
     "zipFiles": "ZIP files"
   },
   "inspector": {
-    "documentTitle": "Lumora Current Activity Inspector",
+    "documentTitle": "NoQuitLingo Current Activity Inspector",
     "panelLabel": "Learning activity and diagnostics",
-    "eyebrow": "LUMORA · LOCAL ONLY",
+    "eyebrow": "NoQuitLingo · LOCAL ONLY",
     "title": "Learning activity",
     "close": "Close Current Activity Inspector",
     "ongoing": "In progress",
@@ -231,7 +231,7 @@
     "noIssues": "No issues",
     "waiting": "Current Activity Inspector is waiting to connect",
     "toggle": "Toggle learning activity inspector",
-    "lumenLabel": "Lumen Aurora abstract light",
+    "lumenLabel": "NoQuitLingo activity icon",
     "resource": "resource",
     "payload": "payload"
   }

@@ -707,7 +707,7 @@ describe("capture-storybook mobile runner", () => {
               result: {
                 status: "CONNECTED",
                 connected: false,
-                appName: "LumoraLingo",
+                appName: "NoQuitLingo",
               },
             }),
           );
@@ -758,7 +758,7 @@ describe("capture-storybook mobile runner", () => {
 
   it("writes a blocked summary when Argent returns malformed JSON", async () => {
     const outputRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), "lumora-mobile-storybook-test-"),
+      path.join(os.tmpdir(), "noquitlingo-mobile-storybook-test-"),
     );
     try {
       const summary = await captureMobileStorybook(
@@ -813,7 +813,7 @@ describe("capture-storybook mobile runner", () => {
 
   it("verifies the active story before saving a screenshot", async () => {
     const outputRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), "lumora-mobile-storybook-test-"),
+      path.join(os.tmpdir(), "noquitlingo-mobile-storybook-test-"),
     );
     const storyId = "patterns-mobile-reading--loading";
     try {
@@ -910,7 +910,7 @@ describe("capture-storybook mobile runner", () => {
 
   it("waits through a delayed story selection before saving a screenshot", async () => {
     const outputRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), "lumora-mobile-storybook-test-"),
+      path.join(os.tmpdir(), "noquitlingo-mobile-storybook-test-"),
     );
     const storyId = "patterns-mobile-reading--loading";
     let selectionReads = 0;
@@ -996,7 +996,7 @@ describe("capture-storybook mobile runner", () => {
 
   it("stops after a runtime disconnect and records skipped stories", async () => {
     const outputRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), "lumora-mobile-storybook-test-"),
+      path.join(os.tmpdir(), "noquitlingo-mobile-storybook-test-"),
     );
     const storyIds = ["story-a", "story-b", "story-c"];
     let activeStory = null;
@@ -1106,7 +1106,7 @@ describe("capture-storybook mobile runner", () => {
 
   it("refuses a non-empty output directory", async () => {
     const outputRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), "lumora-mobile-storybook-test-"),
+      path.join(os.tmpdir(), "noquitlingo-mobile-storybook-test-"),
     );
     try {
       await fs.writeFile(path.join(outputRoot, "stale.png"), "stale");

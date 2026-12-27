@@ -11,7 +11,7 @@ export type SentenceStudyCompletionState =
   | { status: "ready"; data: SentenceStudyHighlights };
 type Target = {
   learningLanguage:
-    import("@lumoralingo/language-core").LearningLanguage | null;
+    import("@noquitlingo/language-core").LearningLanguage | null;
   sourceId: string;
   totalSentences: number;
   isCurrent: () => boolean;

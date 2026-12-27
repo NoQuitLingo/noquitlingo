@@ -12,14 +12,14 @@ import {
   podcastFavoritesResource,
   podcastPlaylistsResource,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { podcastApi } from "@lumoralingo/api";
+} from "@noquitlingo/shared/client-cache";
+import { podcastApi } from "@noquitlingo/api";
 import { usePodcastLibraryPrewarm } from "./usePodcastLibraryPrewarm";
 import { useMobilePodcastPlaylists } from "./useMobilePodcastPlaylists";
 import type { PodcastTopTab } from "./podcastHomeHelpers";
 import { createMobileLocalFixture } from "../../test/localDataFixture";
-import { podcastPlaylistsLocalResource } from "@lumoralingo/shared/local-data";
-import { apiGet } from "@lumoralingo/api";
+import { podcastPlaylistsLocalResource } from "@noquitlingo/shared/local-data";
+import { apiGet } from "@noquitlingo/api";
 
 let mockCache: ClientReadCache;
 let storage: ReturnType<typeof createMemoryCacheStorage>;
@@ -35,8 +35,8 @@ jest.mock("expo-router", () => ({
     );
   },
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   apiGet: jest.fn(),
   authFetch: jest.fn(
     async () =>

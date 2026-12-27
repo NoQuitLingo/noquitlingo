@@ -15,7 +15,7 @@ permissions: {}
 jobs:
   probe:
     if: >-
-      github.repository == 'lumoralingo/lumoralingo' &&
+      github.repository == 'NoQuitLingo/noquitlingo' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest

@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   clientReadQueryMeta,
   useAudiobookLibraryReadModel as useBackendAudiobookLibrary,
   useCacheAdmission,
-} from "@lumoralingo/shared";
-import { CacheReadError } from "@lumoralingo/shared/client-cache";
-import { LocalDataError } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared";
+import { CacheReadError } from "@noquitlingo/shared/client-cache";
+import { LocalDataError } from "@noquitlingo/shared/local-data";
 import { authFetch } from "../../api/auth";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   listDesktopLocalAudiobooks,
   mergeAudiobookCatalogs,

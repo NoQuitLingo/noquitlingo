@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { authService } from "@lumoralingo/api";
-import { createOfflineAudiobookBook } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@noquitlingo/api";
+import { createOfflineAudiobookBook } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import {
   getAudiobookBookDetails,

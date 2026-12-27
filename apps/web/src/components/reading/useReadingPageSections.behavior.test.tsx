@@ -1,15 +1,15 @@
 import { StrictMode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   ClientReadCache,
   CLIENT_CACHE_LIMITS,
   createCacheScope,
   createMemoryCacheStorage,
   readingCoreResource,
-} from "@lumoralingo/shared/client-cache";
-import type { EpubTocItem } from "@lumoralingo/shared";
+} from "@noquitlingo/shared/client-cache";
+import type { EpubTocItem } from "@noquitlingo/shared";
 import { useReadingPageSections } from "./useReadingPageSections";
 import type { PageReadingLoadedSection } from "./PageReadingRenderer";
 

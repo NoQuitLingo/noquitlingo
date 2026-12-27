@@ -6,13 +6,13 @@ export {
   getReadingReviewResumeSentenceIndex,
   getReadingReviewTargetAgenda,
   getReadingReviewTargetStudySets,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 export type {
   ReadingReviewAgendaItem,
   ReadingReviewHighlightDirection,
   ReadingReviewStudyTarget,
   ReadingReviewTargetStudySets,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export const jumpToReadingReviewSentence = ({
   renderer,

@@ -14,7 +14,7 @@ import {
   isOwnedMediaFileId,
   sniffCachedImage,
   type MediaFiles,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 /** The caller supplies an application-owned root and an opaque protocol resolver,
  * not a renderer-provided path or an arbitrary file:// URL resolver. */

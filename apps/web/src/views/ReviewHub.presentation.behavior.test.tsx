@@ -6,7 +6,7 @@ import {
   ReviewBrowseToolbar,
   ReviewSourceCard,
 } from "./reviewWorkspace/ReviewBrowseParts";
-import type { ReviewBrowseLocation } from "@lumoralingo/shared";
+import type { ReviewBrowseLocation } from "@noquitlingo/shared";
 vi.mock(
   "../components/CachedImage",
   () => import("../test/uncachedImageViewMock"),

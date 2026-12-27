@@ -1,4 +1,4 @@
-import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+import { createTestI18nRuntime } from "@noquitlingo/i18n/testing";
 import type { PodcastHomeHelpersLocalization } from "./podcastHomeHelpers";
 import {
   buildDownloadCoverImageMap,

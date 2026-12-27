@@ -32,14 +32,14 @@ from scripts.deploy_prod import (  # noqa: E402
     load_deployment_target,
 )
 
-REMOTE_ROOT = "/opt/lumoralingo/shared/landing"
+REMOTE_ROOT = "/opt/noquitlingo/shared/landing"
 ACTIVATE_SCRIPT = APP_ROOT / "deploy/landing/activate.sh"
 COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def _website_checkout() -> Path:
     site = Path(
-        os.environ.get("WEBSITE_REPO") or APP_ROOT.parent / "lumoralingo-website"
+        os.environ.get("WEBSITE_REPO") or APP_ROOT.parent / "noquitlingo-website"
     ).resolve()
     if not (site / "build.py").is_file() or not (site / "src/languages.json").is_file():
         raise DeployError(
@@ -155,7 +155,7 @@ def _stage_release(target: DeploymentTarget, *, domain: str) -> str:
 
     # Isolate this target's artifact from local previews and other publishes.
     with (
-        tempfile.TemporaryDirectory(prefix="lumoralingo-website-build-") as directory,
+        tempfile.TemporaryDirectory(prefix="noquitlingo-website-build-") as directory,
         tempfile.TemporaryFile() as archive,
     ):
         output = Path(directory) / "dist"
@@ -186,7 +186,7 @@ def _stage_on_host(target: DeploymentTarget, revision: str, archive: BinaryIO) -
     if target.use_sudo:
         # Extract as the SSH login. A different session uses sudo to install the
         # static files, so the password is never mixed with binary stdin.
-        source = f"/tmp/lumoralingo-website.{uuid4().hex}"
+        source = f"/tmp/noquitlingo-website.{uuid4().hex}"
         _ssh(
             target,
             f"""

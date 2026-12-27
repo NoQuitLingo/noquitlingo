@@ -1,5 +1,5 @@
-import type { MessageKey } from "@lumoralingo/i18n";
-import { validateBackendOriginInput } from "@lumoralingo/shared";
+import type { MessageKey } from "@noquitlingo/i18n";
+import { validateBackendOriginInput } from "@noquitlingo/shared";
 import {
   readStoredBackendOverrideSettings,
   type BackendOverrideSettingsLike,

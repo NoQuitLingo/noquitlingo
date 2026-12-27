@@ -2,22 +2,22 @@
 
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
 import {
   ClientReadCache,
   CLIENT_CACHE_LIMITS,
   createMemoryCacheStorage,
   playerCoreResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 import { usePodcastLiveCaptions } from "./usePodcastLiveCaptions";
 
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   bindClientPolicyAdmission,
   ensureClientCapabilities,
   refreshClientCapabilities,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 
 let unbind: (() => void) | undefined;
 vi.mock("../../hooks/useAiPermissions", () => ({
@@ -243,7 +243,7 @@ describe("usePodcastLiveCaptions", () => {
       await result.current.actions.prepareForEpisode(1);
       result.current.actions.setAudioSource(
         "desktop-file",
-        "lumoralingo-media://local-audio/episode-1.mp3",
+        "noquitlingo-media://local-audio/episode-1.mp3",
       );
     });
     let pending!: Promise<void>;
@@ -300,7 +300,7 @@ describe("usePodcastLiveCaptions", () => {
       await result.current.actions.prepareForEpisode(1);
       result.current.actions.setAudioSource(
         "desktop-file",
-        "lumoralingo-media://local-audio/episode-1.mp3",
+        "noquitlingo-media://local-audio/episode-1.mp3",
       );
     });
     let pending!: Promise<void>;
@@ -341,7 +341,7 @@ describe("usePodcastLiveCaptions", () => {
       await result.current.actions.prepareForEpisode(1);
       result.current.actions.setAudioSource(
         "desktop-file",
-        "lumoralingo-media://local-audio/episode-1.mp3",
+        "noquitlingo-media://local-audio/episode-1.mp3",
       );
       await result.current.actions.start();
     });
@@ -435,7 +435,7 @@ describe("usePodcastLiveCaptions", () => {
       await result.current.actions.prepareForEpisode(1);
       result.current.actions.setAudioSource(
         "desktop-file",
-        "lumoralingo-media://local-audio/episode-1.mp3",
+        "noquitlingo-media://local-audio/episode-1.mp3",
       );
     });
     let starting!: Promise<void>;
@@ -485,7 +485,7 @@ describe("usePodcastLiveCaptions", () => {
       await result.current.actions.prepareForEpisode(1);
       result.current.actions.setAudioSource(
         "desktop-file",
-        "lumoralingo-media://local-audio/episode-1.mp3",
+        "noquitlingo-media://local-audio/episode-1.mp3",
       );
     });
 

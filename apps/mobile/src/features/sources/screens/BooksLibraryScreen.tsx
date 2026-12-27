@@ -13,8 +13,8 @@ import {
   getLocalDataRuntime,
   libraryPageLocalResource,
   resolveLocalSourceOpenTarget,
-} from "@lumoralingo/shared/local-data";
-import { CacheReadError } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/local-data";
+import { CacheReadError } from "@noquitlingo/shared/client-cache";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
   type SourceShelfItem,
@@ -22,12 +22,12 @@ import {
   authFetch,
   authService,
   subscribeContentUploadBatchCompletions,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useAnalyticsStoppingPoint } from "../../../telemetry/useActiveLearning";
 import {
   assertReadRefreshSucceeded,
@@ -36,13 +36,13 @@ import {
   useSourceShelfSearch,
   type SourceShelfSearchRequest,
   useLibraryEntryRemoval,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   libraryActivity,
   useActivitySource,
   type ActivityContributionV1,
   type ActivityResourceRef,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 
@@ -57,6 +57,8 @@ import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
 import { LibraryEntryRemovalSheet } from "../../../components/library/LibraryEntryRemovalSheet";
 import { MobileLibraryToolbar } from "../../../components/library/MobileLibraryToolbar";
+import { buildSourceCoverImageSource } from "../sourceCoverImage";
+import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import {
   showNativeNotice,
   showRefreshNotice,
@@ -366,9 +368,10 @@ export function BooksLibraryScreen({
       .map((collection) => ({
         count: collection.item_count,
         key: collection.collection_key,
-        label: collection.collection_key === "system:unclassified"
-          ? t("sources:organizer.rows.unclassified")
-          : collection.title,
+        label:
+          collection.collection_key === "system:unclassified"
+            ? t("sources:organizer.rows.unclassified")
+            : collection.title,
         matchRules: collection.match_rules,
         summary: collection.summary,
       }));
@@ -1138,6 +1141,10 @@ export function BooksLibraryScreen({
     </>
   );
 
+  const removalId = removal.data.selection?.target.itemId;
+  const removalItem = removalId
+    ? filteredItems.find((item) => item.item_id === removalId)
+    : undefined;
   const shelfBlocked = Boolean(visibleSession || removal.data.selection);
   const content = (
     <View style={themedStyles.pageShell}>
@@ -1248,7 +1255,17 @@ export function BooksLibraryScreen({
             onBackground={handleOverlayBackground}
           />
         ) : (
-          <LibraryEntryRemovalSheet {...removal} />
+          <LibraryEntryRemovalSheet
+            {...removal}
+            cover={
+              removalItem &&
+              buildSourceCoverImageSource(
+                resolveSourceListCoverUrl(removalItem),
+                imageAuthToken,
+                { accessTokenQueryFallback: false },
+              )
+            }
+          />
         )}
       </View>
     </View>

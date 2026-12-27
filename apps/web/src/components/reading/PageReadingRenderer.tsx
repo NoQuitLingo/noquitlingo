@@ -9,8 +9,8 @@ import {
 } from "react";
 import type { CSSProperties, RefObject } from "react";
 import { ImageOff, RotateCcw } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { ReadingWordWiseContext } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { ReadingWordWiseContext } from "@noquitlingo/shared";
 
 import type { ContentBlock, ReadingTrackerRef } from "../content/types";
 import { TextContentRenderer } from "../content/renderers/TextContentRenderer";

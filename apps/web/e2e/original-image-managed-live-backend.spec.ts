@@ -21,9 +21,9 @@ import { uploadReadingBook } from "./helpers/managedReading";
 // The existing Python harness owns App/SQLite/local bytes/Vite/Chromium and drain.
 // No API, image decode, React hook, Blob, fetch or publication is substituted.
 // Server-default transport only: not edge/cloud, Mobile or Electron acceptance.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(
-  !root || process.env.LUMORALINGO_MANAGED_ORIGINAL_IMAGES !== "1",
+  !root || process.env.NOQUITLINGO_MANAGED_ORIGINAL_IMAGES !== "1",
   "Run the original-image node in tests/e2e/test_managed_audiobook_browser.py",
 );
 test.describe.configure({ retries: 0 });
@@ -38,7 +38,7 @@ test.setTimeout(150_000);
 
 const deliveryPrefix = "/api/content/delivery/";
 const assetPath = "/api/content/asset";
-const accept = "X-Lumora-Accept-Delivery";
+const accept = "X-NoQuitLingo-Accept-Delivery";
 const limit = 2 * 1024 * 1024;
 const originalPath =
   /^\/api\/content\/delivery\/image\/([1-9][0-9]{0,9})\/(images\/[0-9a-f]{64})$/;
@@ -96,7 +96,7 @@ const mime = (value = "") => {
     "image/png",
     "image/jpeg",
     "application/json",
-    "application/vnd.lumora.delivery+json",
+    "application/vnd.noquitlingo.delivery+json",
   ].includes(type)
     ? type
     : "other";

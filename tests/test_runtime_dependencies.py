@@ -101,13 +101,13 @@ def test_mdict_import_dependencies_are_offline_only():
         (repo_root / "pyproject.toml").read_text(encoding="utf-8")
     )
     package_data = tomllib.loads(
-        (repo_root / "packages/python/lumoralingo_dictionary/pyproject.toml").read_text(
+        (repo_root / "packages/python/noquitlingo_dictionary/pyproject.toml").read_text(
             encoding="utf-8"
         )
     )
 
     assert root_data["project"]["optional-dependencies"]["dictionary-build"] == [
-        "lumoralingo-dictionary[mdict-import,parquet-import]"
+        "noquitlingo-dictionary[mdict-import,parquet-import]"
     ]
     assert package_data["project"]["optional-dependencies"]["mdict-import"] == [
         "lzokay>=2.1.0,<3",

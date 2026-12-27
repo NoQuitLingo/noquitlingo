@@ -17,7 +17,7 @@ const desktopMain = fileURLToPath(
 async function initializeCloudProfile(page, appOrigin) {
   await page.waitForURL((url) => url.origin === appOrigin);
   const runtime = await page.evaluate(async () => {
-    const shell = window.lumoraDesktop;
+    const shell = window.noQuitLingoDesktop;
     if (!shell?.getRuntimeInfo) return null;
     const info = await shell.getRuntimeInfo();
     const settings = {
@@ -48,13 +48,13 @@ export async function withDesktopSession(
   );
   assert(
     existsSync(desktopMain),
-    "Build @lumoralingo/desktop before recording",
+    "Build @noquitlingo/desktop before recording",
   );
 
   const originalDirectory = process.cwd();
   const viteEnvironment = {
     VITE_API_TARGET: backendOrigin,
-    VITE_LUMORALINGO_CLOUD_API_ORIGIN: backendOrigin,
+    VITE_NOQUITLINGO_CLOUD_API_ORIGIN: backendOrigin,
   };
   const originalViteEnvironment = Object.fromEntries(
     Object.keys(viteEnvironment).map((name) => [name, process.env[name]]),
@@ -100,20 +100,20 @@ export async function withDesktopSession(
 
     const env = {
       ...environment,
-      LUMORALINGO_DESKTOP_WEB_URL: startBlank
+      NOQUITLINGO_DESKTOP_WEB_URL: startBlank
         ? `${appOrigin}${recordingReadyPath}`
         : appOrigin,
-      LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-      LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-      LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-      LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-      LUMORALINGO_DESKTOP_TRAY: "false",
-      LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-      LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-      LUMORALINGO_DESKTOP_APP_DATA_DIR: appData,
-      LUMORALINGO_DESKTOP_USER_DATA_DIR: userData,
+      NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+      NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+      NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+      NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+      NOQUITLINGO_DESKTOP_TRAY: "false",
+      NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+      NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+      NOQUITLINGO_DESKTOP_APP_DATA_DIR: appData,
+      NOQUITLINGO_DESKTOP_USER_DATA_DIR: userData,
     };
-    delete env.LUMORALINGO_DESKTOP_AUTO_LAUNCH;
+    delete env.NOQUITLINGO_DESKTOP_AUTO_LAUNCH;
     const { _electron: electron } = await import("playwright");
     app = await electron.launch({
       executablePath: runtime.executablePath,

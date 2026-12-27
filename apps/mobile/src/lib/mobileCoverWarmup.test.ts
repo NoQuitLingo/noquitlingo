@@ -3,7 +3,7 @@ import {
   MediaReadCache,
   createMediaDescriptor,
   type MediaResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { restoreMobileCoverLease } from "./mobileCoverWarmup";
 
 let cache: MediaReadCache;
@@ -33,8 +33,8 @@ vi.mock("./mobileClientCache", () => ({ getMobileMediaCache: () => cache }));
 vi.mock("./mobileImageResource", () => ({
   createMobileImageResource: () => createResource(),
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   authService: { getBaseUrl: () => "https://backend.test" },
 }));
 

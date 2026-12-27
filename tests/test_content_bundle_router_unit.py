@@ -1117,18 +1117,18 @@ async def test_get_content_asset_uses_revision_addressed_pdf_page_cache(
 
     content_revision = hashlib.sha256(b"png").hexdigest()
     assert response.headers["cache-control"] == "private, max-age=0"
-    assert response.headers["x-lumora-local-retention"] == "v1"
-    assert response.headers["x-lumora-content-key"] == (
+    assert response.headers["x-noquitlingo-local-retention"] == "v1"
+    assert response.headers["x-noquitlingo-content-key"] == (
         f"page-image/pdf%3Apdf-item%3A0/pages%2F0/{revision}"
     )
-    assert response.headers["x-lumora-content-revision"] == content_revision
+    assert response.headers["x-noquitlingo-content-revision"] == content_revision
     assert response.headers["etag"] == f'"{content_revision}"'
     assert set(response.headers["vary"].split(", ")) == {
         "Authorization",
-        "X-Lumora-Local-Profile-ID",
-        "X-Lumora-Delivery-Capability",
+        "X-NoQuitLingo-Local-Profile-ID",
+        "X-NoQuitLingo-Delivery-Capability",
         "Accept-Encoding",
-        "X-Lumora-Accept-Delivery",
+        "X-NoQuitLingo-Accept-Delivery",
     }
 
 

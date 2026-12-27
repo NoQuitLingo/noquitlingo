@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   aiConsentPromptCopy,
   type AiConsentPrompt,
   type AiConsentPolicy,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { ConsentContext } from "../hooks/useAiPermissions";
 import { webConsent } from "../hooks/webAiConsent";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
 } from "../lib/webClientCache";
-import { Dialog, DialogButton } from "./ui/Dialog";
+import { ConfirmDialog } from "./ui/Dialog";
 import { useOptionalToast } from "./ui/Toast";
 import { ForwardChevronIcon } from "./ui/DirectionalIcons";
 
@@ -73,47 +73,39 @@ function PermissionDialog({ request }: { request: Prompt }) {
     if (settings) void navigate("/settings#ai-permissions");
   };
   return (
-    <Dialog
+    <ConfirmDialog
       isOpen
-      title={copy.title}
       onClose={() => request.finish(false)}
-      maxWidth="max-w-lg"
-      footer={
+      onConfirm={confirm}
+      title={copy.title}
+      cancelText={copy.cancelLabel}
+      confirmText={copy.confirmLabel}
+      message={
         <>
-          <DialogButton
-            variant="secondary"
-            onClick={() => request.finish(false)}
-          >
-            {copy.cancelLabel}
-          </DialogButton>
-          <DialogButton onClick={confirm}>{copy.confirmLabel}</DialogButton>
-        </>
-      }
-    >
-      <p className="whitespace-pre-line text-base leading-relaxed">
-        {copy.message}
-      </p>
-      {copy.details && (
-        <>
-          <button
-            type="button"
-            aria-expanded={expanded}
-            className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-text-primary"
-            onClick={() => setExpanded(!expanded)}
-          >
-            {i18n.t("settings:aiConsent.privacy")}
-            <ForwardChevronIcon
-              size={16}
-              className={expanded ? "rotate-90" : ""}
-            />
-          </button>
-          {expanded && (
-            <div className="mt-3 whitespace-pre-line rounded-xl bg-surface-subtle p-4 text-sm leading-relaxed">
-              {copy.details}
-            </div>
+          <p className="whitespace-pre-line">{copy.message}</p>
+          {copy.details && (
+            <>
+              <button
+                type="button"
+                aria-expanded={expanded}
+                className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-text-primary"
+                onClick={() => setExpanded(!expanded)}
+              >
+                {i18n.t("settings:aiConsent.privacy")}
+                <ForwardChevronIcon
+                  size={16}
+                  className={expanded ? "rotate-90" : ""}
+                />
+              </button>
+              {expanded && (
+                <div className="mt-1 whitespace-pre-line rounded-xl bg-surface-subtle p-4 text-sm leading-relaxed">
+                  {copy.details}
+                </div>
+              )}
+            </>
           )}
         </>
-      )}
-    </Dialog>
+      }
+    />
   );
 }

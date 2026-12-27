@@ -1,8 +1,8 @@
-import { authService, podcastApi } from "@lumoralingo/api";
+import { authService, podcastApi } from "@noquitlingo/api";
 import {
   InsecurePodcastAudioError,
   isInsecurePodcastAudioError,
-} from "@lumoralingo/shared/podcast-media";
+} from "@noquitlingo/shared/podcast-media";
 
 const PLAYBACK_TOKEN_BATCH_SIZE = 32;
 

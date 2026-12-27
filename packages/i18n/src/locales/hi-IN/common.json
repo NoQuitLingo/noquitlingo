@@ -1,7 +1,7 @@
 {
-  "appName": "LumoraLingo",
+  "appName": "NoQuitLingo",
   "appMetadata": {
-    "title": "LumoraLingo",
+    "title": "NoQuitLingo",
     "description": "पढ़ने, सुनने, बोलने और शब्दावली अभ्यास के साथ अंग्रेज़ी सीखें"
   },
   "refreshFailures": {
@@ -28,7 +28,7 @@
   },
   "status": {
     "loading": "लोड हो रहा है…",
-    "loadingApp": "LumoraLingo लोड हो रहा है…"
+    "loadingApp": "NoQuitLingo लोड हो रहा है…"
   },
   "a11y": {
     "dialog": "संवाद",
@@ -37,13 +37,13 @@
     "dismissNotification": "सूचना हटाएँ"
   },
   "recovery": {
-    "title": "LumoraLingo को फिर से लोड करना होगा",
+    "title": "NoQuitLingo को फिर से लोड करना होगा",
     "message": "एक अनपेक्षित समस्या हुई। अपने सबसे हाल में सहेजे गए स्थान से जारी रखने के लिए ऐप को फिर से लोड करें।",
-    "action": "LumoraLingo फिर से लोड करें"
+    "action": "NoQuitLingo फिर से लोड करें"
   },
   "desktopSetup": {
     "unavailableTitle": "डेस्कटॉप सेटअप तैयार नहीं है",
-    "unavailableMessage": "LumoraLingo आपके केवल-इस-डिवाइस प्रोफ़ाइल को नहीं खोल सका। डेस्कटॉप सेटअप जाँचने या निदान निर्यात करने के लिए सेटिंग खोलें।"
+    "unavailableMessage": "NoQuitLingo आपके केवल-इस-डिवाइस प्रोफ़ाइल को नहीं खोल सका। डेस्कटॉप सेटअप जाँचने या निदान निर्यात करने के लिए सेटिंग खोलें।"
   },
   "placeholders": {
     "learn": "सीखने का दृश्य (जल्द आ रहा है)",

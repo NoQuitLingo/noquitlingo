@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   parsePdfAnnotationInput,
   type PdfAnnotation,
-} from "@lumoralingo/shared/pdf-annotations";
+} from "@noquitlingo/shared/pdf-annotations";
 import {
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
   type PdfReaderSession,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 import { createNativePdfAnnotationsPort } from "./nativePdfAnnotations";
 
 const native = vi.hoisted(() => ({

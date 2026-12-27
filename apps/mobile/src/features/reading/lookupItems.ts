@@ -1,4 +1,4 @@
-import { canonicalizeLexicalText } from "@lumoralingo/shared";
+import { canonicalizeLexicalText } from "@noquitlingo/shared";
 
 export interface ReadingLookupLogItem {
   id: number;

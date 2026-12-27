@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { vocabularyApi } from "@lumoralingo/api";
+import { vocabularyApi } from "@noquitlingo/api";
 import {
   DEFAULT_LEARNING_LANGUAGE,
   getVocabularyHighlightOptions,

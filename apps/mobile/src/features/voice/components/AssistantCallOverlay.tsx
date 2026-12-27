@@ -19,11 +19,11 @@ import {
   Volume2,
   type LucideIcon,
 } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import type {
   AssistantController,
   View as AssistantView,
-} from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/shared/assistant";
 import { useDockedPlayback } from "../../../lib/mobileWindowInsets";
 import { rgbaToken } from "../../../styles/tokens";
 import { createThemedStyles } from "../../../theme/mobileTheme";

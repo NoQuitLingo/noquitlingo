@@ -1,10 +1,10 @@
 import {
   podcastApi,
   type PodcastPlaylist as ServerPodcastPlaylist,
-} from "@lumoralingo/api";
-import { podcastActivity } from "@lumoralingo/shared/current-activity";
-import { ApiError } from "@lumoralingo/api";
-import { readPodcastPlaylists } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/api";
+import { podcastActivity } from "@noquitlingo/shared/current-activity";
+import { ApiError } from "@noquitlingo/api";
+import { readPodcastPlaylists } from "@noquitlingo/shared/local-data";
 
 export interface PodcastPlaylistItem {
   episodeId: number;

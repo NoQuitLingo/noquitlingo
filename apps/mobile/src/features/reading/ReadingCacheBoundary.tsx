@@ -5,14 +5,14 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { Platform, StyleSheet, View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { ReviewWorkspaceEntry } from "@lumoralingo/api";
-import { materialLanguage } from "@lumoralingo/language-core";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { ReviewWorkspaceEntry } from "@noquitlingo/api";
+import { materialLanguage } from "@noquitlingo/language-core";
 import { getReadingArticleSentences } from "./collocationBootstrap";
 import {
   useCachedArticleReader,
   type ArticleReaderTrackingOwner,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import {
   mobileChapterDelivery,

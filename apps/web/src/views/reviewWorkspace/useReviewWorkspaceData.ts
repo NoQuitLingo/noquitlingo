@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
-import { message, type MessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useReviewHubReadModel } from "@lumoralingo/shared";
+import { message, type MessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useReviewHubReadModel } from "@noquitlingo/shared";
 import { authFetch } from "../../api/auth";
 import {
   getWebClientCache,
@@ -13,7 +13,7 @@ import {
   type ReviewWorkspaceInputData,
 } from "./workspaceData";
 
-const REVIEW_WORKSPACE_REFRESH_EVENT = "lumoralingo:review-workspace-refresh";
+const REVIEW_WORKSPACE_REFRESH_EVENT = "noquitlingo:review-workspace-refresh";
 export function requestReviewWorkspaceRefresh() {
   if (typeof window !== "undefined")
     window.dispatchEvent(new Event(REVIEW_WORKSPACE_REFRESH_EVENT));

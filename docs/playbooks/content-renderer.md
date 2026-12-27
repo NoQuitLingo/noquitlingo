@@ -152,8 +152,8 @@ restart the backend:
 uv run python scripts/clear_collocation_cache.py --yes
 ```
 
-For Self-host, run the script through `sudo lumora compose exec -T app ...`,
-restart App, and verify `sudo lumora status`.
+For Self-host, run the script through `sudo noquitlingo compose exec -T app ...`,
+restart App, and verify `sudo noquitlingo status`.
 
 ### Reading Highlight Continuity
 
@@ -295,7 +295,7 @@ Never expose raw errors or retry indefinitely.
 For cross-boundary changes run `pnpm test:ci`, the backend fast gate, and:
 
 ```bash
-pnpm --filter @lumoralingo/web test:e2e e2e/critical-reading.spec.ts
+pnpm --filter @noquitlingo/web test:e2e e2e/critical-reading.spec.ts
 ```
 
 Keep the pool-size-one API test proving provider generation holds no database

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { LibraryEntryRemovalSelection } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { LibraryEntryRemovalSelection } from "@noquitlingo/shared";
 import { LibraryEntryRemovalDialog } from "../../components/library/LibraryEntryRemovalDialog";
 import { applyWebTheme, useWebTheme } from "../../theme";
 

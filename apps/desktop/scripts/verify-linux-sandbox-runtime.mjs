@@ -86,7 +86,10 @@ function startFixtureServer() {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
-      assert(typeof address === "object" && address, "Fixture port is unavailable");
+      assert(
+        typeof address === "object" && address,
+        "Fixture port is unavailable",
+      );
       resolveServer({
         server,
         url: `http://127.0.0.1:${address.port}`,
@@ -182,17 +185,17 @@ async function runElectronCase({
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
-      LUMORALINGO_DESKTOP_LINUX_SANDBOX_TEST: "true",
-      LUMORALINGO_DESKTOP_WEB_URL: fixtureUrl,
-      LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-      LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-      LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-      LUMORALINGO_DESKTOP_TRAY: "false",
-      LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-      LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-      LUMORALINGO_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS: "1500",
-      LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
-      LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+      NOQUITLINGO_DESKTOP_LINUX_SANDBOX_TEST: "true",
+      NOQUITLINGO_DESKTOP_WEB_URL: fixtureUrl,
+      NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+      NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+      NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+      NOQUITLINGO_DESKTOP_TRAY: "false",
+      NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+      NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+      NOQUITLINGO_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS: "1500",
+      NOQUITLINGO_DESKTOP_APP_DATA_DIR: userDataDir,
+      NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
     },
   });
   child.stdout?.on("data", (chunk) => {
@@ -229,12 +232,15 @@ async function main() {
     return;
   }
 
-  const testRoot = mkdtempSync(join(tmpdir(), "lumoralingo-sandbox-runtime-"));
+  const testRoot = mkdtempSync(join(tmpdir(), "noquitlingo-sandbox-runtime-"));
   const packageRoot = join(testRoot, "package");
   const debPath = resolveDebPath(options.debPath);
   runCommand("dpkg-deb", ["--extract", debPath, packageRoot]);
-  const executable = join(packageRoot, "opt", "LumoraLingo", "lumoralingo");
-  assert(existsSync(executable), `Packaged executable is missing: ${executable}`);
+  const executable = join(packageRoot, "opt", "NoQuitLingo", "noquitlingo");
+  assert(
+    existsSync(executable),
+    `Packaged executable is missing: ${executable}`,
+  );
   const doctor = collectSandboxReport({ electronBinary: executable });
   const fixture = await startFixtureServer();
 
@@ -296,6 +302,8 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error instanceof Error ? error.stack || error.message : String(error));
+  console.error(
+    error instanceof Error ? error.stack || error.message : String(error),
+  );
   process.exitCode = 1;
 });

@@ -45,7 +45,7 @@ private final class DictionaryPublicationJob {
 /// app unlinks its pathname while the asynchronous copy is still running.
 final class DictionarySharedPublication {
   static let shared = DictionarySharedPublication()
-  private let queue = DispatchQueue(label: "lumoralingo.lookup-catalog-publication", qos: .utility)
+  private let queue = DispatchQueue(label: "noquitlingo.lookup-catalog-publication", qos: .utility)
   private let lock = NSLock()
   private var expected: String?
   private var pending: DictionaryPublicationJob?

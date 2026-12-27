@@ -7,8 +7,8 @@ import {
   within,
 } from "@testing-library/react-native";
 import { ScrollView, VirtualizedList, StyleSheet } from "react-native";
-import { createI18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider } from "@lumoralingo/i18n/react";
+import { createI18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 
 import { colorTokensByTheme, rgbaToken } from "../../../styles/tokens";
 import { StatsChartRevealPlot } from "./StatsChartReveal";

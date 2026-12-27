@@ -6,7 +6,7 @@ import {
   type TouchEvent,
   type PointerEvent,
 } from "react";
-import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
+import { useReaderChrome } from "@noquitlingo/shared/reader-chrome";
 
 export function useScrollReaderChrome(identity: string, locked = false) {
   const { data, actions } = useReaderChrome(identity, locked);

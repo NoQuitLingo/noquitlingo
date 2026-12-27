@@ -190,7 +190,7 @@ function compileTable(output, report) {
 function main(args) {
   if (args.length !== 1 || args[0] === "--help") {
     console.log(
-      "Usage: pnpm --filter @lumoralingo/desktop record:review-table <export-dir>",
+      "Usage: pnpm --filter @noquitlingo/desktop record:review-table <export-dir>",
     );
     console.log(
       "The export directory must contain review-cases.json and its linked media and evidence.",

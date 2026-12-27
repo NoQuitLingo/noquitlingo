@@ -2,7 +2,7 @@ import {
   beginLoginAccountAttemptSync,
   rollbackLoginAccountAttemptSync,
   type LoginAccountAttempt,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 

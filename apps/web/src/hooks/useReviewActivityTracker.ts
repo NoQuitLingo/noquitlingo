@@ -4,8 +4,8 @@ import {
   ReviewActivityTracker,
   type ReviewActivityFlushReason,
   type ReviewActivityItem,
-} from "@lumoralingo/shared";
-import { createReviewActivityWriter } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared";
+import { createReviewActivityWriter } from "@noquitlingo/shared/local-data";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 interface UseReviewActivityTrackerOptions {
@@ -31,7 +31,7 @@ export function useReviewActivityTracker({
     trackerRef.current = new ReviewActivityTracker({
       initialForeground: document.visibilityState !== "hidden",
       emitDelta: createReviewActivityWriter(
-        window.lumoraDesktop ? "desktop" : "web",
+        window.noQuitLingoDesktop ? "desktop" : "web",
       ),
       onEmitError: reportTrackerError,
     });

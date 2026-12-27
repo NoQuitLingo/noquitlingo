@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react-native";
 import { renderWithProviders as render } from "../../../test/renderWithProviders";
 import { ReduceMotion, withTiming } from "react-native-reanimated";
-import type { AudiobookLibraryItem } from "@lumoralingo/api";
+import type { AudiobookLibraryItem } from "@noquitlingo/api";
 import { motionTokens } from "../../../styles/tokens";
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
 
@@ -71,7 +71,7 @@ import {
 const book: AudiobookLibraryItem = {
   id: "book-1",
   title: "Listening Practice",
-  author: "Lumora Studio",
+  author: "NoQuitLingo Studio",
   cover_image_url: "/api/content/audiobook/books/book-1/cover",
   track_count: 13,
   transcript_status: "completed",
@@ -468,7 +468,7 @@ describe("AudiobookLibraryContent", () => {
     const metadataButton = screen.getByRole("button", {
       name: "Open audiobook Listening Practice",
     });
-    expect(within(metadataButton).getByText("Lumora Studio")).toBeTruthy();
+    expect(within(metadataButton).getByText("NoQuitLingo Studio")).toBeTruthy();
     expect(
       within(metadataButton).queryAllByText(/^\s+$/, {
         normalizer: (text) => text,

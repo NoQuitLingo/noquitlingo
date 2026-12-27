@@ -1,5 +1,5 @@
-import type { MessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Suspense } from "react";
 import type { ComponentType } from "react";
 import { getComponent } from "./registry";

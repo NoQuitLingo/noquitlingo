@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPodcastClipAudioOwner,
   type LocalReadContext,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import type {
   DesktopDirectoryEntry,
   DesktopDirectoryPage,
@@ -18,7 +18,7 @@ vi.mock("idb-keyval", () => ({
   keys: vi.fn(),
 }));
 
-const directory = "D:/appdata/lumoralingo/client-content/podcast-clips";
+const directory = "D:/appdata/noquitlingo/client-content/podcast-clips";
 const scopeHash = "a".repeat(64),
   otherScope = "b".repeat(64),
   assetHash = "c".repeat(64);
@@ -66,7 +66,7 @@ beforeEach(() => {
     mtimeMs: 10,
   });
   shell.deletePath.mockResolvedValue(true);
-  vi.stubGlobal("window", { lumoraDesktop: shell });
+  vi.stubGlobal("window", { noQuitLingoDesktop: shell });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -99,9 +99,9 @@ function ownerFixture() {
           "Content-Type": "audio/mp4",
           "Content-Length": String(bytes.length),
           "Cache-Control": "private, max-age=0",
-          "X-Lumora-Local-Retention": "v1",
-          "X-Lumora-Content-Key": `podcast-review-audio/${clip.asset_id}/v1`,
-          "X-Lumora-Content-Revision": hash,
+          "X-NoQuitLingo-Local-Retention": "v1",
+          "X-NoQuitLingo-Content-Key": `podcast-review-audio/${clip.asset_id}/v1`,
+          "X-NoQuitLingo-Content-Revision": hash,
           ETag: `"${hash}"`,
         },
       }),
@@ -234,7 +234,7 @@ describe("Desktop Clip audio directory listing", () => {
 
   it("refuses an older shell through the real owner without consulting its array API", async () => {
     const { listDirectoryPage: _unused, ...oldShell } = shell;
-    vi.stubGlobal("window", { lumoraDesktop: oldShell });
+    vi.stubGlobal("window", { noQuitLingoDesktop: oldShell });
     shell.listDirectory.mockResolvedValue([entry(key(1))]);
     const { storage, owner, context, clip } = ownerFixture();
     const remove = vi.spyOn(storage.files, "remove"),

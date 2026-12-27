@@ -5,7 +5,7 @@ import {
   getLocalPodcastClipAccess,
   type PodcastReviewInventoryResponse,
   type PodcastReviewSessionResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { LocalDataError } from "../localData/contracts";
 
 export type PodcastReviewQueueKind = "new" | "due";

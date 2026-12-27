@@ -20,8 +20,8 @@ import {
   getActionFailureFeedback,
 } from "../utils/actionFailureFeedback";
 
-import { authService, isUsageErrorCode } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService, isUsageErrorCode } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 export type RealtimeDictationPhase =
   "idle" | "connecting" | "listening" | "finalizing" | "error";

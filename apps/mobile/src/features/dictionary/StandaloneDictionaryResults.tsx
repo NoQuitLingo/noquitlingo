@@ -7,13 +7,13 @@ import {
 } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import type { PanGesture } from "react-native-gesture-handler";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { RotateCw } from "lucide-react-native";
 import type {
   InspectorSourceData,
   StandaloneLookupState,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { DeviceDictionaryBody } from "../../components/DeviceDictionaryBody";
 import DictionaryResults from "../../components/DictionaryResults";
 import { useDictionaryTabs } from "../../components/useDictionaryTabs";

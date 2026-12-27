@@ -9,7 +9,7 @@ describe("generated token integration", () => {
   it("loads generated CSS before Tailwind directives", () => {
     const source = readProjectFile("global.css");
     const generatedImportIndex = source.indexOf(
-      '@import "@lumoralingo/ui-tokens/generated/css/variables.css"',
+      '@import "@noquitlingo/ui-tokens/generated/css/variables.css"',
     );
     const tailwindBaseIndex = source.indexOf("@tailwind base");
 
@@ -22,7 +22,7 @@ describe("generated token integration", () => {
 
     expect(source).toContain('require("nativewind/preset")');
     expect(source).toContain(
-      'require("@lumoralingo/ui-tokens/generated/nativewind/preset")',
+      'require("@noquitlingo/ui-tokens/generated/nativewind/preset")',
     );
     expect(source).not.toContain("Merriweather");
     expect(source).not.toContain("Inter");
@@ -35,9 +35,9 @@ describe("generated token integration", () => {
       "../../packages/ui-tokens/generated/nativewind/fallbacks.js",
     );
 
-    expect(tokenSource).toContain("@lumoralingo/ui-tokens/generated/rn");
+    expect(tokenSource).toContain("@noquitlingo/ui-tokens/generated/rn");
     expect(fallbackSource).toContain(
-      "@lumoralingo/ui-tokens/generated/nativewind/fallbacks",
+      "@noquitlingo/ui-tokens/generated/nativewind/fallbacks",
     );
     expect(fallbackSource).toContain("StyleSheet.create");
     expect(generatedFallbackSource).not.toContain("StyleSheet.create");

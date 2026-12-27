@@ -3,9 +3,9 @@ import type {
   LibraryCollectionAIPreviewRequest,
   LibraryCollectionAIPreviewResponse,
   LocalSourceLibrarySource,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
-import type { I18nRuntime } from "@lumoralingo/i18n";
+import type { I18nRuntime } from "@noquitlingo/i18n";
 
 export const MAX_AI_PREVIEW_BOOKS = 300;
 

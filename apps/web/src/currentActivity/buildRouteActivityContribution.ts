@@ -1,4 +1,4 @@
-import type { ActivityContributionV1 } from "@lumoralingo/shared/current-activity";
+import type { ActivityContributionV1 } from "@noquitlingo/shared/current-activity";
 import { getActivityPlatform } from "./platform";
 
 const SENSITIVE_QUERY_KEY_PATTERN =

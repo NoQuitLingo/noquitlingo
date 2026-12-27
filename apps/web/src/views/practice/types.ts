@@ -1,4 +1,4 @@
-import type { LearningLanguage } from "@lumoralingo/language-core";
+import type { LearningLanguage } from "@noquitlingo/language-core";
 
 export type PracticeFeedbackMode = "target" | "explanation" | "bilingual";
 export type PracticeDifficultyPreference = "auto" | "easy" | "core" | "stretch";

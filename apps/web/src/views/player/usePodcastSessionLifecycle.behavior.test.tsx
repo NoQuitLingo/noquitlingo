@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { authService } from "@lumoralingo/api";
-import { useAudioPlayer } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import { useAudioPlayer } from "@noquitlingo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContentBundle } from "../../components/content/types";
 
@@ -19,8 +19,8 @@ vi.mock("../../utils/localProgress", () => ({
   getDeviceId: () => "desktop",
   getDeviceType: () => "desktop",
 }));
-vi.mock("@lumoralingo/api", async (original) => {
-  const api = await original<typeof import("@lumoralingo/api")>();
+vi.mock("@noquitlingo/api", async (original) => {
+  const api = await original<typeof import("@noquitlingo/api")>();
   return {
     ...api,
     podcastApi: {

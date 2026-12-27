@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { AudioStatus } from "expo-audio";
-import type { LocalAudiobookProgressRecord } from "@lumoralingo/shared";
+import type { LocalAudiobookProgressRecord } from "@noquitlingo/shared";
 import { useInlineExpoAudioPlayer } from "./useInlineExpoAudioPlayer";
 import {
   audiobookResumePosition,
@@ -19,7 +19,7 @@ const mockChangeTrack = jest.fn();
 jest.mock("expo-audio", () => ({
   createAudioPlayer: (...args: unknown[]) => mockCreate(...args),
 }));
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   authService: {
     captureRuntimeGuard: () => {
       const runtime = mockRuntime;
@@ -31,8 +31,8 @@ jest.mock("@lumoralingo/api", () => ({
     },
   },
 }));
-jest.mock("@lumoralingo/shared", () => ({
-  ...jest.requireActual("@lumoralingo/shared"),
+jest.mock("@noquitlingo/shared", () => ({
+  ...jest.requireActual("@noquitlingo/shared"),
   notifyContentProgressChanged: jest.fn(),
 }));
 jest.mock("../../services/AudiobookProgressService", () => ({

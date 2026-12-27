@@ -19,8 +19,8 @@ import {
   type ContentUploadRequestOptions,
   type ContentUploadSession,
   type ContentUploadWaitOptions,
-} from "@lumoralingo/api";
-import type { ContentUploadQueueExecutionOptions } from "@lumoralingo/shared";
+} from "@noquitlingo/api";
+import type { ContentUploadQueueExecutionOptions } from "@noquitlingo/shared";
 
 export {
   COMIC_CONTENT_UPLOAD_FORMATS,
@@ -44,7 +44,7 @@ export type {
   ContentUploadSession,
   ContentUploadStatus,
   ContentUploadWaitOptions,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 export interface WebAudiobookFileSource {
   name: string;

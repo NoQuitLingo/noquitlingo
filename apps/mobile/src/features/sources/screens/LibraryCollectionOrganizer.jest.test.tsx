@@ -19,7 +19,7 @@ import {
   type LibraryCollectionAIPendingPreviewResponse,
   type LibraryCollectionAIPreviewResponse,
   type LocalSourceLibrarySource,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 import { colorTokensByTheme } from "../../../styles/tokens";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";

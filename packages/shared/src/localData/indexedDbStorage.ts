@@ -85,7 +85,7 @@ function request<T>(value: IDBRequest<T>): Promise<T> {
 export async function createIndexedDbLocalDataStorage(
   factory: IDBFactory = indexedDB,
 ): Promise<LocalDataStorage> {
-  const opening = factory.open("lumoralingo-client-data", 4);
+  const opening = factory.open("noquitlingo-client-data", 4);
   let blocked = false;
   const opened = new Promise<IDBDatabase>((resolve, reject) => {
     opening.onblocked = () => {
@@ -160,7 +160,7 @@ export async function createIndexedDbLocalDataStorage(
   const channel =
     typeof BroadcastChannel === "undefined"
       ? null
-      : new BroadcastChannel("lumoralingo-local-data");
+      : new BroadcastChannel("noquitlingo-local-data");
   const emit = (change: LocalChange, peer = false) => {
     if (!peer) channel?.postMessage(change);
     for (const listener of listeners) {

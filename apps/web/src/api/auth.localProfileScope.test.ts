@@ -3,15 +3,15 @@ import {
   authService,
   AuthRuntimeChangedError,
   subscribeApiMutations,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
   navigationContinueResource,
   podcastRecentResource,
-} from "@lumoralingo/shared/client-cache";
-import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import { snapshotLocalResource } from "@noquitlingo/shared/local-data";
 import { createWebLocalFixture } from "../test/localDataFixture";
 import { createOrUpdateAccountProfile } from "../auth/accountProfiles";
 import { getWebClientCache } from "../lib/webClientCache";
@@ -61,7 +61,7 @@ vi.mock("../utils/desktopFileSystem", () => ({
 
 let storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 beforeEach(() => {
-  vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", "https://native.test");
+  vi.stubEnv("VITE_NOQUITLINGO_CLOUD_API_ORIGIN", "https://native.test");
   mocks.cache = new ClientReadCache(createMemoryCacheStorage());
   const values = new Map<string, string>();
   storage = {
@@ -158,9 +158,9 @@ describe("Desktop Local-Only central auth runtime", () => {
       RequestInit,
     ];
     expect(url).toBe("http://127.0.0.1:31801/api/content/continue");
-    expect(new Headers(options.headers).get("X-Lumora-Local-Profile-Id")).toBe(
-      "profile-b",
-    );
+    expect(
+      new Headers(options.headers).get("X-NoQuitLingo-Local-Profile-Id"),
+    ).toBe("profile-b");
     expect(new Headers(options.headers).has("Authorization")).toBe(false);
     expect(options.credentials).toBe("omit");
     expect(resolveApiUrl("/api/content/continue")).toBe(url);
@@ -245,7 +245,7 @@ describe("Desktop Local-Only central auth runtime", () => {
       const [url, options] = fetchMock.mock.calls[0]!;
       expect(url).toBe(`http://127.0.0.1:31801${path}`);
       expect(
-        new Headers(options.headers).get("X-Lumora-Local-Profile-Id"),
+        new Headers(options.headers).get("X-NoQuitLingo-Local-Profile-Id"),
       ).toBe("profile-cursor");
       expect(JSON.parse(String(options.body))).toMatchObject({
         position_seconds: 20,

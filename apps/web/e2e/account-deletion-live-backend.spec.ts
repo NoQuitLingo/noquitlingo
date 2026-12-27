@@ -6,7 +6,7 @@ import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
 import { uploadReadingBook } from "./helpers/managedReading";
 
 // Real local FastAPI, SQL and file storage; never point at a personal backend.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(!root, "Run the Python-owned local backend fixture");
 test.use({ trace: "off", video: "off", screenshot: "off" });
 test.setTimeout(180_000);
@@ -24,7 +24,7 @@ async function signIn(
 async function localCounts(page: Page, scope: string) {
   return page.evaluate(async (scope) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("lumoralingo-client-data");
+      const request = indexedDB.open("noquitlingo-client-data");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });

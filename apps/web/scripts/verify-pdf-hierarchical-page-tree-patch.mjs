@@ -86,7 +86,7 @@ export const verifyPdfHierarchicalPageTreePatch = async () => {
       disableStream: true,
       disableAutoFetch: true,
       rangeChunkSize: 512,
-      lumoraVerifiedPageTree: policy,
+      noQuitLingoVerifiedPageTree: policy,
       verbosity: 0,
     });
     try {

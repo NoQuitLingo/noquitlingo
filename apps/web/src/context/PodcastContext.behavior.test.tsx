@@ -1,19 +1,19 @@
 import { act, render, screen } from "@testing-library/react";
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
-import { authService } from "@lumoralingo/api";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
+import { authService } from "@noquitlingo/api";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { useEffect } from "react";
 import type { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
-vi.mock("@lumoralingo/shared/client-policy", async (importOriginal) => ({
+vi.mock("@noquitlingo/shared/client-policy", async (importOriginal) => ({
   ...(await importOriginal<
-    typeof import("@lumoralingo/shared/client-policy")
+    typeof import("@noquitlingo/shared/client-policy")
   >()),
   useClientCapabilities: () => ({
     features: {
@@ -115,8 +115,8 @@ vi.mock("../api/auth", async (original) => ({
         }),
 }));
 
-vi.mock("@lumoralingo/shared", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
+vi.mock("@noquitlingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/shared")>()),
   notifyContentProgressChanged: mocks.notifyContentProgressChanged,
 }));
 
@@ -719,7 +719,7 @@ describe("PodcastProvider playlist completion", () => {
   it("loads a newly completed transcript when downloaded episode metadata is stale", async () => {
     mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      audioUrl: "noquitlingo-media://local-audio/episode-1.mp3",
       source: "desktop-file",
     });
     mocks.getContentPlayerBundle.mockResolvedValueOnce({
@@ -770,7 +770,7 @@ describe("PodcastProvider playlist completion", () => {
 
   it("enables CORS before assigning a desktop stream used by Web Audio", async () => {
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      audioUrl: "noquitlingo-media://local-audio/episode-1.mp3",
       source: "desktop-file",
     });
 
@@ -797,7 +797,7 @@ describe("PodcastProvider playlist completion", () => {
       };
       mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
       mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-        audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+        audioUrl: "noquitlingo-media://local-audio/episode-1.mp3",
         source: "desktop-file",
       });
       mocks.getContentPlayerBundle.mockResolvedValueOnce({
@@ -851,7 +851,7 @@ describe("PodcastProvider playlist completion", () => {
     };
     mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      audioUrl: "noquitlingo-media://local-audio/episode-1.mp3",
       source: "desktop-file",
     });
     mocks.getContentPlayerBundle.mockResolvedValueOnce({
@@ -995,7 +995,7 @@ describe("PodcastProvider playlist completion", () => {
     };
     mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      audioUrl: "noquitlingo-media://local-audio/episode-1.mp3",
       source: "desktop-file",
     });
 
@@ -1029,7 +1029,7 @@ describe("PodcastProvider playlist completion", () => {
     let requestSignal: AbortSignal | undefined;
     mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      audioUrl: "noquitlingo-media://local-audio/episode-1.mp3",
       source: "desktop-file",
     });
     mocks.getContentPlayerBundle.mockImplementationOnce(
@@ -1730,7 +1730,7 @@ describe("PodcastProvider playlist completion", () => {
   });
 
   it("preserves a desktop policy failure through native errors and rejects stale media events", async () => {
-    const mediaUrl = "lumoralingo-podcast://audio/current";
+    const mediaUrl = "noquitlingo-podcast://audio/current";
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
       audioUrl: mediaUrl,
       source: "desktop-remote",
@@ -1740,7 +1740,7 @@ describe("PodcastProvider playlist completion", () => {
     const onFailure = mocks.onDesktopPodcastMediaFailure.mock.calls.at(-1)![0];
     act(() =>
       onFailure({
-        mediaUrl: "lumoralingo-podcast://audio/retired",
+        mediaUrl: "noquitlingo-podcast://audio/retired",
         errorCode: "insecure_audio_source",
       }),
     );

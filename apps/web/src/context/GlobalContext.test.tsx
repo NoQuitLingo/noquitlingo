@@ -10,9 +10,9 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route, Link } from "react-router-dom";
 import { FeatureRoute } from "../components/FeatureRoute";
-import { useSyncedPreferences } from "@lumoralingo/shared";
-import { useBetaOptInAvailable } from "@lumoralingo/shared/client-policy";
-import { preferencesApi } from "@lumoralingo/api";
+import { useSyncedPreferences } from "@noquitlingo/shared";
+import { useBetaOptInAvailable } from "@noquitlingo/shared/client-policy";
+import { preferencesApi } from "@noquitlingo/api";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -52,8 +52,8 @@ const contextMocks = vi.hoisted(() => ({
   patchDesktopSettingsSnapshot: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/shared", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
+vi.mock("@noquitlingo/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@noquitlingo/shared")>();
   return {
     ...actual,
     useSyncedPreferences: vi.fn(() => ({
@@ -63,7 +63,7 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
   };
 });
 
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@noquitlingo/shared/client-policy", () => ({
   useBetaOptInAvailable: vi.fn(),
   useClientPolicyReady: () => true,
 }));
@@ -188,8 +188,8 @@ describe("GlobalContext synced preferences", () => {
   });
 
   it("refreshes preferences when desktop runtime admission changes without changing the selected profile", async () => {
-    const actual = await vi.importActual<typeof import("@lumoralingo/shared")>(
-      "@lumoralingo/shared",
+    const actual = await vi.importActual<typeof import("@noquitlingo/shared")>(
+      "@noquitlingo/shared",
     );
     const mockedHook = vi.mocked(useSyncedPreferences);
     const previousImplementation = mockedHook.getMockImplementation()!;

@@ -4,7 +4,7 @@
 
 The limited-beta feedback form supports accounts on the operator's hosted service. On Mobile, Web, and Desktop it opens from **Settings → About → Send feedback**. About remains available when feedback is unavailable, including in Desktop Local-Only mode. Feedback is not a user inbox, reply channel, public ticket history, or email-app handoff.
 
-The hosted backend authenticates the active account, normalizes the selected images and relays to the dedicated feedback Worker in the sibling `../LumoraLingo-UptimeFlare` checkout. That Worker owns separate D1/private R2 storage. Cloudflare provisioning, private administrator review, production binding preservation and lifecycle activation are maintained in that repo's `docs/feedback.md`; monitor history is not feedback storage.
+The hosted backend authenticates the active account, normalizes the selected images and relays to the dedicated feedback Worker in the sibling `../NoQuitLingo-UptimeFlare` checkout (set `NOQUITLINGO_MONITOR_DIR` for a different feedback E2E checkout). That Worker owns separate D1/private R2 storage. Cloudflare provisioning, private administrator review, production binding preservation and lifecycle activation are maintained in that repo's `docs/feedback.md`; monitor history is not feedback storage.
 
 Enablement is server-owned: `FEEDBACK_ENABLED` defaults off. Admission additionally requires non-embedded mode, an exact HTTPS `/v1/feedback` relay URL and an independently generated server-only relay credential. Feedback is independent of `USAGE_ENFORCEMENT`: an official deployment can enable feedback without enabling hosted AI usage enforcement.
 

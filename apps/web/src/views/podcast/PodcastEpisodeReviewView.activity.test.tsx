@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

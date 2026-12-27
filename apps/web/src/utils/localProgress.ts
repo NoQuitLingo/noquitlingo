@@ -3,7 +3,7 @@
  * Handles high-frequency position saves and device identification.
  */
 
-import { authService, runWithRequestDeadline } from "@lumoralingo/api";
+import { authService, runWithRequestDeadline } from "@noquitlingo/api";
 import {
   createPodcastPositionStorage,
   type PodcastLocalPosition,
@@ -126,7 +126,10 @@ export async function savePositionLocal(
   position: number,
   playbackRate = 1.0,
   isFinished = false,
-  options: LocalProgressOptions & { periodic?: boolean; syncOnSave?: boolean } = {},
+  options: LocalProgressOptions & {
+    periodic?: boolean;
+    syncOnSave?: boolean;
+  } = {},
 ) {
   const scope = authService.getSessionScope();
   const isCurrent = authService.captureRuntimeGuard();

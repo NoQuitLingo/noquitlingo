@@ -7,7 +7,7 @@ import {
 } from "react-native";
 import { ChromeText as Text } from "../ui/ChromeText";
 import { Plus, RefreshCw, Search, X } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { spacingTokens } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -97,7 +97,11 @@ export function MobileLibraryToolbar({
               ]}
             >
               <Plus color={colors.text.muted} size={14} />
-              <Text numberOfLines={1} maxFontSizeMultiplier={1.6} style={styles.addButtonText}>
+              <Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.6}
+                style={styles.addButtonText}
+              >
                 {t("common:actions.add")}
               </Text>
             </StyledPressable>

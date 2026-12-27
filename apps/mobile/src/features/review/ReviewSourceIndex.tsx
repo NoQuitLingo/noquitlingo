@@ -33,9 +33,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Library, X } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { type ReviewWorkspaceSource } from "@lumoralingo/api";
-import { useReviewBrowseReadModel } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { type ReviewWorkspaceSource } from "@noquitlingo/api";
+import { useReviewBrowseReadModel } from "@noquitlingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { CachedCoverImage } from "../../components/CachedCoverImage";

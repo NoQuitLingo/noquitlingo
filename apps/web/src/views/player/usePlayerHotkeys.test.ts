@@ -209,6 +209,19 @@ describe("usePlayerHotkeys", () => {
     expect(params.audioActions.togglePlay).not.toHaveBeenCalled();
   });
 
+  it("keeps replay and navigation but not shared study shortcuts for private subtitles", () => {
+    const params = renderHotkeys({ studyActionsEnabled: false });
+    for (const key of ["s", "m", "b", "c", "j", "l"]) {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    }
+    expect(params.enterQuickJump).not.toHaveBeenCalled();
+    expect(params.handleMarkUnclearAtCurrentSentence).not.toHaveBeenCalled();
+    expect(params.handleSaveCurrentSentence).not.toHaveBeenCalled();
+    expect(params.handleClipCurrentMoment).not.toHaveBeenCalled();
+    expect(params.seekNextSentence).toHaveBeenCalledOnce();
+    expect(params.onToggleSegmentLoop).toHaveBeenCalledOnce();
+  });
+
   it("keeps every distinct rapid sentence-navigation tap", () => {
     const params = renderHotkeys();
     for (let index = 0; index < 3; index += 1) {

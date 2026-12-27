@@ -1,10 +1,10 @@
-import type { HighlightStateResponse } from "@lumoralingo/api";
+import type { HighlightStateResponse } from "@noquitlingo/api";
 
 import {
   canonicalizeText,
   isLearningLanguage,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 export interface EffectiveHighlightSets {
   learningLanguage?: LearningLanguage;

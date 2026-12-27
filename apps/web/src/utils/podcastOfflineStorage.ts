@@ -7,9 +7,9 @@ import {
   authService,
   AuthRuntimeChangedError,
   podcastApi,
-} from "@lumoralingo/api";
-import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
-import { assertSecurePodcastAudioUrl } from "@lumoralingo/shared/podcast-media";
+} from "@noquitlingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
+import { assertSecurePodcastAudioUrl } from "@noquitlingo/shared/podcast-media";
 import { resolveApiUrl } from "./backendEndpoint";
 import { reportWebActionFailure } from "./actionFailureReporting";
 import {
@@ -39,8 +39,8 @@ import {
 } from "./desktopAudioLibrary";
 
 const DESKTOP_LOCAL_PROFILE_STORAGE_KEY =
-  "lumoralingo:desktop-local-profile-id";
-const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
+  "noquitlingo:desktop-local-profile-id";
+const LOCAL_PROFILE_ID_HEADER = "X-NoQuitLingo-Local-Profile-Id";
 
 type ProgressCallback = (received: number, total: number) => void;
 
@@ -262,7 +262,7 @@ async function resolveDesktopEpisodeFileName(
 ): Promise<string> {
   const safeTitle = sanitizeFileName(episode.title) || "episode";
   const scopeDigest = await getDesktopAudioScopeDigest();
-  return `${episode.id}_${safeTitle}.lumora-${scopeDigest}.${inferAudioExtension(episode.audio_url)}`;
+  return `${episode.id}_${safeTitle}.noquitlingo-${scopeDigest}.${inferAudioExtension(episode.audio_url)}`;
 }
 
 function joinDesktopPath(basePath: string, fileName: string): string {

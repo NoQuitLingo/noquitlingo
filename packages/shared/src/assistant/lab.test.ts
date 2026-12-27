@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import * as api from "@lumoralingo/api";
+import * as api from "@noquitlingo/api";
 import { canUseLiveAssistant, createAssistantSession } from "./lab";
 import { AssistantLesson } from "./lesson";
 import {
@@ -100,7 +100,7 @@ it("only sends manual server checks to the advertised surface, without a model o
   await controller.runLocally(action, "fixture");
   await controller.runLocally(action, "api");
   expect(post.mock.calls.map(([path]) => path)).toEqual([
-    "/_fixture/assistant/v2/query",
+    "/api/_fixture/assistant/v2/query",
     "/api/assistant/v2/query",
   ]);
 });
@@ -256,8 +256,12 @@ it.each(["api", "fixture"] as const)(
     );
     expect(first.protocols).toEqual(
       fixture
-        ? ["lumora-assistant-lab-v2", "lumora-assistant-v2", "bearer.test"]
-        : ["lumora-assistant-v2", "bearer.test"],
+        ? [
+            "noquitlingo-assistant-lab-v2",
+            "noquitlingo-assistant-v2",
+            "bearer.test",
+          ]
+        : ["noquitlingo-assistant-v2", "bearer.test"],
     );
     const start = first.open();
     expect(start).toMatchObject({

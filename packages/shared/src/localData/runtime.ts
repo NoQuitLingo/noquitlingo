@@ -1,4 +1,4 @@
-import { runWithRequestDeadline } from "@lumoralingo/api";
+import { runWithRequestDeadline } from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
 import type { createFeatureRegistry } from "./registry";

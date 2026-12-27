@@ -1,10 +1,10 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getPodcastABLoopPointProblem,
   MIN_PODCAST_AB_LOOP_SECONDS,
   type AudioPlayerActions,
   type AudioPlayerState,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { X } from "lucide-react";
 import { formatTime } from "../content/renderers/audioContentRendererHelpers";
 import { ABLoopIcon } from "../ui/ABLoopIcon";

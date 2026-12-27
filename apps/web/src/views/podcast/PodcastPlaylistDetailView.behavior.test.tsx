@@ -7,10 +7,10 @@ import {
   authService,
   type PodcastPlaylist,
   type PodcastListCommand,
-} from "@lumoralingo/api";
-import { podcastPlaylistsLocalResource } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/api";
+import { podcastPlaylistsLocalResource } from "@noquitlingo/shared/local-data";
 import { projectedRecord } from "../../../../../packages/shared/src/localData/records";
-import type { ClientReadCache } from "@lumoralingo/shared/client-cache";
+import type { ClientReadCache } from "@noquitlingo/shared/client-cache";
 import { getPlaylistById } from "../../utils/podcastPlaylists";
 import {
   createPodcastBusinessFixture,
@@ -27,8 +27,8 @@ const mocks = vi.hoisted(() => ({
   apiPost: vi.fn(),
   listCommand: vi.fn(),
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: mocks.apiGet,
   apiPost: mocks.apiPost,
 }));

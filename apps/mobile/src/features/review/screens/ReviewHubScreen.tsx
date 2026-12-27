@@ -38,7 +38,7 @@ import {
   type ReviewWorkspaceScope,
   type ReviewWorkspaceSource,
   type ReviewWorkspaceUnit,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   getPodcastReviewClipId,
   parseReviewBrowseLocation,
@@ -50,9 +50,9 @@ import {
   useReviewBrowseCheckpoint,
   useCacheAdmission,
   type ReviewBrowseLocation,
-} from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { message as describeMessage } from "@lumoralingo/i18n";
+} from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
 import {
   BookOpen,
   Headphones,
@@ -71,7 +71,10 @@ import {
   type PodcastClipUploadStatus,
 } from "../ReviewPodcastUploadStatus";
 import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
-import { MobileTabScreen, useTabScrollPadding } from "../../../navigation/MobileTabScreen";
+import {
+  MobileTabScreen,
+  useTabScrollPadding,
+} from "../../../navigation/MobileTabScreen";
 import { mobileRoutes } from "../../../navigation/routes";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
@@ -340,7 +343,9 @@ const UnitRow = memo(function UnitRow({
         accessibilityRole="button"
         accessibilityLabel={title}
         accessibilityHint={
-          unresolved ? t("learning:reviewWorkspace.unresolvedMessage") : undefined
+          unresolved
+            ? t("learning:reviewWorkspace.unresolvedMessage")
+            : undefined
         }
         accessibilityState={unresolved ? { expanded, disabled } : { disabled }}
         accessibilityValue={{

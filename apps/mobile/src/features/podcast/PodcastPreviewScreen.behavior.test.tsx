@@ -45,7 +45,7 @@ const previewData = {
   ],
 };
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   useFavoriteEpisodeIds: () => ({ ids: fixture.favoriteIds }),
   usePodcastMutations: () => ({
     addFavorite: fixture.addFavorite,

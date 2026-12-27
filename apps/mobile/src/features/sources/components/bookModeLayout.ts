@@ -1,4 +1,4 @@
-import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
+import type { SourceShelfItem, SourceType } from "@noquitlingo/api";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import { spacingTokens } from "../../../styles/tokens";
 

@@ -9,8 +9,8 @@ import {
   message as describeMessage,
   type MessageDescriptor,
   type MessageKey,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   Volume2,
   VolumeX,

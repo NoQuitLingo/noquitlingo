@@ -1,5 +1,5 @@
 import { View, Text, ScrollView, ActivityIndicator } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import DictionaryResults from "./DictionaryResults";
 import { useMobileTheme } from "../theme/mobileThemeContext";
 

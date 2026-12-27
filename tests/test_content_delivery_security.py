@@ -316,7 +316,7 @@ def test_public_key_alone_verifies_complete_immutable_ticket(security):
     assert json.loads(decode(header)) == {
         "alg": "EdDSA",
         "kid": public["kid"],
-        "typ": "lumora-delivery+jwt",
+        "typ": "noquitlingo-delivery+jwt",
     }
     Ed25519PublicKey.from_public_bytes(raw_key).verify(
         decode(signature), f"{header}.{payload}".encode("ascii")

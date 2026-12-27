@@ -7,7 +7,7 @@ export const clientReadQueryMeta = (
   domain: CacheDomain,
   shape: "live" | "single" | "infinite" = "live",
 ) => ({
-  lumoraClientRead: { scope, domain, shape },
+  noQuitLingoClientRead: { scope, domain, shape },
 });
 
 /** Mounted hooks coordinate their own visible reset/denial. This app-level
@@ -20,8 +20,8 @@ export function bindClientReadQueryCache(
   return cache.subscribe((change) => {
     client.removeQueries({
       predicate: (query) => {
-        const meta = query.meta?.lumoraClientRead as
-          | ReturnType<typeof clientReadQueryMeta>["lumoraClientRead"]
+        const meta = query.meta?.noQuitLingoClientRead as
+          | ReturnType<typeof clientReadQueryMeta>["noQuitLingoClientRead"]
           | undefined;
         if (!meta) return false;
         if (change.kind === "scope") return meta.scope !== change.scope;

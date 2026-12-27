@@ -1,5 +1,5 @@
-import type { components } from "@lumoralingo/api";
-import { resolveContentLanguage } from "@lumoralingo/language-core";
+import type { components } from "@noquitlingo/api";
+import { resolveContentLanguage } from "@noquitlingo/language-core";
 import { getMathImageCompanion } from "../../utils/mathImageCompanion";
 import { SOURCE_TEXT_ALIGNS } from "../../utils/sourceTextLayout";
 import { fetchConditionalCacheJson } from "../conditionalJson";

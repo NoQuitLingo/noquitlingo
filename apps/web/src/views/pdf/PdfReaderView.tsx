@@ -7,9 +7,9 @@ import {
   useState,
   type ComponentProps,
 } from "react";
-import { authService } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -26,18 +26,19 @@ import {
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
-import { lexicalFields, materialLanguage } from "@lumoralingo/language-core";
-import { getVisualReaderNotice, type LookupOrigin } from "@lumoralingo/shared";
+import { lexicalFields, materialLanguage } from "@noquitlingo/language-core";
+import { getVisualReaderNotice, type LookupOrigin } from "@noquitlingo/shared";
 import {
   refreshCapabilitiesOnRejection,
   useClientCapabilities,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
+import { PdfHighlightDeleteDialog } from "./PdfHighlightDeleteDialog";
 import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 import {
   createVisualTextRegionActivityContribution,
   pdfActivity,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import AppTopNav from "../../components/layout/AppTopNav";
 import CachedImage from "../../components/CachedImage";
@@ -85,7 +86,7 @@ import {
 } from "./usePdfContinuousNavigation";
 import { usePdfDocumentResource } from "./usePdfDocumentResource";
 import { waitForPdfOcrTerminal } from "./pdfOcrPolling";
-import { useOcrReadRefresh } from "@lumoralingo/shared";
+import { useOcrReadRefresh } from "@noquitlingo/shared";
 import { getWebClientCache } from "../../lib/webClientCache";
 import {
   reportWebActionFailure,
@@ -394,7 +395,7 @@ export default function PdfReaderView() {
       writeFailure,
       annotationIssue,
       annotationReadError,
-      pendingDeleteHighlightId,
+      pendingDeletion,
       savedHighlights,
       savedHighlightsByPage,
       overlappingHighlightIds,
@@ -409,7 +410,7 @@ export default function PdfReaderView() {
       createHighlight: handleCreateHighlight,
       removeHighlights: handleRemoveHighlights,
       deleteHighlight: handlePanelDeleteHighlight,
-      setPendingDeleteHighlight: setPendingDeleteHighlightId,
+      setPendingDeletion,
     },
   } = usePdfAnnotations({
     sourceId,
@@ -958,7 +959,12 @@ export default function PdfReaderView() {
         {overlappingHighlightIds.length > 0 ? (
           <button
             type="button"
-            onClick={() => void handleRemoveHighlights()}
+            onClick={() =>
+              setPendingDeletion({
+                ids: overlappingHighlightIds,
+                fromSelection: true,
+              })
+            }
             aria-label={t("content:pdf.removeHighlight")}
             className="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-surface-canvas"
           >
@@ -1162,7 +1168,19 @@ export default function PdfReaderView() {
   ) : null;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--noquitlingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary">
+      {pendingDeletion && (
+        <PdfHighlightDeleteDialog
+          ids={pendingDeletion.ids}
+          highlights={savedHighlights}
+          onClose={() => setPendingDeletion(null)}
+          onConfirm={() => {
+            if (pendingDeletion.fromSelection)
+              void handleRemoveHighlights(pendingDeletion.ids);
+            else void handlePanelDeleteHighlight(pendingDeletion.ids[0]);
+          }}
+        />
+      )}
       <PageProgressChoice
         conflict={reader.data.progressConflict}
         onChoose={async (choice) => {
@@ -1473,7 +1491,6 @@ export default function PdfReaderView() {
                   aria-label={t("content:pdf.closeHighlights")}
                   aria-expanded="true"
                   onClick={() => {
-                    setPendingDeleteHighlightId(null);
                     setHighlightsOpen(false);
                   }}
                   className="inline-flex h-8 w-8 items-center justify-center rounded-full text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
@@ -1507,7 +1524,6 @@ export default function PdfReaderView() {
                                 ),
                               })}
                               onClick={() => {
-                                setPendingDeleteHighlightId(null);
                                 jumpToPageFromPanel(highlight.pageIndex);
                               }}
                               className="flex w-full items-start gap-2 rounded px-2 py-1.5 text-start text-xs font-semibold text-text-secondary hover:text-text-primary"
@@ -1527,50 +1543,20 @@ export default function PdfReaderView() {
                             <PdfAnnotationStatus status={highlight.status} />
                             <button
                               type="button"
-                              aria-label={
-                                pendingDeleteHighlightId === highlight.id
-                                  ? t(
-                                      "content:pdf.confirmDeleteHighlightA11y",
-                                      { id: highlight.id },
-                                    )
-                                  : t("content:pdf.deleteHighlightA11y", {
-                                      id: highlight.id,
-                                    })
-                              }
-                              title={
-                                pendingDeleteHighlightId === highlight.id
-                                  ? t("content:pdf.confirmDelete")
-                                  : t("content:pdf.deleteHighlight")
-                              }
+                              aria-label={t("content:pdf.deleteHighlightA11y", {
+                                id: highlight.id,
+                              })}
+                              title={t("content:pdf.deleteHighlight")}
                               onClick={(event) => {
                                 event.stopPropagation();
-                                if (pendingDeleteHighlightId === highlight.id) {
-                                  void handlePanelDeleteHighlight(highlight.id);
-                                  return;
-                                }
-                                setPendingDeleteHighlightId(highlight.id);
+                                setPendingDeletion({
+                                  ids: [highlight.id],
+                                  fromSelection: false,
+                                });
                               }}
                               className="absolute end-0 top-0 inline-flex h-9 w-9 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-cardHover hover:text-status-error-fg"
                             >
-                              <span
-                                className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
-                                  pendingDeleteHighlightId === highlight.id
-                                    ? "border-status-error-fg/30 bg-status-error-fg/10 text-status-error-fg"
-                                    : "border-transparent"
-                                }`}
-                              >
-                                {pendingDeleteHighlightId === highlight.id ? (
-                                  <Trash2
-                                    aria-hidden="true"
-                                    className="h-3.5 w-3.5"
-                                  />
-                                ) : (
-                                  <X
-                                    aria-hidden="true"
-                                    className="h-3.5 w-3.5"
-                                  />
-                                )}
-                              </span>
+                              <X aria-hidden="true" className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         ))}

@@ -1,4 +1,4 @@
-import { createI18nRuntime, isSupportedUiLocale } from "@lumoralingo/i18n";
+import { createI18nRuntime, isSupportedUiLocale } from "@noquitlingo/i18n";
 
 import { initializeRecoveryController } from "./recoveryController";
 

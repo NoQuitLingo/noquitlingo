@@ -8,7 +8,7 @@ import {
   useLayoutEffect,
 } from "react";
 import type { QueryClient } from "@tanstack/react-query";
-import type { LocalSourceLibrarySource } from "@lumoralingo/api";
+import type { LocalSourceLibrarySource } from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { sourceLibraryStateResource } from "../clientCache/resources/sourceLibrary";

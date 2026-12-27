@@ -3,7 +3,7 @@ import {
   type RealtimeCaptionClientCallbacks,
   type RealtimeDictationCaptureAdapter,
   type RealtimeDictationPhase,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useAiFeaturePermission } from "../hooks/useAiPermissions";
 import { useDeferDesktopUpdate } from "../context/desktopUpdates";

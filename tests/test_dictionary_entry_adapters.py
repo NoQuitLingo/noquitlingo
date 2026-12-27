@@ -1,16 +1,16 @@
 from __future__ import annotations
 
-from lumoralingo_dictionary.adapters import (
+from noquitlingo_dictionary.adapters import (
     collins_word_to_entry,
     ldoce_word_to_entry,
 )
-from lumoralingo_dictionary.schemas.collins import (
+from noquitlingo_dictionary.schemas.collins import (
     CollinsEntry,
     CollinsExample,
     CollinsSense,
     CollinsWord,
 )
-from lumoralingo_dictionary.schemas.ldoce import (
+from noquitlingo_dictionary.schemas.ldoce import (
     LDOCEEntry,
     LDOCEExample,
     LDOCEExtraExample,

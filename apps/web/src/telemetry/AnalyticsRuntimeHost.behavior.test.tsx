@@ -1,6 +1,6 @@
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { UsageAnalytics } from "@lumoralingo/shared/telemetry";
+import { UsageAnalytics } from "@noquitlingo/shared/telemetry";
 import { AnalyticsRuntimeHost } from "./AnalyticsRuntimeHost";
 import { webUsageActivity } from "./invitationActivity";
 
@@ -143,12 +143,12 @@ describe("optional web runtime admission", () => {
     act(() =>
       window.dispatchEvent(
         new StorageEvent("storage", {
-          key: "lumora:analytics:consent:v1:test",
+          key: "noquitlingo:analytics:consent:v1:test",
         }),
       ),
     );
     expect(h.runtime.consent.synchronizeStoredDecision).toHaveBeenCalledWith(
-      "lumora:analytics:consent:v1:test",
+      "noquitlingo:analytics:consent:v1:test",
     );
     const retired = h.runtime.leave.mock.calls.length;
     act(() => {
@@ -247,7 +247,7 @@ describe("optional web runtime admission", () => {
       foreground.interact();
       runtime.invitation.checkpoint();
       expect(
-        JSON.parse(values.get("lumora:analytics:invitation:v1")!).activeMs,
+        JSON.parse(values.get("noquitlingo:analytics:invitation:v1")!).activeMs,
       ).toBe(20_000);
     } finally {
       foreground.dispose();

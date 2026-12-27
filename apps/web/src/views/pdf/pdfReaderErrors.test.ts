@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import { message as describeMessage } from "@noquitlingo/i18n";
 
 import { classifyPdfReaderError } from "./pdfReaderErrors";
 

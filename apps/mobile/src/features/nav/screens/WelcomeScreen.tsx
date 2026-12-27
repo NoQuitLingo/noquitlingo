@@ -1,4 +1,4 @@
-import { useCacheAdmission } from "@lumoralingo/shared";
+import { useCacheAdmission } from "@noquitlingo/shared";
 import { useIsFocused, useRouter } from "expo-router";
 import { ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";

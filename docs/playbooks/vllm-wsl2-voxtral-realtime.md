@@ -67,7 +67,7 @@ Expected WebSocket flow:
 The `session.update` event is required before commit; otherwise the server returns `model_not_validated`.
 
 ```json
-{"type":"session.update","model":"mistralai/Voxtral-Mini-4B-Realtime-2602"}
+{ "type": "session.update", "model": "mistralai/Voxtral-Mini-4B-Realtime-2602" }
 ```
 
 Audio payload contract:
@@ -82,7 +82,7 @@ transport: base64 string in the JSON `audio` field
 
 Do not send a whole `.wav`, `.mp3`, `.m4a`, or browser `webm/opus` blob directly. Decode/resample it first to raw `PCM16 / 16kHz / mono`, then base64 encode the raw PCM bytes.
 
-Minimal file transcription smoke test from Windows:
+Minimal file transcription smoke test from the repository root on Windows:
 
 ```python
 import asyncio
@@ -95,7 +95,7 @@ import websockets
 
 MODEL = "mistralai/Voxtral-Mini-4B-Realtime-2602"
 URI = "ws://127.0.0.1:8001/v1/realtime"
-WAV = r"C:\work\lumoralingo\tests\verification\reference.wav"
+WAV = "tests/verification/reference.wav"
 
 with wave.open(WAV, "rb") as f:
     channels = f.getnchannels()

@@ -71,7 +71,7 @@ from tests.helpers.library_runtime import library_database  # noqa: F401
 
 pytestmark = pytest.mark.integration
 CORE = "/api/content/reading/core"
-ACCEPT = {"X-Lumora-Accept-Delivery": "v3"}
+ACCEPT = {"X-NoQuitLingo-Accept-Delivery": "v3"}
 
 
 def extent(resource):
@@ -275,7 +275,7 @@ async def negotiate(book, index=0, *, user=0, include=True, requested=None, owne
     assert response is not None
     assert response.status_code == 200
     assert_private(response)
-    assert response.media_type == "application/vnd.lumora.chapter-delivery+json"
+    assert response.media_type == "application/vnd.noquitlingo.chapter-delivery+json"
     return json.loads(response.body)
 
 
@@ -488,7 +488,7 @@ async def test_server_matches_frozen_ordinary_core_and_hashes_complete_body_befo
     )
     result = resolved(negotiated)
     assert negotiated.headers["content-type"].startswith(
-        "application/vnd.lumora.chapter-delivery+json"
+        "application/vnd.noquitlingo.chapter-delivery+json"
     )
     await assert_chapter_ticket(book, result)
     assert_shared_context_reads(book)
@@ -518,7 +518,7 @@ async def test_server_matches_frozen_ordinary_core_and_hashes_complete_body_befo
         assert conditional.status_code == 304 and not conditional.content
     for headers in (
         {},
-        {"X-Lumora-Delivery-Service": "removed-callback-credential"},
+        {"X-NoQuitLingo-Delivery-Service": "removed-callback-credential"},
         {"Authorization": "Bearer " + result["read"]["capability"]},
     ):
         denied = await rt.client.get(result["server"]["url"], headers=headers)

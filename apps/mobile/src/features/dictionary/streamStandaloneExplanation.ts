@@ -8,7 +8,7 @@ import {
   type FetchImplementation,
   type StandaloneLookupExplainRequest,
   type StandaloneLookupExplainResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 const STREAM_WORK_BUDGET_MS = 8;
 const STREAM_READS_PER_TURN = 32;

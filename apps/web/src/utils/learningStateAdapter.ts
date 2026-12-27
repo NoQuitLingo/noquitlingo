@@ -1,4 +1,4 @@
-import { reviewApi, type SetLexicalMasteryRequest } from "@lumoralingo/api";
+import { reviewApi, type SetLexicalMasteryRequest } from "@noquitlingo/api";
 import { setLexicalMastery as requestLexicalMastery } from "../api/client";
 export {
   getVocabularyLookupLogs,

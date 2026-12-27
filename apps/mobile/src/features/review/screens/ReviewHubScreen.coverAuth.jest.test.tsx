@@ -25,14 +25,14 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
-import { reviewWorkspaceResource } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
+import { reviewWorkspaceResource } from "@noquitlingo/shared/local-data";
 import {
   authService,
   type ReviewWorkspaceBook,
   type ReviewWorkspaceUnit,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import ReviewHubScreen from "./ReviewHubScreen";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
 import { createConsumerLocalDataFixture } from "../../../test/consumerLocalDataFixture";
@@ -52,8 +52,8 @@ const mockHub = {
 let mockCache: ClientReadCache;
 let queries: ReturnType<typeof createClientReadQueryClient>;
 let local: Awaited<ReturnType<typeof createConsumerLocalDataFixture>>;
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   authFetch: (...args: unknown[]) => mockHub.request(...args),
 }));
 jest.mock("../../../lib/mobileClientCache", () => ({

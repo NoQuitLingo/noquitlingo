@@ -1,4 +1,4 @@
-import type { SourceTextAlign } from "@lumoralingo/shared";
+import type { SourceTextAlign } from "@noquitlingo/shared";
 
 const textStyles = {
   left: { textAlign: "left" as const },

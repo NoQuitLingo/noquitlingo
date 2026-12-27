@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { useSettingsStore } from "@lumoralingo/store";
+import { useSettingsStore } from "@noquitlingo/store";
 import {
   DEFAULT_EXPLANATION_LOCALE,
   useSentenceHelp,
   type SentenceHelpSelection,
   type SentenceHelpTarget,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import {

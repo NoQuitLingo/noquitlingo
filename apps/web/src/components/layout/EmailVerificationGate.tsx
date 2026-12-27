@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useAuth } from "../../context/AuthContext";
 import { getAuthSessionScope } from "../../api/auth";
 import { EmailVerificationCard } from "./EmailVerificationCard";
@@ -6,9 +6,7 @@ import { useOptionalToast } from "../ui/Toast";
 import { AuthPageFrame } from "./AuthPageFrame";
 
 /** Verification-only sessions never mount the requested learning subtree. */
-export function EmailVerificationGate({
-  compact = false,
-}: { compact?: boolean } = {}) {
+export function EmailVerificationGate() {
   const { t } = useI18n();
   const auth = useAuth();
   const toast = useOptionalToast();
@@ -18,23 +16,21 @@ export function EmailVerificationGate({
       toast?.addToast(t("auth:account.errors.logoutMessage"), "error");
     });
   };
-  const content =
-    auth?.user && scope ? (
-      <EmailVerificationCard
-        scope={scope}
-        email={auth.user.email ?? ""}
-        verified={auth.user.is_verified === true}
-        required
-        headingAs={compact ? "h2" : "h1"}
-        onBackToSignIn={compact ? undefined : backToSignIn}
-        onVerified={auth.revalidateUserProfile}
-      />
-    ) : (
-      <p role="status">{t("common:status.loading")}</p>
-    );
-  return compact ? (
-    <div className="min-w-0 space-y-2">{content}</div>
-  ) : (
-    <AuthPageFrame>{content}</AuthPageFrame>
+  return (
+    <AuthPageFrame>
+      {auth?.user && scope ? (
+        <EmailVerificationCard
+          scope={scope}
+          email={auth.user.email ?? ""}
+          verified={auth.user.is_verified === true}
+          required
+          headingAs="h1"
+          onBackToSignIn={backToSignIn}
+          onVerified={auth.revalidateUserProfile}
+        />
+      ) : (
+        <p role="status">{t("common:status.loading")}</p>
+      )}
+    </AuthPageFrame>
   );
 }

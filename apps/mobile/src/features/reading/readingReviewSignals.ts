@@ -2,7 +2,7 @@ import type {
   AddReadingReviewSignalInput,
   ReadingReviewSignalMap,
   ReadingReviewSignalPayload,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type { ReadingLookupItem } from "./lookupItems";
 
 export {
@@ -10,7 +10,7 @@ export {
   getReadingReviewSignalKey,
   removeReadingReviewSignal,
   replaceReadingReviewSignal,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 export type {
   AddReadingReviewSignalInput,
   ReadingReviewSignalMap,

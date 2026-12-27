@@ -43,7 +43,7 @@ read caching is explicit through
 [Client Read Cache](client-read-cache.md).
 
 ```typescript
-import { apiGet, apiPost, authFetch, ApiError } from "@lumoralingo/api";
+import { apiGet, apiPost, authFetch, ApiError } from "@noquitlingo/api";
 
 const profile = await apiGet<UserProfile>("/api/auth/me");
 const created = await apiPost<Item>("/api/items", input);
@@ -104,7 +104,7 @@ flowchart LR
     Check -->|Allowed| Run["Run action"]
 ```
 
-Read `useClientCapabilities()` from `@lumoralingo/shared/client-policy`, or
+Read `useClientCapabilities()` from `@noquitlingo/shared/client-policy`, or
 `ensureClientCapabilities()` outside React. Only `features.<name>.state ===
 "available"` offers an action. Missing, null and unknown features do not.
 `locked` is reserved for explicit restrictions, not failed reads. The UI

@@ -1,15 +1,15 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import {
   contentReviewApi,
   isLearningSessionId,
   type LearningVersion,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { AlertTriangle } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";

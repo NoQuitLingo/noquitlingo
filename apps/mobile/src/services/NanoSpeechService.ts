@@ -11,27 +11,27 @@ import {
   type NanoArtifactId,
   type NanoModelId,
   type NanoVoiceId,
-} from "@lumoralingo/shared/speech/nano/catalog";
+} from "@noquitlingo/shared/speech/nano/catalog";
 import {
   NanoPreparationController,
   createNanoProgressTracker,
   withNanoDownloadFallback,
   type NanoPreparationPhase,
-} from "@lumoralingo/shared/speech/nano/preparation";
+} from "@noquitlingo/shared/speech/nano/preparation";
 import type {
   NanoSpeechEngine,
   NanoRuntime,
   NanoInferenceSession,
   NanoTensor,
-} from "@lumoralingo/shared/speech/nano";
+} from "@noquitlingo/shared/speech/nano";
 
 const artifactIds = Object.keys(NANO_ARTIFACTS) as NanoArtifactId[];
 const sessions = new Map<NanoModelId, Promise<NanoInferenceSession>>();
 let sharedModule: Promise<
-  typeof import("@lumoralingo/shared/speech/nano")
+  typeof import("@noquitlingo/shared/speech/nano")
 > | null = null;
 const shared = () =>
-  (sharedModule ??= import("@lumoralingo/shared/speech/nano"));
+  (sharedModule ??= import("@noquitlingo/shared/speech/nano"));
 let engineJob: Promise<NanoSpeechEngine> | null = null;
 let readerWarmupAttempted = false;
 let temporaryId = 0;

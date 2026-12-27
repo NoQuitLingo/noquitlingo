@@ -7,14 +7,13 @@
 
 import { AppState, AppStateStatus } from "react-native";
 import { getLocales } from "expo-localization";
-import { resolveInitialExplanationLocale } from "@lumoralingo/i18n";
+import { resolveInitialExplanationLocale } from "@noquitlingo/i18n";
 import {
   beginLoginAccountAttempt as beginSharedLoginAccountAttempt,
   createAccountAwareTokenStorage,
   extractSyncableSettings,
   preferenceJournal,
   type PreferenceJournal,
-  migrateLegacySingleAccount,
   normalizeBackendOrigin,
   readAccountRegistry,
   resolveVerifiedAccountOwner,
@@ -24,22 +23,19 @@ import {
   setPlatformAdapter,
   type AccountRegistry,
   type LoginAccountAttempt,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   authService,
   AuthRuntimeChangedError,
   preferencesApi,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   setStorageAdapter,
   useAuthStore,
   useSettingsStore,
   waitForSettingsStoreHydration,
-} from "@lumoralingo/store";
-import {
-  LEGACY_MOBILE_API_ORIGIN,
-  resolveSignInServer,
-} from "../features/auth/signInServer";
+} from "@noquitlingo/store";
+import { resolveSignInServer } from "../features/auth/signInServer";
 export { detectExpoApiBaseUrl } from "../features/auth/signInServer";
 import {
   getActiveMobilePersistenceScope,
@@ -55,8 +51,8 @@ import { mobileStorageAsync } from "./mmkvStorage";
 import { flushPendingPreviewDiagnostics } from "../features/diagnostics/previewDiagnostics";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 import { getResolvedMobileUiLocale } from "../i18n/mobileI18n";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
-import { setVerificationOnlyClientScope } from "@lumoralingo/shared/client-policy";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
+import { setVerificationOnlyClientScope } from "@noquitlingo/shared/client-policy";
 import { getMobileClientCache } from "./mobileClientCache";
 import { bindPodcastPlaybackCacheOwner } from "../features/podcast/podcastPlaybackCache";
 import {
@@ -64,7 +60,7 @@ import {
   STARTUP_TIMELINE_ENABLED,
 } from "../features/diagnostics/startupTimeline";
 import { mobileAudioOwnership } from "../services/MobileAudioOwnership";
-import { removeAudiobookBackgroundTasksForOwner } from "@lumoralingo/shared/current-activity";
+import { removeAudiobookBackgroundTasksForOwner } from "@noquitlingo/shared/current-activity";
 import {
   holdNativeLookupProjection,
   refreshNativeLookupProjection,
@@ -76,7 +72,6 @@ type BackendOverrideSettingsLike = {
   backendBaseUrl?: string;
 };
 
-const SETTINGS_STORAGE_KEY = "lumoralingo-settings";
 const mobileStorageAdapter = mobileStorageAsync;
 
 function createPlatformRuntime() {
@@ -87,7 +82,6 @@ function createPlatformRuntime() {
     storage: mobileStorageAdapter,
     tokenStorage: createAccountAwareTokenStorage(mobileStorageAdapter),
     initialized: false,
-    accountMigration: null as Promise<void> | null,
     disposed: false,
     subscriptions: [] as Array<() => void>,
     settingsStoreUnsubscribe: null as (() => void) | null,
@@ -109,9 +103,11 @@ function createPlatformRuntime() {
 // Fast Refresh can re-evaluate this module while auth/store singletons survive.
 // Keep their adapter, subscriptions and routing epochs in the same JS lifetime.
 const runtimeHost = globalThis as typeof globalThis & {
-  __lumoraMobilePlatformRuntimeV1?: ReturnType<typeof createPlatformRuntime>;
+  __noQuitLingoMobilePlatformRuntimeV1?: ReturnType<
+    typeof createPlatformRuntime
+  >;
 };
-const previousRuntime = runtimeHost.__lumoraMobilePlatformRuntimeV1;
+const previousRuntime = runtimeHost.__noQuitLingoMobilePlatformRuntimeV1;
 if (
   previousRuntime &&
   (previousRuntime.authService !== authService ||
@@ -131,7 +127,8 @@ if (
 const runtime =
   previousRuntime && !previousRuntime.disposed
     ? previousRuntime
-    : (runtimeHost.__lumoraMobilePlatformRuntimeV1 = createPlatformRuntime());
+    : (runtimeHost.__noQuitLingoMobilePlatformRuntimeV1 =
+        createPlatformRuntime());
 
 type MobileAccountScope = {
   id: string;
@@ -399,36 +396,6 @@ export function shouldSyncApiBaseUrlForSettingsChange({
   return nextBackendSettingsKey;
 }
 
-async function resolveLegacyBackendOriginFromStorage(): Promise<string> {
-  const raw = await mobileStorageAdapter.getItem(SETTINGS_STORAGE_KEY);
-  const settings = raw
-    ? (JSON.parse(raw) as { state?: BackendOverrideSettingsLike })?.state
-    : null;
-  // Unlike new input, an existing deployment may have a mount path. Never
-  // guess a different host for the legacy credentials if the override is invalid.
-  return settings?.backendOverrideEnabled
-    ? normalizeBackendOrigin(settings.backendBaseUrl ?? "")
-    : LEGACY_MOBILE_API_ORIGIN;
-}
-
-function ensureAccountMigration(): Promise<void> {
-  // Adapter hydration and the root auth bootstrap can race. Neither may bind
-  // the new default while unscoped legacy credentials are still readable.
-  runtime.accountMigration ??= migrateLegacySingleAccount(
-    mobileStorageAdapter,
-    {
-      defaultBackendOrigin: LEGACY_MOBILE_API_ORIGIN,
-      resolveLegacyBackendOrigin: resolveLegacyBackendOriginFromStorage,
-    },
-  )
-    .then(() => undefined)
-    .catch((error) => {
-      runtime.accountMigration = null;
-      throw error;
-    });
-  return runtime.accountMigration;
-}
-
 async function syncApiBaseUrlFromRuntime(
   settings: BackendOverrideSettingsLike = useSettingsStore.getState(),
 ): Promise<string> {
@@ -486,10 +453,7 @@ async function suspendMobileAuthRuntime() {
 }
 
 export async function initializeAuthRuntimeFromStorage(): Promise<string> {
-  await Promise.all([
-    ensureAccountMigration(),
-    waitForSettingsStoreHydration(),
-  ]);
+  await waitForSettingsStoreHydration();
   ensureMobileInitialExplanationLocale();
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
@@ -742,7 +706,7 @@ export function initializePlatformAdapters() {
 
   // 3. Hydrate device settings before subscribing, so startup hydration is
   // never mistaken for a user-authored synced preference change.
-  void Promise.all([ensureAccountMigration(), waitForSettingsStoreHydration()])
+  void waitForSettingsStoreHydration()
     .then(() => {
       if (runtime.disposed) return;
       ensureMobileInitialExplanationLocale();

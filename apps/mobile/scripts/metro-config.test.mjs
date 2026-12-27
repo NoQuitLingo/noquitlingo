@@ -93,7 +93,7 @@ describe("mobile Metro config", () => {
     const hash = (data, encoding = "hex") =>
       createHash("sha256").update(data).digest(encoding);
     const [size, digest, ...ranges] = shell
-      .match(/^<!--lumora-pdf-v1:([^>]+)-->/)[1]
+      .match(/^<!--noquitlingo-pdf-v1:([^>]+)-->/)[1]
       .split(":");
     expect([Number(size), digest]).toEqual([bytes.length, hash(bytes)]);
     expect(ranges).toHaveLength(6);
@@ -109,10 +109,10 @@ describe("mobile Metro config", () => {
       const encoded = files.toString("ascii", offset, offset + length);
       expect(hash(Buffer.from(encoded, "base64")), name).toBe(expected.sha256);
     }
-    const prefix = `https://appassets.androidplatform.net/lumora-pdf/${digest}/`;
+    const prefix = `https://appassets.androidplatform.net/noquitlingo-pdf/${digest}/`;
     const scripts = [
       ...shell.matchAll(
-        /<script type="application\/x-lumora-pdf"([^>]*)>([^]*?)<\/script>/g,
+        /<script type="application\/x-noquitlingo-pdf"([^>]*)>([^]*?)<\/script>/g,
       ),
     ];
     expect(scripts).toHaveLength(2);

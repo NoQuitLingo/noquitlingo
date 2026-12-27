@@ -7,8 +7,8 @@ import {
   renderRouter,
   waitFor,
 } from "expo-router/testing-library";
-import { usePodcastStore } from "@lumoralingo/store";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import { usePodcastStore } from "@noquitlingo/store";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 import PodcastLayout from "../../app/podcast/_layout";
 import PlayerBar from "../components/PlayerBar";

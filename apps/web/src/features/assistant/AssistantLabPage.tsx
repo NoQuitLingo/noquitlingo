@@ -36,13 +36,13 @@ import {
   type CameraGroup,
   type ToolUse,
   type View as AssistantView,
-} from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/shared/assistant";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   useClientCapabilities,
   useContinuingClientOffer,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useAuth } from "../../context/AuthContext";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
@@ -439,7 +439,7 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
   return (
     <main
       aria-label={t("settings:liveAssistant.lab.title")}
-      className="fixed inset-x-0 bottom-0 top-[max(var(--lumoralingo-titlebar-height,0px),env(safe-area-inset-top,0px))] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary"
+      className="fixed inset-x-0 bottom-0 top-[max(var(--noquitlingo-titlebar-height,0px),env(safe-area-inset-top,0px))] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary"
     >
       <div className="relative isolate flex min-h-0 flex-1 flex-col overflow-hidden">
         {camera && <WebCameraPreview capture={camera} />}

@@ -24,10 +24,10 @@ import {
   authService,
   type PodcastCategory,
   type PodcastDiscoveryEntry,
-} from "@lumoralingo/api";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { usePodcastSearch } from "@lumoralingo/shared";
+} from "@noquitlingo/api";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { usePodcastSearch } from "@noquitlingo/shared";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";

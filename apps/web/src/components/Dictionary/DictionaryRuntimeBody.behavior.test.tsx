@@ -12,13 +12,13 @@ import type {
   DictionaryRuntimePort,
   DictionaryRuntimeResponse,
   LocalDictionaryPort,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 const body = {
   kind: "html" as const,
   documents: [{ documentId: "doc", headword: "apple" }],
   total: 1,
 };
-vi.mock("@lumoralingo/shared/local-dictionaries/entries-view-model", () => ({
+vi.mock("@noquitlingo/shared/local-dictionaries/entries-view-model", () => ({
   useDeviceDictionaryEntries: () => ({
     data: { body, document: body.documents[0], pending: false },
     actions: {},

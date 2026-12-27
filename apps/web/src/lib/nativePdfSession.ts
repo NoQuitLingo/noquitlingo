@@ -3,7 +3,7 @@ import {
   parsePdfReaderSession,
   pdfReaderSessionDeadline,
   type PdfReaderSession,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 
 let session: PdfReaderSession | null = null;
 let active = false;
@@ -16,7 +16,7 @@ const listeners = new Set<() => void>();
 export function waitForNativePdfBootstrap(): Promise<boolean> {
   if (
     typeof window.ReactNativeWebView?.postMessage !== "function" ||
-    window.__lumoraNativePdfBootstrap !== undefined
+    window.__noQuitLingoNativePdfBootstrap !== undefined
   )
     return Promise.resolve(true);
 
@@ -29,7 +29,7 @@ export function waitForNativePdfBootstrap(): Promise<boolean> {
     };
     const retire = () => finish(false);
     const poll = window.setInterval(() => {
-      if (window.__lumoraNativePdfBootstrap !== undefined) finish(true);
+      if (window.__noQuitLingoNativePdfBootstrap !== undefined) finish(true);
     }, 16);
     // An absent host must reach the existing fail-closed native error, not wait
     // forever. Validation and admission remain readNativePdfBootstrap's job.
@@ -49,8 +49,8 @@ export function readNativePdfBootstrap():
   | null {
   if (typeof window.ReactNativeWebView?.postMessage !== "function")
     return "browser";
-  const value = window.__lumoraNativePdfBootstrap;
-  delete window.__lumoraNativePdfBootstrap;
+  const value = window.__noQuitLingoNativePdfBootstrap;
+  delete window.__noQuitLingoNativePdfBootstrap;
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
   const match = /^\/mobile-pdf\/([^/]+)\/?$/.exec(window.location.pathname);

@@ -4,9 +4,9 @@ import type {
   LocalDictionaryImportCapabilitiesResponse,
   LocalDictionaryImportJobResponse,
   LocalDictionaryImportPlanResponse,
-} from "@lumoralingo/api";
-import { message, type MessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { message, type MessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { Button } from "../../components/ui";
 import { DictionaryImportPanel } from "../../views/settings/DictionaryImportPanel";

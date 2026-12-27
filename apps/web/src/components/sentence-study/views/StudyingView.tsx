@@ -2,12 +2,12 @@
  * StudyingView - Main sentence-by-sentence study interface
  * Shows the current sentence and the two learner actions.
  */
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { BackChevronIcon } from "../../ui/DirectionalIcons";
 import { useMemo } from "react";
 import type { RefObject } from "react";
 import { CheckCircle, HelpCircle, RotateCcw, BookOpen } from "lucide-react";
-import { identifyLexicalItem } from "@lumoralingo/language-core";
+import { identifyLexicalItem } from "@noquitlingo/language-core";
 import MemoizedSentence from "../../reading/MemoizedSentence";
 import { usePodcast } from "../../../context/PodcastContext";
 import { useGlobalState } from "../../../context/GlobalContext";
@@ -92,7 +92,7 @@ const StudyingView = ({
   );
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col bg-surface-canvas text-text-primary font-mono overflow-hidden">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--noquitlingo-titlebar-height,0px)] flex flex-col bg-surface-canvas text-text-primary font-mono overflow-hidden">
       {/* Background Ambient */}
       <div className="fixed inset-0 pointer-events-none z-0">
         <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-action-primary-bg/5 blur-[120px] rounded-full" />

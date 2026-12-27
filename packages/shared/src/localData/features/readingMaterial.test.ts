@@ -108,9 +108,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         };
         if (response.retained && !response.noStore)
           Object.assign(headers, {
-            "X-Lumora-Local-Retention": "v1",
-            "X-Lumora-Content-Key": chapterContentKey(sourceId, sentences),
-            "X-Lumora-Content-Revision": response.revision,
+            "X-NoQuitLingo-Local-Retention": "v1",
+            "X-NoQuitLingo-Content-Key": chapterContentKey(sourceId, sentences),
+            "X-NoQuitLingo-Content-Revision": response.revision,
             ETag: `"${response.revision}"`,
           });
         return Response.json(

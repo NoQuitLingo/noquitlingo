@@ -85,7 +85,7 @@ describe("mobile comic reader state under Jest", () => {
   it("uses the backend PDF source id and page progress contract", () => {
     expect(getPdfSourceId("pdf-id")).toBe("pdf:pdf-id:0");
     expect(getPdfReaderModeStorageKey("pdf-id")).toBe(
-      "lumoralingo:pdf-reader-mode:pdf-id",
+      "noquitlingo:pdf-reader-mode:pdf-id",
     );
     const documentRevision = `sha256:${"a".repeat(64)}`;
     expect(
@@ -140,7 +140,7 @@ describe("mobile comic reader state under Jest", () => {
     ).toBe("paged");
     expect(getInitialComicReaderMode({ pages: squarePages })).toBe("scroll");
     expect(getComicReaderModeStorageKey("comic-id")).toBe(
-      "lumoralingo:comic-reader-mode:comic-id",
+      "noquitlingo:comic-reader-mode:comic-id",
     );
   });
 

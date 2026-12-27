@@ -5,7 +5,7 @@ import {
   type ResolvedTheme,
   type ThemeColorScheme,
   type ThemePreference,
-} from "@lumoralingo/shared/theme";
+} from "@noquitlingo/shared/theme";
 
 import { applyWebTheme } from "./webTheme";
 import { readWebSystemColorScheme } from "./webSystemTheme";

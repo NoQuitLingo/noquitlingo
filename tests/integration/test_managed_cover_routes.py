@@ -98,8 +98,10 @@ async def test_prepared_shelf_covers_are_receipt_only_and_always_authorized(
             assert response.status_code == 200, response.text
             assert int(head.headers["content-length"]) == len(response.content)
             assert response.headers["cache-control"] == "private, max-age=0"
-            assert response.headers["x-lumora-local-retention"] == "v1"
-            assert response.headers["x-lumora-content-revision"] == snapshot.revision
+            assert response.headers["x-noquitlingo-local-retention"] == "v1"
+            assert (
+                response.headers["x-noquitlingo-content-revision"] == snapshot.revision
+            )
             with Image.open(BytesIO(response.content)) as image:
                 if key != "cover":
                     assert image.format == "WEBP"

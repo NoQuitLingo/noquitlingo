@@ -129,7 +129,7 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     });
     const repair = {
       sourcePath: "D:/podcasts/42_episode.mp3",
-      repairedPath: "D:/podcasts/42_episode.lumora-repaired.mp3",
+      repairedPath: "D:/podcasts/42_episode.noquitlingo-repaired.mp3",
       sourceDurationSeconds: 7007.5,
       repairedDurationSeconds: 6997.3,
       reason: "duration_mismatch" as const,
@@ -338,7 +338,8 @@ describe("runPodcastLocalTranscriptionFlow", () => {
             segments: [],
             playback_audio_repair: {
               source_path: "C:/Downloads/podcasts/42.mp3",
-              repaired_path: "C:/Downloads/podcasts/42.lumora-repaired.mp3",
+              repaired_path:
+                "C:/Downloads/podcasts/42.noquitlingo-repaired.mp3",
               source_duration_seconds: 7007.5,
               repaired_duration_seconds: 6997.3,
               reason: "duration_mismatch",
@@ -360,7 +361,7 @@ describe("runPodcastLocalTranscriptionFlow", () => {
       segments: [],
       playbackAudioRepair: {
         sourcePath: "C:/Downloads/podcasts/42.mp3",
-        repairedPath: "C:/Downloads/podcasts/42.lumora-repaired.mp3",
+        repairedPath: "C:/Downloads/podcasts/42.noquitlingo-repaired.mp3",
         sourceDurationSeconds: 7007.5,
         repairedDurationSeconds: 6997.3,
         reason: "duration_mismatch",
@@ -430,7 +431,7 @@ describe("runPodcastLocalTranscriptionFlow", () => {
         resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),
       }),
     ).rejects.toThrow(
-      "Local transcription isn't installed on this device. Install the local ASR dependencies or configure a transcription worker, restart LumoraLingo, and retry.",
+      "Local transcription isn't installed on this device. Install the local ASR dependencies or configure a transcription worker, restart NoQuitLingo, and retry.",
     );
 
     expect(failPodcastTranscriptionJob).toHaveBeenCalledWith({
@@ -583,9 +584,29 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     expect(firstBody.get("remote_url")).toBe("http://worker/api/transcribe");
   });
 
+  it("never contacts a stored ASR origin without a local runtime", async () => {
+    vi.stubGlobal("window", { noQuitLingoDesktop: { connectedOnly: true } });
+    const key = "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1";
+    const record = JSON.stringify({
+      job: {
+        podcastJobId: "job",
+        episodeId: 42,
+        localAsrJobId: "asr",
+        runtimeOrigin: "http://127.0.0.1:8000",
+        updatedAt: new Date().toISOString(),
+      },
+    });
+    localStorage.setItem(key, record);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await resumePendingPodcastLocalTranscriptionJobs();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBe(record);
+  });
+
   it("resumes a persisted desktop local ASR job and saves the transcript", async () => {
     localStorage.setItem(
-      "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+      "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1",
       JSON.stringify({
         "podcast-job-42": {
           podcastJobId: "podcast-job-42",
@@ -605,7 +626,7 @@ describe("runPodcastLocalTranscriptionFlow", () => {
           segments: [{ text: "resumed transcript" }],
           playback_audio_repair: {
             source_path: "D:/podcasts/42.mp3",
-            repaired_path: "D:/podcasts/42.lumora-repaired.mp3",
+            repaired_path: "D:/podcasts/42.noquitlingo-repaired.mp3",
             source_duration_seconds: 120,
             repaired_duration_seconds: 119,
             reason: "duration_mismatch",
@@ -630,7 +651,7 @@ describe("runPodcastLocalTranscriptionFlow", () => {
       episodeId: 42,
       repair: {
         sourcePath: "D:/podcasts/42.mp3",
-        repairedPath: "D:/podcasts/42.lumora-repaired.mp3",
+        repairedPath: "D:/podcasts/42.noquitlingo-repaired.mp3",
         sourceDurationSeconds: 120,
         repairedDurationSeconds: 119,
         reason: "duration_mismatch",
@@ -649,7 +670,7 @@ describe("runPodcastLocalTranscriptionFlow", () => {
 
   it("forgets failed persisted desktop local ASR jobs so they cannot keep overriding retries", async () => {
     localStorage.setItem(
-      "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+      "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1",
       JSON.stringify({
         "podcast-job-42": {
           podcastJobId: "podcast-job-42",

@@ -3,7 +3,7 @@ import type {
   PodcastDiscoveryEntry,
   PodcastFavoriteItem,
   PodcastPlaylist,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { CacheReadError, cacheReadErrorForStatus } from "../errors";
 import type { CacheParameters, CacheResource } from "../types";
 import { cacheSafeResourceUrl } from "./navigation";

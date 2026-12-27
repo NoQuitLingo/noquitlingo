@@ -115,7 +115,7 @@ function Eyebrow({ children }: { children: ReactNode }) {
 function Heading({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mb-8 max-w-2xl">
-      <Eyebrow>Welcome to LumoraLingo</Eyebrow>
+      <Eyebrow>Welcome to NoQuitLingo</Eyebrow>
       <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight text-text-primary sm:text-4xl">
         {title}
       </h1>
@@ -704,7 +704,7 @@ function ContentWorkbench({
           </Heading>
         )}
         <p className="max-w-sm text-sm leading-relaxed text-text-secondary">
-          Bring a little of your world into LumoraLingo and give yourself
+          Bring a little of your world into NoQuitLingo and give yourself
           something worth learning from.
         </p>
         <div className="mt-10 rounded-2xl bg-surface-raised p-5">
@@ -970,19 +970,19 @@ export function NewUserHomePrototype({
     podcast: "Find a podcast",
     review: "Keep the English you discover",
     stats: "Your learning story starts here",
-    settings: "Make LumoraLingo feel like yours",
+    settings: "Make NoQuitLingo feel like yours",
     account: "Welcome, Learner",
     "audio-visual": "Audiobooks and visual reading",
   };
   return (
     <div
       data-home-prototype={variant}
-      className="min-h-[calc(100dvh-var(--lumoralingo-titlebar-height,0px))] bg-surface-canvas text-text-primary"
+      className="min-h-[calc(100dvh-var(--noquitlingo-titlebar-height,0px))] bg-surface-canvas text-text-primary"
     >
       <header className="border-b border-border-default bg-surface-card/80">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5 lg:px-10">
           <AppTitlebarBrand
-            ariaLabel="LumoraLingo home"
+            ariaLabel="NoQuitLingo home"
             onClick={() => setDestination(null)}
           />
           <nav aria-label="Main navigation">

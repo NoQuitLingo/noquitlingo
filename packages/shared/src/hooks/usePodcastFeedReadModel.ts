@@ -8,7 +8,7 @@ import {
   useLayoutEffect,
 } from "react";
 import { focusManager, type QueryClient } from "@tanstack/react-query";
-import type { PodcastEpisodeProgressFilter } from "@lumoralingo/api";
+import type { PodcastEpisodeProgressFilter } from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
 import type { LocalResource } from "../localData/contracts";

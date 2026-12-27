@@ -10,13 +10,13 @@ import {
 import {
   useClientCapabilities,
   useContinuingClientOffer,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import {
   message as describeMessage,
   type MessageDescriptor,
   type MessageKey,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   assertReadRefreshSucceeded,
   buildLibraryCatalogCollectionOptions,
@@ -32,7 +32,7 @@ import {
   useLibraryCollectionsReadModel,
   useLibraryEntryRemoval,
   type VisualReadingProblemReason,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { refreshVisualReadingIndex } from "../../api/comic";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
@@ -60,13 +60,13 @@ import {
   withTone,
 } from "../navDashboard/coverCard";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
-import { libraryActivity } from "@lumoralingo/shared/current-activity";
+import { libraryActivity } from "@noquitlingo/shared/current-activity";
 import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../../utils/actionFailureReporting";
 import { authFetch } from "../../api/auth";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { useToast } from "../../components/ui/Toast";
 import {
   getWebClientCache,

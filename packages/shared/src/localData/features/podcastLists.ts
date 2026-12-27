@@ -10,7 +10,7 @@ import {
   type PodcastPlaylist,
   type PodcastListReadOptions,
   type PodcastRecordInput,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   projectPodcastPlaylist,
   projectPodcastFavorites,

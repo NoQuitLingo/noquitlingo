@@ -1,4 +1,4 @@
-import tokenPreset from "@lumoralingo/ui-tokens/generated/tailwind/preset";
+import tokenPreset from "@noquitlingo/ui-tokens/generated/tailwind/preset";
 import tailwindScrollbar from "tailwind-scrollbar";
 
 /** @type {import('tailwindcss').Config} */

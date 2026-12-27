@@ -2,9 +2,9 @@ import {
   DEFAULT_LEARNING_LANGUAGE,
   isLearningLanguage,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { CacheReadError } from "../errors";
-import { resolveTimeZone } from "@lumoralingo/i18n";
+import { resolveTimeZone } from "@noquitlingo/i18n";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import type { CacheResource } from "../types";
 import { cacheSafeResourceUrl, type NavigationRequest } from "./navigation";

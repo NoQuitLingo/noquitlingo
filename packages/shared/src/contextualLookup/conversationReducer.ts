@@ -1,4 +1,4 @@
-import { isUsageErrorCode } from "@lumoralingo/api";
+import { isUsageErrorCode } from "@noquitlingo/api";
 import type {
   ContextualLookupErrorCode,
   ContextualLookupTransportError,

@@ -105,7 +105,7 @@ def prepare_transcription_target(
 def stage_subtitles(target: AudiobookTranscriptionTarget, content: str) -> Path:
     # Both generation and this potentially large write happen outside DB phases.
     descriptor, filename = tempfile.mkstemp(
-        prefix=".lumora-subtitles-", suffix=".tmp", dir=target.subtitle_path.parent
+        prefix=".noquitlingo-subtitles-", suffix=".tmp", dir=target.subtitle_path.parent
     )
     staged = Path(filename)
     try:

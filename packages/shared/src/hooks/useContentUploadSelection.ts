@@ -3,7 +3,7 @@ import {
   authService,
   getContentUploadDestinations,
   type ContentUploadKind,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 export interface ContentUploadDestinationChoice {
   id: number;

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from lumoralingo_dictionary.artifacts import DictionarySourceRegistry
+from noquitlingo_dictionary.artifacts import DictionarySourceRegistry
 import scripts.build_public_dictionary_artifacts as public_build
 from scripts.audit_public_dictionary_release import audit_public_release
 from scripts.build_public_dictionary_artifacts import (

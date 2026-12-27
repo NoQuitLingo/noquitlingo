@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { DictionaryPresentationSession } from "@lumoralingo/shared/local-dictionaries/presentation";
-import type { DictionaryViewerCommand } from "@lumoralingo/shared/local-dictionaries/presentation-view-model";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { DictionaryPresentationSession } from "@noquitlingo/shared/local-dictionaries/presentation";
+import type { DictionaryViewerCommand } from "@noquitlingo/shared/local-dictionaries/presentation-view-model";
 
 /** Sandboxed opaque-origin frame. Never use srcdoc or publisher markup here,
  * and never accept messages solely because they contain a known capability. */
@@ -72,7 +72,7 @@ export function DictionaryHtmlView({
   // substitution even if a caller accidentally passes an unrelated app URL.
   if (
     url !== session.assetBase.slice(0, -6) + "document" ||
-    !url.startsWith("lumora-dictionary://assets/dictionary/")
+    !url.startsWith("noquitlingo-dictionary://assets/dictionary/")
   )
     return null;
   return (

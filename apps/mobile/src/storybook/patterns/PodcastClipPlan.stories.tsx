@@ -1,9 +1,9 @@
-import type { PodcastClipPlanResponse } from "@lumoralingo/api";
+import type { PodcastClipPlanResponse } from "@noquitlingo/api";
 import {
   getPodcastClipPlanSnapshot,
   type PodcastClipCoverage,
   type UsePodcastClipPlanResult,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { Check, RefreshCw, RotateCcw, X } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";

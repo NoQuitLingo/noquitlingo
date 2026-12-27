@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { CloudOff } from "lucide-react";
 import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import {

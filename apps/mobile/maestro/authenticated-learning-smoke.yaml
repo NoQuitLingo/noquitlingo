@@ -1,4 +1,4 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
@@ -8,21 +8,21 @@ appId: com.lumoralingo.practice
     visible: "Settings|Home|Review|Library"
     timeout: 30000
 
-- openLink: "lumoralingo://dictionary"
+- openLink: "noquitlingo://dictionary"
 - extendedWaitUntil:
     visible: "Dictionary|Type a word"
     timeout: 30000
 - assertVisible:
     text: "Dictionary"
 
-- openLink: "lumoralingo://sentence-study"
+- openLink: "noquitlingo://sentence-study"
 - extendedWaitUntil:
     visible: "Sentence Study|Select Book|No study articles available|Mobile E2E Reading Fixture"
     timeout: 30000
 - assertVisible:
     text: "Sentence Study|Select Book|No study articles available|Mobile E2E Reading Fixture"
 
-- openLink: "lumoralingo://voice"
+- openLink: "noquitlingo://voice"
 - extendedWaitUntil:
     visible: "VOICE PRACTICE|Scenario|Reading-linked|Connect"
     timeout: 30000
@@ -37,7 +37,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Reading source"
 
-- openLink: "lumoralingo://voice-lab"
+- openLink: "noquitlingo://voice-lab"
 - extendedWaitUntil:
     visible:
       id: "voice-lab-screen"

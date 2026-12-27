@@ -14,7 +14,7 @@ const { contentProgressApi } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", async () => ({
+vi.mock("@noquitlingo/api", async () => ({
   contentProgressApi,
   ...(await import("../../../../../packages/api/src/requestDeadline")),
 }));
@@ -566,7 +566,7 @@ describe("useReadingTracker", () => {
     });
 
     const pendingCall = storageAdapter.setItem.mock.calls.find(([key]) =>
-      key.startsWith("lumoralingo:content-progress-pending:v1"),
+      key.startsWith("noquitlingo:content-progress-pending:v1"),
     );
     expect(pendingCall?.[0]).toContain("account-1");
     expect(pendingCall?.[0]).toContain("https%3A%2F%2Fapi.test");
@@ -623,7 +623,7 @@ describe("useReadingTracker", () => {
       });
 
       const pendingCall = storageAdapter.setItem.mock.calls.find(([key]) =>
-        key.startsWith("lumoralingo:content-progress-pending:v1"),
+        key.startsWith("noquitlingo:content-progress-pending:v1"),
       );
       expect(pendingCall?.[0]).toContain("epub%3Abook%3A1");
       expect(pendingCall?.[0]).not.toContain("epub%3Abook%3A2");
@@ -642,7 +642,7 @@ describe("useReadingTracker", () => {
 
   it("retries scoped pending progress when tracking starts", async () => {
     const pendingKey =
-      "lumoralingo:content-progress-pending:v1:account-1:https%3A%2F%2Fapi.test:epub:epub%3Abook%3A1";
+      "noquitlingo:content-progress-pending:v1:account-1:https%3A%2F%2Fapi.test:epub:epub%3Abook%3A1";
     storageData.set(
       pendingKey,
       JSON.stringify({
@@ -683,7 +683,7 @@ describe("useReadingTracker", () => {
 
   it("retains the original pending receipt when an ordinary response changes canonical identity", async () => {
     const aliasKey =
-      "lumoralingo:content-progress-pending:v1:account-1:https%3A%2F%2Fapi.test:epub:epub%3Aalias%3A1";
+      "noquitlingo:content-progress-pending:v1:account-1:https%3A%2F%2Fapi.test:epub:epub%3Aalias%3A1";
     contentProgressApi.putProgress.mockResolvedValueOnce({
       source_type: "epub",
       source_id: "epub:stable:1",
@@ -777,7 +777,7 @@ describe("useReadingTracker", () => {
 
   it("exposes scoped pending progress for mobile same-device restore", async () => {
     const pendingKey =
-      "lumoralingo:content-progress-pending:v1:account-1:https%3A%2F%2Fapi.test:epub:epub%3Abook%3A1";
+      "noquitlingo:content-progress-pending:v1:account-1:https%3A%2F%2Fapi.test:epub:epub%3Abook%3A1";
     storageData.set(
       pendingKey,
       JSON.stringify({

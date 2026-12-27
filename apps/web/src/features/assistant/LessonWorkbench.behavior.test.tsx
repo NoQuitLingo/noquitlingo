@@ -6,15 +6,15 @@ import {
   podcastApi,
   studyBasketApi,
   type PodcastEpisode,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   AssistantLesson,
   createAssistantSession,
-} from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/shared/assistant";
 import { ToastProvider } from "../../components/ui/Toast";
 import { LessonWorkbench } from "./LessonWorkbench";
 
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@noquitlingo/shared/client-policy", () => ({
   useClientCapabilities: () => ({
     features: {
       live_assistant: {

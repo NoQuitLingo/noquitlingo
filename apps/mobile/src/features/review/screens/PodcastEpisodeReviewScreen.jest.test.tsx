@@ -76,8 +76,8 @@ const fixture = () => {
   };
 };
 let mockData: ReturnType<typeof fixture>;
-jest.mock("@lumoralingo/shared", () => ({
-  ...jest.requireActual("@lumoralingo/shared"),
+jest.mock("@noquitlingo/shared", () => ({
+  ...jest.requireActual("@noquitlingo/shared"),
   usePodcastEpisodeReview: () => ({
     data: mockData,
     actions: {
@@ -92,8 +92,8 @@ jest.mock("@lumoralingo/shared", () => ({
     task?.item_id ?? null,
   useReviewBrowseReadModel: () => ({ data: { items: [] } }),
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   authService: { captureLocalAdmissionGuard: () => () => true },
   getLocalPodcastClipAccess: () => ({ audio: mockAudio }),
 }));

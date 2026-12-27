@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import type { Collocation } from "@lumoralingo/shared";
+import type { Collocation } from "@noquitlingo/shared";
 
 import { NativeSentence } from "../../features/reading/native/NativeSentence";
 import { SurfaceCard } from "../../components/ui";

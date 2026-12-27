@@ -114,20 +114,20 @@ async def test_plain_text_core_conditional_requests_recheck_authority_and_state_
         etag = response.headers["etag"]
         retention_headers = {
             "cache-control": "private, max-age=0",
-            "x-lumora-local-retention": "v1",
-            "x-lumora-content-key": (
+            "x-noquitlingo-local-retention": "v1",
+            "x-noquitlingo-content-key": (
                 f"chapter-core/{quote(source_id, safe='')}/core-sentences"
             ),
-            "x-lumora-content-revision": core["core_revision"],
+            "x-noquitlingo-content-revision": core["core_revision"],
         }
         for header, value in retention_headers.items():
             assert response.headers[header] == value
         assert set(response.headers["vary"].split(", ")) == {
             "Authorization",
-            "X-Lumora-Local-Profile-ID",
-            "X-Lumora-Delivery-Capability",
+            "X-NoQuitLingo-Local-Profile-ID",
+            "X-NoQuitLingo-Delivery-Capability",
             "Accept-Encoding",
-            "X-Lumora-Accept-Delivery",
+            "X-NoQuitLingo-Accept-Delivery",
         }
         assert response.headers["content-encoding"] == "gzip"
         assert etag.startswith('W/"')
@@ -163,7 +163,7 @@ async def test_plain_text_core_conditional_requests_recheck_authority_and_state_
         for header, value in retention_headers.items():
             assert compact.headers[header] == (
                 f"chapter-core/{quote(source_id, safe='')}/core"
-                if header == "x-lumora-content-key"
+                if header == "x-noquitlingo-content-key"
                 else value
             )
 
@@ -191,7 +191,7 @@ async def test_plain_text_core_conditional_requests_recheck_authority_and_state_
         )
         assert state.status_code == 200, state.text
         assert state.headers["cache-control"] == "no-store"
-        assert not any(header.startswith("x-lumora-") for header in state.headers)
+        assert not any(header.startswith("x-noquitlingo-") for header in state.headers)
         assert state.json()["core_revision"] == core["core_revision"]
         assert state.json()["metadata"]["resume_anchor"] == {
             "kind": "sentence",
@@ -206,7 +206,7 @@ async def test_plain_text_core_conditional_requests_recheck_authority_and_state_
             path, params={"source_id": source_id}, headers={"If-None-Match": etag}
         )
         assert denied.status_code == 404
-        assert not any(header.startswith("x-lumora-") for header in denied.headers)
+        assert not any(header.startswith("x-noquitlingo-") for header in denied.headers)
         denied_state = await client.get(
             "/api/content/reading/state", params={"source_id": source_id}
         )

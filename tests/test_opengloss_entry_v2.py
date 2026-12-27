@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from lumoralingo_dictionary.compilers.opengloss import OpenGlossSource
+from noquitlingo_dictionary.compilers.opengloss import OpenGlossSource
 
 
 def test_opengloss_keeps_ambiguous_and_unmatched_edges_at_entry_level():

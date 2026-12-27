@@ -27,7 +27,7 @@ export function suppressMobileHaptics(): () => void {
 // Never make a learning action wait for native feedback or its availability.
 let nativeHaptics: Promise<typeof import("expo-haptics")> | undefined;
 let nativeSelectionHaptics:
-  Promise<typeof import("../../modules/lumora-haptics")> | undefined;
+  Promise<typeof import("../../modules/noquitlingo-haptics")> | undefined;
 let lastSoftSelectionAt = -Infinity;
 const softSelectionIntervalMs = 120;
 const androidSelectionPulseMs = 30;
@@ -52,7 +52,7 @@ export function playMobileHaptic(
   try {
     if (!canPlay()) return;
     if (cue === "soft-selection" && Platform.OS === "android") {
-      nativeSelectionHaptics ??= import("../../modules/lumora-haptics");
+      nativeSelectionHaptics ??= import("../../modules/noquitlingo-haptics");
       void nativeSelectionHaptics
         .then(({ default: haptics }) => {
           if (!haptics || !canPlay() || !admitSoftSelection()) return;

@@ -3,7 +3,7 @@ import type {
   ContentInlineSpan,
   MathImageCompanion,
   ReadingTextLayout,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export type NativeReadingArticle = ArticleDetail;
 

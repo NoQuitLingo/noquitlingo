@@ -2,7 +2,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import type {
   SetLexicalMasteryRequest,
   WordWiseTarget,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   e2eAccessToken,
   fulfillCommonAuthenticatedRoute,

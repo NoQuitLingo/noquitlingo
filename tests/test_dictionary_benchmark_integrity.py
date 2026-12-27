@@ -3,13 +3,13 @@ from pathlib import Path
 import pytest
 from scripts.benchmark_dictionary import run_parser_benchmark
 
-from lumoralingo_dictionary.benchmarking import (
+from noquitlingo_dictionary.benchmarking import (
     BenchmarkIntegrityCase,
     get_benchmark_corpus,
     summarize_samples,
 )
-from lumoralingo_dictionary.parsers.collins import collins_parser
-from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
+from noquitlingo_dictionary.parsers.collins import collins_parser
+from noquitlingo_dictionary.parsers.ldoce import ldoce_parser
 
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -43,7 +43,9 @@ def _summarize_result(source: str, word: str) -> dict[str, int | bool]:
 
     entries = len(result.entries)
     senses = sum(len(entry.senses) for entry in result.entries)
-    examples = sum(len(sense.examples) for entry in result.entries for sense in entry.senses)
+    examples = sum(
+        len(sense.examples) for entry in result.entries for sense in entry.senses
+    )
     phrasal_verbs = sum(len(entry.phrasal_verbs) for entry in result.entries)
     return {
         "found": result.found,
@@ -87,7 +89,9 @@ def test_dictionary_benchmark_corpus_exposes_ldoce_integrity_cases():
 
 
 @pytest.mark.parametrize("case", _representative_cases("collins"))
-def test_collins_integrity_benchmark_cases_meet_minimum_structure(case: BenchmarkIntegrityCase):
+def test_collins_integrity_benchmark_cases_meet_minimum_structure(
+    case: BenchmarkIntegrityCase,
+):
     summary = _summarize_result("collins", case.word)
 
     assert summary["found"] is True
@@ -98,7 +102,9 @@ def test_collins_integrity_benchmark_cases_meet_minimum_structure(case: Benchmar
 
 
 @pytest.mark.parametrize("case", _representative_cases("ldoce"))
-def test_ldoce_integrity_benchmark_cases_meet_minimum_structure(case: BenchmarkIntegrityCase):
+def test_ldoce_integrity_benchmark_cases_meet_minimum_structure(
+    case: BenchmarkIntegrityCase,
+):
     summary = _summarize_result("ldoce", case.word)
 
     assert summary["found"] is True

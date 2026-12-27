@@ -11,12 +11,12 @@ import {
   mediaActivity,
   reviewActivity,
   type ActivityResourceRef,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { CheckCircle2, Loader2, RotateCcw, Volume2 } from "lucide-react";
 
@@ -25,17 +25,17 @@ import {
   contentReviewApi,
   isLearningSessionId,
   type LearningVersion,
-} from "@lumoralingo/api";
-import { playerCoreResource } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/api";
+import { playerCoreResource } from "@noquitlingo/shared/client-cache";
 import {
   getLocalDataRuntime,
   learningSubjectResource,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
 } from "../../lib/webClientCache";
-import { usePodcastSubtitleUpdates } from "@lumoralingo/shared";
+import { usePodcastSubtitleUpdates } from "@noquitlingo/shared";
 import { useWebClientReadModel } from "../../hooks/useWebClientReadModel";
 import { usePodcastPlaybackSource } from "../player/usePodcastPlaybackSource";
 import { ConfirmDialog } from "../../components/ui";

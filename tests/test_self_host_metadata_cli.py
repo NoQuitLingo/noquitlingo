@@ -35,18 +35,18 @@ def _release_manifest() -> dict[str, object]:
             "created_at": "2026-07-15T00:00:00Z",
             "platform": "linux/amd64",
         },
-        "runtime": {"minimum_lumora_version": "1.0.0"},
+        "runtime": {"minimum_noquitlingo_version": "1.0.0"},
         "images": {
             "app": {
-                "ref": "lumoralingo/app:v0.2.0-amd64",
+                "ref": "noquitlingo/app:v0.2.0-amd64",
                 "image_id": f"sha256:{'1' * 64}",
             },
             "gateway": {
-                "ref": "lumoralingo/gateway:v0.2.0-amd64",
+                "ref": "noquitlingo/gateway:v0.2.0-amd64",
                 "image_id": f"sha256:{'2' * 64}",
             },
             "postgres": {
-                "ref": "lumoralingo/postgres:17-test",
+                "ref": "noquitlingo/postgres:17-test",
                 "image_id": f"sha256:{'3' * 64}",
                 "major": 17,
             },
@@ -63,14 +63,14 @@ def _write_release(tmp_path: Path) -> tuple[Path, Path]:
         "\n".join(
             [
                 "RUNTIME_CONTRACT=single-host-v1",
-                "MINIMUM_LUMORA_VERSION=1.0.0",
+                "MINIMUM_NOQUITLINGO_VERSION=1.0.0",
                 "RELEASE_VERSION=v0.2.0",
                 "RELEASE_PLATFORM=linux/amd64",
-                "APP_IMAGE_REF=lumoralingo/app:v0.2.0-amd64",
+                "APP_IMAGE_REF=noquitlingo/app:v0.2.0-amd64",
                 f"APP_IMAGE_ID=sha256:{'1' * 64}",
-                "GATEWAY_IMAGE_REF=lumoralingo/gateway:v0.2.0-amd64",
+                "GATEWAY_IMAGE_REF=noquitlingo/gateway:v0.2.0-amd64",
                 f"GATEWAY_IMAGE_ID=sha256:{'2' * 64}",
-                "DEFAULT_POSTGRES_IMAGE=lumoralingo/postgres:17-test",
+                "DEFAULT_POSTGRES_IMAGE=noquitlingo/postgres:17-test",
                 f"DEFAULT_POSTGRES_IMAGE_ID=sha256:{'3' * 64}",
                 "POSTGRES_MAJOR=17",
                 "ALEMBIC_REVISION=e3b7c1d9a5f2",
@@ -353,7 +353,7 @@ def test_backup_v2_rejects_unsafe_clip_archive_path(tmp_path: Path) -> None:
 
 
 def test_environment_validation_rejects_placeholders(tmp_path: Path) -> None:
-    env_file = tmp_path / "lumora.env"
+    env_file = tmp_path / "noquitlingo.env"
     env_file.write_text(
         "\n".join(
             [

@@ -1,12 +1,12 @@
 [package]
-name = "lumoralingo-mdict-reader"
+name = "noquitlingo-mdict-reader"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.97"
 publish = false
 
 [lib]
-name = "lumoralingo_mdict_reader"
+name = "noquitlingo_mdict_reader"
 crate-type = ["rlib", "cdylib", "staticlib"]
 
 [[bin]]

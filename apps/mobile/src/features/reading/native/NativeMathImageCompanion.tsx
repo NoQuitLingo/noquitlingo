@@ -10,11 +10,14 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { useNavigation } from "expo-router";
-import { modalSupportedOrientations, useModalInsets } from "../../../components/ui/modalLayout";
+import {
+  modalSupportedOrientations,
+  useModalInsets,
+} from "../../../components/ui/modalLayout";
 import { focusManager } from "@tanstack/react-query";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { MathImageCompanion } from "@lumoralingo/shared";
-import { isOriginalImageDeliveryCandidate } from "@lumoralingo/shared/client-cache";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { MathImageCompanion } from "@noquitlingo/shared";
+import { isOriginalImageDeliveryCandidate } from "@noquitlingo/shared/client-cache";
 import { useMobileCachedImage } from "../../../hooks/useMobileCachedImage";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";

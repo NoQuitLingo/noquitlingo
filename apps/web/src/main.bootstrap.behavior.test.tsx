@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-dom/client", () => ({
   createRoot: () => ({ render: mocks.render }),
 }));
-vi.mock("@lumoralingo/i18n/react", () => ({ I18nProvider: () => null }));
+vi.mock("@noquitlingo/i18n/react", () => ({ I18nProvider: () => null }));
 vi.mock("./i18n/webI18n", () => ({ initializeWebI18n: mocks.locale }));
 vi.mock("./api/auth", () => ({
   initializeAuthBaseUrlFromStorage: mocks.bindBrowser,
@@ -66,7 +66,7 @@ beforeEach(() => {
   mocks.order.length = 0;
   mocks.nativeEntry.mockResolvedValue(undefined);
   mocks.bootstrapReady.mockResolvedValue(true);
-  delete window.lumoraDesktop;
+  delete window.noQuitLingoDesktop;
   document.body.innerHTML = '<div id="root"></div>';
   mocks.bindBrowser.mockImplementation(() => mocks.order.push("browser-auth"));
   mocks.nativeMode.mockImplementation(() => {

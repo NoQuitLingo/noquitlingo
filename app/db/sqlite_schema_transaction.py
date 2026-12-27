@@ -29,7 +29,7 @@ def _foreign_keys(connection, enabled: bool) -> None:
 async def sqlite_schema_transaction(engine):
     if engine.dialect.name != "sqlite":
         raise ValueError("SQLite schema transaction requires SQLite")
-    if not engine.get_execution_options().get("lumora_sqlite_transaction_control"):
+    if not engine.get_execution_options().get("noquitlingo_sqlite_transaction_control"):
         raise RuntimeError("SQLite schema conversion requires explicit transactions")
     async with engine.connect() as connection:
         try:

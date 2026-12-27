@@ -7,17 +7,17 @@ import {
   render,
   screen,
 } from "@testing-library/react-native";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   normalizeArticleDetail,
   useCachedArticleReader,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
   type ReadingNavigationIntent,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import ReadingLayout from "../../../app/reading/_layout";
 import { ReadingCacheBoundary } from "./ReadingCacheBoundary";
 import { useReadingNavigationFlow } from "./ReadingNavigationFlow";
@@ -68,8 +68,8 @@ let mockFlow: ReturnType<typeof useReadingNavigationFlow>;
 jest.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
-jest.mock("@lumoralingo/shared", () => ({
-  ...jest.requireActual("@lumoralingo/shared"),
+jest.mock("@noquitlingo/shared", () => ({
+  ...jest.requireActual("@noquitlingo/shared"),
   // Inspect the demand boundary's inputs without starting a reader/network.
   // Intent creation/consumption and the layout/context are real.
   useCachedArticleReader: jest.fn(() => mockReader),

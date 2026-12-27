@@ -1,4 +1,4 @@
-import { contentProgressApi } from "@lumoralingo/api";
+import { contentProgressApi } from "@noquitlingo/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { readingApiMock, desktopBridgeMock, contentProgressAdapterMock } =

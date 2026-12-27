@@ -37,8 +37,8 @@ def sentry_settings(**overrides):
         "SENTRY_ENVIRONMENT": "staging",
         "SENTRY_RELEASE": "backend@0123456789abcdef",
         "SENTRY_PSEUDONYM_KEY": SecretStr(""),
-        "LUMORALINGO_EMBEDDED_BACKEND": False,
-        "LUMORALINGO_LOCAL_DATABASE_PATH": "",
-        "LUMORALINGO_LOCAL_PROFILE_ID": "",
+        "NOQUITLINGO_EMBEDDED_BACKEND": False,
+        "NOQUITLINGO_LOCAL_DATABASE_PATH": "",
+        "NOQUITLINGO_LOCAL_PROFILE_ID": "",
     }
     return Settings(_env_file=None, **(values | overrides))

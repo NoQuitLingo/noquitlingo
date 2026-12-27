@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { authService, contentProgressApi, readingApi } from "@lumoralingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { authService, contentProgressApi, readingApi } from "@noquitlingo/api";
 import UnifiedArticleListMobile, {
   type UnifiedArticleListMobileDataSource,
 } from "../../src/components/UnifiedArticleListMobile";

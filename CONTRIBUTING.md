@@ -1,12 +1,12 @@
-# Contributing to LumoraLingo
+# Contributing to NoQuitLingo
 
 We welcome bug reports, feature proposals, code fixes, documentation
 improvements, and help adding or improving translations.
 
 ## Report a bug or propose a change
 
-Search [open and closed issues](https://github.com/lumoralingo/lumoralingo/issues?q=is%3Aissue)
-first, then [choose an issue form](https://github.com/lumoralingo/lumoralingo/issues/new/choose):
+Search [open and closed issues](https://github.com/NoQuitLingo/noquitlingo/issues?q=is%3Aissue)
+first, then [choose an issue form](https://github.com/NoQuitLingo/noquitlingo/issues/new/choose):
 
 - **Bug report:** Something doesn't work as expected, including errors in
   documentation or translations. Include steps to reproduce and any version

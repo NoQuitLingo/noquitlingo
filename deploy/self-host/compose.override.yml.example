@@ -1,6 +1,8 @@
 # Copy this file to compose.override.yml only if you prefer Docker volumes over
 # the default visible bind-mounted directories. Create every external volume
-# before deployment, for example: docker volume create lumoralingo-app-data
+# before deployment, for example: docker volume create noquitlingo-app-data
+# For a fresh installation, verify the names are unused first. Docker can reuse
+# a volume with the same name. Set the *_VOLUME variables for custom names.
 # Complete recovery also requires content-export/content-restore and the clip
 # archiver to address this same App volume (including its content subpaths).
 # Keep /backups host-visible for CLI validation. The CLI rejects mismatched
@@ -33,25 +35,25 @@ services:
 volumes:
   app-data:
     external: true
-    name: ${APP_DATA_VOLUME:-lumoralingo-app-data}
+    name: ${APP_DATA_VOLUME:-noquitlingo-app-data}
   app-logs:
     external: true
-    name: ${APP_LOGS_VOLUME:-lumoralingo-app-logs}
+    name: ${APP_LOGS_VOLUME:-noquitlingo-app-logs}
   resource-data:
     external: true
-    name: ${RESOURCE_DATA_VOLUME:-lumoralingo-resource-data}
+    name: ${RESOURCE_DATA_VOLUME:-noquitlingo-resource-data}
   dictionary-artifacts:
     external: true
-    name: ${DICTIONARY_ARTIFACTS_VOLUME:-lumoralingo-dictionary-artifacts}
+    name: ${DICTIONARY_ARTIFACTS_VOLUME:-noquitlingo-dictionary-artifacts}
   postgres-data:
     external: true
-    name: ${POSTGRES_DATA_VOLUME:-lumoralingo-postgres-data}
+    name: ${POSTGRES_DATA_VOLUME:-noquitlingo-postgres-data}
   podcast-cache:
     external: true
-    name: ${PODCAST_CACHE_VOLUME:-lumoralingo-podcast-cache}
+    name: ${PODCAST_CACHE_VOLUME:-noquitlingo-podcast-cache}
   tls-certificates:
     external: true
-    name: ${TLS_CERTIFICATES_VOLUME:-lumoralingo-tls-certificates}
+    name: ${TLS_CERTIFICATES_VOLUME:-noquitlingo-tls-certificates}
   database-backups:
     external: true
-    name: ${DATABASE_BACKUPS_VOLUME:-lumoralingo-database-backups}
+    name: ${DATABASE_BACKUPS_VOLUME:-noquitlingo-database-backups}

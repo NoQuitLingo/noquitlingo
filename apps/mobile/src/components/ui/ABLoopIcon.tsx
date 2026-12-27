@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { AB_LOOP_ICON, type ABLoopIconMark } from "@lumoralingo/shared";
+import { AB_LOOP_ICON, type ABLoopIconMark } from "@noquitlingo/shared";
 
 export function ABLoopIcon({
   mark,

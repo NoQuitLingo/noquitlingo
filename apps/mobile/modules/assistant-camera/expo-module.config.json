@@ -2,7 +2,7 @@
   "platforms": ["android", "apple"],
   "apple": {
     "modules": ["AssistantCameraModule"],
-    "podspecPath": "LumoraAssistantCamera.podspec"
+    "podspecPath": "NoQuitLingoAssistantCamera.podspec"
   },
   "android": {
     "modules": ["expo.modules.assistantcamera.AssistantCameraModule"]

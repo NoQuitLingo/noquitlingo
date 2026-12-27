@@ -3,7 +3,9 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
-const scriptDir = path.dirname(new URL(import.meta.url).pathname).replace(/^\/(.:\/)/, "$1");
+const scriptDir = path
+  .dirname(new URL(import.meta.url).pathname)
+  .replace(/^\/(.:\/)/, "$1");
 const repoRoot = path.resolve(scriptDir, "../../..");
 const includeExt = new Set([".ts", ".tsx", ".js", ".jsx", ".css"]);
 
@@ -12,14 +14,15 @@ const legacyColorClassPattern =
 const legacyUndefinedClassPattern =
   /\b(?:bg-canvas-dark|text-ink(?:-muted)?|border-ink|bg-ink|text-muted-foreground|category-green)(?:\/\d{1,3})?\b/g;
 const numericRgbPattern = /rgba?\(\s*\d/gi;
-const rgbFallbackPattern = /--color-[a-z0-9-]+-rgb\s*,\s*\d{1,3}\s+\d{1,3}\s+\d{1,3}/gi;
+const rgbFallbackPattern =
+  /--color-[a-z0-9-]+-rgb\s*,\s*\d{1,3}\s+\d{1,3}\s+\d{1,3}/gi;
 const hexColorPattern = /(?<!&)#[0-9a-f]{3,8}\b/gi;
 const directPrimitiveTokenPattern =
   /\bprimitiveColorTokens\b|--color-(?:core|neutral|brand|hue|alpha|palette)-/g;
 const directEngineeringTokenPattern =
   /\bengineering\.[A-Za-z0-9_.-]+|--engineering-[A-Za-z0-9_-]+/g;
 const generatedTokenImportPattern =
-  /@lumoralingo\/ui-tokens\/generated\/(?:docs|rn|nativewind|js|ts)(?:[/'"]|\b)/g;
+  /@noquitlingo\/ui-tokens\/generated\/(?:docs|rn|nativewind|js|ts)(?:[/'"]|\b)/g;
 
 const scopes = {
   web: {
@@ -117,7 +120,9 @@ function collectMatches(lines, regex, filePath, rule, options = {}) {
 }
 
 function isAllowlistedDirectTokenConsumer(relPath, scopeConfig) {
-  return scopeConfig.directTokenConsumerAllowlist.some((re) => re.test(relPath));
+  return scopeConfig.directTokenConsumerAllowlist.some((re) =>
+    re.test(relPath),
+  );
 }
 
 async function filesForScope(scopeConfig) {
@@ -145,7 +150,9 @@ async function main() {
     const files = await filesForScope(scopeConfig);
 
     for (const absolutePath of files) {
-      const relPath = path.relative(scopeRoot, absolutePath).replace(/\\/g, "/");
+      const relPath = path
+        .relative(scopeRoot, absolutePath)
+        .replace(/\\/g, "/");
       const reportPath = `${scopeName}/${relPath}`;
       const content = await readFile(absolutePath, "utf8");
       const lines = content.split(/\r?\n/);
@@ -153,14 +160,30 @@ async function main() {
       const allowRoot = scopeConfig.allowRootCss.has(relPath);
 
       issues.push(
-        ...collectMatches(lines, legacyColorClassPattern, reportPath, "legacy-color-class"),
-        ...collectMatches(lines, legacyUndefinedClassPattern, reportPath, "legacy-undefined-class"),
+        ...collectMatches(
+          lines,
+          legacyColorClassPattern,
+          reportPath,
+          "legacy-color-class",
+        ),
+        ...collectMatches(
+          lines,
+          legacyUndefinedClassPattern,
+          reportPath,
+          "legacy-undefined-class",
+        ),
         ...collectMatches(lines, numericRgbPattern, reportPath, "numeric-rgb", {
           allowInRoot: isCss && allowRoot,
         }),
-        ...collectMatches(lines, rgbFallbackPattern, reportPath, "numeric-rgb-fallback", {
-          allowInRoot: isCss && allowRoot,
-        }),
+        ...collectMatches(
+          lines,
+          rgbFallbackPattern,
+          reportPath,
+          "numeric-rgb-fallback",
+          {
+            allowInRoot: isCss && allowRoot,
+          },
+        ),
         ...collectMatches(lines, hexColorPattern, reportPath, "hex-literal", {
           allowInRoot: isCss && allowRoot,
         }),
@@ -168,9 +191,24 @@ async function main() {
 
       if (!isAllowlistedDirectTokenConsumer(relPath, scopeConfig)) {
         issues.push(
-          ...collectMatches(lines, directPrimitiveTokenPattern, reportPath, "direct-primitive-token"),
-          ...collectMatches(lines, directEngineeringTokenPattern, reportPath, "direct-engineering-token"),
-          ...collectMatches(lines, generatedTokenImportPattern, reportPath, "direct-generated-token-import"),
+          ...collectMatches(
+            lines,
+            directPrimitiveTokenPattern,
+            reportPath,
+            "direct-primitive-token",
+          ),
+          ...collectMatches(
+            lines,
+            directEngineeringTokenPattern,
+            reportPath,
+            "direct-engineering-token",
+          ),
+          ...collectMatches(
+            lines,
+            generatedTokenImportPattern,
+            reportPath,
+            "direct-generated-token-import",
+          ),
         );
       }
     }
@@ -181,7 +219,9 @@ async function main() {
     return;
   }
 
-  process.stderr.write(`Semantic color guard failed with ${issues.length} issue(s):\n`);
+  process.stderr.write(
+    `Semantic color guard failed with ${issues.length} issue(s):\n`,
+  );
   for (const issue of issues) {
     process.stderr.write(
       `- ${issue.filePath}:${issue.lineNumber} [${issue.rule}] ${issue.matches}\n  ${issue.snippet}\n`,

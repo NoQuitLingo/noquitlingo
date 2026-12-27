@@ -131,28 +131,28 @@ def _run_managed_content_browser(tmp_path: Path, spec_name: str):
         DEBUG="false",
         LOG_LEVEL="WARNING",
         VITE_API_TARGET=f"http://127.0.0.1:{backend_port}",
-        LUMORALINGO_WEB_E2E_PORT=str(web_port),
-        LUMORALINGO_WEB_E2E_REUSE_SERVER="0",
-        LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE=str(tmp_path),
+        NOQUITLINGO_WEB_E2E_PORT=str(web_port),
+        NOQUITLINGO_WEB_E2E_REUSE_SERVER="0",
+        NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE=str(tmp_path),
         DISABLE_HTTPS="true",
     )
     if spec_name == "original-image-managed-live-backend.spec.ts":
         # Independent deterministic prose/image fixture and pass-through storage
         # observation only; do not change existing journeys or provider controls.
-        env["LUMORALINGO_MANAGED_ORIGINAL_IMAGES"] = "1"
+        env["NOQUITLINGO_MANAGED_ORIGINAL_IMAGES"] = "1"
     if spec_name == "email-verification-live-backend.spec.ts":
         env.update(
             AUTH_EMAIL_VERIFICATION_ENABLED="true",
             RESEND_API_KEY="re_synthetic_browser_fixture",
-            AUTH_EMAIL_FROM="LumoraLingo <no-reply@auth.example.com>",
-            LUMORALINGO_MANAGED_EMAIL_PROVIDER="1",
+            AUTH_EMAIL_FROM="NoQuitLingo <no-reply@auth.example.com>",
+            NOQUITLINGO_MANAGED_EMAIL_PROVIDER="1",
         )
     if spec_name == "pdf-delivery-managed-live-backend.spec.ts":
-        env["LUMORALINGO_MANAGED_PDF"] = "1"
+        env["NOQUITLINGO_MANAGED_PDF"] = "1"
     if spec_name == "provider-sign-in-live-backend.spec.ts":
         env.update(
             HTTPS="true",
-            LUMORALINGO_MANAGED_SOCIAL_PROVIDER="1",
+            NOQUITLINGO_MANAGED_SOCIAL_PROVIDER="1",
             AUTH_SOCIAL_PUBLIC_ORIGIN=f"https://127.0.0.1:{web_port}",
         )
     with (tmp_path / "backend.log").open("w", encoding="utf-8") as log:

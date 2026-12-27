@@ -3,7 +3,7 @@
  * Shows stats and full article with highlighted lookups and unclear sentences
  * Clicking unclear sentences opens SentenceInspector for explanations
  */
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { BackChevronIcon } from "../../ui/DirectionalIcons";
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -11,7 +11,7 @@ import { CheckCircle, BookMarked, Trophy } from "lucide-react";
 import SentenceInspector from "../../reading/SentenceInspector";
 import { getGapTypeInfo, DIFFICULTY_CHOICES } from "../constants";
 import { usePodcast } from "../../../context/PodcastContext";
-import type { SentenceStudyHighlights } from "@lumoralingo/shared";
+import type { SentenceStudyHighlights } from "@noquitlingo/shared";
 
 interface Progress {
   studied_count: number;

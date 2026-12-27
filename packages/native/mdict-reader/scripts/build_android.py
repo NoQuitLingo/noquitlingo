@@ -65,11 +65,11 @@ def main() -> None:
         env=env,
         check=True,
     )
-    output = ROOT / "android-p0/app/src/main/jniLibs/arm64-v8a"
+    output = ROOT / "android-p0/app/build/generated/mdictJniLibs/arm64-v8a"
     output.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(
-        ROOT / "target/aarch64-linux-android/release/liblumoralingo_mdict_reader.so",
-        output / "liblumoralingo_mdict_reader.so",
+        ROOT / "target/aarch64-linux-android/release/libnoquitlingo_mdict_reader.so",
+        output / "libnoquitlingo_mdict_reader.so",
     )
     wrapper = ROOT / (
         "android-p0/gradlew.bat" if os.name == "nt" else "android-p0/gradlew"

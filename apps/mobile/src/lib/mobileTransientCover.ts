@@ -3,7 +3,7 @@ import {
   sniffCachedImage,
   type CachedImageMime,
   type MediaFile,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 const MAX_ACTIVE_IMAGES = 64;
 const MAX_ACTIVE_BYTES = 16 * 1024 * 1024;

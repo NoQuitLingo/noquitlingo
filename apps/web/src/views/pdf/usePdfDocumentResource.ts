@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { CacheDenialReason } from "@lumoralingo/shared/client-cache";
+import type { CacheDenialReason } from "@noquitlingo/shared/client-cache";
 
 import type { PdfLoadPolicy } from "../../api/pdf";
 import type { PdfDocumentProxyLike } from "./PdfJsPage";

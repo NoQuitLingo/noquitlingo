@@ -1,4 +1,4 @@
-import { createLocaleFormatter, type RuntimeLocale } from "@lumoralingo/i18n";
+import { createLocaleFormatter, type RuntimeLocale } from "@noquitlingo/i18n";
 import {
   apiGet,
   authService,
@@ -6,14 +6,14 @@ import {
   podcastApi,
   readingApi,
   studyBasketApi,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   tokenize,
   materialLanguage,
   DEFAULT_LEARNING_LANGUAGE,
   canonicalizeText,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { studyBasketLexicalIdentity } from "../utils/audiobookStudyBasket";
 import { subtitleLanguage } from "../utils/mediaLanguage";
 import { learningContentRevision } from "../localData/features/learning";

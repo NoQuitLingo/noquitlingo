@@ -2,7 +2,7 @@ import {
   isUsageErrorCode,
   safeUsageParams,
   type ClientCapabilities,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   getSafeVoiceErrorCode,
   getSafeVoiceProtocolId,

@@ -6,13 +6,13 @@ import sqlite3
 import pytest
 from pydantic import ValidationError
 
-from lumoralingo_dictionary.artifacts.reader import DictionaryArtifactReader
-from lumoralingo_dictionary.artifacts.registry import DictionarySourceRegistry
-from lumoralingo_dictionary.artifacts.runtime_export import export_runtime_artifact
-from lumoralingo_dictionary.compilers.entry_build import build_entry_artifacts
-from lumoralingo_dictionary.compilers.wordnet import WordNetSource
-from lumoralingo_dictionary.schemas.artifact import DictionaryArtifactManifest
-from lumoralingo_dictionary.schemas.entry import (
+from noquitlingo_dictionary.artifacts.reader import DictionaryArtifactReader
+from noquitlingo_dictionary.artifacts.registry import DictionarySourceRegistry
+from noquitlingo_dictionary.artifacts.runtime_export import export_runtime_artifact
+from noquitlingo_dictionary.compilers.entry_build import build_entry_artifacts
+from noquitlingo_dictionary.compilers.wordnet import WordNetSource
+from noquitlingo_dictionary.schemas.artifact import DictionaryArtifactManifest
+from noquitlingo_dictionary.schemas.entry import (
     DictionaryBody,
     DictionaryDefinition,
     DictionaryEntry,
@@ -194,7 +194,7 @@ async def test_runtime_validation_checks_content_without_requiring_removed_audit
     ],
 )
 async def test_export_retains_external_audio_and_its_upstream_filename(tmp_path, url):
-    from lumoralingo_dictionary.schemas.entry import DictionaryAudioRef
+    from noquitlingo_dictionary.schemas.entry import DictionaryAudioRef
     from scripts.verify_dictionary_entry_v2 import compare_export
 
     m = manifest("free_test")
@@ -224,7 +224,7 @@ def test_export_comparison_accepts_equivalent_resource_urls_without_an_original_
     tmp_path,
 ):
     from scripts.verify_dictionary_entry_v2 import compare_export
-    from lumoralingo_dictionary.schemas.entry import DictionaryAudioRef
+    from noquitlingo_dictionary.schemas.entry import DictionaryAudioRef
 
     m = manifest("free_test")
     entry = DictionaryEntry(
@@ -250,7 +250,7 @@ def test_export_comparison_accepts_equivalent_resource_urls_without_an_original_
 
 def test_resource_verification_distinguishes_formal_references_from_opaque_provenance():
     from scripts.validate_dictionary_artifact import _entry_resource_refs
-    from lumoralingo_dictionary.artifacts.runtime_export import (
+    from noquitlingo_dictionary.artifacts.runtime_export import (
         prune_missing_resource_references,
     )
 

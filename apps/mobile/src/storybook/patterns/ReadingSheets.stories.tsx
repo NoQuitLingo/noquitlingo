@@ -1,4 +1,4 @@
-import type { EpubTocItem } from "@lumoralingo/shared";
+import type { EpubTocItem } from "@noquitlingo/shared";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 

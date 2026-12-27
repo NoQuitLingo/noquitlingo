@@ -18,15 +18,15 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
-import { authService } from "@lumoralingo/api";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
+import { authService } from "@noquitlingo/api";
 import {
   podcastSubscriptionsLocalResource,
   registerPodcastPreparation,
   unsubscribePodcastFeed,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createWebLocalFixture,
   businessJson,
@@ -502,7 +502,7 @@ describe("PodcastLibraryView cover actions", () => {
     expect(mocks.resolveEpisode.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
-  it("reveals podcast cover actions separately from the feed link", async () => {
+  it("keeps the cover menu separate from the feed link and confirms unsubscribe in a compact dialog", async () => {
     render(
       <MemoryRouter>
         <PodcastLibraryView />
@@ -529,6 +529,19 @@ describe("PodcastLibraryView cover actions", () => {
     fireEvent.keyDown(unsubscribeButton, { key: "Escape" });
     expect(optionsButton.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("button", action)).toBeNull();
+
+    fireEvent.click(optionsButton);
+    fireEvent.click(screen.getByRole("button", action));
+    const dialog = screen.getByRole("dialog", {
+      name: "Unsubscribe from podcast?",
+    });
+    expect(dialog.getAttribute("data-dialog-presentation")).toBe("compact");
+    expect(dialog.textContent).toContain("Library Podcast");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("link", { name: /Library Podcast/ })).toBe(
+      feedLink,
+    );
   });
 
   it("hides a removed channel's saved Continue episode before history refresh", async () => {

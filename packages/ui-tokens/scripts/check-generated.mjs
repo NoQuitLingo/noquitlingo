@@ -15,7 +15,7 @@ await validateTokenRoot(PACKAGE_ROOT);
 const model = await loadTokenModel(PACKAGE_ROOT);
 const expectedFiles = buildGeneratedFiles(model);
 const tempRoot = await mkdtemp(
-  join(tmpdir(), "lumoralingo-ui-tokens-generated-"),
+  join(tmpdir(), "noquitlingo-ui-tokens-generated-"),
 );
 
 try {
@@ -50,7 +50,7 @@ try {
     console.error(
       `Generated token files are stale:\n${stale.map((file) => `- ${file}`).join("\n")}`,
     );
-    console.error("Run: pnpm --filter @lumoralingo/ui-tokens tokens:build");
+    console.error("Run: pnpm --filter @noquitlingo/ui-tokens tokens:build");
     process.exitCode = 1;
   } else {
     console.log("ui-tokens generated outputs are fresh");

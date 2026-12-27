@@ -1,4 +1,4 @@
-import { createMediaDescriptor } from "@lumoralingo/shared/client-cache";
+import { createMediaDescriptor } from "@noquitlingo/shared/client-cache";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
 import { getWebMediaCache } from "./webClientCache";
 import { createWebImageResource } from "./webImageResource";

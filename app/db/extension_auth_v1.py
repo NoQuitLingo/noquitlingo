@@ -1,4 +1,4 @@
-"""Frozen additive extension sessions and owner-write fences (Alembic/SQLite)."""
+"""Extension pairing, sessions and owner-write fences (Alembic/SQLite)."""
 
 import sqlalchemy as sa
 
@@ -9,7 +9,7 @@ from app.db.account_deletion_v1 import (
 )
 
 EXTENSION_ACCOUNT_TABLES = frozenset(
-    {"extension_authorization_codes", "extension_sessions"}
+    {"extension_pairing_requests", "extension_sessions"}
 )
 ACCOUNT_TABLES = V1_ACCOUNT_TABLES | EXTENSION_ACCOUNT_TABLES
 
@@ -60,20 +60,18 @@ def install_account_write_fences(connection) -> None:
 def extension_tables():
     metadata = sa.MetaData()
     sa.Table("users", metadata, sa.Column("id", sa.Integer, primary_key=True))
-    codes = sa.Table(
-        "extension_authorization_codes",
+    pairings = sa.Table(
+        "extension_pairing_requests",
         metadata,
-        sa.Column("digest", sa.String(64), primary_key=True),
-        sa.Column("request_id", sa.String(32), nullable=False, unique=True),
-        sa.Column(
-            "user_id", sa.Integer, sa.ForeignKey("users.id"), nullable=False, index=True
-        ),
-        sa.Column("token_version", sa.Integer, nullable=False),
+        sa.Column("secret_digest", sa.String(64), primary_key=True),
+        sa.Column("code_digest", sa.String(64), nullable=False, unique=True),
         sa.Column("client_id", sa.String(80), nullable=False),
-        sa.Column("redirect_uri", sa.String(512), nullable=False),
-        sa.Column("code_challenge", sa.String(43), nullable=False),
+        sa.Column("extension_id", sa.String(32), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False, index=True),
-        sa.Column("consumed_at", sa.DateTime(timezone=True)),
+        sa.Column("user_id", sa.Integer, sa.ForeignKey("users.id"), index=True),
+        sa.Column("token_version", sa.Integer),
+        sa.Column("approval_digest", sa.String(64), unique=True),
+        sa.Column("approved", sa.Boolean),
     )
     sessions = sa.Table(
         "extension_sessions",
@@ -84,13 +82,13 @@ def extension_tables():
         ),
         sa.Column("token_version", sa.Integer, nullable=False),
         sa.Column("client_id", sa.String(80), nullable=False),
-        sa.Column("redirect_uri", sa.String(512), nullable=False),
+        sa.Column("extension_id", sa.String(32), nullable=False),
         sa.Column("refresh_digest", sa.String(64), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False, index=True),
         sa.Column("revoked_at", sa.DateTime(timezone=True)),
     )
-    return codes, sessions
+    return pairings, sessions
 
 
 def upgrade_extension_auth_v1(connection) -> None:

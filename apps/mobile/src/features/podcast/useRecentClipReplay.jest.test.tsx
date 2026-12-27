@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react-native";
 import { Buffer } from "buffer";
-import type { PreparedRecentPodcastClip } from "@lumoralingo/shared";
+import type { PreparedRecentPodcastClip } from "@noquitlingo/shared";
 import { useRecentClipReplay } from "./useRecentClipReplay";
 
 let mockRate = 1.5;

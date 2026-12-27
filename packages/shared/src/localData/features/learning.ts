@@ -22,7 +22,7 @@ import {
   type ReadingTargetPrepared,
   type ReadingTargetReviewState,
   type SentenceReviewAction,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   prepareReadingMaterial,
   type ReadingMaterialOwner,
@@ -45,7 +45,7 @@ import {
   materialLanguage,
   resolveLanguageContext,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { localInputDigest, newLocalEvidenceId } from "../identity";
 import {
   LocalDataError,

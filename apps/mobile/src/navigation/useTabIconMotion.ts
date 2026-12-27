@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, AppState } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
-import type { NavigationIconId } from "@lumoralingo/shared/navigation-icon-motion";
+import type { NavigationIconId } from "@noquitlingo/shared/navigation-icon-motion";
 
 const ICON_BY_ROUTE: Record<string, NavigationIconId | undefined> = {
   nav: "home",

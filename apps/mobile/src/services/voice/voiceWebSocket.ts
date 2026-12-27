@@ -1,5 +1,5 @@
-import { authService } from "@lumoralingo/api";
-import { createBackendResolver } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import { createBackendResolver } from "@noquitlingo/shared";
 
 import { getApiBaseUrl } from "../../lib/platform-init";
 

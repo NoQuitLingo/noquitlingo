@@ -27,10 +27,10 @@ ownership contracts.
 Output:
 
 ```text
-dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/
+dist/self-host/noquitlingo-self-host-v0.2.0-linux-amd64/
   release-manifest.json
   release-bootstrap.env
-  images/lumoralingo-images-v0.2.0-linux-amd64.tar.gz
+  images/noquitlingo-images-v0.2.0-linux-amd64.tar.gz
 ```
 
 ## Install Runtime
@@ -38,40 +38,40 @@ dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/
 Copy the small host Runtime once, or whenever `runtime-version` changes:
 
 ```bash
-scp -r deploy/self-host root@<server-ip>:/root/lumora-runtime
+scp -r deploy/self-host root@<server-ip>:/root/noquitlingo-runtime
 ssh root@<server-ip> \
-  'bash /root/lumora-runtime/install-runtime.sh /root/lumora-runtime'
+  'bash /root/noquitlingo-runtime/install-runtime.sh /root/noquitlingo-runtime'
 ```
 
 ## Transfer And Install
 
 ```bash
 scp \
-  dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/release-{manifest.json,bootstrap.env} \
-  dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/images/*.tar.gz \
-  root@<server-ip>:/root/lumora-release/
+  dist/self-host/noquitlingo-self-host-v0.2.0-linux-amd64/release-{manifest.json,bootstrap.env} \
+  dist/self-host/noquitlingo-self-host-v0.2.0-linux-amd64/images/*.tar.gz \
+  root@<server-ip>:/root/noquitlingo-release/
 ```
 
 On first install:
 
 ```bash
-cp /root/lumora-runtime/.env.example /root/lumora.env
+cp /root/noquitlingo-runtime/.env.example /root/noquitlingo.env
 # Configure secrets and absolute protected-data paths.
-sudo lumora install /root/lumora-release/release-manifest.json \
-  --image-archive /root/lumora-release/lumoralingo-images-v0.2.0-linux-amd64.tar.gz \
-  --env-file /root/lumora.env
-sudo lumora status
+sudo noquitlingo install /root/noquitlingo-release/release-manifest.json \
+  --image-archive /root/noquitlingo-release/noquitlingo-images-v0.2.0-linux-amd64.tar.gz \
+  --env-file /root/noquitlingo.env
+sudo noquitlingo status
 ```
 
 For update:
 
 ```bash
-sudo lumora update /root/lumora-release/release-manifest.json \
-  --image-archive /root/lumora-release/lumoralingo-images-v0.2.0-linux-amd64.tar.gz
-sudo lumora status
+sudo noquitlingo update /root/noquitlingo-release/release-manifest.json \
+  --image-archive /root/noquitlingo-release/noquitlingo-images-v0.2.0-linux-amd64.tar.gz
+sudo noquitlingo status
 ```
 
-`lumora` loads the archive once and verifies the loaded App/Gateway image IDs
+`noquitlingo` loads the archive once and verifies the loaded App/Gateway image IDs
 against the manifest. Future registry transport uses the same manifest and
 lifecycle commands while omitting `--image-archive`. `install` is only for an
 empty host; every later App Release uses `update`.

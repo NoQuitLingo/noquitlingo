@@ -99,6 +99,7 @@ def audio_core(payload: dict) -> dict:
                     "text",
                     "start_time",
                     "end_time",
+                    "timed_spans",
                     "sentences",
                     "block_id",
                     "anchor_id",

@@ -18,7 +18,7 @@ import {
   vi,
   type Mock,
 } from "vitest";
-import { authService, publishApiMutation } from "@lumoralingo/api";
+import { authService, publishApiMutation } from "@noquitlingo/api";
 import {
   createClientReadQueryClient,
   createReadingProgressBinding,
@@ -27,13 +27,13 @@ import {
   useSentenceStudy,
   type SentenceStudyReadyContent,
   type ReadingProgressBinding,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
   readingCoreResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { SentenceStudyCacheBoundary } from "./SentenceStudyCacheBoundary";
 import { SentenceStudyCompletedView } from "./SentenceStudyCompletedView";
 
@@ -61,8 +61,8 @@ vi.mock("../../lib/mobileClientCache", () => ({
 vi.mock("../../lib/platform-init", () => ({
   getApiBaseUrl: () => "https://reader.test",
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   authFetch: fixture.request,
   apiGet: vi.fn(async () => ({ items: [] })),
   apiPost: vi.fn(async () => ({})),
@@ -99,7 +99,7 @@ vi.mock("./native/NativeReadingRenderer", async () => {
 const id = "epub:book@u8:0",
   revision = "a".repeat(64);
 const scope = createCacheScope("https://reader.test", "account-a");
-const pendingKey = `lumoralingo:content-progress-pending:v1:account-a:https%3A%2F%2Freader.test:epub:${encodeURIComponent(id)}`;
+const pendingKey = `noquitlingo:content-progress-pending:v1:account-a:https%3A%2F%2Freader.test:epub:${encodeURIComponent(id)}`;
 const core = (canonical = id, version = revision) => ({
   requested_source_id: id,
   id: canonical,

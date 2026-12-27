@@ -2,12 +2,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page, type Response } from "@playwright/test";
 
-const backendOrigin = process.env.LUMORALINGO_CONTENT_UPLOAD_E2E_BACKEND_URL;
-const fixturePath = process.env.LUMORALINGO_CONTENT_UPLOAD_E2E_FILE;
+const backendOrigin = process.env.NOQUITLINGO_CONTENT_UPLOAD_E2E_BACKEND_URL;
+const fixturePath = process.env.NOQUITLINGO_CONTENT_UPLOAD_E2E_FILE;
 const email =
-  process.env.LUMORALINGO_CONTENT_UPLOAD_E2E_EMAIL ?? "admin@test.com";
+  process.env.NOQUITLINGO_CONTENT_UPLOAD_E2E_EMAIL ?? "admin@test.com";
 const password =
-  process.env.LUMORALINGO_CONTENT_UPLOAD_E2E_PASSWORD ?? "111admin@test.com";
+  process.env.NOQUITLINGO_CONTENT_UPLOAD_E2E_PASSWORD ?? "111admin@test.com";
 
 async function createFileDataTransfer(page: Page, filePath: string) {
   const payload = await fs.readFile(filePath);

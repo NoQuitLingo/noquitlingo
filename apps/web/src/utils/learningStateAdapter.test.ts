@@ -11,7 +11,7 @@ const { authMock, masteryMock, getQueue } = vi.hoisted(() => ({
 
 vi.mock("../api/auth", () => authMock);
 vi.mock("../api/client", () => ({ setLexicalMastery: masteryMock }));
-vi.mock("@lumoralingo/api", () => ({ reviewApi: { getQueue } }));
+vi.mock("@noquitlingo/api", () => ({ reviewApi: { getQueue } }));
 
 import { getReviewQueue, setLexicalMastery } from "./learningStateAdapter";
 

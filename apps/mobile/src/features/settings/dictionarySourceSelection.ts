@@ -4,4 +4,4 @@ export {
   resolveDictionarySourceSelection,
   setDictionarySourceSelectionEnabled,
   toggleDictionarySourceSelection,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";

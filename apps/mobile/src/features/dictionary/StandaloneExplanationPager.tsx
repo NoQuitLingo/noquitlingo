@@ -17,13 +17,13 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
 } from "react-native-reanimated";
-import { message, UI_LOCALE_NAME_MESSAGE_KEYS } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useSettingsStore } from "@lumoralingo/store";
+import { message, UI_LOCALE_NAME_MESSAGE_KEYS } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useSettingsStore } from "@noquitlingo/store";
 import {
   getActionFailureFeedback,
   type StandaloneLookupState,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { showNativeNotice } from "../../components/ui/nativeNotice";

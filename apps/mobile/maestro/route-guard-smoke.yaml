@@ -1,8 +1,8 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
-- openLink: "lumoralingo://auth/login"
+- openLink: "noquitlingo://auth/login"
 - extendedWaitUntil:
     visible:
       id: "login-normal-heading"
@@ -11,40 +11,40 @@ appId: com.lumoralingo.practice
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://podcast"
+      PROTECTED_LINK: "noquitlingo://podcast"
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://podcast/mobile-e2e-feed"
+      PROTECTED_LINK: "noquitlingo://podcast/mobile-e2e-feed"
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://podcast/preview?rss_url=https%3A%2F%2Fexample.com%2Ffeed.xml"
+      PROTECTED_LINK: "noquitlingo://podcast/preview?rss_url=https%3A%2F%2Fexample.com%2Ffeed.xml"
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://podcast/player?episodeId=42"
+      PROTECTED_LINK: "noquitlingo://podcast/player?episodeId=42"
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://reading/mobile-e2e-reading"
+      PROTECTED_LINK: "noquitlingo://reading/mobile-e2e-reading"
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://settings"
+      PROTECTED_LINK: "noquitlingo://settings"
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://performance"
+      PROTECTED_LINK: "noquitlingo://performance"
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://debug/design-system"
+      PROTECTED_LINK: "noquitlingo://debug/design-system"
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://player/podcast/mobile-e2e-episode"
+      PROTECTED_LINK: "noquitlingo://player/podcast/mobile-e2e-episode"
 - runFlow:
     file: flows/assert-protected-route.yaml
     env:
-      PROTECTED_LINK: "lumoralingo://player/audiobook/mobile-e2e-audiobook"
+      PROTECTED_LINK: "noquitlingo://player/audiobook/mobile-e2e-audiobook"

@@ -215,7 +215,7 @@ async def connect():
         database=os.environ["PGDATABASE"],
         ssl=False,
         command_timeout=1800,
-        server_settings={"application_name": "lumora-offline-recovery"},
+        server_settings={"application_name": "noquitlingo-offline-recovery"},
     )
 
 
@@ -395,7 +395,7 @@ def validate_inventory(inventory: list[dict]) -> dict[str, dict]:
                     for key in ("backend", "size_bytes", "sha256")
                 ):
                     raise RecoveryError("recovery.receipt_identity")
-                safe_path(Path("/__lumora_recovery_validation__"), binding.key)
+                safe_path(Path("/__noquitlingo_recovery_validation__"), binding.key)
             if receipt is not None and intent.key != receipt.key:
                 raise RecoveryError("recovery.receipt_identity")
         except RecoveryError:

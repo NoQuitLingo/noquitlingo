@@ -1,4 +1,4 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { LocalDataError } from "../contracts";
 import { localInputDigest } from "../identity";
 import { projectedRecord, readRecord, recordObject } from "../records";

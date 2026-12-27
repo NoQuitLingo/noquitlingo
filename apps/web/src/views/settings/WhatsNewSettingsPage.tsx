@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { readReleaseNotes } from "@lumoralingo/shared/release-notes";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { readReleaseNotes } from "@noquitlingo/shared/release-notes";
 
 import AppTopNav from "../../components/layout/AppTopNav";
 import { ReleaseHighlights } from "../../components/ReleaseHighlights";

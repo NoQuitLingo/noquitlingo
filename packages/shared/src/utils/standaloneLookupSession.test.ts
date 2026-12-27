@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   StandaloneLookupExplainRequest,
   StandaloneLookupExplainResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   createStandaloneLookupSession,
   type StandaloneLookupAccess,

@@ -347,8 +347,8 @@ miss. The versioned fixture under `tests/fixtures/content_delivery/` keeps ordin
 and independent span-backed JSON as projection oracles.
 
 An eligible unconditional managed EPUB `/reading/core` GET may opt in with
-`X-Lumora-Accept-Delivery: v2` (the sole supported edge opt-in). It returns
-`application/vnd.lumora.chapter-delivery+json` with a strict chapter selection,
+`X-NoQuitLingo-Accept-Delivery: v2` (the sole supported edge opt-in). It returns
+`application/vnd.noquitlingo.chapter-delivery+json` with a strict chapter selection,
 output-control binding, capability read route and independently session-authorized
 server route. Nonparticipants, Plain Text, conditional reads and valid large or
 unqualified inputs retain the existing core owner. Plain Text headers remain

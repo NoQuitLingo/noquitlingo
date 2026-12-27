@@ -1,4 +1,4 @@
-import { PDF_TEXT_WINDOW_LIMITS } from "@lumoralingo/shared/pdf-reader";
+import { PDF_TEXT_WINDOW_LIMITS } from "@noquitlingo/shared/pdf-reader";
 
 /** Bound decoded bytes, not just Content-Length (which may be absent or lie).
  * PDF native text never needs an unbounded JSON allocation. */

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { publishApiMutation, type ApiMutation } from "@lumoralingo/api";
+import { publishApiMutation, type ApiMutation } from "@noquitlingo/api";
 import {
   bindClientCacheMutations,
   cacheDomainsForMutation,

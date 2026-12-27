@@ -25,7 +25,7 @@ import type {
   Collocation,
   CollocationStore,
   ReadingReviewTarget,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   markMobilePerformance,
   measureMobilePerformance,
@@ -34,9 +34,20 @@ import { rgbaToken } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
-import { useBoundedViewport, useToolbarScrollsToTop } from "../../../lib/mobileWindowInsets";
-import { nativeProseColumn, ProseWidthContext, useProseTypeChange, useReadingEvent } from "./proseLayout";
-import { ReadingAnchor, ReflowBoundary } from "../../../../modules/reading-end-anchor";
+import {
+  useBoundedViewport,
+  useToolbarScrollsToTop,
+} from "../../../lib/mobileWindowInsets";
+import {
+  nativeProseColumn,
+  ProseWidthContext,
+  useProseTypeChange,
+  useReadingEvent,
+} from "./proseLayout";
+import {
+  ReadingAnchor,
+  ReflowBoundary,
+} from "../../../../modules/reading-end-anchor";
 import { NativeMathImageCompanion } from "./NativeMathImageCompanion";
 import {
   AndroidProseSpaceProvider,
@@ -200,7 +211,8 @@ type ReflowAnchor = {
   restoreUntil: number;
 };
 
-const ParagraphAnchor = React.createContext<Exclude<ReflowAnchor["target"], "end">>(null);
+const ParagraphAnchor =
+  React.createContext<Exclude<ReflowAnchor["target"], "end">>(null);
 
 function ReadingPoint({ index }: { index: number }) {
   const target = React.useContext(ParagraphAnchor);
@@ -222,14 +234,16 @@ type NativeReadingItemRange = {
 // Keep only the latest in-session displacement, never a second progress
 // record. An external bookmark, different document or new line wrapping
 // must continue to use the normal measured sentence-center fallback.
-let lastReadingPoint: {
-  key: string;
-  sentence: number;
-  width: number;
-  height: number;
-  sentenceHeight: number;
-  delta: number | "top";
-} | undefined;
+let lastReadingPoint:
+  | {
+      key: string;
+      sentence: number;
+      width: number;
+      height: number;
+      sentenceHeight: number;
+      delta: number | "top";
+    }
+  | undefined;
 
 const PENDING_JUMP_EXPIRE_MS = 5000;
 const PENDING_JUMP_SETTLE_QUIET_MS = 500;
@@ -471,7 +485,10 @@ const NativeReadingRendererBase = forwardRef<
   if (reviewRectsRef.current?.owner !== reviewPosition)
     reviewRectsRef.current = null;
   const viewportWidthRef = useRef(0);
-  const [proseFrame, setProseFrame] = useState<{ width: number; height: number }>();
+  const [proseFrame, setProseFrame] = useState<{
+    width: number;
+    height: number;
+  }>();
   const [reflowOverscan, setReflowOverscan] = useState(false);
   const [nativeTarget, setMarker] = useState<ReflowAnchor["target"]>(null);
   const [retainedIndex, setRetainedIndex] = useState<number>();
@@ -659,7 +676,11 @@ const NativeReadingRendererBase = forwardRef<
         }
       }
     },
-    [emitBenchmarkEvent, emitScrollActivityChange, flushPendingCollocationUpdates],
+    [
+      emitBenchmarkEvent,
+      emitScrollActivityChange,
+      flushPendingCollocationUpdates,
+    ],
   );
 
   const finishScrollIdleIfStale = useCallback(() => {
@@ -973,7 +994,9 @@ const NativeReadingRendererBase = forwardRef<
   // while the covered jump still corrects spacer changes. Waiting until
   // reveal would replace an estimated spacer above visible text.
   const [retainOpening, setRetainOpening] = useState(false);
-  const initialScrollIndex = retainOpening ? undefined : restoredInitialItemIndex;
+  const initialScrollIndex = retainOpening
+    ? undefined
+    : restoredInitialItemIndex;
 
   const getItemOffset = useCallback(
     (itemIndex: number, refresh = false) => {
@@ -1122,55 +1145,68 @@ const NativeReadingRendererBase = forwardRef<
 
   // Sample after a user scroll or a settled resume. Retain the same point
   // across folds rather than sampling intermediate native corrections.
-  const rememberParagraph = useCallback((event?: NativeScrollEvent) => {
-    const anchor = reflowRef.current;
-    if (
-      Platform.OS !== "ios" ||
-      reviewPosition ||
-      preparingResume
-    ) return;
-    // A short drag can stop between throttled scroll events. Sample all
-    // three values from the same native frame, including the final bounce.
-    if (event && Math.abs(event.layoutMeasurement.width - anchor.layoutWidth) > 1) return;
-    const y = event?.contentOffset.y ?? scrollOffsetRef.current;
-    const height = event?.layoutMeasurement.height ?? viewportHeightRef.current;
-    const content = event?.contentSize.height ?? contentHeightRef.current;
-    if (event) {
-      // Use the same terminal frame for paragraph restoration and progress.
-      scrollOffsetRef.current = y;
-      viewportHeightRef.current = height;
-      contentHeightRef.current = content;
-    }
-    anchor.target = null;
-    if (y <= 2) return;
-    // The title can be fully visible even with the card's last few points
-    // below the viewport. Preserve that intent on resize, but don't scroll
-    // to the absolute end (or report completion) on the initiating drag.
-    const endSlop = nextSection || continuation.isFinale
-      ? CONTINUATION_BOTTOM_PADDING + 12
-      : 4;
-    if (
-      content > height && content - height - y <= endSlop &&
-      cellNodesRef.current.has(nodes.length - 1)
-    ) {
-      anchor.target = "end";
-      anchor.endGap = Math.max(0, content - height - y);
-      return;
-    }
-    const center = y + height / 2;
-    for (const index of cellNodesRef.current.keys()) {
-      const cell = itemLayoutsRef.current.get(index);
+  const rememberParagraph = useCallback(
+    (event?: NativeScrollEvent) => {
+      const anchor = reflowRef.current;
+      if (Platform.OS !== "ios" || reviewPosition || preparingResume) return;
+      // A short drag can stop between throttled scroll events. Sample all
+      // three values from the same native frame, including the final bounce.
       if (
-        !cell?.width ||
-        Math.abs(cell.width - anchor.layoutWidth) > 1 ||
-        center < cell.y ||
-        center >= cell.y + cell.height ||
-        nodes[index]?.kind !== "paragraph"
-      ) continue;
-      anchor.target = { index, fraction: (center - cell.y) / cell.height };
-      return;
-    }
-  }, [continuation.isFinale, nextSection, nodes, preparingResume, reviewPosition]);
+        event &&
+        Math.abs(event.layoutMeasurement.width - anchor.layoutWidth) > 1
+      )
+        return;
+      const y = event?.contentOffset.y ?? scrollOffsetRef.current;
+      const height =
+        event?.layoutMeasurement.height ?? viewportHeightRef.current;
+      const content = event?.contentSize.height ?? contentHeightRef.current;
+      if (event) {
+        // Use the same terminal frame for paragraph restoration and progress.
+        scrollOffsetRef.current = y;
+        viewportHeightRef.current = height;
+        contentHeightRef.current = content;
+      }
+      anchor.target = null;
+      if (y <= 2) return;
+      // The title can be fully visible even with the card's last few points
+      // below the viewport. Preserve that intent on resize, but don't scroll
+      // to the absolute end (or report completion) on the initiating drag.
+      const endSlop =
+        nextSection || continuation.isFinale
+          ? CONTINUATION_BOTTOM_PADDING + 12
+          : 4;
+      if (
+        content > height &&
+        content - height - y <= endSlop &&
+        cellNodesRef.current.has(nodes.length - 1)
+      ) {
+        anchor.target = "end";
+        anchor.endGap = Math.max(0, content - height - y);
+        return;
+      }
+      const center = y + height / 2;
+      for (const index of cellNodesRef.current.keys()) {
+        const cell = itemLayoutsRef.current.get(index);
+        if (
+          !cell?.width ||
+          Math.abs(cell.width - anchor.layoutWidth) > 1 ||
+          center < cell.y ||
+          center >= cell.y + cell.height ||
+          nodes[index]?.kind !== "paragraph"
+        )
+          continue;
+        anchor.target = { index, fraction: (center - cell.y) / cell.height };
+        return;
+      }
+    },
+    [
+      continuation.isFinale,
+      nextSection,
+      nodes,
+      preparingResume,
+      reviewPosition,
+    ],
+  );
 
   // A short drag may never start momentum. Protect its point on release,
   // not after the visual-idle timer: the next frame can already be a fold
@@ -1184,7 +1220,8 @@ const NativeReadingRendererBase = forwardRef<
   };
 
   useProseTypeChange(() => {
-    if (!ReadingAnchor || !isMomentumRef.current || isDraggingRef.current) return;
+    if (!ReadingAnchor || !isMomentumRef.current || isDraggingRef.current)
+      return;
     isMomentumRef.current = false;
     rememberGesture();
     setScrollActivity(false);
@@ -1198,12 +1235,13 @@ const NativeReadingRendererBase = forwardRef<
     if (Math.abs(viewportWidthRef.current - layoutWidth) > 1) return "waiting";
     // An ending can keep remeasuring after an idle interval. Keep following
     // its measured extent until the next user gesture or navigation.
-    if (!restoreUntil || (target !== "end" && restoreUntil <= getNow())) return null;
+    if (!restoreUntil || (target !== "end" && restoreUntil <= getNow()))
+      return null;
     const height = viewportHeightRef.current;
     const max = contentHeightRef.current - height;
     if (height <= 0 || contentHeightRef.current <= 0) return "waiting";
     if (max <= 0) return null;
-    const gap = target === "end" ? reflowRef.current.endGap ?? 0 : 0;
+    const gap = target === "end" ? (reflowRef.current.endGap ?? 0) : 0;
     let offset = Math.max(0, max - gap);
     if (target !== "end") {
       const cell = itemLayoutsRef.current.get(target.index);
@@ -1213,7 +1251,8 @@ const NativeReadingRendererBase = forwardRef<
         !cell?.width ||
         Math.abs(cell.width - layoutWidth) > 1 ||
         !cellNodesRef.current.has(target.index)
-      ) return "waiting";
+      )
+        return "waiting";
       const center = cell.y + target.fraction * cell.height;
       offset = Math.max(0, Math.min(max, center - height / 2));
     }
@@ -1270,11 +1309,20 @@ const NativeReadingRendererBase = forwardRef<
       ) {
         lastVisibleSentenceRef.current = activeSentenceIndex;
         if (resumeLayoutKey && userScroll && !pendingJump && !preparingResume) {
-          const plan = getSentenceScrollPlan(registryRef.current, activeSentenceIndex);
+          const plan = getSentenceScrollPlan(
+            registryRef.current,
+            activeSentenceIndex,
+          );
           const cell = plan && itemLayoutsRef.current.get(plan.itemIndex);
           lastReadingPoint = undefined;
-          if (cell?.measured && cell.width && plan?.kind === "fine" && plan.height &&
-              cellNodesRef.current.has(plan.itemIndex) && !isScrolledToBottom) {
+          if (
+            cell?.measured &&
+            cell.width &&
+            plan?.kind === "fine" &&
+            plan.height &&
+            cellNodesRef.current.has(plan.itemIndex) &&
+            !isScrolledToBottom
+          ) {
             const center = cell.y + plan.offsetWithinItem + plan.height / 2;
             const delta = scrollOffsetRef.current + viewportHeight / 2 - center;
             // Between paragraphs getActiveSentenceIndex picks the *next*
@@ -1338,7 +1386,11 @@ const NativeReadingRendererBase = forwardRef<
       if (restoreUntil && target) {
         const index = target === "end" ? nodes.length - 1 : target.index;
         const width = itemLayoutsRef.current.get(index)?.width;
-        if (width && Math.abs(width - layoutWidth) <= 1 && cellNodesRef.current.has(index)) {
+        if (
+          width &&
+          Math.abs(width - layoutWidth) <= 1 &&
+          cellNodesRef.current.has(index)
+        ) {
           setReflowOverscan(false);
         }
       }
@@ -1588,19 +1640,40 @@ const NativeReadingRendererBase = forwardRef<
       const pending = pendingJumpRef.current;
       // An opening bookmark already near the middle is readable at the
       // top. Don't hide half the mode badge to center it a few points more.
-      const bookmark = centered && pending?.coveredResume && !pending.explicitTarget;
+      const bookmark =
+        centered && pending?.coveredResume && !pending.explicitTarget;
       const saved = bookmark ? lastReadingPoint : undefined;
       const cell = plan && itemLayoutsRef.current.get(plan.itemIndex);
-      const displacement = saved && saved.key === resumeLayoutKey &&
-        saved.sentence === sentenceIndex && cell?.measured && cell.width &&
-        Math.abs(saved.width - cell.width) < 1 && Math.abs(saved.height - height) < 1 &&
-        plan?.kind === "fine" && plan.height && Math.abs(saved.sentenceHeight - plan.height) < 1
-        ? saved.delta : undefined;
-      const showOpening = displacement === "top" || (bounded && displacement == null && bookmark &&
-        nodes[0]?.kind === "article-header" && absoluteOffset <= height * 0.75);
-      const offset = showOpening ? 0 : centered
-        ? Math.max(absoluteOffset + (typeof displacement === "number" ? displacement : 0) - height / 2, 0)
-        : absoluteOffset;
+      const displacement =
+        saved &&
+        saved.key === resumeLayoutKey &&
+        saved.sentence === sentenceIndex &&
+        cell?.measured &&
+        cell.width &&
+        Math.abs(saved.width - cell.width) < 1 &&
+        Math.abs(saved.height - height) < 1 &&
+        plan?.kind === "fine" &&
+        plan.height &&
+        Math.abs(saved.sentenceHeight - plan.height) < 1
+          ? saved.delta
+          : undefined;
+      const showOpening =
+        displacement === "top" ||
+        (bounded &&
+          displacement == null &&
+          bookmark &&
+          nodes[0]?.kind === "article-header" &&
+          absoluteOffset <= height * 0.75);
+      const offset = showOpening
+        ? 0
+        : centered
+          ? Math.max(
+              absoluteOffset +
+                (typeof displacement === "number" ? displacement : 0) -
+                height / 2,
+              0,
+            )
+          : absoluteOffset;
 
       if (pending?.coveredResume) {
         setRetainOpening(true);
@@ -1632,7 +1705,13 @@ const NativeReadingRendererBase = forwardRef<
       }
       return true;
     },
-    [bounded, getSentenceAbsoluteOffset, nodes, resumeLayoutKey, schedulePendingJumpSettled],
+    [
+      bounded,
+      getSentenceAbsoluteOffset,
+      nodes,
+      resumeLayoutKey,
+      schedulePendingJumpSettled,
+    ],
   );
 
   const performCoarseAdjustment = useCallback(
@@ -1843,7 +1922,10 @@ const NativeReadingRendererBase = forwardRef<
       });
 
       cancelReflow();
-      if ((!coveredResume || options?.explicitTarget) && lastReadingPoint?.key === resumeLayoutKey) {
+      if (
+        (!coveredResume || options?.explicitTarget) &&
+        lastReadingPoint?.key === resumeLayoutKey
+      ) {
         lastReadingPoint = undefined;
       }
       pendingJumpRef.current = {
@@ -2073,16 +2155,27 @@ const NativeReadingRendererBase = forwardRef<
 
   const publishCurrentAnchor = useCallback(() => {
     // Resume settlement hands off the measured viewport before the first drag.
-    if (!reflowRef.current.target && !isDraggingRef.current && !isMomentumRef.current) {
+    if (
+      !reflowRef.current.target &&
+      !isDraggingRef.current &&
+      !isMomentumRef.current
+    ) {
       rememberParagraph();
       const target = reflowRef.current.target;
       if (ReadingAnchor && target && target !== "end") setNativeTarget(target);
     }
-    if (reportActiveSentence(true, isDraggingRef.current || isMomentumRef.current)) {
+    if (
+      reportActiveSentence(true, isDraggingRef.current || isMomentumRef.current)
+    ) {
       return;
     }
     publishFallbackVisibleParagraph(true);
-  }, [publishFallbackVisibleParagraph, rememberParagraph, reportActiveSentence, setNativeTarget]);
+  }, [
+    publishFallbackVisibleParagraph,
+    rememberParagraph,
+    reportActiveSentence,
+    setNativeTarget,
+  ]);
 
   const jumpToStart = useCallback(() => {
     if (resumeLayoutKey) lastReadingPoint = undefined;
@@ -2115,7 +2208,12 @@ const NativeReadingRendererBase = forwardRef<
       }
 
       lastActiveSentenceReportAtRef.current = now;
-      if (!reportActiveSentence(true, force || isDraggingRef.current || isMomentumRef.current)) {
+      if (
+        !reportActiveSentence(
+          true,
+          force || isDraggingRef.current || isMomentumRef.current,
+        )
+      ) {
         publishFallbackVisibleParagraph();
       }
     },
@@ -2192,7 +2290,10 @@ const NativeReadingRendererBase = forwardRef<
           activeSentenceIndex: lastVisibleSentenceRef.current,
           positionRelativeToViewport,
         });
-        if ((!ReadingAnchor || reviewPositionRef.current) && !reportActiveSentence()) {
+        if (
+          (!ReadingAnchor || reviewPositionRef.current) &&
+          !reportActiveSentence()
+        ) {
           publishFallbackVisibleParagraph();
         }
         schedulePostLayoutAnchorReport();
@@ -2369,7 +2470,9 @@ const NativeReadingRendererBase = forwardRef<
   const renderItem = useCallback(
     ({ item, index }: { item: NativeReadingNode; index: number }) => {
       if (item.kind === "article-header") {
-        return <NativeArticleHeader item={item} authoredTitle={authoredTitle} />;
+        return (
+          <NativeArticleHeader item={item} authoredTitle={authoredTitle} />
+        );
       }
 
       if (item.kind === "paragraph") {
@@ -2658,7 +2761,10 @@ const NativeReadingRendererBase = forwardRef<
         // of overscan before native scrolling catches up. Keep a bounded
         // margin until that cell and the corrected offset agree.
         if (ReadingAnchor) setNativeTarget(anchor.target);
-        setReflowOverscan(width < anchor.layoutWidth || (height ?? 0) > viewportHeightRef.current);
+        setReflowOverscan(
+          width < anchor.layoutWidth ||
+            (height ?? 0) > viewportHeightRef.current,
+        );
         anchor.restoreUntil = getNow() + SCROLL_IDLE_MS;
       }
       anchor.layoutWidth = width;
@@ -2694,7 +2800,10 @@ const NativeReadingRendererBase = forwardRef<
     if (retainedIndex === undefined) return undefined;
     return {
       first: Math.max(0, retainedIndex - RESTORED_INITIAL_RENDER_LEADING_ITEMS),
-      last: Math.min(nodes.length - 1, retainedIndex + RESTORED_INITIAL_RENDER_LEADING_ITEMS),
+      last: Math.min(
+        nodes.length - 1,
+        retainedIndex + RESTORED_INITIAL_RENDER_LEADING_ITEMS,
+      ),
     };
   }, [retainedIndex, nodes.length]);
   const reader = (
@@ -2714,11 +2823,15 @@ const NativeReadingRendererBase = forwardRef<
         }
         initialScrollIndex={initialScrollIndex}
         initialNumToRender={
-          initialScrollIndex === undefined && !nativeReflow ? 1 : RESTORED_INITIAL_RENDER_COUNT
+          initialScrollIndex === undefined && !nativeReflow
+            ? 1
+            : RESTORED_INITIAL_RENDER_COUNT
         }
         maxToRenderPerBatch={
           restoredInitialItemIndex === undefined
-            ? nativeReflow || expandedWindow ? 3 : 1
+            ? nativeReflow || expandedWindow
+              ? 3
+              : 1
             : RESTORED_MAX_RENDER_PER_BATCH
         }
         removeClippedSubviews={false}
@@ -2789,7 +2902,10 @@ const NativeReadingRendererBase = forwardRef<
           );
           // A fold is not a fling: don't swap in lightweight paragraphs
           // and then remeasure them again when the idle timer expires.
-          if (!restoring && (!nativeReflow || isDraggingRef.current || isMomentumRef.current)) {
+          if (
+            !restoring &&
+            (!nativeReflow || isDraggingRef.current || isMomentumRef.current)
+          ) {
             scheduleScrollIdle();
           }
           const nextScrollOffset = contentOffset.y;
@@ -2808,7 +2924,10 @@ const NativeReadingRendererBase = forwardRef<
           scrollOffsetRef.current = nextScrollOffset;
           if (restoring) {
             schedulePostLayoutAnchorReport();
-          } else if (Platform.OS === "ios" && (isDraggingRef.current || isMomentumRef.current)) {
+          } else if (
+            Platform.OS === "ios" &&
+            (isDraggingRef.current || isMomentumRef.current)
+          ) {
             // Only a real gesture can relinquish a previously sampled end.
             // A passive clamp on resize is not a request to finish a chapter.
             if (nextScrollOffset <= 2) anchor.target = null;
@@ -2898,10 +3017,16 @@ const NativeReadingRendererBase = forwardRef<
             }
             contentHeightRef.current = height;
             continuation.setContentHeight(height);
-            if (!ReadingAnchor && anchor.target === "end" && anchor.restoreUntil) {
+            if (
+              !ReadingAnchor &&
+              anchor.target === "end" &&
+              anchor.restoreUntil
+            ) {
               const gap = anchor.endGap ?? 0;
               listRef.current?.scrollToOffset({
-                offset: gap ? Math.max(0, height - viewportHeightRef.current - gap) : VERTICAL_END,
+                offset: gap
+                  ? Math.max(0, height - viewportHeightRef.current - gap)
+                  : VERTICAL_END,
                 animated: false,
               });
             }
@@ -2972,7 +3097,9 @@ const NativeReadingRendererBase = forwardRef<
     </GestureDetector>
   );
   return (
-    <ProseWidthContext.Provider value={nativeReflow ? "layout" : proseFrame?.width}>
+    <ProseWidthContext.Provider
+      value={nativeReflow ? "layout" : proseFrame?.width}
+    >
       {/* A native point follows Yoga's new width immediately. Only the
           first-visible-row fallback needs to hold both axes for JS. */}
       <AndroidProseSpaceProvider>
@@ -2981,11 +3108,15 @@ const NativeReadingRendererBase = forwardRef<
             style={[themedStyles.viewport, nativeReflow && nativeProseColumn]}
             onLayout={onViewportLayout}
           >
-            <ParagraphAnchor.Provider value={nativeTarget === "end" ? null : nativeTarget}>
+            <ParagraphAnchor.Provider
+              value={nativeTarget === "end" ? null : nativeTarget}
+            >
               {reader}
             </ParagraphAnchor.Provider>
           </View>
-        ) : reader}
+        ) : (
+          reader
+        )}
       </AndroidProseSpaceProvider>
     </ProseWidthContext.Provider>
   );

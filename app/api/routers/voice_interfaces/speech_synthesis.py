@@ -173,15 +173,15 @@ async def synthesize_speech(
 
     headers = {
         "X-Accel-Buffering": "no",
-        "X-Lumora-Synthesis-Provider": stream.info.provider_id,
-        "X-Lumora-Synthesis-Request-Id": request_id,
+        "X-NoQuitLingo-Synthesis-Provider": stream.info.provider_id,
+        "X-NoQuitLingo-Synthesis-Request-Id": request_id,
     }
     if stream.info.model_id:
-        headers["X-Lumora-Synthesis-Model"] = stream.info.model_id
+        headers["X-NoQuitLingo-Synthesis-Model"] = stream.info.model_id
     if stream.info.sample_rate_hz is not None:
-        headers["X-Lumora-Audio-Sample-Rate-Hz"] = str(stream.info.sample_rate_hz)
+        headers["X-NoQuitLingo-Audio-Sample-Rate-Hz"] = str(stream.info.sample_rate_hz)
     if stream.info.channels is not None:
-        headers["X-Lumora-Audio-Channels"] = str(stream.info.channels)
+        headers["X-NoQuitLingo-Audio-Channels"] = str(stream.info.channels)
 
     async def instrumented_chunks() -> AsyncIterator[bytes]:
         emitted_bytes = 0

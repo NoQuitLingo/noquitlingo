@@ -19,7 +19,7 @@ _MODULE = module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = _MODULE
 _SPEC.loader.exec_module(_MODULE)
 TARGET = _MODULE.DeploymentTarget(
-    "production", "operator@production.example", "/home/operator/lumora-releases"
+    "production", "operator@production.example", "/home/operator/noquitlingo-releases"
 )
 
 
@@ -33,11 +33,11 @@ def deployment_config(tmp_path):
                 "targets": {
                     "production": {
                         "host": "operator@production.example",
-                        "remote_dir": "/home/operator/lumora-releases",
+                        "remote_dir": "/home/operator/noquitlingo-releases",
                     },
                     "staging": {
                         "host": "operator@staging.example",
-                        "remote_dir": "/srv/lumora-staging/",
+                        "remote_dir": "/srv/noquitlingo-staging/",
                         "use_sudo": True,
                     },
                 },
@@ -69,7 +69,7 @@ def forbid_unmocked_commands(monkeypatch):
             _MODULE.DeploymentTarget(
                 "staging",
                 "operator@staging.example",
-                "/srv/lumora-staging",
+                "/srv/noquitlingo-staging",
                 use_sudo=True,
             ),
         ),
@@ -142,7 +142,7 @@ def test_admin_setup_uses_a_separate_ssh_terminal_without_password_input(monkeyp
     assert command[-3:] == [
         "-t",
         target.host,
-        "sudo -- /usr/local/bin/lumora setup-admin",
+        "sudo -- /usr/local/bin/noquitlingo setup-admin",
     ]
     assert options["interactive"] is True
     assert "input_bytes" not in options
@@ -192,7 +192,10 @@ def test_health_routes_explicit_target_and_overrides_skill_configuration(
     )
     assert selected == [
         _MODULE.DeploymentTarget(
-            "staging", "operator@staging.example", "/srv/lumora-staging", use_sudo=True
+            "staging",
+            "operator@staging.example",
+            "/srv/noquitlingo-staging",
+            use_sudo=True,
         )
     ]
     assert origins == ["https://staging.example"]
@@ -252,12 +255,12 @@ def test_lower_prerelease_error_explains_semver_ordering() -> None:
         )
 
 
-def test_incomplete_release_output_is_rebuilt(
+def test_empty_release_skeleton_is_rebuilt(
     monkeypatch,
     tmp_path: Path,
     capsys,
 ) -> None:
-    release_root = tmp_path / "lumoralingo-self-host-v0.4.0-linux-amd64"
+    release_root = tmp_path / "noquitlingo-self-host-v0.4.0-linux-amd64"
     (release_root / "images").mkdir(parents=True)
     commands: list[list[str]] = []
 
@@ -316,9 +319,9 @@ def test_runtime_install_failure_explains_unchanged_production(
         _MODULE,
         "_stage_release",
         lambda *args, **kwargs: (
-            "/root/lumora-releases/v0.3.1/release-manifest.json",
+            "/root/noquitlingo-releases/v0.3.1/release-manifest.json",
             None,
-            "/root/lumora-releases/v0.3.1/runtime",
+            "/root/noquitlingo-releases/v0.3.1/runtime",
         ),
     )
     monkeypatch.setattr(
@@ -456,10 +459,30 @@ def test_main_checks_runtime_before_build_or_reuse(
     assert "Auto-selected Release: v0.3.1" in capsys.readouterr().out
 
 
+def test_partial_archive_requires_a_new_version(tmp_path, monkeypatch):
+    monkeypatch.setattr(_MODULE, "OUTPUT_ROOT", tmp_path)
+    images = tmp_path / "noquitlingo-self-host-v0.3.1-linux-amd64" / "images"
+    images.mkdir(parents=True)
+    partial = images / "noquitlingo-images-v0.3.1-linux-amd64.tar"
+    partial.write_bytes(b"interrupted")
+
+    assert _MODULE._select_auto_release_version("v0.3.0", bump="patch") == "v0.3.2"
+    with pytest.raises(_MODULE.DeployError, match="choose a new version"):
+        _MODULE.build_release_descriptor(
+            None,
+            "v0.3.1",
+            {"current_release": "v0.3.0"},
+            target=TARGET,
+            source_commit="a" * 40,
+            source_root=tmp_path,
+        )
+    assert partial.read_bytes() == b"interrupted"
+
+
 def test_auto_version_does_not_reuse_a_legacy_clean_bundle(tmp_path, monkeypatch):
     monkeypatch.setattr(_MODULE, "OUTPUT_ROOT", tmp_path)
     manifest = (
-        tmp_path / "lumoralingo-self-host-v0.3.1-linux-amd64" / "release-manifest.json"
+        tmp_path / "noquitlingo-self-host-v0.3.1-linux-amd64" / "release-manifest.json"
     )
     manifest.parent.mkdir()
     original = (
@@ -479,6 +502,7 @@ def test_auto_version_does_not_reuse_a_legacy_clean_bundle(tmp_path, monkeypatch
         "already installed",
         "missing archive",
         "manifest changed",
+        "wrong gateway",
     ],
 )
 def test_automatic_reuse_requires_an_exact_verified_compatible_bundle(
@@ -487,7 +511,7 @@ def test_automatic_reuse_requires_an_exact_verified_compatible_bundle(
     monkeypatch.setattr(_MODULE, "OUTPUT_ROOT", tmp_path)
     version = "v0.3.1"
     root = _MODULE._expected_release_root(version)
-    archive = root / "images" / "lumoralingo-images-v0.3.1-linux-amd64.tar.gz"
+    archive = root / "images" / "noquitlingo-images-v0.3.1-linux-amd64.tar.gz"
     archive.parent.mkdir(parents=True)
     archive.write_bytes(b"fake archive")
     manifest = root / "release-manifest.json"
@@ -506,7 +530,15 @@ def test_automatic_reuse_requires_an_exact_verified_compatible_bundle(
                     "source_commit": commit,
                     "source_dirty": False,
                 },
-                "images": {"postgres": {"image_id": postgres}},
+                "images": {
+                    "app": {"ref": f"noquitlingo/app:{version}-amd64"},
+                    "gateway": {
+                        "ref": "example/gateway:v0.3.1-amd64"
+                        if incompatible == "wrong gateway"
+                        else f"noquitlingo/gateway:{version}-amd64"
+                    },
+                    "postgres": {"image_id": postgres},
+                },
             }
         ),
         encoding="utf-8",
@@ -546,12 +578,12 @@ def test_verified_archive_reuse_with_selected_targets_postgres(
     version = "v0.6.86"
     commit = "a" * 40
     root = _MODULE._expected_release_root(version)
-    archive = root / "images" / "lumoralingo-images-v0.6.86-linux-amd64.tar.gz"
+    archive = root / "images" / "noquitlingo-images-v0.6.86-linux-amd64.tar.gz"
     archive.parent.mkdir(parents=True)
     archive.write_bytes(b"unchanged App and Gateway archive")
-    app = {"ref": "lumoralingo/app:v0.6.86-amd64", "image_id": "sha256:" + "1" * 64}
+    app = {"ref": "noquitlingo/app:v0.6.86-amd64", "image_id": "sha256:" + "1" * 64}
     gateway = {
-        "ref": "lumoralingo/gateway:v0.6.86-amd64",
+        "ref": "noquitlingo/gateway:v0.6.86-amd64",
         "image_id": "sha256:" + "2" * 64,
     }
     postgres = {
@@ -578,7 +610,7 @@ def test_verified_archive_reuse_with_selected_targets_postgres(
             "source_dirty": False,
             "created_at": "2026-01-01T00:00:00Z",
         },
-        "runtime": {"minimum_lumora_version": "2.5.8"},
+        "runtime": {"minimum_noquitlingo_version": "2.5.8"},
         "images": {"app": app, "gateway": gateway, "postgres": postgres},
         "database": {"alembic_revision": "candidate"},
     }
@@ -586,7 +618,7 @@ def test_verified_archive_reuse_with_selected_targets_postgres(
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     bootstrap = root / "release-bootstrap.env"
     bootstrap.write_text(
-        "RUNTIME_CONTRACT=single-host-v1\nMINIMUM_LUMORA_VERSION=2.5.8\n"
+        "RUNTIME_CONTRACT=single-host-v1\nMINIMUM_NOQUITLINGO_VERSION=2.5.8\n"
         "RELEASE_VERSION=v0.6.86\nRELEASE_PLATFORM=linux/amd64\n"
         f"APP_IMAGE_REF={app['ref']}\nAPP_IMAGE_ID={app['image_id']}\n"
         f"GATEWAY_IMAGE_REF={gateway['ref']}\nGATEWAY_IMAGE_ID={gateway['image_id']}\n"
@@ -865,6 +897,7 @@ def test_local_cleanup_keeps_deployed_release_and_caps_cache() -> None:
                 sys.executable,
                 str(_MODULE.LOCAL_CLEANUP_SCRIPT),
                 "--apply",
+                "--keep-incomplete",
                 "--keep-version",
                 "v0.6.13",
                 "--build-cache-max",
@@ -955,7 +988,7 @@ def test_only_confirmed_maintenance_update_is_retried(monkeypatch, tmp_path, rep
     status = {
         "current_release": "v0.3.0",
         "observed_alembic_revision": "r1",
-        "lumora_version": "2.5.10",
+        "noquitlingo_version": "2.5.10",
     }
     runtime = tmp_path / _MODULE.RUNTIME_SOURCE
     runtime.mkdir(parents=True)
@@ -1076,7 +1109,7 @@ def test_policy_only_never_builds_and_only_resumes_on_success(
     result = _MODULE.main(
         args, default_config=deployment_config, operator_update=prepare
     )
-    backup = f"{_MODULE.LUMORA_BIN} backup --defer-start --yes"
+    backup = f"{_MODULE.NOQUITLINGO_BIN} backup --defer-start --yes"
     if mode == "no prompt":
         assert result == 1 and not events
     elif mode == "migration failed":
@@ -1087,7 +1120,7 @@ def test_policy_only_never_builds_and_only_resumes_on_success(
         expected = (
             ["apply"]
             if mode == "reload"
-            else [backup, "apply", "audit", f"{_MODULE.LUMORA_BIN} resume"]
+            else [backup, "apply", "audit", f"{_MODULE.NOQUITLINGO_BIN} resume"]
         )
         assert result == 0 and events == [*expected, "healthy", "verified"]
 
@@ -1112,7 +1145,7 @@ def test_combined_deployment_orders_operator_work(monkeypatch, tmp_path, change)
     status = {
         "current_release": "v1.0.0",
         "observed_alembic_revision": "r1",
-        "lumora_version": "1.0.14",
+        "noquitlingo_version": "1.0.14",
     }
     manifest = tmp_path / "release-manifest.json"
     revision = "r2" if change == "code and schema" else "r1"
@@ -1134,7 +1167,7 @@ def test_combined_deployment_orders_operator_work(monkeypatch, tmp_path, change)
     monkeypatch.setattr("builtins.input", lambda _: "y")
 
     def ssh(runner, command, **kw):
-        if command.startswith(_MODULE.LUMORA_BIN):
+        if command.startswith(_MODULE.NOQUITLINGO_BIN):
             events.append(command.split()[1])
             if " update " in command:
                 assert ("--keep-maintenance --defer-start --yes" in command) == (
@@ -1197,6 +1230,9 @@ def test_status_accepts_expanded_schema_only_when_the_host_verified_compatibilit
         "release": {"version": "v1.0.0", "platform": "linux/amd64"},
         "database": {"alembic_revision": "original"},
     }
+    with pytest.raises(_MODULE.DeployError, match="NoQuitLingo Runtime"):
+        _MODULE.validate_previous_manifest(manifest, status)
+    manifest["runtime"] = {"minimum_noquitlingo_version": "1.0.0"}
     _MODULE.validate_previous_manifest(manifest, status)
 
 

@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 const skeletonBaseClass =
   "animate-pulse rounded-full bg-gradient-to-r from-surface-raised via-surface-card to-surface-raised shadow-[inset_0_1px_0_rgb(var(--color-surface-raised-rgb)/0.75)]";

@@ -5,8 +5,8 @@ import {
   type ViewStyle,
 } from "react-native";
 import { ChromeText as Text } from "../../components/ui/ChromeText";
-import type { PodcastCategory } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { PodcastCategory } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
 

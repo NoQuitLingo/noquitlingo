@@ -1,7 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AudioPlayerActions, AudioPlayerState } from "@lumoralingo/shared";
+import type { AudioPlayerActions, AudioPlayerState } from "@noquitlingo/shared";
 import { ToastProvider } from "../../ui/Toast";
 
 const scrollToIndex = vi.fn();

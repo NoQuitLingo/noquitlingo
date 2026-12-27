@@ -25,19 +25,19 @@ import {
   Play,
   X,
 } from "lucide-react-native";
-import { authService, type PodcastEpisode } from "@lumoralingo/api";
-import { useCacheAdmission } from "@lumoralingo/shared";
+import { authService, type PodcastEpisode } from "@noquitlingo/api";
+import { useCacheAdmission } from "@noquitlingo/shared";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useManualRefresh } from "../../../hooks/useManualRefresh";
 import { resolvePodcastReadAction } from "../resolvePodcastReadAction";
 import { readMobilePodcastLibraryEpisodes } from "../libraryQueries";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   usePodcastStore,
   selectCurrentEpisode,
   selectIsPlaying,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 import {
   getPlaylistById,
   removeEpisodeFromPlaylist,

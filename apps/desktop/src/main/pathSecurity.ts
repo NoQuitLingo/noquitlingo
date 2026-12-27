@@ -2,7 +2,7 @@ import { app } from "electron";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { NativePathName } from "../shared/ipc";
 
-const allowedAppDataSubdirectoryNames = ["lumoralingo"];
+const allowedAppDataSubdirectoryNames = ["noquitlingo"];
 
 export function normalizeFsPath(filePath: string): string {
   const resolvedPath = resolve(filePath);

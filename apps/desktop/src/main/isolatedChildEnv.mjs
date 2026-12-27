@@ -9,7 +9,7 @@ export function isolatedChildEnv(base) {
   for (const key of Object.keys(env)) {
     // Windows treats differently cased environment keys as the same name.
     if (
-      /^(?:ASR_|LUMORALINGO_ASR_PROCESS_ONLY$|TRANSCRIPTION_SERVICE_API_KEYS$)/i.test(
+      /^(?:ASR_|NOQUITLINGO_ASR_PROCESS_ONLY$|TRANSCRIPTION_SERVICE_API_KEYS$)/i.test(
         key,
       )
     )
@@ -17,6 +17,6 @@ export function isolatedChildEnv(base) {
   }
   // Desktop's loopback runtime isn't an externally authenticated worker.
   env.TRANSCRIPTION_SERVICE_API_KEYS = "[]";
-  env.LUMORALINGO_ASR_PROCESS_ONLY = "1";
+  env.NOQUITLINGO_ASR_PROCESS_ONLY = "1";
   return env;
 }

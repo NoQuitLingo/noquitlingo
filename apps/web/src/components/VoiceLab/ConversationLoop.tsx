@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 
 import { authFetch } from "../../api/auth";
-import { apiErrorFromResponse } from "@lumoralingo/api";
+import { apiErrorFromResponse } from "@noquitlingo/api";
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
 import {
   ConversationLoopSurface,

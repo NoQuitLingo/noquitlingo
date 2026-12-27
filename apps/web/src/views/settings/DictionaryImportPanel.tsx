@@ -3,10 +3,11 @@ import type {
   LocalDictionaryImportJobResponse,
   LocalDictionaryImportPlanResponse,
   LocalDictionaryImportPlanSource,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { FileUp, FolderOpen, RefreshCw } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
+import { isConnectedOnlyDesktop } from "../../utils/desktopCapabilities";
 import { SettingsRow } from "./SettingsControls";
 
 const ACTIVE_DICTIONARY_IMPORT_STATUSES = new Set([
@@ -93,6 +94,7 @@ export const DictionaryImportPanel = ({
   onRetry: handleRetryDictionaryImportJob,
 }: DictionaryImportPanelProps) => {
   const { formatter, t } = useI18n();
+  if (!canShowDictionaryImportBuilder && isConnectedOnlyDesktop()) return null;
   const getDictionaryImportStatusLabel = (
     status: LocalDictionaryImportJobResponse["status"],
   ) => {

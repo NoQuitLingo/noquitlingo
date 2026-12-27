@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
+  RequestTimeoutError,
   authService,
   type EmailVerificationStatus,
   type RegistrationStatus,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 type Feedback =
   "sent" | "invalid" | "exhausted" | "failed" | "unavailable" | "wait";
@@ -35,8 +36,34 @@ interface State {
   confirmFailures: number;
 }
 
+const fallbackRetrySeconds = {
+  send: [60, 120, 300],
+  confirm: [0, 60, 60],
+} as const;
+
 const deadline = (seconds: number | undefined, now: number) =>
   seconds && seconds > 0 ? now + seconds * 1000 : 0;
+
+async function confirmCode(code: string, active: Lifetime) {
+  const { signal } = active.controller;
+  try {
+    const result = await authService.confirmEmailVerification(code, signal);
+    if (result?.is_verified === true) return result;
+  } catch (error) {
+    const interrupted =
+      error instanceof RequestTimeoutError ||
+      error instanceof TypeError || // fetch transport failure
+      error instanceof SyntaxError || // incomplete JSON
+      (error instanceof ApiError &&
+        (error.status === 408 || error.isServerError()) &&
+        error.code !== "auth.email.verification.unavailable");
+    if (!interrupted) throw error;
+  }
+  // The write may have committed even though its reply was lost. Reconcile
+  // once against the same account, never by submitting the code again.
+  if (!active.current()) return;
+  return authService.getEmailVerificationStatus(signal);
+}
 
 /** Account-scoped UI state; only the backend can grant learning access. */
 export function useEmailVerification({
@@ -228,11 +255,10 @@ export function useEmailVerification({
         if (result.is_verified === true)
           await verifiedCallback.current().catch(() => undefined);
       } else {
-        const result = await authService.confirmEmailVerification(
-          current.code,
-          active.controller.signal,
-        );
-        if (!active.current() || result.is_verified !== true) return;
+        const result = await confirmCode(current.code, active);
+        if (!active.current()) return;
+        if (result?.is_verified !== true)
+          throw new Error("Email verification not confirmed");
         setState((value) =>
           value?.lifetime === active
             ? {
@@ -264,14 +290,15 @@ export function useEmailVerification({
               : api?.code === "auth.email.verification.unavailable"
                 ? "unavailable"
                 : "failed";
+      const waits = fallbackRetrySeconds[kind];
       const failures = Math.min(
-        3,
+        waits.length,
         (kind === "send" ? current.sendFailures : current.confirmFailures) + 1,
       );
       const seconds =
         typeof api?.params.retry_after_seconds === "number"
           ? Math.max(0, api.params.retry_after_seconds)
-          : [60, 120, 300][failures - 1]!;
+          : waits[failures - 1]!;
       const instant = Date.now();
       setNow(instant);
       setState((value) =>
@@ -280,13 +307,14 @@ export function useEmailVerification({
               ...value,
               feedback,
               ...(kind === "send"
-                ? { sendFailures: failures }
-                : { confirmFailures: failures }),
-              ...(seconds
-                ? kind === "send"
-                  ? { retryAt: deadline(seconds, instant) }
-                  : { confirmRetryAt: deadline(seconds, instant) }
-                : {}),
+                ? {
+                    sendFailures: failures,
+                    retryAt: deadline(seconds, instant),
+                  }
+                : {
+                    confirmFailures: failures,
+                    confirmRetryAt: deadline(seconds, instant),
+                  }),
               ...(attempts !== undefined
                 ? {
                     status: {

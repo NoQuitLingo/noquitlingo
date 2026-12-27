@@ -47,8 +47,8 @@ def runtime_host(tmp_path):
         "GATEWAY_IMAGE_REF=example/gateway:test\n"
         "RELEASE_VERSION=v1.0.0\n"
     )
-    source = (RUNTIME / "lumora").read_text()
-    library = tmp_path / "lumora-library"
+    source = (RUNTIME / "noquitlingo").read_text()
+    library = tmp_path / "noquitlingo-library"
     library.write_text(source.rsplit('\nmain "$@"', 1)[0] + "\n")
     return root, release, library
 
@@ -67,8 +67,8 @@ def config(runtime_host, entrypoint):
             ],
             env={
                 **os.environ,
-                "LUMORA_ROOT": str(root),
-                "LUMORA_RUNTIME_ROOT": str(RUNTIME),
+                "NOQUITLINGO_ROOT": str(root),
+                "NOQUITLINGO_RUNTIME_ROOT": str(RUNTIME),
             },
             text=True,
             capture_output=True,
@@ -165,9 +165,9 @@ def test_guided_port_is_the_only_publication_and_app_remains_secure(
     )
     user_env.write_text(
         base
-        + f"""LUMORA_GUIDED_MODE={mode}
-LUMORA_GUIDED_AUTHORITY={authority}
-LUMORA_GUIDED_PUBLISH={published}
+        + f"""NOQUITLINGO_GUIDED_MODE={mode}
+NOQUITLINGO_GUIDED_AUTHORITY={authority}
+NOQUITLINGO_GUIDED_PUBLISH={published}
 HTTPS_PORT=27423
 TLS_CERTS_PATH='{root}/connection/tls'
 TLS_CERTIFICATE_FILE=current/fullchain.pem
@@ -176,7 +176,7 @@ TLS_PRIVATE_KEY_FILE=current/privkey.pem
     )
     # A calling shell must not change the selected project or published route.
     monkeypatch.setenv("COMPOSE_PROJECT_NAME", "other-stack")
-    monkeypatch.setenv("LUMORA_GUIDED_PUBLISH", "80:80")
+    monkeypatch.setenv("NOQUITLINGO_GUIDED_PUBLISH", "80:80")
     resolved = config(runtime_host, entrypoint)
     assert resolved["name"] == "gateway-dependency-test"
     services = resolved["services"]
@@ -187,7 +187,7 @@ TLS_PRIVATE_KEY_FILE=current/privkey.pem
         target,
         bind_address,
     )
-    assert gateway["environment"]["LUMORA_GUIDED_AUTHORITY"] == authority
+    assert gateway["environment"]["NOQUITLINGO_GUIDED_AUTHORITY"] == authority
     assert (
         gateway["environment"].get("USE_HTTPS", "false") == str(target == 443).lower()
     )

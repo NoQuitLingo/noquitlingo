@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   authService,
   notifyContentUploadBatchCompleted,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createCacheScope } from "../clientCache/identity";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
@@ -34,7 +34,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 async function fixture() {
-  const folder = await mkdtemp(join(tmpdir(), "lumora-shelf-hooks-"));
+  const folder = await mkdtemp(join(tmpdir(), "noquitlingo-shelf-hooks-"));
   const file = join(folder, "business.sqlite");
   let sql = await createLocalSqliteFixture(file);
   let cache: ClientReadCache,

@@ -92,6 +92,58 @@ describe("useAudioPlayer pending source", () => {
     expect(elements).toHaveLength(2);
   });
 
+  it("keeps the last timed word and catches the next row between coarse progress events", () => {
+    vi.useFakeTimers();
+    const audio = document.createElement("audio");
+    Object.defineProperty(audio, "pause", { value: vi.fn() });
+    vi.stubGlobal(
+      "Audio",
+      vi.fn(function () {
+        return audio;
+      }),
+    );
+    const segments = ["Yes", "Now"].map((text, index) => ({
+      text,
+      sentences: [text],
+      index,
+      startTime: index,
+      endTime: index + 1,
+      timedSpans: [
+        {
+          text_start: 0,
+          text_end: 3,
+          start_ms: index ? 1000 : 900,
+          end_ms: index ? 1090 : 1000,
+        },
+      ],
+    }));
+    const { result, unmount } = renderHook(() =>
+      useAudioPlayer({
+        audioUrl: "blob:timed",
+        segments,
+        wordFocusEnabled: true,
+        initialPlaybackRate: 2,
+      }),
+    );
+    try {
+      act(() => {
+        audio.currentTime = 0.9;
+        for (const event of ["canplay", "timeupdate", "play"])
+          audio.dispatchEvent(new Event(event));
+      });
+      expect(result.current.state.activeSegmentIndex).toBe(0);
+      audio.currentTime = 1.02;
+      act(() => {
+        vi.advanceTimersByTime(50);
+      });
+      expect(result.current.state.activeSegmentIndex).toBe(1);
+      expect(result.current.state.currentTime).toBe(1.02);
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it("hands off playback before starting its audio element", async () => {
     const events: string[] = [];
     const audio = document.createElement("audio");

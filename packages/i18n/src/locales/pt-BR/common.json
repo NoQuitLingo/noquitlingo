@@ -1,7 +1,7 @@
 {
-  "appName": "LumoraLingo",
+  "appName": "NoQuitLingo",
   "appMetadata": {
-    "title": "LumoraLingo",
+    "title": "NoQuitLingo",
     "description": "Aprenda inglês com leitura, compreensão auditiva, conversação e prática de vocabulário"
   },
   "refreshFailures": {
@@ -28,7 +28,7 @@
   },
   "status": {
     "loading": "Carregando…",
-    "loadingApp": "Carregando o LumoraLingo…"
+    "loadingApp": "Carregando o NoQuitLingo…"
   },
   "a11y": {
     "dialog": "Caixa de diálogo",
@@ -37,13 +37,13 @@
     "dismissNotification": "Dispensar notificação"
   },
   "recovery": {
-    "title": "O LumoraLingo precisa ser recarregado",
+    "title": "O NoQuitLingo precisa ser recarregado",
     "message": "Ocorreu um problema inesperado. Recarregue o aplicativo para continuar do progresso salvo mais recentemente.",
-    "action": "Recarregar o LumoraLingo"
+    "action": "Recarregar o NoQuitLingo"
   },
   "desktopSetup": {
     "unavailableTitle": "A configuração do desktop não está pronta",
-    "unavailableMessage": "O LumoraLingo não conseguiu abrir seu perfil exclusivo deste dispositivo. Abra as Configurações para revisar a configuração do desktop ou exportar os diagnósticos."
+    "unavailableMessage": "O NoQuitLingo não conseguiu abrir seu perfil exclusivo deste dispositivo. Abra as Configurações para revisar a configuração do desktop ou exportar os diagnósticos."
   },
   "placeholders": {
     "learn": "Tela de aprendizagem (em breve)",

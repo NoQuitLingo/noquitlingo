@@ -10,7 +10,7 @@ from app.services.asr import resolve_asr_route
 def test_settings_merge_individual_fields_without_restoring_blank_credentials(
     monkeypatch, tmp_path
 ):
-    monkeypatch.delenv("LUMORALINGO_ASR_PROCESS_ONLY", raising=False)
+    monkeypatch.delenv("NOQUITLINGO_ASR_PROCESS_ONLY", raising=False)
     source = tmp_path / "speech.env"
     source.write_text(
         "ASR_S2_PROVIDER=deepgram\nASR_S2_API_KEY=file-only-secret\n"

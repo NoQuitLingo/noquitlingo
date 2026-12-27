@@ -11,8 +11,8 @@ import {
   useLabEpisodes,
   type LabWorkbench,
   type Name,
-} from "@lumoralingo/shared/assistant";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared/assistant";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import {
   useMobileTheme,

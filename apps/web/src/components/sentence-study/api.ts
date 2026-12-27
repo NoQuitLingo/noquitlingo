@@ -6,21 +6,21 @@ import { authFetch, apiGet, apiPost } from "../../api/auth";
 import {
   readingApi,
   sentenceStudyApi as sharedSentenceStudyApi,
-} from "@lumoralingo/api";
-import { epubStudyCatalogResource } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/api";
+import { epubStudyCatalogResource } from "@noquitlingo/shared/client-cache";
 import {
   getLocalDataRuntime,
   readLocalResource,
   snapshotLocalResource,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { setLexicalMastery } from "../../api/client";
 import {
   isLearningLanguage,
   lexicalFields,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
-import type { ExplainWordPayload } from "@lumoralingo/shared";
+} from "@noquitlingo/language-core";
+import type { ExplainWordPayload } from "@noquitlingo/shared";
 import { dictionaryApi } from "../../api/dictionary";
 import { contentProgressAdapter } from "../../utils/contentProgressAdapter";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";

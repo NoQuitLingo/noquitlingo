@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
-import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
+import { authService } from "@noquitlingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
 
 const { authFetchMock, resolveApiUrlMock } = vi.hoisted(() => ({
   authFetchMock: vi.fn(),
   resolveApiUrlMock: vi.fn((path: string) => `https://api.example.test${path}`),
 }));
 
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@noquitlingo/shared/client-policy", () => ({
   ensurePodcastAudioRelayAllowed: vi.fn(),
 }));
 

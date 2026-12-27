@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import { Download, Play, Volume2 } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { Button, Card } from "../ui";
 

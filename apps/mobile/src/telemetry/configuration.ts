@@ -1,4 +1,4 @@
-import type { AnalyticsConfiguration } from "@lumoralingo/shared/telemetry";
+import type { AnalyticsConfiguration } from "@noquitlingo/shared/telemetry";
 
 /** Expo only inlines literal public env references. No query/admin credentials. */
 export function readMobileAnalyticsConfiguration(): AnalyticsConfiguration | null {

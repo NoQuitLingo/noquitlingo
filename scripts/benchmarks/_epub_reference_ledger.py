@@ -20,7 +20,7 @@ from bs4 import BeautifulSoup, NavigableString, Tag, XMLParsedAsHTMLWarning
 from bs4.element import Comment, Declaration, Doctype, ProcessingInstruction
 
 
-LEDGER_SCHEMA_VERSION = 3
+LEDGER_SCHEMA_VERSION = 4
 NORMALIZATION_SCHEMA_VERSION = 5
 
 _IGNORED_TAGS = {"head", "script", "style", "template", "noscript"}
@@ -912,7 +912,7 @@ def _epub_category_labels(
     return sorted(labels)
 
 
-def _lumora_compatibility_snapshot(
+def _noquitlingo_compatibility_snapshot(
     artifact: Any,
     articles: tuple[Mapping[str, Any], ...],
     candidate: Any,
@@ -1029,7 +1029,7 @@ def _lumora_compatibility_snapshot(
     }
 
 
-def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
+def build_noquitlingo_ledger(epub_path: Path) -> dict[str, Any]:
     from app.services.content.reading.epub_index_builder import (
         build_epub_index_candidate,
     )
@@ -1301,7 +1301,7 @@ def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
     parse_report = dict(artifact.parse_report)
     document_dispositions = list(parse_report.get("document_dispositions") or [])
     ledger = _finalize_ledger(
-        kind="lumora",
+        kind="noquitlingo",
         documents=documents,
         metadata={
             "artifact_key": artifact.artifact_key,
@@ -1316,7 +1316,7 @@ def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
             "document_dispositions": document_dispositions,
             "sentence_reconstruction_failures": sentence_reconstruction_failures,
             "production_projection": production_projection,
-            "compatibility": _lumora_compatibility_snapshot(
+            "compatibility": _noquitlingo_compatibility_snapshot(
                 artifact, articles, candidate
             ),
         },
@@ -1572,11 +1572,13 @@ def _block_text_similarity(
     }
 
 
-def _source_range_anomalies(lumora: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+def _source_range_anomalies(
+    noquitlingo: dict[str, Any],
+) -> dict[str, list[dict[str, Any]]]:
     overlaps: list[dict[str, Any]] = []
     reordered: list[dict[str, Any]] = []
     prior_by_document: dict[str, tuple[int, int]] = {}
-    for block_index, block in enumerate(lumora.get("blocks") or []):
+    for block_index, block in enumerate(noquitlingo.get("blocks") or []):
         source_range = block.get("source_range")
         if not isinstance(source_range, dict):
             continue
@@ -1622,8 +1624,8 @@ def _source_range_anomalies(lumora: dict[str, Any]) -> dict[str, list[dict[str, 
     return {"overlaps": overlaps, "reordered": reordered}
 
 
-def _logical_unit_span_anomalies(lumora: dict[str, Any]) -> list[dict[str, Any]]:
-    metadata = lumora.get("metadata") or {}
+def _logical_unit_span_anomalies(noquitlingo: dict[str, Any]) -> list[dict[str, Any]]:
+    metadata = noquitlingo.get("metadata") or {}
     document_order = {
         str(document): index
         for index, document in enumerate(metadata.get("linear_documents") or [])
@@ -1722,13 +1724,15 @@ def _boundary_should_be_protected(
 
 
 def _protected_boundary_failures(
-    calibre: dict[str, Any], lumora: dict[str, Any], calibre_matches: dict[str, Any]
+    calibre: dict[str, Any],
+    noquitlingo: dict[str, Any],
+    calibre_matches: dict[str, Any],
 ) -> list[dict[str, Any]]:
     match_by_candidate = {
         item["candidate"]: item["reference"] for item in calibre_matches["matches"]
     }
     failures: list[dict[str, Any]] = []
-    for candidate_index, block in enumerate(lumora.get("blocks") or []):
+    for candidate_index, block in enumerate(noquitlingo.get("blocks") or []):
         if candidate_index not in match_by_candidate:
             continue
         sentences = block.get("sentences") or []
@@ -1889,11 +1893,11 @@ def _oracle_property_is_classified(property_name: str, known: set[str]) -> bool:
 
 
 def _compare_css_oracle(
-    css_oracle: Mapping[str, Any], lumora: Mapping[str, Any]
+    css_oracle: Mapping[str, Any], noquitlingo: Mapping[str, Any]
 ) -> dict[str, Any]:
     candidate_documents = {
         str(document.get("document") or ""): document
-        for document in lumora.get("documents") or []
+        for document in noquitlingo.get("documents") or []
         if isinstance(document, Mapping) and document.get("document")
     }
     missing_ranges: list[dict[str, Any]] = []
@@ -2075,7 +2079,7 @@ def _css_adjusted_calibre_ledger(
 def compare_ledgers(
     source: dict[str, Any],
     calibre: dict[str, Any],
-    lumora: dict[str, Any],
+    noquitlingo: dict[str, Any],
     *,
     css_oracle: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -2086,9 +2090,9 @@ def compare_ledgers(
     )
     source_blocks = source.get("blocks") or []
     calibre_blocks = calibre_reference.get("blocks") or []
-    lumora_blocks = lumora.get("blocks") or []
-    source_matches = _block_matches(source_blocks, lumora_blocks)
-    calibre_matches = _block_matches(calibre_blocks, lumora_blocks)
+    noquitlingo_blocks = noquitlingo.get("blocks") or []
+    source_matches = _block_matches(source_blocks, noquitlingo_blocks)
+    calibre_matches = _block_matches(calibre_blocks, noquitlingo_blocks)
     source_calibre_matches = _block_matches(source_blocks, calibre_blocks)
 
     # A malformed source document can be deterministically repaired by
@@ -2186,7 +2190,7 @@ def compare_ledgers(
     ]
 
     css_comparison = (
-        _compare_css_oracle(css_oracle, lumora)
+        _compare_css_oracle(css_oracle, noquitlingo)
         if css_oracle is not None
         else {
             "missing_ranges": [],
@@ -2201,7 +2205,7 @@ def compare_ledgers(
     )
     source_semantics = source.get("semantic_counts") or {}
     calibre_semantics = calibre.get("semantic_counts") or {}
-    lumora_semantics = lumora.get("semantic_counts") or {}
+    noquitlingo_semantics = noquitlingo.get("semantic_counts") or {}
     oracle_structural_semantics = (
         css_oracle.get("structural_semantic_counts") if css_oracle else None
     )
@@ -2216,9 +2220,9 @@ def compare_ledgers(
             semantic: int(count) for semantic, count in calibre_semantics.items()
         }
     lost_semantics = {
-        semantic: max(0, count - int(lumora_semantics.get(semantic, 0)))
+        semantic: max(0, count - int(noquitlingo_semantics.get(semantic, 0)))
         for semantic, count in reference_semantics.items()
-        if count > int(lumora_semantics.get(semantic, 0))
+        if count > int(noquitlingo_semantics.get(semantic, 0))
     }
     source_calibre_semantic_delta = {
         semantic: int(calibre_semantics.get(semantic, 0))
@@ -2228,11 +2232,11 @@ def compare_ledgers(
         != int(source_semantics.get(semantic, 0))
     }
     protected_boundaries = _protected_boundary_failures(
-        calibre_reference, lumora, calibre_matches
+        calibre_reference, noquitlingo, calibre_matches
     )
-    range_anomalies = _source_range_anomalies(lumora)
-    unit_span_anomalies = _logical_unit_span_anomalies(lumora)
-    metadata = lumora.get("metadata") or {}
+    range_anomalies = _source_range_anomalies(noquitlingo)
+    unit_span_anomalies = _logical_unit_span_anomalies(noquitlingo)
+    metadata = noquitlingo.get("metadata") or {}
     dispositions = metadata.get("document_dispositions") or []
     source_documents = [
         str(document.get("document") or "")
@@ -2259,28 +2263,28 @@ def compare_ledgers(
     reconstruction_failures = metadata.get("sentence_reconstruction_failures") or []
     source_resources = set(source.get("resources") or [])
     calibre_resources = set(calibre.get("resources") or [])
-    lumora_resources = set(lumora.get("resources") or [])
+    noquitlingo_resources = set(noquitlingo.get("resources") or [])
     css_hidden_resources = set(css_comparison["hidden_resources"])
     missing_resources = sorted(
         resource
-        for resource in source_resources - lumora_resources
+        for resource in source_resources - noquitlingo_resources
         if resource in calibre_resources and resource not in css_hidden_resources
     )
     added_resources = sorted(
         resource
-        for resource in lumora_resources - source_resources
+        for resource in noquitlingo_resources - source_resources
         if resource not in calibre_resources
     )
     explained_missing_resources = sorted(
-        (source_resources - lumora_resources) - set(missing_resources)
+        (source_resources - noquitlingo_resources) - set(missing_resources)
     )
     explained_added_resources = sorted(
-        (lumora_resources - source_resources) - set(added_resources)
+        (noquitlingo_resources - source_resources) - set(added_resources)
     )
     missing_calibre_resources = sorted(
-        (calibre_resources - lumora_resources) - css_hidden_resources
+        (calibre_resources - noquitlingo_resources) - css_hidden_resources
     )
-    added_calibre_resources = sorted(lumora_resources - calibre_resources)
+    added_calibre_resources = sorted(noquitlingo_resources - calibre_resources)
     production_projection = metadata.get("production_projection") or {}
 
     def evidence_count(key: str) -> int:
@@ -2345,8 +2349,8 @@ def compare_ledgers(
     return {
         "fidelity_status": fidelity_status,
         "gates": gates,
-        "source_to_lumora": source_matches,
-        "calibre_to_lumora": calibre_matches,
+        "source_to_noquitlingo": source_matches,
+        "calibre_to_noquitlingo": calibre_matches,
         "source_to_calibre": source_calibre_matches,
         "explained_source_transformations": {
             "reason": "calibre_prepared_dom_normalization",
@@ -2365,10 +2369,10 @@ def compare_ledgers(
             "reordered_blocks": explained_calibre_reordered,
         },
         "source_text_similarity": _block_text_similarity(
-            source, lumora, source_matches
+            source, noquitlingo, source_matches
         ),
         "calibre_text_similarity": _block_text_similarity(
-            calibre_reference, lumora, calibre_matches
+            calibre_reference, noquitlingo, calibre_matches
         ),
         "semantic_reference_counts": dict(sorted(reference_semantics.items())),
         "lost_semantics": dict(sorted(lost_semantics.items())),

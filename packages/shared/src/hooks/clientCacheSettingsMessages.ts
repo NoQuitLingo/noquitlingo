@@ -1,4 +1,4 @@
-import type { MessageKey } from "@lumoralingo/i18n";
+import type { MessageKey } from "@noquitlingo/i18n";
 import type { ClientCacheClearTarget } from "./useClientCacheSettings";
 
 export const CLIENT_CACHE_CATEGORY_MESSAGES: Record<

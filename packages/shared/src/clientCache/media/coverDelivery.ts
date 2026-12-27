@@ -62,7 +62,7 @@ type Target =
     }
   | NonNullable<ReturnType<typeof originalImageDeliveryTargetFor>>;
 const JSON_LIMIT = 64 * 1024;
-const DELIVERY_TYPE = "application/vnd.lumora.delivery+json";
+const DELIVERY_TYPE = "application/vnd.noquitlingo.delivery+json";
 export const COVER_DELIVERY_MAX_BYTES = 2 * 1024 * 1024;
 const coverProfile = Object.freeze({
   maxBytes: COVER_DELIVERY_MAX_BYTES,
@@ -89,6 +89,26 @@ const privateNoStore = (response: Response) => {
     policy.split(",").some((part) => part.trim().toLowerCase() === directive),
   );
 };
+
+// A revision-pinned backend GET can return private WebP bytes without
+// granting local retention. Never interpret a partial grant as display-only.
+function isDisplayOnlyCover(response: Response): boolean {
+  const { headers } = response;
+  const policy = (headers.get("Cache-Control") ?? "")
+    .toLowerCase()
+    .split(",")
+    .map((part) => part.trim());
+  return (
+    response.status === 200 &&
+    policy.length === 2 &&
+    policy.includes("private") &&
+    policy.includes("max-age=0") &&
+    !headers.has("X-NoQuitLingo-Local-Retention") &&
+    !headers.has("X-NoQuitLingo-Content-Key") &&
+    !headers.has("X-NoQuitLingo-Content-Revision")
+  );
+}
+
 function targetFor(
   uri: string,
   backend: string,
@@ -540,6 +560,7 @@ export class ImageReadSession {
         throw terminal();
       return request(init);
     }
+    const firstRequest = !this.delivery;
     this.delivery ??= { target, renewed: false, fallback: false };
     const state = this.delivery;
     if (
@@ -565,12 +586,20 @@ export class ImageReadSession {
             ...(target.kind === "original-image"
               ? { Accept: originalProfile.mimeTypes.join(",") }
               : {}),
-            "X-Lumora-Accept-Delivery": "v3",
+            "X-NoQuitLingo-Accept-Delivery": "v3",
           },
         }),
       );
-      if (mediaType(response) !== DELIVERY_TYPE)
-        return this.validateImage(response);
+      if (mediaType(response) !== DELIVERY_TYPE) {
+        const displayOnly =
+          firstRequest &&
+          target.kind === "book-cover" &&
+          !!target.revision &&
+          !init.headers["If-None-Match"] &&
+          !init.headers["If-Modified-Since"] &&
+          isDisplayOnlyCover(response);
+        return this.validateImage(response, displayOnly);
+      }
       const resolved = await resolution(response, target, init.signal);
       if (state.validator && resolved.validator !== state.validator)
         throw terminal();
@@ -611,7 +640,7 @@ export class ImageReadSession {
             signal: init.signal,
             headers: {
               ...headers,
-              "X-Lumora-Delivery-Capability": route.capability,
+              "X-NoQuitLingo-Delivery-Capability": route.capability,
             },
             cache: "no-store",
             // "error" disguises redirects as network errors eligible for fallback.
@@ -662,7 +691,7 @@ export class ImageReadSession {
             ...sessionInit,
             headers: {
               Accept: DELIVERY_TYPE,
-              "X-Lumora-Accept-Delivery": "v3",
+              "X-NoQuitLingo-Accept-Delivery": "v3",
             },
           }),
         );
@@ -684,7 +713,10 @@ export class ImageReadSession {
   }
   retention?: LocalContentRetention;
 
-  private async validateImage(response: Response): Promise<Response> {
+  private async validateImage(
+    response: Response,
+    displayOnly = false,
+  ): Promise<Response> {
     const state = this.delivery!;
     const validator = state.resolution?.validator ?? state.validator;
     const profile = this.managedProfile!;
@@ -704,7 +736,7 @@ export class ImageReadSession {
           Number(length) > profile.maxBytes)) ||
       !/^"[a-f0-9]{64}"$/.test(etag ?? "") ||
       (validator && etag !== `"${validator}"`) ||
-      (!retention && !privateNoStore(response)) ||
+      (!retention && !displayOnly && !privateNoStore(response)) ||
       (response.status === 200 && !profile.mimeTypes.includes(mime ?? "")) ||
       (response.status === 304 &&
         mime != null &&

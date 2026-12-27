@@ -4,7 +4,7 @@ import {
   useAiFeaturePermission as useScopedFeaturePermission,
   type AiPermissionUse,
   type AiConsentPolicy,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,

@@ -1,4 +1,4 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { rgbaToken, type ColorTokens } from "../styles/tokens";
 
 const getColorTones = (colors: ColorTokens) => [

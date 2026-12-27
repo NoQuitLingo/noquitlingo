@@ -102,7 +102,7 @@ it("starts the Android PDF engine once at idle, only for usable PDF cards", () =
   );
   jest.replaceProperty(globals, "__DEV__", false);
   jest.replaceProperty(Platform, "OS", "android");
-  NativeModules.LumoraPdfEngine = { prepare };
+  NativeModules.NoQuitLingoPdfEngine = { prepare };
   globals.requestIdleCallback = (callback) => {
     const id = scheduled.size + 1;
     scheduled.set(id, callback);
@@ -133,7 +133,7 @@ it("starts the Android PDF engine once at idle, only for usable PDF cards", () =
   } finally {
     globals.requestIdleCallback = requestIdleCallback;
     globals.cancelIdleCallback = cancelIdleCallback;
-    delete NativeModules.LumoraPdfEngine;
+    delete NativeModules.NoQuitLingoPdfEngine;
     jest.restoreAllMocks();
   }
 });

@@ -1,9 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   buildAudiobookStudyScopeId,
   type LocalAudiobookStudyDocument,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   loadWebAudiobookStudyBasket,

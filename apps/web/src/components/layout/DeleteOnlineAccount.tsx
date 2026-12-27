@@ -6,11 +6,11 @@ import {
   AuthRuntimeChangedError,
   isSocialCancellation,
   type SocialProvider,
-} from "@lumoralingo/api";
-import { accountDeletionErrorKey } from "@lumoralingo/shared/accounts";
-import { socialSignInErrorKey, useCacheAdmission } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { MessageKey } from "@lumoralingo/i18n";
+} from "@noquitlingo/api";
+import { accountDeletionErrorKey } from "@noquitlingo/shared/accounts";
+import { socialSignInErrorKey, useCacheAdmission } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { MessageKey } from "@noquitlingo/i18n";
 import { ConfirmDialog } from "../ui";
 import { useAuth } from "../../context/AuthContext";
 import { readAccountRegistry } from "../../auth/accountProfiles";

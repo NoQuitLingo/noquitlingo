@@ -1,4 +1,4 @@
-import type { I18nRuntime } from "@lumoralingo/i18n";
+import type { I18nRuntime } from "@noquitlingo/i18n";
 
 export type PodcastSubscriptionAction = "subscribe" | "unsubscribe";
 

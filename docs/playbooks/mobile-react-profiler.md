@@ -161,7 +161,7 @@ Root add records have `type === 11` and include root metadata after the type.
 
 ## Hotspot Script
 
-Use a temp script when the one-liner gets unwieldy. Do not edit app files for this. Save scripts under `$env:TEMP\lumoralingo` if needed.
+Use a temp script when the one-liner gets unwieldy. Do not edit app files for this. Save scripts under `$env:TEMP\noquitlingo` if needed.
 
 The script should:
 

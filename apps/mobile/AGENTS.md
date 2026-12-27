@@ -36,7 +36,7 @@ apps/mobile/
 |   `-- test/                   Shared test setup, providers and native shims
 |-- modules/                    Maintained Expo native module sources
 |   |-- local-dictionaries/     Android/Apple linked dictionary and presentation bridge
-|   |-- lumora-media3-audio/    Android playback service, queues and decoded PCM tap
+|   |-- noquitlingo-media3-audio/    Android playback service, queues and decoded PCM tap
 |   |-- mini-player-edge/       Android edge gestures and iOS tab/dock geometry
 |   `-- reading-end-anchor/     iOS scroll anchors and reflow views
 |-- plugins/                    Native configuration and build adaptations
@@ -140,11 +140,11 @@ existing coverage first and pass focused file filters to the appropriate runner.
 From the repository root:
 
 ```bash
-pnpm --filter @lumoralingo/mobile dev
-pnpm --filter @lumoralingo/mobile test
-pnpm --filter @lumoralingo/mobile test:jest
-pnpm --filter @lumoralingo/mobile typecheck
-pnpm --filter @lumoralingo/mobile lint
+pnpm --filter @noquitlingo/mobile dev
+pnpm --filter @noquitlingo/mobile test
+pnpm --filter @noquitlingo/mobile test:jest
+pnpm --filter @noquitlingo/mobile typecheck
+pnpm --filter @noquitlingo/mobile lint
 ```
 
 - `test` is Vitest for pure logic, scripts and retained adapter contracts;

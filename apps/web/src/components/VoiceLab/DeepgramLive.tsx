@@ -3,8 +3,8 @@ import {
   message as describeMessage,
   type MessageDescriptor,
   type MessageKey,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Card, Button, Tag } from "../ui";
 import { Mic, MicOff, AlertCircle } from "lucide-react";
 import { getAccessToken } from "../../api/auth";

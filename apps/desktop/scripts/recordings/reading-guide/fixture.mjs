@@ -7,7 +7,7 @@ import {
 } from "../../activity-journeys/current-activity-fixtures.mjs";
 
 export const { pdf } = currentActivityFixture;
-export const seenKey = "lumoralingo:reading-guide:v1:dismissed";
+export const seenKey = "noquitlingo:reading-guide:v1:dismissed";
 export const bookTitle = "The Tideglass Journal";
 const { itemId, sourceId } = currentActivityFixture.reading;
 export const opening = { id: sourceId, title: "A Map at Low Tide" };
@@ -164,9 +164,9 @@ function chapterResponse(input, chapter, failLoad) {
         }),
         headers: {
           "Cache-Control": "private, max-age=0",
-          "X-Lumora-Local-Retention": "v1",
-          "X-Lumora-Content-Key": `chapter-core/${encodeURIComponent(id)}/${includeSentences ? "core-sentences" : "core"}`,
-          "X-Lumora-Content-Revision": revision,
+          "X-NoQuitLingo-Local-Retention": "v1",
+          "X-NoQuitLingo-Content-Key": `chapter-core/${encodeURIComponent(id)}/${includeSentences ? "core-sentences" : "core"}`,
+          "X-NoQuitLingo-Content-Revision": revision,
           ETag: `"reading-core-v1-${revision}"`,
         },
       };

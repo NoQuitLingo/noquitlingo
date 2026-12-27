@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { Gauge, Loader2, MessageCircle, Pause, Play, X } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import CachedImage from "../CachedImage";
 import {

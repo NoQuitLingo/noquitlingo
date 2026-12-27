@@ -4,10 +4,10 @@ import {
   type VocabularyContextQueryOptions,
   type LexicalMasteryResponse,
   type SetLexicalMasteryRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 import { apiDelete, apiGet } from "./auth";
-import { type LearningLanguage } from "@lumoralingo/language-core";
+import { type LearningLanguage } from "@noquitlingo/language-core";
 
 export { apiPost, apiPut } from "./auth";
 

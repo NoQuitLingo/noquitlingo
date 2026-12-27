@@ -14,7 +14,7 @@ import {
   authService,
   runWithRequestDeadline,
   isUsageErrorCode,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 import { openSavedTextResult } from "../localData/features/savedResults";
 import {
@@ -49,7 +49,7 @@ import {
   identifyLexicalItem,
   type LearningLanguage,
   type ItemType,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import {
   freezeContextualLookupSession,
   readingMasteryTarget,
@@ -280,7 +280,7 @@ const getExplanationRequestKey = (payload: ExplainWordPayload) =>
   ]);
 
 const WEB_SETTINGS_STORAGE_KEY = "user_settings";
-const ZUSTAND_SETTINGS_STORAGE_KEY = "lumoralingo-settings";
+const ZUSTAND_SETTINGS_STORAGE_KEY = "noquitlingo-settings";
 
 const getPersistedDictionarySourceIds = (): string[] | undefined => {
   if (typeof window === "undefined") {

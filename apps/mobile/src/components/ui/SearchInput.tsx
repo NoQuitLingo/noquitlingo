@@ -1,7 +1,7 @@
 import { TextInput, View } from "react-native";
 import type { StyleProp, TextInputProps, ViewStyle } from "react-native";
 import { Search } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 interface SearchInputProps extends Pick<

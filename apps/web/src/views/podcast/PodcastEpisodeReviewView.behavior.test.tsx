@@ -3,12 +3,12 @@ import {
   ClientReadCache,
   createCacheScope,
   playerCoreResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
-import { authService } from "@lumoralingo/api";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
+import { authService } from "@noquitlingo/api";
 import {
   createPodcastBusinessFixture,
   localOperationCommand,
@@ -46,8 +46,8 @@ vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => apiMocks.cache,
   getWebClientReadQueryClient: () => apiMocks.queries.client,
 }));
-vi.mock("@lumoralingo/api", async (original) => {
-  const actual = await original<typeof import("@lumoralingo/api")>();
+vi.mock("@noquitlingo/api", async (original) => {
+  const actual = await original<typeof import("@noquitlingo/api")>();
   return {
     ...actual,
     apiGet: apiMocks.apiGet,

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { allTools, type Name } from "@lumoralingo/shared/assistant";
+import { allTools, type Name } from "@noquitlingo/shared/assistant";
 
 // Unlike the synced model, these grants belong to one account/server on this device.
 interface AssistantSettings {

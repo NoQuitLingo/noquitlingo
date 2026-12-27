@@ -3,7 +3,7 @@ import { act, render, screen } from "@testing-library/react-native";
 import type {
   AssistantController,
   TimelineEntry,
-} from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/shared/assistant";
 import { AssistantCallCaption } from "./AssistantCallOverlay";
 
 it("shows new replies without replaying the previous caption when chat closes", () => {

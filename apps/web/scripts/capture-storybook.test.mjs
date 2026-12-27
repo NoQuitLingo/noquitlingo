@@ -232,7 +232,7 @@ describe("capture-storybook web runner", () => {
 
   it("refuses a non-empty output directory", async () => {
     const outputRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), "lumora-web-storybook-test-"),
+      path.join(os.tmpdir(), "noquitlingo-web-storybook-test-"),
     );
     try {
       await fs.writeFile(path.join(outputRoot, "stale.png"), "stale");

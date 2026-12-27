@@ -325,8 +325,8 @@ export async function runActivityJourneyOrchestration({
   mkdirSync(runDirectory, { recursive: true });
   const ledgerPath = join(runDirectory, "ledger.json");
   const credentials = [
-    process.env.LL_ACTIVITY_EMAIL,
-    process.env.LL_ACTIVITY_PASSWORD,
+    process.env.NOQUITLINGO_ACTIVITY_EMAIL,
+    process.env.NOQUITLINGO_ACTIVITY_PASSWORD,
   ].filter(Boolean);
 
   let scenarios;

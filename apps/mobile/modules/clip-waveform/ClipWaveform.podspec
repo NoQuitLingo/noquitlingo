@@ -3,9 +3,9 @@ Pod::Spec.new do |s|
   s.version = '0.1.0'
   s.summary = 'Read a bounded amplitude envelope from retained clip audio'
   s.license = { :type => 'AGPL-3.0-only' }
-  s.author = 'LumoraLingo'
-  s.homepage = 'https://github.com/ahggg/lumoralingo'
-  s.source = { :git => 'https://github.com/ahggg/lumoralingo.git' }
+  s.author = 'NoQuitLingo'
+  s.homepage = 'https://github.com/NoQuitLingo/noquitlingo'
+  s.source = { :git => 'https://github.com/NoQuitLingo/noquitlingo.git' }
   s.platforms = { :ios => '16.4' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'

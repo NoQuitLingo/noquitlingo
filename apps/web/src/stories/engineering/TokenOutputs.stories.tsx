@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import tokenRows from "@lumoralingo/ui-tokens/generated/docs/tokens.table.json";
+import tokenRows from "@noquitlingo/ui-tokens/generated/docs/tokens.table.json";
 
 import { StorySection } from "../storybook-layout";
 
@@ -49,7 +49,9 @@ const TokenGrid = ({ items }: { items: TokenRow[] }) => (
         <div className="mb-2 inline-flex rounded-full border border-border bg-surface-canvas px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
           {row.type}
         </div>
-        <p className="font-mono text-xs text-text-primary break-all">{row.path}</p>
+        <p className="font-mono text-xs text-text-primary break-all">
+          {row.path}
+        </p>
         <p className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px] text-text-muted">
           {row.webCssVar ?? formatTokenValue(row.resolvedValue)}
         </p>

@@ -1,7 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { usePodcastStore } from "@lumoralingo/store";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import { usePodcastStore } from "@noquitlingo/store";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 const mockLoadContent = jest.fn();
 const mockPlaybackListeners = new Set<() => void>();

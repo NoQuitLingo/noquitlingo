@@ -4,8 +4,8 @@ import { ChevronDown, ChevronUp, SlidersHorizontal } from "lucide-react-native";
 import {
   useLabToolPicker,
   type LabToolPickerProps,
-} from "@lumoralingo/shared/assistant";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared/assistant";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { SearchInput } from "../../../components/ui/SearchInput";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 import {

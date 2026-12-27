@@ -7,7 +7,7 @@ import {
   type Target,
 } from "./domain";
 import { sentenceWords, type LessonView } from "./lesson";
-import type { I18nRuntime } from "@lumoralingo/i18n";
+import type { I18nRuntime } from "@noquitlingo/i18n";
 
 type Option = { value: string; label: string };
 export type FieldKey = "value" | "start" | "end" | "cursor";

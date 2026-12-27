@@ -11,19 +11,19 @@ import { Redirect, Stack } from "expo-router";
 import { createAudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
-import { claimShortAudio } from "@lumoralingo/shared";
-import { useSettingsStore } from "@lumoralingo/store";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { claimShortAudio } from "@noquitlingo/shared";
+import { useSettingsStore } from "@noquitlingo/store";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   NANO_VOICES,
   isNanoVoice,
   type NanoVoiceId,
-} from "@lumoralingo/shared/speech/nano/catalog";
+} from "@noquitlingo/shared/speech/nano/catalog";
 import {
   getNativeNanoEngine,
   nativeNanoPreparation,
 } from "../../src/services/NanoSpeechService";
-import { useNanoPreparationStatus } from "@lumoralingo/shared/speech/nano/use-preparation";
+import { useNanoPreparationStatus } from "@noquitlingo/shared/speech/nano/use-preparation";
 import { NanoPreparationRow } from "../../src/features/settings/NanoPreparationRow";
 import { ExpoSettingsPicker } from "../../src/features/settings/ExpoSettingsControls";
 import { reportMobileActionFailure } from "../../src/utils/mobileActionFailure";

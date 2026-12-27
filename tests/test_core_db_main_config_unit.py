@@ -117,7 +117,7 @@ def test_content_root_defaults_under_user_home_when_unset(monkeypatch, tmp_path)
 
 
 def test_blank_path_settings_use_platform_user_home(monkeypatch, tmp_path):
-    default_home = tmp_path / "platform-home" / ".lumoralingo"
+    default_home = tmp_path / "platform-home" / ".noquitlingo"
     monkeypatch.setattr(config_module, "_default_user_home", lambda: default_home)
 
     settings = Settings(_env_file=None, USER_HOME="", CONTENT_ROOT="")

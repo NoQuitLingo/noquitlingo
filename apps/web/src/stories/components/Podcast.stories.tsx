@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { ChevronDown, Download, Heart, ListPlus } from "lucide-react";
-import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
+import type { PodcastDiscoveryEntry } from "@noquitlingo/api";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
@@ -34,7 +34,7 @@ type Story = StoryObj<typeof meta>;
 const noop = () => {};
 const asyncNoop = async () => {};
 
-const podcastArtwork = new URL("/lumoralingo-icon-bubble.svg", import.meta.url)
+const podcastArtwork = new URL("/noquitlingo-icon-bubble.svg", import.meta.url)
   .href;
 
 const fixtureEpisode = {
@@ -200,7 +200,7 @@ const searchChannelFixtures: PodcastDiscoveryEntry[] = [
   {
     itunes_id: 1001,
     title: "Clear Speech Daily",
-    author: "Lumora Studio",
+    author: "NoQuitLingo Studio",
     genre: "Education",
     episode_count: 214,
     rss_url: "https://example.test/clear-speech.xml",
@@ -510,7 +510,7 @@ function SwipeCardFixture() {
 
 export const EpisodeSwipeActions: Story = {
   globals: {
-    viewport: { value: "lumoraMobileWeb", isRotated: false },
+    viewport: { value: "noQuitLingoMobileWeb", isRotated: false },
   },
   parameters: {
     docs: {
@@ -521,7 +521,7 @@ export const EpisodeSwipeActions: Story = {
     <div className="min-h-screen bg-surface-canvas p-6">
       <StorySection
         title="EpisodeSwipeCard"
-        description="Mobile-only swipe rail in the Lumora Mobile Web viewport. Use a touch gesture to test it."
+        description="Mobile-only swipe rail in the NoQuitLingo Mobile Web viewport. Use a touch gesture to test it."
       >
         <SwipeCardFixture />
       </StorySection>
@@ -734,7 +734,7 @@ export const PlayerBarDesktopFailed: Story = {
 
 export const PlayerBarMobileRecovering: Story = {
   globals: {
-    viewport: { value: "lumoraMobileWeb", isRotated: false },
+    viewport: { value: "noQuitLingoMobileWeb", isRotated: false },
   },
   parameters: {
     docs: { story: { inline: false, height: "520px" } },
@@ -855,7 +855,7 @@ export const PlayerBarLiveCaptions: Story = {
 
 export const PlayerBarMobileHubNoEpisode: Story = {
   globals: {
-    viewport: { value: "lumoraMobileWeb", isRotated: false },
+    viewport: { value: "noQuitLingoMobileWeb", isRotated: false },
   },
   parameters: {
     docs: { story: { inline: false, height: "420px" } },
@@ -879,7 +879,7 @@ export const PlayerBarMobileHubNoEpisode: Story = {
 
 export const PlayerBarMobileNowPlaying: Story = {
   globals: {
-    viewport: { value: "lumoraMobileWeb", isRotated: false },
+    viewport: { value: "noQuitLingoMobileWeb", isRotated: false },
   },
   parameters: {
     docs: { story: { inline: false, height: "520px" } },

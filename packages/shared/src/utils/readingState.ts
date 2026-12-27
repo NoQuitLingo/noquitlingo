@@ -2,7 +2,7 @@ import {
   runWithRequestDeadline,
   type components,
   type ContentProgressRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { CacheReadError, cacheReadErrorForStatus } from "../clientCache/errors";
 import type { ReadingCore } from "../clientCache/resources/readingCore";
 import type { NavigationRequest } from "../clientCache/resources/navigation";

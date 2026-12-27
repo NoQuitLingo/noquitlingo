@@ -15,8 +15,8 @@ import type {
 } from "./types";
 
 type Data = { title: string };
-const scopeA = createCacheScope("https://example.test/lumora", "alice");
-const scopeB = createCacheScope("https://example.test/lumora", "bob");
+const scopeA = createCacheScope("https://example.test/noquitlingo", "alice");
+const scopeB = createCacheScope("https://example.test/noquitlingo", "bob");
 const changed = (title: string, etag = '"v1"'): CacheFetchResult<Data> => ({
   status: "modified",
   data: { title },
@@ -1059,9 +1059,9 @@ describe("client read cache", () => {
 
 describe("cache identities and budgets", () => {
   it("preserves deployment/account identity while normalizing origins", () => {
-    expect(createCacheScope("https://EXAMPLE.test:443/lumora/", "alice")).toBe(
-      scopeA,
-    );
+    expect(
+      createCacheScope("https://EXAMPLE.test:443/noquitlingo/", "alice"),
+    ).toBe(scopeA);
     expect(createCacheScope("https://example.test/other", "alice")).not.toBe(
       scopeA,
     );

@@ -10,8 +10,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AudiobookBook } from "@lumoralingo/api";
-import type { LocalAudiobookProgressRecord } from "@lumoralingo/shared";
+import type { AudiobookBook } from "@noquitlingo/api";
+import type { LocalAudiobookProgressRecord } from "@noquitlingo/shared";
 
 const mocks = vi.hoisted(() => ({
   sessionScope: "scope-a",
@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   syncProgress: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   audiobookApi: {
     getTrackMediaAccess: mocks.getTrackMediaAccess,
     getMediaAccess: vi.fn(),
@@ -49,7 +49,7 @@ vi.mock("../api/audiobook", () => ({
   ) => mocks.getTrackMediaAccess(book.id, chapter.track_id, options, origin),
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   notifyContentProgressChanged: vi.fn(),
 }));
 

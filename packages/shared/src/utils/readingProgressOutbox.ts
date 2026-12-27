@@ -1,7 +1,7 @@
 import type {
   ContentProgressRequest,
   ReadingProgressResolution,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { StorageAdapter } from "../platform/adapter";
 import type { ReadingProgressBinding } from "./readingProgressBinding";
 
@@ -43,7 +43,7 @@ function scopeKey(key: string): string {
   const parts = key.split(":");
   if (
     parts.length !== 7 ||
-    parts.slice(0, 3).join(":") !== "lumoralingo:content-progress-pending:v1"
+    parts.slice(0, 3).join(":") !== "noquitlingo:content-progress-pending:v1"
   )
     throw new Error("Invalid reading pending key");
   return `${parts.slice(0, 5).join(":")}:`;

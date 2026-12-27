@@ -33,8 +33,8 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
-import { useSettingsStore } from "@lumoralingo/store";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useSettingsStore } from "@noquitlingo/store";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   type AssistantMessageInputProps,
   useAssistantConnect,
@@ -49,7 +49,7 @@ import {
   type CameraGroup,
   type ToolUse,
   type View as AssistantView,
-} from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/shared/assistant";
 import { LessonWorkbench } from "./LessonWorkbench";
 import { HeaderBackButton } from "../../../components/ui/HeaderBackButton";
 import { IconButton } from "../../../components/ui/IconButton";

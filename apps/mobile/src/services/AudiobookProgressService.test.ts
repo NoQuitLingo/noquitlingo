@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { onlineManager } from "@tanstack/react-query";
-import type { LocalAudiobookProgressRecord } from "@lumoralingo/shared";
+import type { LocalAudiobookProgressRecord } from "@noquitlingo/shared";
 
 const mocks = vi.hoisted(() => ({
   activeScope: "account-a",
@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("expo-crypto", () => ({ randomUUID: mocks.randomUUID }));
 
-vi.mock("@lumoralingo/api", () => {
+vi.mock("@noquitlingo/api", () => {
   class MockApiError extends Error {
     status: number;
 
@@ -62,7 +62,7 @@ vi.mock("./AudiobookDownloadService", () => ({
   },
 }));
 
-import { ApiError } from "@lumoralingo/api";
+import { ApiError } from "@noquitlingo/api";
 import { audiobookProgressService } from "./AudiobookProgressService";
 
 const pending: LocalAudiobookProgressRecord = {

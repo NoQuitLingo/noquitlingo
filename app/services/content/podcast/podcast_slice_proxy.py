@@ -30,7 +30,7 @@ from app.services.content.podcast.podcast_upstream import (
 
 PODCAST_SLICE_BYTES = 1024 * 1024
 PODCAST_SLICE_CACHE_CONTROL = "public, max-age=604800, immutable"
-PODCAST_DEVICE_CACHE_TAG_HEADER = "X-Lumora-Podcast-Device-Cache-Tag"
+PODCAST_DEVICE_CACHE_TAG_HEADER = "X-NoQuitLingo-Podcast-Device-Cache-Tag"
 _STREAM_CHUNK_BYTES = 65536
 
 logger = logging.getLogger(__name__)

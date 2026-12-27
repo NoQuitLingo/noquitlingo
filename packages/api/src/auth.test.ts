@@ -379,13 +379,15 @@ describe("AuthService headers", () => {
 
     await service.authFetch("/api/content/continue", {
       headers: new Headers({
-        "X-Lumora-Local-Profile-Id": "local-profile-1",
+        "X-NoQuitLingo-Local-Profile-Id": "local-profile-1",
       }),
     });
 
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     const headers = new Headers(init.headers);
-    expect(headers.get("X-Lumora-Local-Profile-Id")).toBe("local-profile-1");
+    expect(headers.get("X-NoQuitLingo-Local-Profile-Id")).toBe(
+      "local-profile-1",
+    );
   });
 
   it("preserves custom Headers instance values while adding JSON content type", async () => {
@@ -403,21 +405,23 @@ describe("AuthService headers", () => {
       { name: "Review" },
       {
         headers: new Headers({
-          "X-Lumora-Local-Profile-Id": "local-profile-1",
+          "X-NoQuitLingo-Local-Profile-Id": "local-profile-1",
         }),
       },
     );
 
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     const headers = new Headers(init.headers);
-    expect(headers.get("X-Lumora-Local-Profile-Id")).toBe("local-profile-1");
+    expect(headers.get("X-NoQuitLingo-Local-Profile-Id")).toBe(
+      "local-profile-1",
+    );
     expect(headers.get("Content-Type")).toBe("application/json");
   });
 
   it("adds request header provider values to direct package API calls", async () => {
     const service = new AuthService(memoryStorage);
     service.setRequestHeadersProvider(() => ({
-      "X-Lumora-Local-Profile-Id": "local-profile-1",
+      "X-NoQuitLingo-Local-Profile-Id": "local-profile-1",
     }));
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ ok: true }), {
@@ -433,14 +437,16 @@ describe("AuthService headers", () => {
 
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     const headers = new Headers(init.headers);
-    expect(headers.get("X-Lumora-Local-Profile-Id")).toBe("local-profile-1");
+    expect(headers.get("X-NoQuitLingo-Local-Profile-Id")).toBe(
+      "local-profile-1",
+    );
     expect(headers.get("Content-Type")).toBe("application/json");
   });
 
   it("does not overwrite explicit request headers with provider values", async () => {
     const service = new AuthService(memoryStorage);
     service.setRequestHeadersProvider(() => ({
-      "X-Lumora-Local-Profile-Id": "provider-profile",
+      "X-NoQuitLingo-Local-Profile-Id": "provider-profile",
     }));
     const fetchMock = vi
       .fn()
@@ -449,13 +455,15 @@ describe("AuthService headers", () => {
 
     await service.authFetch("/api/content/continue", {
       headers: new Headers({
-        "X-Lumora-Local-Profile-Id": "explicit-profile",
+        "X-NoQuitLingo-Local-Profile-Id": "explicit-profile",
       }),
     });
 
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     const headers = new Headers(init.headers);
-    expect(headers.get("X-Lumora-Local-Profile-Id")).toBe("explicit-profile");
+    expect(headers.get("X-NoQuitLingo-Local-Profile-Id")).toBe(
+      "explicit-profile",
+    );
   });
 });
 

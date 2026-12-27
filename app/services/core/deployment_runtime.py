@@ -506,8 +506,8 @@ async def deployment_lifespan(config):
         yield None
         return
     if (
-        config.LUMORALINGO_EMBEDDED_BACKEND
-        or config.LUMORALINGO_LOCAL_DATABASE_PATH.strip()
+        config.NOQUITLINGO_EMBEDDED_BACKEND
+        or config.NOQUITLINGO_LOCAL_DATABASE_PATH.strip()
         or not str(config.DATABASE_URL).startswith("postgresql")
     ):
         raise RuntimeError("Managed App cohorts require hosted PostgreSQL")

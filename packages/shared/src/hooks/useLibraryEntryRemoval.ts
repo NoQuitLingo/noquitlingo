@@ -3,7 +3,7 @@ import {
   authService,
   libraryEntriesApi,
   type ImportedLibraryKind,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { useCacheAdmission } from "./useCacheAdmission";
 

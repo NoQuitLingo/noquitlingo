@@ -11,9 +11,9 @@ export function retainedContentHeaders(
     throw new Error(`Invalid fixture content revision: ${revision}`);
   return {
     "Cache-Control": "private, max-age=0",
-    "X-Lumora-Local-Retention": "v1",
-    "X-Lumora-Content-Key": key,
-    "X-Lumora-Content-Revision": revision,
+    "X-NoQuitLingo-Local-Retention": "v1",
+    "X-NoQuitLingo-Content-Key": key,
+    "X-NoQuitLingo-Content-Revision": revision,
     ETag: `"${reading ? "reading-core-v1-" : ""}${revision.replace(/^sha256:/, "")}"`,
   };
 }
@@ -57,7 +57,7 @@ export interface CommittedLocalCheckpoint {
  * missing database, since doing so would create a fake restart precondition. */
 export async function readCommittedLocalData(page: Page) {
   return page.evaluate(async () => {
-    const name = "lumoralingo-client-data";
+    const name = "noquitlingo-client-data";
     if (
       !(await indexedDB.databases()).some((database) => database.name === name)
     )
@@ -93,7 +93,7 @@ export async function readCommittedLocalData(page: Page) {
  * of normalized business records. Require backend-approved revision retention. */
 export async function readRetainedContent(page: Page, domain: string) {
   return page.evaluate(async (domain) => {
-    const name = "lumoralingo-client-read-cache";
+    const name = "noquitlingo-client-read-cache";
     if (
       !(await indexedDB.databases()).some((database) => database.name === name)
     )

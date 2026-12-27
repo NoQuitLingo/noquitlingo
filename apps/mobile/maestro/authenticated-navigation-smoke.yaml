@@ -1,4 +1,4 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
@@ -35,7 +35,7 @@ appId: com.lumoralingo.practice
       id: "source-shelf-pager"
     timeout: 30000
 
-- openLink: "lumoralingo://library"
+- openLink: "noquitlingo://library"
 - extendedWaitUntil:
     visible:
       id: "mobile-library-category-nav"
@@ -49,17 +49,17 @@ appId: com.lumoralingo.practice
 - assertVisible:
     id: "mobile-library-category-comics"
 
-- openLink: "lumoralingo://reading"
+- openLink: "noquitlingo://reading"
 - extendedWaitUntil:
     visible: "Reading|Select Book|No reading chapters available"
     timeout: 30000
 
-- openLink: "lumoralingo://audiobook"
+- openLink: "noquitlingo://audiobook"
 - extendedWaitUntil:
     visible: "Audiobooks|No audiobooks found|Failed to load audiobooks|Loading"
     timeout: 30000
 
-- openLink: "lumoralingo://comic"
+- openLink: "noquitlingo://comic"
 - extendedWaitUntil:
     visible: "Visual Reading|Comics|No comics yet|Loading local comics|Visual Reading unavailable"
     timeout: 30000

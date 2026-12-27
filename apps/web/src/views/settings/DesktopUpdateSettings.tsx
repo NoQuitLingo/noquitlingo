@@ -1,6 +1,6 @@
 import { useContext } from "react";
 import { CircleArrowUp } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { LatestReleaseRequirement } from "../../components/desktop/DesktopUpdatePrompt";
 import { Button, Select } from "../../components/ui";
 import { DesktopUpdates } from "../../context/desktopUpdates";

@@ -1,15 +1,15 @@
 import type {
   PodcastClipPlanConfirmResponse,
   PodcastClipPlanResponse,
-} from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   PODCAST_CLIP_COVERAGE_STEPS,
   usePodcastClipPlan,
   type PodcastClipCoverage,
   type UsePodcastClipPlanResult,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { Check, Info } from "lucide-react-native";
 import { useRef, useState } from "react";
 import {

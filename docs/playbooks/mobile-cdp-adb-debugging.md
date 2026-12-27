@@ -93,7 +93,7 @@ Do not hide fallback evidence behind Argent wrappers. If Argent cannot discover 
 ### Foreground And Automation Pitfalls
 
 - Avoid `adb exec-out screencap -p > ...` in automated agent flows unless the user explicitly asks for screenshots; prefer logcat/text verification.
-- Use `lumoralingo://nav` for explicit Home and assert the resulting `/nav` pathname. `/` can resolve to the Review Hub or a retained landing state; a successful `open-url` response is not a foreground-ready assertion. Pair the router path with scenario-owned controls before profiling, not during the measured interaction.
+- Use `noquitlingo://nav` for explicit Home and assert the resulting `/nav` pathname. `/` can resolve to the Review Hub or a retained landing state; a successful `open-url` response is not a foreground-ready assertion. Pair the router path with scenario-owned controls before profiling, not during the measured interaction.
 - React Navigation retains inactive routes. A component tree containing a button does not prove that button is on the active screen. Conversely, aggressive on-screen filtering can prune tall RN parent containers and hide valid descendants. Use route, host and control evidence together.
 - Native modal/sheet tree coordinates may be relative to the modal host rather than the full screen. Verify physical gestures through the selected row or dismissed sheet. Rediscover dynamic Home/Continue cards before each replay instead of reusing stale coordinates.
 - Use a fresh JS runtime after editing lifetime-sensitive code. Fast Refresh can retain refs through effect cleanup, leaving stale store/probe references or invalid mount-lifetime observations. Wait for the actual foreground route and loaded current store, and confirm the controlled transport boundary before verification.
@@ -159,7 +159,7 @@ reader, rather than racing momentum or the first intermediate save.
 ## 2. Start Dev Client
 
 ```powershell
-adb shell am start -W -a android.intent.action.VIEW -d "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081" com.lumoralingo.practice
+adb shell am start -W -a android.intent.action.VIEW -d "exp+noquitlingo://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081" com.noquitlingo.practice
 ```
 
 Use LAN IP instead of `10.0.2.2` on a physical Android device.
@@ -167,7 +167,7 @@ Use LAN IP instead of `10.0.2.2` on a physical Android device.
 Open a specific app route after the dev client is connected:
 
 ```powershell
-adb shell am start -W -a android.intent.action.VIEW -d "lumoralingo://nav" com.lumoralingo.practice
+adb shell am start -W -a android.intent.action.VIEW -d "noquitlingo://nav" com.noquitlingo.practice
 ```
 
 Use this explicit route step when the dev client opens a loading screen, launcher screen, or a previously active route.
@@ -175,7 +175,7 @@ Use this explicit route step when the dev client opens a loading screen, launche
 ## 3. Capture RN DevTools CDP Data
 
 ```powershell
-pnpm --filter @lumoralingo/mobile debug:mobile:cdp -- --out "$env:TEMP\lumoralingo\rn-cdp-report.json" --duration-ms 15000 --reload --network-bodies --body-limit 65536
+pnpm --filter @noquitlingo/mobile debug:mobile:cdp -- --out "$env:TEMP\noquitlingo\rn-cdp-report.json" --duration-ms 15000 --reload --network-bodies --body-limit 65536
 ```
 
 The command above is the known Windows/PowerShell shape. On Linux with pnpm v11, verify argument forwarding before assuming the extra `--` is stripped; if the script receives `--` as a literal option, run the script directly instead:
@@ -256,7 +256,7 @@ adb shell rm /sdcard/window.xml
 Prefer visible text, `content-desc`, console, and network evidence together. RN/Fabric UI XML can be incomplete.
 
 For a retained Preview screen that goes blank while its tabs still work, capture
-`adb shell dumpsys activity com.lumoralingo.practice/.MainActivity` **before**
+`adb shell dumpsys activity com.noquitlingo.practice/.MainActivity` **before**
 switching tabs or restarting. Where the device includes `alpha` in `View Hierarchy`,
 check the content's ancestor views: mounted text/images below an `alpha=0.0`
 wrapper indicate invisible content, not missing query data or detached children.
@@ -269,19 +269,19 @@ verify this native state; repeat the background/resume check on the rebuilt APK.
 Reset frame stats before the scenario:
 
 ```powershell
-adb shell dumpsys gfxinfo com.lumoralingo.practice reset
+adb shell dumpsys gfxinfo com.noquitlingo.practice reset
 ```
 
 Collect frame stats after the scenario:
 
 ```powershell
-adb shell dumpsys gfxinfo com.lumoralingo.practice framestats
+adb shell dumpsys gfxinfo com.noquitlingo.practice framestats
 ```
 
 Collect process memory:
 
 ```powershell
-adb shell dumpsys meminfo com.lumoralingo.practice
+adb shell dumpsys meminfo com.noquitlingo.practice
 ```
 
 ## 9. Use Optional Expo DevTools Plugins
@@ -318,8 +318,8 @@ Do not report Web-only metrics such as `LCP`, `CLS`, `FCP`, `INP`, or browser Na
 
 Use only after CDP/ADB data is insufficient.
 
-- package name: `@lumoralingo/mobile-devtools-plugin`
-- plugin id: `lumoralingo-diagnostics`
+- package name: `@noquitlingo/mobile-devtools-plugin`
+- proposed plugin id: `noquitlingo-diagnostics`
 - API: `useDevToolsPluginClient` from `expo/devtools`
 - likely location: `packages/mobile-devtools-plugin`
 - mobile integration point: `apps/mobile/app/_layout.tsx`

@@ -40,7 +40,7 @@ import java.util.concurrent.Executors
 
 class AssistantCameraModule : Module() {
   override fun definition() = ModuleDefinition {
-    Name("LumoraAssistantCamera")
+    Name("NoQuitLingoAssistantCamera")
     View(AssistantCameraView::class) {
       Events("onCameraReady", "onMountError", "onUnsupportedClock")
       AsyncFunction("captureNextFrame") { view: AssistantCameraView, promise: Promise -> view.capture(promise) }

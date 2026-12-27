@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Token variables are imported from @lumoralingo/ui-tokens in main.tsx. */
+/* Token variables are imported from @noquitlingo/ui-tokens in main.tsx. */
 
 @layer base {
   body {
@@ -171,10 +171,10 @@
   }
 
   /* Safe viewport that subtracts desktop titlebar inset when present.
-     On web/mobile, --lumoralingo-titlebar-height defaults to 0px. */
+     On web/mobile, --noquitlingo-titlebar-height defaults to 0px. */
   .h-safe-viewport-titlebar {
-    height: calc(100vh - var(--lumoralingo-titlebar-height, 0px));
-    height: calc(100dvh - var(--lumoralingo-titlebar-height, 0px));
+    height: calc(100vh - var(--noquitlingo-titlebar-height, 0px));
+    height: calc(100dvh - var(--noquitlingo-titlebar-height, 0px));
   }
 
   /* Grid Background Pattern */
@@ -283,7 +283,35 @@
     box-shadow: 0 0 0 2px rgb(var(--color-action-primary-bg-rgb));
   }
 
-  .lumora-pdf-text-layer {
+  /* The media clock, not a CSS transition, owns the outgoing word's fade. */
+  .podcast-focus-word[data-active-transcript-span] {
+    color: rgb(var(--color-text-primary-rgb));
+  }
+
+  .podcast-focus-word[data-subdued] {
+    --reading-ink: 0.8;
+    color: rgb(var(--color-text-primary-rgb) / var(--reading-ink));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .podcast-focus-word[data-subdued] {
+      --release-ink: calc(
+        (1 - var(--reading-ink)) * var(--podcast-word-release, 0)
+      );
+      color: rgb(
+        var(--color-text-primary-rgb) /
+          calc(var(--reading-ink) + var(--release-ink))
+      );
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .podcast-focus-word[data-subdued] {
+      --reading-ink: 0.88;
+    }
+  }
+
+  .noquitlingo-pdf-text-layer {
     color-scheme: only light;
     text-align: initial;
     line-height: 1;
@@ -295,14 +323,14 @@
     caret-color: transparent;
   }
 
-  .lumora-pdf-text-layer.lumora-pdf-structured-text {
+  .noquitlingo-pdf-text-layer.noquitlingo-pdf-structured-text {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     direction: ltr;
   }
 
-  .lumora-pdf-text-layer :is(span, br) {
+  .noquitlingo-pdf-text-layer :is(span, br) {
     color: transparent;
     position: absolute;
     white-space: pre;
@@ -312,23 +340,23 @@
     pointer-events: auto;
   }
 
-  .lumora-pdf-text-layer span[role="img"] {
+  .noquitlingo-pdf-text-layer span[role="img"] {
     user-select: none;
     cursor: default;
   }
 
-  .lumora-pdf-text-layer ::selection {
+  .noquitlingo-pdf-text-layer ::selection {
     background: rgb(var(--color-action-primary-bg-rgb) / 0.24);
     color: transparent;
   }
 
-  .lumora-pdf-text-layer ::-moz-selection {
+  .noquitlingo-pdf-text-layer ::-moz-selection {
     background: rgb(var(--color-action-primary-bg-rgb) / 0.24);
     color: transparent;
   }
 
-  .lumora-pdf-text-layer br::selection,
-  .lumora-pdf-text-layer br::-moz-selection {
+  .noquitlingo-pdf-text-layer br::selection,
+  .noquitlingo-pdf-text-layer br::-moz-selection {
     background: transparent;
   }
 

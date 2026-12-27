@@ -8,8 +8,8 @@ const model = vi.hoisted(() => ({
   continueScope: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/shared", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/shared")>()),
+vi.mock("@noquitlingo/shared", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/shared")>()),
   usePodcastEpisodeReview: model.use,
 }));
 vi.mock("../../lib/webClientCache", () => ({ getWebClientCache: () => null }));

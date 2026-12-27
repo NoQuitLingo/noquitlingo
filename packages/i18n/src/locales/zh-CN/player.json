@@ -144,6 +144,7 @@
     "replayCountA11y_one": "共播放 {{count}} 次",
     "replayCountA11y_other": "共播放 {{count}} 次",
     "revealFinal": "最后一次重播时显示上下文",
+    "highlightSpokenWords": "逐词高亮",
     "subtitleOffset": "字幕偏移",
     "decreaseOffset": "减小字幕偏移",
     "resetOffset": "重置字幕偏移",

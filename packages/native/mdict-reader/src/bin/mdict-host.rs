@@ -1,6 +1,6 @@
 //! One bounded command per owned helper process. Only the trusted native host
 //! supplies paths. Neither user documents nor renderer IPC may invoke this CLI.
-use lumoralingo_mdict_reader::{
+use noquitlingo_mdict_reader::{
     Dictionary, ReaderError, Resources, Result, SourceControl, open_scoped,
 };
 use serde::Deserialize;
@@ -70,7 +70,7 @@ fn run() -> Result<()> {
     let request: Request = serde_json::from_slice(&input).map_err(|_| invalid())?;
     let (data, binary) = match request {
         Request::DecodeSpeex { bytes } => {
-            if bytes > lumoralingo_mdict_reader::MAX_RESOURCE_BYTES {
+            if bytes > noquitlingo_mdict_reader::MAX_RESOURCE_BYTES {
                 return Err(invalid());
             }
             let mut input = Vec::new();
@@ -81,7 +81,7 @@ fn run() -> Result<()> {
             if input.len() != bytes {
                 return Err(invalid());
             }
-            let wav = lumoralingo_mdict_reader::decode_speex(&input, &SourceControl::default())?;
+            let wav = noquitlingo_mdict_reader::decode_speex(&input, &SourceControl::default())?;
             (serde_json::json!({"bytes":wav.len()}), Some(wav))
         }
         Request::Check { root, mdx } => {

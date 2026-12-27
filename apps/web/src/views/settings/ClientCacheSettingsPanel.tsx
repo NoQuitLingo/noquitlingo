@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Database, Loader2 } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   CLIENT_CACHE_CATEGORY_MESSAGES,
   clientCacheClearMessage,
   useClientCacheSettings,
   type ClientCacheClearTarget,
   type ClientCacheSettingsOwners,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { ConfirmDialog, DialogButton } from "../../components/ui/Dialog";
 import { getWebClientCache, getWebMediaCache } from "../../lib/webClientCache";
 import { SettingsRow, SettingsSection } from "./SettingsControls";
@@ -147,6 +147,7 @@ export function ClientCacheSettingsPanelView({
           category,
         })}
         confirmText={t("common:actions.clear")}
+        confirmVariant="danger"
         onClose={onCancelConfirmation}
         onConfirm={onConfirm}
       />

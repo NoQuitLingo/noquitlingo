@@ -100,7 +100,7 @@ async function exportVideo(rawVideo, videoPath) {
 export async function recordPage(page, destination, run) {
   const videoPath = resolve(destination);
   assert(!existsSync(videoPath), "The recording destination already exists");
-  const scratch = mkdtempSync(join(tmpdir(), "lumoralingo-desktop-capture-"));
+  const scratch = mkdtempSync(join(tmpdir(), "noquitlingo-desktop-capture-"));
   const rawVideo = join(scratch, "capture.webm");
   try {
     await page.screencast.start({ path: rawVideo, size: recordingViewport });

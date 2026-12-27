@@ -9,8 +9,8 @@ from app.db.capabilities import dialect_name_from_url
 from app.db.sqlite_runtime import is_wal_reset_fixed
 
 logger = logging.getLogger(__name__)
-_TRANSACTION_CONTROL = "lumora_sqlite_transaction_control"
-_BEGIN_MODE = "lumora_sqlite_begin_mode"
+_TRANSACTION_CONTROL = "noquitlingo_sqlite_transaction_control"
+_BEGIN_MODE = "noquitlingo_sqlite_begin_mode"
 
 
 def build_engine_connect_args(database_url: str) -> dict:

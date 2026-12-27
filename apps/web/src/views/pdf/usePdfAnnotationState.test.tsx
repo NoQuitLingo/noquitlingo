@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 const mocks = vi.hoisted(() => ({
   admission: { scope: "a", epoch: 1 },
   epoch: 1,
@@ -22,7 +22,7 @@ vi.mock("../../lib/webClientCache", () => {
   };
   return { getWebClientCache: () => cache };
 });
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: {
     captureLocalAdmissionGuard: () => {
       const epoch = mocks.epoch;

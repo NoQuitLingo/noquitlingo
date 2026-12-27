@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ChevronDown, FlaskConical } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   allTools,
   clientTools,
   canUseLiveAssistant,
   serverTools,
   type Name,
-} from "@lumoralingo/shared/assistant";
-import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
-import { featureReleaseStatus } from "@lumoralingo/shared/feature-release";
+} from "@noquitlingo/shared/assistant";
+import { useClientCapabilities } from "@noquitlingo/shared/client-policy";
+import { featureReleaseStatus } from "@noquitlingo/shared/feature-release";
 import { useToast } from "../../components/ui/Toast";
 import { useGlobalState } from "../../context/GlobalContext";
 import {

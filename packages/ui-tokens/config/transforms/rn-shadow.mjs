@@ -15,7 +15,7 @@ export function toRnShadow(value) {
 }
 
 export const rnShadowTransform = {
-  name: "lumoralingo/rn/shadow",
+  name: "noquitlingo/rn/shadow",
   type: "value",
   filter: (token) => (token.$type ?? token.type) === "shadow",
   transform: (token) => toRnShadow(token.$value ?? token.value),

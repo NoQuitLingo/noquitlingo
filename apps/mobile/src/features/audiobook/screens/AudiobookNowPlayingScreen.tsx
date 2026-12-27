@@ -8,7 +8,7 @@ import {
   useRouter,
 } from "expo-router";
 import { Headphones } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";

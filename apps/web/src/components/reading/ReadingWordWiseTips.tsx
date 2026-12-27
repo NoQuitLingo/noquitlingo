@@ -10,8 +10,8 @@ import {
   layoutWordWiseHints,
   useReadingWordWiseSentence,
   type WordWiseAnchor,
-} from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 type ParagraphAnchor = WordWiseAnchor & {
   line?: { left: number; right: number };
@@ -53,8 +53,7 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
 
   useEffect(() => {
     const sentenceElement = layer.current?.parentElement;
-    if (!sentenceElement || typeof IntersectionObserver === "undefined")
-      return;
+    if (!sentenceElement || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(([entry]) =>
       setVisible(entry.isIntersecting),
     );

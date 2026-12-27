@@ -9,7 +9,7 @@ import {
   vi,
   type MockInstance,
 } from "vitest";
-import { ApiError, audiobookApi, authService } from "@lumoralingo/api";
+import { ApiError, audiobookApi, authService } from "@noquitlingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import {

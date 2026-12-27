@@ -4,7 +4,7 @@ import type {
   ActivityContributionV1,
   ActivityResourceRef,
   ActivityRole,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import { useActivitySource } from "../utils/currentActivity";
 import { getActivityPlatform } from "./platform";

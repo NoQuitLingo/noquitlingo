@@ -1,5 +1,5 @@
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { useLibraryEntryRemoval } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { useLibraryEntryRemoval } from "@noquitlingo/shared";
 import { ConfirmDialog } from "../ui";
 
 /** Platform presentation only; the shared owner retains the exact selection. */
@@ -10,20 +10,25 @@ export function LibraryEntryRemovalDialog({
 }) {
   const { t } = useI18n();
   const { selection, isRemoving, failed } = removal.data;
+  if (!selection) return null;
+
+  // Keep the title in the translator's word order, isolated from the UI direction.
+  const [beforeTitle, afterTitle] = t("content:libraryRemoval.message", {
+    title: "\uE000",
+  }).split("\uE000");
 
   return (
     <ConfirmDialog
-      isOpen={selection !== null}
+      isOpen
       title={t("content:libraryRemoval.title")}
       message={
         <div className="space-y-3" aria-busy={isRemoving}>
-          <p className="font-semibold text-text-primary" dir="auto">
-            {selection?.target.title}
-          </p>
           <p>
-            {t("content:libraryRemoval.message", {
-              title: selection?.target.title ?? "",
-            })}
+            {beforeTitle}
+            <bdi className="font-semibold text-text-primary">
+              {selection.target.title}
+            </bdi>
+            {afterTitle}
           </p>
           {failed ? (
             <p role="alert" className="text-status-error-fg">
@@ -41,10 +46,10 @@ export function LibraryEntryRemovalDialog({
       confirmVariant="danger"
       confirmDisabled={isRemoving}
       onClose={() => {
-        if (selection && !isRemoving) removal.actions.cancel(selection);
+        if (!isRemoving) removal.actions.cancel(selection);
       }}
       onConfirm={() => {
-        if (selection && !isRemoving) return removal.actions.confirm(selection);
+        if (!isRemoving) return removal.actions.confirm(selection);
       }}
     />
   );

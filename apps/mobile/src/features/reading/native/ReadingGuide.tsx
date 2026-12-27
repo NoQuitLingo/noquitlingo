@@ -1,5 +1,5 @@
-import type { MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   createReadingWordWise,
   normalizeReadingLookupText,
@@ -7,10 +7,20 @@ import {
   toDictionaryDisplayEntry,
   type Collocation,
   type InspectorData,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
-import { Modal, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
-import { modalSupportedOrientations, useModalInsets } from "../../../components/ui/modalLayout";
+import {
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import {
+  modalSupportedOrientations,
+  useModalInsets,
+} from "../../../components/ui/modalLayout";
 import { DictionaryModal } from "../../../components/DictionaryModal";
 import { CompactHeaderButton } from "../../../components/ui/CompactHeaderButton";
 import { ForwardChevronIcon } from "../../../components/ui/DirectionalIcons";
@@ -29,7 +39,7 @@ import { ReadingTocSheet } from "./ReadingTocSheet";
 import type { MobileReaderChromeState } from "./readerMode";
 
 // Retain the original storage key for installations that already saw the guide.
-const READING_GUIDE_SEEN_KEY = "lumoralingo:reading-guide:v1:dismissed";
+const READING_GUIDE_SEEN_KEY = "noquitlingo:reading-guide:v1:dismissed";
 
 function markReadingGuideSeen() {
   mobileStorage.setItem(READING_GUIDE_SEEN_KEY, "1");

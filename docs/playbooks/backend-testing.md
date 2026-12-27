@@ -35,7 +35,7 @@ uv run pytest tests/integration -m integration -v
 uv run pytest tests/test_database_connection_lifecycle.py tests/integration/test_connection_lifecycle_api.py -v
 
 # Optional PostgreSQL lifecycle rehearsal; target must be loopback/CI and a test/rehearsal database
-$env:LUMORA_TEST_POSTGRES_URL = "postgresql+asyncpg://.../lumora_test_rehearsal"
+$env:NOQUITLINGO_TEST_POSTGRES_URL = "postgresql+asyncpg://.../noquitlingo_test_rehearsal"
 uv run pytest tests/integration/test_connection_lifecycle_postgres.py -m integration -v
 
 # Portable database seams exercised on real PostgreSQL (owned temporary schema):
@@ -104,7 +104,7 @@ uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -o "addo
 ```ini
 markers =
     integration: in-process backend integration tests (storage-specific opt-in tiers may also apply)
-    postgres: opt-in PostgreSQL concurrency/migration tests requiring LUMORA_TEST_POSTGRES_URL
+    postgres: opt-in PostgreSQL concurrency/migration tests requiring NOQUITLINGO_TEST_POSTGRES_URL
     external: tests that call real external services or require external credentials
     manual: manual/live-server verification tests excluded from the default gate
 ```
@@ -163,14 +163,14 @@ Do not issue another manual `BEGIN` after the installed SQLAlchemy begin event.
 The default backend pytest setup forces SQLite in `tests/conftest.py` before importing the app. Each pytest process receives a process-specific database in the system temp directory so xdist workers cannot drop or mutate another worker's schema:
 
 ```python
-TEST_DATABASE_PATH = Path(gettempdir()) / f"lumoralingo-pytest-{os.getpid()}.db"
+TEST_DATABASE_PATH = Path(gettempdir()) / f"noquitlingo-pytest-{os.getpid()}.db"
 TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DATABASE_PATH.as_posix()}"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 ```
 
 `pytest.ini` still declares a Postgres URL for environment defaults, but the default pytest fixture path is SQLite. Treat the fast integration layer as API/DI/persistence smoke coverage, not as proof of PostgreSQL-specific behavior.
 
-Do not use this layer as the only coverage for JSONB, TIMESTAMPTZ semantics, indexes, dialect-specific upserts, or PostgreSQL-only SQL. PostgreSQL owners select only `LUMORA_TEST_POSTGRES_URL` through
+Do not use this layer as the only coverage for JSONB, TIMESTAMPTZ semantics, indexes, dialect-specific upserts, or PostgreSQL-only SQL. PostgreSQL owners select only `NOQUITLINGO_TEST_POSTGRES_URL` through
 `tests/helpers/postgres.py`, and carry the `postgres` marker (mixed fixtures mark
 only their PostgreSQL parameter). An absent URL is an explicit skip; invalid or
 unsafe configured targets remain failures. The required selection mode fails
@@ -179,7 +179,7 @@ independent temporary schemas, pool sizes and cleanup; no default application
 DB URL is a fallback, and SQLite is not a replacement for this tier.
 
 ```powershell
-$env:LUMORA_TEST_POSTGRES_URL = "postgresql+asyncpg://.../lumora_test_rehearsal"
+$env:NOQUITLINGO_TEST_POSTGRES_URL = "postgresql+asyncpg://.../noquitlingo_test_rehearsal"
 uv run pytest tests -m postgres -v
 ```
 

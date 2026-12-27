@@ -3,7 +3,7 @@ import { Check, ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 import {
   useLabToolPicker,
   type LabToolPickerProps,
-} from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/shared/assistant";
 import { Button, Input } from "../../components/ui";
 
 export const LabToolPicker = memo(function LabToolPicker(

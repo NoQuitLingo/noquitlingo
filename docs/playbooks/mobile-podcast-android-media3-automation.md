@@ -1,12 +1,12 @@
 # Mobile Podcast Android Media3 Automation Playbook
 
-Use this playbook to verify Android podcast playback through the custom `LumoraMedia3Audio` Media3 module in an already-running Expo dev-client or emulator. It focuses on observable evidence for service/session startup, native queue seeding, current-list lookahead, native playlist transitions, and native ledger behavior.
+Use this playbook to verify Android podcast playback through the custom `NoQuitLingoMedia3Audio` Media3 module in an already-running Expo dev-client or emulator. It focuses on observable evidence for service/session startup, native queue seeding, current-list lookahead, native playlist transitions, and native ledger behavior.
 
 ## Preconditions
 
 - Android emulator or device is already running.
 - Metro and backend are already running.
-- App package is `com.lumoralingo.practice`.
+- App package is `com.noquitlingo.practice`.
 - Do not capture screenshots during automated agent flows.
 - Do not clear app data, reinstall, rebuild, prebuild, or generate native files unless the user explicitly asks.
 - Prefer text evidence from ADB, UIAutomator XML, logcat, dumpsys, app `run-as`, and CDP.
@@ -17,8 +17,8 @@ Current-list timing depends on the start path. A normal downloaded episode with 
 
 ```powershell
 # Start CDP capture FIRST, then tap play
-pnpm --filter @lumoralingo/mobile debug:mobile:cdp `
-  -- --out "$env:TEMP\lumoralingo\rn-cdp-current-list.json" `
+pnpm --filter @noquitlingo/mobile debug:mobile:cdp `
+  -- --out "$env:TEMP\noquitlingo\rn-cdp-current-list.json" `
   --duration-ms 30000 --network-bodies --body-limit 32768
 
 # (Start CDP capture in a separate terminal, then tap play in the app)
@@ -34,8 +34,8 @@ If you only need queue-seeding and native queue size evidence (not the HTTP requ
 adb devices -l
 Test-NetConnection -ComputerName 127.0.0.1 -Port 8081
 Test-NetConnection -ComputerName 127.0.0.1 -Port 8000
-adb shell pidof com.lumoralingo.practice
-adb shell ps -A | findstr /C:"com.lumoralingo.practice"
+adb shell pidof com.noquitlingo.practice
+adb shell ps -A | findstr /C:"com.noquitlingo.practice"
 ```
 
 Evidence to capture:
@@ -47,12 +47,12 @@ Evidence to capture:
 ## Native Surface Check
 
 ```powershell
-adb shell dumpsys package com.lumoralingo.practice
+adb shell dumpsys package com.noquitlingo.practice
 ```
 
 Evidence to capture:
 
-- `expo.modules.lumoramedia3audio.LumoraMedia3AudioPlaybackService` is declared.
+- `expo.modules.noquitlingomedia3audio.NoQuitLingoMedia3AudioPlaybackService` is declared.
 - Service action includes `androidx.media3.session.MediaSessionService`.
 - `android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK` is requested and granted.
 - `lastUpdateTime` is recent enough when validating freshly rebuilt native code.
@@ -70,7 +70,7 @@ Use CDP to inspect the native module surface:
 
 ```js
 (() => {
-  const m = globalThis.expo?.modules?.LumoraMedia3Audio;
+  const m = globalThis.expo?.modules?.NoQuitLingoMedia3Audio;
   return {
     hasModule: !!m,
     isAvailable: m?.isAvailable?.(),
@@ -114,9 +114,9 @@ Use visible text such as `Podcast Sources`, `CONTINUE LISTENING`, episode title,
 adb logcat -d -v time --pid=<APP_PID> | findstr /I "AudioService Starting Media3 podcast playback queue_seeded nativeQueueLength mediaItemCount media_item_transition ExoPlayer MediaSession"
 adb shell dumpsys media_session
 adb shell cmd media_session list-sessions
-adb shell dumpsys activity services com.lumoralingo.practice
-adb shell run-as com.lumoralingo.practice ls shared_prefs
-adb shell run-as com.lumoralingo.practice cat shared_prefs/lumora_media3_playback_ledger.xml
+adb shell dumpsys activity services com.noquitlingo.practice
+adb shell run-as com.noquitlingo.practice ls shared_prefs
+adb shell run-as com.noquitlingo.practice cat shared_prefs/noquitlingo_media3_playback_ledger.xml
 ```
 
 Evidence to capture:
@@ -125,15 +125,15 @@ Evidence to capture:
 - `nativeQueueLength` and `nativeQueueEpisodeIds`.
 - Native `queue_seeded` with `mediaItemCount` and `mediaIds`.
 - `ExoPlayerImpl Init` and `MediaSessionImpl Init` with AndroidX Media3 version.
-- `dumpsys media_session` contains `androidx.media3.session.id.lumora-media3-audio`.
+- `dumpsys media_session` contains `androidx.media3.session.id.noquitlingo-media3-audio`.
 - Media session queue size is greater than 1 for auto-next verification.
-- `LumoraMedia3AudioPlaybackService` is active, foreground, and notification category is `transport`.
+- `NoQuitLingoMedia3AudioPlaybackService` is active, foreground, and notification category is `transport`.
 
 ## Runtime Interpretation Rules
 
 - Internal Preview/Release builds may be non-debuggable, so `run-as` and CDP are optional capabilities rather than prerequisites. Static `versionCode` or `versionName` values do not prove a native revision; use trusted build provenance plus `lastUpdateTime` or an externally visible revision/fix marker.
 - Correlate Android runtime states before assigning cause. MediaSession `STOPPED` can represent natural ExoPlayer `STATE_ENDED`; `mWakefulness=Dozing` can coexist with a physical display state of `OFF`; audio-focus abandonment after stop is an effect unless an earlier competing UID requested focus.
-- Before dispatching system media keys, confirm the current `Media button session` belongs to `com.lumoralingo.practice`; dispatch targets the system-selected session when multiple apps expose active sessions.
+- Before dispatching system media keys, confirm the current `Media button session` belongs to `com.noquitlingo.practice`; dispatch targets the system-selected session when multiple apps expose active sessions.
 - Queue-boundary controls are stateful user actions: Next, fast-forward-to-end, and natural completion may persist progress, completion, and the current episode. Prefer disposable content; on a real account disclose the mutation and finish with playback paused.
 
 ## Proxy Timeout And Recovery Evidence
@@ -161,7 +161,7 @@ Native unit gate after an Android prebuild:
 
 ```powershell
 cd apps/mobile/android
-.\gradlew.bat :lumora-media3-audio:testDebugUnitTest --no-daemon
+.\gradlew.bat :noquitlingo-media3-audio:testDebugUnitTest --no-daemon
 ```
 
 ## Current-List And Lookahead
@@ -232,14 +232,14 @@ Before forcing transition:
 
 ```powershell
 adb shell dumpsys media_session
-adb shell run-as com.lumoralingo.practice cat shared_prefs/lumora_media3_playback_ledger.xml
+adb shell run-as com.noquitlingo.practice cat shared_prefs/noquitlingo_media3_playback_ledger.xml
 ```
 
 Find duration from native ledger, media session, or logs. Then use CDP to seek near the end and resume:
 
 ```js
 (() => {
-  const m = globalThis.expo.modules.LumoraMedia3Audio;
+  const m = globalThis.expo.modules.NoQuitLingoMedia3Audio;
   m.seekTo(<duration_seconds_minus_0_5_to_1_0>);
   m.resume();
   return { resumed: true };
@@ -289,7 +289,7 @@ Use CDP diagnostics when available:
 
 ```js
 (() => {
-  const m = globalThis.expo.modules.LumoraMedia3Audio;
+  const m = globalThis.expo.modules.NoQuitLingoMedia3Audio;
   globalThis.__media3Diag = { pending: true };
 
   Promise.all([

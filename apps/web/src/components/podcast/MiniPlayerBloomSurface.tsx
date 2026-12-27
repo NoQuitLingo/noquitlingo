@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { MINI_PLAYER_BLOOM_INITIAL_TIME } from "@lumoralingo/shared/mini-player-bloom";
+import { MINI_PLAYER_BLOOM_INITIAL_TIME } from "@noquitlingo/shared/mini-player-bloom";
 import { useWebTheme } from "../../theme/webThemeContext";
 import { createBloomRenderer } from "./miniPlayerBloomRenderer";
 

@@ -5,7 +5,7 @@ import type {
   AudiobookMediaAccess,
   AudiobookTrackMediaAccess,
   AudiobookTrackTranscript,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { apiDelete, apiGet, apiPost, apiPut } from "./auth";
 import {
   desktopLocalAudiobookSharesActiveBackend,

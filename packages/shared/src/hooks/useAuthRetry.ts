@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, authService } from "@lumoralingo/api";
+import { ApiError, authService } from "@noquitlingo/api";
 
 /** Countdown is advisory; backend counters remain authoritative across reloads. */
 export function useRetryCountdown(scope: string, initialSeconds = 0) {
@@ -22,7 +22,11 @@ export function useRetryCountdown(scope: string, initialSeconds = 0) {
     if (initialSeconds > 0) wait(initialSeconds);
   }, [scope, initialSeconds, wait]);
   useEffect(() => {
-    if (until <= Date.now()) return;
+    if (until <= Date.now()) {
+      // The app can be suspended between recording the wait and this effect.
+      if (until) setNow(until);
+      return;
+    }
     const timer = setInterval(() => {
       const instant = Date.now();
       setNow(instant);
@@ -54,13 +58,14 @@ export function useSecurityRetry(
   scope: string,
   attempt: number,
   origin?: string,
+  reportFailure?: () => void,
 ) {
   const countdown = useRetryCountdown(scope);
   const [revision, setRevision] = useState(0);
   const key = `${scope}\u0000${origin ?? ""}\u0000${attempt}\u0000${revision}`;
   const [phase, setPhase] = useState<{
     key: string;
-    status: "loading" | "ready" | "failed";
+    status: "loading" | "ready" | "waiting" | "failed";
   }>({ key: "", status: "loading" });
   const active = useRef<{
     key: string;
@@ -89,7 +94,7 @@ export function useSecurityRetry(
         if (!owner.current()) return;
         const seconds = result.retry_after_seconds ?? 0;
         wait(seconds);
-        setPhase({ key, status: seconds > 0 ? "failed" : "ready" });
+        setPhase({ key, status: seconds > 0 ? "waiting" : "ready" });
       },
       () => {
         if (!owner.current()) return;
@@ -106,6 +111,8 @@ export function useSecurityRetry(
     setPhase({ key: owner.key, status: "failed" });
     // Hold the UI immediately, even if the failure-report request cannot connect.
     fail();
+    // A dismissible sheet can hand the report to its longer-lived form.
+    if (reportFailure) return reportFailure();
     void authService
       .reportSecurityFailure(owner.controller.signal, origin)
       .then(
@@ -114,18 +121,25 @@ export function useSecurityRetry(
         },
         () => undefined,
       );
-  }, [fail, origin, wait]);
+  }, [fail, origin, reportFailure, wait]);
   return {
     ready:
       phase.key === key &&
       phase.status === "ready" &&
       countdown.retrySeconds === 0,
     loading: phase.key !== key || phase.status === "loading",
-    failed: phase.key === key && phase.status === "failed",
+    // A pre-existing pause still requires an explicit retry, but it isn't a
+    // failed challenge: the widget hasn't even opened yet.
+    blocked:
+      phase.key === key &&
+      (phase.status === "waiting" || phase.status === "failed")
+        ? phase.status
+        : null,
     retrySeconds: countdown.retrySeconds,
     failure,
     retry: () => {
-      if (countdown.retrySeconds === 0) setRevision((value) => value + 1);
+      // Check the actual deadline on tap, even before the next timer tick.
+      if (wait(0) === 0) setRevision((value) => value + 1);
     },
   };
 }

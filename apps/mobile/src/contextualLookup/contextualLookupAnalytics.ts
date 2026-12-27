@@ -1,4 +1,4 @@
-import type { ContextualLookupTelemetryEvent } from "@lumoralingo/shared";
+import type { ContextualLookupTelemetryEvent } from "@noquitlingo/shared";
 
 import type { AnalyticsTrackPayload } from "../utils/analyticsTracker";
 

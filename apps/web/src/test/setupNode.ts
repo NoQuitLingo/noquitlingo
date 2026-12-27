@@ -1,4 +1,4 @@
-import { installDefaultReactI18nRuntime } from "@lumoralingo/i18n/react";
+import { installDefaultReactI18nRuntime } from "@noquitlingo/i18n/react";
 import { beforeEach } from "vitest";
 
 import { initializeWebI18n } from "../i18n/webI18n";

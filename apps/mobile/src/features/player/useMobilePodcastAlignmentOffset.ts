@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
-import { authService } from "@lumoralingo/api";
-import { usePodcastAlignmentOffset } from "@lumoralingo/shared";
-import { useDownloadStore, type DownloadedEpisode } from "@lumoralingo/store";
+import { authService } from "@noquitlingo/api";
+import { usePodcastAlignmentOffset } from "@noquitlingo/shared";
+import { useDownloadStore, type DownloadedEpisode } from "@noquitlingo/store";
 
 import { getScopedPodcastDownload } from "../podcast/downloadScope";
 

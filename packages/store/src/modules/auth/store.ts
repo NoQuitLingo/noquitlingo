@@ -6,8 +6,8 @@ import {
   AuthSessionExpiredError,
   CACHED_SESSION_LEASE_MS,
   type VerifiedUserAdmission,
-} from "@lumoralingo/api";
-import { adoptProfileCapabilities } from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/api";
+import { adoptProfileCapabilities } from "@noquitlingo/shared/client-policy";
 import { zustandStorage } from "../../lib/storage";
 import type { AuthState, User } from "./types";
 
@@ -344,7 +344,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       // Retire the old unscoped Zustand user snapshot. Never restore it, even
       // briefly: it has neither token binding nor a verification timestamp.
       void Promise.resolve(
-        zustandStorage.removeItem("lumoralingo-auth-store"),
+        zustandStorage.removeItem("noquitlingo-auth-store"),
       ).catch(() => undefined);
       // A hot update may preserve isInitialized while retiring the API proof.
       // Reconcile this runtime, but never race an explicit login/renewal owner.

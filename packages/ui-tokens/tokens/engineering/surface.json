@@ -3,7 +3,7 @@
     "rn": {
       "surfaceStyles": {
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "visibility": "engineering",
             "role": "rn-surface-style",
             "generated": false,
@@ -36,7 +36,7 @@
           "background": {
             "$value": "{color.surface.card}",
             "$type": "color",
-            "$extensions": { "lumoralingo": { "opacity": 0.94 } }
+            "$extensions": { "com.noquitlingo": { "opacity": 0.94 } }
           },
           "border": { "$value": "{color.border.subtle}", "$type": "color" },
           "shadowColor": { "$value": "{color.text.primary}", "$type": "color" },
@@ -64,7 +64,7 @@
           "background": {
             "$value": "{color.surface.raised}",
             "$type": "color",
-            "$extensions": { "lumoralingo": { "opacity": 0.82 } }
+            "$extensions": { "com.noquitlingo": { "opacity": 0.82 } }
           },
           "border": { "$value": "{color.border.subtle}", "$type": "color" }
         },

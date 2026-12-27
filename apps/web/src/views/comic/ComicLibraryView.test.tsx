@@ -11,13 +11,13 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient } from "@tanstack/react-query";
-import { authService } from "@lumoralingo/api";
-import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
+import { authService } from "@noquitlingo/api";
+import { bindClientPolicyAdmission } from "@noquitlingo/shared/client-policy";
 import {
   CacheReadError,
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { getWebI18nRuntime } from "../../i18n/webI18n";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -46,8 +46,8 @@ vi.mock(
       mocks.uploads ? { openFilePicker: mocks.openFilePicker } : null,
   }),
 );
-vi.mock("@lumoralingo/shared", async (load) => ({
-  ...(await load<typeof import("@lumoralingo/shared")>()),
+vi.mock("@noquitlingo/shared", async (load) => ({
+  ...(await load<typeof import("@noquitlingo/shared")>()),
   useComicLibraryReadModel: () => ({
     data: {
       items: mocks.items,

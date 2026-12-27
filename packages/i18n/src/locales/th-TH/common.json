@@ -1,7 +1,7 @@
 {
-  "appName": "LumoraLingo",
+  "appName": "NoQuitLingo",
   "appMetadata": {
-    "title": "LumoraLingo",
+    "title": "NoQuitLingo",
     "description": "เรียนภาษาอังกฤษด้วยการอ่าน การฟัง การพูด และการฝึกคำศัพท์"
   },
   "refreshFailures": {
@@ -28,7 +28,7 @@
   },
   "status": {
     "loading": "กำลังโหลด…",
-    "loadingApp": "กำลังโหลด LumoraLingo…"
+    "loadingApp": "กำลังโหลด NoQuitLingo…"
   },
   "a11y": {
     "dialog": "กล่องโต้ตอบ",
@@ -37,13 +37,13 @@
     "dismissNotification": "ปิดการแจ้งเตือน"
   },
   "recovery": {
-    "title": "ต้องโหลด LumoraLingo ใหม่",
+    "title": "ต้องโหลด NoQuitLingo ใหม่",
     "message": "เกิดปัญหาที่ไม่คาดคิด โปรดโหลดแอปใหม่เพื่อดำเนินการต่อจากความคืบหน้าที่บันทึกล่าสุด",
-    "action": "โหลด LumoraLingo ใหม่"
+    "action": "โหลด NoQuitLingo ใหม่"
   },
   "desktopSetup": {
     "unavailableTitle": "การตั้งค่าเดสก์ท็อปยังไม่พร้อม",
-    "unavailableMessage": "LumoraLingo ไม่สามารถเปิดโปรไฟล์เฉพาะอุปกรณ์นี้ได้ เปิดการตั้งค่าเพื่อตรวจสอบการตั้งค่าเดสก์ท็อปหรือส่งออกข้อมูลวินิจฉัย"
+    "unavailableMessage": "NoQuitLingo ไม่สามารถเปิดโปรไฟล์เฉพาะอุปกรณ์นี้ได้ เปิดการตั้งค่าเพื่อตรวจสอบการตั้งค่าเดสก์ท็อปหรือส่งออกข้อมูลวินิจฉัย"
   },
   "placeholders": {
     "learn": "มุมมองการเรียนรู้ (เร็ว ๆ นี้)",

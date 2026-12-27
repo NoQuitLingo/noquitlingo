@@ -113,7 +113,7 @@
       "allEmptyTitle": "Bắt đầu học",
       "allEmptyDescription": "Lần sau, bạn có thể đọc hoặc nghe tiếp tại đây.",
       "firstSessionTitle": "Bắt đầu buổi học 5 phút đầu tiên",
-      "firstSessionDescription": "Chọn một mục và LumoraLingo sẽ ghi nhớ tiến độ của bạn tại đây.",
+      "firstSessionDescription": "Chọn một mục và NoQuitLingo sẽ ghi nhớ tiến độ của bạn tại đây.",
       "oneTapDescription": "Một lần chạm sẽ mở không gian học tập."
     },
     "actions": {
@@ -160,9 +160,9 @@
       "sourceNotFoundMessage": "Nguồn này có thể đã bị xóa hoặc không có trong bộ sưu tập hiện tại.",
       "sourceUnavailable": "Nguồn không khả dụng",
       "unreadableArchive": "Không thể đọc tệp lưu trữ",
-      "unreadableArchiveMessage": "LumoraLingo đã tìm thấy truyện tranh này nhưng không có trang ảnh nào có thể đọc.",
+      "unreadableArchiveMessage": "NoQuitLingo đã tìm thấy truyện tranh này nhưng không có trang ảnh nào có thể đọc.",
       "sourceUnavailableMessage": "Hiện không thể mở nguồn này.",
-      "archiveUnreadable": "LumoraLingo đã tìm thấy tệp lưu trữ này nhưng không thể đọc.",
+      "archiveUnreadable": "NoQuitLingo đã tìm thấy tệp lưu trữ này nhưng không thể đọc.",
       "readingSourceTitle": "Nguồn đọc không khả dụng",
       "readingDetailsMessage": "Chúng tôi không thể tải thông tin sách này. Hãy thử lại.",
       "readingSourcesMessage": "Chúng tôi không thể tải các nguồn đọc của bạn. Hãy thử lại.",
@@ -217,7 +217,7 @@
       "untitledComic": "Truyện tranh không có tiêu đề",
       "comicFormat": "Truyện tranh {{format}}",
       "comicSummary": "Truyện bằng hình có lưu tiến độ trang.",
-      "comicUnavailableMessage": "LumoraLingo đã tìm thấy tệp này nhưng không thể mở dưới dạng truyện hình ảnh có thể đọc.",
+      "comicUnavailableMessage": "NoQuitLingo đã tìm thấy tệp này nhưng không thể mở dưới dạng truyện hình ảnh có thể đọc.",
       "needsAttention": "Cần chú ý",
       "pageCount_other": "{{formattedCount}} trang",
       "trackCount_other": "{{formattedCount}} track",
@@ -303,7 +303,7 @@
     },
     "visualReading": {
       "emptyTitle": "Thêm truyện tranh hoặc EPUB dạng trang ảnh để bắt đầu đọc hình ảnh.",
-      "emptyMessage": "LumoraLingo quét các thư viện cục bộ và lưu tiến độ trang trên Web và Mobile.",
+      "emptyMessage": "NoQuitLingo quét các thư viện cục bộ và lưu tiến độ trang trên Web và Mobile.",
       "formats": "Định dạng được hỗ trợ: .cbz, .zip, .cbr, .rar, .epub dạng trang ảnh",
       "unavailableTitle": "Đọc hình ảnh không khả dụng",
       "unavailableMessage": "Chúng tôi không thể tải các nguồn đọc hình ảnh của bạn. Hãy thử lại.",

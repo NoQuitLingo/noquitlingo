@@ -1,6 +1,6 @@
 import React from "react";
 import { act, fireEvent, render } from "@testing-library/react-native";
-import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import type { ContextualLookupConversationViewModel } from "@noquitlingo/shared";
 import { Pressable, StyleSheet } from "react-native";
 import { cssInterop } from "nativewind";
 

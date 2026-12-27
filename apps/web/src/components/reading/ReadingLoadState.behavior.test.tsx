@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 
 import { ReadingLoadState } from "./ReadingLoadState";
 

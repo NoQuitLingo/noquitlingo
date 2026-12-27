@@ -247,7 +247,7 @@ async def test_manual_file_change_is_not_overwritten(
         assert target.subtitle_path.read_text() == "manual edit"
     else:
         assert not target.subtitle_path.exists()
-    assert not list(target.subtitle_path.parent.glob(".lumora-subtitles-*.tmp"))
+    assert not list(target.subtitle_path.parent.glob(".noquitlingo-subtitles-*.tmp"))
     assert service.limiter.reserved_count == 0
 
 
@@ -397,7 +397,9 @@ async def test_withdrawal_stops_queued_or_in_flight_asr_publication(
         assert (status.status, status.error_code) == ("failed", "content_unavailable")
         assert len(calls) == (phase == "in_flight")
         assert not target.subtitle_path.exists()
-        assert not list(target.subtitle_path.parent.glob(".lumora-subtitles-*.tmp"))
+        assert not list(
+            target.subtitle_path.parent.glob(".noquitlingo-subtitles-*.tmp")
+        )
         assert service.limiter.reserved_count == 0
         # Another legitimate inclusion remains usable; no global revocation.
         replacement = await service.accept(target, "bob")

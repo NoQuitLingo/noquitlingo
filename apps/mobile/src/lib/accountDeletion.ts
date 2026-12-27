@@ -2,16 +2,16 @@ import {
   authService,
   type AccountDeletionResult,
   type TokenStorage,
-} from "@lumoralingo/api";
-import { useAuthStore } from "@lumoralingo/store";
+} from "@noquitlingo/api";
+import { useAuthStore } from "@noquitlingo/store";
 import {
   accountProfileMatchesScope,
   eraseAccountStorageKeys,
   forgetVerifiedAccountOwner,
   readAccountRegistry,
   removeAccountProfile,
-} from "@lumoralingo/shared/accounts";
-import { getLocalDataRuntime } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/accounts";
+import { getLocalDataRuntime } from "@noquitlingo/shared/local-data";
 import { getMobileClientCache } from "./mobileClientCache";
 import { mobileMMKV, mobileStorageAsync } from "./mmkvStorage";
 import { createMobilePodcastClipAudioStorage } from "./mobilePodcastClipAudio";

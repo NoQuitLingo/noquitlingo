@@ -3,14 +3,14 @@ import { useLocalSearchParams } from "expo-router";
 import { Platform } from "react-native";
 import { MobileTabScreen } from "../../src/navigation/MobileTabScreen";
 import { BookOpen, Headphones, Images } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { MobileNavBackdrop } from "../../src/components/nav/MobileNavBackdrop";
 import { MobileTopTabPager } from "../../src/components/ui/MobileTopTabPager";
 import AudiobookLibraryScreen from "../../src/features/audiobook/screens/AudiobookLibraryScreen";
 import { BooksLibraryScreen } from "../../src/features/sources/screens/BooksLibraryScreen";
 import ComicLibraryScreen from "../../src/features/visual-reading/ComicLibraryScreen";
-import { featureReleaseStatus } from "@lumoralingo/shared/feature-release";
+import { featureReleaseStatus } from "@noquitlingo/shared/feature-release";
 import {
   useBetaFeatureReleaseReady,
   useFeatureEnabled,

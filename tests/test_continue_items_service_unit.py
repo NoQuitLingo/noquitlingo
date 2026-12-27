@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import event, select
 
+from app.models.content.continue_schemas import ContinueVisibilityCommand
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastEpisodeProgress,
@@ -28,6 +29,7 @@ from app.services.content.core.continue_items_service import (
     _build_podcast_continue_item,
     sort_continue_items,
 )
+from app.services.content.core.continue_visibility import apply_continue_visibility
 
 
 def test_sort_continue_items_handles_mixed_offset_and_naive_iso_values():
@@ -108,6 +110,77 @@ async def _seed_indexed_source_item(
     db_session.add(unit)
     await db_session.flush()
     return item, unit
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("kind", "collection"),
+    [("pdf", "reading"), ("comic", "visual-reading"), ("audiobook", "audiobook")],
+)
+async def test_dismissing_a_card_keeps_its_saved_position_until_new_activity(
+    db_session, kind, collection
+):
+    user_id = "resume_reader"
+    revision = "sha256:" + "a" * 64
+    card_id = f"{kind}:sample"
+    audio = kind == "audiobook"
+    await _seed_indexed_source_item(
+        db_session,
+        user_id=user_id,
+        source_id=f"builtin:{collection}:local",
+        source_type=collection,
+        item_id="sample",
+        unit_source_type=kind,
+        unit_source_id=f"{card_id}:0",
+        progress_unit="time" if audio else "page",
+        progress_total=10,
+        checksum=revision,
+        detail_json={"document_revision": revision, "indexed_pdf_revision": revision},
+        unit_detail_json={"document_revision": revision},
+    )
+    activity = datetime(2025, 1, 1, tzinfo=UTC)
+    progress = (
+        ContentProgressCursor(
+            user_id=user_id,
+            source_type=kind,
+            content_id="sample",
+            track_index=0,
+            last_mode="casual",
+            position_seconds=3,
+            duration_seconds=10,
+            last_activity_at=activity,
+        )
+        if audio
+        else ContentProgress(
+            user_id=user_id,
+            source_type=kind,
+            source_id=f"{card_id}:0",
+            anchor_kind="page",
+            anchor_index=2,
+            document_revision=revision,
+            last_activity_at=activity,
+        )
+    )
+    db_session.add(progress)
+    await db_session.commit()
+    build = continue_items_service.build_continue_items
+    (card,) = await build(db_session, user_id)
+    assert card["id"] == card_id
+    await apply_continue_visibility(
+        db_session,
+        user_id,
+        ContinueVisibilityCommand(
+            operation_id="hide-sample",
+            source_id=card_id,
+            action="hide",
+            activity_at=card["updated_at"],
+        ),
+    )
+    assert await build(db_session, user_id) == []
+    progress.last_activity_at = activity + timedelta(days=1)
+    await db_session.commit()
+    (resumed,) = await build(db_session, user_id)
+    assert resumed["progress_percent"] == 30
 
 
 @pytest.mark.asyncio

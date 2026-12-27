@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { SimpleMarkdown } from "../../../components/SimpleMarkdown";
 import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";

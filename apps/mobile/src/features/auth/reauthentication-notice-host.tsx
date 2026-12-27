@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useState } from "react";
 import { Platform, useWindowDimensions } from "react-native";
 import { usePathname, useRouter } from "expo-router";
-import { authService } from "@lumoralingo/api";
-import { message } from "@lumoralingo/i18n";
-import { useReauthenticationEpisode } from "@lumoralingo/shared";
-import { useAuthStore } from "@lumoralingo/store";
+import { authService } from "@noquitlingo/api";
+import { message } from "@noquitlingo/i18n";
+import { useReauthenticationEpisode } from "@noquitlingo/shared";
+import { useAuthStore } from "@noquitlingo/store";
 import { NativeNoticeHost } from "../../components/ui/NativeNoticeHost";
 import type { NativeNoticeRequest } from "../../components/ui/nativeNotice";
 import { mobileRoutes } from "../../navigation/routes";
@@ -54,7 +54,9 @@ export function ReauthenticationNoticeHost({
     <NativeNoticeHost
       bottomOffset={bottomOffset}
       headerHintStart={
-        Platform.OS === "ios" && pathname === "/podcast/player" && (width > height || width >= 440)
+        Platform.OS === "ios" &&
+        pathname === "/podcast/player" &&
+        (width > height || width >= 440)
           ? 62
           : undefined
       }

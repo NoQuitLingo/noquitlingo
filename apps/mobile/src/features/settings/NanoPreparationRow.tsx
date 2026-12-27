@@ -1,12 +1,12 @@
 import { ActivityIndicator, Text, View } from "react-native";
 import { CircleCheck, Clock3, Download, RotateCw } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   isNanoPreparing,
   nanoPreparationMessage,
   type NanoPreparationController,
-} from "@lumoralingo/shared/speech/nano/preparation";
-import { useNanoPreparation } from "@lumoralingo/shared/speech/nano/use-preparation";
+} from "@noquitlingo/shared/speech/nano/preparation";
+import { useNanoPreparation } from "@noquitlingo/shared/speech/nano/use-preparation";
 import { nativeNanoPreparation } from "../../services/NanoSpeechService";
 import { TransferProgressBar } from "../../components/ui/TransferProgressBar";
 import { StyledPressable } from "../../components/ui/StyledPressable";

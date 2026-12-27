@@ -23,7 +23,7 @@ test("normalizes pnpm separators and concise or verbose flags", () => {
   );
   assert.deepEqual(
     parseTestOutputArgs(["--concise", "src/example.test.ts"], {
-      LUMORA_TEST_VERBOSE: "1",
+      NOQUITLINGO_TEST_VERBOSE: "1",
     }),
     {
       args: ["src/example.test.ts"],

@@ -1,1 +1,1 @@
-"""Development-only worker implementing the Lumora speech protocol."""
+"""Development-only worker implementing the NoQuitLingo speech protocol."""

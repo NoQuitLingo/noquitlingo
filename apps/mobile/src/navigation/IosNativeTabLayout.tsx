@@ -1,6 +1,6 @@
 import { I18nManager } from "react-native";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { useMobileContentUploadSnapshot } from "../features/content-upload/MobileContentUploadProvider";
 import { useIsHomeSetupVisible } from "../features/nav/useHomeSetup";

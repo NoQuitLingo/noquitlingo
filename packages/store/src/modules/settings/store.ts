@@ -2,22 +2,22 @@ import {
   DEFAULT_UI_LOCALE_PREFERENCE,
   isSupportedUiLocale,
   normalizeUiLocalePreference,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 import {
   isExplanationLocale,
   type ExplanationLocale,
-} from "@lumoralingo/shared/language";
+} from "@noquitlingo/shared/language";
 import {
   DEFAULT_THEME_PREFERENCE,
   normalizeThemePreference,
-} from "@lumoralingo/shared/theme";
+} from "@noquitlingo/shared/theme";
 import {
   DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH,
   isLiveAssistantModel,
   isLookupPronunciationSource,
   isLookupPronunciationServerProvider,
   isPodcastClipShakeStrength,
-} from "@lumoralingo/shared/preferences/syncedPreferences";
+} from "@noquitlingo/shared/preferences/syncedPreferences";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
@@ -25,7 +25,7 @@ import type { SettingsState } from "./types";
 import {
   DEFAULT_NANO_VOICE,
   isNanoVoice,
-} from "@lumoralingo/shared/speech/nano/catalog";
+} from "@noquitlingo/shared/speech/nano/catalog";
 
 const SETTINGS_PERSIST_VERSION = 1;
 const DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS = 10;
@@ -84,6 +84,7 @@ export const useSettingsStore = create<SettingsState>()(
       podcastClipShakeEnabled: true,
       podcastClipShakeStrength: DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH,
       podcastProxyPlaybackEnabled: false,
+      podcastWordFocusEnabled: false,
       podcastLiveCaptionLookaheadSeconds: 4,
       podcastKeymapMode: "vim",
       voiceId: "en-US-AndrewMultilingualNeural",
@@ -133,6 +134,8 @@ export const useSettingsStore = create<SettingsState>()(
       },
       setPodcastProxyPlaybackEnabled: (podcastProxyPlaybackEnabled) =>
         set({ podcastProxyPlaybackEnabled }),
+      setPodcastWordFocusEnabled: (podcastWordFocusEnabled) =>
+        set({ podcastWordFocusEnabled }),
       setPodcastLiveCaptionLookaheadSeconds: (
         podcastLiveCaptionLookaheadSeconds,
       ) => set({ podcastLiveCaptionLookaheadSeconds }),
@@ -196,7 +199,7 @@ export const useSettingsStore = create<SettingsState>()(
       setLastReviewMode: (lastReviewMode) => set({ lastReviewMode }),
     }),
     {
-      name: "lumoralingo-settings",
+      name: "noquitlingo-settings",
       storage: createJSONStorage(() => zustandStorage),
       version: SETTINGS_PERSIST_VERSION,
       // Only the account-scoped preference journal owns the live recipient.
@@ -210,6 +213,8 @@ export const useSettingsStore = create<SettingsState>()(
           ...supportedPersisted,
           liveAssistantModel: current.liveAssistantModel,
           betaFeaturesEnabled: supportedPersisted.betaFeaturesEnabled === true,
+          podcastWordFocusEnabled:
+            supportedPersisted.podcastWordFocusEnabled === true,
           showLiveAssistantShortcut:
             typeof supportedPersisted.showLiveAssistantShortcut === "boolean"
               ? supportedPersisted.showLiveAssistantShortcut

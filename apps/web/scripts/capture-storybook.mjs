@@ -201,7 +201,7 @@ function timestampSlug() {
 function defaultOutputPath() {
   return path.join(
     os.tmpdir(),
-    "lumoralingo-storybook",
+    "noquitlingo-storybook",
     `web-${timestampSlug()}`,
   );
 }
@@ -517,7 +517,7 @@ export async function captureStorybook(options) {
     summary.error = error instanceof Error ? error.message : String(error);
     if (/Executable doesn't exist|browserType\.launch/i.test(summary.error)) {
       summary.guidance =
-        "Install the Playwright Chromium browser with: pnpm --filter @lumoralingo/web exec playwright install chromium";
+        "Install the Playwright Chromium browser with: pnpm --filter @noquitlingo/web exec playwright install chromium";
     }
   } finally {
     await browser?.close().catch(() => {});

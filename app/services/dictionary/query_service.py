@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from app.config import settings
-from lumoralingo_dictionary.artifacts import (
+from noquitlingo_dictionary.artifacts import (
     DictionarySourceRegistry,
     parse_source_concurrency_limits,
 )
-from lumoralingo_dictionary.contracts import DictionaryQueryService
-from lumoralingo_dictionary.runtime.artifact_query import ArtifactDictionaryQueryService
+from noquitlingo_dictionary.contracts import DictionaryQueryService
+from noquitlingo_dictionary.runtime.artifact_query import ArtifactDictionaryQueryService
 
 from app.services.dictionary.remote_query_service import RemoteDictionaryQueryService
 

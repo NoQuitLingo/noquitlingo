@@ -208,7 +208,7 @@ Recovery accepts genuine revision-32 archives without the new column and
 upgrades them through the normal owner after installation. Downgrade drops only
 the derived catalog column; authoritative metadata and references are retained.
 
-Alembic `b26ca34ef678` follows the already deployed extension authorization
+Alembic `b26ca34ef678` follows the extension pairing and session schema
 revision `f1a7c8e90b24` (itself after `a15b923de567`); Local-Only revision 35
 (`source-item-catalog-identities-v2`) runs `app/db/source_item_catalog_v2.py`.
 It extends that same column with `book_id`, `indexed_pdf_item_id` and `text_hash`

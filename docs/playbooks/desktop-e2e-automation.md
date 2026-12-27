@@ -13,15 +13,33 @@ Use this SOP when a flow must prove behavior inside the Electron shell, not only
 - `full page E2E`: serve the real Web production build from a local HTTP server, mock only backend API routes, then launch real Electron and navigate to the target route. Use this for release/nightly/manual gates when the feature needs a true desktop plus true Web page check.
 - `route performance probe`: launch real Electron against a controlled or remote route, then reuse a generic runner for auth injection, request timelines, repeated measurements, reports, and cleanup. Keep feature behavior in a small scenario module.
 
+## Packaged Windows acceptance
+
+After a [Cloud-enabled Windows build](../../apps/desktop/README.md#windows), run
+`pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs`.
+Add `--official` only for a build with `NOQUITLINGO_OFFICIAL_UPDATES=true`.
+The test checks `app.asar` for source maps and compares its runtime packages
+with the installed updater dependency tree. It then launches
+`release/win-unpacked/NoQuitLingo.exe` with disposable profiles, blocks
+external name resolution and disables automatic update checks. It checks
+Cloud selection, custom-server discovery, offline file and cache access, a synthetic
+linked dictionary lookup, port ownership, retry and updater admission. It does not
+run setup, authenticate a real account or install an update. Run it serially with
+other packaged Windows tests; leave the packaged renderer port free.
+
+The default gate also checks the packaged CPU/Vulkan transcriber and excludes bundled GGUF weights. To exercise real inference, append `--podcast-models=C:/path/to/verified-models` to the command above. The directory must contain `nano.gguf` and `full.gguf` matching the [pinned catalog](../../apps/desktop/src/main/podcastTranscription/models.ts). The test copies them and a short narration into a disposable profile; it does not test live model downloads. It selects CPU in Settings, starts transcription in Downloads with the fixture backend stopped, interrupts replacement jobs, changes owners and audio, and checks offline restarts, seeking and active words after model removal. Add `--podcast-gpu` to also require a detected Vulkan GPU and test manual selection.
+
+To test all five engines, append `--podcast-engines` alongside `--podcast-models=…`. Include every artifact under the exact filename from [the catalog](../../apps/desktop/src/main/podcastTranscription/models.ts), including the Whisper config, vocabulary and VAD, the Fun-ASR CTC graph and tokenizer, and the Qwen aligner checkpoint and tokenizer. Allow about 12 GB for disposable copies. The gate selects each engine separately, checks speech timing and pauses after offline generation, then verifies cold playback, seeking and highlights after removing its files.
+
 ## Standard Flow
 
 1. Build required runtime artifacts before launch: desktop build for every Electron E2E, and Web build for full-page E2E.
 2. Start a local loopback HTTP server on a dynamic port.
 3. For fixture tests, return a minimal HTML page that emits the target protocol.
 4. For full-page tests, serve `apps/web/dist` statically and fail unexpected `/api/**` routes.
-5. Launch Electron with `_electron.launch`, passing `LUMORALINGO_DESKTOP_WEB_URL` to the local server and disabling sidecars unless the test owns them.
+5. Launch Electron with `_electron.launch`, passing `NOQUITLINGO_DESKTOP_WEB_URL` to the local server and disabling sidecars unless the test owns them.
 6. Wait for a deterministic, route-owned ready marker before interacting with the window. Do not use `networkidle` as a proxy for user-visible completion.
-7. Assert `window.lumoraDesktop.getRuntimeInfo()` exists and `runtimeInfo.appUrl` matches the configured URL.
+7. Assert `window.noQuitLingoDesktop.getRuntimeInfo()` exists and `runtimeInfo.appUrl` matches the configured URL.
 8. Seed required desktop settings, local storage, and deterministic browser APIs before navigating to the real route.
 9. Drive the user flow through Playwright keyboard/click APIs on the Electron window.
 10. Assert the final protocol or IPC side effect, not only visible UI.
@@ -32,33 +50,33 @@ Use this SOP when a flow must prove behavior inside the Electron shell, not only
 
 Use a temp user data directory per test run and keep desktop external dependencies off by default. Keep Chromium's sandbox enabled on Windows and macOS. Linux fixture hosts may use `getElectronTestSandboxArgs()` when their test environment requires `--no-sandbox`; never hardcode that switch for every platform. On Windows, passing the switch has reproduced an Electron 43 native `0xC0000005` before Playwright's `firstWindow()`.
 
-Set `LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION=false` for isolated automation,
+Set `NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION=false` for isolated automation,
 including packaged tests. Custom app/user-data directories do not isolate OS
-deep-link registration. Leave `LUMORALINGO_DESKTOP_AUTO_LAUNCH` unset so tests do
+deep-link registration. Leave `NOQUITLINGO_DESKTOP_AUTO_LAUNCH` unset so tests do
 not modify login-item settings. Test protocol registration separately with a
 stub App object, not by overwriting the user's installed handler.
 
 ```text
-LUMORALINGO_DESKTOP_BACKEND_MODE=off
-LUMORALINGO_DESKTOP_AUTO_UPDATE=false
-LUMORALINGO_DESKTOP_TRAY=false
-LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE=true
-LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION=true
-LUMORALINGO_DESKTOP_USER_DATA_DIR=<temp-dir>
-LUMORALINGO_DESKTOP_APP_DATA_DIR=<temp-dir>
+NOQUITLINGO_DESKTOP_BACKEND_MODE=off
+NOQUITLINGO_DESKTOP_AUTO_UPDATE=false
+NOQUITLINGO_DESKTOP_TRAY=false
+NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE=true
+NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION=true
+NOQUITLINGO_DESKTOP_USER_DATA_DIR=<temp-dir>
+NOQUITLINGO_DESKTOP_APP_DATA_DIR=<temp-dir>
 ```
 
 Set both temporary directory variables. Isolating only Electron `userData` does not isolate feature data stored under `app.getPath("appData")`, such as Podcast offline indexes.
 
 Sandboxed preload must remain self-contained apart from Electron's supported
 imports. A TypeScript-only contract import is safe; an external runtime
-`require("@lumoralingo/...")` is not. Keep payload validation in the trusted main
+`require("@noquitlingo/...")` is not. Keep payload validation in the trusted main
 owner or bundle a genuinely self-contained helper. The desktop smoke gate checks
 the compiled preload, then writes/reads a scoped cover through real SQLite IPC,
 decodes the private image scheme in Chromium, reloads and verifies invalidation.
 Node-only adapter tests cannot substitute for this runtime boundary.
 
-Set `LUMORALINGO_DESKTOP_WEB_URL` to the local fixture URL or a wait page on the same origin as the later full-page route. A wait page is useful because it lets the test seed settings and inject init scripts before navigating to the real Web route.
+Set `NOQUITLINGO_DESKTOP_WEB_URL` to the local fixture URL or a wait page on the same origin as the later full-page route. A wait page is useful because it lets the test seed settings and inject init scripts before navigating to the real Web route.
 
 ## Mock Server Rules
 
@@ -78,16 +96,16 @@ The runner is `apps/desktop/scripts/activity-journey-runner.mjs`; reusable lifec
 Start the local Web app first. The default scenario and Catalog use deterministic authenticated fixtures and do not require a backend or credentials:
 
 ```powershell
-$env:LL_ACTIVITY_APP_URL = "http://127.0.0.1:5173"
-pnpm --filter @lumoralingo/desktop diagnose:activity-journey
+$env:NOQUITLINGO_ACTIVITY_APP_URL = "http://127.0.0.1:5173"
+pnpm --filter @noquitlingo/desktop diagnose:activity-journey
 
 # Run another scenario.
-pnpm --filter @lumoralingo/desktop diagnose:activity-journey -- scripts/activity-journeys/<scenario>.mjs
+pnpm --filter @noquitlingo/desktop diagnose:activity-journey -- scripts/activity-journeys/<scenario>.mjs
 ```
 
-A separately approved scenario may set `credentialsRequired: true`. Inject its local diagnostic account only through `LL_ACTIVITY_EMAIL` and `LL_ACTIVITY_PASSWORD`; never place credentials in a scenario, command line, Electron child environment, or artifact.
+A separately approved scenario may set `credentialsRequired: true`. Inject its local diagnostic account only through `NOQUITLINGO_ACTIVITY_EMAIL` and `NOQUITLINGO_ACTIVITY_PASSWORD`; never place credentials in a scenario, command line, Electron child environment, or artifact.
 
-`LL_ACTIVITY_OUTPUT` may select an artifact directory. Otherwise reports go under ignored `.tmp/desktop-activity-journeys/<scenario>/<timestamp>/`. Never commit credentials or journey artifacts.
+`NOQUITLINGO_ACTIVITY_OUTPUT` may select an artifact directory. Otherwise reports go under ignored `.tmp/desktop-activity-journeys/<scenario>/<timestamp>/`. Never commit credentials or journey artifacts.
 
 A scenario exports a small driver. Every step must provide a deterministic `waitUntil`; do not substitute `networkidle`:
 
@@ -148,18 +166,18 @@ The Orchestrator runs implemented scenarios sequentially, with a fresh Electron 
 
 ```powershell
 # Inspect all implemented and planned scenarios without launching Electron.
-pnpm --filter @lumoralingo/desktop list:activity-journeys
+pnpm --filter @noquitlingo/desktop list:activity-journeys
 
 # Run all implemented safe scenarios (also the default with no selector).
-pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --all
+pnpm --filter @noquitlingo/desktop diagnose:activity-journeys -- --all
 
 # Run one domain or one scenario.
-pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --domain review
-pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --scenario review.home-to-hub
+pnpm --filter @noquitlingo/desktop diagnose:activity-journeys -- --domain review
+pnpm --filter @noquitlingo/desktop diagnose:activity-journeys -- --scenario review.home-to-hub
 
 # Resume the latest failed/interrupted run, or name its directory.
-pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --resume
-pnpm --filter @lumoralingo/desktop diagnose:activity-journeys -- --resume .tmp/desktop-activity-orchestrations/<run>
+pnpm --filter @noquitlingo/desktop diagnose:activity-journeys -- --resume
+pnpm --filter @noquitlingo/desktop diagnose:activity-journeys -- --resume .tmp/desktop-activity-orchestrations/<run>
 ```
 
 Safe scenarios run by default. Account-mutating scenarios require `--include-mutations` and a cataloged seeded/reset contract. `external` and `destructive` scenarios are never selected automatically; user approval and a separately designed boundary are required before changing that policy.
@@ -202,7 +220,7 @@ Use [Application Performance Benchmarking](application-performance-benchmarking.
 ```js
 export default {
   name: "feature-route",
-  appUrl: process.env.LL_PERF_APP_URL || "http://127.0.0.1:5173",
+  appUrl: process.env.NOQUITLINGO_PERF_APP_URL || "http://127.0.0.1:5173",
   async prepare(context) {
     // Seed storage or validate fixture prerequisites.
   },
@@ -235,25 +253,25 @@ Use three automation levels deliberately:
 The Podcast Downloads scenario is `apps/desktop/scripts/podcast-downloads.performance.mjs`. Start the Web app first, then provide diagnostic credentials and the exported desktop Podcast audio map:
 
 ```powershell
-$env:LL_PERF_APP_URL = "http://127.0.0.1:5173"
-$env:LL_PERF_BACKEND_URL = "https://backend.example.com"
-$env:LL_PERF_ACCOUNT_ID = "<saved account profile ID from the exported index scope>"
-$env:LL_PERF_EMAIL = "diagnostic-user@example.com"
-$env:LL_PERF_PASSWORD = "<password>"
-$env:LL_PERF_CONTENT_ROOT = "C:\content"
-$env:LL_PERF_PODCAST_AUDIO_MAP = "C:\temp\desktop_exported_audio_map_scope.json"
-$env:LL_PERF_EXPECTED_DOWNLOADS = "7"
-pnpm --filter @lumoralingo/desktop diagnose:podcast-downloads
+$env:NOQUITLINGO_PERF_APP_URL = "http://127.0.0.1:5173"
+$env:NOQUITLINGO_PERF_BACKEND_URL = "https://backend.example.com"
+$env:NOQUITLINGO_PERF_ACCOUNT_ID = "<saved account profile ID from the exported index scope>"
+$env:NOQUITLINGO_PERF_EMAIL = "diagnostic-user@example.com"
+$env:NOQUITLINGO_PERF_PASSWORD = "<password>"
+$env:NOQUITLINGO_PERF_CONTENT_ROOT = "C:\content"
+$env:NOQUITLINGO_PERF_PODCAST_AUDIO_MAP = "C:\temp\desktop_exported_audio_map_scope.json"
+$env:NOQUITLINGO_PERF_EXPECTED_DOWNLOADS = "7"
+pnpm --filter @noquitlingo/desktop diagnose:podcast-downloads
 ```
 
-The scenario measures cold direct loading plus Library to Downloads navigation and waits for the expected offline episode count. Export a current `desktop_exported_audio_map_v2_<sha256>.json` envelope (`version`, full `scope`, `records`), not a retired bare map. `LL_PERF_ACCOUNT_ID` must be the saved client profile ID from that scope, not the JWT user ID; the probe uses it for the isolated account registry, checks the account/backend scope, and seeds that same v2 envelope. Every audio-map path must stay under `LL_PERF_CONTENT_ROOT`. It is diagnostic by default. Set `LL_PERF_ENFORCE_BUDGET=true` only with a controlled backend and calibrated `LL_PERF_BUDGET_MS`. Reports default to the system temporary directory; set `LL_PERF_OUTPUT` when a stable path is needed.
+The scenario measures cold direct loading plus Library to Downloads navigation and waits for the expected offline episode count. Export a current `desktop_exported_audio_map_v2_<sha256>.json` envelope (`version`, full `scope`, `records`), not a retired bare map. `NOQUITLINGO_PERF_ACCOUNT_ID` must be the saved client profile ID from that scope, not the JWT user ID; the probe uses it for the isolated account registry, checks the account/backend scope, and seeds that same v2 envelope. Every audio-map path must stay under `NOQUITLINGO_PERF_CONTENT_ROOT`. It is diagnostic by default. Set `NOQUITLINGO_PERF_ENFORCE_BUDGET=true` only with a controlled backend and calibrated `NOQUITLINGO_PERF_BUDGET_MS`. Reports default to the system temporary directory; set `NOQUITLINGO_PERF_OUTPUT` when a stable path is needed.
 
 The Library IA has an opt-in real-backend Electron journey. It starts the current Web renderer behind a local Vite proxy, launches the real Electron shell with an isolated profile, verifies all four Home category destinations, and requires a subscribed RSS audiobook to appear in the Audiobooks hub:
 
 ```powershell
-$env:LUMORALINGO_LIBRARY_E2E_BACKEND_URL = "https://backend.example.com"
-$env:LUMORALINGO_LIBRARY_E2E_EMAIL = "diagnostic-user@example.com"
-$env:LUMORALINGO_LIBRARY_E2E_PASSWORD = "<password>"
+$env:NOQUITLINGO_LIBRARY_E2E_BACKEND_URL = "https://backend.example.com"
+$env:NOQUITLINGO_LIBRARY_E2E_EMAIL = "diagnostic-user@example.com"
+$env:NOQUITLINGO_LIBRARY_E2E_PASSWORD = "<password>"
 pnpm test:desktop:library-live
 ```
 
@@ -269,22 +287,22 @@ to run a registered scenario with a fresh Electron profile and local renderer.
 
 ### Run A Recording Scenario
 
-List the available scenarios with `pnpm --filter @lumoralingo/desktop record:journey --list`.
+List the available scenarios with `pnpm --filter @noquitlingo/desktop record:journey --list`.
 For a recording, install the Electron runtime and make `ffmpeg` and `ffprobe`
-available on `PATH`. Set `LL_DESKTOP_RECORDING_BACKEND_URL`. For password
-sign-in, supply `LL_DESKTOP_RECORDING_EMAIL` and
-`LL_DESKTOP_RECORDING_PASSWORD` through the local credential loader.
+available on `PATH`. Set `NOQUITLINGO_DESKTOP_RECORDING_BACKEND_URL`. For password
+sign-in, supply `NOQUITLINGO_DESKTOP_RECORDING_EMAIL` and
+`NOQUITLINGO_DESKTOP_RECORDING_PASSWORD` through the local credential loader.
 
 ```powershell
-pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
-pnpm --filter @lumoralingo/desktop build
-pnpm --filter @lumoralingo/desktop record:journey login
-pnpm --filter @lumoralingo/desktop record:journey login-to-podcasts
+pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
+pnpm --filter @noquitlingo/desktop build
+pnpm --filter @noquitlingo/desktop record:journey login
+pnpm --filter @noquitlingo/desktop record:journey login-to-podcasts
 ```
 
 `record:login-podcasts` is a shortcut for `record:journey login-to-podcasts`.
 Each run creates `<scenario>.mp4` and `receipt.json` in a fresh
-`lumoralingo-desktop-recordings/<scenario>-*` directory under the OS temporary
+`noquitlingo-desktop-recordings/<scenario>-*` directory under the OS temporary
 directory. Pass `--output-dir "D:\Desktop recordings"` to select another parent
 directory. Relative paths resolve from the directory where you invoke the command.
 The receipt includes the local output path, configured origin, and scenario
@@ -327,7 +345,7 @@ either field for a row without that kind of attachment. The generator uses the
 root on Windows.
 
 ```powershell
-pnpm --filter @lumoralingo/desktop record:review-table ".local/runtime-behavior-audits/<run-id>/sanitized-export"
+pnpm --filter @noquitlingo/desktop record:review-table ".local/runtime-behavior-audits/<run-id>/sanitized-export"
 ```
 
 Open `Open-Electron-QA.exe` in the export directory. Use the Status filter or
@@ -438,13 +456,13 @@ pnpm build && node scripts/<feature>-fixture.e2e.mjs
 Full-page example:
 
 ```powershell
-pnpm --filter @lumoralingo/web build && pnpm build && node scripts/<feature>-full-page.e2e.mjs
+pnpm --filter @noquitlingo/web build && pnpm build && node scripts/<feature>-full-page.e2e.mjs
 ```
 
 Performance probe example:
 
 ```powershell
-pnpm --filter @lumoralingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
+pnpm --filter @noquitlingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
 ```
 
 Keep these as separate package scripts so fast gates and release/nightly gates can choose the right layer intentionally.

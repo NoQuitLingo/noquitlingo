@@ -36,7 +36,7 @@ const descriptor = () => ({
 function json(
   value: unknown,
   status = 200,
-  type = "application/vnd.lumora.delivery+json",
+  type = "application/vnd.noquitlingo.delivery+json",
 ) {
   return new Response(JSON.stringify(value), {
     status,
@@ -169,11 +169,45 @@ it("uses one negotiated GET when disabled, without a probe or second request", a
   expect(h.request).toHaveBeenCalledOnce();
   expect(h.request.mock.calls[0][0]).toMatchObject({
     redirect: "error",
-    headers: { "X-Lumora-Accept-Delivery": "v3" },
+    headers: { "X-NoQuitLingo-Accept-Delivery": "v3" },
   });
   expect(h.sessionRequest).not.toHaveBeenCalled();
   expect(h.edgeRequest).not.toHaveBeenCalled();
 });
+
+it("displays a private pinned cover without treating revalidation as retention", async () => {
+  const h = harness();
+  h.request.mockResolvedValue(
+    image(200, { "Cache-Control": "private, max-age=0" }),
+  );
+  const result = await h.read();
+  expect(result).toMatchObject({
+    status: "modified",
+    bytes: webp,
+    cacheable: false,
+  });
+  expect(result.retention).toBeUndefined();
+});
+
+it.each(["partial", "unversioned", "conditional", "negotiated", "public"])(
+  "rejects a %s cover without a retention grant",
+  async (kind) => {
+    const h = harness();
+    const response = image(200, {
+      "Cache-Control":
+        kind === "public" ? "public, max-age=0" : "private, max-age=0",
+      ...(kind === "partial"
+        ? { "X-NoQuitLingo-Content-Revision": "rev1" }
+        : {}),
+    });
+    if (kind === "unversioned") h.delivery.url = url.split("?")[0];
+    if (kind === "negotiated") h.edgeRequest.mockResolvedValue(response);
+    else h.request.mockResolvedValue(response);
+    await expect(
+      h.read(kind === "conditional" ? { etag: `"${validator}"` } : {}),
+    ).rejects.toMatchObject({ code: "delivery-terminal" });
+  },
+);
 
 it.each(["mime", "signature", "oversize", "truncated", "policy", "etag"])(
   "rejects a disabled/local direct cover with invalid %s without another request",
@@ -256,7 +290,7 @@ it("negotiates an edge read and genuine conditional 304 without copying session 
       headers: {
         Accept: "image/webp",
         "If-None-Match": `"${validator}"`,
-        "X-Lumora-Delivery-Capability": "opaque-capability",
+        "X-NoQuitLingo-Delivery-Capability": "opaque-capability",
       },
       cache: "no-store",
       redirect: "manual",
@@ -291,13 +325,13 @@ it.each([
         method: "GET",
         redirect: "error",
         headers: {
-          Accept: "application/vnd.lumora.delivery+json",
-          "X-Lumora-Accept-Delivery": "v3",
+          Accept: "application/vnd.noquitlingo.delivery+json",
+          "X-NoQuitLingo-Accept-Delivery": "v3",
         },
       }),
     );
     expect(h.edgeRequest.mock.calls[1][1].headers).toMatchObject({
-      "X-Lumora-Delivery-Capability": "new-capability",
+      "X-NoQuitLingo-Delivery-Capability": "new-capability",
     });
     h.edgeRequest.mockResolvedValueOnce(
       failure(code, status, "renewal", "renew"),
@@ -339,8 +373,8 @@ it("accepts direct image bytes on revision-bound renewal after switch-off, witho
     `/api/content/delivery/cover/42/cover-thumb?v=rev1&revision=rev1&validator=${validator}`,
     expect.objectContaining({
       headers: {
-        Accept: "application/vnd.lumora.delivery+json",
-        "X-Lumora-Accept-Delivery": "v3",
+        Accept: "application/vnd.noquitlingo.delivery+json",
+        "X-NoQuitLingo-Accept-Delivery": "v3",
       },
     }),
   );
@@ -601,7 +635,7 @@ it.each([
       }),
       {
         headers: {
-          "Content-Type": "application/vnd.lumora.delivery+json",
+          "Content-Type": "application/vnd.noquitlingo.delivery+json",
           "Cache-Control": "private, no-store",
           ...(kind === "declared-oversize"
             ? { "Content-Length": String(64 * 1024 + 1) }
@@ -624,7 +658,7 @@ it("rejects duplicate JSON members including escaped aliases", async () => {
   h.request.mockResolvedValueOnce(
     new Response(text, {
       headers: {
-        "Content-Type": "application/vnd.lumora.delivery+json",
+        "Content-Type": "application/vnd.noquitlingo.delivery+json",
         "Cache-Control": "private, no-store",
       },
     }),
@@ -681,7 +715,7 @@ it("aborts a descriptor reader on lifecycle retirement and starts no edge reques
   h.request.mockResolvedValueOnce(
     new Response(new ReadableStream({ cancel }), {
       headers: {
-        "Content-Type": "application/vnd.lumora.delivery+json",
+        "Content-Type": "application/vnd.noquitlingo.delivery+json",
         "Cache-Control": "private, no-store",
       },
     }),
@@ -730,7 +764,7 @@ it.each([8192, 32 * 1024])(
     await h.read();
     expect(h.edgeRequest.mock.calls[0][0]).toBe(d.read.url);
     expect(h.edgeRequest.mock.calls[0][1].headers).toMatchObject({
-      "X-Lumora-Delivery-Capability": d.read.capability,
+      "X-NoQuitLingo-Delivery-Capability": d.read.capability,
     });
   },
 );

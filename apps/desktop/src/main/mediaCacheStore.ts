@@ -2,7 +2,7 @@ import { join } from "node:path";
 import {
   createSqliteMediaIndex,
   createFileMediaStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { createDesktopCacheDatabase } from "./cacheDatabase";
 import { createDesktopMediaFiles } from "./mediaCacheFiles";
 

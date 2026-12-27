@@ -10,28 +10,28 @@ from types import SimpleNamespace
 
 import pytest
 
-from lumoralingo_dictionary.artifacts import (
+from noquitlingo_dictionary.artifacts import (
     DictionarySourceCapabilityError,
     DictionarySourceNotFoundError,
     DictionarySourceRegistry,
     parse_source_concurrency_limits,
 )
-from lumoralingo_dictionary.artifacts.reader import DictionaryArtifactReader
-from lumoralingo_dictionary.artifacts.schema import initialize_artifact_schema
-from lumoralingo_dictionary.artifacts.serialization import dump_entry_payload_json
-from lumoralingo_dictionary.compilers.html_artifact import (
+from noquitlingo_dictionary.artifacts.reader import DictionaryArtifactReader
+from noquitlingo_dictionary.artifacts.schema import initialize_artifact_schema
+from noquitlingo_dictionary.artifacts.serialization import dump_entry_payload_json
+from noquitlingo_dictionary.compilers.html_artifact import (
     HtmlArtifactCompiler,
     HtmlDictionaryRecord,
     HtmlDictionaryResource,
 )
-from lumoralingo_dictionary.schemas.artifact import (
+from noquitlingo_dictionary.schemas.artifact import (
     DictionaryArtifactManifest,
     DictionaryLookupResponse,
     DictionaryRuntimeStatus,
     DictionarySourceSummary,
     validate_source_id,
 )
-from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+from noquitlingo_dictionary.schemas.entry import DictionaryEntry
 
 
 def _write_fixture_artifact(root: Path, source_id: str = "free_ecdict") -> Path:
@@ -641,7 +641,7 @@ async def test_dictionary_source_registry_loads_child_registry_bundles(
 async def test_artifact_query_service_looks_up_standard_source_responses(
     tmp_path: Path,
 ):
-    from lumoralingo_dictionary.runtime.artifact_query import (
+    from noquitlingo_dictionary.runtime.artifact_query import (
         ArtifactDictionaryQueryService,
     )
 

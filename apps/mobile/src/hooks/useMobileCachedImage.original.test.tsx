@@ -12,7 +12,7 @@ import {
   MediaReadCache,
   PAGE_IMAGE_CACHE_LIMITS,
   type MediaStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { CachedPageImage } from "../components/CachedPageImage";
 import { createMobileImageResource } from "../lib/mobileImageResource";
 import { createMobileTransientCover } from "../lib/mobileTransientCover";
@@ -35,8 +35,8 @@ vi.mock("expo-crypto", async () => {
   };
 });
 vi.mock("expo/fetch", () => ({ fetch: fixture.fetch }));
-vi.mock("@lumoralingo/api", async (load) => ({
-  ...(await load<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (load) => ({
+  ...(await load<typeof import("@noquitlingo/api")>()),
   authService: {
     getBaseUrl: () => "https://backend.test",
     captureRuntimeGuard: () => {
@@ -111,7 +111,7 @@ const resolution = (rev = revision) =>
     }),
     {
       headers: {
-        "Content-Type": "application/vnd.lumora.delivery+json",
+        "Content-Type": "application/vnd.noquitlingo.delivery+json",
         "Cache-Control": "private, no-store",
       },
     },
@@ -198,7 +198,7 @@ it.each([
     expect(fixture.fetch).toHaveBeenCalledOnce();
     const [url, init] = fixture.fetch.mock.calls[0];
     expect(url).toBe(`https://backend.test${stable(rev, variant)}`);
-    expect(new Headers(init.headers).get("X-Lumora-Accept-Delivery")).toBe(
+    expect(new Headers(init.headers).get("X-NoQuitLingo-Accept-Delivery")).toBe(
       "v3",
     );
     expect(new Headers(init.headers).get("Authorization")).toBe(
@@ -236,14 +236,14 @@ it("reads capability bytes without session headers, cookies, tokens or persisted
     referrerPolicy: "no-referrer",
   });
   const headers = new Headers(init.headers);
-  expect(headers.get("X-Lumora-Delivery-Capability")).toBe(
+  expect(headers.get("X-NoQuitLingo-Delivery-Capability")).toBe(
     "synthetic-capability",
   );
   for (const name of [
     "Authorization",
     "Cookie",
-    "X-Lumora-Local-Profile-Id",
-    "X-Lumora-Accept-Delivery",
+    "X-NoQuitLingo-Local-Profile-Id",
+    "X-NoQuitLingo-Accept-Delivery",
   ])
     expect(headers.has(name)).toBe(false);
   expect(JSON.stringify(fixture.hash.mock.calls)).not.toMatch(
@@ -296,7 +296,9 @@ it.each([
     "malformed JSON",
     () =>
       new Response("{}", {
-        headers: { "Content-Type": "application/vnd.lumora.delivery+json" },
+        headers: {
+          "Content-Type": "application/vnd.noquitlingo.delivery+json",
+        },
       }),
   ],
   ["wrong revision", () => resolution(`sha256:${"c".repeat(64)}`)],
@@ -500,7 +502,7 @@ it("leaves an unadvertised large raw original on its authorized legacy URL witho
   expect(fixture.authFetch).toHaveBeenCalledOnce();
   expect(
     new Headers(fixture.fetch.mock.calls[0][1].headers).has(
-      "X-Lumora-Accept-Delivery",
+      "X-NoQuitLingo-Accept-Delivery",
     ),
   ).toBe(false);
   expect(fixture.releases).toHaveLength(0);

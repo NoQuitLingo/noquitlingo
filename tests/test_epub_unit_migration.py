@@ -1732,7 +1732,7 @@ async def test_text_range_note_locator_migrates_through_split_unit(
 ):
     monkeypatch.setattr(
         desktop_local_mutation_service.settings,
-        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "NOQUITLINGO_LOCAL_DATABASE_PATH",
         "local-test.sqlite",
     )
     old = [_unit("epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=100)]

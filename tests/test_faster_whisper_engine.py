@@ -63,7 +63,7 @@ def test_faster_whisper_requires_ffmpeg_for_unrecoverable_pyav_audio(
 
     assert exc_info.value.code == "ffmpeg_required_for_audio_recovery"
     assert "winget install --id Gyan.FFmpeg -e" in exc_info.value.message
-    assert "restart LumoraLingo" in exc_info.value.message
+    assert "restart NoQuitLingo" in exc_info.value.message
 
 
 def test_pyav_preflight_detects_decoder_errors_without_buffering(monkeypatch, tmp_path):

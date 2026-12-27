@@ -1,4 +1,5 @@
-import type { LearningLanguage } from "@lumoralingo/language-core";
+import type { LearningLanguage } from "@noquitlingo/language-core";
+import type { ClipTimedSpans } from "@noquitlingo/shared";
 
 export type UnifiedSourceType = "podcast" | "audiobook";
 
@@ -8,6 +9,7 @@ export type SegmentItem = {
   startTime: number;
   endTime: number;
   segmentIndex: number;
+  timedSpans?: ClipTimedSpans;
 };
 
 export type LookupItem = {

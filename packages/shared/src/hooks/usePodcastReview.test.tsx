@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   LocalPodcastClipAccess,
   PodcastReviewSessionResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { LocalDataError } from "../localData/contracts";
 import { usePodcastReview } from "./usePodcastReview";
 
@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(),
   answer: vi.fn(),
 }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: {
     captureRuntimeGuard() {
       const epoch = mocks.epoch;

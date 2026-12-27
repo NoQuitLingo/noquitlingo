@@ -11,8 +11,8 @@ import {
   message,
   type MessageDescriptor,
   type MessageKey,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { AlertCircle, BookOpenText, Loader2, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { getGapTypeInfo } from "../sentence-study/constants";
@@ -21,13 +21,13 @@ import {
   apiErrorFromResponse,
   usageFailureFromPayload,
   type SentenceSimplifyInput,
-} from "@lumoralingo/api";
-import { resolveTeachingLanguage } from "@lumoralingo/shared";
+} from "@noquitlingo/api";
+import { resolveTeachingLanguage } from "@noquitlingo/shared";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { useGlobalState } from "../../context/GlobalContext";
 import { ForwardChevronIcon } from "../ui/DirectionalIcons";
-import { openSavedTextResult } from "@lumoralingo/shared/local-data";
+import { openSavedTextResult } from "@noquitlingo/shared/local-data";
 
 // Get difficulty type label and color
 

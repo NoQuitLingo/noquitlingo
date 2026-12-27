@@ -1,6 +1,6 @@
 import { useState, useRef, useId } from "react";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Card, Button, useToast } from "../ui";
 import { Mic, StopCircle, Upload, FileAudio, RefreshCw } from "lucide-react";
 import { authFetch } from "../../api/auth";

@@ -13,13 +13,13 @@ import {
   type TextDirection,
   type UiLocalePreference,
   type UiLocalePreferenceStorage,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 
 import { mobileStorage } from "../lib/mmkvStorage";
 
-const MOBILE_SETTINGS_STORAGE_KEY = "lumoralingo-settings";
+const MOBILE_SETTINGS_STORAGE_KEY = "noquitlingo-settings";
 export const MOBILE_LAYOUT_DIRECTION_RESTART_STORAGE_KEY =
-  "lumoralingo-mobile-layout-direction-restart-v1";
+  "noquitlingo-mobile-layout-direction-restart-v1";
 
 export class MobileLayoutDirectionRestartError extends Error {
   readonly code = "MOBILE_LAYOUT_DIRECTION_RESTART_NOT_APPLIED";
@@ -85,7 +85,7 @@ export async function applyMobileLayoutDirection(
   pendingRtlPreference = shouldUseRtl;
   try {
     await reloadApp(
-      "Reloading LumoraLingo to apply the selected text direction",
+      "Reloading NoQuitLingo to apply the selected text direction",
     );
   } catch (error) {
     pendingRtlPreference = null;

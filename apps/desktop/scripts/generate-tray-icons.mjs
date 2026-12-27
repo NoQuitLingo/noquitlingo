@@ -11,10 +11,10 @@ export const windowsIconSizes = [
 ];
 
 export async function withTrayIconFixture(run) {
-  const profile = await mkdtemp(join(tmpdir(), "lumoralingo-tray-icons-"));
+  const profile = await mkdtemp(join(tmpdir(), "noquitlingo-tray-icons-"));
   let electronApp;
   try {
-    const env = { ...process.env, LUMORALINGO_DESKTOP_APP_DATA_DIR: profile };
+    const env = { ...process.env, NOQUITLINGO_DESKTOP_APP_DATA_DIR: profile };
     delete env.ELECTRON_RUN_AS_NODE;
     electronApp = await electron.launch({
       args: [

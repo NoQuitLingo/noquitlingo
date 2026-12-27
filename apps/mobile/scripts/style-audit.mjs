@@ -20,7 +20,7 @@ const HARD_COLOR_RE =
 const NAMED_PALETTE_COLOR_CLASS_RE =
   /\b(?:bg|text|border)-(?:black|white|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?(?:\/\d+)?\b/g;
 const GENERATED_TOKEN_IMPORT_RE =
-  /@lumoralingo\/ui-tokens\/generated\/(?:rn|nativewind|docs|js|ts)(?:[\/'"]|\b)/g;
+  /@noquitlingo\/ui-tokens\/generated\/(?:rn|nativewind|docs|js|ts)(?:[\/'"]|\b)/g;
 const STATIC_THEME_ALIAS_IMPORT_RE =
   /(?:import|export)\s*\{[^}]*\b(?:colorTokens|shadowTokens|surfaceStyles|floatingGlassSurfaceStyle|nativeWindFallbacks|statusStyles)\b[^}]*\}\s*from\s*["'][^"']*styles(?:\/(?:tokens|surfaces|status|nativeWindFallbacks))?["']/gs;
 const DIRECT_PRIMITIVE_TOKEN_RE =

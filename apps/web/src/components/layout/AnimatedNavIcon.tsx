@@ -4,7 +4,7 @@ import {
   NAVIGATION_ICON_DURATION,
   NAVIGATION_ICON_PARTS,
   type NavigationIconId,
-} from "@lumoralingo/shared/navigation-icon-motion";
+} from "@noquitlingo/shared/navigation-icon-motion";
 import {
   consumeTopNavMotion,
   type TopNavMotionSelection,

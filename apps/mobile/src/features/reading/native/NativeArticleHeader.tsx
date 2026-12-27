@@ -1,7 +1,10 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useContext } from "react";
 import { View } from "react-native";
-import { ChromeFontScale, LayoutText as Text } from "../../../components/ui/ChromeText";
+import {
+  ChromeFontScale,
+  LayoutText as Text,
+} from "../../../components/ui/ChromeText";
 import { useBoundedViewport } from "../../../lib/mobileWindowInsets";
 import { rgbaToken } from "../../../styles";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
@@ -14,10 +17,22 @@ import type { NativeArticleHeaderNode, NativeReadingNode } from "./types";
 // in that case the synthetic header only needs its mode and metadata.
 export function hasAuthoredTitle(nodes: NativeReadingNode[]) {
   const [header, heading, body] = nodes;
-  if (header?.kind !== "article-header" || heading?.kind !== "heading" ||
-      body?.kind !== "paragraph" || body.sentences.length !== 1) return false;
-  const normalize = (text: string) => text.trim().replace(/\s+/g, " ").replace(/\s*—\s*/g, "—");
-  return normalize(header.title) === normalize(`${heading.text}: ${body.sentences[0]}`);
+  if (
+    header?.kind !== "article-header" ||
+    heading?.kind !== "heading" ||
+    body?.kind !== "paragraph" ||
+    body.sentences.length !== 1
+  )
+    return false;
+  const normalize = (text: string) =>
+    text
+      .trim()
+      .replace(/\s+/g, " ")
+      .replace(/\s*—\s*/g, "—");
+  return (
+    normalize(header.title) ===
+    normalize(`${heading.text}: ${body.sentences[0]}`)
+  );
 }
 
 export function NativeArticleHeader({
@@ -37,7 +52,11 @@ export function NativeArticleHeader({
   const titleSize = 18 + 14 / Math.max(1, fontScale);
   return (
     <View
-        style={{ paddingHorizontal: 24, paddingTop: authoredTitle ? 24 : 40, paddingBottom: authoredTitle ? 4 : 34 }}
+      style={{
+        paddingHorizontal: 24,
+        paddingTop: authoredTitle ? 24 : 40,
+        paddingBottom: authoredTitle ? 4 : 34,
+      }}
     >
       <View
         style={{
@@ -75,34 +94,41 @@ export function NativeArticleHeader({
           }}
         />
         {authoredTitle && item.metaLine ? (
-          <Text style={{
-            color: colors.text.muted, fontSize: 11, flexShrink: 1,
-            fontFamily: "monospace", textTransform: "uppercase",
-          }}>
+          <Text
+            style={{
+              color: colors.text.muted,
+              fontSize: 11,
+              flexShrink: 1,
+              fontFamily: "monospace",
+              textTransform: "uppercase",
+            }}
+          >
             {item.metaLine}
           </Text>
         ) : null}
       </View>
 
-      {!authoredTitle && <Text
-        style={{
-          color: colors.text.primary,
-          fontFamily: "Merriweather",
-          fontSize: titleSize,
-          fontWeight: "700",
-          letterSpacing: -0.6,
-          lineHeight: titleSize + 6,
-          marginBottom: item.metaLine ? 18 : 0,
-          ...getNativeSourceTextStyle(item.textAlign),
-        }}
-      >
-        <NativeFirstLineIndent
-          em={item.firstLineIndentEm}
-          fontSize={titleSize}
-          inline
-        />
-        {item.title}
-      </Text>}
+      {!authoredTitle && (
+        <Text
+          style={{
+            color: colors.text.primary,
+            fontFamily: "Merriweather",
+            fontSize: titleSize,
+            fontWeight: "700",
+            letterSpacing: -0.6,
+            lineHeight: titleSize + 6,
+            marginBottom: item.metaLine ? 18 : 0,
+            ...getNativeSourceTextStyle(item.textAlign),
+          }}
+        >
+          <NativeFirstLineIndent
+            em={item.firstLineIndentEm}
+            fontSize={titleSize}
+            inline
+          />
+          {item.title}
+        </Text>
+      )}
 
       {!authoredTitle && item.metaLine ? (
         <Text

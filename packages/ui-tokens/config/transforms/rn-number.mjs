@@ -9,8 +9,9 @@ export function toRnNumber(value) {
 }
 
 export const rnNumberTransform = {
-  name: "lumoralingo/rn/number",
+  name: "noquitlingo/rn/number",
   type: "value",
-  filter: (token) => ["dimension", "number"].includes(token.$type ?? token.type),
+  filter: (token) =>
+    ["dimension", "number"].includes(token.$type ?? token.type),
   transform: (token) => toRnNumber(token.$value ?? token.value),
 };

@@ -304,7 +304,7 @@
   "practice": {
     "eyebrow": "練習",
     "title": "会話を練習",
-    "description": "まず自然な言葉で話しましょう。Lumoraが文脈から次に役立つ一手を選びます。",
+    "description": "まず自然な言葉で話しましょう。NoQuitLingoが文脈から次に役立つ一手を選びます。",
     "tabs": {
       "conversation": "会話",
       "history": "履歴",
@@ -339,7 +339,7 @@
     },
     "context": {
       "eyebrow": "weAIの文脈",
-      "title": "Lumoraが現在使用している情報",
+      "title": "NoQuitLingoが現在使用している情報",
       "description": "これは注入された文脈を読みやすくまとめたもので、非公開の生プロンプトではありません。",
       "loading": "文脈を読み込み中…",
       "summary": "概要"
@@ -384,14 +384,14 @@
       "startFromThis": "ここから新しく始める"
     },
     "conversation": {
-      "lumora": "Lumora",
+      "noQuitLingo": "NoQuitLingo",
       "you": "あなた",
       "fallback": "今日、英語で何を言いたいか教えてください。練習を絞り、次に役立つ一歩をお手伝いします。",
       "a11y": "練習会話",
-      "thinking": "Lumoraが文脈を読み、次の一手を選んでいます…",
+      "thinking": "NoQuitLingoが文脈を読み、次の一手を選んでいます…",
       "composerA11y": "練習会話の入力欄",
       "messageLabel": "メッセージ",
-      "placeholder": "自然に答える、助けを求める、または言いたいことをLumoraに伝えてください。",
+      "placeholder": "自然に答える、助けを求める、または言いたいことをNoQuitLingoに伝えてください。",
       "sending": "送信中…",
       "send": "送信"
     },

@@ -85,7 +85,7 @@ async def test_get_player_content_dispatch_and_invalid_source(monkeypatch):
     assert json.loads(podcast.body)["id"] == "podcast:12"
     assert podcast.headers["content-encoding"] == "identity"
     assert podcast.headers["cache-control"] == "private, no-store"
-    assert "x-lumora-local-retention" not in podcast.headers
+    assert "x-noquitlingo-local-retention" not in podcast.headers
 
     audiobook = await router.get_player_content(
         _request(),
@@ -256,8 +256,23 @@ async def test_get_podcast_player_content_rebuilds_without_retaining_large_bundl
         audio_url="https://example.com/21.mp3",
         transcript_status="completed",
         transcript_segments=[
-            {"text": "first", "start_time": 0.0, "end_time": 1.0},
-            {"text": "second", "start_time": 1.0, "end_time": 2.0},
+            {
+                "text": "first",
+                "start_time": 0.0,
+                "end_time": 1.0,
+                "timed_spans": [
+                    {"text_start": 0, "text_end": 5, "start_ms": 50, "end_ms": 850}
+                ],
+            },
+            {
+                "text": "second",
+                "start_time": 1.0,
+                "end_time": 2.0,
+                # Relative word times do not belong on the episode clock.
+                "timed_spans": [
+                    {"text_start": 0, "text_end": 6, "start_ms": 0, "end_ms": 650}
+                ],
+            },
         ],
         transcript_revision="b" * 64,
         description="episode desc",
@@ -304,6 +319,11 @@ async def test_get_podcast_player_content_rebuilds_without_retaining_large_bundl
     assert core_response.status_code == 200
     core = json.loads(core_response.body)
     assert core["blocks"] == first_bundle["blocks"]
+    assert core["blocks"][0]["timed_spans"] == [
+        {"text_start": 0, "text_end": 5, "start_ms": 50, "end_ms": 850}
+    ]
+    assert "timed_spans" not in core["blocks"][1]
+    assert core["blocks"][1]["text"] == "second"
     assert core["metadata"]["transcript_revision"] == "b" * 64
     assert "audio_url" not in core
     assert (
@@ -325,18 +345,18 @@ async def test_get_podcast_player_content_rebuilds_without_retaining_large_bundl
     )
     expected_headers = {
         "cache-control": "private, max-age=0",
-        "x-lumora-local-retention": "v1",
-        "x-lumora-content-key": "player-core/podcast%3A21/v1",
-        "x-lumora-content-revision": content_revision,
+        "x-noquitlingo-local-retention": "v1",
+        "x-noquitlingo-content-key": "player-core/podcast%3A21/v1",
+        "x-noquitlingo-content-revision": content_revision,
     }
     for header, value in expected_headers.items():
         assert core_response.headers[header] == value
     assert set(core_response.headers["vary"].split(", ")) == {
         "Authorization",
-        "X-Lumora-Local-Profile-ID",
-        "X-Lumora-Delivery-Capability",
+        "X-NoQuitLingo-Local-Profile-ID",
+        "X-NoQuitLingo-Delivery-Capability",
         "Accept-Encoding",
-        "X-Lumora-Accept-Delivery",
+        "X-NoQuitLingo-Accept-Delivery",
     }
     unchanged = await router.get_player_content(
         _request(if_none_match=core_response.headers["etag"]),

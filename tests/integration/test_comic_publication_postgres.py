@@ -43,7 +43,7 @@ async def rehearsal():
     assert url.get_backend_name() == "postgresql"
     assert url.host in {"127.0.0.1", "localhost", "::1"}
     assert any(word in (url.database or "").lower() for word in ("test", "rehearsal"))
-    schema = "lumora_comic_" + uuid.uuid4().hex
+    schema = "noquitlingo_comic_" + uuid.uuid4().hex
     admin = create_async_engine(url.set(drivername="postgresql+asyncpg"))
     async with admin.begin() as connection:
         await connection.execute(text(f'CREATE SCHEMA "{schema}"'))

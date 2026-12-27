@@ -1,4 +1,4 @@
-import type { PodcastRecentQuestionRequest } from "@lumoralingo/api";
+import type { PodcastRecentQuestionRequest } from "@noquitlingo/api";
 import type { ContextualLookupStreamHandlers } from "../contextualLookup/contracts";
 import { useFollowUpConversation } from "../contextualLookup/useContextualLookupConversation";
 import type { ExplanationLocale } from "../language/explanationLanguage";

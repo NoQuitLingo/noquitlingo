@@ -4,8 +4,8 @@ const { synthesizeMock } = vi.hoisted(() => ({
   synthesizeMock: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   speechSynthesisApi: { synthesize: synthesizeMock },
 }));
 
@@ -121,8 +121,8 @@ describe("ttsAudio", () => {
       new Response(new Uint8Array([1, 2, 3, 4]), {
         headers: {
           "Content-Type": "audio/x-pcm",
-          "X-Lumora-Audio-Sample-Rate-Hz": "24000",
-          "X-Lumora-Audio-Channels": "1",
+          "X-NoQuitLingo-Audio-Sample-Rate-Hz": "24000",
+          "X-NoQuitLingo-Audio-Channels": "1",
         },
       }),
     );

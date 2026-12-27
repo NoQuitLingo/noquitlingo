@@ -1,5 +1,5 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
-import { DEFAULT_THEME_ID, type ThemeId } from "@lumoralingo/shared/theme";
+import { DEFAULT_THEME_ID, type ThemeId } from "@noquitlingo/shared/theme";
 
 import { WebThemeContext } from "./webThemeContext";
 import { webThemesById } from "./webTheme";

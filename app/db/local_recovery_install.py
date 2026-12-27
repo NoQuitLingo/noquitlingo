@@ -19,8 +19,8 @@ from uuid import uuid4
 from app.db.local_recovery_archive import RecoveryArchiveError, _regular_stat
 
 _TARGETS = {
-    "business": ("local", "lumoralingo.sqlite"),
-    "profile": ("lumoralingo.sqlite",),
+    "business": ("local", "noquitlingo.sqlite"),
+    "profile": ("noquitlingo.sqlite",),
     "settings": ("desktop-settings.json",),
 }
 for _owner in ("business", "profile"):

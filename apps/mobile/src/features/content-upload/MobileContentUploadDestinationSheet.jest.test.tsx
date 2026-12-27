@@ -7,9 +7,9 @@ import {
   within,
 } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { createI18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider } from "@lumoralingo/i18n/react";
-import type { ContentUploadDestinationChoice } from "@lumoralingo/shared";
+import { createI18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider } from "@noquitlingo/i18n/react";
+import type { ContentUploadDestinationChoice } from "@noquitlingo/shared";
 
 import { MobileContentUploadDestinationSheet } from "./MobileContentUploadDestinationSheet";
 

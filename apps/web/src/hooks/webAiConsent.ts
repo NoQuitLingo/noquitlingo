@@ -1,5 +1,5 @@
-import { createUsageIdempotencyKey } from "@lumoralingo/api";
-import { createAiConsentStore } from "@lumoralingo/shared";
+import { createUsageIdempotencyKey } from "@noquitlingo/api";
+import { createAiConsentStore } from "@noquitlingo/shared";
 
 const listeners = new Set<(key: string) => void>();
 const changed = (key: string) => listeners.forEach((listener) => listener(key));

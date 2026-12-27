@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import type { PodcastDiscoveryEntry, PodcastFeed } from "@lumoralingo/api";
+import type { PodcastDiscoveryEntry, PodcastFeed } from "@noquitlingo/api";
 
 import { PodcastArtworkImage } from "../../features/podcast/PodcastArtworkImage";
 import {
@@ -20,7 +20,7 @@ const localArtworkDataUri =
 const searchResult: PodcastDiscoveryEntry = {
   itunes_id: 1001,
   title: "Slow English Lab",
-  author: "Lumora Radio",
+  author: "NoQuitLingo Radio",
   genre: "Education",
   episode_count: 88,
   is_subscribed: false,
@@ -33,7 +33,7 @@ const feed: PodcastFeed & { is_subscribed?: boolean } = {
   id: 7,
   title: "Learning English Conversations",
   description: "Short conversations for intensive listening.",
-  author: "Lumora Radio",
+  author: "NoQuitLingo Radio",
   image_url: localArtworkDataUri,
   rss_url: "https://example.com/feed.xml",
   episode_count: 128,

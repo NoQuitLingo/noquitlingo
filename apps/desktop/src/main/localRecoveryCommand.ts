@@ -104,8 +104,8 @@ export function resolveLocalRecoveryCommand(options: {
       options.resourcesPath,
       "backend",
       process.platform === "win32"
-        ? "lumoralingo-backend.exe"
-        : "lumoralingo-backend",
+        ? "noquitlingo-backend.exe"
+        : "noquitlingo-backend",
     );
     if (!existsSync(executable)) throw new Error("recovery.launcher_missing");
     return { executable, args: ["--local-recovery"] };

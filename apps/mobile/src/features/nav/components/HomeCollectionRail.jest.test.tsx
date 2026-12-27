@@ -8,8 +8,8 @@ import {
 } from "@testing-library/react-native";
 import { I18nManager, StyleSheet, Text, View } from "react-native";
 import type { ViewProps } from "react-native";
-import { createI18nRuntime, type I18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider, useI18n } from "@lumoralingo/i18n/react";
+import { createI18nRuntime, type I18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider, useI18n } from "@noquitlingo/i18n/react";
 import type { LegendListProps } from "@legendapp/list/react-native";
 
 import { MobileThemeScope } from "../../../theme/MobileThemeScope";

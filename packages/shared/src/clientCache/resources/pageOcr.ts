@@ -1,4 +1,4 @@
-import type { ContentOcrResponse, ContentOcrRegion } from "@lumoralingo/api";
+import type { ContentOcrResponse, ContentOcrRegion } from "@noquitlingo/api";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { CacheReadError } from "../errors";
 import { utf8ByteLength } from "../identity";

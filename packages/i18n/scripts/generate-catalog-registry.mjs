@@ -53,7 +53,7 @@ for (const [relativePath, output] of outputs) {
     const current = await readFile(outputPath, "utf8").catch(() => "");
     if (current !== output) {
       console.error(
-        `Generated i18n registry ${relativePath} is stale. Run: pnpm --filter @lumoralingo/i18n generate`,
+        `Generated i18n registry ${relativePath} is stale. Run: pnpm --filter @noquitlingo/i18n generate`,
       );
       process.exitCode = 1;
     }

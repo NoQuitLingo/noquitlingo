@@ -7,7 +7,7 @@ diff --git a/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/
              R.style.Theme_Material3_DayNight_NoActionBar,
 -        )
 +        ).apply {
-+            theme.applyStyle(com.swmansion.rnscreens.R.style.Lumora_NativeTabs, true)
++            theme.applyStyle(com.swmansion.rnscreens.R.style.NoQuitLingo_NativeTabs, true)
 +        }
  
      internal val bottomNavigationView: CustomBottomNavigationView =
@@ -16,44 +16,44 @@ diff --git a/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/
              }
          }
  
-+        themedContext.theme.applyStyle(com.swmansion.rnscreens.R.style.Lumora_NativeTabs, true)
++        themedContext.theme.applyStyle(com.swmansion.rnscreens.R.style.NoQuitLingo_NativeTabs, true)
          appearanceCoordinator.updateTabAppearance(themedContext, this)
      }
  
-diff --git a/android/src/main/res/base/values/lumora_native_tabs.xml b/android/src/main/res/base/values/lumora_native_tabs.xml
+diff --git a/android/src/main/res/base/values/noquitlingo_native_tabs.xml b/android/src/main/res/base/values/noquitlingo_native_tabs.xml
 new file mode 100644
 --- /dev/null
-+++ b/android/src/main/res/base/values/lumora_native_tabs.xml
++++ b/android/src/main/res/base/values/noquitlingo_native_tabs.xml
 @@ -0,0 +1,25 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<resources xmlns:android="http://schemas.android.com/apk/res/android">
 +    <!-- Keep Material navigation, font scaling and system gesture insets native.
 +         These values control the tab item itself, not the page's content padding. -->
-+    <style name="Lumora.NativeTabs" parent="">
-+        <item name="bottomNavigationStyle">@style/Lumora.NativeTabs.Widget</item>
++    <style name="NoQuitLingo.NativeTabs" parent="">
++        <item name="bottomNavigationStyle">@style/NoQuitLingo.NativeTabs.Widget</item>
 +        <item name="motionDurationLong2">220</item>
-+        <item name="motionEasingEmphasizedInterpolator">@interpolator/lumora_tab_ease_out</item>
++        <item name="motionEasingEmphasizedInterpolator">@interpolator/noquitlingo_tab_ease_out</item>
 +    </style>
 +
-+    <style name="Lumora.NativeTabs.Widget" parent="Widget.Material3.BottomNavigationView">
++    <style name="NoQuitLingo.NativeTabs.Widget" parent="Widget.Material3.BottomNavigationView">
 +        <item name="android:minHeight">64dp</item>
 +        <item name="itemIconSize">20dp</item>
 +        <item name="itemPaddingTop">8dp</item>
 +        <item name="activeIndicatorLabelPadding">2dp</item>
 +        <item name="itemPaddingBottom">8dp</item>
 +        <item name="itemHorizontalTranslationEnabled">false</item>
-+        <item name="itemActiveIndicatorStyle">@style/Lumora.NativeTabs.ActiveIndicator</item>
++        <item name="itemActiveIndicatorStyle">@style/NoQuitLingo.NativeTabs.ActiveIndicator</item>
 +    </style>
 +
-+    <style name="Lumora.NativeTabs.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
++    <style name="NoQuitLingo.NativeTabs.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
 +        <item name="android:width">52dp</item>
 +        <item name="android:height">28dp</item>
 +    </style>
 +</resources>
-diff --git a/android/src/main/res/base/interpolator/lumora_tab_ease_out.xml b/android/src/main/res/base/interpolator/lumora_tab_ease_out.xml
+diff --git a/android/src/main/res/base/interpolator/noquitlingo_tab_ease_out.xml b/android/src/main/res/base/interpolator/noquitlingo_tab_ease_out.xml
 new file mode 100644
 --- /dev/null
-+++ b/android/src/main/res/base/interpolator/lumora_tab_ease_out.xml
++++ b/android/src/main/res/base/interpolator/noquitlingo_tab_ease_out.xml
 @@ -0,0 +1,6 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"

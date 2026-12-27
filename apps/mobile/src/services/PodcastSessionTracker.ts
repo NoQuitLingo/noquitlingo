@@ -1,9 +1,9 @@
-import { podcastApi } from "@lumoralingo/api";
+import { podcastApi } from "@noquitlingo/api";
 import {
   PodcastSessionTrackerCore,
   type PodcastSessionSnapshot,
   type PodcastSessionTrackerOptions,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export type { PodcastSessionSnapshot };
 

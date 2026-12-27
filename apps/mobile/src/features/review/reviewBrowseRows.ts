@@ -1,7 +1,7 @@
 import type {
   ReviewWorkspaceBook,
   ReviewWorkspaceUnit,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 // Keep the header IDs stored in existing Reading checkpoints.
 export const reviewSourceRowId = (sourceId: string) =>

@@ -15,17 +15,17 @@ const consumer = "consumer.ts";
 const rejectedSources = [
   [
     "aliased apiGet",
-    'import { apiGet as load } from "@lumoralingo/api"; load("/items");',
+    'import { apiGet as load } from "@noquitlingo/api"; load("/items");',
     /Transport\/storage symbol apiGet/,
   ],
   [
     "API namespace",
-    'import * as api from "@lumoralingo/api"; api.apiGet("/items");',
+    'import * as api from "@noquitlingo/api"; api.apiGet("/items");',
     /Unbounded namespace\/default import/,
   ],
   [
     "dynamic API import",
-    'const api = await import("@lumoralingo/api");',
+    'const api = await import("@noquitlingo/api");',
     /Dynamic package import/,
   ],
   ["raw fetch", 'fetch("/items");', /Raw fetch reference/],
@@ -71,12 +71,12 @@ const rejectedSources = [
   ],
   [
     "authService.post alias",
-    'import { authService } from "@lumoralingo/api"; const post = authService.post;',
+    'import { authService } from "@noquitlingo/api"; const post = authService.post;',
     /Auth credentials\/HTTP/,
   ],
   [
     "aliased auth object post",
-    'import { authService as session } from "@lumoralingo/api"; const auth = session; auth.post("/items", {});',
+    'import { authService as session } from "@noquitlingo/api"; const auth = session; auth.post("/items", {});',
     /Auth credentials\/HTTP/,
   ],
   ...[
@@ -86,7 +86,7 @@ const rejectedSources = [
     "getAccessToken",
   ].map((method) => [
     `auth credential/profile inspection ${method}`,
-    `import { authService as session } from "@lumoralingo/api"; session.${method}();`,
+    `import { authService as session } from "@noquitlingo/api"; session.${method}();`,
     /Auth credentials\/HTTP/,
   ]),
 ];
@@ -108,11 +108,11 @@ for (const [name, source, message] of rejectedSources) {
 
 test("type-only API imports and named domain facades remain permitted", () => {
   const source = `
-    import type { apiGet, authService } from "@lumoralingo/api";
-    import { type apiPost } from "@lumoralingo/api";
-    export type { apiPut } from "@lumoralingo/api";
-    import { useNavigationReadModel as readNavigation } from "@lumoralingo/shared";
-    export { useSourceLibraryReadModel } from "@lumoralingo/shared";
+    import type { apiGet, authService } from "@noquitlingo/api";
+    import { type apiPost } from "@noquitlingo/api";
+    export type { apiPut } from "@noquitlingo/api";
+    import { useNavigationReadModel as readNavigation } from "@noquitlingo/shared";
+    export { useSourceLibraryReadModel } from "@noquitlingo/shared";
     readNavigation();
   `;
   assert.deepEqual(inspectSource(consumer, source), {
@@ -140,11 +140,11 @@ test("a type assertion cannot hide the runtime global fetch capability", () => {
 });
 
 test("an explicit allowance permits only its named transport symbol", () => {
-  const get = 'import { apiGet as load } from "@lumoralingo/api";';
+  const get = 'import { apiGet as load } from "@noquitlingo/api";';
   assert.deepEqual(inspectSource(consumer, get, ["apiGet"]).failures, []);
   const result = inspectSource(
     consumer,
-    `${get}\nimport { apiPost } from "@lumoralingo/api";`,
+    `${get}\nimport { apiPost } from "@noquitlingo/api";`,
     ["apiGet"],
   );
   assert.equal(result.failures.length, 1);
@@ -156,7 +156,7 @@ test("auth session metadata is not confused with HTTP access", () => {
     inspectSource(
       consumer,
       `
-    import { authService as session } from "@lumoralingo/api";
+    import { authService as session } from "@noquitlingo/api";
     session.getBaseUrl();
     session.getSessionScope();
     session.getVerifiedLocalSubject(session.getSessionScope());

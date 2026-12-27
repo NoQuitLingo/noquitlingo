@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ContentBlock } from "@lumoralingo/shared";
+import type { ContentBlock } from "@noquitlingo/shared";
 
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
 import {

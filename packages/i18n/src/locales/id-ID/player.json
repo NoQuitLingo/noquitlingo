@@ -141,6 +141,7 @@
     "replayCount": "Jumlah putar ulang",
     "replayCountA11y_other": "Putar ulang dengan total {{count}} pemutaran",
     "revealFinal": "Tampilkan konteks pada putar ulang terakhir",
+    "highlightSpokenWords": "Sorot kata yang sedang diucapkan",
     "subtitleOffset": "Offset subtitel",
     "decreaseOffset": "Kurangi offset subtitel",
     "resetOffset": "Setel ulang offset subtitel",

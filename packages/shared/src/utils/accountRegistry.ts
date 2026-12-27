@@ -1,4 +1,4 @@
-import type { TokenStorage } from "@lumoralingo/api";
+import type { TokenStorage } from "@noquitlingo/api";
 import { normalizeBackendOrigin } from "./backendEndpointResolver";
 
 export const ACCOUNT_REGISTRY_STORAGE_KEY = "auth_account_registry_v1";
@@ -580,9 +580,7 @@ export function createAccountAwareTokenStorage(
       }
 
       const registry = await readAccountRegistry(storage);
-      if (!registry.activeAccountId) {
-        return registry.migratedLegacy ? null : storage.getItem(key);
-      }
+      if (!registry.activeAccountId) return null;
 
       // The legacy mirror may still belong to the previous selection.
       const tokenState = registry.tokensByAccountId[registry.activeAccountId];
@@ -821,7 +819,7 @@ export async function migrateLegacySingleAccount(
 
   const migratedProfile = await createOrUpdateAccountProfile(
     {
-      email: options.legacyEmail || "legacy-session@lumoralingo.local",
+      email: options.legacyEmail || "legacy-session@noquitlingo.local",
       label: options.legacyLabel || "Legacy Session",
       backendBaseUrl,
       status: "active",
@@ -886,7 +884,7 @@ export function migrateLegacySingleAccountSync(
 
   const migratedProfile = createOrUpdateAccountProfileSync(
     {
-      email: options.legacyEmail || "legacy-session@lumoralingo.local",
+      email: options.legacyEmail || "legacy-session@noquitlingo.local",
       label: options.legacyLabel || "Legacy Session",
       backendBaseUrl,
       status: "active",

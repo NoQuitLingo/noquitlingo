@@ -20,10 +20,10 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
-import { reviewWorkspaceResource } from "@lumoralingo/shared/local-data";
-import { authService, type ReviewWorkspaceTask } from "@lumoralingo/api";
+} from "@noquitlingo/shared/client-cache";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
+import { reviewWorkspaceResource } from "@noquitlingo/shared/local-data";
+import { authService, type ReviewWorkspaceTask } from "@noquitlingo/api";
 import "fake-indexeddb/auto";
 import {
   createWebLocalFixture,
@@ -38,8 +38,8 @@ const mocks = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
   queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   authFetch: (...args: unknown[]) => mocks.request(...args),
 }));
 vi.mock("../lib/webClientCache", () => ({

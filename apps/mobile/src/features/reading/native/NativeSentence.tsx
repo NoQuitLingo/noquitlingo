@@ -3,8 +3,8 @@ import {
   DEFAULT_LEARNING_LANGUAGE,
   identifyLexicalItem,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/language-core";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   InteractionManager,
   Platform,
@@ -28,8 +28,8 @@ import {
   type ReadingWordWiseController,
   type ReadingReviewTarget,
   type SourceTextAlign,
-} from "@lumoralingo/shared";
-import type { ThemeId } from "@lumoralingo/shared/theme";
+} from "@noquitlingo/shared";
+import type { ThemeId } from "@noquitlingo/shared/theme";
 import { rgbaToken } from "../../../styles/tokens";
 import { createThemedValues } from "../../../theme/mobileTheme";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";

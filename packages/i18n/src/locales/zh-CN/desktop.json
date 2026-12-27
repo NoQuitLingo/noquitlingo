@@ -34,7 +34,7 @@
   },
   "tray": {
     "summary": "任务：{{running}} 个运行中，{{failed}} 个失败",
-    "tooltip": "LumoraLingo（{{running}} 个运行中，{{failed}} 个失败）",
+    "tooltip": "NoQuitLingo（{{running}} 个运行中，{{failed}} 个失败）",
     "showApp": "显示应用",
     "openTaskCenter": "打开任务中心",
     "retryLoad": "重新加载",
@@ -49,18 +49,18 @@
   "updater": {
     "unavailableTitle": "无法检查更新",
     "unavailableMessage": "此安装版本无法自动检查更新。",
-    "unavailableDetail": "请从安装 LumoraLingo 的同一来源获取最新版本。",
+    "unavailableDetail": "请从安装 NoQuitLingo 的同一来源获取最新版本。",
     "checkFailedTitle": "未能检查更新",
-    "checkFailedMessage": "LumoraLingo 无法检查更新。",
+    "checkFailedMessage": "NoQuitLingo 无法检查更新。",
     "checkFailedDetail": "请检查网络连接后重试。",
     "updateFoundTitle": "发现新版本",
-    "releaseAvailableMessage": "LumoraLingo {{version}} 已发布。",
-    "updateFoundMessage": "LumoraLingo {{version}} 正在后台下载。",
+    "releaseAvailableMessage": "NoQuitLingo {{version}} 已发布。",
+    "updateFoundMessage": "NoQuitLingo {{version}} 正在后台下载。",
     "updateFoundDetail": "下载期间可以继续使用应用。",
-    "upToDateTitle": "LumoraLingo 已是最新版本",
+    "upToDateTitle": "NoQuitLingo 已是最新版本",
     "upToDateMessage": "你正在使用当前最新版本。",
     "readyTitle": "更新已就绪",
-    "readyMessage": "LumoraLingo {{version}} 已准备好安装。",
+    "readyMessage": "NoQuitLingo {{version}} 已准备好安装。",
     "readyDetail": "如果选「稍后」，更新会在退出应用时自动安装。",
     "actions": {
       "close": "关闭",
@@ -72,23 +72,23 @@
     }
   },
   "startup": {
-    "title": "LumoraLingo 无法启动",
-    "serviceMissing": "缺少必需的本地服务。请重新安装 LumoraLingo 后重试。你的学习数据仍保留在此设备上。",
-    "serviceTimeout": "本地服务启动时间过长，请重试。如果问题持续出现，请重启 LumoraLingo。",
-    "connectionFailed": "LumoraLingo 无法连接。请检查网络后重试。你的本地学习数据仍保留在此设备上。",
+    "title": "NoQuitLingo 无法启动",
+    "serviceMissing": "缺少必需的本地服务。请重新安装 NoQuitLingo 后重试。你的学习数据仍保留在此设备上。",
+    "serviceTimeout": "本地服务启动时间过长，请重试。如果问题持续出现，请重启 NoQuitLingo。",
+    "connectionFailed": "NoQuitLingo 无法连接。请检查网络后重试。你的本地学习数据仍保留在此设备上。",
     "restart": {
-      "title": "LumoraLingo 需要重启",
-      "message": "LumoraLingo 遇到了问题。",
+      "title": "NoQuitLingo 需要重启",
+      "message": "NoQuitLingo 遇到了问题。",
       "detail": "请重新启动以继续。当前页面中尚未保存的更改可能需要重新输入。",
       "relaunch": "重新启动",
       "closeApp": "关闭应用"
     }
   },
   "recovery": {
-    "documentTitle": "LumoraLingo 启动恢复",
+    "documentTitle": "NoQuitLingo 启动恢复",
     "eyebrow": "启动恢复",
-    "defaultTitle": "LumoraLingo 无法启动",
-    "defaultMessage": "LumoraLingo 未能完成启动，请重试以继续。",
+    "defaultTitle": "NoQuitLingo 无法启动",
+    "defaultMessage": "NoQuitLingo 未能完成启动，请重试以继续。",
     "dataSafeStrong": "你的本地学习数据仍保留在此设备上。",
     "guidance": "请先重试。如果问题持续出现，可以打开本地日志，或导出诊断包以便获得支持。",
     "actionsLabel": "启动恢复操作",
@@ -98,10 +98,10 @@
     "exporting": "正在导出…",
     "openLogs": "打开本地日志",
     "close": "关闭窗口",
-    "privacy": "导出操作只会在你的设备上创建文件，LumoraLingo 不会自动上传。",
+    "privacy": "导出操作只会在你的设备上创建文件，NoQuitLingo 不会自动上传。",
     "status": {
-      "retrying": "正在重新启动 LumoraLingo，请稍候。",
-      "retryFailed": "LumoraLingo 无法重试。请关闭并重新打开应用后再试一次。",
+      "retrying": "正在重新启动 NoQuitLingo，请稍候。",
+      "retryFailed": "NoQuitLingo 无法重试。请关闭并重新打开应用后再试一次。",
       "diagnosticsUnavailable": "此安装版本无法导出诊断信息，请改为打开本地日志。",
       "diagnosticsSaved": "诊断信息已保存到你选择的文件夹，没有上传任何内容。",
       "diagnosticsCancelled": "未保存诊断包。请重试或打开本地日志。",
@@ -113,11 +113,11 @@
   },
   "firstRun": {
     "eyebrow": "桌面端设置",
-    "title": "选择 LumoraLingo 保存学习数据的位置",
+    "title": "选择 NoQuitLingo 保存学习数据的位置",
     "description": "你可以使用托管服务，或连接自己的服务器。AI、图像阅读、转写和语音功能会在“设置”中配置相应服务后可用。",
     "recommended": "推荐",
     "cloud": {
-      "title": "使用 LumoraLingo Cloud",
+      "title": "使用 NoQuitLingo Cloud",
       "description": "登录后同步支持的学习数据。除非你另行确认上传，否则导入的图书和下载的媒体仍保留在本机。",
       "hint": "登录后可跨设备同步"
     },
@@ -128,12 +128,12 @@
     },
     "server": {
       "title": "连接我的服务器",
-      "description": "使用你自托管的 LumoraLingo 服务器，同时让支持的内容保持离线可用。",
+      "description": "使用你自托管的 NoQuitLingo 服务器，同时让支持的内容保持离线可用。",
       "address": "服务器地址",
       "connect": "连接我的服务器"
     },
     "errors": {
-      "cloudBuild": "此桌面版本无法使用 LumoraLingo Cloud。",
+      "cloudBuild": "此桌面版本无法使用 NoQuitLingo Cloud。",
       "cloudTitle": "云端设置暂不可用",
       "cloudMessage": "无法启动云端设置，请重试。",
       "localTitle": "仅本机设置暂不可用",
@@ -145,7 +145,7 @@
   },
   "offline": {
     "defaultTitle": "连接服务器后使用此功能",
-    "defaultDescription": "仅本机存储暂不支持此功能。请连接 LumoraLingo Cloud 或自托管服务器后继续。",
+    "defaultDescription": "仅本机存储暂不支持此功能。请连接 NoQuitLingo Cloud 或自托管服务器后继续。",
     "setupTitle": "需要配置服务",
     "setupDescription": "请在桌面端设置中配置所需的 AI、语音、图像阅读或转写服务。",
     "pendingTitle": "仅本机模式暂不可用",
@@ -175,12 +175,12 @@
       "voiceSetup": "口语练习需要先在桌面端设置中配置 AI、语音或实时字幕服务。",
       "voicePending": "即使语音服务已配置，仅本机存储目前仍不支持口语练习。",
       "sourceLibrary": "导入的阅读内容和播客订阅可在本机使用；在线目录和发现功能需要服务器连接。",
-      "pdf": "仅本机存储暂不支持 PDF 和视觉阅读。请连接 LumoraLingo Cloud 或自托管服务器后继续。",
-      "audiobook": "仅本机存储暂不支持有声书。请连接 LumoraLingo Cloud 或自托管服务器后继续。",
-      "comic": "仅本机存储暂不支持漫画。请连接 LumoraLingo Cloud 或自托管服务器后继续。",
+      "pdf": "仅本机存储暂不支持 PDF 和视觉阅读。请连接 NoQuitLingo Cloud 或自托管服务器后继续。",
+      "audiobook": "仅本机存储暂不支持有声书。请连接 NoQuitLingo Cloud 或自托管服务器后继续。",
+      "comic": "仅本机存储暂不支持漫画。请连接 NoQuitLingo Cloud 或自托管服务器后继续。",
       "podcastTranscript": "已保存的单集、收听进度和现有转写保留在本机；创建新转写需要转写服务。",
       "podcastTranscriptConfigured": "可使用已配置的转写服务进行播客收听、保存进度和创建转写。",
-      "contentSource": "仅本机存储暂不支持此内容来源。请连接 LumoraLingo Cloud 或自托管服务器后继续。",
+      "contentSource": "仅本机存储暂不支持此内容来源。请连接 NoQuitLingo Cloud 或自托管服务器后继续。",
       "analytics": "统计数据根据保存在本机的学习活动、复习、播客和内容进度计算。",
       "debug": "仅本机存储暂不支持此调试工具。",
       "sentenceStudy": "逐句学习内容、进度和复习保存在本机；AI 讲解和搭配帮助需要在设置中配置 AI 服务。"
@@ -203,9 +203,9 @@
     "zipFiles": "ZIP 文件"
   },
   "inspector": {
-    "documentTitle": "Lumora 当前活动检查器",
+    "documentTitle": "NoQuitLingo 当前活动检查器",
     "panelLabel": "学习动态与诊断",
-    "eyebrow": "LUMORA · 仅限本机",
+    "eyebrow": "NoQuitLingo · 仅限本机",
     "title": "学习动态",
     "close": "关闭当前活动检查器",
     "ongoing": "正在进行",
@@ -231,7 +231,7 @@
     "noIssues": "无异常",
     "waiting": "当前活动检查器正在等待连接",
     "toggle": "展开或收起学习活动检查器",
-    "lumenLabel": "Lumen Aurora 抽象光标",
+    "lumenLabel": "NoQuitLingo 活动图标",
     "resource": "资源",
     "payload": "载荷"
   }

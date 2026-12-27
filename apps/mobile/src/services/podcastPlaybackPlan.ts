@@ -2,7 +2,7 @@ import type {
   PodcastCurrentListResponse,
   PodcastEpisode,
   PodcastPlaybackContext,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
 export type PodcastPlaybackPlanSourceType =

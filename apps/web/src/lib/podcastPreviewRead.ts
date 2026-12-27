@@ -1,6 +1,6 @@
-import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
-import type { CacheDomain } from "@lumoralingo/shared/client-cache";
-import { clientReadQueryMeta } from "@lumoralingo/shared/client-cache/react-query";
+import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
+import type { CacheDomain } from "@noquitlingo/shared/client-cache";
+import { clientReadQueryMeta } from "@noquitlingo/shared/client-cache/react-query";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,

@@ -3,7 +3,7 @@
 import React from "react";
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import type { ContextualLookupConversationViewModel } from "@noquitlingo/shared";
 
 import { ToastProvider } from "../ui/Toast";
 import { ContextualLookupConversation } from "./ContextualLookupConversation";

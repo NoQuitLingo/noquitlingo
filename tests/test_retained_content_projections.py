@@ -19,9 +19,9 @@ async def test_exact_page_bytes_support_conditional_retention():
     payload = b"immutable-image-bytes"
     key = page_image_content_key("comic:book:0", "pages/1", "sha256:" + "a" * 64)
     response = await retained_image_response(payload, "image/png", key=key)
-    assert response.headers["x-lumora-content-key"] == key
+    assert response.headers["x-noquitlingo-content-key"] == key
     assert (
-        response.headers["x-lumora-content-revision"]
+        response.headers["x-noquitlingo-content-revision"]
         == hashlib.sha256(payload).hexdigest()
     )
     assert response.body == payload
@@ -30,8 +30,8 @@ async def test_exact_page_bytes_support_conditional_retention():
     )
     assert unchanged.status_code == 304
     assert (
-        unchanged.headers["x-lumora-content-revision"]
-        == response.headers["x-lumora-content-revision"]
+        unchanged.headers["x-noquitlingo-content-revision"]
+        == response.headers["x-noquitlingo-content-revision"]
     )
     assert "no-store" not in unchanged.headers["cache-control"]
 

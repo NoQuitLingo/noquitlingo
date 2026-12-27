@@ -2,7 +2,7 @@ param(
     [switch]$Https
 )
 
-Write-Host "Starting LumoraLingo Server..."
+Write-Host "Starting NoQuitLingo Server..."
 if ($Https) {
     $env:USE_HTTPS = "true"
     Write-Host "Mode: HTTPS Enabled" -ForegroundColor Green

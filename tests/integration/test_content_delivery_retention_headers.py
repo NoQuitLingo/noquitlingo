@@ -24,7 +24,7 @@ from app.services.content.core.managed_byte_response import ManagedStreamingResp
 pytestmark = pytest.mark.integration
 
 PREFIX = "/api/content/delivery"
-ACCEPT = "X-Lumora-Accept-Delivery"
+ACCEPT = "X-NoQuitLingo-Accept-Delivery"
 REVISION = "sha256:" + "a" * 64
 VALIDATOR = "b" * 64
 ETAG = '"' + VALIDATOR + '"'
@@ -74,7 +74,7 @@ def assert_retained(response, key, revision=REVISION):
     assert {name: response.headers[name] for name in expected} == expected
     vary = [part.strip().lower() for part in response.headers["vary"].split(",")]
     assert vary.count(ACCEPT.lower()) == 1
-    assert vary.count("x-lumora-local-profile-id") == 1
+    assert vary.count("x-noquitlingo-local-profile-id") == 1
     assert len(vary) == len(set(vary))
 
 
@@ -151,7 +151,7 @@ class _Owner:
             assert controls["negotiate"] is True
             return JSONResponse(
                 {"version": 1, "validator": VALIDATOR},
-                media_type="application/vnd.lumora.delivery+json",
+                media_type="application/vnd.noquitlingo.delivery+json",
                 headers={"Cache-Control": "public, max-age=600"},
             )
         status = 200
@@ -273,7 +273,9 @@ async def test_negotiated_control_descriptor_has_no_retention(retention_runtime,
     rt.owner.mode = "descriptor"
     response = await rt.client.get(byte_url(case), headers={ACCEPT: "v3"})
     assert response.status_code == 200
-    assert response.headers["content-type"] == "application/vnd.lumora.delivery+json"
+    assert (
+        response.headers["content-type"] == "application/vnd.noquitlingo.delivery+json"
+    )
     assert response.json()["validator"] == VALIDATOR
     assert_private(response)
 
@@ -388,7 +390,7 @@ async def test_chapter_policy_uses_headers_and_status_from_first_iteration(
         headers["If-None-Match"] = ETAG
     response = await rt.client.get(chapter_url(variant), headers=headers)
     assert rt.owner.initial_headers["cache-control"] == "private, no-store"
-    assert "x-lumora-local-retention" not in rt.owner.initial_headers
+    assert "x-noquitlingo-local-retention" not in rt.owner.initial_headers
     assert rt.owner.body.started and rt.owner.body.closed
     assert response.status_code == (502 if outcome == "open-error" else outcome)
     if outcome in (200, 304):

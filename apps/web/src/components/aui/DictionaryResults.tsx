@@ -13,7 +13,7 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ForwardChevronIcon } from "../ui/DirectionalIcons";
 import { ChevronDown, Languages, Volume2 } from "lucide-react";
 import type {
@@ -27,7 +27,7 @@ import type {
   DictionaryDisplayRelatedTerm,
   DictionaryDisplaySense,
   LookupOrigin,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 
 interface RevealableTranslationProps {

@@ -7,14 +7,14 @@ import {
   useState,
   type MutableRefObject,
 } from "react";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import {
   CLIENT_CACHE_LIMITS,
   playerCoreResource,
   type PlayerCore,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import {
@@ -25,13 +25,13 @@ import {
   usePodcastSubtitleUpdates,
   getActionFailureFeedback,
   isRealtimeCaptionAvailable,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   getClientCapabilitiesSnapshot,
   useClientCapabilities,
   useContinuingClientOffer,
   watchClientOffer,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import {
   canUseRealtimeCaptionsForPodcastAudio,
   type PodcastAudioUrlSource,

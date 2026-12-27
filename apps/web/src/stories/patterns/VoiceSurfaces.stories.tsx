@@ -1,6 +1,6 @@
 import { createRef } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import { message as describeMessage } from "@noquitlingo/i18n";
 
 import {
   ConversationLoopSurface,

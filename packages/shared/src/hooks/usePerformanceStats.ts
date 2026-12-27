@@ -6,7 +6,7 @@ import {
   statisticsLocalResource,
   StatisticsSnapshotExpiredError,
 } from "../localData/features/statistics";
-import { ApiError } from "@lumoralingo/api";
+import { ApiError } from "@noquitlingo/api";
 import { getLocalDataRuntime } from "../localData/runtime";
 import { useLocalDataResource } from "./useLocalDataResource";
 import { CacheReadError } from "../clientCache/errors";

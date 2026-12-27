@@ -5,21 +5,24 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import * as api from "@lumoralingo/api";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import * as api from "@noquitlingo/api";
+import { notifyContentProgressChanged } from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWebLocalFixture } from "../../test/localDataFixture";
+import * as audio from "../../utils/desktopAudioLibrary";
+import { setPodcastDevicePreferences } from "../../utils/devicePodcast";
 
-vi.mock("@lumoralingo/shared/client-policy", async (importOriginal) => ({
+vi.mock("@noquitlingo/shared/client-policy", async (importOriginal) => ({
   ...(await importOriginal<
-    typeof import("@lumoralingo/shared/client-policy")
+    typeof import("@noquitlingo/shared/client-policy")
   >()),
   useClientCapabilities: () => ({
     features: {
@@ -52,11 +55,6 @@ vi.mock("../../components/podcast/PlaylistPickerDialog", () => ({
 
 vi.mock("../../components/ui", () => ({
   useToast: () => ({ addToast: mocks.addToast }),
-  Dialog: ({ children, isOpen }: { children: ReactNode; isOpen?: boolean }) =>
-    isOpen ? <div>{children}</div> : null,
-  DialogButton: ({ children }: { children: ReactNode }) => (
-    <button>{children}</button>
-  ),
 }));
 
 vi.mock("../../context/PodcastContext", () => ({
@@ -70,8 +68,8 @@ vi.mock("../../context/GlobalContext", () => ({
   }),
 }));
 
-vi.mock("@lumoralingo/shared/local-data", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/shared/local-data")>()),
+vi.mock("@noquitlingo/shared/local-data", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/shared/local-data")>()),
   readPodcastLibraryEpisodes: mocks.readPodcastLibraryEpisodes,
 }));
 
@@ -88,6 +86,8 @@ vi.mock("../../utils/desktopBridge", () => ({
   getDesktopLocalPodcastEpisodesBatch: vi.fn(async () => []),
   getDesktopLocalPodcastFeedDetail: vi.fn(async () => null),
   isDesktopRuntime: mocks.isDesktopRuntime,
+  getDesktopPodcastTranscription: () =>
+    window.noQuitLingoDesktop?.podcastTranscription,
   listDesktopTasks: vi.fn(async () => []),
   removeDesktopTask: vi.fn(async () => undefined),
   upsertDesktopLocalPodcastEpisode: vi.fn(async () => null),
@@ -163,6 +163,7 @@ describe("PodcastDownloadsView", () => {
 
   afterEach(() => {
     api.authService.setSessionScope(null);
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -473,13 +474,51 @@ describe("PodcastDownloadsView", () => {
       screen.getByRole("button", { name: "Cancel download for Science Hour" }),
     );
     expect(mocks.usePodcast().cancelDownload).toHaveBeenCalledWith(42);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByText("Transcript Missing")).not.toBeInTheDocument();
+  });
+
+  it("keeps completed audio on Cancel and removes only the confirmed download", async () => {
+    const context = mocks.usePodcast();
+    context.removeDownload.mockResolvedValue(true);
+    mocks.usePodcast.mockReturnValue({ ...context, downloadState: {} });
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Science Hour");
+    const [swipeDelete, rowDelete] = screen.getAllByRole("button", {
+      name: "Delete downloaded episode",
+    });
+    fireEvent.click(swipeDelete);
+    const dialog = screen.getByRole("dialog", { name: "Delete download?" });
+    expect(dialog).toHaveTextContent("Science Hour");
+    expect(dialog).toHaveAttribute("data-dialog-presentation", "compact");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(dialog).not.toBeInTheDocument();
+    expect(context.removeDownload).not.toHaveBeenCalled();
+    expect(screen.getByText("Science Hour")).toBeVisible();
+
+    fireEvent.click(rowDelete);
+    fireEvent.click(
+      within(
+        screen.getByRole("dialog", { name: "Delete download?" }),
+      ).getByRole("button", { name: "Remove" }),
+    );
+    await waitFor(() => expect(screen.queryByText("Science Hour")).toBeNull());
+    expect(context.removeDownload).toHaveBeenCalledExactlyOnceWith(
+      42,
+      "https://example.com/science.mp3",
+    );
+    expect(context.cancelDownload).not.toHaveBeenCalled();
   });
 
   it("follows saved, refreshed and late completion progress without reopening Downloads", async () => {
     const local = await vi.importActual<
-      typeof import("@lumoralingo/shared/local-data")
-    >("@lumoralingo/shared/local-data");
+      typeof import("@noquitlingo/shared/local-data")
+    >("@noquitlingo/shared/local-data");
     mocks.readPodcastLibraryEpisodes.mockImplementation(
       local.readPodcastLibraryEpisodes,
     );
@@ -786,6 +825,110 @@ describe("PodcastDownloadsView", () => {
     expect(mocks.usePodcast().removeDownload).not.toHaveBeenCalled();
   });
 
+  it("keeps cancel and private removal on the same Intensive Listening control despite a pending Cloud job", async () => {
+    const scope = "download-owner";
+    api.authService.setSessionScope(scope);
+    vi.spyOn(api.authService, "getVerifiedLocalSubject").mockResolvedValue(
+      "listener",
+    );
+    vi.spyOn(audio, "resolveDesktopExportedAudioForPlayback").mockResolvedValue(
+      {
+        path: "C:/podcasts/episode.mp3",
+        size: 300,
+        mtimeMs: 10,
+        updatedAt: "2026-01-01",
+      },
+    );
+    const request = Promise.withResolvers<void>();
+    let saved = false;
+    const device = {
+      ready: vi.fn(async () => (saved ? [42] : [])),
+      models: vi
+        .fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValue([{ id: "nano", installed: true }]),
+      subscribe: vi.fn(() => () => {}),
+      start: vi
+        .fn()
+        .mockReturnValueOnce(request.promise)
+        .mockImplementationOnce(async () => {
+          saved = true;
+        }),
+      cancel: vi.fn(async () => request.reject(new Error("cancelled"))),
+      removeTranscript: vi.fn(async () => {
+        saved = false;
+      }),
+    };
+    vi.stubGlobal("noQuitLingoDesktop", {
+      connectedOnly: true,
+      podcastTranscription: device,
+    });
+    setPodcastDevicePreferences({ provider: "device", model: "nano" });
+    mocks.isDesktopRuntime.mockReturnValue(true);
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      downloadState: {},
+    });
+    mocks.getEpisodesBatch.mockResolvedValue([
+      {
+        episode: {
+          id: 42,
+          title: "Science Hour",
+          audio_url: "",
+          transcript_status: "processing",
+        },
+        feed: null,
+      },
+    ]);
+    const page = () =>
+      render(
+        <MemoryRouter>
+          <PodcastDownloadsView />
+        </MemoryRouter>,
+      );
+    const { unmount } = page();
+    const generate = () =>
+      screen.findByRole("button", {
+        name: "Generate transcript for intensive listening",
+      });
+    const book = await generate();
+    const originalActionCount = screen.getAllByRole("button").length;
+    fireEvent.click(book);
+    await waitFor(() =>
+      expect(mocks.addToast).toHaveBeenCalledWith(
+        "Install the selected model in Settings or choose Cloud.",
+        "error",
+      ),
+    );
+    expect(device.start).not.toHaveBeenCalled();
+    fireEvent.click(await generate());
+    await waitFor(() => expect(device.start).toHaveBeenCalledOnce());
+    unmount();
+    page();
+    const stop = (await screen.findAllByTitle("Cancel transcription"))[0];
+    expect(screen.getAllByRole("button")).toHaveLength(originalActionCount);
+    fireEvent.click(stop);
+    expect(device.cancel).toHaveBeenCalledExactlyOnceWith(
+      device.start.mock.calls[0][0].requestId,
+    );
+    fireEvent.click(await generate());
+    const [swipeBook] = await screen.findAllByTitle(
+      /Right-click or hold for transcript options/,
+    );
+    expect(screen.getAllByRole("button")).toHaveLength(originalActionCount);
+    fireEvent.contextMenu(swipeBook);
+    expect(screen.getByRole("button", { name: "Retranscribe" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(device.removeTranscript).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(await generate()).toBeEnabled();
+    expect(device.removeTranscript).toHaveBeenCalledExactlyOnceWith(scope, 42);
+    expect(mocks.getPodcastTranscriptionJobsBatch).not.toHaveBeenCalled();
+    expect(mocks.saveTranscriptionResult).not.toHaveBeenCalled();
+    expect(mocks.usePodcast().removeDownload).not.toHaveBeenCalled();
+    expect(mocks.usePodcast().startDownload).not.toHaveBeenCalled();
+  });
+
   it("announces transcription completion without a saving notice", async () => {
     mocks.isDesktopRuntime.mockReturnValue(true);
     mocks.usePodcast.mockReturnValue({
@@ -822,7 +965,7 @@ describe("PodcastDownloadsView", () => {
   it("stops a hydrated transcription spinner after the durable job fails", async () => {
     vi.useFakeTimers();
     localStorage.setItem(
-      "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+      "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1",
       JSON.stringify({
         "job-42": {
           podcastJobId: "job-42",
@@ -882,7 +1025,7 @@ describe("PodcastDownloadsView", () => {
       );
 
       localStorage.setItem(
-        "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+        "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1",
         "{}",
       );
       await act(async () => {

@@ -145,7 +145,7 @@ function reportBridgeTransportFailure(
 function postLogToDesktop(payload: LogPayload): boolean {
   if (typeof window === "undefined") return false;
 
-  const desktopApi = window.lumoraDesktop;
+  const desktopApi = window.noQuitLingoDesktop;
   if (!desktopApi?.writeRendererLog) return false;
 
   void desktopApi

@@ -6,14 +6,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useClientCapabilities } from "@noquitlingo/shared/client-policy";
 import {
   sanitizeContext,
   type UpdateCommand,
   type UpdateContext,
   type UpdateState,
-} from "@lumoralingo/shared/updates";
+} from "@noquitlingo/shared/updates";
 import { captureLocalAdmissionGuard } from "../../api/auth";
 import { useAuth } from "../../context/AuthContext";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";

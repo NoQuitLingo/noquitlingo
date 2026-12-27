@@ -8,7 +8,7 @@ import type {
   SelectHTMLAttributes,
 } from "react";
 import { Loader2 } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 export { ToastProvider, useOptionalToast, useToast } from "./Toast";
 export { ConfirmDialog, Dialog, DialogButton } from "./Dialog";
 export { BackIconButton, type BackIconButtonProps } from "./BackIconButton";

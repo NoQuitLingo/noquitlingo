@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { resolveThemeId } from "@lumoralingo/shared/theme";
+import { resolveThemeId } from "@noquitlingo/shared/theme";
 
 import { MobileThemeScope } from "../src/theme";
 

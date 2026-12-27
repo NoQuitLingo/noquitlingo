@@ -1,5 +1,5 @@
 import { randomUUID } from "expo-crypto";
-import { createAiConsentStore } from "@lumoralingo/shared";
+import { createAiConsentStore } from "@noquitlingo/shared";
 import { mobileMMKV, mobileStorage } from "../../lib/mmkvStorage";
 
 export const mobileConsent = createAiConsentStore({

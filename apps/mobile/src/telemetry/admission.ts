@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
-import { authService } from "@lumoralingo/api";
-import { useAuthStore } from "@lumoralingo/store";
-import type { UsageAnalytics } from "@lumoralingo/shared/telemetry";
+import { authService } from "@noquitlingo/api";
+import { useAuthStore } from "@noquitlingo/store";
+import type { UsageAnalytics } from "@noquitlingo/shared/telemetry";
 import { readMobileAnalyticsConfiguration } from "./configuration";
 import { bindMobileActiveUse } from "./invitationActivity";
 

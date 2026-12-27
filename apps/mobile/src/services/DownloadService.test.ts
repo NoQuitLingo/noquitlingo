@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 type TestActiveDownload = {
   episodeId: number;
@@ -50,7 +50,7 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock("@lumoralingo/store", () => {
+vi.mock("@noquitlingo/store", () => {
   const useDownloadStore = Object.assign(vi.fn(), {
     getState: vi.fn(() => mocks.storeState),
   });
@@ -74,7 +74,7 @@ vi.mock("../lib/persistenceScope", () => ({
   getActiveMobilePersistenceScope: mocks.getActiveMobilePersistenceScope,
 }));
 
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@noquitlingo/shared/client-policy", () => ({
   ensurePodcastAudioRelayAllowed: mocks.ensurePodcastAudioRelayAllowed,
 }));
 

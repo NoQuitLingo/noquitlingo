@@ -156,8 +156,8 @@ async def test_fake_worker_synthesizes_a_streamable_wav_response():
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "audio/wav"
-    assert response.headers["x-lumora-audio-sample-rate-hz"] == "16000"
-    assert response.headers["x-lumora-audio-channels"] == "1"
+    assert response.headers["x-noquitlingo-audio-sample-rate-hz"] == "16000"
+    assert response.headers["x-noquitlingo-audio-channels"] == "1"
     assert response.content.startswith(b"RIFF")
     assert b"WAVE" in response.content[:16]
 

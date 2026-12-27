@@ -223,17 +223,18 @@ def mount_fixture(app):
 
     # Select fixture discovery and reject the product socket and query routes.
     app.state.assistant_fixture = True
-    checks = APIRouter()
+    # These routes are inserted before the Web mount, not cloned by include_router.
+    checks = APIRouter(dependency_overrides_provider=app)
 
     checks.add_api_route(
-        "/_fixture/assistant/v2/renew",
+        "/api/_fixture/assistant/v2/renew",
         live_assistant.renew_lab_access,
         methods=["POST"],
         include_in_schema=False,
     )
 
     checks.add_api_route(
-        "/_fixture/assistant/v2/query",
+        "/api/_fixture/assistant/v2/query",
         live_assistant.query,
         methods=["POST"],
         response_model=m.Success | m.Failure,

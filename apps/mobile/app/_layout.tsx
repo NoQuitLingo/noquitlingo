@@ -31,15 +31,15 @@ import { StatusBar } from "expo-status-bar";
 import { useLocales } from "expo-localization";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { View, ActivityIndicator, AppState, Platform } from "react-native";
-import type { I18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider, useI18n } from "@lumoralingo/i18n/react";
+import type { I18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider, useI18n } from "@noquitlingo/i18n/react";
 import {
   useAuthStore,
   useCurrentUser,
   usePodcastStore,
   useSettingsStore,
   waitForSettingsStoreHydration,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 import {
   initializeAuthRuntimeFromStorage,
   initializePlatformAdapters,
@@ -91,7 +91,7 @@ import {
 } from "../src/features/updates/ApkUpdates";
 import { setMobileActiveUseVisible } from "../src/telemetry/invitationActivity";
 import { getMobileClientCache } from "../src/lib/mobileClientCache";
-import { bindClientReadQueryCache } from "@lumoralingo/shared";
+import { bindClientReadQueryCache } from "@noquitlingo/shared";
 import {
   hasPendingHomeIntro,
   useIsHomeSetupVisible,
@@ -118,7 +118,7 @@ import { useFeatureEnabled } from "../src/hooks/useFeatureEnabled";
 import {
   resetCurrentActivityRuntime,
   useSemanticBackgroundActivitySources,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import { markStartupPhase } from "../src/features/diagnostics/startupTimeline";
 import { createReadyShellSplashHandoff } from "../src/utils/readyShellSplash";
@@ -689,6 +689,8 @@ const ReadyAppShell = memo(function ReadyAppShell({
                     onLayout={onLayout}
                   />
                 ) : null}
+                {/* Add Account can request an invitation even during verification. */}
+                <NativeDialogHost />
                 {!requiresVerification ? (
                   <>
                     <NanoPreparationHost />
@@ -697,7 +699,6 @@ const ReadyAppShell = memo(function ReadyAppShell({
                     <MobilePodcastActivityBridge />
                     <MobileAudiobookActivityBridge />
                     <PodcastPlaybackErrorAlert />
-                    <NativeDialogHost />
                     <ApkUpdateHost />
                     <AnalyticsInvitationHost />
                     <MobileGlobalFeedbackHosts />

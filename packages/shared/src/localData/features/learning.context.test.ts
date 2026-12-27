@@ -11,7 +11,7 @@ import {
   authService,
   getLocalLearningAccess,
   type LearningSnapshot,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { ClientReadCache } from "../../clientCache/clientReadCache";
 import { createCacheKey, createCacheScope } from "../../clientCache/identity";
 import { chapterContentKey } from "../../clientCache/localRetention";
@@ -32,8 +32,8 @@ import { readingMaterialCheckpoint } from "./readingMaterial";
 import { localInputDigest } from "../identity";
 import { projectedRecord } from "../records";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
 }));
@@ -145,9 +145,9 @@ async function fixture(adapter: "sqlite" | "indexeddb") {
     return Response.json(core, {
       headers: {
         "Cache-Control": "private, max-age=0",
-        "X-Lumora-Local-Retention": "v1",
-        "X-Lumora-Content-Key": chapterContentKey(sourceId, true),
-        "X-Lumora-Content-Revision": core.core_revision,
+        "X-NoQuitLingo-Local-Retention": "v1",
+        "X-NoQuitLingo-Content-Key": chapterContentKey(sourceId, true),
+        "X-NoQuitLingo-Content-Revision": core.core_revision,
         ETag: `"reading-core-v1-${core.core_revision}"`,
       },
     });

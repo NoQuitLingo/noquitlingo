@@ -67,7 +67,7 @@ still scan the whole product. Other related tests read the working tree.
 ## Language core and the Chrome extension
 
 Run `pnpm hooks:install` once per main checkout. Keep the extension at
-`../lumoralingo-chrome-extension` or set `LUMORALINGO_EXTENSION_DIR` to its root.
+`../noquitlingo-browser-extension` or set `NOQUITLINGO_EXTENSION_DIR` to its root.
 Install both workspaces' dependencies first. The extension itself still builds
 standalone; it never reads a sibling checkout at runtime or in its own CI.
 

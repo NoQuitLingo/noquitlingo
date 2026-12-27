@@ -1,4 +1,4 @@
-import type { ReadingProgressStorage } from "@lumoralingo/shared";
+import type { ReadingProgressStorage } from "@noquitlingo/shared";
 import { createIndexedDbReadingLock } from "./indexedDbReadingLock";
 
 const wrappers = new WeakMap<Storage, ReadingProgressStorage>();
@@ -174,7 +174,7 @@ export function getWebReadingProgressStorage(): ReadingProgressStorage {
       const timer = setTimeout(() => controller.abort(), 5_000);
       try {
         return await locks.request(
-          `lumoralingo:reading-pending-lock:${scope}`,
+          `noquitlingo:reading-pending-lock:${scope}`,
           { mode: "exclusive", signal: controller.signal },
           work,
         );

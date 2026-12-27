@@ -4,14 +4,14 @@
     "production": {
       "host": "operator@production.example",
       "website_domain": "example.com",
-      "remote_dir": "/home/operator/lumora-releases",
+      "remote_dir": "/home/operator/noquitlingo-releases",
       "use_sudo": true
     },
     "staging": {
-      "host": "lumora-staging",
+      "host": "noquitlingo-staging",
       "website_host": "site-publisher@staging.example",
       "website_domain": "preview.example.com",
-      "remote_dir": "/home/operator/lumora-releases",
+      "remote_dir": "/home/operator/noquitlingo-releases",
       "use_sudo": true
     }
   },

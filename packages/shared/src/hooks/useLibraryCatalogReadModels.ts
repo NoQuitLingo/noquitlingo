@@ -3,7 +3,7 @@ import {
   authService,
   subscribeContentUploadBatchCompletions,
   type ContentUploadKind,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
@@ -58,7 +58,11 @@ export function useAudiobookLibraryReadModel(options: Options) {
     true,
     options.queryClient,
   );
-  useContentUploadShelfRefresh(options.cache, core.actions.refresh, "audiobook");
+  useContentUploadShelfRefresh(
+    options.cache,
+    core.actions.refresh,
+    "audiobook",
+  );
   return {
     data: {
       books: core.data.value?.items ?? [],

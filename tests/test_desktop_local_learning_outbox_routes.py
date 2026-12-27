@@ -24,7 +24,7 @@ from tests.review_test_factory import readable_review_source
 def _enable_desktop_local_outbox(monkeypatch) -> None:
     monkeypatch.setattr(
         desktop_local_mutation_service.settings,
-        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "NOQUITLINGO_LOCAL_DATABASE_PATH",
         "local-test.sqlite",
     )
 

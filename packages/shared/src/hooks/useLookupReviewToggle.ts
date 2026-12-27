@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 
 import type { EffectiveHighlightSets } from "../utils/highlightState";
 import {
@@ -8,7 +8,7 @@ import {
   identifyLexicalItem,
   isLearningLanguage,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 type ReviewAction = "add" | "mark-known";
 

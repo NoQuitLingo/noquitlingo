@@ -3,7 +3,7 @@ import type {
   ReviewWorkspaceScope,
   ReviewWorkspaceTask,
   ReviewWorkspaceEntry,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { canonicalizeLexicalText } from "./lexicalIdentity";
 
 /** Mastery is lexical and account-wide, unlike an individual review cycle. */

@@ -14,7 +14,7 @@ import {
 import {
   cameraThumbnailSize,
   type CameraCapture,
-} from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/shared/assistant";
 import {
   AssistantCameraView,
   type AssistantCameraHandle,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { focusManager, onlineManager } from "@tanstack/react-query";
-import { getCalendarDateKey, resolveTimeZone } from "@lumoralingo/i18n";
+import { getCalendarDateKey, resolveTimeZone } from "@noquitlingo/i18n";
 
 export function getStatisticsCalendar(now = Date.now(), timezone?: string) {
   let zone: string;

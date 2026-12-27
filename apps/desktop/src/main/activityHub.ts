@@ -4,7 +4,7 @@ import {
   validateAndSanitizeActivityProducerFrame,
   type ActivityHubIngestResult,
   type ActivityProducerFrameRejectionReason,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import type { CurrentActivityHubStateV1 } from "../shared/ipc";
 
 const DESKTOP_RENDERER_PRODUCER_ID = "desktop-renderer";

@@ -1,5 +1,5 @@
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useStagedPreview } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useStagedPreview } from "@noquitlingo/shared";
 import { useEffect, type ReactNode } from "react";
 import {
   NativeModules,
@@ -49,7 +49,7 @@ export function HomePreviewCard({
     const idle = requestIdleCallback(() => {
       if (pdfEngineRequested) return;
       pdfEngineRequested = true;
-      NativeModules.LumoraPdfEngine?.prepare();
+      NativeModules.NoQuitLingoPdfEngine?.prepare();
     });
     return () => cancelIdleCallback(idle);
   }, [showsPdf]);

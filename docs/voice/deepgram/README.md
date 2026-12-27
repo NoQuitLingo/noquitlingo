@@ -1,6 +1,6 @@
 # Deepgram Integration References
 
-The current LumoraLingo source tree does not vendor copies of Deepgram
+The current NoQuitLingo source tree does not vendor copies of Deepgram
 documentation. Use the provider-maintained references below so endpoint,
 model, and authentication details stay current.
 
@@ -21,7 +21,7 @@ Last verified: 2026-07-12.
 
 ## Repository integration
 
-LumoraLingo integrates with Deepgram through raw HTTP and WebSocket calls. See
+NoQuitLingo integrates with Deepgram through raw HTTP and WebSocket calls. See
 the [voice integration playbook](../../playbooks/voice-integrations.md), the
 [Deepgram API routers](../../../app/api/routers/voice_interfaces/deepgram/),
 and the [Voice Agent function definitions](../../../app/services/ai_tools/agent_functions.py).

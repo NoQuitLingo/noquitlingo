@@ -4,7 +4,7 @@ import {
   type WordbookImportResponse,
   type WordbookListResponse,
   type WordbookSummary,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 export type {
   WordbookActiveEntriesResponse,

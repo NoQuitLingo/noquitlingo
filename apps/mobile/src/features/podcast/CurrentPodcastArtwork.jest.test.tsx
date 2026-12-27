@@ -2,13 +2,13 @@ import React from "react";
 import { Text } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { focusManager } from "@tanstack/react-query";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 import {
   MediaReadCache,
   createMediaDescriptor,
   type MediaCacheChange,
   type MediaReadResult,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   preparePodcastArtworkPreview,
   getPodcastArtworkPreview,
@@ -26,14 +26,14 @@ const mockReleaseFile = jest.fn();
 const mockReleaseImage = jest.fn();
 const decodedImage = { width: 512, height: 512, release: mockReleaseImage };
 
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   selectCurrentEpisode: (state: { currentEpisode: PodcastEpisode | null }) =>
     state.currentEpisode,
   usePodcastStore: (selector: (state: object) => unknown) =>
     selector({ currentEpisode: mockEpisode }),
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   authService: { getBaseUrl: () => "https://backend.test" },
 }));
 jest.mock("../../lib/mobileClientCache", () => ({

@@ -1,4 +1,4 @@
-import type { DictionarySourceSummary } from "@lumoralingo/api";
+import type { DictionarySourceSummary } from "@noquitlingo/api";
 
 import {
   SettingsAccountsSurface,
@@ -64,18 +64,18 @@ export const AccountList = {
         {
           id: "1",
           email: "admin@test.com",
-          backendBaseUrl: "https://api.lumoralingo.local",
+          backendBaseUrl: "https://api.noquitlingo.example",
           active: true,
         },
         {
           id: "2",
           email: "learner@example.com",
-          backendBaseUrl: "https://staging.lumoralingo.local",
+          backendBaseUrl: "https://study.noquitlingo.example",
         },
         {
           id: "3",
           email: "archived@example.com",
-          backendBaseUrl: "https://old.lumoralingo.local",
+          backendBaseUrl: "https://archive.noquitlingo.example",
           removing: true,
         },
       ]}
@@ -85,7 +85,7 @@ export const AccountList = {
 
 export const ServerConnectionPanel = {
   render: () => (
-    <SettingsServerConnectionSurface backendBaseUrl="https://mobile-lab.lumoralingo.local:8443" />
+    <SettingsServerConnectionSurface backendBaseUrl="https://mobile.noquitlingo.example:8443" />
   ),
 };
 

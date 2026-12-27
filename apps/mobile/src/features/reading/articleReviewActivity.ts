@@ -1,5 +1,5 @@
-import type { ReviewActivityItem } from "@lumoralingo/shared";
-import { isLearningSessionId } from "@lumoralingo/api";
+import type { ReviewActivityItem } from "@noquitlingo/shared";
+import { isLearningSessionId } from "@noquitlingo/api";
 
 interface ArticleReviewSessionAuthority {
   session_id?: unknown;

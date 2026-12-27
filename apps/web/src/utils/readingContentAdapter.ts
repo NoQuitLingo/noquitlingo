@@ -7,7 +7,7 @@ import {
   authService,
   contentProgressApi,
   type ContentAnchor,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 import { contentProgressAdapter } from "./contentProgressAdapter";
 import type { DesktopSettingsSnapshot } from "./desktopBridge";

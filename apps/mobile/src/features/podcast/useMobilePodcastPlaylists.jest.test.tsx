@@ -11,12 +11,12 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { apiGet, apiPost, podcastApi } from "@lumoralingo/api";
+} from "@noquitlingo/shared/client-cache";
+import { apiGet, apiPost, podcastApi } from "@noquitlingo/api";
 import {
   podcastPlaylistsLocalResource,
   registerPodcastLists,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -29,8 +29,8 @@ let removeOwner: (() => void) | undefined;
 jest.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   apiGet: jest.fn(),
   apiPost: jest.fn(),
   authService: { captureLocalAdmissionGuard: () => () => true },

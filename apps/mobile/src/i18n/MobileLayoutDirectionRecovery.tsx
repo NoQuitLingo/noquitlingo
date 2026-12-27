@@ -1,7 +1,7 @@
 import { reloadAppAsync } from "expo";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { useMobileTheme } from "../theme";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
@@ -23,7 +23,7 @@ export function MobileLayoutDirectionRecovery({
     try {
       // Only an explicit user action may retry an unapplied restart. The durable
       // guard stays in place until the next runtime verifies the native direction.
-      await reloadApp("Retrying the selected LumoraLingo text direction");
+      await reloadApp("Retrying the selected NoQuitLingo text direction");
     } catch (error) {
       reportMobileActionFailure(error, { operation: "app.i18n.restart" });
       setRestarting(false);

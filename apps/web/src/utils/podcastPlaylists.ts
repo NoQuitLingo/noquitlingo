@@ -1,4 +1,4 @@
-import { podcastActivity } from "@lumoralingo/shared/current-activity";
+import { podcastActivity } from "@noquitlingo/shared/current-activity";
 
 import { ApiError } from "../api/auth";
 import {

@@ -1,5 +1,5 @@
 import { ListChecks, Trash2 } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { BackArrowIcon, ForwardArrowIcon } from "../ui/DirectionalIcons";
 import {
   getDesktopLookupTriggerStyle,

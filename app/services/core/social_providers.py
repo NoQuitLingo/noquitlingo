@@ -89,7 +89,7 @@ def public_origin(surface: Surface = "web") -> str | None:
 
 def mobile_redirect() -> str | None:
     scheme = settings.AUTH_SOCIAL_MOBILE_SCHEME
-    if not re.fullmatch(r"lumoralingo(?:-[a-z0-9]{1,32})?", scheme):
+    if not re.fullmatch(r"noquitlingo(?:-[a-z0-9]{1,32})?", scheme):
         return None
     return f"{scheme}://auth/provider-return"
 

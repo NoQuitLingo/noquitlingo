@@ -36,7 +36,7 @@ import {
 
 const repair: PodcastPlaybackAudioRepair = {
   sourcePath: "D:/podcasts/42_episode.mp3",
-  repairedPath: "D:/podcasts/42_episode.lumora-repaired.mp3",
+  repairedPath: "D:/podcasts/42_episode.noquitlingo-repaired.mp3",
   sourceDurationSeconds: 7007.503673,
   repairedDurationSeconds: 6997.315938,
   reason: "duration_mismatch",

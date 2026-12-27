@@ -5,7 +5,7 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
-import type { AnalyticsFeature } from "@lumoralingo/shared/telemetry";
+import type { AnalyticsFeature } from "@noquitlingo/shared/telemetry";
 import {
   captureLocalAdmissionGuard,
   getAuthSessionScope,

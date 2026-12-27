@@ -3,7 +3,7 @@ import { WebUsageAnalytics } from "./usageAnalytics";
 import type {
   AnalyticsConfiguration,
   AnalyticsAdmission,
-} from "@lumoralingo/shared/telemetry";
+} from "@noquitlingo/shared/telemetry";
 
 it("uses an explicit self-hosted Web build without overriding Electron runtime isolation", async () => {
   const values = new Map<string, string>();

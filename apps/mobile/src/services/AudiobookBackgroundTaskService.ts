@@ -1,8 +1,8 @@
-import type { AudiobookBook, AudiobookChapter } from "@lumoralingo/api";
+import type { AudiobookBook, AudiobookChapter } from "@noquitlingo/api";
 import {
   removeAudiobookBackgroundTask,
   upsertAudiobookBackgroundTask,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 

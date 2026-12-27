@@ -1,4 +1,4 @@
-"""Add first-party browser extension authorization.
+"""Add first-party browser extension pairing and revocable sessions.
 
 Revision ID: f1a7c8e90b24
 Revises: a15b923de567

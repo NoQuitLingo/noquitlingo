@@ -1,7 +1,7 @@
 import {
   subscribeApiMutations,
   type LocalSourceLibrarySource,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
 import {

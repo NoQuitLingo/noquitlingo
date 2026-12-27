@@ -13,9 +13,9 @@ from fastapi import Response
 from fastapi.concurrency import run_in_threadpool
 
 LOCAL_RETENTION_HEADERS = (
-    "X-Lumora-Local-Retention",
-    "X-Lumora-Content-Key",
-    "X-Lumora-Content-Revision",
+    "X-NoQuitLingo-Local-Retention",
+    "X-NoQuitLingo-Content-Key",
+    "X-NoQuitLingo-Content-Revision",
 )
 
 
@@ -37,10 +37,10 @@ def local_retention_headers(*, key: str, revision: str) -> dict[str, str]:
         raise ValueError("Invalid local content identity")
     return {
         "Cache-Control": "private, max-age=0",
-        "Vary": "Authorization, X-Lumora-Local-Profile-ID, X-Lumora-Delivery-Capability, Accept-Encoding, X-Lumora-Accept-Delivery",
-        "X-Lumora-Local-Retention": "v1",
-        "X-Lumora-Content-Key": key,
-        "X-Lumora-Content-Revision": revision,
+        "Vary": "Authorization, X-NoQuitLingo-Local-Profile-ID, X-NoQuitLingo-Delivery-Capability, Accept-Encoding, X-NoQuitLingo-Accept-Delivery",
+        "X-NoQuitLingo-Local-Retention": "v1",
+        "X-NoQuitLingo-Content-Key": key,
+        "X-NoQuitLingo-Content-Revision": revision,
     }
 
 

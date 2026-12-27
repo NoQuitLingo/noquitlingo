@@ -15,18 +15,18 @@ import {
   filterNavigationContinueItems,
   filterNavigationSummary,
   isNavigationCollectionEnabled,
-} from "@lumoralingo/shared/feature-release";
+} from "@noquitlingo/shared/feature-release";
 import { useBetaFeaturesEnabled } from "../hooks/useFeatureEnabled";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useAnalyticsStoppingPoint } from "../telemetry/useActiveLearning";
-import { subscribeContentUploadBatchCompletions } from "@lumoralingo/api";
+import { subscribeContentUploadBatchCompletions } from "@noquitlingo/api";
 import { HomePreviewCard } from "./navDashboard/HomePreviewCard";
 import "../components/ui/navigationEntrance.css";
 import {
   useCacheAdmission,
   useNavigationReadModel,
   useStablePreviewSources,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   BookOpen,
   Download,
@@ -46,6 +46,7 @@ import {
   getWebClientCache,
   getWebClientReadQueryClient,
 } from "../lib/webClientCache";
+import { includeDeviceLocalAudiobooks } from "../utils/desktopCapabilities";
 import { isDesktopRuntime } from "../utils/desktopBridge";
 import { getRuntimeOrigin } from "../utils/runtimeOrigin";
 import { parseEpubItemIdFromSourceId } from "../utils/epubSourceId";
@@ -295,7 +296,7 @@ function HomeDashboard() {
     queryClient: getWebClientReadQueryClient(),
     request: authFetch,
     locale,
-    includeDeviceLocal: isDesktopRuntime(),
+    includeDeviceLocal: includeDeviceLocalAudiobooks(),
     previewLimit: HOME_COLLECTION_PREVIEW_LIMIT,
   });
   const { continued, summary } = navigation.data;
@@ -893,7 +894,7 @@ function HomeDashboard() {
                   ? "flex min-h-full max-w-7xl items-center py-8"
                   : `max-w-6xl pb-12 pt-8 ${
                       isNoHistoryHomeState
-                        ? "lg:min-h-[calc(100dvh-9rem-var(--lumoralingo-titlebar-height,0px))]"
+                        ? "lg:min-h-[calc(100dvh-9rem-var(--noquitlingo-titlebar-height,0px))]"
                         : ""
                     }`
               }`}

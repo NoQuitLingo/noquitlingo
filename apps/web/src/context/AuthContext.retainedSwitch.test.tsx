@@ -6,11 +6,11 @@ import {
   authService,
   nextCapabilityRequestId,
   type VerifiedUserAdmission,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   bindClientPolicyAdmission,
   ensureClientCapabilities,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import { getWebClientCache } from "../lib/webClientCache";
 import { getCurrentUserWithAdmission } from "../api/auth";
 import { AuthProvider, useAuth } from "./AuthContext";
@@ -56,7 +56,7 @@ vi.mock("./DesktopRuntimeContext", () => ({
 }));
 vi.mock("../lib/webClientCache", async () => {
   const { ClientReadCache, createMemoryCacheStorage } =
-    await import("@lumoralingo/shared/client-cache");
+    await import("@noquitlingo/shared/client-cache");
   const cache = new ClientReadCache(createMemoryCacheStorage());
   return { getWebClientCache: () => cache };
 });
@@ -131,24 +131,6 @@ async function startSwitch() {
   });
   return { local, cache, result, view };
 }
-
-it("does not use a saved session from another origin on the auth-only entry", async () => {
-  mocks.runtime.isDesktop = false;
-  try {
-    const view = renderHook(() => useAuth(), {
-      wrapper: ({ children }) => (
-        <AuthProvider sameOriginOnly>{children}</AuthProvider>
-      ),
-    });
-    await waitFor(() => expect(view.result.current.loading).toBe(false));
-    await act(() => view.result.current.revalidateUserProfile());
-    expect(view.result.current.isAuthenticated).toBe(false);
-    expect(mocks.getCachedCurrentUser).not.toHaveBeenCalled();
-    expect(mocks.getCurrentUser).not.toHaveBeenCalled();
-  } finally {
-    mocks.runtime.isDesktop = true;
-  }
-});
 
 it("recovers a blocked capability read only when the fresh Desktop profile arrives", async () => {
   const unbind = bindClientPolicyAdmission(getWebClientCache());

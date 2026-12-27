@@ -5,11 +5,13 @@ import {
   useCacheAdmission,
   useClientReadModel,
   type useNavigationReadModel,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
+  audiobookLibraryResource,
   CacheReadError,
   navigationSummaryResource,
-} from "@lumoralingo/shared/client-cache";
+  type NavigationPreview,
+} from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import {
   emptySourceSummary,
@@ -25,6 +27,20 @@ import { isDesktopRuntime } from "../../utils/desktopBridge";
 type SummarySection = ReturnType<
   typeof useNavigationReadModel
 >["data"]["summary"];
+
+const previewLimit = 12;
+
+function missingRemoteCover(
+  item: NavigationPreview & { audiobook_origin?: string },
+) {
+  return (
+    item.source_type === "audiobook" &&
+    item.id === `audiobook:${item.item_id}` &&
+    (item.audiobook_origin ?? "remote") === "remote" &&
+    !item.thumbnail_url &&
+    !item.cover_url
+  );
+}
 
 /** Device-only enrichment is never persisted into a backend entity. It cannot
  * delay backend metadata or survive the admission epoch that requested it. */
@@ -88,7 +104,7 @@ export function useDesktopNavigationSummary(
         : summary,
       catalog.data.items,
       {
-        previewLimit: 12,
+        previewLimit,
         sharesActiveBackend: catalog.data.sharesActiveBackend,
       },
     );
@@ -101,13 +117,79 @@ export function useDesktopNavigationSummary(
     remote.isLoading,
     full.data.value,
   ]);
+  // Home can omit artwork that the admitted audiobook catalog exposes.
+  // Read one page, never a detail per tile or a guessed cover URL.
+  const needsCovers = !!(
+    enabled &&
+    !withdrawn &&
+    value?.collections.audiobook.previews.some(missingRemoteCover)
+  );
+  const covers = useQuery(
+    {
+      queryKey: [
+        "desktop-home-audiobook-covers",
+        admission.scope,
+        admission.epoch,
+        locale,
+      ],
+      meta: clientReadQueryMeta(admission.scope, "navigation"),
+      enabled: needsCovers,
+      staleTime: 60_000,
+      gcTime: 0,
+      retry: false,
+      queryFn: async ({ signal }) => {
+        const page = await audiobookLibraryResource(authFetch, locale, {
+          limit: previewLimit,
+          offset: 0,
+        }).fetch({ signal, validators: {} });
+        if (signal.aborted || cache.getAdmission() !== admission)
+          throw new CacheReadError("obsolete");
+        if (
+          page.status !== "modified" ||
+          page.data.offset !== 0 ||
+          page.data.items.length > previewLimit
+        )
+          throw new CacheReadError("invalid-response");
+        return page.data.items.map(({ id, source_kind, cover_image_url }) => ({
+          id,
+          url: source_kind === "managed" ? cover_image_url : null,
+        }));
+      },
+    },
+    client,
+  );
+  const enriched = useMemo(() => {
+    if (!needsCovers || !value || !covers.isSuccess || !covers.data.length)
+      return value;
+    const { audiobook } = value.collections;
+    const previews = audiobook.previews.map((item) => {
+      if (!missingRemoteCover(item)) return item;
+      const matches = covers.data.filter((book) => book.id === item.item_id);
+      const url = matches.length === 1 ? matches[0].url : null;
+      return url ? { ...item, cover_url: url } : item;
+    });
+    return {
+      ...value,
+      collections: {
+        ...value.collections,
+        audiobook: { ...audiobook, previews },
+      },
+    };
+  }, [value, needsCovers, covers.data, covers.isSuccess]);
   const refresh = useCallback(async () => {
     if (!enabled) return;
-    await catalog.refetch();
+    await Promise.all([catalog.refetch(), needsCovers && covers.refetch()]);
     if (catalog.data?.items.length) await full.actions.refresh();
-  }, [enabled, catalog.refetch, catalog.data, full.actions.refresh]);
+  }, [
+    enabled,
+    catalog.refetch,
+    catalog.data,
+    full.actions.refresh,
+    needsCovers,
+    covers.refetch,
+  ]);
   return {
-    value,
+    value: enriched,
     refresh,
     deviceCatalogResolved: !enabled || catalog.isSuccess,
   };

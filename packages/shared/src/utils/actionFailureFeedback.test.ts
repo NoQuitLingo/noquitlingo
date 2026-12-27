@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createI18nRuntime } from "@lumoralingo/i18n";
+import { createI18nRuntime } from "@noquitlingo/i18n";
 
 import {
   getActionFailureDiagnostics,

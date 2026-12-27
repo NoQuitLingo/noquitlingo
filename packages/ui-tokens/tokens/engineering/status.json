@@ -3,7 +3,7 @@
     "rn": {
       "statusStyles": {
         "$extensions": {
-          "com.lumoralingo": {
+          "com.noquitlingo": {
             "visibility": "engineering",
             "role": "rn-status-style",
             "generated": false,
@@ -12,19 +12,22 @@
         },
         "neutral": {
           "border": { "$value": "{color.border.default}", "$type": "color" },
-          "background": { "$value": "{color.surface.raised}", "$type": "color" },
+          "background": {
+            "$value": "{color.surface.raised}",
+            "$type": "color"
+          },
           "text": { "$value": "{color.text.muted}", "$type": "color" }
         },
         "primary": {
           "border": {
             "$value": "{color.action.primary.bg}",
             "$type": "color",
-            "$extensions": { "lumoralingo": { "opacity": 0.25 } }
+            "$extensions": { "com.noquitlingo": { "opacity": 0.25 } }
           },
           "background": {
             "$value": "{color.action.primary.bg}",
             "$type": "color",
-            "$extensions": { "lumoralingo": { "opacity": 0.1 } }
+            "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
           },
           "text": { "$value": "{color.action.primary.bg}", "$type": "color" }
         },
@@ -32,12 +35,12 @@
           "border": {
             "$value": "{color.status.success.fg}",
             "$type": "color",
-            "$extensions": { "lumoralingo": { "opacity": 0.25 } }
+            "$extensions": { "com.noquitlingo": { "opacity": 0.25 } }
           },
           "background": {
             "$value": "{color.status.success.fg}",
             "$type": "color",
-            "$extensions": { "lumoralingo": { "opacity": 0.1 } }
+            "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
           },
           "text": { "$value": "{color.status.success.fg}", "$type": "color" }
         },
@@ -45,12 +48,12 @@
           "border": {
             "$value": "{color.status.error.fg}",
             "$type": "color",
-            "$extensions": { "lumoralingo": { "opacity": 0.25 } }
+            "$extensions": { "com.noquitlingo": { "opacity": 0.25 } }
           },
           "background": {
             "$value": "{color.status.error.fg}",
             "$type": "color",
-            "$extensions": { "lumoralingo": { "opacity": 0.1 } }
+            "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
           },
           "text": { "$value": "{color.status.error.fg}", "$type": "color" }
         },
@@ -58,12 +61,12 @@
           "border": {
             "$value": "{color.status.error.fg}",
             "$type": "color",
-            "$extensions": { "lumoralingo": { "opacity": 0.2 } }
+            "$extensions": { "com.noquitlingo": { "opacity": 0.2 } }
           },
           "background": {
             "$value": "{color.status.error.fg}",
             "$type": "color",
-            "$extensions": { "lumoralingo": { "opacity": 0.05 } }
+            "$extensions": { "com.noquitlingo": { "opacity": 0.05 } }
           },
           "text": { "$value": "{color.status.error.fg}", "$type": "color" }
         }

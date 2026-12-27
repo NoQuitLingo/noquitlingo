@@ -1,6 +1,6 @@
 import React from "react";
 import { act, render, screen } from "@testing-library/react-native";
-import type { StandaloneLookupState } from "@lumoralingo/shared";
+import type { StandaloneLookupState } from "@noquitlingo/shared";
 import { getActiveNativeNotice } from "../../components/ui/nativeNotice";
 import { StandaloneDictionaryResults } from "./StandaloneDictionaryResults";
 

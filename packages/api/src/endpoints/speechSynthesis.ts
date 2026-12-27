@@ -146,9 +146,12 @@ export function resolveSpeechSynthesisPlaybackFormat(
       pcmS16le: {
         sampleRateHz: requiredPositiveInteger(
           headers,
-          "x-lumora-audio-sample-rate-hz",
+          "x-noquitlingo-audio-sample-rate-hz",
         ),
-        channels: requiredPositiveInteger(headers, "x-lumora-audio-channels"),
+        channels: requiredPositiveInteger(
+          headers,
+          "x-noquitlingo-audio-channels",
+        ),
       },
     };
   }

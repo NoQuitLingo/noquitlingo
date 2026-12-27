@@ -51,7 +51,7 @@ const phases = new Set([
 export function parseStartupLog(text) {
   const events = [];
   for (const line of text.split("\n")) {
-    const match = line.match(/\[LumoraStartup\].*?(\{.*\})/);
+    const match = line.match(/\[NoQuitLingoStartup\].*?(\{.*\})/);
     if (!match) continue;
     try {
       const value = JSON.parse(match[1]);

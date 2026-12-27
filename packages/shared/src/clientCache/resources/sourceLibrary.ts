@@ -4,7 +4,7 @@ import type {
   LibraryCollectionAIStatus,
   SourceShelfItem,
   SourceType,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { CacheReadError } from "../errors";
 import { projectSourceOpenTarget } from "../../utils/sourceOpenTarget";
 import { fetchConditionalCacheJson } from "../conditionalJson";

@@ -7,7 +7,7 @@ import {
   prepareRecentPodcastReplayWav,
   type RecentPodcastReplay,
   type RecentPodcastReplayAudio,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export function useRecentClipReplay(
   clip: RecentPodcastReplay | null,

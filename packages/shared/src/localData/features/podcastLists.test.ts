@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiGet, apiPost, authService, podcastApi } from "@lumoralingo/api";
+import { apiGet, apiPost, authService, podcastApi } from "@noquitlingo/api";
 import { createCacheScope } from "../../clientCache/identity";
 import { ClientReadCache } from "../../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
@@ -17,8 +17,8 @@ import {
   synchronizePlaylists,
 } from "./podcastLists";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
 }));

@@ -1,9 +1,9 @@
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
-import type { ReviewWorkspaceEntry } from "@lumoralingo/api";
-import { reviewLexicalTerm } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { ReviewWorkspaceEntry } from "@noquitlingo/api";
+import { reviewLexicalTerm } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { StyledPressable as Pressable } from "../../components/ui/StyledPressable";
 import { useMobileTheme } from "../../theme/mobileThemeContext";

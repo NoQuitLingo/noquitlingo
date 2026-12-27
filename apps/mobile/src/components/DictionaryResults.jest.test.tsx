@@ -6,7 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { toDictionaryDisplayEntry } from "@lumoralingo/shared";
+import { toDictionaryDisplayEntry } from "@noquitlingo/shared";
 
 import DictionaryResults from "./DictionaryResults";
 
@@ -47,7 +47,7 @@ jest.mock("../lib/platform-init", () => ({
   getApiBaseUrl: () => "http://192.168.1.20:8000",
 }));
 
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   authService: {
     getBaseUrl: () => "http://192.168.1.20:8000",
     getAccessToken: jest.fn().mockResolvedValue("test-token"),

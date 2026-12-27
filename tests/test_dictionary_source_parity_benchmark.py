@@ -7,9 +7,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from lumoralingo_dictionary.compilers.ecdict import ECDICTCompiler
-from lumoralingo_dictionary.compilers.wiktextract import WiktextractCompiler
-from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+from noquitlingo_dictionary.compilers.ecdict import ECDICTCompiler
+from noquitlingo_dictionary.compilers.wiktextract import WiktextractCompiler
+from noquitlingo_dictionary.schemas.entry import DictionaryEntry
 
 
 def _write_ecdict_source(path: Path) -> None:

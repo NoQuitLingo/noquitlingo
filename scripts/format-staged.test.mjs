@@ -55,7 +55,7 @@ function git(repoRoot, args) {
 }
 
 function createRepo() {
-  const repoRoot = mkdtempSync(join(tmpdir(), "lumora-format-staged-"));
+  const repoRoot = mkdtempSync(join(tmpdir(), "noquitlingo-format-staged-"));
   temporaryRepos.push(repoRoot);
   git(repoRoot, ["init", "--quiet"]);
   assert.equal(
@@ -63,8 +63,8 @@ function createRepo() {
     normalizeRepoPath(repoRoot),
     "temporary Git commands must not resolve to the repository running the hook",
   );
-  git(repoRoot, ["config", "user.email", "tests@lumoralingo.local"]);
-  git(repoRoot, ["config", "user.name", "Lumora Tests"]);
+  git(repoRoot, ["config", "user.email", "tests@noquitlingo.local"]);
+  git(repoRoot, ["config", "user.name", "NoQuitLingo Tests"]);
   writeFileSync(join(repoRoot, ".prettierrc.json"), '{"endOfLine":"lf"}\n');
   return repoRoot;
 }

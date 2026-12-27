@@ -1,15 +1,15 @@
 import {
   getSemanticBackgroundTasks,
   visualActivity,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { getActivityPlatform } from "../currentActivity/platform";
 import { apiGet, apiPost, apiPut, authFetch } from "./auth";
-import { runWithRequestDeadline } from "@lumoralingo/api";
+import { runWithRequestDeadline } from "@noquitlingo/api";
 import {
   PDF_TEXT_WINDOW_LIMITS,
   type PdfLoadPolicy,
-} from "@lumoralingo/shared/pdf-reader";
-import { isExactDocumentRevision } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/pdf-reader";
+import { isExactDocumentRevision } from "@noquitlingo/shared/client-cache";
 import { readPdfWindowResponse } from "./pdfWindowResponse";
 import type { ContentOcrResponse } from "./comic";
 import {
@@ -48,7 +48,7 @@ export interface PdfTextPage {
   spans?: PdfTextSpan[];
 }
 
-export type { PdfLoadPolicy } from "@lumoralingo/shared/pdf-reader";
+export type { PdfLoadPolicy } from "@noquitlingo/shared/pdf-reader";
 
 export interface PdfBundle {
   id: string;

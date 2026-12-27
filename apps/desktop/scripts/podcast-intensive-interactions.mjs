@@ -200,7 +200,7 @@ export async function verifyPodcastIntensiveInteractions({
       let captured = false;
       for (let attempt = 0; attempt < 60; attempt += 1) {
         const state = await inspector.evaluate(() =>
-          window.lumoraContextInspector.getState(),
+          window.noQuitLingoContextInspector.getState(),
         );
         const media = state.context.ongoing.primary?.state;
         const reveal = state.context.recent.find(

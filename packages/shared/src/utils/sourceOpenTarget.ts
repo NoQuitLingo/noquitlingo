@@ -1,4 +1,4 @@
-import type { SourceOpenResponse } from "@lumoralingo/api";
+import type { SourceOpenResponse } from "@noquitlingo/api";
 
 const modes: Record<string, RegExp> = {
   reading: /^\/reading$/,

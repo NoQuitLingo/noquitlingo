@@ -3,7 +3,7 @@ import {
   normalizeTag,
   resolveContentLanguage,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 /** A selected subtitle can be in a different language from the recording.
  * Retained, untagged tracks use a bounded sample, not the UI language. */

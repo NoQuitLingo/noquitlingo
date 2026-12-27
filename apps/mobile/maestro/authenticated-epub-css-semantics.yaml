@@ -1,4 +1,4 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
@@ -8,7 +8,7 @@ appId: com.lumoralingo.practice
     visible: "Settings|Home|Review|Library"
     timeout: 30000
 
-- openLink: "lumoralingo://reading"
+- openLink: "noquitlingo://reading"
 - extendedWaitUntil:
     visible: "Mobile E2E Reading Fixture"
     timeout: 30000

@@ -3,7 +3,7 @@ import {
   getLearningActivityLevel,
   toLearningActivityMinutes,
   type LearningActivityLevel,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export interface DailyStudyItem {
   date: string;

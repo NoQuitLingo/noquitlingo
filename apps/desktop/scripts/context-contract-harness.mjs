@@ -202,10 +202,10 @@ export function createActivityContractHarness({
   let started = false;
 
   const read = () =>
-    inspector.evaluate(() => window.lumoraContextInspector.getState());
+    inspector.evaluate(() => window.noQuitLingoContextInspector.getState());
 
   const readUpdates = () =>
-    inspector.evaluate(() => window.__lumoraActivityContractUpdates ?? []);
+    inspector.evaluate(() => window.__noQuitLingoActivityContractUpdates ?? []);
 
   const writeFailureArtifacts = async (label, payload) => {
     if (!artifactDir) return;
@@ -228,16 +228,16 @@ export function createActivityContractHarness({
     async start() {
       if (started) return;
       await inspector.evaluate((maxUpdates) => {
-        window.__lumoraActivityContractUnsubscribe?.();
-        window.__lumoraActivityContractUpdates = [];
-        window.__lumoraActivityContractUnsubscribe =
-          window.lumoraContextInspector.subscribe((state) => {
-            const updates = window.__lumoraActivityContractUpdates ?? [];
+        window.__noQuitLingoActivityContractUnsubscribe?.();
+        window.__noQuitLingoActivityContractUpdates = [];
+        window.__noQuitLingoActivityContractUnsubscribe =
+          window.noQuitLingoContextInspector.subscribe((state) => {
+            const updates = window.__noQuitLingoActivityContractUpdates ?? [];
             updates.push(state);
             if (updates.length > maxUpdates) {
               updates.splice(0, updates.length - maxUpdates);
             }
-            window.__lumoraActivityContractUpdates = updates;
+            window.__noQuitLingoActivityContractUpdates = updates;
           });
       }, MAX_CAPTURED_UPDATES);
       started = true;
@@ -251,7 +251,7 @@ export function createActivityContractHarness({
       }
       const before = await read();
       await inspector.evaluate(() => {
-        window.__lumoraActivityContractUpdates = [];
+        window.__noQuitLingoActivityContractUpdates = [];
       });
       await action();
 
@@ -305,9 +305,9 @@ export function createActivityContractHarness({
       if (!started) return;
       await inspector
         .evaluate(() => {
-          window.__lumoraActivityContractUnsubscribe?.();
-          delete window.__lumoraActivityContractUnsubscribe;
-          delete window.__lumoraActivityContractUpdates;
+          window.__noQuitLingoActivityContractUnsubscribe?.();
+          delete window.__noQuitLingoActivityContractUnsubscribe;
+          delete window.__noQuitLingoActivityContractUpdates;
         })
         .catch(() => undefined);
       started = false;

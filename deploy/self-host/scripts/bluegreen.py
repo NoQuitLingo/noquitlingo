@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-side single-Gateway backend cutover. Called under lumora's lifecycle lock."""
+"""Host-side single-Gateway backend cutover. Called under noquitlingo's lifecycle lock."""
 
 from __future__ import annotations
 
@@ -117,21 +117,21 @@ class BlueGreen:
     def compose(self, release, *arguments, timeout=120):
         command = ["docker", "compose", "--project-directory", str(self.runtime)]
         user_env = read_env(self.shared / ".env")
-        guided = user_env.get("LUMORA_GUIDED_MODE") in {
+        guided = user_env.get("NOQUITLINGO_GUIDED_MODE") in {
             "automatic",
             "certificate",
             "proxy",
         }
         env = None
         if guided:
-            # The same saved bindings take precedence over shell values in lumora.
+            # The same saved bindings take precedence over shell values in noquitlingo.
             try:
                 command += ["--project-name", user_env["COMPOSE_PROJECT_NAME"]]
                 env = {
                     key: user_env[key]
                     for key in (
-                        "LUMORA_GUIDED_PUBLISH",
-                        "LUMORA_GUIDED_AUTHORITY",
+                        "NOQUITLINGO_GUIDED_PUBLISH",
+                        "NOQUITLINGO_GUIDED_AUTHORITY",
                         "HTTPS_PORT",
                         "HTTPS_SERVER_NAME",
                         "TLS_CERTS_PATH",
@@ -320,7 +320,7 @@ done"""
             ]
         )
         return any(
-            line.strip().lower() == "x-lumora-instance: " + state["new_instance"]
+            line.strip().lower() == "x-noquitlingo-instance: " + state["new_instance"]
             for line in headers.splitlines()
         )
 
@@ -344,7 +344,9 @@ done"""
 
     def begin(self, source, target, *, min_available_mb):
         if self.pending.exists():
-            raise DeploymentError("An unfinished deployment exists; run lumora drain.")
+            raise DeploymentError(
+                "An unfinished deployment exists; run noquitlingo drain."
+            )
         source, target = Path(source).resolve(), Path(target).resolve()
         for release in (source, target):
             if release.parent != (self.root / "releases").resolve():
@@ -670,7 +672,7 @@ done"""
                     pass
                 if time.monotonic() >= deadline:
                     raise DeploymentError(
-                        "Candidate is not ready; source traffic is unchanged. Inspect logs, then lumora drain."
+                        "Candidate is not ready; source traffic is unchanged. Inspect logs, then noquitlingo drain."
                     )
                 time.sleep(1)
             state["new_instance"] = candidate["instance_id"]
@@ -723,7 +725,7 @@ done"""
                             ]
                         )
                     raise DeploymentError(
-                        "Gateway destination is unverified; previous route restored when source identity is still serving. Both Apps retained; run lumora drain to retry."
+                        "Gateway destination is unverified; previous route restored when source identity is still serving. Both Apps retained; run noquitlingo drain to retry."
                     )
                 time.sleep(0.25)
             self.select(state)
@@ -758,7 +760,7 @@ done"""
                         break
                 if time.monotonic() >= deadline:
                     print(
-                        "Drain timeout: new traffic stays on the new App; old App is retained. Continue with lumora drain.",
+                        "Drain timeout: new traffic stays on the new App; old App is retained. Continue with noquitlingo drain.",
                         flush=True,
                     )
                     return False
@@ -885,7 +887,7 @@ def main():
         print(f"Blue/green deployment paused: {exc}", file=sys.stderr)
         if deployment.pending.exists():
             print(
-                "Inspect lumora status and logs; continue with lumora drain.",
+                "Inspect noquitlingo status and logs; continue with noquitlingo drain.",
                 file=sys.stderr,
             )
         return 1

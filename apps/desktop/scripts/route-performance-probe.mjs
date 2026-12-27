@@ -6,13 +6,13 @@ import { pathToFileURL } from "node:url";
 import { runDesktopRoutePerformanceProbe } from "./route-performance-probe-lib.mjs";
 
 function outputPathFor(name) {
-  const configured = process.env.LL_PERF_OUTPUT?.trim();
+  const configured = process.env.NOQUITLINGO_PERF_OUTPUT?.trim();
   if (configured) return resolve(configured);
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   const safeName = name.replace(/[^A-Za-z0-9_-]+/g, "-");
   return resolve(
     tmpdir(),
-    `lumoralingo-route-perf-${safeName}-${timestamp}.json`,
+    `noquitlingo-route-perf-${safeName}-${timestamp}.json`,
   );
 }
 

@@ -29,7 +29,7 @@ vi.mock("expo-modules-core", () => ({
   requireOptionalNativeModule: () => native,
 }));
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: {
     getSessionScope: () => state.scope,
     captureRuntimeGuard: () => {

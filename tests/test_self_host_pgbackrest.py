@@ -508,15 +508,15 @@ def test_archive_rejects_files_outside_pgdata(monkeypatch):
 
 
 def shell(tmp_path, commands):
-    source = (RUNTIME / "lumora").read_text().rsplit('\nmain "$@"', 1)[0]
+    source = (RUNTIME / "noquitlingo").read_text().rsplit('\nmain "$@"', 1)[0]
     library = tmp_path / "library"
     library.write_text(source)
     environment = {
         **os.environ,
-        "LUMORA_ROOT": str(tmp_path / "root"),
-        "LUMORA_RUNTIME_ROOT": str(RUNTIME),
-        "LUMORA_BIN_PATH": str(tmp_path / "bin/lumora"),
-        "LUMORA_CRON_ROOT": str(tmp_path / "cron"),
+        "NOQUITLINGO_ROOT": str(tmp_path / "root"),
+        "NOQUITLINGO_RUNTIME_ROOT": str(RUNTIME),
+        "NOQUITLINGO_BIN_PATH": str(tmp_path / "bin/noquitlingo"),
+        "NOQUITLINGO_CRON_ROOT": str(tmp_path / "cron"),
     }
     return subprocess.run(
         ["bash", "-c", 'source "$1"\n' + commands, "test", str(library)],
@@ -533,16 +533,16 @@ def test_restore_export_directories_are_private(tmp_path):
 umask 0022
 pgbackrest_image() { echo tools:fixture; }
 verify_backup_destination() { :; }
-env_value() { printf '%s/backups\n' "$LUMORA_ROOT"; }
+env_value() { printf '%s/backups\n' "$NOQUITLINGO_ROOT"; }
 docker() {
-  printf '%s\n' "$@" >> "$LUMORA_ROOT/docker-arguments"
+  printf '%s\n' "$@" >> "$NOQUITLINGO_ROOT/docker-arguments"
   if [[ "$*" == *'--entrypoint python3'* ]]; then
     printf '{"status":"exported"}\n'
   fi
 }
 cmd_pgbackrest_restore --set 20261111-120000F \
   --repo-target-time 2026-11-11T14:00:00Z \
-  --destination "$LUMORA_ROOT/backups/physical-exports/restore"
+  --destination "$NOQUITLINGO_ROOT/backups/physical-exports/restore"
 """,
     )
     assert result.returncode == 0, result.stderr
@@ -595,10 +595,10 @@ mkdir -p "$SHARED_ROOT"
 printf 'PGBACKREST_ENABLED=true\n' > "$RUNTIME_ENV"
 printf 'BACKUP_SCHEDULE=0 2 * * *\n' > "$USER_ENV"
 configure_backup_schedule
-cat "$LUMORA_CRON_ROOT/lumoralingo-lumoralingo"
+cat "$NOQUITLINGO_CRON_ROOT/noquitlingo-noquitlingo"
 printf 'BACKUP_SCHEDULE=disabled\n' > "$USER_ENV"
 configure_backup_schedule
-[[ ! -e "$LUMORA_CRON_ROOT/lumoralingo-lumoralingo" ]]
+[[ ! -e "$NOQUITLINGO_CRON_ROOT/noquitlingo-noquitlingo" ]]
 """,
     )
     assert result.returncode == 0, result.stderr
@@ -643,8 +643,8 @@ complete_health() { rm "$MAINTENANCE_ROOT/enabled"; }
     assert (shared / "maintenance/enabled").exists()
     assert (shared / "events").read_text() == "safety\n"
     resumed = subprocess.run(
-        ["bash", str(RUNTIME / "lumora"), "resume"],
-        env={**os.environ, "LUMORA_ROOT": str(tmp_path / "root")},
+        ["bash", str(RUNTIME / "noquitlingo"), "resume"],
+        env={**os.environ, "NOQUITLINGO_ROOT": str(tmp_path / "root")},
         capture_output=True,
         text=True,
     )
@@ -672,7 +672,7 @@ def test_configure_forwards_expiration_choice_to_private_renderer(
         tmp_path,
         r"""
 mkdir -p "$SHARED_ROOT"
-touch "$LUMORA_ROOT/s3.env" "$RUNTIME_ENV"
+touch "$NOQUITLINGO_ROOT/s3.env" "$RUNTIME_ENV"
 current_release() { echo /release; }
 bootstrap_value() { echo linux/amd64; }
 verify_image() { :; }
@@ -684,13 +684,13 @@ docker() {
     compose) printf '{}' ;;
     run)
       while [[ "$1" != --auto-expire ]]; do shift; done
-      printf '%s' "$2" > "$LUMORA_ROOT/renderer-expiration"
+      printf '%s' "$2" > "$NOQUITLINGO_ROOT/renderer-expiration"
       cat >/dev/null
       printf '{"status":"configured"}'
       ;;
   esac
 }
-cmd_pgbackrest configure --s3-env-file "$LUMORA_ROOT/s3.env" \
+cmd_pgbackrest configure --s3-env-file "$NOQUITLINGO_ROOT/s3.env" \
   --repo-path /lumoralingo/postgres-backups/fixture-12345678 \
   --image tools:fixture --image-id "sha256:$(printf 'a%.0s' {1..64})" """
         + option,
@@ -717,11 +717,11 @@ cmd_pgbackrest cleanup-begin --token "$(printf 'a%.0s' {1..64})"
     marker = root / "shared/pgbackrest/cleanup-incomplete"
     assert marker.read_text().strip() == token
     assert marker.stat().st_mode & 0o777 == 0o600
-    environment = {**os.environ, "LUMORA_ROOT": str(root)}
+    environment = {**os.environ, "NOQUITLINGO_ROOT": str(root)}
 
     def command(*arguments):
         return subprocess.run(
-            ["bash", str(RUNTIME / "lumora"), *arguments],
+            ["bash", str(RUNTIME / "noquitlingo"), *arguments],
             env=environment,
             capture_output=True,
             text=True,

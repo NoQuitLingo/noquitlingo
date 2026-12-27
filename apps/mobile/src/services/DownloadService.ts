@@ -7,21 +7,21 @@ import {
   type DownloadResumable,
   type DownloadProgressData,
 } from "expo-file-system/legacy";
-import { useDownloadStore } from "@lumoralingo/store";
-import { authService, type PodcastEpisode } from "@lumoralingo/api";
+import { useDownloadStore } from "@noquitlingo/store";
+import { authService, type PodcastEpisode } from "@noquitlingo/api";
 import {
   assertSecurePodcastAudioUrl,
   INSECURE_PODCAST_AUDIO,
   InsecurePodcastAudioError,
   isInsecurePodcastAudioError,
-} from "@lumoralingo/shared/podcast-media";
+} from "@noquitlingo/shared/podcast-media";
 import { playMobileHaptic } from "../lib/mobileHaptics";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import { message as describeMessage } from "@noquitlingo/i18n";
 import {
   podcastActivity,
   podcastTaskActivity,
   type ActivityResourceRef,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { showNativeNotice } from "../components/ui/nativeNotice";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import {

@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
   getNextClipReviewSpeed,
   type ClipReviewRate,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import {
   Bookmark,
@@ -692,7 +692,7 @@ export const FirstLearningSession: Story = {
 export const MobileFinishSheet: Story = {
   name: "5 · Mobile-width finish sheet",
   globals: {
-    viewport: { value: "lumoraMobileWeb", isRotated: false },
+    viewport: { value: "noQuitLingoMobileWeb", isRotated: false },
   },
   render: () => <ClipPlanFixture />,
 };

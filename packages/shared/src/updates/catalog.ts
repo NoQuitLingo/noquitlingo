@@ -104,8 +104,8 @@ function validateOffer(input: UpdateCheckRequest, offer: UpdateOffer) {
     invalid();
 
   const name = android
-    ? `lumoralingo-android-v${offer.version}-${offer.build}.apk`
-    : `lumoralingo-desktop-${offer.version}-win-x64.exe`;
+    ? `noquitlingo-android-v${offer.version}-${offer.build}.apk`
+    : `noquitlingo-desktop-${offer.version}-win-x64.exe`;
   const expected = android
     ? [`${name}.sha256`]
     : ["latest.yml", `${name}.blockmap`];
@@ -119,17 +119,11 @@ function validateOffer(input: UpdateCheckRequest, offer: UpdateOffer) {
 
   const tag = `${android ? "android" : "desktop"}-v${offer.version}`;
   const folder = `${input.platform}/${input.arch}/${offer.channel}/${offer.version}`;
-  const mirror = ["lumoralingo", "releases"]
-    .map(
-      (repo) =>
-        `https://github.com/lumoralingo/${repo}/releases/download/${tag}/`,
-    )
-    .find((base) => offer.installer.fallback_url === base + name);
-  if (!mirror) invalid();
+  const mirror = `https://github.com/NoQuitLingo/noquitlingo/releases/download/${tag}/`;
   for (const file of [offer.installer, ...offer.assets]) {
     if (
       !/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(file.name) ||
-      file.url !== `https://downloads.lumoralingo.com/${folder}/${file.name}` ||
+      file.url !== `https://downloads.noquitlingo.com/${folder}/${file.name}` ||
       file.fallback_url !== mirror + file.name ||
       !Number.isSafeInteger(file.size) ||
       file.size <= 0 ||

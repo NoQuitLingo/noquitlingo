@@ -1,7 +1,7 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { CheckCircle2, ChevronDown, ChevronUp, Loader2, X } from "lucide-react";
 
-import type { ReadingReviewAgendaItem } from "@lumoralingo/shared";
+import type { ReadingReviewAgendaItem } from "@noquitlingo/shared";
 import { READING_REVIEW_SIDEBAR_Z_CLASS } from "./reviewState";
 
 type ReadingContentReviewSidebarProps = {
@@ -74,7 +74,7 @@ export function ReadingContentReviewSidebar({
           isMobileOpen
             ? "translate-y-0"
             : "pointer-events-none translate-y-[calc(100%+1rem)]"
-        } lg:inset-x-auto lg:start-4 lg:end-auto lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] lg:bottom-4 lg:max-h-none lg:w-72 lg:translate-y-0 lg:rounded-2xl lg:border lg:pointer-events-auto lg:shadow-xl`}
+        } lg:inset-x-auto lg:start-4 lg:end-auto lg:top-[calc(var(--noquitlingo-titlebar-height,0px)+5rem)] lg:bottom-4 lg:max-h-none lg:w-72 lg:translate-y-0 lg:rounded-2xl lg:border lg:pointer-events-auto lg:shadow-xl`}
       >
         <div className="border-b border-border p-4">
           <div className="flex items-start justify-between gap-3">

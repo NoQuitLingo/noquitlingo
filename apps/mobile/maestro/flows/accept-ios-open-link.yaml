@@ -1,11 +1,11 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - runFlow:
     when:
       platform: iOS
-      visible: "Open in.*LumoraLingo.*"
+      visible: "Open in.*NoQuitLingo.*"
     commands:
       - tapOn:
           text: "^Open$"
           retryTapIfNoChange: true
-      - assertNotVisible: "Open in.*LumoraLingo.*"
+      - assertNotVisible: "Open in.*NoQuitLingo.*"

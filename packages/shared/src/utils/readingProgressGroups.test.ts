@@ -3,7 +3,7 @@ import type {
   ContentProgressResponse,
   ReadingProgressResolution,
   ReadingProgressResolutionRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { createCacheScope } from "../clientCache/identity";
 import { createReadingProgressBinding } from "./readingProgressBinding";
 import {
@@ -105,7 +105,7 @@ const plan = () =>
   });
 const confirmedKeys = () =>
   [...rows.keys()].filter((key) =>
-    key.startsWith("lumoralingo:content-progress-confirmed:"),
+    key.startsWith("noquitlingo:content-progress-confirmed:"),
   );
 async function replay() {
   const planned = await plan();

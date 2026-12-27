@@ -10,7 +10,7 @@ import {
 import type {
   LocalDictionaryRequest,
   LocalDictionaryResponse,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 
 const mockRequest = jest.fn(
   async (_r: LocalDictionaryRequest): Promise<LocalDictionaryResponse> => ({
@@ -86,7 +86,7 @@ jest.mock("lucide-react-native", () =>
     ].map((name) => [name, () => null]),
   ),
 );
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   authService: {
     captureLocalAdmissionGuard: () => {
       const epoch = mockAdmission.epoch;

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import { authService } from "@noquitlingo/api";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
 
 // Routing/fencing unit: the browser data composition is covered separately.
 vi.mock("../lib/webClientCache", async () => {
   const { ClientReadCache, createMemoryCacheStorage } =
-    await import("@lumoralingo/shared/client-cache");
+    await import("@noquitlingo/shared/client-cache");
   const cache = new ClientReadCache(createMemoryCacheStorage());
   return { getWebClientCache: () => cache };
 });

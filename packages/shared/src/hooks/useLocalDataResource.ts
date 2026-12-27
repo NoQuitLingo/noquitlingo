@@ -77,6 +77,7 @@ export function useLocalDataResource<T>({
   queryClient,
   enabled = true,
   synchronize = true,
+  viewOwner,
   continuityKey,
 }: {
   runtime: LocalDataRuntime;
@@ -86,6 +87,8 @@ export function useLocalDataResource<T>({
   /** false is local-only. "if-missing" waits for a successful local read and
    * starts the existing sync owner only when there is no usable saved value. */
   synchronize?: boolean | "if-missing";
+  /** Isolate a view that can read a private, non-persistable response. */
+  viewOwner?: string;
   /** Retain an admitted display while only its local window grows. Semantic
    * selection/filter changes must use a different key; scope/epoch are fenced. */
   continuityKey?: string;
@@ -113,7 +116,7 @@ export function useLocalDataResource<T>({
     epoch = admission?.epoch ?? 0;
   const client = useQueryClient(queryClient);
   const [synchronizing, setSynchronizing] = useState(false);
-  const queryKey = useMemo(
+  const savedKey = useMemo(
     () => [
       "local-data",
       scope,
@@ -127,9 +130,27 @@ export function useLocalDataResource<T>({
     const current = runtime.getAdmission();
     return current?.scope === scope && current.epoch === epoch;
   }, [runtime, scope, epoch]);
+  // A saved-only warmup can seed the first paint, but it must never own a
+  // reread of the transient window held by the foreground resource (or vice versa).
+  const queryKey = useMemo(
+    () => (viewOwner ? [...savedKey, viewOwner] : savedKey),
+    [savedKey, viewOwner],
+  );
   const query = useQuery(
     {
       queryKey,
+      ...(viewOwner
+        ? {
+            gcTime: 0,
+            initialData: () => {
+              const saved = client.getQueryState<{
+                data?: T;
+                complete: boolean;
+              }>(savedKey);
+              return saved?.status === "success" ? saved.data : undefined;
+            },
+          }
+        : {}),
       queryFn: async () => {
         if (!isCurrent()) throw new LocalDataError("retired");
         const context = await runtime.context();

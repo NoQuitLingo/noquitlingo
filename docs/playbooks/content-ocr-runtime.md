@@ -123,7 +123,7 @@ plan; this contract alone does not demonstrate Web/Mobile cache-first rendering.
 Future/advanced modes should keep the provider boundary explicit:
 
 - `cli`: external PaddleOCR CLI runtime. The backend writes a temp image, invokes `paddleocr doc_parser`, parses JSON artifacts from `--save_path`, then normalizes the output.
-- `remote_http`: deferred. Only add when LumoraLingo owns or depends on a stable OCR worker HTTP contract.
+- `remote_http`: deferred. Only add when NoQuitLingo owns or depends on a stable OCR worker HTTP contract.
 
 ## Dependency Model
 
@@ -246,7 +246,7 @@ Recommended v1 service paths:
 
 Deferred path:
 
-- LumoraLingo-maintained OCR worker image and `remote_http` provider. This adds image maintenance, health checks, model cache behavior, CUDA compatibility, API versioning, and release/rollback responsibility.
+- NoQuitLingo-maintained OCR worker image and `remote_http` provider. This adds image maintenance, health checks, model cache behavior, CUDA compatibility, API versioning, and release/rollback responsibility.
 
 ## Common Pitfalls
 

@@ -1,7 +1,7 @@
 import {
   getLocalLearningAccess,
   runWithRequestDeadline,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   prepareReadingLookups,
   prepareReadingReviewContent,

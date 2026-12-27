@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import type { AudiobookTranscriptChoicesModel } from "@lumoralingo/shared";
+import type { AudiobookTranscriptChoicesModel } from "@noquitlingo/shared";
 import { AudiobookTranscriptPicker } from "../../features/audiobook/AudiobookTranscriptPicker";
 
 type PickerData = AudiobookTranscriptChoicesModel["data"];

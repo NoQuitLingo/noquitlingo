@@ -1,4 +1,4 @@
-// Fixed identity-provider button colorways, not LumoraLingo theme colors.
+// Fixed identity-provider button colorways, not NoQuitLingo theme colors.
 // See the official branding references in README.md in this directory.
 export const providerBrandColors = {
   google: {

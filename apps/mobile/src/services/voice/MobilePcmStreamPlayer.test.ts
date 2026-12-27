@@ -22,7 +22,7 @@ const harness = vi.hoisted(() => ({
   setAudioModeAsync: vi.fn(async () => undefined),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   createPcmS16leWavHeader: vi.fn(() => new Uint8Array(44)),
 }));
 

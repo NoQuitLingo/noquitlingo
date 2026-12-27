@@ -5,7 +5,7 @@ import {
   authFetch,
   podcastApi,
   runWithRequestDeadline,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   createOfflineAudiobookBook,
   useClientReadQuery,
@@ -13,19 +13,19 @@ import {
   useAudiobookTranscriptChoices,
   useCacheAdmission,
   usePodcastSubtitleUpdates,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   cacheReadErrorForStatus,
   playerCoreResource,
-} from "@lumoralingo/shared/client-cache";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { message } from "@lumoralingo/i18n";
+} from "@noquitlingo/shared/client-cache";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { message } from "@noquitlingo/i18n";
 import {
   rememberActiveAudio,
   retryActiveAudioPreparation,
   audiobookTranscriptResource,
-} from "@lumoralingo/shared/local-data";
-import { useDownloadStore } from "@lumoralingo/store";
+} from "@noquitlingo/shared/local-data";
+import { useDownloadStore } from "@noquitlingo/store";
 
 import { getScopedPodcastDownload } from "../podcast/downloadScope";
 import type { SegmentItem, UnifiedSourceType } from "./unifiedPlayerTypes";
@@ -391,6 +391,7 @@ export function useUnifiedPlayerContent({
         .map((block, index) => ({
           id: `podcast-${index}`,
           text: block.text,
+          timedSpans: "timed_spans" in block ? block.timed_spans : undefined,
           startTime: block.start_time,
           endTime: block.end_time,
           segmentIndex: index,

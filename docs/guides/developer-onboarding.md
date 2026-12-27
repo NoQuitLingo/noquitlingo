@@ -15,7 +15,7 @@ Apply the migrations, then start the API and web app:
 
 ```bash
 uv run alembic upgrade head
-pnpm turbo dev --filter=@lumoralingo/backend --filter=@lumoralingo/web
+pnpm turbo dev --filter=@noquitlingo/backend --filter=@noquitlingo/web
 ```
 
 Open the URL printed by Vite (normally `http://localhost:5173`). On Windows, `./scripts/dev.ps1` starts just the backend; use `./scripts/dev.ps1 -Https` for HTTPS.
@@ -41,13 +41,32 @@ To enable the optional pre-commit checks, run `pnpm hooks:install` once per clon
 
 ```powershell
 pnpm turbo dev
-pnpm turbo dev --filter=@lumoralingo/web
-pnpm turbo dev --filter=@lumoralingo/backend
-pnpm --filter @lumoralingo/mobile dev
+pnpm turbo dev --filter=@noquitlingo/web
+pnpm turbo dev --filter=@noquitlingo/backend
+pnpm --filter @noquitlingo/mobile dev
 pnpm dev:desktop
 pnpm test:ci
 uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
 ```
+
+## Unsigned iOS releases
+
+Run [iOS Release](../../.github/workflows/ios-release.yml) manually to rehearse a
+Release build for physical iPhones and iPads. The seven-day Actions artifact
+contains the unsigned IPA and its SHA-256 checksum. Manual runs do not publish.
+
+To publish, merge the mobile version in `apps/mobile/app.json` and its matching
+`ios` entry in [release notes](../../packages/shared/src/releaseNotes/releases.json)
+into the default branch. Push a **new** `ios-vX.Y.Z` tag at that commit. Let the
+workflow create the GitHub Release; do not create it first in the GitHub UI.
+It publishes only the IPA and checksum, without changing the latest release,
+Android or Windows updates, TestFlight, or the App Store.
+
+Verify the download with `shasum -a 256 -c noquitlingo-ios-vX.Y.Z-unsigned.ipa.sha256`
+before signing. The IPA is **not directly installable**. Sign embedded code and
+`NoQuitLingoLookup.appex` before the containing app. Both targets need compatible
+profiles for the shared App Group; the app also uses Sign in with Apple. A
+personal signing profile may not support these capabilities.
 
 ## Documentation Map
 

@@ -1,9 +1,9 @@
-import { authService, type FetchImplementation } from "@lumoralingo/api";
+import { authService, type FetchImplementation } from "@noquitlingo/api";
 import {
   CacheReadError,
   type ChapterDeliveryTransport,
   type NavigationRequest,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 async function request(
   url: string,
@@ -61,7 +61,7 @@ export const mobileChapterDelivery: ChapterDeliveryTransport = {
   edgeRequest(url, init) {
     const supplied = new Headers(init.headers);
     const headers = new Headers();
-    for (const name of ["Accept", "X-Lumora-Delivery-Capability"]) {
+    for (const name of ["Accept", "X-NoQuitLingo-Delivery-Capability"]) {
       const value = supplied.get(name);
       if (value !== null) headers.set(name, value);
     }

@@ -2,9 +2,9 @@ import {
   PAGE_PROGRESS_PREFIX,
   parsePageBookmark,
   type PageProgressStore,
-} from "@lumoralingo/shared/page-progress";
+} from "@noquitlingo/shared/page-progress";
 
-const DATABASE = "lumoralingo-page-progress";
+const DATABASE = "noquitlingo-page-progress";
 const STORE = "bookmarks";
 /** Durable business data, not the disposable client-read-cache database.
  * IndexedDB transactions serialize CAS across tabs, including HTTP origins

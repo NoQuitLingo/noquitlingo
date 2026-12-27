@@ -3,7 +3,7 @@ import {
   getBloomPalette,
   getBloomTextureSize,
   MINI_PLAYER_BLOOM_STRENGTH,
-} from "@lumoralingo/shared/mini-player-bloom";
+} from "@noquitlingo/shared/mini-player-bloom";
 
 /** Owns only GPU resources. Artwork is the already admitted/displayed DOM image:
  * no second fetch, persistent cache, or remote-image fallback is introduced. */

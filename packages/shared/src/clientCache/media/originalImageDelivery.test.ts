@@ -54,7 +54,7 @@ const descriptor = (variant = "pages/0", revision = comicRevision) => ({
 const json = (
   value: unknown,
   status = 200,
-  type = "application/vnd.lumora.delivery+json",
+  type = "application/vnd.noquitlingo.delivery+json",
 ) =>
   new Response(JSON.stringify(value), {
     status,
@@ -155,7 +155,7 @@ it.each(Object.keys(mimeBytes) as Mime[])(
           redirect: "error",
           headers: {
             Accept: "image/jpeg,image/png,image/webp",
-            "X-Lumora-Accept-Delivery": "v3",
+            "X-NoQuitLingo-Accept-Delivery": "v3",
           },
         }),
       );
@@ -186,7 +186,7 @@ it("leaves unadvertised and larger raw originals on the exact legacy request", a
   expect(received.bytes.subarray(0, 12)).toEqual(mimeBytes["image/png"]);
   expect(h.imageSession.managed).toBe(false);
   expect(h.request.mock.calls[0][0].headers).not.toHaveProperty(
-    "X-Lumora-Accept-Delivery",
+    "X-NoQuitLingo-Accept-Delivery",
   );
   expect(h.sessionRequest).not.toHaveBeenCalled();
   expect(h.edgeRequest).not.toHaveBeenCalled();
@@ -221,7 +221,7 @@ it.each(Object.keys(mimeBytes) as Mime[])(
         headers: {
           Accept: "image/jpeg,image/png,image/webp",
           "If-None-Match": `"${validator}"`,
-          "X-Lumora-Delivery-Capability": "opaque-capability",
+          "X-NoQuitLingo-Delivery-Capability": "opaque-capability",
         },
         cache: "no-store",
         redirect: "manual",
@@ -304,14 +304,14 @@ it.each([
       `${stable()}&validator=${validator}`,
       expect.objectContaining({
         headers: {
-          Accept: "application/vnd.lumora.delivery+json",
-          "X-Lumora-Accept-Delivery": "v3",
+          Accept: "application/vnd.noquitlingo.delivery+json",
+          "X-NoQuitLingo-Accept-Delivery": "v3",
         },
         redirect: "error",
       }),
     );
     expect(h.edgeRequest.mock.calls[1][1].headers).toMatchObject({
-      "X-Lumora-Delivery-Capability": "renewed",
+      "X-NoQuitLingo-Delivery-Capability": "renewed",
     });
     h.edgeRequest.mockResolvedValueOnce(
       failure(code, status, "renewal", "renew"),
@@ -621,7 +621,7 @@ it("rejects duplicate resolution JSON keys and unknown provider fields", async (
     h.request.mockResolvedValueOnce(
       new Response(text, {
         headers: {
-          "Content-Type": "application/vnd.lumora.delivery+json",
+          "Content-Type": "application/vnd.noquitlingo.delivery+json",
           "Cache-Control": "private, no-store",
         },
       }),
@@ -664,7 +664,7 @@ it.each(["descriptor", "image"])(
       headers: {
         "Content-Type":
           kind === "descriptor"
-            ? "application/vnd.lumora.delivery+json"
+            ? "application/vnd.noquitlingo.delivery+json"
             : "image/jpeg",
         "Cache-Control": "private, no-store",
         ETag: `"${validator}"`,

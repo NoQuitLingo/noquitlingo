@@ -7,7 +7,7 @@ import {
   subscribeCurrentActivity,
   type ActivityContributionV1,
   type ActivitySourceInput,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 let focused = false;
 vi.mock("expo-router", () => ({

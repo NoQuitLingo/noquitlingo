@@ -6,15 +6,15 @@ import {
   authService,
   buildPodcastFeedArtworkPath,
   type ReviewWorkspaceScope,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   getPodcastReviewClipId,
   reviewPodcastParams,
   usePodcastEpisodeReview,
   type PodcastReviewOutcome,
-} from "@lumoralingo/shared";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { mobileRoutes } from "../../../navigation/routes";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";

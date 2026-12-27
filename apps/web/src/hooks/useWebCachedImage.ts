@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { useMediaReadModel } from "@lumoralingo/shared";
+import { useMediaReadModel } from "@noquitlingo/shared";
 import {
   createMediaDescriptor,
   createPageImageDescriptor,
@@ -8,7 +8,7 @@ import {
   isManagedCoverDeliveryUrl,
   isManagedOriginalImageDeliveryUrl,
   type MediaReadResult,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { getWebMediaCache } from "../lib/webClientCache";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
 import { isOriginalImageDeliverySource } from "../utils/mediaUrl";
@@ -133,7 +133,7 @@ export function useWebCachedImage(
   }, [enabled, managedImage, originalCandidate]);
   const admission = cache.getAdmission();
   const warmCover =
-    descriptor && model.data.uri?.startsWith("lumoralingo-cover:")
+    descriptor && model.data.uri?.startsWith("noquitlingo-cover:")
       ? cache.warm.peek(descriptor)?.result
       : undefined;
   const sameCover =

@@ -1,6 +1,6 @@
-import type { AiConsentChoice } from "@lumoralingo/api";
+import type { AiConsentChoice } from "@noquitlingo/api";
 import type { AiConsentPrompt } from "../hooks/useAiPermissions";
-import type { I18nRuntime } from "@lumoralingo/i18n";
+import type { I18nRuntime } from "@noquitlingo/i18n";
 
 export function needsAiConsentReview({ attention }: AiConsentChoice) {
   return (

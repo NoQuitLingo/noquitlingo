@@ -1,12 +1,12 @@
 import {
   isLearningLanguage,
   type SourceRange,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import {
   isReadingLookupEligible,
   resolveReadingLookupSelection,
   normalizeReadingLookupText,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export interface ReadingClickElementLike {
   dataset?: Record<string, string | undefined>;

@@ -9,10 +9,10 @@ import {
 } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import { X } from "lucide-react-native";
-import { authService } from "@lumoralingo/api";
-import { message, type MessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useAuthStore } from "@lumoralingo/store";
+import { authService } from "@noquitlingo/api";
+import { message, type MessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useAuthStore } from "@noquitlingo/store";
 import { IconButton } from "../../components/ui/IconButton";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { spacingTokens } from "../../styles/tokens";

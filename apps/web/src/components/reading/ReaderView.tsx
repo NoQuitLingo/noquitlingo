@@ -15,8 +15,8 @@ import type {
   SetStateAction,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import type { MessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useScrollReaderChrome } from "../../hooks/useScrollReaderChrome";
 import { useBottomNoticeClearance } from "../../hooks/useBottomNoticeClearance";
 import { CollapsibleReaderChrome } from "./CollapsibleReaderChrome";
@@ -65,7 +65,7 @@ import {
   getAdjacentNavigableEpubTocItems,
   isSentenceStudyCapableBundle,
   type EpubTocItem,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { buildContentImageUrl } from "../../utils/mediaUrl";
 import { useReadingPageSections } from "./useReadingPageSections";
 import type { SentenceRange } from "./readingNodes";
@@ -76,7 +76,7 @@ import { ReadingFinale, ReadingFinaleFooter } from "./ReadingFinale";
 import { ReadingGuide } from "./ReadingGuide";
 import { ReadingMoreMenu } from "./ReadingMoreMenu";
 import { useDesktopReadingGuide } from "./useDesktopReadingGuide";
-import type { SourceShelfItem } from "@lumoralingo/api";
+import type { SourceShelfItem } from "@noquitlingo/api";
 
 interface SentenceItem {
   text: string;
@@ -1398,7 +1398,7 @@ const ReaderView = ({
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary font-mono selection:bg-action-primary-bg selection:text-text-inverse [--reading-more-width:13rem]">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--noquitlingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary font-mono selection:bg-action-primary-bg selection:text-text-inverse [--reading-more-width:13rem]">
       <ReadingFinale
         key={article.id}
         enabled={

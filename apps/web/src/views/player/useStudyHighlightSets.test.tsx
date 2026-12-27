@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   highlightStateApi,
   type HighlightStateResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
-import { highlightsLocalResource } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import { highlightsLocalResource } from "@noquitlingo/shared/local-data";
 import {
   createWebLocalFixture,
   type WebLocalFixture,

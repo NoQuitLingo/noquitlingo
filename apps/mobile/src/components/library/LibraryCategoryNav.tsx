@@ -1,10 +1,10 @@
 import { useCallback } from "react";
-import { featureReleaseStatus } from "@lumoralingo/shared/feature-release";
+import { featureReleaseStatus } from "@noquitlingo/shared/feature-release";
 import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
 import { I18nManager, ScrollView, View } from "react-native";
 import { ChromeText as Text } from "../ui/ChromeText";
 import { useRouter } from "expo-router";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   BookOpen,
   Headphones,

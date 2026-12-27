@@ -17,7 +17,7 @@ import {
   apiPost,
   type PodcastEpisodeProgressFilter,
   type PodcastRecordInput,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   usePodcastFavoriteIdsReadModel,
   usePodcastFavoritesReadModel,

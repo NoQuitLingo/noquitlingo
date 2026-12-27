@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
-import type { AudiobookChapter } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { AudiobookChapter } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { audiobookPlaybackService } from "../../../services/AudiobookPlaybackService";
 import { mobileAudioOwnership } from "../../../services/MobileAudioOwnership";
 import { reportAudiobookPlaybackFailure } from "../audiobookPlayerActions";
@@ -40,7 +40,8 @@ export function AudiobookPlaybackChaptersSheet({
   if (!book || book.id !== bookId || !currentTrackId) return null;
 
   const selectChapter = async (chapter: AudiobookChapter) => {
-    if (closing || selecting.current || chapter.availability !== "available") return;
+    if (closing || selecting.current || chapter.availability !== "available")
+      return;
     const generation = mobileAudioOwnership.getSnapshot()?.generation;
     const isCurrent = () =>
       mounted.current &&

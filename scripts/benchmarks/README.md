@@ -13,7 +13,7 @@ the ignored `.local/benchmarks/` directory. Do not add them to this directory.
 
 `epub-reference` builds three deterministic ledgers for each checksum-unique
 EPUB: the original linear-spine source, the DOM prepared by Calibre's viewer
-pipeline, and the current Lumora parser projection. It then reports text/order,
+pipeline, and the current NoQuitLingo parser projection. It then reports text/order,
 structural-semantic, resource, logical-unit coverage, and sentence-projection
 gaps separately. Screenshots are not used as an acceptance oracle.
 
@@ -50,14 +50,14 @@ Useful options:
 - `--assert-gates` makes every selected execution/fidelity/production-projection failure return non-zero.
 - `--baseline-run <RUN_DIRECTORY>` compares the selected checksums with an
   archived reference run. Matching baseline exceptions remain expected; any
-  new source, Calibre, Lumora projection, index, category, or resource
+  new source, Calibre, NoQuitLingo projection, index, category, or resource
   regression returns non-zero.
 - `--measure-candidate-resources` requires exactly one selected checksum and
   measures a production `EpubIndexCandidate` in a dedicated fresh process.
 - `--force` intentionally bypasses exact-run reuse.
 
 The report has independent `execution_status`, `fidelity_status`, and production
-projection evidence. In addition to Calibre/source structure, the Lumora ledger
+projection evidence. In addition to Calibre/source structure, the NoQuitLingo ledger
 records retained/projected image provenance, identity-neutral block/article/index
 hashes, ordered indexed-text and image hashes, legacy migration evidence,
 category labels, the canonical production index-candidate count, and source

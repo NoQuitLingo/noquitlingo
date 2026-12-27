@@ -1,10 +1,10 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   CacheReadError,
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BrowserRouter } from "react-router-dom";
@@ -31,8 +31,8 @@ const fixture = vi.hoisted(() => ({
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => fixture.cache,
 }));
-vi.mock("@lumoralingo/shared", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/shared")>()),
+vi.mock("@noquitlingo/shared", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/shared")>()),
   loadSentenceStudyContent: fixture.load,
   reopenContinueBook: fixture.reopen,
 }));

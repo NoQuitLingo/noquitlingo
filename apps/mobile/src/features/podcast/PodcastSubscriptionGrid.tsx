@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Platform, useWindowDimensions, View } from "react-native";
 import { LegendList, type LegendListProps } from "@legendapp/list/react-native";
-import type { PodcastFeed } from "@lumoralingo/api";
+import type { PodcastFeed } from "@noquitlingo/api";
 
 import { useLegendCoverGrid } from "../../components/library/useCoverGridLayout";
 import { LibraryFeedCard } from "./PodcastCards";
@@ -34,7 +34,9 @@ export function PodcastSubscriptionGrid({
       fullPane: true,
     });
   const [firstRowsReady, setFirstRowsReady] = useState(false);
-  const rowType = rowWidth ? `${columnCount}:${Math.round(rowWidth)}` : "default";
+  const rowType = rowWidth
+    ? `${columnCount}:${Math.round(rowWidth)}`
+    : "default";
   // Keep a whole row at the width it was grouped for. Percentage-width
   // Legend cells otherwise squeeze the old columns into a newly folded pane.
   const rows = useMemo(() => {
@@ -69,7 +71,9 @@ export function PodcastSubscriptionGrid({
         keyExtractor={feedKey}
         extraData={extraData}
         renderItem={({ item, index }) => (
-          <View style={index % 2 === 0 ? { paddingEnd: 4 } : { paddingStart: 4 }}>
+          <View
+            style={index % 2 === 0 ? { paddingEnd: 4 } : { paddingStart: 4 }}
+          >
             {card(item)}
           </View>
         )}
@@ -94,7 +98,9 @@ export function PodcastSubscriptionGrid({
       getItemType={onLayout ? () => rowType : undefined}
       extraData={extraData}
       renderItem={({ item: row }) => (
-        <View style={{ flexDirection: "row", gap: COLUMN_GAP, width: rowWidth }}>
+        <View
+          style={{ flexDirection: "row", gap: COLUMN_GAP, width: rowWidth }}
+        >
           {row.map((item) => (
             <View key={item.id} style={{ flex: 1, minWidth: 0 }}>
               {card(item)}

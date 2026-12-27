@@ -1,5 +1,5 @@
 {
-  "name": "@lumoralingo/web",
+  "name": "@noquitlingo/web",
   "private": true,
   "version": "1.0.0",
   "license": "AGPL-3.0-only",
@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "dev:https": "vite --mode https",
-    "build": "vite build && node ./scripts/check-pdf-worker-bundle.mjs && vite build --config vite.extension-auth.config.js",
+    "build": "vite build && node ./scripts/check-pdf-worker-bundle.mjs",
     "test": "node ../../scripts/run-vitest.mjs run",
     "test:ui": "node ../../scripts/run-vitest.mjs run --config vitest.ui.config.ts",
     "test:e2e": "node ../../scripts/run-playwright.mjs test",
@@ -29,13 +29,13 @@
     "storybook:capture:running": "node ./scripts/capture-storybook.mjs"
   },
   "dependencies": {
-    "@lumoralingo/language-core": "workspace:*",
+    "@noquitlingo/language-core": "workspace:*",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@floating-ui/react-dom": "^2.1.9",
-    "@lumoralingo/i18n": "workspace:*",
-    "@lumoralingo/ui-tokens": "workspace:^",
+    "@noquitlingo/i18n": "workspace:*",
+    "@noquitlingo/ui-tokens": "workspace:^",
     "@mediabunny/aac-encoder": "1.55.2",
     "@noble/hashes": "2.3.0",
     "canvas-confetti": "1.9.4",
@@ -56,8 +56,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@lumoralingo/api": "workspace:*",
-    "@lumoralingo/shared": "workspace:*",
+    "@noquitlingo/api": "workspace:*",
+    "@noquitlingo/shared": "workspace:*",
     "@playwright/test": "1.62.1",
     "@storybook/addon-a11y": "10.6.2",
     "@storybook/addon-docs": "10.6.2",

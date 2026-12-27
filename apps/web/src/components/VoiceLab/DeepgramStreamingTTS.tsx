@@ -3,8 +3,8 @@ import {
   message as describeMessage,
   type MessageDescriptor,
   type MessageKey,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { Card, Button, Tag, Select } from "../ui";
 import { Play } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";

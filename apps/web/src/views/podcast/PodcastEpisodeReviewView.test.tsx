@@ -12,9 +12,9 @@ import { getAutoplaySignalKey } from "./podcastReviewAutoplay";
 // Preview-only SSR chrome, not a learning/session restoration fixture.
 vi.mock("../../lib/webClientCache", async () => {
   const { ClientReadCache, createMemoryCacheStorage } =
-    await import("@lumoralingo/shared/client-cache");
+    await import("@noquitlingo/shared/client-cache");
   const { createClientReadQueryClient } =
-    await import("@lumoralingo/shared/client-cache/react-query");
+    await import("@noquitlingo/shared/client-cache/react-query");
   const cache = new ClientReadCache(createMemoryCacheStorage());
   const queries = createClientReadQueryClient(cache);
   return {

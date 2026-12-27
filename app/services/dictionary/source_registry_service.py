@@ -12,13 +12,13 @@ from app.services.dictionary.remote_query_service import (
     lookup_language_query,
     validate_remote_dictionary_response,
 )
-from lumoralingo_dictionary.artifacts import (
+from noquitlingo_dictionary.artifacts import (
     DictionarySourceNotFoundError,
     DictionarySourceRegistry,
     parse_source_concurrency_limits,
 )
-from lumoralingo_dictionary.artifacts.reader import normalize_resource_path
-from lumoralingo_dictionary.schemas.artifact import (
+from noquitlingo_dictionary.artifacts.reader import normalize_resource_path
+from noquitlingo_dictionary.schemas.artifact import (
     DictionaryHtmlLookupResponse,
     DictionaryLookupResponse,
     DictionaryResourceLookupResponse,

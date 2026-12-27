@@ -10,8 +10,8 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { ChevronLeft, RefreshCw, Send, Trash2 } from "lucide-react-native";
-import { analyticsApi, type AnalyticsEventRecord } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { analyticsApi, type AnalyticsEventRecord } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   clearAnalyticsTrackerDebugState,
   flushAnalyticsTrackerNow,

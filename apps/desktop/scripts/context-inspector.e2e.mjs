@@ -177,7 +177,7 @@ async function waitForInspectorState(inspector, matches, timeoutMs = 5_000) {
   const deadline = Date.now() + timeoutMs;
   do {
     const state = await inspector.evaluate(() =>
-      window.lumoraContextInspector.getState(),
+      window.noQuitLingoContextInspector.getState(),
     );
     if (matches(state) === true) return state;
     await new Promise((done) => setTimeout(done, 50));
@@ -188,7 +188,7 @@ async function waitForInspectorState(inspector, matches, timeoutMs = 5_000) {
 async function run() {
   const server = await startFixtureServer();
   const userDataDir = mkdtempSync(
-    join(tmpdir(), "lumoralingo-context-inspector-e2e-"),
+    join(tmpdir(), "noquitlingo-context-inspector-e2e-"),
   );
   writeFileSync(
     join(userDataDir, "desktop-settings.json"),
@@ -212,15 +212,16 @@ async function run() {
       ],
       env: {
         ...process.env,
-        LUMORALINGO_DESKTOP_WEB_URL: BASE_URL,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_TRAY: "false",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "false",
-        LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+        NOQUITLINGO_DESKTOP_WEB_URL: BASE_URL,
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "false",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "false",
+        NOQUITLINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });
 
@@ -234,13 +235,16 @@ async function run() {
       { timeout: 30_000 },
     );
     await inspector.waitForFunction(
-      () => Boolean(window.lumoraContextInspector),
+      () => Boolean(window.noQuitLingoContextInspector),
       undefined,
       { timeout: 30_000 },
     );
     assert.equal(
-      (await inspector.evaluate(() => window.lumoraContextInspector.getState()))
-        .uiLocale,
+      (
+        await inspector.evaluate(() =>
+          window.noQuitLingoContextInspector.getState(),
+        )
+      ).uiLocale,
       "zh-CN",
       "initial Inspector IPC state must include the same resolved locale as subscription updates",
     );
@@ -265,7 +269,7 @@ async function run() {
 
     assert.equal(
       await main.evaluate(() =>
-        window.lumoraDesktop.getActivityCaptureEnabled(),
+        window.noQuitLingoDesktop.getActivityCaptureEnabled(),
       ),
       true,
       "environment opt-in should enable Context capture",
@@ -343,9 +347,9 @@ async function run() {
       join(desktopRoot, "out", "preload", "contextInspector.js"),
       "utf8",
     );
-    assert.match(inspectorPreload, /lumoraContextInspector/);
+    assert.match(inspectorPreload, /noQuitLingoContextInspector/);
     assert.equal(
-      inspectorPreload.includes("lumoraDesktop"),
+      inspectorPreload.includes("noQuitLingoDesktop"),
       false,
       "dedicated Inspector preload must not contain the main Desktop bridge",
     );
@@ -408,8 +412,8 @@ async function run() {
 
     const rendererAudit = await inspector.evaluate(() => ({
       hasNodeRequire: typeof require !== "undefined",
-      hasMainBridge: typeof window.lumoraDesktop !== "undefined",
-      inspectorApiKeys: Object.keys(window.lumoraContextInspector).sort(),
+      hasMainBridge: typeof window.noQuitLingoDesktop !== "undefined",
+      inspectorApiKeys: Object.keys(window.noQuitLingoContextInspector).sort(),
       defaultBubbleHidden: document.querySelector("#bubble")?.hidden,
       hasSeparateDragHandle: Boolean(document.querySelector(".drag-handle")),
       lumenIsDragSurface: document
@@ -550,13 +554,13 @@ async function run() {
     const heldWindowBounds = await readInspectorBounds();
     const heldStageBounds = await readDragStageBounds();
     const heldCursorPoint = await inspector.evaluate(() =>
-      window.lumoraContextInspector.getCursorScreenPoint(),
+      window.noQuitLingoContextInspector.getCursorScreenPoint(),
     );
     await inspector.waitForTimeout(750);
     const stationaryWindowBounds = await readInspectorBounds();
     const stationaryStageBounds = await readDragStageBounds();
     const stationaryCursorPoint = await inspector.evaluate(() =>
-      window.lumoraContextInspector.getCursorScreenPoint(),
+      window.noQuitLingoContextInspector.getCursorScreenPoint(),
     );
     assert.deepEqual(
       stationaryWindowBounds,
@@ -733,7 +737,7 @@ async function run() {
 
     const publish = (payload) =>
       main.evaluate((nextFrame) => {
-        window.lumoraDesktop.publishActivityFrame(nextFrame);
+        window.noQuitLingoDesktop.publishActivityFrame(nextFrame);
       }, payload);
     const route = routeSource();
     const media = mediaSource();
@@ -806,7 +810,7 @@ async function run() {
     });
 
     const derivedState = await inspector.evaluate(() =>
-      window.lumoraContextInspector.getState(),
+      window.noQuitLingoContextInspector.getState(),
     );
     assert.equal(
       Object.hasOwn(derivedState, "narrationHistory"),
@@ -954,7 +958,7 @@ async function run() {
       );
     }
 
-    const screenshotPath = process.env.LUMORALINGO_CONTEXT_INSPECTOR_SCREENSHOT;
+    const screenshotPath = process.env.NOQUITLINGO_CONTEXT_INSPECTOR_SCREENSHOT;
     if (screenshotPath) {
       await inspector.screenshot({
         path: resolve(screenshotPath),
@@ -968,7 +972,7 @@ async function run() {
       { timeout: 10_000 },
     );
 
-    await inspector.evaluate(() => window.lumoraContextInspector.close());
+    await inspector.evaluate(() => window.noQuitLingoContextInspector.close());
     assert.equal(
       await electronApp.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()
@@ -1028,7 +1032,9 @@ async function run() {
     );
     assert.equal(
       (
-        await inspector.evaluate(() => window.lumoraContextInspector.getState())
+        await inspector.evaluate(() =>
+          window.noQuitLingoContextInspector.getState(),
+        )
       ).context.recent.find((item) => item.type === "media.segment_repeated.v1")
         ?.payload?.count,
       3,

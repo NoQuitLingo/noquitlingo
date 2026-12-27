@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'expo.modules.noquitlingonativetabs'
+version = '0.1.0'
+android {
+  namespace 'expo.modules.noquitlingonativetabs'
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+  // Both native image owners consume the same generated original-motion table.
+  sourceSets {
+    main.assets.srcDir '../../noquitlingo-tab-icons/assets'
+  }
+}
+dependencies {
+  implementation 'com.facebook.react:react-android'
+  implementation project(':expo-android-glass-view')
+}

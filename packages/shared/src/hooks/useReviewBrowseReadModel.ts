@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   getLocalPodcastClipAccess,
@@ -7,7 +7,7 @@ import {
   type ReviewWorkspaceTask,
   type ReviewWorkspaceScope,
   type ReviewWorkspaceView,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import {
@@ -103,7 +103,7 @@ export function useReviewBrowseWarmup({
   browseView?: "units" | "books";
   readingBrowseView?: "units" | "books";
 }) {
-  const options = { cache, queryClient, active: false };
+  const options = { cache, queryClient, active: "warmup" as const };
   const readingSources = useReviewBrowseReadModel({
     ...options,
     view: "sources",
@@ -135,7 +135,7 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
   view,
   scope,
   enabled = true,
-  active = true,
+  active: mode = true,
   pageSize = view === "sources"
     ? 8
     : view === "units" || view === "books"
@@ -148,9 +148,11 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
   view: V;
   scope: ReviewWorkspaceScope;
   enabled?: boolean;
-  active?: boolean;
+  active?: boolean | "warmup";
   pageSize?: number;
 }) {
+  const active = mode === true;
+  const owner = useId();
   const admission = useCacheAdmission(cache);
   const scopeKey = reviewWorkspacePath(view, scope, null, pageSize);
   const identity = JSON.stringify([scopeKey, admission.scope, admission.epoch]);
@@ -163,6 +165,7 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
   );
   const model = useLocalResourceModel(cache, resource, enabled, queryClient, {
     synchronize: active,
+    viewOwner: mode === "warmup" ? undefined : owner,
     // Keep admitted rows while a larger window is read. Semantic selections
     // get a different resource ID; account/epoch fences remain in the hook.
     continuityKey: resource.id,

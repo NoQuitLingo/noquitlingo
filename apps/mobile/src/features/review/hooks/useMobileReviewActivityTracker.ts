@@ -5,8 +5,8 @@ import {
   ReviewActivityTracker,
   type ReviewActivityFlushReason,
   type ReviewActivityItem,
-} from "@lumoralingo/shared";
-import { createReviewActivityWriter } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared";
+import { createReviewActivityWriter } from "@noquitlingo/shared/local-data";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 
 interface UseMobileReviewActivityTrackerOptions {

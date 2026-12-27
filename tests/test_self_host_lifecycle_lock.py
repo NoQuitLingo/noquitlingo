@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 
-LUMORA = Path("deploy/self-host/lumora").resolve()
+NOQUITLINGO = Path("deploy/self-host/noquitlingo").resolve()
 
 
 def _wait_until_locked(lock_path: Path) -> None:
@@ -53,7 +53,7 @@ def _wait_until_locked(lock_path: Path) -> None:
 def test_mutating_command_refuses_when_lifecycle_lock_is_held(
     tmp_path: Path, arguments: tuple[str, ...]
 ) -> None:
-    root = tmp_path / "lumora"
+    root = tmp_path / "noquitlingo"
     root.mkdir()
     lock_path = root / ".lifecycle.lock"
     # A probe may briefly acquire the lock before the holder is scheduled.
@@ -64,11 +64,11 @@ def test_mutating_command_refuses_when_lifecycle_lock_is_held(
 
         env = {
             **os.environ,
-            "LUMORA_ROOT": str(root),
-            "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
+            "NOQUITLINGO_ROOT": str(root),
+            "NOQUITLINGO_BIN_PATH": str(tmp_path / "bin" / "noquitlingo"),
         }
         result = subprocess.run(
-            ["bash", str(LUMORA), *arguments],
+            ["bash", str(NOQUITLINGO), *arguments],
             env=env,
             check=False,
             capture_output=True,
@@ -76,7 +76,9 @@ def test_mutating_command_refuses_when_lifecycle_lock_is_held(
         )
 
         assert result.returncode == 1
-        assert "Another lumora lifecycle command is already running" in result.stderr
+        assert (
+            "Another noquitlingo lifecycle command is already running" in result.stderr
+        )
         assert not (root / "shared/maintenance/enabled").exists()
     finally:
         holder.terminate()
@@ -88,15 +90,15 @@ def test_mutating_command_refuses_when_lifecycle_lock_is_held(
     reason="Self-host lifecycle locking runs on Linux hosts with flock.",
 )
 def test_scheduled_online_backup_skips_busy_lifecycle_lock(tmp_path: Path) -> None:
-    root = tmp_path / "lumora"
+    root = tmp_path / "noquitlingo"
     root.mkdir()
     lock_path = root / ".lifecycle.lock"
     holder = subprocess.Popen(["flock", str(lock_path), "sleep", "30"])
     try:
         _wait_until_locked(lock_path)
         result = subprocess.run(
-            ["bash", str(LUMORA), "pgbackrest", "backup", "--scheduled"],
-            env={**os.environ, "LUMORA_ROOT": str(root)},
+            ["bash", str(NOQUITLINGO), "pgbackrest", "backup", "--scheduled"],
+            env={**os.environ, "NOQUITLINGO_ROOT": str(root)},
             capture_output=True,
             text=True,
             check=False,
@@ -113,7 +115,7 @@ def test_scheduled_online_backup_skips_busy_lifecycle_lock(tmp_path: Path) -> No
     reason="Self-host lifecycle locking runs on Linux hosts with flock.",
 )
 def test_tls_reload_waits_for_active_lifecycle_command(tmp_path: Path) -> None:
-    root = tmp_path / "lumora"
+    root = tmp_path / "noquitlingo"
     root.mkdir()
     lock_path = root / ".lifecycle.lock"
     holder = subprocess.Popen(["flock", str(lock_path), "sleep", "1"])
@@ -121,11 +123,11 @@ def test_tls_reload_waits_for_active_lifecycle_command(tmp_path: Path) -> None:
         _wait_until_locked(lock_path)
         started = time.monotonic()
         result = subprocess.run(
-            ["bash", str(LUMORA), "reload-tls"],
+            ["bash", str(NOQUITLINGO), "reload-tls"],
             env={
                 **os.environ,
-                "LUMORA_ROOT": str(root),
-                "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
+                "NOQUITLINGO_ROOT": str(root),
+                "NOQUITLINGO_BIN_PATH": str(tmp_path / "bin" / "noquitlingo"),
             },
             check=False,
             capture_output=True,

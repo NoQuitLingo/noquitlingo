@@ -22,13 +22,13 @@ import {
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
-import { useSavedVoiceHistory, useCacheAdmission } from "@lumoralingo/shared";
-import { authService } from "@lumoralingo/api";
+import { useSavedVoiceHistory, useCacheAdmission } from "@noquitlingo/shared";
+import { authService } from "@noquitlingo/api";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
-import { openVoiceHistory } from "@lumoralingo/shared/local-data";
+import { openVoiceHistory } from "@noquitlingo/shared/local-data";
 
 import type { RealtimeVoiceAudioSession } from "../../../services/voice/RealtimeVoiceAudioSession";
 import {

@@ -6,14 +6,14 @@ Connected Desktop discovers providers on its selected backend and opens the syst
 
 ## 1. Prepare one backend per environment
 
-Use a public HTTPS origin with no path or trailing slash (for example, `https://app.example.com`). For Web, serve the SPA and `/api` there, including direct loads of `/login`. For Connected Desktop, allow the renderer origin in the backend's `CORS_ALLOWED_ORIGINS`, as for email/password sign-in. The packaged renderer uses `http://127.0.0.1:8000` by default. The callbacks must accept public requests at their configured paths and preserve Apple’s form POST body. Exclude callback query strings, form bodies, and authorization headers from access logs. The supplied gateway logs `$uri` without the query string.
+Use a public HTTPS origin with no path or trailing slash (for example, `https://app.example.com`). For Web, serve the SPA and `/api` there, including direct loads of `/login`. For a separate browser SPA, allow its exact origin in the backend's `CORS_ALLOWED_ORIGINS`. Connected Desktop sends sign-in requests through its native transport; do not add the packaged renderer to the browser allowlist for those requests. The callbacks must accept public requests at their configured paths and preserve Apple’s form POST body. Exclude callback query strings, form bodies, and authorization headers from access logs. The supplied gateway logs `$uri` without the query string.
 
 Place the following on the **backend** (`.env` or your service’s secret store), not in Vite, Expo public variables, or the client build. Leave unused provider fields blank. Put `AUTH_SOCIAL_ALLOW_REGISTRATION=true` **and** `ALLOW_REGISTRATION=true` on a test deployment to provision first-time provider accounts. In production this is an explicit policy choice: provider-verified signup is separate from the password-signup Turnstile flow. Turning either flag off leaves returning provider users able to sign in. Accounts are identified by the provider’s stable subject, not by email; a collision with an existing account requires signing in the original way. There is no automatic linking or merge. In [invite-only Mobile beta](user-administration.md#invite-only-mobile-beta) mode, leave `ALLOW_REGISTRATION=false` and enable `AUTH_SOCIAL_ALLOW_REGISTRATION` only to let invited testers create provider accounts; returning sign-in needs neither signup flag.
 
 ```dotenv
 AUTH_SOCIAL_PUBLIC_ORIGIN=https://app.example.com
 AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN=
-AUTH_SOCIAL_MOBILE_SCHEME=lumoralingo
+AUTH_SOCIAL_MOBILE_SCHEME=noquitlingo
 AUTH_SOCIAL_ALLOW_REGISTRATION=false
 AUTH_SOCIAL_GOOGLE_CLIENT_ID=
 AUTH_SOCIAL_GOOGLE_CLIENT_SECRET=''
@@ -31,7 +31,7 @@ Generate `AUTH_SOCIAL_TOKEN_KEY` once for any enabled provider. It encrypts brow
 uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-The mobile scheme must match the installed build (`lumoralingo` for the normal build; for an isolated variant, check `pnpm --dir apps/mobile exec expo config --type public` with that variant’s environment). Do not point a publicly authorized client at a local or ephemeral callback. Use separate provider credentials and a stable HTTPS hostname for staging when possible.
+The mobile scheme must match the installed build (`noquitlingo` for the normal build; for an isolated variant, check `pnpm --dir apps/mobile exec expo config --type public` with that variant’s environment). Do not point a publicly authorized client at a local or ephemeral callback. Use separate provider credentials and a stable HTTPS hostname for staging when possible.
 
 ## 2. Google Cloud / Google Auth Platform
 
@@ -44,8 +44,8 @@ Reference: [Google OpenID Connect](https://developers.google.com/identity/openid
 
 ## 3. Apple Developer
 
-1. Enable **Sign in with Apple** on your iOS App ID and make it the primary App ID for this group (or use your established primary app group). For the normal app the bundle ID is `com.lumoralingo.practice`; use the actual bundle ID if different. Set `AUTH_SOCIAL_APPLE_IOS_CLIENT_ID` to that ID for native iOS.
-2. To enable Web, Android, and Desktop, create a **Services ID**, turn on Sign in with Apple, and associate it with the same primary App ID. In its Web Authentication configuration, register the HTTPS domain without its scheme and the exact return URL `https://app.example.com/api/auth/social/apple/callback`. Set `AUTH_SOCIAL_APPLE_SERVICES_ID` to the Services ID. Apple’s Web callback is a form POST; Apple does not accept localhost or an IP address as this return host. Keep the iOS App ID and Services ID grouped so the same Apple account identifies the same LumoraLingo account across platforms.
+1. Enable **Sign in with Apple** on your iOS App ID and make it the primary App ID for this group (or use your established primary app group). For the normal app the bundle ID is `com.noquitlingo.practice`; use the actual bundle ID if different. Set `AUTH_SOCIAL_APPLE_IOS_CLIENT_ID` to that ID for native iOS.
+2. To enable Web, Android, and Desktop, create a **Services ID**, turn on Sign in with Apple, and associate it with the same primary App ID. In its Web Authentication configuration, register the HTTPS domain without its scheme and the exact return URL `https://app.example.com/api/auth/social/apple/callback`. Set `AUTH_SOCIAL_APPLE_SERVICES_ID` to the Services ID. Apple’s Web callback is a form POST; Apple does not accept localhost or an IP address as this return host. Keep the iOS App ID and Services ID grouped so the same Apple account identifies the same NoQuitLingo account across platforms.
 3. Create a **Sign in with Apple key** associated with the primary App ID. Set `AUTH_SOCIAL_APPLE_TEAM_ID` to your Apple Developer Team ID and `AUTH_SOCIAL_APPLE_KEY_ID` to that key’s ID. Download the `.p8` once and keep the original in a secret store. Encode the whole file (including the PEM markers) on a single line and set `AUTH_SOCIAL_APPLE_PRIVATE_KEY_B64`:
 
    ```sh
@@ -81,7 +81,7 @@ change. Use the same provider client for a given flow and environment.
   claimed with the verifier. If a mobile browser blocks the return, retry from
   the app rather than treating a closed browser as approval.
 - Build a fresh isolated profile with `EXPO_PUBLIC_API_BASE_URL` (Mobile) or
-  `VITE_LUMORALINGO_CLOUD_API_ORIGIN` (Desktop) set to the origin, without `/api`.
+  `VITE_NOQUITLINGO_CLOUD_API_ORIGIN` (Desktop) set to the origin, without `/api`.
   Keep the existing build defaults and website/extension profiles unchanged. To
   stop enrollment, remove the pilot build setting for **new** profiles. Keep both
   live origins until pilot accounts drain; do not relabel or copy their local state.
@@ -106,7 +106,7 @@ change. Use the same provider client for a given flow and environment.
    foreground can wake a pending retry. Do not replay sign-in, assume permission
    to register, or treat provider visibility as proof of authorization.
 
-3. On Mobile and Web, test a first login and a returning login after logout for each available provider. Cancel once and verify password login still works. Test an existing password account with the same email: provider sign-in must not take it over. For Apple, also test **Hide My Email** and signing into the same account on iOS and on Web or Android. On Android, tap **Return to LumoraLingo** when the browser shows the return page. For a redirect mismatch, compare the registered and deployed origins and exact callback paths; for Apple’s native sheet, check the app ID, key association, entitlement and installed provisioning profile.
+3. On Mobile and Web, test a first login and a returning login after logout for each available provider. Cancel once and verify password login still works. Test an existing password account with the same email: provider sign-in must not take it over. For Apple, also test **Hide My Email** and signing into the same account on iOS and on Web or Android. On Android, tap **Return to NoQuitLingo** when the browser shows the return page. For a redirect mismatch, compare the registered and deployed origins and exact callback paths; for Apple’s native sheet, check the app ID, key association, entitlement and installed provisioning profile.
 4. On Connected Desktop, sign in to the same account used on Mobile. Verify that a cancelled or expired attempt leaves the existing account selection intact. Expire the Desktop session and confirm that signing in again restores the same account and returns to the original screen.
 5. Delete a disposable provider account from Settings. The app asks for a fresh sign-in with the same provider account, not for a nonexistent password. Apple revocation is attempted before the stored data is purged; an unavailable revocation endpoint does not prevent deletion. Check the resulting signed-out state and verify that the old application session no longer works. Treat Apple revocation warnings as operational signals, not a reason to retain the user’s data.
 

@@ -147,7 +147,7 @@ function deliveryHarness(h: ReturnType<typeof harness>) {
       }),
       {
         headers: {
-          "Content-Type": "application/vnd.lumora.delivery+json",
+          "Content-Type": "application/vnd.noquitlingo.delivery+json",
           "Cache-Control": "private, no-store",
         },
       },
@@ -353,7 +353,7 @@ it.each(["descriptor", "image"])(
       headers: {
         "Content-Type":
           phase === "descriptor"
-            ? "application/vnd.lumora.delivery+json"
+            ? "application/vnd.noquitlingo.delivery+json"
             : "image/webp",
         "Cache-Control": "private, no-store",
         ETag: `"${"a".repeat(64)}"`,
@@ -476,9 +476,9 @@ it("keeps an admitted managed cover visible when background validation returns 5
   const d = deliveryHarness(h);
   const initial = d.image();
   initial.headers.set("Cache-Control", "private, max-age=0");
-  initial.headers.set("X-Lumora-Local-Retention", "v1");
-  initial.headers.set("X-Lumora-Content-Key", "book-cover/42/cover-thumb");
-  initial.headers.set("X-Lumora-Content-Revision", "r1");
+  initial.headers.set("X-NoQuitLingo-Local-Retention", "v1");
+  initial.headers.set("X-NoQuitLingo-Content-Key", "book-cover/42/cover-thumb");
+  initial.headers.set("X-NoQuitLingo-Content-Revision", "r1");
   d.request.mockResolvedValueOnce(initial);
   const displayed = await h.cache.read(d.media);
   let refreshed: MediaReadResult | undefined;

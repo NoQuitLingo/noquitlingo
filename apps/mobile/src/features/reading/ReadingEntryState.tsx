@@ -1,5 +1,5 @@
 import React from "react";
-import type { MessageDescriptor } from "@lumoralingo/i18n";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
 import { MobileReadingLoadState } from "./native/MobileReadingLoadState";
 
 /** Reconciliation is automatic; entry only exposes loading/access failures. */

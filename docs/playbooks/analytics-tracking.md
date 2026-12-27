@@ -58,7 +58,7 @@ transport and release-overhead qualification are separate gates; source wiring o
 an earlier successful build is not proof of their completion. No live capture
 destination is enabled.
 
-- Import through `@lumoralingo/shared/telemetry`, not the general shared barrel.
+- Import through `@noquitlingo/shared/telemetry`, not the general shared barrel.
   Vendor code is dynamically imported only after a durably saved, current grant.
 - `AnalyticsConsent` owns local installation/account/backend/reporting-destination/
   environment/policy consent. Auth/runtime admission must precede `enter`; a cached
@@ -186,7 +186,7 @@ Verification: focused real-SDK payload/lifecycle tests are in
 Web admission and Settings behavior use colocated behavior tests; the existing
 `critical-insights-settings.spec.ts` owns the actual-route unconfigured/off and
 wide/narrow reachability check. Optional capture artifacts go outside the repo
-through `LUMORA_ANALYTICS_CAPTURE_DIR`.
+through `NOQUITLINGO_ANALYTICS_CAPTURE_DIR`.
 An isolated Chromium fixture verified no pre-consent SDK download/traffic and
 allowlisted post-consent transport. A standalone Hermes compile succeeded; it is
 not proof of Metro/native fetch behavior, background playback, an installed app,

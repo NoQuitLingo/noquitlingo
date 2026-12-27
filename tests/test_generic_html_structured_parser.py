@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-from lumoralingo_dictionary.artifacts.registry import DictionarySourceRegistry
-from lumoralingo_dictionary.compilers.structured_html import (
+from noquitlingo_dictionary.artifacts.registry import DictionarySourceRegistry
+from noquitlingo_dictionary.compilers.structured_html import (
     StructuredHtmlArtifactCompiler,
 )
-from lumoralingo_dictionary.compilers.html_artifact import HtmlDictionaryRecord
-from lumoralingo_dictionary.parsers.generic_html import parse_generic_html_entry
+from noquitlingo_dictionary.compilers.html_artifact import HtmlDictionaryRecord
+from noquitlingo_dictionary.parsers.generic_html import parse_generic_html_entry
 
 
 def test_generic_html_parser_extracts_new_oxford_style_senses() -> None:

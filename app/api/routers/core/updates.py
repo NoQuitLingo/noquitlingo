@@ -21,8 +21,8 @@ def _official_catalog(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
     if (
         not settings.UPDATE_CENTER_ENABLED
-        or settings.LUMORALINGO_EMBEDDED_BACKEND
-        or settings.LUMORALINGO_LOCAL_DATABASE_PATH
+        or settings.NOQUITLINGO_EMBEDDED_BACKEND
+        or settings.NOQUITLINGO_LOCAL_DATABASE_PATH
     ):
         raise HTTPException(404, "Not found")
 

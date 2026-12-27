@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-const backendOrigin = process.env.LUMORALINGO_EPUB_CSS_E2E_BACKEND_URL;
-const email = process.env.LUMORALINGO_EPUB_CSS_E2E_EMAIL ?? "admin@test.com";
+const backendOrigin = process.env.NOQUITLINGO_EPUB_CSS_E2E_BACKEND_URL;
+const email = process.env.NOQUITLINGO_EPUB_CSS_E2E_EMAIL ?? "admin@test.com";
 const password =
-  process.env.LUMORALINGO_EPUB_CSS_E2E_PASSWORD ?? "111admin@test.com";
+  process.env.NOQUITLINGO_EPUB_CSS_E2E_PASSWORD ?? "111admin@test.com";
 
 const fixtureTitle = "Mobile E2E Reading Fixture";
 const hiddenMarkers = [
@@ -27,7 +27,7 @@ test("renders seeded EPUB CSS semantics through the real Web stack", async ({
 }, testInfo) => {
   test.skip(
     !backendOrigin,
-    "Set LUMORALINGO_EPUB_CSS_E2E_BACKEND_URL to an isolated seeded backend.",
+    "Set NOQUITLINGO_EPUB_CSS_E2E_BACKEND_URL to an isolated seeded backend.",
   );
 
   const consoleErrors: string[] = [];

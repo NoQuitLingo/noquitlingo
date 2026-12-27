@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { type PodcastPlaybackError, usePodcastStore } from "@lumoralingo/store";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import { type PodcastPlaybackError, usePodcastStore } from "@noquitlingo/store";
+import { message as describeMessage } from "@noquitlingo/i18n";
 
 import {
   confirmNativeDialog,

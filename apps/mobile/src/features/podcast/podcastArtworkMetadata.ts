@@ -2,7 +2,7 @@ import {
   buildPodcastEpisodeArtworkPath,
   type PodcastArtworkVariant,
   type PodcastEpisode,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import {

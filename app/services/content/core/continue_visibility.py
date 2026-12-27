@@ -1,13 +1,14 @@
-"""Account-owned EPUB visibility, independent of progress and settings sync."""
+"""Account-owned Continue visibility, independent of progress and settings sync."""
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import NotRequired, TypedDict
 
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.datetime_utils import utc_now
+from app.core.datetime_utils import normalize_instant_for_ordering, utc_now
 from app.db.upsert import insert_for_session, with_for_update_if_supported
 from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
 from app.models.content.continue_schemas import (
@@ -15,7 +16,11 @@ from app.models.content.continue_schemas import (
     ContinueVisibilityCommand,
     ContinueVisibilityReceipt,
 )
+from app.models.content.podcast_orm import PodcastEpisode, PodcastFeedSubscription
 from app.models.core.preferences_orm import UserPreference
+from app.services.content.audiobook.audiobook_access import (
+    indexed_audiobook_access_clause,
+)
 from app.services.content.core.library_entries import (
     active_library_entry_clause,
     imported_content_clause,
@@ -29,7 +34,8 @@ _MAX_REOPENED = 20
 
 
 class _Book(TypedDict):
-    source_item_id: int
+    source_item_id: int | None
+    dismissed_through: NotRequired[str]
     hidden_by: NotRequired[str]
     reopened_at: NotRequired[str]
 
@@ -39,13 +45,21 @@ class ContinueVisibilityState:
     revision: int = 0
     books: dict[str, _Book] = field(default_factory=dict)
 
+    def dismissed(self, card_id: str, activity: datetime | None) -> bool:
+        cutoff = self.books.get(card_id, {}).get("dismissed_through")
+        return cutoff is not None and normalize_instant_for_ordering(
+            activity
+        ) <= datetime.fromisoformat(cutoff)
+
     def public(self) -> ContinueVisibility:
+        # Only EPUB needs a client-visible token for explicit reopen. Older
+        # clients also validate every key in this map as an EPUB book ID.
         return ContinueVisibility(
             revision=self.revision,
             hidden={
                 key: book["hidden_by"]
                 for key, book in self.books.items()
-                if "hidden_by" in book
+                if "hidden_by" in book and "dismissed_through" not in book
             },
         )
 
@@ -75,15 +89,78 @@ async def _lock_preferences(db: AsyncSession, user_id: str) -> UserPreference | 
     )
 
 
-async def _admit_book(
+async def _admit_card(
     db: AsyncSession, user_id: str, source_id: str
-) -> tuple[str, int]:
+) -> tuple[str, int | None]:
+    kind, _, content_id = source_id.partition(":")
+    if not content_id.strip() or "\x00" in source_id:
+        raise HTTPException(status_code=422, detail="Invalid Continue card")
+    if kind == "podcast":
+        if (
+            not content_id.isascii()
+            or not content_id.isdecimal()
+            or content_id.startswith("0")
+            or int(content_id) >= 2**31
+        ):
+            raise HTTPException(status_code=422, detail="Invalid podcast episode")
+        episode = await db.scalar(
+            select(PodcastEpisode.id)
+            .join(
+                PodcastFeedSubscription,
+                PodcastFeedSubscription.feed_id == PodcastEpisode.feed_id,
+            )
+            .where(
+                PodcastEpisode.id == int(content_id),
+                PodcastFeedSubscription.user_id == user_id,
+            )
+        )
+        if episode is None:
+            raise HTTPException(status_code=404, detail="Podcast episode not found")
+        return source_id, None
+
+    query = (
+        select(SourceItem.id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(SourceItem.status == "active", ContentSource.status == "active")
+        .order_by(SourceItem.id)
+        .limit(1)
+    )
+    if kind == "audiobook":
+        query = query.where(
+            SourceItem.item_id == content_id, indexed_audiobook_access_clause(user_id)
+        )
+        card_id = source_id
+    else:
+        card_id, unit_id, index = _reading_target(kind, source_id)
+        query = query.join(
+            SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id
+        ).where(
+            SourceItemUnit.source_type == kind,
+            SourceItemUnit.source_id == unit_id,
+            SourceItemUnit.unit_index == index,
+            SourceItemUnit.status == "active",
+            ContentSource.source_type
+            == ("visual-reading" if kind == "comic" else "reading"),
+            imported_content_clause(),
+            active_library_entry_clause(user_id),
+        )
+
+    # Same item -> account preference lock order as Library removal. Recheck
+    # membership after the item lock: withdrawal may have won while we waited.
+    item_id = await db.scalar(with_for_update_if_supported(query, db, of=SourceItem))
+    if item_id is None or not await db.scalar(query.where(SourceItem.id == item_id)):
+        raise HTTPException(status_code=404, detail="Continue item not found")
+    return card_id, item_id
+
+
+def _reading_target(kind: str, source_id: str) -> tuple[str, str, int]:
+    if kind in {"pdf", "comic"} and source_id.count(":") == 1:
+        return source_id, f"{source_id}:0", 0
     parsed = parse_strict_source_id(source_id)
     if (
         parsed is None
         or parsed.source_type != "epub"
         or not 0 <= parsed.unit_index < 2**31
-        or "\x00" in source_id
         or parsed.unit_model_version is None
         or not parsed.item_id.strip()
         or build_epub_source_id(
@@ -95,30 +172,7 @@ async def _admit_book(
     ):
         raise HTTPException(status_code=422, detail="Invalid EPUB chapter")
 
-    # Same item -> account preference lock order as Library removal. Recheck
-    # membership after the item lock: withdrawal may have won while we waited.
-    query = (
-        select(SourceItem.id)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
-        .where(
-            SourceItemUnit.source_type == "epub",
-            SourceItemUnit.source_id == source_id,
-            SourceItemUnit.unit_index == parsed.unit_index,
-            SourceItemUnit.status == "active",
-            SourceItem.status == "active",
-            ContentSource.status == "active",
-            ContentSource.source_type == "reading",
-            imported_content_clause(),
-            active_library_entry_clause(user_id),
-        )
-        .order_by(SourceItem.id)
-        .limit(1)
-    )
-    item_id = await db.scalar(with_for_update_if_supported(query, db, of=SourceItem))
-    if item_id is None or not await db.scalar(query.where(SourceItem.id == item_id)):
-        raise HTTPException(status_code=404, detail="Reading unit not found")
-    return f"epub:{parsed.item_id}", item_id
+    return f"epub:{parsed.item_id}", source_id, parsed.unit_index
 
 
 async def apply_continue_visibility(
@@ -129,12 +183,16 @@ async def apply_continue_visibility(
         user_id=user_id,
         operation_id=command.operation_id,
         domain=_NAMESPACE,
-        payload=command.model_dump(mode="json"),
+        # Preserve the digest of EPUB commands journaled before activity_at.
+        payload=command.model_dump(
+            mode="json",
+            exclude={"activity_at"} if command.activity_at is None else set(),
+        ),
     )
     if not fresh:
         return ContinueVisibilityReceipt.model_validate(receipt.result)
 
-    book_id, item_id = await _admit_book(db, user_id, command.source_id)
+    book_id, item_id = await _admit_card(db, user_id, command.source_id)
     # Do not use default preference sync or commit an empty row mid-command.
     await db.execute(
         insert_for_session(db, UserPreference)
@@ -147,6 +205,16 @@ async def apply_continue_visibility(
     book = books.get(book_id)
     if command.action == "hide":
         books[book_id] = {"source_item_id": item_id, "hidden_by": command.operation_id}
+        if not book_id.startswith("epub:"):
+            # Dismiss the observed activity, not future listening/reading. A
+            # delayed offline hide must not roll back a newer dismissal.
+            now = utc_now()
+            through = min(command.activity_at or now, now)
+            if book and "dismissed_through" in book:
+                through = max(
+                    through, datetime.fromisoformat(book["dismissed_through"])
+                )
+            books[book_id]["dismissed_through"] = through.isoformat()
     elif book is not None and book.get("hidden_by") == command.hide_id:
         books[book_id] = {
             "source_item_id": item_id,

@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { CACHED_COVER_PROTOCOL_SCHEME } from "./mediaCacheProtocol";
 import { AUDIOBOOK_DOWNLOAD_PROTOCOL_SCHEME } from "./audiobookDownloadIpc";
 
-export const LOCAL_MEDIA_PROTOCOL_SCHEME = "lumoralingo-media";
+export const LOCAL_MEDIA_PROTOCOL_SCHEME = "noquitlingo-media";
 
 const LOCAL_MEDIA_HOST = "local-audio";
 const MAX_MEDIA_TOKENS = 128;

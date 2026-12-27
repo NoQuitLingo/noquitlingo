@@ -1,4 +1,4 @@
-import { resolveCapability } from "@lumoralingo/language-core";
+import { resolveCapability } from "@noquitlingo/language-core";
 import { onlineManager } from "@tanstack/react-query";
 import type { LookupPronunciationSource } from "../preferences/syncedPreferences";
 import { isNanoVoice, NANO_LANGUAGE } from "./nano/catalog";

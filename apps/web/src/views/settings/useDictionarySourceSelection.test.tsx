@@ -2,7 +2,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { useLayoutEffect, useRef } from "react";
-import type { DictionarySourceSummary } from "@lumoralingo/api";
+import type { DictionarySourceSummary } from "@noquitlingo/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useDictionarySourceSelection } from "./useDictionarySourceSelection";

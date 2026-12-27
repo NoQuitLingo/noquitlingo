@@ -1,4 +1,4 @@
-import type { ContentProgressResponse } from "@lumoralingo/api";
+import type { ContentProgressResponse } from "@noquitlingo/api";
 import type { ReadingProgressBinding } from "./readingProgressBinding";
 import {
   parseReadingProgressSnapshot,

@@ -11,7 +11,7 @@ def main() -> None:
 
     # An embedded backend never inherits app-managed external telemetry from
     # the launching shell or a user .env, including unfrozen sidecar runs.
-    os.environ["LUMORALINGO_EMBEDDED_BACKEND"] = "true"
+    os.environ["NOQUITLINGO_EMBEDDED_BACKEND"] = "true"
 
     if sys.argv[1:] == ["--local-recovery"]:
         import json
@@ -66,8 +66,8 @@ def main() -> None:
 
     from app.main import app as backend_app
 
-    host = os.getenv("LUMORALINGO_DESKTOP_BACKEND_HOST", "127.0.0.1")
-    port = int(os.getenv("LUMORALINGO_DESKTOP_BACKEND_PORT", "8000"))
+    host = os.getenv("NOQUITLINGO_DESKTOP_BACKEND_HOST", "127.0.0.1")
+    port = int(os.getenv("NOQUITLINGO_DESKTOP_BACKEND_PORT", "8000"))
 
     log_config = copy.deepcopy(LOGGING_CONFIG)
     log_config["formatters"]["default"]["fmt"] = (

@@ -1,4 +1,4 @@
-import { message, type MessageDescriptor } from "@lumoralingo/i18n";
+import { message, type MessageDescriptor } from "@noquitlingo/i18n";
 
 export interface VisualReaderNotice {
   message: MessageDescriptor;

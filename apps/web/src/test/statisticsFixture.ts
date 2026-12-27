@@ -1,9 +1,9 @@
-import { getCalendarDateKey, resolveTimeZone } from "@lumoralingo/i18n";
+import { getCalendarDateKey, resolveTimeZone } from "@noquitlingo/i18n";
 import {
   synchronizeStatistics,
   statisticsLocalResource,
   type DailyActivity,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import type { WebLocalFixture } from "./localDataFixture";
 
 export const statisticsZone = () => resolveTimeZone();

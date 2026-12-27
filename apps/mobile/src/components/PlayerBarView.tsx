@@ -22,7 +22,7 @@ import {
   RotateCcw,
   X,
 } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   GestureDetector,
   Pressable as GesturePressable,

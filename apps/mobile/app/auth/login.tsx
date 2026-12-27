@@ -10,12 +10,13 @@ import {
   ApiError,
   AuthRuntimeChangedError,
   AuthSessionExpiredError,
+  RequestTimeoutError,
   authService,
   SIGNUP_TERMS_VERSION,
   type SocialProvider,
-} from "@lumoralingo/api";
-import { message, type MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { message, type MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getReturningLoginBackend,
   getSignInErrorFeedback,
@@ -23,8 +24,8 @@ import {
   socialSignInErrorKey,
   type AccountRegistry,
   type LoginAccountAttempt,
-} from "@lumoralingo/shared";
-import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
+} from "@noquitlingo/shared";
+import { useAuthStore, useSettingsStore } from "@noquitlingo/store";
 
 import {
   dismissNativeNotice,
@@ -164,7 +165,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     ? authService.getBaseUrl()
     : discoveryOrigin;
   const requiredProvider = reauthenticationUser?.passwordless_provider;
-  const signInOptions = useSignInDiscovery(discoveryOrigin);
+  const signInOptions = useSignInDiscovery(discoveryOrigin, isAddAccountMode);
   const providers = requiredProvider
     ? [requiredProvider]
     : (signInOptions?.providers ?? []);
@@ -196,30 +197,24 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const requestInvitation = useSignupInvitationPrompt(
     canPromptForInvitation ? discoveryOrigin : "",
   );
-  const promptedServers = useRef(new Set<string>());
-  const enterInvitation = useCallback(async () => {
-    const code = await requestInvitation({ cancelToSignIn: true });
-    if (!code) return;
-    setInvitation(code);
-    if (signInNoticeId.current !== undefined) {
-      dismissNativeNotice(signInNoticeId.current);
-      signInNoticeId.current = undefined;
-    }
-  }, [requestInvitation, setInvitation]);
+  const enterInvitation = useCallback(
+    async (oncePerServer = false) => {
+      const code = await requestInvitation({ oncePerServer });
+      if (!code) return;
+      setInvitation(code);
+      if (signInNoticeId.current !== undefined) {
+        dismissNativeNotice(signInNoticeId.current);
+        signInNoticeId.current = undefined;
+      }
+    },
+    [requestInvitation, setInvitation],
+  );
   useFocusEffect(
     useCallback(() => {
-      if (
-        !canPromptForInvitation ||
-        isAddAccountMode ||
-        promptedServers.current.has(discoveryOrigin)
-      )
-        return;
-
-      promptedServers.current.add(discoveryOrigin);
-      if (!invitationCode) void enterInvitation();
+      if (canPromptForInvitation && !isAddAccountMode && !invitationCode)
+        void enterInvitation(true);
     }, [
       canPromptForInvitation,
-      discoveryOrigin,
       enterInvitation,
       invitationCode,
       isAddAccountMode,
@@ -473,9 +468,12 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           setError(formatMessage(feedback.messageDescriptor));
         } else {
           signInNoticeId.current = showNativeNotice({
-            message: serverUnavailable
-              ? message("auth:login.errors.serviceUnavailable")
-              : feedback.messageDescriptor,
+            message:
+              caughtError instanceof RequestTimeoutError
+                ? message("auth:login.errors.timeout")
+                : serverUnavailable
+                  ? message("auth:login.errors.serviceUnavailable")
+                  : feedback.messageDescriptor,
             tone: "warning",
             placement: "top",
             dedupeKey: "auth.sign-in.failed",

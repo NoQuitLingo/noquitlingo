@@ -14,7 +14,7 @@ import {
   MediaReadCache,
   PAGE_IMAGE_CACHE_LIMITS,
   type MediaStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { createMobileTransientCover } from "../../../lib/mobileTransientCover";
 
@@ -41,8 +41,8 @@ jest.mock("../../../lib/mobileClientCache", () => ({
 jest.mock("../../../lib/mobileImageResource", () => ({
   createMobileImageResource: (...args: [string]) => mockResource(...args),
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   authService: { getBaseUrl: () => "https://backend.test" },
 }));
 const revision = `sha256:${"a".repeat(64)}`;

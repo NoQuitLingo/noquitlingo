@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import type { PodcastClipShakeStrength } from "@lumoralingo/shared";
+import type { PodcastClipShakeStrength } from "@noquitlingo/shared";
 import { Accelerometer } from "expo-sensors";
 import { useState } from "react";
 import { AppState } from "react-native";

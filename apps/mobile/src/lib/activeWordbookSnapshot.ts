@@ -1,19 +1,19 @@
 import {
   buildEffectiveHighlightSets,
   useLocalHighlights,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   DEFAULT_LEARNING_LANGUAGE,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import {
   canChangeHighlightSnapshot,
   getLocalDataRuntime,
   highlightsLocalResource,
   type LocalDataRuntime,
-} from "@lumoralingo/shared/local-data";
-import type { HighlightStateResponse } from "@lumoralingo/api";
-import { useSettingsStore } from "@lumoralingo/store";
+} from "@noquitlingo/shared/local-data";
+import type { HighlightStateResponse } from "@noquitlingo/api";
+import { useSettingsStore } from "@noquitlingo/store";
 import { useMemo, useSyncExternalStore } from "react";
 
 const EMPTY_SNAPSHOT: HighlightStateResponse = {

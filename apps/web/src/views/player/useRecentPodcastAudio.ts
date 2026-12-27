@@ -6,7 +6,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import type { PodcastAlignmentWindow } from "@lumoralingo/shared";
+import type { PodcastAlignmentWindow } from "@noquitlingo/shared";
 import { RecentPodcastAudio } from "./recentPodcastAudio";
 import { disposePodcastPlaybackAudioGraph } from "../../context/podcast/podcastPlaybackAudioGraph";
 

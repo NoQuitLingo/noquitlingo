@@ -1,4 +1,4 @@
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import { resolvePodcastArtworkDescriptor } from "./podcastArtworkMetadata";

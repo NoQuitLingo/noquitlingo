@@ -62,8 +62,8 @@ from tests.helpers.library_runtime import library_database as shared_database  #
 
 pytestmark = pytest.mark.integration
 LIMIT = 2 * 1024**2
-ACCEPT = "X-Lumora-Accept-Delivery"
-MEDIA_TYPE = "application/vnd.lumora.delivery+json"
+ACCEPT = "X-NoQuitLingo-Accept-Delivery"
+MEDIA_TYPE = "application/vnd.noquitlingo.delivery+json"
 
 
 def server_only(rt):
@@ -513,7 +513,7 @@ async def test_negotiation_ticket_and_fallback_bind_exact_original_and_physical_
         "bytes" if packing == "whole" else "none"
     )
     assert internal["headers"]["Cache-Control"] == "private, max-age=0"
-    assert internal["headers"]["X-Lumora-Local-Retention"] == "v1"
+    assert internal["headers"]["X-NoQuitLingo-Local-Retention"] == "v1"
     assert internal["headers"]["Content-Encoding"] == "identity"
     assert internal["headers"]["X-Content-Type-Options"] == "nosniff"
     if packing != "whole":

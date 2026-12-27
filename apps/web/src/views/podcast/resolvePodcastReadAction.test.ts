@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService, podcastApi } from "@lumoralingo/api";
+import { authService, podcastApi } from "@noquitlingo/api";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 const mocks = vi.hoisted(() => ({
   ownedFile: vi.fn(),

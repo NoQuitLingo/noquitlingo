@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { ReadingTextLayout } from "@lumoralingo/shared";
+import type { ReadingTextLayout } from "@noquitlingo/shared";
 
 /** Source instructions scale with Reader fonts and never insert prose bytes. */
 export function getReadingTextStyle(

@@ -33,7 +33,7 @@ _ROUTE = re.compile(r"/[A-Za-z0-9_{}:/.-]{0,199}\Z")
 _ACCOUNT = re.compile(r"sentry-[a-f0-9]{64}\Z")
 _PURPOSE = b"lumoralingo:sentry:account:v1\0"
 _SCOPE: ContextVar[dict | None] = ContextVar("backend_error_scope", default=None)
-_MARKER = "_lumora_sentry_capture"
+_MARKER = "_noquitlingo_sentry_capture"
 
 
 @dataclass(frozen=True)
@@ -59,9 +59,9 @@ def _configuration(settings) -> tuple[str, str, str, bytes, bytes] | None:
     # Frozen execution and the unfrozen sidecar entrypoint are also hard stops.
     if (
         not settings.SENTRY_ENABLED
-        or settings.LUMORALINGO_EMBEDDED_BACKEND
-        or settings.LUMORALINGO_LOCAL_DATABASE_PATH.strip()
-        or settings.LUMORALINGO_LOCAL_PROFILE_ID.strip()
+        or settings.NOQUITLINGO_EMBEDDED_BACKEND
+        or settings.NOQUITLINGO_LOCAL_DATABASE_PATH.strip()
+        or settings.NOQUITLINGO_LOCAL_PROFILE_ID.strip()
         or getattr(sys, "frozen", False)
     ):
         return None
@@ -130,7 +130,7 @@ def _error_only_transport(inner):
 
 
 def _before_send(event, hint):
-    prepared = hint.get("_lumora_prepared_error")
+    prepared = hint.get("_noquitlingo_prepared_error")
     if not isinstance(prepared, _PreparedError) or event.get("type") is not None:
         return None
     # Rebuild rather than redact an SDK event. SDK-added contexts, server name,
@@ -335,7 +335,7 @@ def capture_backend_exception(exc: BaseException, *, scope=None) -> str | None:
         # Do not use capture_exception(): it extracts messages, source and locals.
         # No Scope or raw exception/request/attachment is supplied to the SDK.
         event_id = reporter.client.capture_event(
-            {}, hint={"_lumora_prepared_error": _PreparedError(payload)}
+            {}, hint={"_noquitlingo_prepared_error": _PreparedError(payload)}
         )
         if event_id:
             for item in chain:

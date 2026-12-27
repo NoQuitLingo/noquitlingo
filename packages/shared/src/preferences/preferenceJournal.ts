@@ -2,7 +2,7 @@ import {
   authService,
   type SyncedPreferencesPatch,
   type SyncedPreferencesSnapshot,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { StorageAdapter } from "../platform/adapter";
 import {
   buildSyncedPreferencesStorageKey,

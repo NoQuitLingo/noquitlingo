@@ -31,7 +31,7 @@ _FFMPEG_PLAYBACK_REPAIR_REQUIRED_CODE = "ffmpeg_required_for_playback_repair"
 _FFMPEG_PLAYBACK_REPAIR_REQUIRED_MESSAGE = (
     "This compressed audio has an inconsistent playback timeline or decode "
     "errors and requires FFmpeg to repair. Install FFmpeg on the machine that "
-    "owns this local audio, restart LumoraLingo, and retry transcription "
+    "owns this local audio, restart NoQuitLingo, and retry transcription "
     "(Windows: winget install --id Gyan.FFmpeg -e; "
     "Ubuntu/Debian: sudo apt install ffmpeg; macOS: brew install ffmpeg)."
 )
@@ -268,7 +268,7 @@ def probe_audio_timeline(audio_path: Path, ffmpeg: str) -> AudioTimelineProbe:
 
 
 def _repaired_destination(source_path: Path) -> Path:
-    return source_path.with_name(f"{source_path.stem}.lumora-repaired.mp3")
+    return source_path.with_name(f"{source_path.stem}.noquitlingo-repaired.mp3")
 
 
 def _raise_repair_failure(message: str) -> None:

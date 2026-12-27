@@ -4,7 +4,7 @@ import {
   getThemeDescriptor,
   type ThemeColorScheme,
   type ThemeId,
-} from "@lumoralingo/shared/theme";
+} from "@noquitlingo/shared/theme";
 
 export interface WebTheme {
   themeId: ThemeId;

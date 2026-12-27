@@ -5,8 +5,8 @@ import json
 import pytest
 import httpx
 
-from lumoralingo_dictionary.artifacts import DictionarySourceNotFoundError
-from lumoralingo_dictionary.schemas.artifact import (
+from noquitlingo_dictionary.artifacts import DictionarySourceNotFoundError
+from noquitlingo_dictionary.schemas.artifact import (
     DictionaryHtmlLookupResponse,
     DictionaryLookupResponse,
     DictionaryResourceLookupResponse,
@@ -14,7 +14,7 @@ from lumoralingo_dictionary.schemas.artifact import (
     DictionarySourceListResponse,
     DictionarySourceSummary,
 )
-from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+from noquitlingo_dictionary.schemas.entry import DictionaryEntry
 
 
 class _FakeSourceService:

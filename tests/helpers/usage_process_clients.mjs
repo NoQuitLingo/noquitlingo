@@ -97,7 +97,7 @@ async function prepare(page, client) {
   await page.goto(base + "/__usage_ready");
   if (client === "desktop") {
     const info = await page.evaluate(() =>
-      window.lumoraDesktop.getRuntimeInfo(),
+      window.noQuitLingoDesktop.getRuntimeInfo(),
     );
     assert.equal(info.backendMode, "off");
     await page.evaluate(async () => {
@@ -108,7 +108,9 @@ async function prepare(page, client) {
         cloudSyncEnabled: true,
         uiLocalePreference: "en-US",
       };
-      assertSaved(await window.lumoraDesktop.saveSettingsSnapshot(settings));
+      assertSaved(
+        await window.noQuitLingoDesktop.saveSettingsSnapshot(settings),
+      );
       localStorage.setItem("user_settings", JSON.stringify(settings));
       function assertSaved(saved) {
         if (!saved) throw new Error("Desktop settings were not saved");
@@ -251,15 +253,15 @@ try {
         PATH: "C:/Windows/System32;C:/Windows",
         TEMP: output,
         TMP: output,
-        LUMORALINGO_DESKTOP_WEB_URL: base + "/__usage_ready",
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-        LUMORALINGO_DESKTOP_TRAY: "false",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: profile,
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: profile,
+        NOQUITLINGO_DESKTOP_WEB_URL: base + "/__usage_ready",
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "false",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: profile,
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: profile,
       },
     });
     const window = await desktop.firstWindow();

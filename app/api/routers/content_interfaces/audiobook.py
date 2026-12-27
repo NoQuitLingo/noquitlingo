@@ -461,7 +461,7 @@ async def get_audiobook_library(
     )
     combined = [*local_items, *rss_items]
     response.headers["Cache-Control"] = "private, no-store"
-    response.headers["Vary"] = "Authorization, X-Lumora-Local-Profile-ID"
+    response.headers["Vary"] = "Authorization, X-NoQuitLingo-Local-Profile-ID"
     return AudiobookLibraryResponse(
         items=combined,
         total=local_total + rss_total,
@@ -734,7 +734,7 @@ async def get_audiobook_book(
 ):
     if response is not None:
         response.headers["Cache-Control"] = "private, no-store"
-        response.headers["Vary"] = "Authorization, X-Lumora-Local-Profile-ID"
+        response.headers["Vary"] = "Authorization, X-NoQuitLingo-Local-Profile-ID"
     # Imported/operator files use private entries; RSS retains subscriptions.
     user_id = _resolved_user_id(user_id)
     if is_rss_audiobook_book_id(book_id):
@@ -837,7 +837,7 @@ async def get_rss_audiobook_cover(
         media_type=mime_type,
         headers={
             "Cache-Control": "private, max-age=3600",
-            "Vary": "Authorization, X-Lumora-Local-Profile-ID",
+            "Vary": "Authorization, X-NoQuitLingo-Local-Profile-ID",
         },
     )
 
@@ -853,7 +853,7 @@ async def list_audiobooks(
         catalog, _ = await list_local_audiobooks(db, user_id=_resolved_user_id(user_id))
     if response is not None:
         response.headers["Cache-Control"] = "private, no-store"
-        response.headers["Vary"] = "Authorization, X-Lumora-Local-Profile-ID"
+        response.headers["Vary"] = "Authorization, X-NoQuitLingo-Local-Profile-ID"
     return catalog
 
 
@@ -1213,7 +1213,7 @@ async def get_tracks(
     """Read admitted track metadata from the index, not from server files."""
     if response is not None:
         response.headers["Cache-Control"] = "private, no-store"
-        response.headers["Vary"] = "Authorization, X-Lumora-Local-Profile-ID"
+        response.headers["Vary"] = "Authorization, X-NoQuitLingo-Local-Profile-ID"
     try:
         async with open_async_session(session_factory) as db:
             tracks = await get_local_audiobook_tracks(

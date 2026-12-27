@@ -147,10 +147,10 @@ describe("resolveBackendResourceUrl", () => {
 
     expect(
       resolveBackendResourceUrl(
-        "https://api.example.com/lumora/api/content/audiobook/books/rss-book/cover",
+        "https://api.example.com/noquitlingo/api/content/audiobook/books/rss-book/cover",
       ),
     ).toBe(
-      "https://api.example.com/lumora/api/content/audiobook/books/rss-book/cover?token=demo-token",
+      "https://api.example.com/noquitlingo/api/content/audiobook/books/rss-book/cover?token=demo-token",
     );
   });
 

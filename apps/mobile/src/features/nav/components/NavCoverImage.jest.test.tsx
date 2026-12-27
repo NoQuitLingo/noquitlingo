@@ -1,7 +1,7 @@
 import React from "react";
 import { Platform } from "react-native";
 import { act, render, screen } from "@testing-library/react-native";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { NavCoverAuthBoundary } from "./NavCoverAuthBoundary";
 import { ScreenContentActivityContext } from "../../../navigation/ScreenContentActivityContext";
 import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
@@ -23,7 +23,7 @@ jest.mock("expo-router", () => ({
 jest.mock("../../../lib/useActiveMobilePersistenceScopeKey", () => ({
   useActiveMobilePersistenceScopeKey: () => mockScope,
 }));
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   authService: {
     getAccessToken: jest.fn(),
     isTokenExpired: jest.fn().mockResolvedValue(false),

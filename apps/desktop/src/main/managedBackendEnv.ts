@@ -193,7 +193,7 @@ export function buildManagedBackendContentEnv(
     localDatabasePath
   ) {
     env.DATABASE_URL = buildSqliteDatabaseUrl(localDatabasePath);
-    env.LUMORALINGO_LOCAL_DATABASE_PATH = localDatabasePath;
+    env.NOQUITLINGO_LOCAL_DATABASE_PATH = localDatabasePath;
   }
 
   if (isLocalOnly) {

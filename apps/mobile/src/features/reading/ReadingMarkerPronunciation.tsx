@@ -1,5 +1,5 @@
 import { useImperativeHandle, type Ref } from "react";
-import { useSettingsStore } from "@lumoralingo/store";
+import { useSettingsStore } from "@noquitlingo/store";
 import { useLookupPronunciation } from "../../hooks/useLookupPronunciation";
 
 export function ReadingMarkerPronunciation({

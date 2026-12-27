@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
-import { apiGet, type LearningSnapshot } from "@lumoralingo/api";
+import { apiGet, type LearningSnapshot } from "@noquitlingo/api";
 import { ClientReadCache } from "../../clientCache/clientReadCache";
 import { createCacheScope } from "../../clientCache/identity";
 import { chapterContentKey } from "../../clientCache/localRetention";
@@ -19,8 +19,8 @@ import {
 } from "./reading";
 import { readingMaterialCheckpoint } from "./readingMaterial";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
 }));
 const cleanup: Array<() => void> = [];
@@ -180,12 +180,12 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           },
           {
             headers: {
-              "X-Lumora-Local-Retention": "v1",
-              "X-Lumora-Content-Key": chapterContentKey(
+              "X-NoQuitLingo-Local-Retention": "v1",
+              "X-NoQuitLingo-Content-Key": chapterContentKey(
                 sourceId,
                 includeSentences,
               ),
-              "X-Lumora-Content-Revision": revision,
+              "X-NoQuitLingo-Content-Revision": revision,
               ETag: `"${revision}"`,
               "Cache-Control": "private, max-age=0",
             },

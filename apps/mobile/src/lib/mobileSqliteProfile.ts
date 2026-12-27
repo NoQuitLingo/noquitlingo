@@ -1,7 +1,7 @@
 import type {
   CachePersistenceObservation,
   CacheSqlValue,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 export type NativeSqliteWork = "open" | "run" | "all" | "transaction" | "close";
 export type NativeSqliteProfile = {

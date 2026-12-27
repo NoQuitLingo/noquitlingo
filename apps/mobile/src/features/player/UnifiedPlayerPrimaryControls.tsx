@@ -1,5 +1,5 @@
 import { Bookmark, Flag, Scissors } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { StateTransition } from "../../components/ui/StateTransition";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { PodcastActionButton } from "../podcast/PodcastListenLayout";

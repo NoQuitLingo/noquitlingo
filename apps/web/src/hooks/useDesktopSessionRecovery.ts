@@ -1,6 +1,6 @@
 import { useCallback } from "react";
-import { authService } from "@lumoralingo/api";
-import { useReauthenticationEpisode } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import { useReauthenticationEpisode } from "@noquitlingo/shared";
 import { useLocation, useNavigate } from "react-router-dom";
 import { getAuthSessionScope } from "../api/auth";
 import { useAuth } from "../context/AuthContext";

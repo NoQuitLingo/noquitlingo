@@ -20,7 +20,7 @@ import { useReadingContentReadModel } from "../hooks/useReadingContentReadModel"
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
-const MIME = "application/vnd.lumora.chapter-delivery+json";
+const MIME = "application/vnd.noquitlingo.chapter-delivery+json";
 const revision = "a".repeat(64);
 const binding = "b".repeat(64);
 const options: ReadingCoreOptions = {
@@ -193,7 +193,7 @@ describe("chapter negotiation and projection", () => {
       Array.from(bytes(core())),
     );
     expect(h.request.mock.calls[0][1].headers).toHaveProperty(
-      "X-Lumora-Accept-Delivery",
+      "X-NoQuitLingo-Accept-Delivery",
       "v3",
     );
     expect(createCacheKey(h.resource)).toBe(
@@ -220,7 +220,7 @@ describe("chapter negotiation and projection", () => {
       Object.assign(init.headers, {
         Authorization: "session-bearer",
         Cookie: "session-cookie",
-        "X-Lumora-Local-Profile": "scope",
+        "X-NoQuitLingo-Local-Profile": "scope",
       });
       return initial;
     });
@@ -240,7 +240,7 @@ describe("chapter negotiation and projection", () => {
       signal: expect.any(AbortSignal),
       headers: {
         Accept: "application/json",
-        "X-Lumora-Delivery-Capability": "opaque-flight-capability",
+        "X-NoQuitLingo-Delivery-Capability": "opaque-flight-capability",
       },
       cache: "no-store",
       credentials: "omit",
@@ -312,7 +312,7 @@ describe("chapter negotiation and projection", () => {
       if (!conditional) expect(h.request.mock.calls[1][1].headers).toEqual({});
       else
         expect(h.request.mock.calls[0][1].headers).not.toHaveProperty(
-          "X-Lumora-Accept-Delivery",
+          "X-NoQuitLingo-Accept-Delivery",
         );
       expect(h.edgeRequest).not.toHaveBeenCalled();
     },
@@ -835,12 +835,12 @@ describe("finite recovery", () => {
         descriptor().server.url,
         {
           signal: expect.any(AbortSignal),
-          headers: { Accept: MIME, "X-Lumora-Accept-Delivery": "v3" },
+          headers: { Accept: MIME, "X-NoQuitLingo-Accept-Delivery": "v3" },
         },
       ]);
       expect(h.edgeRequest.mock.calls[1][1].headers).toEqual({
         Accept: "application/json",
-        "X-Lumora-Delivery-Capability": "renewed-capability",
+        "X-NoQuitLingo-Delivery-Capability": "renewed-capability",
       });
       expect(h.request.mock.calls[0][1].signal).toBe(
         h.edgeRequest.mock.calls[1][1].signal,
@@ -1518,7 +1518,7 @@ describe("public Reading owners", () => {
         url.includes("/reading/state?"),
       );
       expect(stateCall?.[1].headers).not.toHaveProperty(
-        "X-Lumora-Accept-Delivery",
+        "X-NoQuitLingo-Accept-Delivery",
       );
       expect(h.edgeRequest).toHaveBeenCalledOnce();
     } finally {
@@ -1634,7 +1634,7 @@ it.each([8192, 32 * 1024])(
     await h.read();
     expect(h.edgeRequest.mock.calls[0][0]).toBe(d.read.url);
     expect(h.edgeRequest.mock.calls[0][1].headers).toMatchObject({
-      "X-Lumora-Delivery-Capability": d.read.capability,
+      "X-NoQuitLingo-Delivery-Capability": d.read.capability,
     });
   },
 );

@@ -2,7 +2,7 @@ import {
   DEFAULT_LEARNING_LANGUAGE,
   isLearningLanguage,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { authFetch, authService } from "../auth";
 
 export interface HighlightEntries {

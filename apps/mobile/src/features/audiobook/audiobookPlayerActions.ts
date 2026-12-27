@@ -1,4 +1,4 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { audiobookPlaybackService } from "../../services/AudiobookPlaybackService";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";

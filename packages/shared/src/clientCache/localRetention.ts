@@ -68,7 +68,7 @@ export function readContentRetention(
     previous?: LocalContentRetention;
   },
 ): LocalContentRetention | undefined {
-  const marker = headers.get("X-Lumora-Local-Retention");
+  const marker = headers.get("X-NoQuitLingo-Local-Retention");
   if (marker === null) return undefined; // Old/unapproved responses stay temporary.
   const directives = (headers.get("Cache-Control") ?? "")
     .toLowerCase()
@@ -76,8 +76,8 @@ export function readContentRetention(
     .map((s) => s.trim());
   const item = {
     kind: "revision" as const,
-    key: headers.get("X-Lumora-Content-Key"),
-    revision: headers.get("X-Lumora-Content-Revision"),
+    key: headers.get("X-NoQuitLingo-Content-Key"),
+    revision: headers.get("X-NoQuitLingo-Content-Revision"),
     etag: headers.get("ETag"),
   };
   if (

@@ -10,7 +10,7 @@ const { api } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({ userSettingsApi: api }));
+vi.mock("@noquitlingo/api", () => ({ userSettingsApi: api }));
 
 import {
   deleteWordbook,

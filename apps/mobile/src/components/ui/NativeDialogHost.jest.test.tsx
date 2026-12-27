@@ -1,6 +1,6 @@
 import React from "react";
 import { AppState, type AppStateStatus } from "react-native";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import {
   act,
   fireEvent,
@@ -8,6 +8,15 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
+
+// Exercise the owner through the RN presenter; Expo's Jest views omit native text and actions.
+jest.mock("./ConfirmationSheet", () =>
+  jest.requireActual("./ConfirmationSheet.tsx"),
+);
+jest.mock(
+  "react-native-safe-area-context",
+  () => require("react-native-safe-area-context/jest/mock").default,
+);
 
 jest.mock("./NativeDialogRenderer", () => {
   const { Pressable, Text, View } = jest.requireActual("react-native");
@@ -44,6 +53,7 @@ jest.mock("./NativeDialogRenderer", () => {
   };
 });
 
+import { ConfirmationSheet } from "./ConfirmationSheet";
 import { NativeDialogHost } from "./NativeDialogHost";
 import {
   confirmNativeDialog,
@@ -97,12 +107,22 @@ describe("NativeDialogHost", () => {
     expect(screen.queryByTestId("native-dialog-overlay")).toBeNull();
 
     act(() => {
-      void confirmNativeDialog({ title: "Remove item?" });
+      void confirmNativeDialog({
+        title: "Remove item?",
+        role: "destructive",
+        coverUri: "file:///cover.jpg",
+        coverFallbackUris: ["file:///fallback.jpg"],
+      });
     });
 
     const overlay = screen.getByTestId("native-dialog-overlay");
     expect(overlay).toHaveStyle({ position: "absolute" });
     expect(screen.getByText("Remove item?")).toBeVisible();
+    expect(screen.UNSAFE_getByType(ConfirmationSheet).props).toMatchObject({
+      destructive: true,
+      cover: { uri: "file:///cover.jpg" },
+      coverFallbackUris: ["file:///fallback.jpg"],
+    });
   });
 
   it("localizes the default confirmation label at presentation time", () => {

@@ -1,12 +1,12 @@
 import { expect, type Page } from "@playwright/test";
-import type { CacheEntry } from "@lumoralingo/shared/client-cache";
+import type { CacheEntry } from "@noquitlingo/shared/client-cache";
 
 /** Observe optional persistence, without creating or changing the app's cache. */
 export async function readPersistedClientCacheEntries(
   page: Page,
 ): Promise<CacheEntry[]> {
   return page.evaluate(async () => {
-    const name = "lumoralingo-client-read-cache";
+    const name = "noquitlingo-client-read-cache";
     if (!(await indexedDB.databases()).some((db) => db.name === name))
       return [];
     const db = await new Promise<IDBDatabase>((resolve, reject) => {

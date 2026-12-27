@@ -1,8 +1,8 @@
-import { materialLanguage } from "@lumoralingo/language-core";
+import { materialLanguage } from "@noquitlingo/language-core";
 import {
   getEpubClientReaderMode,
   type EpubClientReaderMode,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type { ContentBlock } from "../content/types";
 
 type WebReaderModeInput = {

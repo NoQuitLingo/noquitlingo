@@ -3,14 +3,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ClientReadCache } from "@lumoralingo/shared/client-cache";
-import { bindLocalDataRuntime } from "@lumoralingo/shared/local-data";
+import type { ClientReadCache } from "@noquitlingo/shared/client-cache";
+import { bindLocalDataRuntime } from "@noquitlingo/shared/local-data";
 import { createLocalSqliteFixture } from "../../../../packages/shared/src/localData/testing/sqliteFixture";
 
 /** Native UI tests retain the actual SQL records across a connection/runtime reopen.
  * Reachability and preparation are explicit application-owner inputs, not tab state. */
 export async function createMobileLocalFixture(cache: ClientReadCache) {
-  const directory = mkdtempSync(join(tmpdir(), "lumora-mobile-local-"));
+  const directory = mkdtempSync(join(tmpdir(), "noquitlingo-mobile-local-"));
   const filename = join(directory, "business.sqlite");
   let database = await createLocalSqliteFixture(filename);
   let runtime = bindLocalDataRuntime(cache, async () => database.storage);

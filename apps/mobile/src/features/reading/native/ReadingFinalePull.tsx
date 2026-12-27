@@ -5,7 +5,7 @@ import Animated, {
   useAnimatedStyle,
   type SharedValue,
 } from "react-native-reanimated";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";

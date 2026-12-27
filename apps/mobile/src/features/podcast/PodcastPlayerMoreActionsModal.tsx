@@ -8,9 +8,12 @@ import {
   View,
 } from "react-native";
 import { Download, ListPlus, MoreHorizontal, X } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
-import { modalSupportedOrientations, useModalInsets } from "../../components/ui/modalLayout";
+import {
+  modalSupportedOrientations,
+  useModalInsets,
+} from "../../components/ui/modalLayout";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { rgbaToken } from "../../styles/tokens";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
@@ -29,7 +32,9 @@ function MoreActionsList({ children }: { children: React.ReactNode }) {
     <ScrollView bounces={false} style={{ flexGrow: 0, flexShrink: 1 }}>
       {actions}
     </ScrollView>
-  ) : actions;
+  ) : (
+    actions
+  );
 }
 
 export function PodcastPlayerMoreActionsModal({

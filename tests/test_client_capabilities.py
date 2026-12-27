@@ -126,8 +126,8 @@ def test_private_operator_snapshot(app, monkeypatch, relay, beta, version):
 def test_local_and_verification_only_access_cannot_be_combined(app, monkeypatch):
     monkeypatch.setattr(settings, "AUTH_EMAIL_VERIFICATION_ENABLED", True)
     monkeypatch.setattr(settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db")
-    monkeypatch.setattr(settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db")
-    monkeypatch.setattr(settings, "LUMORALINGO_LOCAL_PROFILE_ID", "owner")
+    monkeypatch.setattr(settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", "local.db")
+    monkeypatch.setattr(settings, "NOQUITLINGO_LOCAL_PROFILE_ID", "owner")
     monkeypatch.setattr(settings, "PODCAST_MOBILE_TRANSCRIPTION_INPUT", "publisher_url")
     monkeypatch.setattr(
         settings, "PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR", "server"

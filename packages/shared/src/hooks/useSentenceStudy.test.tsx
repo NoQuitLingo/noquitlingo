@@ -62,8 +62,8 @@ const { readingApi, sentenceStudyApi, contentProgressApi, apiPost, apiGet } =
     apiGet: vi.fn(),
   }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   readingApi,
   sentenceStudyApi,
   contentProgressApi,
@@ -315,8 +315,8 @@ describe("useSentenceStudy content progress", () => {
       is_complete: false,
     });
     const actual =
-      await vi.importActual<typeof import("@lumoralingo/api")>(
-        "@lumoralingo/api",
+      await vi.importActual<typeof import("@noquitlingo/api")>(
+        "@noquitlingo/api",
       );
     sentenceStudyApi.recordLearning.mockImplementation(
       actual.sentenceStudyApi.recordLearning,
@@ -623,8 +623,8 @@ describe("useSentenceStudy content progress", () => {
       await mount();
     }
     const actual =
-      await vi.importActual<typeof import("@lumoralingo/api")>(
-        "@lumoralingo/api",
+      await vi.importActual<typeof import("@noquitlingo/api")>(
+        "@noquitlingo/api",
       );
     sentenceStudyApi.getProgress.mockImplementation(
       actual.sentenceStudyApi.getProgress,

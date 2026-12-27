@@ -3,7 +3,7 @@ import ExpoModulesCore
 
 public final class AssistantAudioModule: Module {
   public func definition() -> ModuleDefinition {
-    Name("LumoraAssistantAudio")
+    Name("NoQuitLingoAssistantAudio")
     Class(AssistantCall.self) {
       Constructor { AssistantCall() }
       AsyncFunction("prepare") { (call: AssistantCall) in try call.prepare() }
@@ -26,7 +26,7 @@ public final class AssistantAudioModule: Module {
 
 // One owner for the entire connected call. Preparing output never accesses an input node.
 private final class AssistantCall: SharedObject {
-  let queue = DispatchQueue(label: "app.lumoralingo.assistant.audio")
+  let queue = DispatchQueue(label: "app.noquitlingo.assistant.audio")
   lazy var output = CallPlayback(queue: queue) { [weak self] epoch, frames, playing in
     self?.emit(event: "playback", payload: ["epoch": epoch, "frames": frames, "playing": playing])
   }
@@ -160,7 +160,7 @@ private final class AssistantCall: SharedObject {
     if let packetMs {
       // An AVAudioNode tap can hold ~100 ms even when asked for fewer frames.
       let format = input.outputFormat(forBus: 0)
-      guard let buffer = LLMicrophoneBuffer(format: format) else { throw CallError.inputUnavailable }
+      guard let buffer = NQLMicrophoneBuffer(format: format) else { throw CallError.inputUnavailable }
       let sink = buffer.makeSink()
       graph.attach(sink)
       graph.connect(input, to: sink, format: nil)

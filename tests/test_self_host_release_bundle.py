@@ -142,7 +142,7 @@ def test_self_host_https_overlay_terminates_tls_at_the_gateway() -> None:
         in https_services["gateway"]["volumes"]
     )
 
-    cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
+    cli = (SELF_HOST_ROOT / "noquitlingo").read_text(encoding="utf-8")
     assert "source shared/.env" not in cli
     assert "compose.https.yml" in cli
     assert "USE_HTTPS must be true or false." in cli
@@ -164,7 +164,7 @@ def test_self_host_dictionary_is_optional_and_read_only() -> None:
 
 
 def test_self_host_cli_uses_manifest_with_optional_local_image_archive() -> None:
-    cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
+    cli = (SELF_HOST_ROOT / "noquitlingo").read_text(encoding="utf-8")
 
     assert "docker load" in cli
     assert "--image-archive" in cli
@@ -183,7 +183,7 @@ def test_self_host_cli_uses_manifest_with_optional_local_image_archive() -> None
 
 def test_postgres_initialization_does_not_bind_release_files() -> None:
     compose = COMPOSE_PATH.read_text(encoding="utf-8")
-    cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
+    cli = (SELF_HOST_ROOT / "noquitlingo").read_text(encoding="utf-8")
 
     assert "./postgres/init.sql" not in compose
     assert "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" in cli
@@ -204,7 +204,10 @@ def test_self_host_volume_override_uses_external_volumes() -> None:
         "tls-certificates",
         "database-backups",
     }
-    assert all(volume["external"] is True for volume in override["volumes"].values())
+    for name, volume in override["volumes"].items():
+        variable = name.upper().replace("-", "_") + "_VOLUME"
+        assert volume["external"] is True
+        assert volume["name"] == f"${{{variable}:-noquitlingo-{name}}}"
     assert set(override["services"]["app"]["volumes"]) == {
         "app-data:/var/lib/lumoralingo",
         "app-logs:/app/logs",
@@ -305,7 +308,7 @@ def test_gateway_serves_acme_challenges_without_stopping_runtime() -> None:
         encoding="utf-8"
     )
     acme = (gateway_root / "acme-challenge.conf").read_text(encoding="utf-8")
-    cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
+    cli = (SELF_HOST_ROOT / "noquitlingo").read_text(encoding="utf-8")
 
     assert "COPY deploy/self-host/gateway/acme-challenge.conf" in dockerfile
     assert "include /etc/nginx/includes/acme-challenge.conf;" in locations
@@ -338,7 +341,7 @@ def test_self_host_gateway_serves_baked_web_assets_without_app_proxy() -> None:
     assert dockerfile.count("FROM node:22-slim AS web-builder") == 1
     assert "AS app" in dockerfile
     assert "AS gateway" in dockerfile
-    assert "turbo build --filter=@lumoralingo/web" in dockerfile
+    assert "turbo build --filter=@noquitlingo/web" in dockerfile
     assert (
         "COPY --from=web-builder /app/apps/web/dist /usr/share/nginx/html" in dockerfile
     )
@@ -367,7 +370,7 @@ def test_gateway_dictionary_logging_is_private_without_changing_upstream_uri() -
     gateway_root = SELF_HOST_ROOT / "gateway"
     nginx = (gateway_root / "nginx.conf").read_text(encoding="utf-8")
     locations = (gateway_root / "server-locations.conf").read_text(encoding="utf-8")
-    log_format = nginx.split("log_format lumoralingo", 1)[1].split(";", 1)[0]
+    log_format = nginx.split("log_format noquitlingo", 1)[1].split(";", 1)[0]
     assert "$log_uri" in log_format and "$uri " not in log_format
     assert "map $uri $log_uri" in nginx
     assert '~^/api/dictionary(?:/|$) "/api/dictionary/{private-path}";' in nginx

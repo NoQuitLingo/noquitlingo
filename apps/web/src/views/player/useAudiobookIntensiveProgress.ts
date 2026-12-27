@@ -7,13 +7,13 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { authService } from "@lumoralingo/api";
-import { useCacheAdmission } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import { useCacheAdmission } from "@noquitlingo/shared";
 import type {
   AudiobookProgressOrigin,
   AudiobookProgressSnapshot,
   LocalAudiobookProgressRecord,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import {

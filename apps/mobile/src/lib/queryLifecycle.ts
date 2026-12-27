@@ -1,6 +1,6 @@
 import { AppState } from "react-native";
 import { focusManager, onlineManager } from "@tanstack/react-query";
-import { useAuthStore } from "@lumoralingo/store";
+import { useAuthStore } from "@noquitlingo/store";
 
 let refreshConnectivity: (() => void) | undefined;
 let wifi: AbortController | undefined;

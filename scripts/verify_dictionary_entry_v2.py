@@ -10,8 +10,8 @@ import sqlite3
 import time
 from pathlib import Path
 
-from lumoralingo_dictionary.artifacts.registry import DictionarySourceRegistry
-from lumoralingo_dictionary.artifacts.validation import HTML_SEMANTIC_SUPPLEMENT_KEY
+from noquitlingo_dictionary.artifacts.registry import DictionarySourceRegistry
+from noquitlingo_dictionary.artifacts.validation import HTML_SEMANTIC_SUPPLEMENT_KEY
 
 try:
     from scripts.validate_dictionary_artifact import (
@@ -23,8 +23,8 @@ except ModuleNotFoundError:
         _entry_resource_refs,
         _resource_path_from_url,
     )
-from lumoralingo_dictionary.schemas.artifact import DictionaryArtifactManifest
-from lumoralingo_dictionary.schemas.entry import DictionaryEntry, ENTRY_SCHEMA_VERSION
+from noquitlingo_dictionary.schemas.artifact import DictionaryArtifactManifest
+from noquitlingo_dictionary.schemas.entry import DictionaryEntry, ENTRY_SCHEMA_VERSION
 
 
 def verify_source(path: Path, *, lean: bool) -> dict:

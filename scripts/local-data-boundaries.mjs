@@ -90,8 +90,8 @@ export function inspectSource(
     for (const symbol of symbols) {
       if (
         symbol === "*" &&
-        (name.startsWith("@lumoralingo/api") ||
-          name.startsWith("@lumoralingo/shared"))
+        (name.startsWith("@noquitlingo/api") ||
+          name.startsWith("@noquitlingo/shared"))
       )
         report(node, `Unbounded namespace/default import: ${name}`);
       if (transportSymbols.has(symbol) && !allowed.includes(symbol))
@@ -103,7 +103,7 @@ export function inspectSource(
     if (name.startsWith(".")) dependencies.push(name);
     // Internal package paths are not public domain seams. Relative imports are
     // instead followed by the graph so a helper cannot hide a forbidden import.
-    if (/^@lumoralingo\/(?:api|shared)\/(?:src|dist)\//.test(name))
+    if (/^@noquitlingo\/(?:api|shared)\/(?:src|dist)\//.test(name))
       report(node, `Internal package bypass: ${name}`);
   };
   const collect = (node) => {
@@ -163,8 +163,8 @@ export function inspectSource(
       else {
         module(node, name.text);
         if (
-          name.text.startsWith("@lumoralingo/api") ||
-          name.text.startsWith("@lumoralingo/shared")
+          name.text.startsWith("@noquitlingo/api") ||
+          name.text.startsWith("@noquitlingo/shared")
         )
           report(node, "Dynamic package import bypasses the named domain seam");
       }

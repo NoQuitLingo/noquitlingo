@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -14,11 +14,11 @@ import type {
   LibraryCollectionAIPendingPreviewResponse,
   LibraryCollectionAIPreviewQuality,
   LibraryCollectionAIPreviewResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   libraryCollectionOrganizerExamples,
   pendingItemIdsFromPreview,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   ChevronDown,
   ChevronUp,

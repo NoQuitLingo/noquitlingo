@@ -16,7 +16,7 @@ const mobileRoot = path.resolve(
 describe("Metro cache file concurrency", () => {
   it("reads a warm module graph without exhausting file descriptors", async () => {
     const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "lumora-metro-cache-test-"),
+      path.join(os.tmpdir(), "noquitlingo-metro-cache-test-"),
     );
     const Store = getDefaultConfig(mobileRoot).cacheStores[0].constructor;
     const rawStore = new Store({ root });

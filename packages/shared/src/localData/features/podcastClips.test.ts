@@ -8,7 +8,7 @@ import {
   getLocalPodcastClipAccess,
   type PodcastClipPreparation,
   type PodcastClipReceipt,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { createCacheScope } from "../../clientCache/identity";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";
@@ -26,8 +26,8 @@ import {
 } from "./podcastClipAudio";
 import { readPodcastTaskStates, registerPodcastClips } from "./podcastClips";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
 }));
@@ -159,9 +159,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
               "Content-Type": "audio/mp4",
               "Content-Length": String(bytes.length),
               "Cache-Control": "private, max-age=0",
-              "X-Lumora-Local-Retention": "v1",
-              "X-Lumora-Content-Key": `podcast-review-audio/${path.split("/").at(-1)}/v1`,
-              "X-Lumora-Content-Revision": hash,
+              "X-NoQuitLingo-Local-Retention": "v1",
+              "X-NoQuitLingo-Content-Key": `podcast-review-audio/${path.split("/").at(-1)}/v1`,
+              "X-NoQuitLingo-Content-Revision": hash,
               ETag: `"${hash}"`,
             },
           }),
@@ -956,9 +956,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
                     invalid === "no-store"
                       ? "private, no-store"
                       : "private, max-age=0",
-                  "X-Lumora-Local-Retention": "v1",
-                  "X-Lumora-Content-Key": "podcast-review-audio/2/v1",
-                  "X-Lumora-Content-Revision": hash,
+                  "X-NoQuitLingo-Local-Retention": "v1",
+                  "X-NoQuitLingo-Content-Key": "podcast-review-audio/2/v1",
+                  "X-NoQuitLingo-Content-Revision": hash,
                   ETag: `"${hash}"`,
                 },
               },

@@ -3,7 +3,7 @@ import {
   type AnalyticsAdmission,
   type AnalyticsConfiguration,
   type AnalyticsStorage,
-} from "@lumoralingo/shared/telemetry";
+} from "@noquitlingo/shared/telemetry";
 
 /** Public configuration is bound to ONE full backend and deployment mode. */
 function readConfiguration(): AnalyticsConfiguration | null {

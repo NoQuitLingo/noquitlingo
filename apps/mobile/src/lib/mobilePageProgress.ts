@@ -1,7 +1,7 @@
 import {
   createPageProgressStore,
   type PageProgressStore,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { mobileStorage, mobileMMKV } from "./mmkvStorage";
 
 /** Business MMKV, deliberately outside disposable cacheDirectory SQLite stores.

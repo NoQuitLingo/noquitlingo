@@ -14,7 +14,7 @@ import {
 import type {
   ContextualLookupConversationViewModel,
   ContextualLookupStreamHandlers,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   MobileSentenceHelpPanel,
   MobileSentenceStudyHelpPanel,
@@ -30,7 +30,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { vocabularyApi, speechSynthesisApi } from "@lumoralingo/api";
+import { vocabularyApi, speechSynthesisApi } from "@noquitlingo/api";
 
 import {
   DictionaryModal,
@@ -145,8 +145,8 @@ jest.mock("../services/NanoSpeechService", () => ({
   },
 }));
 
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   speechSynthesisApi: { synthesize: jest.fn() },
   vocabularyApi: {
     getContexts: jest.fn(),

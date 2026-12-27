@@ -21,7 +21,7 @@ export const desktopNoDragRegionStyle: DragRegionStyle = {
 export function isMacDesktopShell(): boolean {
   return (
     typeof window !== "undefined" &&
-    window.lumoraDesktop?.platform === "darwin"
+    window.noQuitLingoDesktop?.platform === "darwin"
   );
 }
 
@@ -30,7 +30,7 @@ export function getDesktopWindowControls(): DesktopWindowControlsApi | null {
     return null;
   }
 
-  const desktopApi = window.lumoraDesktop;
+  const desktopApi = window.noQuitLingoDesktop;
   if (
     !desktopApi?.minimizeWindow ||
     !desktopApi.toggleMaximizeWindow ||

@@ -114,7 +114,7 @@ class DeepgramFluxTTSAdapter:
 
 
 class DeepgramFluxTTSProviderSession:
-    """A reusable Deepgram socket with one active Lumora utterance."""
+    """A reusable Deepgram socket with one active NoQuitLingo utterance."""
 
     def __init__(
         self,

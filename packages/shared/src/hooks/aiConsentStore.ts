@@ -11,7 +11,7 @@ import {
   type AiConsentChoice,
   type AiConsentFeature,
   type AiConsentRead,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { getActionFailureDiagnostics } from "../utils/actionFailureFeedback";
 import { aiPermissionsQueryKey } from "./useAiPermissions";

@@ -7,7 +7,7 @@ import {
   within,
 } from "@testing-library/react-native";
 import { FlatList } from "react-native";
-import { podcastApi } from "@lumoralingo/api";
+import { podcastApi } from "@noquitlingo/api";
 
 import {
   buildPodcastPlaybackContextFromCurrentList,
@@ -39,8 +39,8 @@ jest.mock("../../components/ui/NativeBottomSheet", () => {
   };
 });
 
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   podcastApi: {
     session: {
       getCurrentList: jest.fn(),

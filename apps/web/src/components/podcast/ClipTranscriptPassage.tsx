@@ -9,7 +9,7 @@ import {
   clipTranscriptPosition,
   splitClipTranscript,
   type ClipTimedSpans,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export function ClipTranscriptPassage({
   text,

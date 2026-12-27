@@ -2,7 +2,8 @@ import {
   podcastTaskActivity,
   type ActivityPlatform,
   type ActivityResourceRef,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
+import { isConnectedOnlyDesktop } from "../../utils/desktopCapabilities";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import {
   getDesktopRuntimeInfo,
@@ -30,9 +31,9 @@ const FFMPEG_PLAYBACK_REPAIR_REQUIRED_CODE =
 const TRANSCRIPTION_RUNTIME_UNAVAILABLE_CODE =
   "transcription_runtime_unavailable";
 const TRANSCRIPTION_RUNTIME_UNAVAILABLE_MESSAGE =
-  "Local transcription isn't installed on this device. Install the local ASR dependencies or configure a transcription worker, restart LumoraLingo, and retry.";
+  "Local transcription isn't installed on this device. Install the local ASR dependencies or configure a transcription worker, restart NoQuitLingo, and retry.";
 const FFMPEG_INSTALL_GUIDANCE =
-  "Install FFmpeg on this device, restart LumoraLingo, and retry transcription. Windows: winget install --id Gyan.FFmpeg -e; Ubuntu/Debian: sudo apt install ffmpeg; macOS: brew install ffmpeg.";
+  "Install FFmpeg on this device, restart NoQuitLingo, and retry transcription. Windows: winget install --id Gyan.FFmpeg -e; Ubuntu/Debian: sudo apt install ffmpeg; macOS: brew install ffmpeg.";
 const FFMPEG_RECOVERY_REQUIRED_MESSAGE = `This audio contains decode errors that require FFmpeg. ${FFMPEG_INSTALL_GUIDANCE}`;
 const FFMPEG_PLAYBACK_REPAIR_REQUIRED_MESSAGE = `This audio has an inconsistent playback timeline or decode errors and requires FFmpeg repair. ${FFMPEG_INSTALL_GUIDANCE}`;
 
@@ -63,9 +64,7 @@ function createPodcastLocalTranscriptionError(
 }
 
 export type PodcastLocalTranscriptionStage =
-  | "downloading"
-  | "transcribing"
-  | "saving";
+  "downloading" | "transcribing" | "saving";
 
 export interface PodcastLocalTranscriptionResult {
   fullText: string;
@@ -295,8 +294,10 @@ export async function runDesktopLocalTranscription(
   transcriptionRemoteUrl?: string,
   context?: DesktopLocalTranscriptionContext,
 ): Promise<PodcastLocalTranscriptionResult> {
-  if (!isDesktopRuntime()) {
-    throw new Error("Local podcast transcription requires desktop runtime.");
+  if (!isDesktopRuntime() || isConnectedOnlyDesktop()) {
+    throw new Error(
+      "Local podcast transcription requires the desktop backend.",
+    );
   }
 
   const formData = new FormData();

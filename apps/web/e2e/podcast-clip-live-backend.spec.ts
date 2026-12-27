@@ -6,17 +6,18 @@ import type {
   PodcastClipPlanRequest,
   PodcastReviewAssetUploadResponse,
   PodcastReviewInventoryResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
+import { installAuthenticatedSession } from "./helpers/apiMock";
 import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";
 
 // tests/helpers/managed_audiobook_browser_server.py owns the disposable DB,
 // episode and transcript. Never register against an ambient development server.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 const sourceDurationSeconds = 4.108;
 
 test.skip(
-  process.env.LUMORALINGO_PODCAST_CLIP_LIVE_BACKEND !== "1" || !root,
+  process.env.NOQUITLINGO_PODCAST_CLIP_LIVE_BACKEND !== "1" || !root,
   "Runs only against the isolated local FastAPI Podcast Clip fixture.",
 );
 test.describe.configure({ retries: 0 });
@@ -29,7 +30,7 @@ test.use({
 
 function podcastFixture(baseURL: string | undefined) {
   const api = process.env.VITE_API_TARGET;
-  const webPort = process.env.LUMORALINGO_WEB_E2E_PORT;
+  const webPort = process.env.NOQUITLINGO_WEB_E2E_PORT;
   if (
     !root ||
     !webPort ||
@@ -40,7 +41,7 @@ function podcastFixture(baseURL: string | undefined) {
     !/^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/.test(api) ||
     api === "http://127.0.0.1:8000" ||
     api === baseURL ||
-    process.env.LUMORALINGO_WEB_E2E_REUSE_SERVER !== "0" ||
+    process.env.NOQUITLINGO_WEB_E2E_REUSE_SERVER !== "0" ||
     !existsSync(path.join(root, "server-ready")) ||
     existsSync(path.join(root, "server-stop"))
   ) {
@@ -86,25 +87,13 @@ test("Web UI completes Podcast Clip against real FastAPI and FFmpeg", async ({
     refresh_token?: string;
   };
 
-  await page.addInitScript(
-    (auth) => {
-      if (location.origin !== auth.origin || window !== window.top) return;
-      window.localStorage.setItem("access_token", auth.accessToken);
-      window.localStorage.setItem(
-        "token_expiry",
-        String(Date.now() + auth.expiresIn * 1000),
-      );
-      if (auth.refreshToken) {
-        window.localStorage.setItem("refresh_token", auth.refreshToken);
-      }
-    },
-    {
-      origin: baseURL,
-      accessToken: tokens.access_token,
-      expiresIn: tokens.expires_in || 900,
-      refreshToken: tokens.refresh_token,
-    },
-  );
+  await installAuthenticatedSession(page, {
+    origin: new URL(baseURL!).origin,
+    email,
+    accessToken: tokens.access_token,
+    expiresIn: tokens.expires_in || 900,
+    refreshToken: tokens.refresh_token,
+  });
   await seedPodcastOfflineFixture(page, episodeId, {
     audioBase64: readFileSync(
       new URL("./fixtures/podcast-clip-source.webm.base64", import.meta.url),

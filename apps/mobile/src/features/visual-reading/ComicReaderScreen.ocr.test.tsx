@@ -1,18 +1,18 @@
 import React from "react";
 import type { SegmentedControlProps } from "@expo/ui/community/segmented-control";
 import { Platform, StyleSheet } from "react-native";
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { ApiError, authService, contentProgressApi } from "@lumoralingo/api";
+import { ApiError, authService, contentProgressApi } from "@noquitlingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
   type MediaCacheChange,
   type MediaReadCache,
-} from "@lumoralingo/shared/client-cache";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
+} from "@noquitlingo/shared/client-cache";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -36,7 +36,7 @@ const COMIC_READER_OCR_FLOW_TIMEOUT_MS = 10_000;
 const activityProbe = createCurrentActivityTestProbe();
 const bookmarks = vi.hoisted(() => new Map<string, string>());
 vi.mock("../../lib/mobilePageProgress", async () => {
-  const { createPageProgressStore } = await import("@lumoralingo/shared");
+  const { createPageProgressStore } = await import("@noquitlingo/shared");
   return {
     mobilePageProgressStore: createPageProgressStore({
       getItem: (key: string) => bookmarks.get(key) ?? null,
@@ -217,8 +217,8 @@ vi.mock("lucide-react-native", () => {
   };
 });
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   apiGet: comicReaderMocks.apiGet,
   authFetch: comicReaderMocks.authFetch,
   contentProgressApi: {
@@ -256,8 +256,8 @@ vi.mock("../../lib/mobileClientCache", () => ({
   getMobilePageImageCache: () => pageImageReader,
 }));
 
-vi.mock("@lumoralingo/shared", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
+vi.mock("@noquitlingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/shared")>()),
   createVisualTextRegionActivityContribution: vi.fn((surface) => surface),
   notifyContentProgressChanged: vi.fn(),
 }));
@@ -636,9 +636,9 @@ describe("ComicReaderScreen OCR", () => {
       .spyOn(authService, "authFetch")
       .mockImplementation(async (url, init) => {
         expect(url).toBe(`https://test${delivery}`);
-        expect(new Headers(init?.headers).get("X-Lumora-Accept-Delivery")).toBe(
-          "v2",
-        );
+        expect(
+          new Headers(init?.headers).get("X-NoQuitLingo-Accept-Delivery"),
+        ).toBe("v2");
         return new Response(null, { status: 403 });
       });
     pageImageRead.mockImplementation(async (resource) => {
@@ -1194,7 +1194,7 @@ describe("ComicReaderScreen OCR", () => {
       expect(getOption("Scroll").props.accessibilityState.selected).toBe(true);
       expect(screen.queryByText("Fit width")).toBeNull();
       expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
-        "lumoralingo:comic-reader-mode:book-one",
+        "noquitlingo:comic-reader-mode:book-one",
         "scroll",
       );
       expect(
@@ -1205,7 +1205,7 @@ describe("ComicReaderScreen OCR", () => {
         true,
       );
       expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
-        "lumoralingo:comic-reader-mode:book-one",
+        "noquitlingo:comic-reader-mode:book-one",
         "paged",
       );
 
@@ -1715,7 +1715,7 @@ describe("ComicReaderScreen OCR", () => {
   it("does not publish an old account's write or OCR after switching away and back", async () => {
     const { default: Reader } = await import("./ComicReaderScreen");
     const { notifyContentProgressChanged } =
-      await import("@lumoralingo/shared");
+      await import("@noquitlingo/shared");
     vi.mocked(notifyContentProgressChanged).mockClear();
     comicReaderMocks.getComicBundle.mockResolvedValue(threePageComic());
     let releaseWrite!: (value: any) => void;

@@ -1,4 +1,4 @@
-import { ApiError, apiErrorFromResponse } from "./auth";
+import { ApiError, apiErrorFromResponse, authService } from "./auth";
 import { tokenSubject } from "./cachedSession";
 import { runWithRequestDeadline } from "./requestDeadline";
 import type { components } from "./schema";
@@ -49,17 +49,21 @@ async function request<T>(
     throw new ApiError(503, "Provider sign-in unavailable.");
   return runWithRequestDeadline(
     async (ownedSignal) => {
-      const response = await fetch(`${origin}/api/auth/social/${path}`, {
-        method: payload ? "POST" : "GET",
-        credentials: "omit",
-        redirect: "error",
-        cache: "no-store",
-        signal: ownedSignal,
-        ...(payload && {
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }),
-      });
+      const response = await authService.fetchBackend(
+        `${origin}/api/auth/social/${path}`,
+        {
+          method: payload ? "POST" : "GET",
+          credentials: "omit",
+          redirect: "error",
+          cache: "no-store",
+          signal: ownedSignal,
+          ...(payload && {
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }),
+        },
+        origin,
+      );
       if (!response.ok)
         throw await apiErrorFromResponse(response, "Provider sign-in failed.");
       return await response.json();

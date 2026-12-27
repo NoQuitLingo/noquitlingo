@@ -1,9 +1,9 @@
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 
-import { isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
+import { isUsageErrorCode, safeUsageParams } from "@noquitlingo/api";
 import { isInsecurePodcastAudioError } from "../podcastMedia";
 
 export interface ActionFailureFeedback {

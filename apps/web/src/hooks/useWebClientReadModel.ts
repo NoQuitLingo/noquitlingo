@@ -1,5 +1,5 @@
-import { useClientReadModel } from "@lumoralingo/shared";
-import type { CacheResource } from "@lumoralingo/shared/client-cache";
+import { useClientReadModel } from "@noquitlingo/shared";
+import type { CacheResource } from "@noquitlingo/shared/client-cache";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,

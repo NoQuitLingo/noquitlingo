@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
-import { isLearningLanguage } from "@lumoralingo/language-core";
+import { isLearningLanguage } from "@noquitlingo/language-core";
 import { postPracticeTurn } from "../../api/practice";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import type {
@@ -239,7 +239,7 @@ export default function PracticeStepper({
                   {t(
                     item.role === "user"
                       ? "learning:practice.conversation.you"
-                      : "learning:practice.conversation.lumora",
+                      : "learning:practice.conversation.noQuitLingo",
                   )}
                 </p>
                 {renderMessageText(item.content)}

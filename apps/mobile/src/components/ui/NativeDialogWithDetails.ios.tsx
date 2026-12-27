@@ -21,7 +21,7 @@ import {
   presentationDetents,
   presentationDragIndicator,
 } from "@expo/ui/swift-ui/modifiers";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { NativeAlertDetailsSheet } from "./NativeAlertDetailsSheet.ios";
 import type { NativeDialogRendererProps } from "./NativeDialogRenderer.types";

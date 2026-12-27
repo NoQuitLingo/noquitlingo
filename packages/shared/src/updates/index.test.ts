@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { validateDecision } from "./catalog";
 import {
   createUpdateController,
   sanitizeContext,
@@ -20,15 +21,16 @@ const target = {
   installed_build: 42,
   minimum_server_version: null,
 } as const;
-const apk = "lumoralingo-android-v1.6.1-43.apk";
-function artifact(name: string) {
+const apk = "noquitlingo-android-v1.6.1-43.apk";
+function artifact(name: string, platform: "android" | "windows" = "android") {
+  const windows = platform === "windows";
   return {
     name,
     size: 100,
     sha256: "a".repeat(64),
     sha512: "A".repeat(86) + "==",
-    url: `https://downloads.lumoralingo.com/android/universal/stable/1.6.1/${name}`,
-    fallback_url: `https://github.com/lumoralingo/releases/releases/download/android-v1.6.1/${name}`,
+    url: `https://downloads.noquitlingo.com/${windows ? "windows/x64" : "android/universal"}/stable/1.6.1/${name}`,
+    fallback_url: `https://github.com/NoQuitLingo/noquitlingo/releases/download/${windows ? "desktop" : "android"}-v1.6.1/${name}`,
   };
 }
 const offer: UpdateOffer = {
@@ -99,6 +101,31 @@ it("keeps cooldown and Later across restarts without hiding a manual check", asy
     prompt: false,
   });
   expect((await next.dispatch({ type: "check" })).prompt).toBe(true);
+});
+
+it("only accepts a Windows installer with its own blockmap and feed", () => {
+  const input = {
+    ...sanitizeContext(context),
+    platform: "windows",
+    arch: "x64",
+    distribution: "nsis",
+    installed_version: "1.5.1",
+    channel: "stable",
+  } as const;
+  const name = "noquitlingo-desktop-1.6.1-win-x64.exe";
+  const recommended = {
+    ...offer,
+    build: null,
+    installer: artifact(name, "windows"),
+    assets: [
+      artifact("latest.yml", "windows"),
+      artifact(`${name}.blockmap`, "windows"),
+    ],
+  };
+  const validate = () => validateDecision(input, { ...available, recommended });
+  expect(validate).not.toThrow();
+  recommended.assets[1] = artifact("other.exe.blockmap", "windows");
+  expect(validate).toThrow("Untrusted update metadata");
 });
 
 it("does not hand an arbitrary mirror or a stale recommendation to the installer", async () => {

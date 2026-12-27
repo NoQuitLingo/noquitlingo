@@ -7,8 +7,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createI18nRuntime, createLocaleFormatter } from "@lumoralingo/i18n";
-import { I18nProvider } from "@lumoralingo/i18n/react";
+import { createI18nRuntime, createLocaleFormatter } from "@noquitlingo/i18n";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { durationCalls, calendarRenders } = vi.hoisted(() => ({
@@ -31,9 +31,9 @@ vi.mock("react-activity-calendar", async (importOriginal) => {
     },
   };
 });
-vi.mock("@lumoralingo/i18n/react", async (importOriginal) => {
+vi.mock("@noquitlingo/i18n/react", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("@lumoralingo/i18n/react")>();
+    await importOriginal<typeof import("@noquitlingo/i18n/react")>();
   return {
     ...actual,
     useI18n: () => {

@@ -4,7 +4,7 @@ import {
   type Frame,
   type Request as PlaywrightRequest,
 } from "@playwright/test";
-import type { ReadingProgressReplayRequest } from "@lumoralingo/api";
+import type { ReadingProgressReplayRequest } from "@noquitlingo/api";
 import {
   retainedReadingHeaders,
   readRetainedContent,
@@ -564,7 +564,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
           ).getAuthSessionScope();
           if (!scope) throw new Error("No admitted pending bookmark account");
           const [origin, account] = JSON.parse(scope);
-          const prefix = `lumoralingo:reading-bookmark:v1:${encodeURIComponent(account)}:${encodeURIComponent(origin)}:`;
+          const prefix = `noquitlingo:reading-bookmark:v1:${encodeURIComponent(account)}:${encodeURIComponent(origin)}:`;
           const keys = (await storage.readReadingProgressKeys()).filter(
             (key: string) =>
               key.startsWith(prefix) &&

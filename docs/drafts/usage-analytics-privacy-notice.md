@@ -7,7 +7,7 @@ privacy policy, and does not enable usage analytics.
 
 ## Always visible
 
-**Help improve LumoraLingo**
+**Help improve NoQuitLingo**
 
 Would you like to share usage analytics? This helps us understand which features
 people use and improve the app.

@@ -113,7 +113,7 @@
       "allEmptyTitle": "Commencer à apprendre",
       "allEmptyDescription": "La prochaine fois, vous pourrez reprendre votre lecture ou votre écoute ici.",
       "firstSessionTitle": "Commencez votre première session de 5 minutes",
-      "firstSessionDescription": "Choisissez un élément et LumoraLingo mémorisera votre progression ici.",
+      "firstSessionDescription": "Choisissez un élément et NoQuitLingo mémorisera votre progression ici.",
       "oneTapDescription": "Un toucher ouvre l’espace d’apprentissage."
     },
     "actions": {
@@ -168,9 +168,9 @@
       "sourceNotFoundMessage": "Cette source a peut-être été supprimée ou n’est pas disponible dans la collection actuelle.",
       "sourceUnavailable": "Source indisponible",
       "unreadableArchive": "Archive illisible",
-      "unreadableArchiveMessage": "LumoraLingo a trouvé cette bande dessinée, mais elle ne contient aucune page illustrée lisible.",
+      "unreadableArchiveMessage": "NoQuitLingo a trouvé cette bande dessinée, mais elle ne contient aucune page illustrée lisible.",
       "sourceUnavailableMessage": "Cette source ne peut pas être ouverte pour le moment.",
-      "archiveUnreadable": "LumoraLingo a trouvé cette archive, mais ne peut pas la lire.",
+      "archiveUnreadable": "NoQuitLingo a trouvé cette archive, mais ne peut pas la lire.",
       "readingSourceTitle": "Source de lecture indisponible",
       "readingDetailsMessage": "Impossible de charger les informations de ce livre. Réessayez.",
       "readingSourcesMessage": "Impossible de charger vos sources de lecture. Réessayez.",
@@ -225,7 +225,7 @@
       "untitledComic": "Bande dessinée sans titre",
       "comicFormat": "Bande dessinée {{format}}",
       "comicSummary": "Récit en images avec progression de page enregistrée.",
-      "comicUnavailableMessage": "LumoraLingo a trouvé ce fichier, mais ne peut pas l’ouvrir comme un récit visuel lisible.",
+      "comicUnavailableMessage": "NoQuitLingo a trouvé ce fichier, mais ne peut pas l’ouvrir comme un récit visuel lisible.",
       "needsAttention": "Attention requise",
       "pageCount_one": "{{formattedCount}} page",
       "pageCount_many": "{{formattedCount}} pages",
@@ -317,7 +317,7 @@
     },
     "visualReading": {
       "emptyTitle": "Ajoutez des bandes dessinées ou des EPUB composés d’images pour commencer la lecture visuelle.",
-      "emptyMessage": "LumoraLingo analyse vos bibliothèques locales et enregistre la progression des pages sur le Web et sur mobile.",
+      "emptyMessage": "NoQuitLingo analyse vos bibliothèques locales et enregistre la progression des pages sur le Web et sur mobile.",
       "formats": "Formats pris en charge : .cbz, .zip, .cbr, .rar, .epub composé d’images",
       "unavailableTitle": "Lecture visuelle indisponible",
       "unavailableMessage": "Impossible de charger vos sources de lecture visuelle. Réessayez.",

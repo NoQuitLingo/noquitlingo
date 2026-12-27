@@ -3,22 +3,22 @@ import {
   message as describeMessage,
   type MessageDescriptor,
   type SupportedUiLocale,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 import {
   wrapPdfReaderMessage,
   type PdfReaderSession,
   type PdfProgressHostMessage,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 import {
   isPdfAnnotationId,
   type PdfAnnotationId,
   type PdfAnnotationInput,
   type PdfAnnotationsHostMessage,
-} from "@lumoralingo/shared/pdf-annotations";
+} from "@noquitlingo/shared/pdf-annotations";
 import {
   isExactDocumentRevision,
   type PdfCacheHostMessage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 export type PdfBridgeRect = {
   left: number;

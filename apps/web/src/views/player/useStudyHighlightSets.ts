@@ -1,7 +1,7 @@
 import {
   DEFAULT_LEARNING_LANGUAGE,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { useMemo, useState } from "react";
 
 import { useHighlightState } from "../../hooks/useHighlightState";

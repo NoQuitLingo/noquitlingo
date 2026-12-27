@@ -1,4 +1,4 @@
-import { getContinueDisplayText } from "@lumoralingo/shared";
+import { getContinueDisplayText } from "@noquitlingo/shared";
 
 const getDisplayText = (record: Parameters<typeof getContinueDisplayText>[0]) =>
   getContinueDisplayText(record, {

@@ -21,7 +21,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { memo, useCallback, useContext } from "react";
 import { FlatList as GestureFlatList } from "react-native-gesture-handler";
 import { useEventCallback } from "../../hooks/useEventCallback";
@@ -307,6 +307,7 @@ export function PodcastHomeDownloadedEpisodeRow({
   transcriptStatus,
   isFavorite = false,
   favoriteBusy = false,
+  deletingDownload,
   testID,
   onPress,
   onToggleFavorite,
@@ -325,6 +326,7 @@ export function PodcastHomeDownloadedEpisodeRow({
   transcriptStatus?: string;
   isFavorite?: boolean;
   favoriteBusy?: boolean;
+  deletingDownload?: boolean;
   testID?: string;
   onPress?: PressHandler;
   onToggleFavorite?: PressHandler;
@@ -346,6 +348,7 @@ export function PodcastHomeDownloadedEpisodeRow({
       isFavorite={isFavorite}
       favoriteBusy={favoriteBusy}
       downloadAction="delete"
+      deletingDownload={deletingDownload}
       testID={testID}
       onPress={onPress}
       onToggleFavorite={onToggleFavorite}
@@ -366,6 +369,7 @@ export function PodcastHomeFavoriteEpisodeRow({
   isCurrentAndBuffering = false,
   isFinished = false,
   isOffline = false,
+  deletingDownload,
   downloadStatus,
   downloadProgress = 0,
   transcriptStatus,
@@ -386,6 +390,7 @@ export function PodcastHomeFavoriteEpisodeRow({
   isCurrentAndBuffering?: boolean;
   isFinished?: boolean;
   isOffline?: boolean;
+  deletingDownload?: boolean;
   downloadStatus?: PodcastDownloadTaskStatus;
   downloadProgress?: number;
   transcriptStatus?: string;
@@ -410,6 +415,7 @@ export function PodcastHomeFavoriteEpisodeRow({
       isFavorite
       favoriteBusy={favoriteBusy}
       downloadAction={isOffline ? "downloaded" : "download"}
+      deletingDownload={deletingDownload}
       downloadStatus={isOffline ? undefined : downloadStatus}
       downloadProgress={downloadProgress}
       transcriptStatus={transcriptStatus}
@@ -435,6 +441,7 @@ function PodcastHomeEpisodeRow({
   isFavorite,
   favoriteBusy,
   downloadAction,
+  deletingDownload = false,
   downloadStatus,
   downloadProgress = 0,
   transcriptStatus,
@@ -456,6 +463,7 @@ function PodcastHomeEpisodeRow({
   isFavorite: boolean;
   favoriteBusy: boolean;
   downloadAction: "download" | "downloaded" | "delete";
+  deletingDownload?: boolean;
   downloadStatus?: PodcastDownloadTaskStatus;
   downloadProgress?: number;
   transcriptStatus?: string;
@@ -477,6 +485,7 @@ function PodcastHomeEpisodeRow({
       : null;
   const downloadBusy =
     downloadStatus === "pending" || downloadStatus === "downloading";
+  const actionBusy = downloadBusy || deletingDownload;
   const downloadRetry =
     downloadStatus === "error" || downloadStatus === "paused";
   const progress = Number.isFinite(downloadProgress)
@@ -716,13 +725,13 @@ function PodcastHomeEpisodeRow({
               { title },
             )}
             accessibilityRole="button"
-            accessibilityState={{ busy: downloadBusy, disabled: downloadBusy }}
-            disabled={downloadBusy}
+            accessibilityState={{ busy: actionBusy, disabled: actionBusy }}
+            disabled={actionBusy}
             hitSlop={7}
             onPress={onToggleDownload}
             style={themedStyles.episodeActionButton}
           >
-            {downloadBusy ? (
+            {actionBusy ? (
               <ActivityIndicator size="small" color={colors.text.muted} />
             ) : downloadRetry ? (
               <RefreshCw

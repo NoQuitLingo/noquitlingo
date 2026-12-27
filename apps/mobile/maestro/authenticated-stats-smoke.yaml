@@ -1,4 +1,4 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
@@ -9,7 +9,7 @@ appId: com.lumoralingo.practice
       id: "mobile-tab-home"
     timeout: 30000
 
-- openLink: "lumoralingo://stats"
+- openLink: "noquitlingo://stats"
 - extendedWaitUntil:
     visible:
       id: "stats-screen"

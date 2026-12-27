@@ -2,7 +2,7 @@ from __future__ import annotations
 
 
 from app.services.dictionary.resource_service import DICT_BASE_DIR
-from lumoralingo_dictionary.runtime.backends import (
+from noquitlingo_dictionary.runtime.backends import (
     SQLiteDictionaryBackend as SharedSQLiteDictionaryBackend,
 )
 

@@ -3,7 +3,7 @@ import {
   normalizeBackendOrigin,
   readAccountRegistry,
   type AccountRegistry,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { mobileStorageAsync } from "./mmkvStorage";
 
 type MobilePersistenceScope = {
@@ -19,7 +19,7 @@ let activeNativePodcastSyncScopeId: string | null = null;
 const nativePodcastSyncScopeTokenPromises = new Map<string, Promise<string>>();
 
 const NATIVE_PODCAST_SYNC_SCOPE_TOKENS_KEY =
-  "lumoralingo:native-podcast-sync-scope-tokens:v1";
+  "noquitlingo:native-podcast-sync-scope-tokens:v1";
 
 function normalizeBackendScope(
   value: string | null | undefined,

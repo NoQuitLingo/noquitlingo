@@ -10,7 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { SWIPE_HINT_KEY, type SwipeAction } from "./episodeSwipeShared";
 
 interface EpisodeSwipeCardProps {
@@ -191,6 +191,7 @@ export default function EpisodeSwipeCard({
             type="button"
             key={index}
             onClick={action.onClick}
+            onContextMenu={action.onContextMenu}
             onPointerDown={action.onPointerDown}
             onPointerUp={action.onPointerUp}
             onPointerLeave={action.onPointerLeave}

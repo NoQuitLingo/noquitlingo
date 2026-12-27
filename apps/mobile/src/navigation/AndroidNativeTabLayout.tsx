@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
 
 import { useMobileTheme } from "../theme/mobileThemeContext";

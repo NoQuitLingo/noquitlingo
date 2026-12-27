@@ -20,13 +20,13 @@ import {
   getPerformanceWindowDays,
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
-} from "@lumoralingo/shared";
-import { getLocalDataRuntime } from "@lumoralingo/shared/local-data";
-import { useClientCapabilities } from "@lumoralingo/shared/client-policy";
-import { authFetch, authService } from "@lumoralingo/api";
+} from "@noquitlingo/shared";
+import { getLocalDataRuntime } from "@noquitlingo/shared/local-data";
+import { useClientCapabilities } from "@noquitlingo/shared/client-policy";
+import { authFetch, authService } from "@noquitlingo/api";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
-import { message, type MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message, type MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   BookOpen,
   Clock,
@@ -465,7 +465,7 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
   const caps = useClientCapabilities(development);
   const assistant =
     caps?.features?.live_assistant &&
-    (require("@lumoralingo/shared/assistant") as typeof import("@lumoralingo/shared/assistant"));
+    (require("@noquitlingo/shared/assistant") as typeof import("@noquitlingo/shared/assistant"));
   const paddingBottom = useTabScrollPadding(120);
   const scroll = useStatsPeriodScroll(granularity, active, scrollContinuity);
   const scrollsToTop = useToolbarScrollsToTop() && active;

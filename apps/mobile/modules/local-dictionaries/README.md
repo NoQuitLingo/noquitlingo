@@ -27,8 +27,8 @@ borrowed source descriptor and frees each Rust response exactly once. The
 third-party notices are packaged in `LocalDictionaryNotices.bundle`.
 
 Normal prebuilds enable the native capability. Set
-`LUMORALINGO_LINKED_DICTIONARIES_ENABLED=0` before prebuild to opt out on either
-mobile platform. `LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE=1` instead selects
+`NOQUITLINGO_LINKED_DICTIONARIES_ENABLED=0` before prebuild to opt out on either
+mobile platform. `NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE=1` instead selects
 isolated `.linkeddev` app identities on Android **and** iOS; it does not override
 the capability opt-out. Native changes require a fresh shell, not an OTA update.
 
@@ -50,7 +50,7 @@ the capability opt-out. Native changes require a fresh shell, not an OTA update.
   Cancellation stops publication immediately; running jobs retain access and
   native cancellation tokens until actual completion.
 - WKWebView uses a fresh nonpersistent data store and a random page-scoped
-  `lumora-dictionary:` origin. The scheme handler resolves only approved logical
+  `noquitlingo-dictionary:` origin. The scheme handler resolves only approved logical
   resources; it never exposes the selected folder using `loadFileURL`.
 - Publisher HTML/CSS/JS runs without app message handlers, credentials, arbitrary
   file access, popups, downloads, or file-upload panels. CSP and native navigation

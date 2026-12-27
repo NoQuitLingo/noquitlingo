@@ -51,7 +51,7 @@ const audiobookItems: CoverCardStoryItem[] = [
   {
     id: "field-notes",
     title: "English Listening Field Notes With A Long Title",
-    subtitle: "Lumora Studio",
+    subtitle: "NoQuitLingo Studio",
     type: "Audiobook",
     sourceType: "audiobook",
     coverGlyph: "EF",
@@ -110,7 +110,7 @@ const storySavedAccounts = [
   {
     id: "account-1",
     email: "maya@example.com",
-    backendBaseUrl: "https://api.lumoralingo.example",
+    backendBaseUrl: "https://api.noquitlingo.example",
   },
   {
     id: "account-2",
@@ -199,7 +199,7 @@ function RegistrationCard({ state }: { state: "loading" | "closed" }) {
           <div className="w-full rounded-2xl border border-border bg-surface-card p-6 shadow-xl">
             <div className="mb-6 text-center">
               <h3 className="text-2xl font-bold tracking-tight text-text-primary">
-                Join LumoraLingo
+                Join NoQuitLingo
               </h3>
               <p className="mt-2 text-sm text-text-muted">
                 Create an account with password feedback.

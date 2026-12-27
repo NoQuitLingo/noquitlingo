@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import type { SourceShelfItem } from "@lumoralingo/api";
+import type { SourceShelfItem } from "@noquitlingo/api";
 
 import { MobileLibraryToolbar } from "../../components/library/MobileLibraryToolbar";
 import { SourceShelfGrid } from "../../features/sources/screens/SourceShelfGrid";

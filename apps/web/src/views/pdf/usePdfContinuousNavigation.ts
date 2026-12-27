@@ -38,7 +38,7 @@ const createThumbnailQueue = (identity: string) => ({
   owner: {},
   pages: new Map<number, ThumbnailStatus>(),
 });
-const PDF_READER_MODE_STORAGE_KEY = "lumoralingo.pdf.readerMode";
+const PDF_READER_MODE_STORAGE_KEY = "noquitlingo.pdf.readerMode";
 
 const readStoredPdfReaderMode = (): PdfReaderMode => {
   if (typeof window === "undefined") return "page";

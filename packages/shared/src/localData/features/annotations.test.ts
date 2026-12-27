@@ -12,7 +12,7 @@ import {
   type PdfAnnotationResponse,
   type TokenStorage,
   type UserProfile,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   CACHED_SESSION_LEASE_MS,
   cachedSessionKey,

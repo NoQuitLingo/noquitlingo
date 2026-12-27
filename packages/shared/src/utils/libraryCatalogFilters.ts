@@ -1,7 +1,7 @@
 import type {
   LocalSourceLibraryCollection,
   LocalSourceLibrarySource,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 export interface LibraryCatalogCollectionOption {
   count: number;

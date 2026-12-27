@@ -113,7 +113,7 @@
       "allEmptyTitle": "Start learning",
       "allEmptyDescription": "You can resume reading or listening here next time.",
       "firstSessionTitle": "Start your first 5-minute session",
-      "firstSessionDescription": "Choose an item and LumoraLingo will remember your progress here.",
+      "firstSessionDescription": "Choose an item and NoQuitLingo will remember your progress here.",
       "oneTapDescription": "One tap opens the learning workspace."
     },
     "actions": {
@@ -164,9 +164,9 @@
       "sourceNotFoundMessage": "This source may have been removed or is not available in the current collection.",
       "sourceUnavailable": "Source unavailable",
       "unreadableArchive": "Unreadable archive",
-      "unreadableArchiveMessage": "LumoraLingo found this comic, but it does not contain readable image pages.",
+      "unreadableArchiveMessage": "NoQuitLingo found this comic, but it does not contain readable image pages.",
       "sourceUnavailableMessage": "This source cannot be opened right now.",
-      "archiveUnreadable": "LumoraLingo found this archive but cannot read it.",
+      "archiveUnreadable": "NoQuitLingo found this archive but cannot read it.",
       "readingSourceTitle": "Reading source unavailable",
       "readingDetailsMessage": "We couldn't load this book's details. Try again.",
       "readingSourcesMessage": "We couldn't load your reading sources. Try again.",
@@ -221,7 +221,7 @@
       "untitledComic": "Untitled comic",
       "comicFormat": "{{format}} comic",
       "comicSummary": "Image-based story with saved page progress.",
-      "comicUnavailableMessage": "LumoraLingo found this file, but it cannot be opened as a readable visual story.",
+      "comicUnavailableMessage": "NoQuitLingo found this file, but it cannot be opened as a readable visual story.",
       "needsAttention": "Needs attention",
       "pageCount_one": "{{formattedCount}} page",
       "pageCount_other": "{{formattedCount}} pages",
@@ -310,7 +310,7 @@
     },
     "visualReading": {
       "emptyTitle": "Add comics or image-page EPUBs to start visual reading.",
-      "emptyMessage": "LumoraLingo scans your local libraries and saves page progress across Web and Mobile.",
+      "emptyMessage": "NoQuitLingo scans your local libraries and saves page progress across Web and Mobile.",
       "formats": "Supported formats: .cbz, .zip, .cbr, .rar, image-page .epub",
       "unavailableTitle": "Visual reading unavailable",
       "unavailableMessage": "We couldn't load your visual reading sources. Try again.",

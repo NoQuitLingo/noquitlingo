@@ -1,6 +1,6 @@
 import { memo, useCallback, useRef, type ComponentProps } from "react";
-import type { PodcastEpisode } from "@lumoralingo/api";
-import { usePodcastStore } from "@lumoralingo/store";
+import type { PodcastEpisode } from "@noquitlingo/api";
+import { usePodcastStore } from "@noquitlingo/store";
 
 import { useEventCallback } from "../../hooks/useEventCallback";
 import {

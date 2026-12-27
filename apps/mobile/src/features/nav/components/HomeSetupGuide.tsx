@@ -12,7 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnimatedRef } from "react-native-reanimated";
 import { BookOpen, FileUp } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   BackArrowIcon,
   ForwardArrowIcon,

@@ -80,11 +80,11 @@ export function pdfRuntimeAssetsPlugin() {
         ),
     ));
   return {
-    name: "lumoralingo-pdf-runtime-assets",
+    name: "noquitlingo-pdf-runtime-assets",
     configureServer(server) {
       server.middlewares.use(async (request, response, next) => {
         const prefix = `${server.config.base}${pdfRuntimeAssetPrefix}`;
-        const pathname = new URL(request.url || "/", "http://lumoralingo.local")
+        const pathname = new URL(request.url || "/", "http://noquitlingo.local")
           .pathname;
         if (!pathname.startsWith(prefix)) return next();
         try {

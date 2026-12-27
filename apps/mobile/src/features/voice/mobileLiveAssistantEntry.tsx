@@ -8,11 +8,11 @@ import {
 } from "react";
 import { usePathname, useSegments } from "expo-router";
 import { useMMKVBoolean } from "react-native-mmkv";
-import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
+import { useAuthStore, useSettingsStore } from "@noquitlingo/store";
 import {
   useClientCapabilities,
   useContinuingClientOffer,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import { mobileMMKV } from "../../lib/mmkvStorage";
 import { getApiBaseUrl } from "../../lib/platform-init";
 import { isTabNavigatorPath } from "../../navigation/routes";
@@ -96,7 +96,7 @@ const AssistantSlot = memo(function AssistantSlot() {
     eligible &&
     caps?.features?.beta_opt_in?.state === "available" &&
     (
-      require("@lumoralingo/shared/assistant") as typeof import("@lumoralingo/shared/assistant")
+      require("@noquitlingo/shared/assistant") as typeof import("@noquitlingo/shared/assistant")
     ).canUseLiveAssistant(caps, origin);
   const key = JSON.stringify([scope, origin]);
   const keepHost = useContinuingClientOffer(!!offered, eligible ? key : null);

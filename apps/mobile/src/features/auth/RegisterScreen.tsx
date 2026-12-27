@@ -15,20 +15,20 @@ import {
   authService,
   SIGNUP_TERMS_VERSION,
   type RegistrationStatus,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { focusManager, onlineManager } from "@tanstack/react-query";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useAuthStore, useSettingsStore } from "@noquitlingo/store";
 import {
   signupInviteErrorKey,
   useRetryCountdown,
   type LoginAccountAttempt,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RegistrationChallenge } from "../../components/auth/RegistrationChallenge";
-import { NativeNoticeCard } from "../../components/ui/NativeNoticeHost";
+import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import {
   dismissNativeNotice,
   showNativeNotice,
@@ -48,14 +48,14 @@ import {
 } from "../../utils/mobileActionFailure";
 import { startHomeSetup } from "../nav/useHomeSetup";
 import { resolveSignInServer } from "./signInServer";
+import { useRegistrationChecks } from "./use-sign-in-discovery";
 import { SignupLegalNotice } from "./SignupLegalNotice";
 import {
   useSignupInvitationDraft,
   useSignupInvitationPrompt,
 } from "./signup-invitation";
 
-const INITIAL_STATUS_RETRY_DELAY = 4_000;
-const MAX_STATUS_RETRY_DELAY = 30_000;
+const STATUS_RETRY_DELAY = 4_000;
 
 export function RegisterScreen({
   addAccount = false,
@@ -71,6 +71,11 @@ export function RegisterScreen({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [pendingLogin, setPendingLogin] = useState<{
+    email: string;
+    origin: string;
+    current: () => boolean;
+  } | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [usernameInvalid, setUsernameInvalid] = useState(false);
   const usernameField = useRef<TextInput>(null);
@@ -87,7 +92,6 @@ export function RegisterScreen({
   const server = resolveSignInServer(backendOverrideEnabled, backendBaseUrl);
   const origin = server.ok ? server.origin : "";
   const [invite, setInvitation] = useSignupInvitationDraft(origin, addAccount);
-  const requestInvitation = useSignupInvitationPrompt(origin);
   const noticeId = useRef<number | undefined>(undefined);
   const clearNotice = useCallback(() => {
     if (noticeId.current === undefined) return;
@@ -106,10 +110,14 @@ export function RegisterScreen({
     },
     [clearNotice],
   );
+  const checks = useRegistrationChecks();
   const [availability, setAvailability] = useState<{
     origin: string;
     status: RegistrationStatus | null;
-  } | null>(null);
+  } | null>(() => {
+    const status = checks.peek(origin, addAccount);
+    return status ? { origin, status } : null;
+  });
   const result = availability?.origin === origin ? availability : null;
   const settings = result?.status ?? null;
   const statusFailed = !origin || result?.status === null;
@@ -119,6 +127,12 @@ export function RegisterScreen({
   );
   const [statusReload, setStatusReload] = useState(0);
   const statusCheckPending = useRef(true);
+  const retryStatus = useCallback(() => {
+    if (statusCheckPending.current || !navigation.isFocused()) return;
+    statusCheckPending.current = true;
+    setStatusReload((value) => value + 1);
+  }, [navigation]);
+  const [rechecking, setRechecking] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [challengeAttempt, setChallengeAttempt] = useState(0);
   const statusIsCurrent = useRef<() => boolean>(() => false);
@@ -132,15 +146,15 @@ export function RegisterScreen({
   );
   useEffect(() => {
     // The submit's own account binding must not reload the outgoing form.
-    if (submission.current?.handoffOrigin === origin) return;
-    setAvailability(null);
+    if (pendingLogin || submission.current?.handoffOrigin === origin) return;
     setTurnstileToken(null);
-    if (!origin) return;
+    if (!origin) {
+      setAvailability(null);
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    let retryDelay = INITIAL_STATUS_RETRY_DELAY;
-
     function scheduleStatusCheck() {
       retryTimer = setTimeout(() => {
         if (
@@ -151,20 +165,23 @@ export function RegisterScreen({
           scheduleStatusCheck();
           return;
         }
-        retryDelay = Math.min(retryDelay * 2, MAX_STATUS_RETRY_DELAY);
-        void checkStatus();
-      }, retryDelay);
+        void checkStatus(false);
+      }, STATUS_RETRY_DELAY);
     }
 
-    async function checkStatus() {
+    async function checkStatus(allowRetry = true) {
       statusCheckPending.current = true;
+      const cached = checks.peek(origin, addAccount);
+      if (!cached) {
+        setAvailability((previous) =>
+          previous?.origin === origin && !previous.status ? previous : null,
+        );
+        setRechecking(true);
+      }
       const isCurrent = authService.captureRuntimeGuard();
       statusIsCurrent.current = () => !signal.aborted && isCurrent();
       try {
-        const status = await authService.checkRegistrationStatus({
-          origin,
-          signal,
-        });
+        const status = cached ?? (await checks.read(origin, addAccount));
         if (signal.aborted) return;
         setAvailability({ origin, status });
         if (
@@ -183,9 +200,12 @@ export function RegisterScreen({
       } catch {
         if (signal.aborted) return;
         setAvailability({ origin, status: null });
-        scheduleStatusCheck();
+        if (allowRetry) scheduleStatusCheck();
       } finally {
-        if (!signal.aborted) statusCheckPending.current = false;
+        if (!signal.aborted) {
+          statusCheckPending.current = false;
+          setRechecking(false);
+        }
       }
     }
 
@@ -194,20 +214,30 @@ export function RegisterScreen({
       controller.abort();
       clearTimeout(retryTimer);
     };
-  }, [navigation, origin, sessionScope, showSignupNotice, statusReload]);
+  }, [
+    addAccount,
+    checks,
+    navigation,
+    origin,
+    pendingLogin,
+    sessionScope,
+    showSignupNotice,
+    statusReload,
+  ]);
 
   const submitSignup = async (
     accountEmail: string,
-    accountUsername: string,
+    accountUsername?: string,
   ) => {
     if (
-      statusCheckPending.current ||
+      (!pendingLogin && statusCheckPending.current) ||
       submission.current ||
-      retry.retrySeconds > 0
+      retry.retrySeconds > 0 ||
+      !navigation.isFocused()
     )
       return;
     const isStatusCurrent = statusIsCurrent.current;
-    if (!isStatusCurrent()) {
+    if (!pendingLogin && !isStatusCurrent()) {
       statusCheckPending.current = true;
       setStatusReload((value) => value + 1);
       return;
@@ -219,26 +249,30 @@ export function RegisterScreen({
     setLoading(true);
     setValidationError(null);
     clearNotice();
-    // The bot proof is single-use even if signup fails.
+    // Submission can change the server wait. Neither a cached policy nor a
+    // single-use challenge proof should carry over to a new registration.
+    checks.clear();
     setTurnstileToken(null);
     let loginAttempt: LoginAccountAttempt | null = null;
     let requiresVerification = false;
     let leavingSignup = false;
     try {
-      // Finish signup against the selected server before binding a saved account.
-      await authService.register(
-        {
-          email: accountEmail,
-          password,
-          username: accountUsername || null,
-          turnstile_token: turnstileToken,
-          terms_version: SIGNUP_TERMS_VERSION,
-          ...(emailInviteSignup && { invitation_code: invite }),
-        },
-        origin,
-      );
-      if (signal.aborted || !isStatusCurrent() || !navigation.isFocused())
-        return;
+      if (!pendingLogin) {
+        // Finish signup against the selected server before binding a saved account.
+        await authService.register(
+          {
+            email: accountEmail,
+            password,
+            username: accountUsername || null,
+            turnstile_token: turnstileToken,
+            terms_version: SIGNUP_TERMS_VERSION,
+            ...(emailInviteSignup && { invitation_code: invite }),
+          },
+          origin,
+        );
+        if (signal.aborted || !isStatusCurrent() || !navigation.isFocused())
+          return;
+      }
       submission.current.handoffOrigin = origin;
       loginAttempt = await beginMobileLoginAccountAttempt({
         email: accountEmail,
@@ -268,9 +302,25 @@ export function RegisterScreen({
       if (
         !signal.aborted &&
         !(error instanceof AuthRuntimeChangedError) &&
-        (loginAttempt || isStatusCurrent()) &&
         navigation.isFocused()
       ) {
+        if (submission.current.handoffOrigin === origin) {
+          // Rolling back the local login does not undo creation or restore the invite.
+          setInvitation();
+          setPendingLogin({
+            email: accountEmail,
+            origin,
+            current: authService.captureRuntimeGuard(),
+          });
+          const seconds = retry.fail(error);
+          showSignupNotice(
+            seconds > 0
+              ? message("auth:verification.wait", { seconds })
+              : message("auth:session.signInFailed"),
+          );
+          return;
+        }
+        if (!isStatusCurrent()) return;
         const inviteError = signupInviteErrorKey(error);
         if (inviteError) setInvitation();
         const seconds = inviteError ? 0 : retry.fail(error);
@@ -320,36 +370,70 @@ export function RegisterScreen({
     }
   };
 
-  const handleLoginLink = () => {
-    if (addAccount) {
-      router.dismissTo(mobileRoutes.authAddAccount() as never);
-    } else if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/auth/login");
-    }
-  };
+  const handleLoginLink = useCallback(() => {
+    const target = addAccount
+      ? mobileRoutes.authAddAccount()
+      : mobileRoutes.authLogin();
+    router.dismissTo(target as never);
+  }, [addAccount, router]);
 
   const emailInviteSignup = settings?.invite_signup_available === true;
+  const needsInvitation = !pendingLogin && emailInviteSignup && !invite;
   const registrationOpen =
     settings?.registration_allowed === true || emailInviteSignup;
-  const createDisabled =
+  // Sign-in discovers eligibility, but direct links can arrive before it does.
+  // The draft stays local; only a confirmed policy can enable submission.
+  const showForm =
+    !!pendingLogin || (Boolean(origin) && (!settings || registrationOpen));
+  const checkingStatus = !pendingLogin && !settings && !statusFailed;
+  const submitDisabled =
     loading ||
-    (emailInviteSignup && !invite) ||
     retry.retrySeconds > 0 ||
-    (settings?.turnstile_required === true && !turnstileToken);
+    (!pendingLogin &&
+      (!registrationOpen ||
+        needsInvitation ||
+        (settings?.turnstile_required === true && !turnstileToken)));
+  const submitLabel = pendingLogin
+    ? t(loading ? "auth:login.actions.signingIn" : "auth:login.actions.signIn")
+    : t(
+        checkingStatus
+          ? "auth:register.checkingAvailability"
+          : loading
+            ? "auth:register.actions.creating"
+            : "auth:register.actions.create",
+      );
 
-  const enterInvitation = async () => {
-    if (loading || !emailInviteSignup) return;
-    const code = await requestInvitation();
-    if (code) {
-      clearNotice();
-      setInvitation(code);
-    }
-  };
+  const requestInvitation = useSignupInvitationPrompt(
+    needsInvitation && !loading ? origin : "",
+  );
+  useFocusEffect(
+    useCallback(() => {
+      if (!needsInvitation || loading) return;
+      void requestInvitation({ onCancel: handleLoginLink }).then((code) => {
+        if (!code) return;
+        clearNotice();
+        setInvitation(code);
+      });
+    }, [
+      clearNotice,
+      handleLoginLink,
+      loading,
+      needsInvitation,
+      requestInvitation,
+      setInvitation,
+    ]),
+  );
 
   const handleRegister = async () => {
-    if (!registrationOpen || createDisabled) return;
+    if (submitDisabled) return;
+    if (pendingLogin) {
+      if (pendingLogin.origin !== origin || !pendingLogin.current()) {
+        handleLoginLink();
+        return;
+      }
+      await submitSignup(pendingLogin.email);
+      return;
+    }
     const accountEmail = email.trim();
     const accountUsername = username.trim();
     if (!accountEmail || !password || !confirmPassword) {
@@ -378,18 +462,6 @@ export function RegisterScreen({
       className="flex-1 bg-surface-canvas px-6"
       style={surfaces.page}
     >
-      {statusFailed ? (
-        <View
-          style={{ alignItems: "center", paddingTop: 8, paddingHorizontal: 16 }}
-        >
-          <NativeNoticeCard
-            notice={{
-              message: message("auth:register.errors.statusCheckFailed"),
-              tone: "warning",
-            }}
-          />
-        </View>
-      ) : null}
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView
           contentInsetAdjustmentBehavior="never"
@@ -401,38 +473,29 @@ export function RegisterScreen({
             paddingVertical: 24,
           }}
         >
-          <View className={registrationOpen ? "mb-6" : "mb-10"}>
+          <View className={showForm ? "mb-6" : "mb-10"}>
             <Text className="text-3xl font-serif text-text-primary">
-              {t("auth:register.title")}
+              {t(
+                pendingLogin
+                  ? "auth:register.accountCreated"
+                  : "auth:register.title",
+              )}
             </Text>
-            {!registrationOpen && !statusFailed ? (
+            {!showForm ? (
               <Text
                 accessibilityLiveRegion="polite"
                 className="mt-2 text-text-secondary"
               >
                 {t(
-                  settings
+                  origin
                     ? "auth:register.errors.closed"
-                    : "auth:register.checkingAvailability",
+                    : "auth:register.errors.statusCheckFailed",
                 )}
               </Text>
             ) : null}
           </View>
 
-          {emailInviteSignup && !invite ? (
-            <TouchableOpacity
-              accessibilityRole="button"
-              className="mb-4 py-3"
-              disabled={loading}
-              onPress={() => void enterInvitation()}
-            >
-              <Text className="text-action-primary-bg">
-                {t("auth:register.invitationLabel")}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-
-          {registrationOpen && settings ? (
+          {showForm ? (
             <View className="space-y-4">
               <View>
                 <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
@@ -448,143 +511,180 @@ export function RegisterScreen({
                   returnKeyType="next"
                   submitBehavior="submit"
                   onSubmitEditing={() => usernameField.current?.focus()}
-                  value={email}
+                  editable={!pendingLogin && !loading}
+                  value={pendingLogin?.email ?? email}
                   onChangeText={setEmail}
                 />
               </View>
 
-              <View className="mt-4">
-                <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
-                  {t("auth:register.usernameLabel")}
-                </Text>
-                <TextInput
-                  className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
-                  style={nativeWindFallbacks.borderDefault}
-                  accessibilityLabel={t("auth:register.usernameLabel")}
-                  placeholder="reader_123"
-                  placeholderTextColor={colors.text.muted}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  ref={usernameField}
-                  returnKeyType="next"
-                  submitBehavior="submit"
-                  onSubmitEditing={() => passwordField.current?.focus()}
-                  value={username}
-                  onChangeText={(value) => {
-                    setUsername(value);
-                    setUsernameInvalid(false);
-                  }}
-                />
-                {usernameInvalid ? (
-                  <Text
-                    accessibilityLiveRegion="polite"
-                    accessibilityRole="alert"
-                    className="text-action-destructive-bg text-sm mt-2"
-                  >
-                    {t("auth:register.errors.invalidUsername")}
-                  </Text>
-                ) : null}
-              </View>
+              {!pendingLogin && (
+                <>
+                  <View className="mt-4">
+                    <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
+                      {t("auth:register.usernameLabel")}
+                    </Text>
+                    <TextInput
+                      className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
+                      style={nativeWindFallbacks.borderDefault}
+                      accessibilityLabel={t("auth:register.usernameLabel")}
+                      placeholder="reader_123"
+                      placeholderTextColor={colors.text.muted}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      ref={usernameField}
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => passwordField.current?.focus()}
+                      editable={!loading}
+                      value={username}
+                      onChangeText={(value) => {
+                        setUsername(value);
+                        setUsernameInvalid(false);
+                      }}
+                    />
+                    {usernameInvalid ? (
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        accessibilityRole="alert"
+                        className="text-action-destructive-bg text-sm mt-2"
+                      >
+                        {t("auth:register.errors.invalidUsername")}
+                      </Text>
+                    ) : null}
+                  </View>
 
-              <View className="mt-4">
-                <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
-                  {passwordLabel}
-                </Text>
-                <TextInput
-                  className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
-                  style={nativeWindFallbacks.borderDefault}
-                  accessibilityLabel={passwordLabel}
-                  accessibilityHint={passwordHint}
-                  placeholder={t("auth:register.passwordPlaceholder")}
-                  placeholderTextColor={colors.text.muted}
-                  ref={passwordField}
-                  secureTextEntry
-                  returnKeyType="next"
-                  submitBehavior="submit"
-                  onSubmitEditing={() => confirmPasswordField.current?.focus()}
-                  value={password}
-                  onChangeText={setPassword}
-                />
-                <Text className="mt-2 text-sm text-text-secondary">
-                  {passwordHint}
-                </Text>
-              </View>
+                  <View className="mt-4">
+                    <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
+                      {passwordLabel}
+                    </Text>
+                    <TextInput
+                      className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
+                      style={nativeWindFallbacks.borderDefault}
+                      accessibilityLabel={passwordLabel}
+                      accessibilityHint={passwordHint}
+                      placeholder={t("auth:register.passwordPlaceholder")}
+                      placeholderTextColor={colors.text.muted}
+                      ref={passwordField}
+                      secureTextEntry
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() =>
+                        confirmPasswordField.current?.focus()
+                      }
+                      editable={!loading}
+                      value={password}
+                      onChangeText={setPassword}
+                    />
+                    <Text className="mt-2 text-sm text-text-secondary">
+                      {passwordHint}
+                    </Text>
+                  </View>
 
-              <View className="mt-4">
-                <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
-                  {t("auth:register.confirmPasswordLabel")}
-                </Text>
-                <TextInput
-                  className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
-                  style={nativeWindFallbacks.borderDefault}
-                  placeholder={t("auth:register.confirmPasswordPlaceholder")}
-                  placeholderTextColor={colors.text.muted}
-                  ref={confirmPasswordField}
-                  secureTextEntry
-                  returnKeyType="done"
-                  onSubmitEditing={() => void handleRegister()}
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                />
-              </View>
+                  <View className="mt-4">
+                    <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
+                      {t("auth:register.confirmPasswordLabel")}
+                    </Text>
+                    <TextInput
+                      className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
+                      style={nativeWindFallbacks.borderDefault}
+                      placeholder={t(
+                        "auth:register.confirmPasswordPlaceholder",
+                      )}
+                      placeholderTextColor={colors.text.muted}
+                      ref={confirmPasswordField}
+                      secureTextEntry
+                      returnKeyType="done"
+                      onSubmitEditing={() => void handleRegister()}
+                      editable={!loading}
+                      value={confirmPassword}
+                      onChangeText={setConfirmPassword}
+                    />
+                  </View>
 
-              {validationError && (
-                <Text
-                  accessibilityLiveRegion="polite"
-                  accessibilityRole="alert"
-                  className="text-action-destructive-bg text-sm mt-2"
-                >
-                  {validationError}
-                </Text>
+                  {validationError && (
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      accessibilityRole="alert"
+                      className="text-action-destructive-bg text-sm mt-2"
+                    >
+                      {validationError}
+                    </Text>
+                  )}
+
+                  {/* A direct link or rejected invitation cannot start signup yet. */}
+                  {settings?.turnstile_required && !needsInvitation ? (
+                    <RegistrationChallenge
+                      key={origin}
+                      origin={origin}
+                      settings={settings}
+                      attempt={challengeAttempt}
+                      pauseSeconds={retry.retrySeconds}
+                      onToken={setTurnstileToken}
+                    />
+                  ) : null}
+                </>
               )}
 
-              {settings.turnstile_required ? (
-                <RegistrationChallenge
-                  key={origin}
-                  origin={origin}
-                  settings={settings}
-                  attempt={challengeAttempt}
-                  pauseSeconds={retry.retrySeconds}
-                  onToken={setTurnstileToken}
-                />
-              ) : null}
-
-              <TouchableOpacity
-                className="p-4 rounded-lg mt-4 items-center"
-                style={{
-                  backgroundColor:
-                    createDisabled && !loading
-                      ? colors.surface.subtle
-                      : colors.action.primaryBg,
-                }}
-                accessibilityLabel={t(
-                  loading
-                    ? "auth:register.actions.creating"
-                    : "auth:register.actions.create",
-                )}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: createDisabled, busy: loading }}
-                onPress={handleRegister}
-                disabled={createDisabled}
-              >
-                {loading ? (
-                  <ActivityIndicator color={colors.action.primaryFg} />
-                ) : (
-                  <Text
-                    className="font-bold uppercase tracking-wider"
-                    style={{
-                      color: createDisabled
-                        ? colors.text.muted
-                        : colors.action.primaryFg,
-                    }}
-                  >
-                    {t("auth:register.actions.create")}
-                  </Text>
-                )}
-              </TouchableOpacity>
-              <View className="mt-3">
-                <SignupLegalNotice />
-              </View>
+              {!pendingLogin && statusFailed ? (
+                <View className="mt-4">
+                  <ReadFailureRow
+                    variant="footer"
+                    message={t(
+                      rechecking
+                        ? "auth:register.checkingAvailability"
+                        : "auth:register.errors.statusCheckFailed",
+                    )}
+                    retryAccessibilityLabel={t("auth:register.actions.retry")}
+                    onRetry={retryStatus}
+                    retrying={rechecking}
+                  />
+                </View>
+              ) : (
+                <TouchableOpacity
+                  className="p-4 rounded-lg mt-4 items-center"
+                  style={{
+                    backgroundColor:
+                      submitDisabled && !loading
+                        ? colors.surface.subtle
+                        : colors.action.primaryBg,
+                  }}
+                  accessibilityLabel={submitLabel}
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    disabled: submitDisabled,
+                    busy: loading || checkingStatus,
+                  }}
+                  onPress={handleRegister}
+                  disabled={submitDisabled}
+                >
+                  {checkingStatus ? (
+                    <View className="flex-row items-center gap-2">
+                      <ActivityIndicator color={colors.text.muted} />
+                      <Text className="shrink text-text-secondary">
+                        {t("auth:register.checkingAvailability")}
+                      </Text>
+                    </View>
+                  ) : loading ? (
+                    <ActivityIndicator color={colors.action.primaryFg} />
+                  ) : (
+                    <Text
+                      className="font-bold uppercase tracking-wider"
+                      style={{
+                        color: submitDisabled
+                          ? colors.text.muted
+                          : colors.action.primaryFg,
+                      }}
+                    >
+                      {submitLabel}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              )}
+              {!pendingLogin && (
+                <View className="mt-3">
+                  <SignupLegalNotice />
+                </View>
+              )}
             </View>
           ) : null}
 
@@ -595,12 +695,12 @@ export function RegisterScreen({
             onPress={handleLoginLink}
           >
             <Text className="text-text-secondary">
-              {registrationOpen
+              {showForm && !pendingLogin
                 ? `${t("auth:register.existingAccount")} `
                 : null}
               <Text className="text-action-primary-bg">
                 {t(
-                  registrationOpen
+                  showForm && !pendingLogin
                     ? "auth:register.actions.signIn"
                     : "auth:register.actions.backToSignIn",
                 )}

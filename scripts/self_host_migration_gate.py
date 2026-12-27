@@ -60,9 +60,9 @@ def wait_for_postgres(container: str) -> None:
                 "-h",
                 "127.0.0.1",
                 "-U",
-                "lumora",
+                "noquitlingo",
                 "-d",
-                "lumora",
+                "noquitlingo",
             ],
             capture_output=True,
             check=False,
@@ -101,7 +101,7 @@ def _run_in_app(
     if container:
         env = {
             **os.environ,
-            "DATABASE_URL": f"postgresql+asyncpg://lumora:{password}@127.0.0.1:5432/lumora",
+            "DATABASE_URL": f"postgresql+asyncpg://noquitlingo:{password}@127.0.0.1:5432/noquitlingo",
         }
     else:
         command.append("--check-only")
@@ -109,7 +109,7 @@ def _run_in_app(
 
 
 def round_trip(image: str, from_revision: str, to_revision: str) -> None:
-    container = f"lumora-migration-gate-{secrets.token_hex(5)}"
+    container = f"noquitlingo-migration-gate-{secrets.token_hex(5)}"
     password = secrets.token_urlsafe(24)
     try:
         run(
@@ -122,11 +122,11 @@ def round_trip(image: str, from_revision: str, to_revision: str) -> None:
                 "--name",
                 container,
                 "-e",
-                "POSTGRES_USER=lumora",
+                "POSTGRES_USER=noquitlingo",
                 "-e",
                 "POSTGRES_PASSWORD",
                 "-e",
-                "POSTGRES_DB=lumora",
+                "POSTGRES_DB=noquitlingo",
                 POSTGRES_IMAGE,
             ],
             # Pass the password by environment only, never in a logged command.

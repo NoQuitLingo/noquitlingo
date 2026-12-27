@@ -1,9 +1,9 @@
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { isTranscriptActiveStatus } from "@lumoralingo/shared";
-import type { TranscriptVisualState } from "@lumoralingo/shared";
+} from "@noquitlingo/i18n";
+import { isTranscriptActiveStatus } from "@noquitlingo/shared";
+import type { TranscriptVisualState } from "@noquitlingo/shared";
 import {
   PODCAST_EPISODE_ACTION_HOVER_CLASS,
   PODCAST_EPISODE_NEUTRAL_ACTION_CLASS,
@@ -14,12 +14,12 @@ export {
   isTranscriptActiveStatus,
   resolveTranscriptStatus,
   resolveTranscriptVisualState,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export type {
   TranscriptStatus,
   TranscriptVisualState,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export type TranscriptIconKind = "loader" | "alert" | "check" | "minus";
 export type TranscriptActionIconKind = "loader" | "book" | "book-text";

@@ -10,9 +10,12 @@ import {
   type ReactElement,
 } from "react";
 import { Pressable, Text, View } from "react-native";
-import { ReadingAnchor, ReadingDecoration } from "../../../../modules/reading-end-anchor";
+import {
+  ReadingAnchor,
+  ReadingDecoration,
+} from "../../../../modules/reading-end-anchor";
 import { useProseMetrics } from "./proseLayout";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   canonicalizeLexicalText,
   layoutWordWiseHints,
@@ -22,7 +25,7 @@ import {
   type ReadingWordWiseHint,
   type WordWiseAnchor,
   type WordWiseRect,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import {
@@ -331,7 +334,14 @@ function NativeWordWiseLayer({
         ? Math.max(12, lineHeight + 3, expanded ? expandedHeight + 3 : 0)
         : 0,
     );
-  }, [onGapChange, hasHints, hasReservedGap, lineHeight, expanded, expandedHeight]);
+  }, [
+    onGapChange,
+    hasHints,
+    hasReservedGap,
+    lineHeight,
+    expanded,
+    expandedHeight,
+  ]);
   useEffect(() => () => onGapChange?.(0), [onGapChange]);
 
   useLayoutEffect(() => {
@@ -350,7 +360,7 @@ function NativeWordWiseLayer({
       if (!ReadingAnchor && measuredWidth.current !== geometry.rowWidth) {
         measuredWidth.current = geometry.rowWidth;
         // Retain expansion spacing, but don't paint labels over unrelated words.
-        setGeometry((p) => p.measuredFor ? { ...p, measuredFor: null } : p);
+        setGeometry((p) => (p.measuredFor ? { ...p, measuredFor: null } : p));
       }
       // Row and token layout events arrive as one batch. Read the latest
       // geometry once, without starving the measurement during a long batch.
@@ -399,7 +409,9 @@ function NativeWordWiseLayer({
                       row,
                       (x, y, width, height) =>
                         resolve(
-                          geometry.tokens.get(key) === token && width > 0 && height > 0
+                          geometry.tokens.get(key) === token &&
+                            width > 0 &&
+                            height > 0
                             ? { x: x - horizontalInset, y, width, height }
                             : null,
                         ),
@@ -421,10 +433,13 @@ function NativeWordWiseLayer({
         void Promise.all([measuredRowWidth, measuredAnchors]).then(
           ([width, next]) => {
             if (disposed || version !== epoch || geometry.row !== row) return;
-            if (!retried && (
-              !(width > 2 * horizontalInset) ||
-              next.some(({ rects }, i) => rects.length !== groups[i].keys.length)
-            )) {
+            if (
+              !retried &&
+              (!(width > 2 * horizontalInset) ||
+                next.some(
+                  ({ rects }, i) => rects.length !== groups[i].keys.length,
+                ))
+            ) {
               retried = true;
               measure();
               return;
@@ -486,12 +501,7 @@ function NativeWordWiseLayer({
           {
             ...target,
             text,
-            key: JSON.stringify([
-              fontScale,
-              hintId,
-              hint.key,
-              text,
-            ]),
+            key: JSON.stringify([fontScale, hintId, hint.key, text]),
           },
         ] as const;
       }),
@@ -506,10 +516,13 @@ function NativeWordWiseLayer({
   }, [probes]);
 
   if (!hasHints) return null;
-  const usableAnchors = measuredFor !== metrics ? [] : anchors.filter(({ hintId }) => {
-    const probe = probes.get(hintId);
-    return probe && measurements[hintId]?.key === probe.key;
-  });
+  const usableAnchors =
+    measuredFor !== metrics
+      ? []
+      : anchors.filter(({ hintId }) => {
+          const probe = probes.get(hintId);
+          return probe && measurements[hintId]?.key === probe.key;
+        });
   const probesByAnchor = new Map(
     usableAnchors.map(({ id, hintId }) => [id, probes.get(hintId)!]),
   );

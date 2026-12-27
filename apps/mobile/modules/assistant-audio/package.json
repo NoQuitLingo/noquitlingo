@@ -1,5 +1,5 @@
 {
-  "name": "@lumoralingo/assistant-audio",
+  "name": "@noquitlingo/assistant-audio",
   "version": "0.1.0",
   "private": true,
   "main": "index.ts"

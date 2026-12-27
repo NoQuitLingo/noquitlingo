@@ -42,7 +42,7 @@ from app.services.core.auth import verify_token
 
 
 async def require_product_surface(connection: HTTPConnection) -> None:
-    # The loopback fixture mounts the same handlers separately under /_fixture.
+    # The loopback fixture mounts its own HTTP and socket routes separately.
     if getattr(connection.app.state, "assistant_fixture", False):
         if connection.scope["type"] == "websocket":
             raise WebSocketException(code=4403)
@@ -233,12 +233,17 @@ async def serve_socket(
     # Policy is bound by the route, never selected via an untrusted frame.
     # Browser WS cannot set Authorization. Never put a bearer in its URL or echo it.
     protocols = ws.scope.get("subprotocols", [])
-    if scope in {"lab-live", "lab-scripted"} and "lumora-assistant-lab-v2" in protocols:
-        protocol = (
-            "lumora-assistant-lab-v2"  # also observes arguments for server-owned calls
-        )
+    if (
+        scope in {"lab-live", "lab-scripted"}
+        and "noquitlingo-assistant-lab-v2" in protocols
+    ):
+        protocol = "noquitlingo-assistant-lab-v2"  # also observes arguments for server-owned calls
     else:
-        protocol = "lumora-assistant-v2" if "lumora-assistant-v2" in protocols else None
+        protocol = (
+            "noquitlingo-assistant-v2"
+            if "noquitlingo-assistant-v2" in protocols
+            else None
+        )
     bearer = (
         next((p[7:] for p in protocols if p.startswith("bearer.")), None)
         if protocol
@@ -412,7 +417,9 @@ async def serve_socket(
         if access:
             ws.state.lab_access = access
             access.arm(s, ws)
-        await s.attach(ws, trace_server_calls=protocol == "lumora-assistant-lab-v2")
+        await s.attach(
+            ws, trace_server_calls=protocol == "noquitlingo-assistant-lab-v2"
+        )
         window = time.monotonic()
         byte_count = controls = 0
         while not s.closed:

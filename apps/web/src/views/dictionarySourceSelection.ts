@@ -1,4 +1,4 @@
-import { normalizeDictionarySourceSelection } from "@lumoralingo/shared";
+import { normalizeDictionarySourceSelection } from "@noquitlingo/shared";
 
 export function reorderDictionarySourceSelection(
   currentSourceIds: string[],

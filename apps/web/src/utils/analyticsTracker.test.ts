@@ -29,12 +29,14 @@ const {
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   analyticsApi: {
     batchEvents: batchEventsMock,
   },
   authService: {
     getAccessToken: getAccessTokenMock,
+    captureRuntimeGuard: () => () => true,
+    fetchBackend: fetchMock,
   },
 }));
 

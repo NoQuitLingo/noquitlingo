@@ -5,7 +5,7 @@ import type {
   CacheSqlConnection,
   CacheSqlDatabase,
   CacheSqlValue,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 /** One private connection and serialized statement/transaction queue per
  * rebuildable database. The initializer must verify its application_id. */

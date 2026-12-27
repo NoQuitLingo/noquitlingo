@@ -8,8 +8,8 @@ import {
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
@@ -36,12 +36,12 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { buildAddAccountLoginPath } from "../../views/auth/loginRouteMode";
 import { ConfirmDialog } from "../ui";
-import { authService, MAX_AVATAR_FILE_BYTES } from "@lumoralingo/api";
+import { authService, MAX_AVATAR_FILE_BYTES } from "@noquitlingo/api";
 import {
   getServerHostLabel,
   isLocalServerAddress,
   useCacheAdmission,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useProtectedAvatarUrl } from "../../hooks/useProtectedAvatarUrl";
 import { useDesktopSessionRecovery } from "../../hooks/useDesktopSessionRecovery";
 import { EmailVerificationStatus } from "./EmailVerificationCard";
@@ -63,7 +63,8 @@ type AvatarSelection = {
 export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { available: canRenewSession, openRecovery } = useDesktopSessionRecovery();
+  const { available: canRenewSession, openRecovery } =
+    useDesktopSessionRecovery();
   const { t, formatMessage } = useI18n();
   const {
     user,

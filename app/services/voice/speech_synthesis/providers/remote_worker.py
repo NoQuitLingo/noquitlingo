@@ -1,4 +1,4 @@
-"""Adapter for the LumoraLingo speech-synthesis worker protocol."""
+"""Adapter for the NoQuitLingo speech-synthesis worker protocol."""
 
 from collections.abc import AsyncIterator, Callable
 import ipaddress
@@ -232,16 +232,18 @@ class RemoteWorkerSpeechSynthesisAdapter:
                 media_type=media_type,
                 codec=codec_by_media_type.get(media_type, request.output_format),
                 sample_rate_hz=_optional_int_header(
-                    response, "X-Lumora-Audio-Sample-Rate-Hz"
+                    response, "X-NoQuitLingo-Audio-Sample-Rate-Hz"
                 ),
-                channels=_optional_int_header(response, "X-Lumora-Audio-Channels"),
+                channels=_optional_int_header(response, "X-NoQuitLingo-Audio-Channels"),
                 provider_id=self.provider_id,
                 engine_id=readiness.engine_id,
                 model_id=readiness.model_id,
                 engine_version=readiness.engine_version,
                 model_revision=readiness.model_revision,
                 protocol_version=readiness.protocol_version,
-                queue_wait_ms=_optional_int_header(response, "X-Lumora-Queue-Wait-Ms"),
+                queue_wait_ms=_optional_int_header(
+                    response, "X-NoQuitLingo-Queue-Wait-Ms"
+                ),
             ),
             chunks=audio_chunks(),
             close_callback=response.aclose,

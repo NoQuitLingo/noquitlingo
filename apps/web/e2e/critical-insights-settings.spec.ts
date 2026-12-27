@@ -324,7 +324,7 @@ for (const viewport of [
     expect(pageErrors).toEqual([]);
     expect(captures).toEqual([]);
     // Opt-in review artifacts live outside the repository; normal CI stays light.
-    const output = process.env.LUMORA_ANALYTICS_CAPTURE_DIR;
+    const output = process.env.NOQUITLINGO_ANALYTICS_CAPTURE_DIR;
     if (output) {
       await mkdir(output, { recursive: true });
       await panel.screenshot({
@@ -353,7 +353,7 @@ for (const theme of ["light", "dark"] as const) {
       ["Settings", "/settings"],
     ]) {
       const button = page
-        .locator("[data-lumoralingo-top-nav-tabs]")
+        .locator("[data-noquitlingo-top-nav-tabs]")
         .getByRole("button", { name: label, exact: true });
       await button.hover();
       await expect(button).toHaveCSS("background-color", hoverColor);

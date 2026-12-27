@@ -5,7 +5,7 @@ Compares HTML content with parsed results.
 
 from pathlib import Path
 from bs4 import BeautifulSoup
-from lumoralingo_dictionary.parsers.ldoce import LDOCEParser, ldoce_parser
+from noquitlingo_dictionary.parsers.ldoce import LDOCEParser, ldoce_parser
 
 
 def main():

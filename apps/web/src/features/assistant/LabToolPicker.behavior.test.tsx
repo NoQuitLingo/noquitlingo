@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Name } from "@lumoralingo/shared/assistant";
+import type { Name } from "@noquitlingo/shared/assistant";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";

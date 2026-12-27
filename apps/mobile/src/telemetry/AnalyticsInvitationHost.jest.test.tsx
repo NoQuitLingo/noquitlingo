@@ -8,7 +8,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { UsageAnalytics } from "@lumoralingo/shared/telemetry";
+import { UsageAnalytics } from "@noquitlingo/shared/telemetry";
 import { AnalyticsInvitationHost } from "./AnalyticsInvitationHost";
 import { mobileUsageActivity } from "./invitationActivity";
 import { mobileAudioOwnership } from "../services/MobileAudioOwnership";
@@ -19,6 +19,15 @@ let mockRuntime: UsageAnalytics | null = null;
 jest.mock("./usageAnalytics", () => ({
   peekMobileUsageAnalytics: () => mockRuntime,
 }));
+
+jest.mock("../components/ui/ConfirmationSheet", () =>
+  jest.requireActual("../components/ui/ConfirmationSheet.tsx"),
+);
+jest.mock(
+  "react-native-safe-area-context",
+  () => require("react-native-safe-area-context/jest/mock").default,
+);
+
 jest.mock("../components/ui/NativeDialogRenderer", () => {
   const React = jest.requireActual("react");
   const { Pressable, Text, View } = jest.requireActual("react-native");
@@ -154,6 +163,8 @@ async function setup() {
   return { runtime, loadAdapter, admission, configuration };
 }
 
+const invitationTitle = "Help improve NoQuitLingo";
+
 it("waits for a visible safe stop without playback and activates only after Allow", async () => {
   const h = await setup();
   const audio = mobileUsageActivity.observeAudio(
@@ -165,12 +176,12 @@ it("waits for a visible safe stop without playback and activates only after Allo
     releases.push(mobileUsageActivity.beginStoppingPoint(() => true));
     audio.status(true);
   });
-  expect(screen.queryByText("Help improve LumoraLingo")).toBeNull();
+  expect(screen.queryByText(invitationTitle)).toBeNull();
   expect(h.loadAdapter).not.toHaveBeenCalled();
   act(() => audio.status(false, true)); // Buffering is not a natural stop.
-  expect(screen.queryByText("Help improve LumoraLingo")).toBeNull();
+  expect(screen.queryByText(invitationTitle)).toBeNull();
   act(() => audio.status(false, false));
-  await screen.findByText("Help improve LumoraLingo");
+  await screen.findByText(invitationTitle);
   expect(
     screen.getByText(
       /We won't send your reading content, audio, or AI conversations\./,
@@ -206,7 +217,7 @@ it("preserves the existing Android disclosure and actions", async () => {
   act(() => {
     releases.push(mobileUsageActivity.beginStoppingPoint(() => true));
   });
-  await screen.findByText("Help improve LumoraLingo");
+  await screen.findByText(invitationTitle);
   expect(screen.getByText(/Recipient: Test recipient/)).toBeTruthy();
   expect(
     screen.getByText(/Privacy notice: https:\/\/service.test\/privacy/),
@@ -242,12 +253,12 @@ it("waits for native teardown and offers on the final ownership release without 
   act(() => {
     stopping = mobileAudioOwnership.stopActive();
   });
-  expect(screen.queryByText("Help improve LumoraLingo")).toBeNull();
+  expect(screen.queryByText(invitationTitle)).toBeNull();
   await act(async () => {
     finishStop();
     await stopping;
   });
-  await screen.findByText("Help improve LumoraLingo");
+  await screen.findByText(invitationTitle);
   expect(h.loadAdapter).not.toHaveBeenCalled();
 });
 
@@ -258,7 +269,7 @@ it.each(["background", "account change"])(
     act(() => {
       releases.push(mobileUsageActivity.beginStoppingPoint(() => true));
     });
-    await screen.findByText("Help improve LumoraLingo");
+    await screen.findByText(invitationTitle);
     fireEvent.press(screen.getByRole("button", { name: "See data" }));
     await screen.findByText("Example usage event");
     await act(async () => {
@@ -270,7 +281,7 @@ it.each(["background", "account change"])(
         );
     });
     await waitFor(() => {
-      expect(screen.queryByText("Help improve LumoraLingo")).toBeNull();
+      expect(screen.queryByText(invitationTitle)).toBeNull();
       expect(screen.queryByText("Example usage event")).toBeNull();
     });
     act(() => mobileUsageActivity.setVisible(true));

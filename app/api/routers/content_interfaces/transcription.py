@@ -181,7 +181,7 @@ def _runtime_unavailable_error(
         (
             f"Configured transcription engine '{engine.name}' is unavailable. "
             "Install the local ASR dependencies or configure a transcription "
-            "worker, restart LumoraLingo, and retry."
+            "worker, restart NoQuitLingo, and retry."
         ),
         engine=engine.name,
         code=TRANSCRIPTION_RUNTIME_UNAVAILABLE_CODE,

@@ -8,10 +8,10 @@ import {
   Tag,
 } from "lucide-react-native";
 import { Clipboard, Platform, ScrollView, Text, View } from "react-native";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useFeedbackCapability } from "@lumoralingo/shared";
-import { useAuthStore } from "@lumoralingo/store";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useFeedbackCapability } from "@noquitlingo/shared";
+import { useAuthStore } from "@noquitlingo/store";
 import { LegalDocumentLink } from "../../components/auth/LegalDocumentLink";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";

@@ -2,12 +2,10 @@
 
 import asyncio
 import base64
-import hashlib
 import json
 from io import BytesIO
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock
-from urllib.parse import parse_qs, urlsplit
 import uuid
 import wave
 
@@ -253,44 +251,18 @@ async def test_phrase_stays_enabled_after_model_change_until_turned_off(
 
 
 async def extension_account(client, monkeypatch, web_headers):
-    client_id = "explanation-extension"
-    redirect_uri = f"https://{'a' * 32}.chromiumapp.org/oauth/callback"
-    monkeypatch.setattr(settings, "AUTH_EXTENSION_CLIENTS", {client_id: [redirect_uri]})
-    verifier = "v" * 43
-    challenge = (
-        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
-        .rstrip(b"=")
-        .decode()
+    from tests.helpers.extension_pairing import (
+        CLIENT,
+        EXTENSION_ID,
+        approve_pairing,
+        claim_pairing,
     )
-    context = await client.get(
-        "/api/auth/extension/authorization-context",
-        params={
-            "client_id": client_id,
-            "redirect_uri": redirect_uri,
-            "response_type": "code",
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-            "state": "s" * 32,
-        },
+
+    monkeypatch.setattr(
+        settings, "AUTH_EXTENSION_PAIRING_CLIENTS", {CLIENT: [EXTENSION_ID]}
     )
-    assert context.status_code == 200
-    approval = await client.post(
-        "/api/auth/extension/authorize",
-        json={"request_token": context.json()["request_token"]},
-        headers=web_headers,
-    )
-    assert approval.status_code == 200
-    code = parse_qs(urlsplit(approval.json()["redirect_url"]).query)["code"][0]
-    tokens = await client.post(
-        "/api/auth/extension/token",
-        data={
-            "grant_type": "authorization_code",
-            "client_id": client_id,
-            "redirect_uri": redirect_uri,
-            "code": code,
-            "code_verifier": verifier,
-        },
-    )
+    secret, _ = await approve_pairing(client, web_headers)
+    tokens = await claim_pairing(client, secret)
     assert tokens.status_code == 200
     return {"Authorization": f"Bearer {tokens.json()['access_token']}"}
 
@@ -325,7 +297,7 @@ async def test_extension_can_request_explanations_only_with_ai_consent(
     }
     staged_headers = {
         **extension_headers,
-        "Accept": "text/event-stream; profile=lumora-context-stages-v1",
+        "Accept": "text/event-stream; profile=noquitlingo-context-stages-v1",
     }
     for path, payload in requests.items():
         blocked = await client.post(path, json=payload, headers=staged_headers)
@@ -1133,7 +1105,7 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
     expanded_version = subtitle["disclosure_version"]
     assert set(choices) == set(prior)
     assert subtitle["enabled"] is False
-    assert subtitle["recipients"] == ["LumoraLingo"]
+    assert subtitle["recipients"] == ["NoQuitLingo"]
     assert subtitle["alignment_recipients"] == ["Alibaba Cloud"]
     # Discovery describes the configured route, not consent to submit audio.
     await check_capability(True)
@@ -1242,7 +1214,7 @@ async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
         )
         live = (await snapshot(client, headers))["live_cc"]
         assert live["attention"] == "review" and not live["enabled"]
-        assert live["alignment_recipients"] == ["Alibaba Cloud"]
+        assert live["alignment_recipients"] == subtitle["alignment_recipients"]
         assert not live["alignment_enabled"]
         denied = await client.post(path, headers=headers, json=body)
         assert denied.status_code == 403 and not sessions

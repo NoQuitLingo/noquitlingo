@@ -19,7 +19,7 @@ from app.core.datetime_utils import utc_now
 from app.db.social_login_v1 import ACCOUNT_TABLES, install_account_write_fences
 from app.models.orm import User, UserPreference, LibraryEntry, ContentSource, SourceItem
 from app.models.auth.extension_auth_orm import (
-    ExtensionAuthorizationCode,
+    ExtensionPairingRequest,
     ExtensionSession,
 )
 from app.models.auth.social_login_orm import SocialIdentity
@@ -202,14 +202,13 @@ async def test_erasure_is_password_confirmed_isolated_and_permanent(deletion_run
     async with sessions() as db:
         for uid in (alice, bob):
             db.add(
-                ExtensionAuthorizationCode(
-                    digest=str(uid).zfill(64),
-                    request_id=uuid4().hex,
+                ExtensionPairingRequest(
+                    secret_digest=str(uid).zfill(64),
+                    code_digest=str(uid).zfill(64),
                     user_id=uid,
                     token_version=0,
                     client_id="extension-test",
-                    redirect_uri="https://example.test/callback",
-                    code_challenge="c" * 43,
+                    extension_id="a" * 32,
                     expires_at=utc_now() + timedelta(minutes=1),
                 )
             )
@@ -219,7 +218,7 @@ async def test_erasure_is_password_confirmed_isolated_and_permanent(deletion_run
                     user_id=uid,
                     token_version=0,
                     client_id="extension-test",
-                    redirect_uri="https://example.test/callback",
+                    extension_id="a" * 32,
                     refresh_digest="d" * 64,
                     created_at=utc_now(),
                     expires_at=utc_now() + timedelta(days=1),
@@ -262,9 +261,7 @@ async def test_erasure_is_password_confirmed_isolated_and_permanent(deletion_run
         assert list(await db.scalars(select(UserPreference.user_id))) == [str(bob)]
         assert await db.get(SourceItem, item_id) is not None
         assert list(await db.scalars(select(LibraryEntry.user_id))) == [str(bob)]
-        assert list(await db.scalars(select(ExtensionAuthorizationCode.user_id))) == [
-            bob
-        ]
+        assert list(await db.scalars(select(ExtensionPairingRequest.user_id))) == [bob]
         assert list(await db.scalars(select(ExtensionSession.user_id))) == [bob]
         for name in ("user_goals", "user_calibrations"):
             assert await db.scalar(text(f"SELECT count(*) FROM {name}")) == 0
@@ -300,7 +297,7 @@ async def test_last_admin_and_local_profile_cannot_delete(deletion_runtime):
     assert result.json()["error"] == "account.deletion.last.admin"
     local = await client.post(
         "/api/auth/account-deletion",
-        headers={"X-Lumora-Local-Profile-Id": "local-test"},
+        headers={"X-NoQuitLingo-Local-Profile-Id": "local-test"},
         json=command(),
     )
     assert local.status_code == 401

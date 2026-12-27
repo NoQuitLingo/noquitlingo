@@ -10,7 +10,7 @@ import type {
   NavigationContinueItem,
   NavigationSummary,
   NavigationPreview,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 type SourceSummaryPreviewItem = NavigationPreview & {
   audiobook_origin?: AudiobookContentOrigin;

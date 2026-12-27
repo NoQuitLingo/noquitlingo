@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 
 const subscribe = (listener: () => void) =>
   authService.subscribeReauthentication(listener);

@@ -1,4 +1,4 @@
-import { authFetch } from "@lumoralingo/api";
+import { authFetch } from "@noquitlingo/api";
 import {
   navigationContinueResource,
   type NavigationRequest,

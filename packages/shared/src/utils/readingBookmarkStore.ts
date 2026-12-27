@@ -2,7 +2,7 @@ import type {
   ContentAnchor,
   ContentProgressResponse,
   ReadingProgressResolution,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { CacheReadError } from "../clientCache/errors";
 import type { ReadingProgressBinding } from "./readingProgressBinding";
 import {
@@ -202,7 +202,15 @@ export function saveReadingBookmark(
   return transaction(owner, async (key, check) => {
     const current = await read(owner, key);
     check();
-    if (current && sameAnchor(current.value.anchor, anchor)) return current;
+    // Opening a one-page unit seeds index zero before the page is displayed.
+    // The first real view still needs to persist completion at that same index.
+    const atEnd = anchor.index === owner.identity.total - 1;
+    if (
+      current &&
+      sameAnchor(current.value.anchor, anchor) &&
+      (!atEnd || current.value.completed)
+    )
+      return current;
     const diverged =
       expected !== undefined &&
       current !== null &&
@@ -224,9 +232,7 @@ export function saveReadingBookmark(
       version: 1,
       identity: { ...owner.identity },
       anchor: { ...anchor },
-      completed:
-        Boolean(current?.value.completed) ||
-        anchor.index === owner.identity.total - 1,
+      completed: Boolean(current?.value.completed) || atEnd,
       writeId: newReadingProgressWriteId(),
       pending: true,
       basis: diverged

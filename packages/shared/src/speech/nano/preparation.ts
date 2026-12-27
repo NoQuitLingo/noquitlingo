@@ -1,4 +1,4 @@
-import type { MessageDescriptor } from "@lumoralingo/i18n";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
 
 const HUGGING_FACE_PREFIX = "https://huggingface.co/";
 const HF_MIRROR_ENDPOINT = "https://hf-mirror.com/";

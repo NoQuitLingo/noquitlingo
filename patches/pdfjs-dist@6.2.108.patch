@@ -6,7 +6,7 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..a8db2eff2054ccff47e067b58771bfdd
 -function fetchUrl(url, headers, withCredentials, abortController) {
 -  return fetch(url, {
 -    method: "GET",
-+function fetchUrl(url, headers, withCredentials, abortController, lumoraFetch, method = "GET") {
++function fetchUrl(url, headers, withCredentials, abortController, noQuitLingoFetch, method = "GET") {
 +  const options = {
 +    method,
      headers,
@@ -16,7 +16,7 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..a8db2eff2054ccff47e067b58771bfdd
      redirect: "follow"
 -  });
 +  };
-+  return lumoraFetch ? lumoraFetch(url, options) : fetch(url, options);
++  return noQuitLingoFetch ? noQuitLingoFetch(url, options) : fetch(url, options);
  }
  function ensureResponseStatus(status, url) {
    if (status !== 200 && status !== 206) {
@@ -26,20 +26,20 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..a8db2eff2054ccff47e067b58771bfdd
        url,
 -      withCredentials
 +      withCredentials,
-+      lumoraFetch,
-+      lumoraUseHeadProbe
++      noQuitLingoFetch,
++      noQuitLingoUseHeadProbe
      } = stream._source;
      this._isStreamingSupported = !disableStream;
      const headers = new Headers(stream.headers);
 -    fetchUrl(url, headers, withCredentials, this._abortController).then(response => {
-+    const useHead = lumoraUseHeadProbe && disableStream && !disableRange;
-+    fetchUrl(url, headers, withCredentials, this._abortController, lumoraFetch, useHead ? "HEAD" : "GET").then(async response => {
++    const useHead = noQuitLingoUseHeadProbe && disableStream && !disableRange;
++    fetchUrl(url, headers, withCredentials, this._abortController, noQuitLingoFetch, useHead ? "HEAD" : "GET").then(async response => {
 +      if (useHead && (response.status === 405 || response.status === 501 || ((response.status === 200 || response.status === 206) && !validateRangeRequestCapabilities({ responseHeaders: response.headers, isHttp: true, rangeChunkSize, disableRange }).isRangeSupported))) {
 +        // Small files, unsupported HEAD, or absent Range support retain stock
 +        // full-GET loading. Denials/network failures are not fallback signals.
 +        await response.body?.cancel();
 +        if (this._abortController.signal.aborted) throw new AbortException("PDF probe was cancelled.");
-+        return fetchUrl(url, headers, withCredentials, this._abortController, lumoraFetch);
++        return fetchUrl(url, headers, withCredentials, this._abortController, noQuitLingoFetch);
 +      }
 +      return response;
 +    }).then(response => {
@@ -56,12 +56,12 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..a8db2eff2054ccff47e067b58771bfdd
        url,
 -      withCredentials
 +      withCredentials,
-+      lumoraFetch
++      noQuitLingoFetch
      } = stream._source;
      const headers = new Headers(stream.headers);
      headers.append("Range", `bytes=${begin}-${end - 1}`);
 -    fetchUrl(url, headers, withCredentials, this._abortController).then(response => {
-+    fetchUrl(url, headers, withCredentials, this._abortController, lumoraFetch).then(response => {
++    fetchUrl(url, headers, withCredentials, this._abortController, noQuitLingoFetch).then(response => {
        const responseOrigin = getResponseOrigin(response.url);
        ensureResponseOrigin(responseOrigin, stream._responseOrigin);
        ensureResponseStatus(response.status, url);
@@ -69,8 +69,8 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..a8db2eff2054ccff47e067b58771bfdd
    const data = src.data ? getDataProp(src.data) : null;
    const httpHeaders = src.httpHeaders || null;
    const withCredentials = src.withCredentials === true;
-+  const lumoraFetch = typeof src.lumoraFetch === "function" ? src.lumoraFetch : null;
-+  const lumoraUseHeadProbe = src.lumoraUseHeadProbe === true;
++  const noQuitLingoFetch = typeof src.noQuitLingoFetch === "function" ? src.noQuitLingoFetch : null;
++  const noQuitLingoUseHeadProbe = src.noQuitLingoUseHeadProbe === true;
    const password = src.password ?? null;
    const rangeTransport = src.range instanceof PDFDataRangeTransport ? src.range : null;
    const rangeChunkSize = Number.isInteger(src.rangeChunkSize) && src.rangeChunkSize > 0 ? src.rangeChunkSize : 2 ** 16;
@@ -78,14 +78,14 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..a8db2eff2054ccff47e067b58771bfdd
    const disableRange = src.disableRange === true;
    const disableStream = src.disableStream === true;
    const disableAutoFetch = src.disableAutoFetch === true;
-+  const rawLumoraVerifiedFlatPageTree = src.lumoraVerifiedFlatPageTree;
-+  const lumoraVerifiedFlatPageTree = rawLumoraVerifiedFlatPageTree && Number.isInteger(rawLumoraVerifiedFlatPageTree.pageCount) && rawLumoraVerifiedFlatPageTree.pageCount > 0 ? Object.freeze({
-+    pageCount: rawLumoraVerifiedFlatPageTree.pageCount
++  const rawNoQuitLingoVerifiedFlatPageTree = src.noQuitLingoVerifiedFlatPageTree;
++  const noQuitLingoVerifiedFlatPageTree = rawNoQuitLingoVerifiedFlatPageTree && Number.isInteger(rawNoQuitLingoVerifiedFlatPageTree.pageCount) && rawNoQuitLingoVerifiedFlatPageTree.pageCount > 0 ? Object.freeze({
++    pageCount: rawNoQuitLingoVerifiedFlatPageTree.pageCount
 +  }) : null;
-+  const rawLumoraVerifiedPageTree = src.lumoraVerifiedPageTree;
-+  const lumoraVerifiedPageTree = rawLumoraVerifiedPageTree && Number.isInteger(rawLumoraVerifiedPageTree.pageCount) && rawLumoraVerifiedPageTree.pageCount > 0 && rawLumoraVerifiedPageTree.pageCount <= 4096 && rawLumoraVerifiedPageTree.root ? {
-+    pageCount: rawLumoraVerifiedPageTree.pageCount,
-+    root: rawLumoraVerifiedPageTree.root
++  const rawNoQuitLingoVerifiedPageTree = src.noQuitLingoVerifiedPageTree;
++  const noQuitLingoVerifiedPageTree = rawNoQuitLingoVerifiedPageTree && Number.isInteger(rawNoQuitLingoVerifiedPageTree.pageCount) && rawNoQuitLingoVerifiedPageTree.pageCount > 0 && rawNoQuitLingoVerifiedPageTree.pageCount <= 4096 && rawNoQuitLingoVerifiedPageTree.root ? {
++    pageCount: rawNoQuitLingoVerifiedPageTree.pageCount,
++    root: rawNoQuitLingoVerifiedPageTree.root
 +  } : null;
    const pdfBug = src.pdfBug === true;
    const CanvasFactory = src.CanvasFactory || (isNodeJS ? NodeCanvasFactory : DOMCanvasFactory);
@@ -94,8 +94,8 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..a8db2eff2054ccff47e067b58771bfdd
      rangeChunkSize,
      docBaseUrl,
      enableXfa,
-+    lumoraVerifiedFlatPageTree,
-+    lumoraVerifiedPageTree,
++    noQuitLingoVerifiedFlatPageTree,
++    noQuitLingoVerifiedPageTree,
      evaluatorOptions: {
        maxImageSize,
        disableFontFace,
@@ -104,13 +104,13 @@ index 184f0cfc3275aff6d68b8abce5c6344d39887399..a8db2eff2054ccff47e067b58771bfdd
        });
      } else if (url) {
 -      const NetworkStream = getNetworkStream(url);
-+      const NetworkStream = lumoraFetch ? PDFFetchStream : getNetworkStream(url);
++      const NetworkStream = noQuitLingoFetch ? PDFFetchStream : getNetworkStream(url);
        networkStream = new NetworkStream({
          url,
          httpHeaders,
          withCredentials,
-+        lumoraFetch,
-+        lumoraUseHeadProbe,
++        noQuitLingoFetch,
++        noQuitLingoUseHeadProbe,
          rangeChunkSize,
          disableRange,
          disableStream
@@ -122,16 +122,16 @@ index 66ae0d0b2282d6763eaa00b53983964e07b295dd..9cc2c072ebf3af046e9e07971f0bcdcf
    }
    return null;
  }
-+const LUMORA_PDF_TREE_MAX_NODES = 4096;
-+const LUMORA_PDF_TREE_MAX_DEPTH = 16;
-+const LUMORA_PDF_TREE_MAX_POLICY_BYTES = 256 * 1024;
-+function normalizeLumoraVerifiedPageTree(value) {
++const NOQUITLINGO_PDF_TREE_MAX_NODES = 4096;
++const NOQUITLINGO_PDF_TREE_MAX_DEPTH = 16;
++const NOQUITLINGO_PDF_TREE_MAX_POLICY_BYTES = 256 * 1024;
++function normalizeNoQuitLingoVerifiedPageTree(value) {
 +  if (!value) return null;
 +  try {
-+    if (!Number.isInteger(value.pageCount) || value.pageCount < 1 || value.pageCount > LUMORA_PDF_TREE_MAX_NODES) throw new Error();
++    if (!Number.isInteger(value.pageCount) || value.pageCount < 1 || value.pageCount > NOQUITLINGO_PDF_TREE_MAX_NODES) throw new Error();
 +    const seen = new Set();
 +    const visit = (node, depth) => {
-+      if (!node || typeof node !== "object" || Array.isArray(node) || depth > LUMORA_PDF_TREE_MAX_DEPTH || seen.size >= LUMORA_PDF_TREE_MAX_NODES) throw new Error();
++      if (!node || typeof node !== "object" || Array.isArray(node) || depth > NOQUITLINGO_PDF_TREE_MAX_DEPTH || seen.size >= NOQUITLINGO_PDF_TREE_MAX_NODES) throw new Error();
 +      const { ref, count, kids } = node;
 +      if (!Array.isArray(ref) || ref.length !== 2 || !Number.isInteger(ref[0]) || ref[0] < 1 || ref[0] > 2147483647 || !Number.isInteger(ref[1]) || ref[1] < 0 || ref[1] > 65535 || !Number.isInteger(count) || count < 1 || count > value.pageCount) throw new Error();
 +      const key = `${ref[0]}:${ref[1]}`;
@@ -139,7 +139,7 @@ index 66ae0d0b2282d6763eaa00b53983964e07b295dd..9cc2c072ebf3af046e9e07971f0bcdcf
 +      seen.add(key);
 +      const result = { ref: Object.freeze([ref[0], ref[1]]), count };
 +      if (kids != null) {
-+        if (!Array.isArray(kids) || !kids.length || kids.length > LUMORA_PDF_TREE_MAX_NODES) throw new Error();
++        if (!Array.isArray(kids) || !kids.length || kids.length > NOQUITLINGO_PDF_TREE_MAX_NODES) throw new Error();
 +        result.kids = Object.freeze(kids.map(kid => visit(kid, depth + 1)));
 +        if (result.kids.reduce((sum, kid) => sum + kid.count, 0) !== count) throw new Error();
 +      } else if (count !== 1) throw new Error();
@@ -148,10 +148,10 @@ index 66ae0d0b2282d6763eaa00b53983964e07b295dd..9cc2c072ebf3af046e9e07971f0bcdcf
 +    const root = visit(value.root, 0);
 +    if (!root.kids || root.count !== value.pageCount) throw new Error();
 +    // Match the canonical public proof's byte budget, including its envelope.
-+    if (JSON.stringify({ version: 2, mode: "verified_tree_direct", page_count: value.pageCount, root }).length > LUMORA_PDF_TREE_MAX_POLICY_BYTES) throw new Error();
++    if (JSON.stringify({ version: 2, mode: "verified_tree_direct", page_count: value.pageCount, root }).length > NOQUITLINGO_PDF_TREE_MAX_POLICY_BYTES) throw new Error();
 +    return Object.freeze({ pageCount: value.pageCount, root });
 +  } catch {
-+    warn("LumoraLingo verified page-tree proof invalid; using stock traversal.");
++    warn("NoQuitLingo verified page-tree proof invalid; using stock traversal.");
 +    return null;
 +  }
 +}
@@ -162,8 +162,8 @@ index 66ae0d0b2282d6763eaa00b53983964e07b295dd..9cc2c072ebf3af046e9e07971f0bcdcf
    globalColorSpaceCache = new GlobalColorSpaceCache();
    globalImageCache = new GlobalImageCache();
    nonBlendModesSet = new RefSet();
-+  lumoraFlatPageTreeFastPathRejected = false;
-+  lumoraPageTreeFastPathRejected = false;
++  noQuitLingoFlatPageTreeFastPathRejected = false;
++  noQuitLingoPageTreeFastPathRejected = false;
    pageDictCache = new RefSetCache();
    pageIndexCache = new RefSetCache();
    pageKidsCountCache = new RefSetCache();
@@ -171,14 +171,14 @@ index 66ae0d0b2282d6763eaa00b53983964e07b295dd..9cc2c072ebf3af046e9e07971f0bcdcf
      this.standardFontDataCache.clear();
      this.systemFontCache.clear();
    }
-+  async getLumoraVerifiedFlatPageDict(pageIndex) {
-+    const trusted = this.pdfManager.lumoraVerifiedFlatPageTree;
-+    if (!trusted || this.lumoraFlatPageTreeFastPathRejected || pageIndex < 0 || pageIndex >= trusted.pageCount) {
++  async getNoQuitLingoVerifiedFlatPageDict(pageIndex) {
++    const trusted = this.pdfManager.noQuitLingoVerifiedFlatPageTree;
++    if (!trusted || this.noQuitLingoFlatPageTreeFastPathRejected || pageIndex < 0 || pageIndex >= trusted.pageCount) {
 +      return null;
 +    }
 +    const rejectFastPath = () => {
-+      this.lumoraFlatPageTreeFastPathRejected = true;
-+      warn("LumoraLingo verified flat page-tree fast path rejected; using stock traversal.");
++      this.noQuitLingoFlatPageTreeFastPathRejected = true;
++      warn("NoQuitLingo verified flat page-tree fast path rejected; using stock traversal.");
 +      return null;
 +    };
 +    const pagesRef = this.#catDict.getRaw("Pages");
@@ -216,12 +216,12 @@ index 66ae0d0b2282d6763eaa00b53983964e07b295dd..9cc2c072ebf3af046e9e07971f0bcdcf
 +    }
 +    return [pageDict, pageRef];
 +  }
-+  async getLumoraVerifiedPageDict(pageIndex) {
-+    const trusted = this.pdfManager.lumoraVerifiedPageTree;
-+    if (!trusted || this.lumoraPageTreeFastPathRejected || pageIndex < 0 || pageIndex >= trusted.pageCount) return null;
++  async getNoQuitLingoVerifiedPageDict(pageIndex) {
++    const trusted = this.pdfManager.noQuitLingoVerifiedPageTree;
++    if (!trusted || this.noQuitLingoPageTreeFastPathRejected || pageIndex < 0 || pageIndex >= trusted.pageCount) return null;
 +    const reject = () => {
-+      this.lumoraPageTreeFastPathRejected = true;
-+      warn("LumoraLingo verified page-tree fast path rejected; using stock traversal.");
++      this.noQuitLingoPageTreeFastPathRejected = true;
++      warn("NoQuitLingo verified page-tree fast path rejected; using stock traversal.");
 +      return null;
 +    };
 +    const matches = (ref, proofRef) => ref instanceof Ref && ref.num === proofRef[0] && ref.gen === proofRef[1];
@@ -255,9 +255,9 @@ index 66ae0d0b2282d6763eaa00b53983964e07b295dd..9cc2c072ebf3af046e9e07971f0bcdcf
 +    return reject();
 +  }
    async getPageDict(pageIndex) {
-+    const verifiedPage = this.pdfManager.lumoraVerifiedPageTree
-+      ? await this.getLumoraVerifiedPageDict(pageIndex)
-+      : await this.getLumoraVerifiedFlatPageDict(pageIndex);
++    const verifiedPage = this.pdfManager.noQuitLingoVerifiedPageTree
++      ? await this.getNoQuitLingoVerifiedPageDict(pageIndex)
++      : await this.getNoQuitLingoVerifiedFlatPageDict(pageIndex);
 +    if (verifiedPage) {
 +      return verifiedPage;
 +    }
@@ -268,16 +268,16 @@ index 66ae0d0b2282d6763eaa00b53983964e07b295dd..9cc2c072ebf3af046e9e07971f0bcdcf
      enableXfa,
      evaluatorOptions,
      handler,
-+    lumoraVerifiedFlatPageTree,
-+    lumoraVerifiedPageTree,
++    noQuitLingoVerifiedFlatPageTree,
++    noQuitLingoVerifiedPageTree,
      password
    }) {
      this._docBaseUrl = parseDocBaseUrl(docBaseUrl);
      this._docId = docId;
      this._password = password;
      this.enableXfa = enableXfa;
-+    this.lumoraVerifiedFlatPageTree = lumoraVerifiedFlatPageTree;
-+    this.lumoraVerifiedPageTree = normalizeLumoraVerifiedPageTree(lumoraVerifiedPageTree);
++    this.noQuitLingoVerifiedFlatPageTree = noQuitLingoVerifiedFlatPageTree;
++    this.noQuitLingoVerifiedPageTree = normalizeNoQuitLingoVerifiedPageTree(noQuitLingoVerifiedPageTree);
      evaluatorOptions.isOffscreenCanvasSupported &&= FeatureTest.isOffscreenCanvasSupported;
      evaluatorOptions.isImageDecoderSupported &&= FeatureTest.isImageDecoderSupported;
      this.evaluatorOptions = Object.freeze(evaluatorOptions);
@@ -287,8 +287,8 @@ index 66ae0d0b2282d6763eaa00b53983964e07b295dd..9cc2c072ebf3af046e9e07971f0bcdcf
        enableXfa,
 -      evaluatorOptions
 +      evaluatorOptions,
-+      lumoraVerifiedFlatPageTree,
-+      lumoraVerifiedPageTree
++      noQuitLingoVerifiedFlatPageTree,
++      noQuitLingoVerifiedPageTree
      }) {
        const pdfManagerArgs = {
          source: null,
@@ -296,8 +296,8 @@ index 66ae0d0b2282d6763eaa00b53983964e07b295dd..9cc2c072ebf3af046e9e07971f0bcdcf
          evaluatorOptions,
          handler,
          length: 0,
-+        lumoraVerifiedFlatPageTree,
-+        lumoraVerifiedPageTree,
++        noQuitLingoVerifiedFlatPageTree,
++        noQuitLingoVerifiedPageTree,
          password,
          rangeChunkSize
        };
@@ -309,11 +309,11 @@ index f2d1391deca004617c8494118c3970c3bccaa588..66504fea1b61c20b0aa913539464115f
      num: number;
      gen: number;
  };
-+/** LumoraLingo-only bounded proof of an exact indexed PDF page tree. */
-+export type LumoraPdfPageTreeNode = {
++/** NoQuitLingo-only bounded proof of an exact indexed PDF page tree. */
++export type NoQuitLingoPdfPageTreeNode = {
 +    ref: [number, number];
 +    count: number;
-+    kids?: LumoraPdfPageTreeNode[] | null;
++    kids?: NoQuitLingoPdfPageTreeNode[] | null;
 +};
  /**
   * Document initialization / loading parameters object.
@@ -323,14 +323,14 @@ index f2d1391deca004617c8494118c3970c3bccaa588..66504fea1b61c20b0aa913539464115f
       */
      withCredentials?: boolean | undefined;
 +    /**
-+     * - LumoraLingo-only caller-owned HTTP(S) fetch for the initial and Range
++     * - NoQuitLingo-only caller-owned HTTP(S) fetch for the initial and Range
 +     * requests. The display layer retains the callback; it is not sent to a worker.
 +     * The caller owns credentials, bounded retries, and its session fence.
 +     */
-+    lumoraFetch?: typeof globalThis.fetch | undefined;
-+    /** LumoraLingo-only: probe HTTP Range support with HEAD when streaming is
++    noQuitLingoFetch?: typeof globalThis.fetch | undefined;
++    /** NoQuitLingo-only: probe HTTP Range support with HEAD when streaming is
 +     * disabled. Unsupported HEAD/Range or small files fall back to full GET. */
-+    lumoraUseHeadProbe?: boolean | undefined;
++    noQuitLingoUseHeadProbe?: boolean | undefined;
      /**
       * - For decrypting password-protected PDFs.
       */
@@ -339,16 +339,16 @@ index f2d1391deca004617c8494118c3970c3bccaa588..66504fea1b61c20b0aa913539464115f
       */
      disableAutoFetch?: boolean | undefined;
 +    /**
-+     * - LumoraLingo-only optimization for an exact PDF asset whose root
++     * - NoQuitLingo-only optimization for an exact PDF asset whose root
 +     * `/Pages` node was verified to contain direct `/Page` references.
 +     */
-+    lumoraVerifiedFlatPageTree?: {
++    noQuitLingoVerifiedFlatPageTree?: {
 +        pageCount: number;
 +    } | undefined;
 +    /** Backend-attested hierarchical tree for the same exact PDF revision. */
-+    lumoraVerifiedPageTree?: {
++    noQuitLingoVerifiedPageTree?: {
 +        pageCount: number;
-+        root: LumoraPdfPageTreeNode;
++        root: NoQuitLingoPdfPageTreeNode;
 +    } | undefined;
      /**
       * - Enables special hooks for debugging PDF.js

@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 import { Platform } from "react-native";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   isPodcastPlaybackNearCompletion,
   notifyContentProgressChanged,
-} from "@lumoralingo/shared";
-import { captureMobilePodcastPositionWriter } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared";
+import { captureMobilePodcastPositionWriter } from "@noquitlingo/shared/local-data";
 import { useEventCallback } from "../../hooks/useEventCallback";
 import { audioService } from "../../services/AudioService";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";

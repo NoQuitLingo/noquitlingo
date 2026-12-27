@@ -1,5 +1,5 @@
-import { message, type MessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message, type MessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import type { AnnotationIssue } from "./usePdfAnnotationState";
 

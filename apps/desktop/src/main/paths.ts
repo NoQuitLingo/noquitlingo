@@ -89,11 +89,11 @@ export function getDesktopSettingsPath(): string {
 }
 
 export function getDesktopProfileStorePath(): string {
-  return join(app.getPath("userData"), "lumoralingo.sqlite");
+  return join(app.getPath("userData"), "noquitlingo.sqlite");
 }
 
 export function getDesktopLocalBackendDatabasePath(): string {
-  return join(app.getPath("userData"), "local", "lumoralingo.sqlite");
+  return join(app.getPath("userData"), "local", "noquitlingo.sqlite");
 }
 
 export function getDesktopLocalDictionaryArtifactsPath(): string {

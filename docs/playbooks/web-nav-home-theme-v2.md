@@ -54,7 +54,7 @@ description: Use when changing /nav information architecture, no-history onboard
 - Desktop setup progress is device-local and scoped to the admitted backend/account or Local-Only profile. Preserve existing checklist dismissals; failed or missing inventory is not proof of an empty Home, and removing content must not restart onboarding. Fully empty Home centers its borderless Setup guide heading/action and the uncropped showcase in a 38.2:61.8 split. Populated Desktop Home starts with collections when there is nothing to resume; do not add a redundant Home heading.
 - Desktop Welcome uses the same offline WebP screenshots as Mobile. Welcome and empty Home previews float gently up and down without lateral movement or changing their tilt. Stagger the Welcome pair so the screenshots don't move in lockstep. The orbit markers move on fixed rings. The previews are not controls, and reduced motion leaves the artwork static.
 - Mobile hero should avoid nested card stacks and extra chips; keep direct start actions primary.
-- `/nav` no-history desktop formulas that use `100dvh` (for example `min-h` guards) must subtract `var(--lumoralingo-titlebar-height, 0px)` to avoid frameless desktop ghost scrolling.
+- `/nav` no-history desktop formulas that use `100dvh` (for example `min-h` guards) must subtract `var(--noquitlingo-titlebar-height, 0px)` to avoid frameless desktop ghost scrolling.
 
 ## Podcast Entry from Home
 
@@ -94,7 +94,7 @@ description: Use when changing /nav information architecture, no-history onboard
 
 ## Feature Release Status
 
-- `@lumoralingo/shared/feature-release` owns `hidden / beta / public` and the single
+- `@noquitlingo/shared/feature-release` owns `hidden / beta / public` and the single
   availability predicate. Comics starts as Beta. Web/Desktop uses the device-local
   `GlobalContext.betaFeaturesEnabled` preference, default false in every build;
   the Preferences setting opts into all Beta features and does not sync to the server.
@@ -138,4 +138,4 @@ description: Use when changing /nav information architecture, no-history onboard
 - Nav cover/thumbnail URLs from backend payloads (especially relative `/api/content/asset?...`) must be resolved with backend-origin helpers so desktop/web backend override does not fall back to local dev origin and trigger `404`.
 - For cross-origin desktop override over plain HTTP IP origins, nav cover asset URLs should include access-token query fallback (`token=...`) because refresh-token cookies may be unavailable on subresource requests; otherwise `/api/content/asset` can fail with `401`.
 - Content asset token-query fallback policy is centralized: `mediaUrl` uses `accessTokenFallback: auto` for `/api/content/asset` and `never` for non-asset endpoints (e.g. podcast session beacon/audio playback URLs).
-- Guardrail via `apps/web/scripts/check-content-asset-url.mjs` (`pnpm --filter @lumoralingo/web run lint:asset-url`) blocks new hardcoded `/api/content/asset?...` usage outside `mediaUrl.ts`.
+- Guardrail via `apps/web/scripts/check-content-asset-url.mjs` (`pnpm --filter @noquitlingo/web run lint:asset-url`) blocks new hardcoded `/api/content/asset?...` usage outside `mediaUrl.ts`.

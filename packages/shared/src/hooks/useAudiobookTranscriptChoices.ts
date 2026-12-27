@@ -5,7 +5,7 @@ import {
   authService,
   type AudiobookTranscriptChoicesResponse,
   type AudiobookTranscriptSelectionResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { useCacheAdmission } from "./useCacheAdmission";
 

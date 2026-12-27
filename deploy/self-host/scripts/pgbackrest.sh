@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by lumora; uses its lifecycle lock, image identity and maintenance gates.
+# Sourced by noquitlingo; uses its lifecycle lock, image identity and maintenance gates.
 
 pgbackrest_enabled() {
   [[ "$(env_value "$RUNTIME_ENV" PGBACKREST_ENABLED || true)" == true ]]
@@ -303,6 +303,6 @@ cmd_pgbackrest() {
         pgbackrest_exec "$release" status --min-free-bytes "$minimum"
       fi
       ;;
-    *) fail "Usage: lumora pgbackrest configure|enable|backup|status|check|info|restore|cleanup-begin|cleanup-end [options]" ;;
+    *) fail "Usage: noquitlingo pgbackrest configure|enable|backup|status|check|info|restore|cleanup-begin|cleanup-end [options]" ;;
   esac
 }

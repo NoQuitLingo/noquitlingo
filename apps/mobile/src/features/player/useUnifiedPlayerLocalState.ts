@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { studyBasketApi } from "@lumoralingo/api";
-import type { StudyBasketPayload, StudyBasketResponse } from "@lumoralingo/api";
+import { studyBasketApi } from "@noquitlingo/api";
+import type { StudyBasketPayload, StudyBasketResponse } from "@noquitlingo/api";
 
 import {
   buildAudiobookStudyScopeId,
@@ -10,7 +10,7 @@ import {
   type AudiobookStudyCollections,
   type AudiobookStudyIdentity,
   type LocalAudiobookStudyDocument,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import {
   migrateLegacyStorageKey,

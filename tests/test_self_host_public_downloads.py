@@ -33,11 +33,23 @@ def release_keys(tmp_path):
     return private, public
 
 
-def descriptor(directory: Path, arch: str, *, version="v1.2.3", pinned=True) -> Path:
+def descriptor(
+    directory: Path,
+    arch: str,
+    *,
+    version="v1.2.3",
+    pinned=True,
+    app_repository="noquitlingo/app",
+) -> Path:
     directory.mkdir()
+    repositories = {
+        "app": app_repository,
+        "gateway": "noquitlingo/gateway",
+        "postgres": "example/postgres",
+    }
     images = {
         name: {
-            "ref": f"docker.io/example/{name}:{version}-{arch}"
+            "ref": f"docker.io/{repositories[name]}:{version}-{arch}"
             + ("@sha256:" + letter * 64 if pinned else ""),
             "image_id": "sha256:" + letter * 63 + "f",
         }
@@ -54,7 +66,7 @@ def descriptor(directory: Path, arch: str, *, version="v1.2.3", pinned=True) -> 
             "created_at": "2026-01-01T00:00:00Z",
             "platform": f"linux/{arch}",
         },
-        "runtime": {"minimum_lumora_version": "1.0.0"},
+        "runtime": {"minimum_noquitlingo_version": "1.0.0"},
         "images": images,
         "database": {"alembic_revision": "0123456789ab"},
     }
@@ -65,7 +77,7 @@ def descriptor(directory: Path, arch: str, *, version="v1.2.3", pinned=True) -> 
         "RELEASE_VERSION": version,
         "RELEASE_PLATFORM": f"linux/{arch}",
         "RUNTIME_CONTRACT": "single-host-v1",
-        "MINIMUM_LUMORA_VERSION": "1.0.0",
+        "MINIMUM_NOQUITLINGO_VERSION": "1.0.0",
         "APP_IMAGE_REF": images["app"]["ref"],
         "APP_IMAGE_ID": images["app"]["image_id"],
         "GATEWAY_IMAGE_REF": images["gateway"]["ref"],
@@ -101,6 +113,7 @@ def test_public_installer_pins_a_repeatable_runtime_archive(tmp_path, release_ke
     original = archive.read_bytes()
     assert f"{ORIGIN}/runtime/{archive.name}" in script
     assert hashlib.sha256(original).hexdigest() in script
+    assert "To install NoQuitLingo, run: sudo noquitlingo install" in script
     with tarfile.open(archive, "r:gz") as bundle:
         assert all(member.isfile() for member in bundle)
         trust = bundle.extractfile("release-source").read()
@@ -128,8 +141,8 @@ def test_packaged_guide_works_offline_without_reading_host_settings(
         bundle.extractall(runtime, filter="data")
 
     host = tmp_path / "host"
-    binary = tmp_path / "bin/lumora"
-    env = {"LUMORA_ROOT": str(host), "LUMORA_BIN_PATH": str(binary)}
+    binary = tmp_path / "bin/noquitlingo"
+    env = {"NOQUITLINGO_ROOT": str(host), "NOQUITLINGO_BIN_PATH": str(binary)}
     subprocess.run(["bash", "install-runtime.sh"], cwd=runtime, env=env, check=True)
 
     def guide():
@@ -154,7 +167,8 @@ def test_packaged_guide_works_offline_without_reading_host_settings(
     assert "LIVE_ASSISTANT_ENABLED_MODELS=gpt-realtime-2.1-mini,gemini-4-live" in setup
     assert "ASR_MAIN_WORKSPACE_HOST=example-workspace.region.maas.aliyuncs.com" in setup
     assert (
-        "sudo lumora compose up -d --no-build --no-deps --force-recreate app" in setup
+        "sudo noquitlingo compose up -d --no-build --no-deps --force-recreate app"
+        in setup
     )
 
     # A pending deployment must not block help. Opening the FIFO for reading
@@ -181,6 +195,9 @@ def test_public_channel_requires_two_matching_digest_pinned_descriptors(
         build_release(output, release_keys[0], [amd, arm_other_version])
     with pytest.raises(ValueError, match="immutable SHA-256"):
         build_release(output, release_keys[0], [amd, arm_tag_only])
+    mixed = descriptor(tmp_path / "arm-mixed", "arm64", app_repository="example/app")
+    with pytest.raises(ValueError, match="noquitlingo/app"):
+        build_release(output, release_keys[0], [amd, mixed])
     assert not (output / "stable").exists()
 
 
@@ -188,9 +205,9 @@ def test_public_channel_requires_two_matching_digest_pinned_descriptors(
 def shell(tmp_path):
     if os.name == "nt" or shutil.which("bash") is None:
         pytest.skip("The Runtime targets Linux")
-    driver = tmp_path / "lumora-library"
+    driver = tmp_path / "noquitlingo-library"
     code, entrypoint = (
-        (RUNTIME / "lumora").read_text(encoding="utf-8").rsplit('\nmain "$@"', 1)
+        (RUNTIME / "noquitlingo").read_text(encoding="utf-8").rsplit('\nmain "$@"', 1)
     )
     assert not entrypoint.strip()
     driver.write_text(code + "\n", encoding="utf-8")
@@ -201,7 +218,7 @@ def shell(tmp_path):
         return subprocess.run(
             ["bash", "-c", 'source "$1"\n' + script, "bash", str(driver)],
             env=os.environ
-            | {"LUMORA_ROOT": str(host), "LUMORA_RUNTIME_ROOT": str(RUNTIME)}
+            | {"NOQUITLINGO_ROOT": str(host), "NOQUITLINGO_RUNTIME_ROOT": str(RUNTIME)}
             | extra,
             cwd=tmp_path,
             capture_output=True,
@@ -231,7 +248,7 @@ def online(assets, release_keys, shell):
               [[ "$3" == "$ORIGIN"/* ]] || return 1
               cp -- "$ASSETS/${3#"$ORIGIN"/}" "$destination"
             }
-            stage_release_descriptor '' "$LUMORA_ROOT"
+            stage_release_descriptor '' "$NOQUITLINGO_ROOT"
             bootstrap_value "$STAGED_RELEASE" RELEASE_PLATFORM
             bootstrap_value "$STAGED_RELEASE" APP_IMAGE_REF
             """,
@@ -281,11 +298,11 @@ def test_generated_install_settings_survive_release_staging(shell, assets):
     result = run(
         """
         uname() { echo x86_64; }
-        stage_release_descriptor "$DESCRIPTOR" "$LUMORA_ROOT"
-        settings="$STAGE_PARENT/lumora.env"
+        stage_release_descriptor "$DESCRIPTOR" "$NOQUITLINGO_ROOT"
+        settings="$STAGE_PARENT/noquitlingo.env"
         generate_install_env "$settings"
         install_staged_release
-        mv -- "$settings" "$LUMORA_ROOT/generated.env"
+        mv -- "$settings" "$NOQUITLINGO_ROOT/generated.env"
         """,
         DESCRIPTOR=str(assets / "releases" / "v1.2.3" / "linux-amd64"),
     )
@@ -299,6 +316,8 @@ def test_generated_install_settings_survive_release_staging(shell, assets):
     assert path.stat().st_mode & 0o777 == 0o600
     assert "HTTP_BIND_ADDRESS=127.0.0.1\n" in values
     assert f"DATA_ROOT={host}/shared/data\n" in values
+    assert "DB_USER=noquitlingo\n" in values
+    assert "DB_NAME=noquitlingo\n" in values
     assert (host / "releases" / "v1.2.3" / "release-manifest.json").is_file()
     assert not list(host.glob(".release.*"))
 

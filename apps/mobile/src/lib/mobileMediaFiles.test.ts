@@ -8,7 +8,7 @@ import {
   type MediaEntry,
   type MediaIndex,
   type MediaReadResult,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 const fixture = vi.hoisted(() => ({
   files: new Map<string, Uint8Array>(),

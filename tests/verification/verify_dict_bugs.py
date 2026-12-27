@@ -2,13 +2,13 @@ import os
 import sys
 import logging
 import asyncio
-from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
+from noquitlingo_dictionary.runtime.backends import SQLiteDictionaryBackend
 
 # Add project root to path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from lumoralingo_dictionary.parsers.collins import collins_parser
-from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
+from noquitlingo_dictionary.parsers.collins import collins_parser
+from noquitlingo_dictionary.parsers.ldoce import ldoce_parser
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)

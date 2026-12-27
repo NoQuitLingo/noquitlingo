@@ -13,7 +13,7 @@ const planMocks = vi.hoisted(() => ({
   confirmPlan: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   podcastReviewApi: {
     createPlan: planMocks.createPlan,
     confirmPlan: planMocks.confirmPlan,

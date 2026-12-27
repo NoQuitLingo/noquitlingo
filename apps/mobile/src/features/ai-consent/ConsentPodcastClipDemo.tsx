@@ -23,8 +23,8 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { showNativeNotice } from "../../components/ui/nativeNotice";

@@ -23,7 +23,7 @@ export function resolveDesktopRuntimeActivity(
     activity: phase,
     title:
       phase === "loading_runtime"
-        ? "Starting LumoraLingo"
+        ? "Starting NoQuitLingo"
         : "Choose where learning data is stored",
     priority: 60,
     role: "primary",

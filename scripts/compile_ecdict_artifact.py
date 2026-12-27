@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from lumoralingo_dictionary.compilers.ecdict import ECDICTCompiler
+from noquitlingo_dictionary.compilers.ecdict import ECDICTCompiler
 
 
 def parse_args() -> argparse.Namespace:
@@ -12,7 +12,9 @@ def parse_args() -> argparse.Namespace:
         description="Compile an ECDICT stardict.db source into a dictionary artifact"
     )
     parser.add_argument("--source-db", type=Path, required=True)
-    parser.add_argument("--output-root", type=Path, default=Path("dictionary-artifacts"))
+    parser.add_argument(
+        "--output-root", type=Path, default=Path("dictionary-artifacts")
+    )
     parser.add_argument("--source-id", default="free_ecdict")
     parser.add_argument("--display-name", default="ECDICT")
     parser.add_argument("--limit", type=int, default=None)

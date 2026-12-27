@@ -44,12 +44,12 @@ def test_frozen_worker_dispatches_before_server_imports(monkeypatch, entrypoint)
 def test_parent_still_starts_one_server_after_worker_dispatch(monkeypatch, entrypoint):
     calls = []
     # Register restoration even when the marker did not exist before this test.
-    monkeypatch.setenv("LUMORALINGO_EMBEDDED_BACKEND", "false")
+    monkeypatch.setenv("NOQUITLINGO_EMBEDDED_BACKEND", "false")
     original_import = builtins.__import__
 
     def guarded_import(name, *args, **kwargs):
         if entrypoint == "desktop_sidecar_backend" and name == "app.main":
-            assert os.environ["LUMORALINGO_EMBEDDED_BACKEND"] == "true"
+            assert os.environ["NOQUITLINGO_EMBEDDED_BACKEND"] == "true"
         return original_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", guarded_import)

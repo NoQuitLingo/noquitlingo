@@ -1,4 +1,4 @@
-import { ApiError, type TokenStorage } from "@lumoralingo/api";
+import { ApiError, type TokenStorage } from "@noquitlingo/api";
 import { createCacheScope } from "../clientCache/identity";
 
 /** A saved profile may have been rebound to a different backend during cleanup. */
@@ -24,7 +24,7 @@ export function accountStorageKeyMatches(key: string, scope: string): boolean {
   const reading = `${enc(profile)}:${enc(backend)}:`;
   if (
     ["content-progress-pending", "reading-bookmark"].some((name) =>
-      key.startsWith(`lumoralingo:${name}:v1:${reading}`),
+      key.startsWith(`noquitlingo:${name}:v1:${reading}`),
     )
   )
     return true;
@@ -52,7 +52,7 @@ export function accountStorageKeyMatches(key: string, scope: string): boolean {
     key === `podcast-clip-upload-outbox:v1:${scope}`
   )
     return true;
-  const page = "lumoralingo:page-bookmark:v1:";
+  const page = "noquitlingo:page-bookmark:v1:";
   if (key.startsWith(page)) {
     try {
       return JSON.parse(key.slice(page.length))[0] === scope;

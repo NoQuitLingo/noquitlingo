@@ -7,13 +7,13 @@ import {
 } from "react";
 import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { RotateCcw, RefreshCw } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { PodcastReviewClipResponse } from "@lumoralingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { PodcastReviewClipResponse } from "@noquitlingo/api";
 import {
   clipTranscriptPosition,
   getNextClipReviewSpeed,
-} from "@lumoralingo/shared";
-import { createFocusedSentenceActivityContribution } from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared";
+import { createFocusedSentenceActivityContribution } from "@noquitlingo/shared/current-activity";
 import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
 import {
   useMobileTheme,

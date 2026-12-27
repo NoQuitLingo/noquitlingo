@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { ContentOcrResponse } from "@lumoralingo/api";
+import type { ContentOcrResponse } from "@noquitlingo/api";
 import { retainOcrPages, waitForOcrPoll } from "./ocrReaderState";
 it("keeps at most five nearby OCR projections while traversing a large book", () => {
   let pages: Record<number, ContentOcrResponse> = {};

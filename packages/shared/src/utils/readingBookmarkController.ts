@@ -2,7 +2,7 @@ import {
   runWithRequestDeadline,
   type ContentAnchor,
   type ContentProgressRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { CacheReadError, cacheReadErrorForStatus } from "../clientCache/errors";
 import type { ReadingCore } from "../clientCache/resources/readingCore";
 import { getEpubClientReaderMode } from "./contentReaderMode";
@@ -163,8 +163,8 @@ export function createReadingBookmarkController(
     })();
     return running;
   };
-  const persist = async (anchor: ContentAnchor) => {
-    if (!current()) return;
+  const persist = async (anchor: ContentAnchor): Promise<boolean> => {
+    if (!current()) return false;
     unsaved = anchor;
     try {
       // Accepted navigation may finish under its frozen identity after retirement.
@@ -191,7 +191,7 @@ export function createReadingBookmarkController(
       );
       await localWrites;
       await saved;
-      if (!current()) return;
+      if (!current()) return false;
       requestReadingBookmarkSync(owner.binding.scope);
       notifyContentProgressChanged({
         sourceType: owner.identity.sourceType,
@@ -207,11 +207,13 @@ export function createReadingBookmarkController(
         timer = undefined;
         void sync();
       }, 750);
+      return true;
     } catch (error) {
       if (current() && unsaved === anchor) {
         publish({ localFailure: true });
         failure(error);
       }
+      return false;
     }
   };
   return {
@@ -276,6 +278,13 @@ export function createReadingBookmarkController(
         }
       })();
       return opened;
+    },
+    // Commit the exact unit's final anchor locally. The lifecycle sync owner
+    // outlives the route, so continuation never waits for the network.
+    async saveChapterEnd() {
+      if (!state.ready || state.restriction) return false;
+      const { kind, total } = owner.identity;
+      return persist({ kind, index: total - 1 });
     },
     async save(request: ContentProgressRequest) {
       if (!current() || !state.ready || state.restriction) return;

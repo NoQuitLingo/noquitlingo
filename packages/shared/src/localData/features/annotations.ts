@@ -4,7 +4,7 @@ import {
   contentAnnotationsApi,
   type PdfAnnotationCommand,
   type PdfAnnotationResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   assertPdfAnnotationDocument,
   isPdfAnnotationClientId,

@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { UsageAnalytics } from "@lumoralingo/shared/telemetry";
+import { UsageAnalytics } from "@noquitlingo/shared/telemetry";
 import { UsageAnalyticsPanel } from "./UsageAnalyticsPanel";
 
 jest.mock("../../telemetry/usageAnalytics", () => ({

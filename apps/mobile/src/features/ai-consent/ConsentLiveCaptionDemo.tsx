@@ -11,8 +11,8 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { formatDuration } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { formatDuration } from "@noquitlingo/shared";
 
 import { useEventCallback } from "../../hooks/useEventCallback";
 import {

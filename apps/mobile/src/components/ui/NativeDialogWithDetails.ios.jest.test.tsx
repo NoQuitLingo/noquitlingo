@@ -101,7 +101,7 @@ function props(): NativeDialogRendererProps {
     request: {
       id: 1,
       kind: "confirm",
-      title: "Help improve LumoraLingo",
+      title: "Help improve NoQuitLingo",
       message: "You can turn this off anytime in Settings.",
       confirmLabel: "Allow",
       cancelLabel: "Not now",

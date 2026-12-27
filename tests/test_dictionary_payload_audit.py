@@ -5,10 +5,10 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from lumoralingo_dictionary.artifacts.payload_audit import audit_artifact_payloads
-from lumoralingo_dictionary.artifacts.schema import initialize_artifact_schema
-from lumoralingo_dictionary.artifacts.serialization import dump_entry_payload_json
-from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+from noquitlingo_dictionary.artifacts.payload_audit import audit_artifact_payloads
+from noquitlingo_dictionary.artifacts.schema import initialize_artifact_schema
+from noquitlingo_dictionary.artifacts.serialization import dump_entry_payload_json
+from noquitlingo_dictionary.schemas.entry import DictionaryEntry
 
 
 def _write_payload_audit_fixture(root: Path) -> None:

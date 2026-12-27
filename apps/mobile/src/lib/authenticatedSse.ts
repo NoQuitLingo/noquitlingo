@@ -4,7 +4,7 @@ import {
   resolveAuthenticatedSseHeader,
 } from "./sseAuthCache";
 
-import { createUsageIdempotencyKey } from "@lumoralingo/api";
+import { createUsageIdempotencyKey } from "@noquitlingo/api";
 
 type SseHeaders = Record<string, string>;
 

@@ -1,4 +1,4 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {

@@ -6,7 +6,7 @@ const harness = vi.hoisted(() => ({
   refreshAccessToken: vi.fn<() => Promise<unknown>>(),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: {
     getAccessToken: harness.getAccessToken,
     isTokenExpired: harness.isTokenExpired,

@@ -3,14 +3,14 @@ import {
   audiobookApi,
   authService,
   runWithRequestDeadline,
-} from "@lumoralingo/api";
-import { useCacheAdmission } from "@lumoralingo/shared";
+} from "@noquitlingo/api";
+import { useCacheAdmission } from "@noquitlingo/shared";
 import {
   audiobookActivity,
   getAudiobookBackgroundTasks,
   subscribeAudiobookBackgroundTasks,
   useActivitySource,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import { useAudiobookPlayback } from "../features/audiobook/useAudiobookPlayback";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";

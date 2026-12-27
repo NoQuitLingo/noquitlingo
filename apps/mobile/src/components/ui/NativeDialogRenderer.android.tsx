@@ -13,7 +13,7 @@ import {
   verticalScroll,
   wrapContentHeight,
 } from "@expo/ui/jetpack-compose/modifiers";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import type { NativeDialogRendererProps } from "./NativeDialogRenderer.types";
 import { getScrollableAlertMaxHeight } from "./scrollableAlertLayout";

@@ -12,16 +12,16 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
-from lumoralingo_dictionary.artifacts import DictionarySourceRegistry
-from lumoralingo_dictionary.artifacts.validation import (
+from noquitlingo_dictionary.artifacts import DictionarySourceRegistry
+from noquitlingo_dictionary.artifacts.validation import (
     count_entry_semantic_elements,
     count_html_semantic_elements,
 )
-from lumoralingo_dictionary.benchmarking import (
+from noquitlingo_dictionary.benchmarking import (
     get_benchmark_word_profiles,
     get_benchmark_words,
 )
-from lumoralingo_dictionary.schemas.entry import DictionaryEntry
+from noquitlingo_dictionary.schemas.entry import DictionaryEntry
 
 
 DEFAULT_OUTPUT = Path("tmp/dictionary-source-parity-benchmark.json")
@@ -531,7 +531,7 @@ def _load_reference_source_snapshots(
 ) -> dict[str, dict[str, Any]]:
     snapshots = {}
     if source_format == "wordnet-xml":
-        from lumoralingo_dictionary.compilers.wordnet import WordNetSource
+        from noquitlingo_dictionary.compilers.wordnet import WordNetSource
 
         original = WordNetSource(path)
         for word in words:
@@ -734,7 +734,7 @@ def _wiktextract_source_counts(
     *,
     translation_lang_codes: tuple[str, ...],
 ) -> tuple[dict[str, int], dict[str, str], dict[str, Any]]:
-    from lumoralingo_dictionary.compilers.wiktextract import translation_language
+    from noquitlingo_dictionary.compilers.wiktextract import translation_language
 
     selected_langs = set(translation_lang_codes)
     allowed_languages = {translation_language(code) for code in selected_langs}
