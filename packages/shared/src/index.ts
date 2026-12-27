@@ -171,6 +171,7 @@ export * from "./utils/bookFinale";
 export * from "./hooks/useNavigationReadModel";
 export {
   hideContinueBook,
+  hideContinueItem,
   reopenContinueBook,
 } from "./localData/features/continueVisibility";
 export * from "./hooks/useCacheAdmission";

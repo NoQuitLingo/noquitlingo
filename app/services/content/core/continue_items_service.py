@@ -1082,6 +1082,7 @@ async def _build_page_continue_items(
     path_prefix: str,
     source_collection_id: str = "visual-reading",
     source_card_suffix: str = "",
+    visibility: ContinueVisibilityState | None = None,
 ) -> list[dict[str, Any]]:
     query = select(ContentProgress).where(
         ContentProgress.user_id == user_id,
@@ -1147,6 +1148,12 @@ async def _build_page_continue_items(
                     or parsed.unit_index != 0
                     or parsed.item_id != source_item.item_id
                     or progress.source_id != f"comic:{source_item.item_id}:0"
+                    or (
+                        visibility
+                        and visibility.dismissed(
+                            f"comic:{parsed.item_id}", progress_activity_at(progress)
+                        )
+                    )
                     or not _comic_progress_matches_active_unit(
                         progress, unit, source_item
                     )
@@ -1183,11 +1190,16 @@ async def _build_page_continue_items(
         if not unit_row:
             continue
         unit, source_item, indexed_revision = unit_row
-        if source_type == "pdf" and not _pdf_progress_matches_active_unit(
-            progress,
-            unit,
-            source_item,
-            indexed_revision,
+        if source_type == "pdf" and (
+            not _pdf_progress_matches_active_unit(
+                progress, unit, source_item, indexed_revision
+            )
+            or (
+                visibility
+                and visibility.dismissed(
+                    f"pdf:{parsed.item_id}", progress_activity_at(progress)
+                )
+            )
         ):
             continue
         page_count = int(unit.progress_total or 0)
@@ -1233,10 +1245,12 @@ async def _build_page_continue_items(
 async def _build_comic_continue_items(
     db: AsyncSession,
     user_id: str,
+    visibility: ContinueVisibilityState | None = None,
 ) -> list[dict[str, Any]]:
     return await _build_page_continue_items(
         db,
         user_id,
+        visibility=visibility,
         source_type="comic",
         id_prefix="comic",
         title_fallback="Comic",
@@ -1248,10 +1262,12 @@ async def _build_comic_continue_items(
 async def _build_pdf_continue_items(
     db: AsyncSession,
     user_id: str,
+    visibility: ContinueVisibilityState | None = None,
 ) -> list[dict[str, Any]]:
     return await _build_page_continue_items(
         db,
         user_id,
+        visibility=visibility,
         source_type="pdf",
         id_prefix="pdf",
         title_fallback="PDF",
@@ -1282,20 +1298,23 @@ async def build_continue_items(
         )
     )
 
+    # Audio represents the current episode/book, not a history queue. Hiding
+    # it should not immediately substitute an older listening session.
     podcast_item = await _build_podcast_continue_item(db=db, user_id=user_id)
-    if podcast_item:
-        items.append(podcast_item)
 
     audiobook_item = await _build_audiobook_continue_item(
         db=db,
         user_id=user_id,
         include_device_local=include_device_local,
     )
-    if audiobook_item:
-        items.append(audiobook_item)
+    for item in (podcast_item, audiobook_item):
+        if item and not visibility.dismissed(
+            item["id"], parse_datetime_string(item["updated_at"])
+        ):
+            items.append(item)
 
-    items.extend(await _build_comic_continue_items(db=db, user_id=user_id))
-    items.extend(await _build_pdf_continue_items(db=db, user_id=user_id))
+    items.extend(await _build_comic_continue_items(db, user_id, visibility))
+    items.extend(await _build_pdf_continue_items(db, user_id, visibility))
 
     return items
 

@@ -125,6 +125,7 @@ export const buildContinueItems = (
       id: record.id,
       title: displayText.title,
       type: typeLabel,
+      showTypeLabel: record.source_type !== "comic",
       subtitle,
       modeBadge,
       chapterBadge,

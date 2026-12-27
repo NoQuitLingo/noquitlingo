@@ -8274,6 +8274,8 @@ export interface components {
             operation_id: string;
             /** Source Id */
             source_id: string;
+            /** Activity At */
+            activity_at?: string | null;
             /**
              * Action
              * @enum {string}

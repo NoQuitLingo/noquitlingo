@@ -150,6 +150,7 @@ export interface ContinueItem {
   id: string;
   title: string;
   type: string;
+  showTypeLabel?: boolean;
   subtitle: string;
   modeBadge?: string;
   chapterBadge?: string;

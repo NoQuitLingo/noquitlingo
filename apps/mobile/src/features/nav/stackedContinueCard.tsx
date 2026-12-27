@@ -297,6 +297,7 @@ export const StackedContinueCardMobile = memo(
         toneIndex={toneIndex}
         typeLabel={layerItem.type}
         sourceType={layerItem.sourceType}
+        showTypeLabel={layerItem.sourceType !== "comic"}
         modeBadge={
           hideRevealed && layerItem.id === item.id
             ? undefined

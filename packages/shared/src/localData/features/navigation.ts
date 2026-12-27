@@ -35,7 +35,7 @@ import {
   type ContinueBookState,
   continueBookId,
   continueBookStates,
-  continueItemBookId,
+  continueVisibilityKey,
   registerContinueVisibility,
 } from "./continueVisibility";
 
@@ -98,7 +98,7 @@ async function continueCandidates(
 ) {
   const books = new Map<string, string | undefined>();
   for (const item of remote?.items ?? []) {
-    const key = continueItemBookId(item);
+    const key = continueVisibilityKey(item);
     if (key) books.set(key, undefined);
   }
   const states = new Map<string, ContinueBookState>();
@@ -162,7 +162,7 @@ export function navigationContinueLocalResource(
         !!store,
       );
       const stateFor = (item: NavigationContinueItem) =>
-        states.get(continueItemBookId(item) ?? "");
+        states.get(continueVisibilityKey(item) ?? "");
       const remoteItems = (remote.data?.items ?? []).filter(
         (item) => !stateFor(item)?.hidden,
       );
@@ -258,7 +258,7 @@ export function navigationContinueLocalResource(
         Date.parse(item.updated_at ?? "") || 0;
       const newest = new Map<string, number>();
       items.forEach((item, index) => {
-        const key = continueItemBookId(item);
+        const key = continueVisibilityKey(item);
         if (!key || !states.get(key)?.reopenedAt) return;
         const previous = newest.get(key);
         if (previous === undefined || updated(item) > updated(items[previous]))

@@ -83,10 +83,7 @@ async def remove_imported_library_entry(
         membership = await withdraw_content_entry(
             db, item_id=database_id, user_id=user_id
         )
-        if kind == "reading":
-            await clear_continue_visibility(
-                db, user_id=user_id, source_item_id=database_id
-            )
+        await clear_continue_visibility(db, user_id=user_id, source_item_id=database_id)
         await db.commit()
     # Membership is checked on every read/cache hit, independent of this local
     # projection invalidation. No provider call or byte deletion runs here.

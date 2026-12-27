@@ -298,7 +298,34 @@ describe("StackedContinueCardMobile", () => {
     );
 
     expect(screen.queryByTestId("stacked-continue-card")).toBeNull();
+    expect(screen.getByText("Reading")).toBeTruthy();
     expect(screen.getByText("Ch 1")).toBeTruthy();
     expect(screen.queryByText("+0")).toBeNull();
+  });
+
+  it("shows Comic without the redundant Visual Reading badge", () => {
+    render(
+      <StackedContinueCardMobile
+        isActive
+        item={{
+          id: "comic:panels",
+          sourceType: "comic",
+          title: "Panels",
+          type: "Visual Reading",
+          subtitle: "Page 4/20",
+          modeBadge: "Comic",
+          coverGlyph: "PA",
+          coverImage: "https://example.com/panels.jpg",
+          path: "/comic/panels",
+          icon: Icon,
+        }}
+        recyclingKey="comic-single"
+        resolveCoverUri={(uri) => uri}
+        toneIndex={1}
+      />,
+    );
+
+    expect(screen.queryByText("Visual Reading")).toBeNull();
+    expect(screen.getByText("Comic")).toBeTruthy();
   });
 });
