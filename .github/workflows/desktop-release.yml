@@ -17,9 +17,7 @@ permissions:
 
 jobs:
   desktop-source:
-    if: >-
-      (github.event_name == 'push' && github.event.created) ||
-      (github.event_name == 'workflow_dispatch' && inputs.target == 'windows')
+    if: github.event_name == 'workflow_dispatch' || github.event.created
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.source.outputs.version }}
@@ -54,6 +52,7 @@ jobs:
 
   windows-update:
     needs: desktop-source
+    if: github.event_name == 'push' || inputs.target == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -230,37 +229,9 @@ jobs:
           compression-level: 0
           retention-days: 1
 
-  draft-macos-release:
-    needs: macos-dmg
-    runs-on: ubuntu-24.04
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - name: Create a draft only, without checking out or executing release code
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT: ${{ needs.macos-dmg.outputs.artifact }}
-        run: |
-          set -euo pipefail
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT"
-          version=${GITHUB_REF_NAME#desktop-v}
-          dmg="noquitlingo-desktop-$version-mac-arm64.dmg"
-          sha256sum "$dmg" | cmp - "$dmg.sha256"
-          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
-          if grep -Fxq "$GITHUB_REF_NAME" <<< "$tags"; then
-            echo '::error::A release or draft already exists for this tag. Nothing was replaced.'
-            exit 1
-          fi
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
-          flags=(--draft --verify-tag --latest=false)
-          if [[ "$version" == *-beta.* ]]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" "$dmg" "$dmg.sha256" --repo "$GITHUB_REPOSITORY" \
-            "${flags[@]}" --title "NoQuitLingo Desktop $version" \
-            --notes "macOS (Apple Silicon): Developer ID signed and notarized. Source: $GITHUB_SHA."
-
   verified-linux-release:
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'linux'
+    needs: desktop-source
+    if: github.event_name == 'push' || inputs.target == 'linux'
     runs-on: ubuntu-22.04
     env:
       NOQUITLINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
@@ -311,9 +282,9 @@ jobs:
         run: pnpm --filter @noquitlingo/desktop lint
 
       - name: Build and verify Linux .deb
-        # dist:linux wraps electron-builder without forwarding --publish never.
-        # Suppress v26's implicit CI/tag publishing for this command only.
-        run: env -u GITHUB_REF_TYPE CI=false pnpm --filter @noquitlingo/desktop dist:linux
+        env:
+          VITE_NOQUITLINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
+        run: pnpm --filter @noquitlingo/desktop dist:linux
 
       - name: Verify Linux checksum and update metadata
         working-directory: apps/desktop/release
@@ -333,4 +304,51 @@ jobs:
             apps/desktop/release/noquitlingo-desktop-*.deb.sha256
             apps/desktop/release/latest-linux.yml
           if-no-files-found: error
-          retention-days: 1
+          retention-days: ${{ github.event_name == 'push' && 7 || 1 }}
+
+  draft-desktop-release:
+    needs: [windows-update, macos-dmg, verified-linux-release]
+    if: github.event_name == 'push' && github.event.created
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify the three installers and create one draft without checking out code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC_ARTIFACT: ${{ needs.macos-dmg.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "update-$GITHUB_REF_NAME" --dir windows
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$MAC_ARTIFACT" --dir macos
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name noquitlingo-desktop-linux-deb --dir linux
+          version=${GITHUB_REF_NAME#desktop-v}
+          exe="noquitlingo-desktop-$version-win-x64.exe"
+          dmg="noquitlingo-desktop-$version-mac-arm64.dmg"
+          deb="noquitlingo-desktop-$version-linux-amd64.deb"
+          (cd macos && sha256sum "$dmg" | cmp - "$dmg.sha256")
+          (cd linux && sha256sum "$deb" | cmp - "$deb.sha256")
+          (
+            cd windows
+            for file in "$exe" "$exe.blockmap" latest.yml; do
+              expected=$(jq -er --arg sha "$GITHUB_SHA" --arg file "$file" '
+                select(.commit == $sha) | (.installer, .assets[]) | select(.name == $file) | .sha256
+              ' update-manifest.json)
+              sha256sum "$file" > "$file.sha256"
+              printf '%s  %s\n' "$expected" "$file" | cmp - "$file.sha256"
+            done
+          )
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "$GITHUB_REF_NAME" <<< "$tags"; then
+            echo '::error::A release or draft already exists for this tag. Nothing was replaced.'
+            exit 1
+          fi
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+          flags=(--draft --verify-tag --latest=false)
+          if [[ "$version" == *-beta.* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
+            "windows/$exe" "windows/$exe.sha256" "windows/$exe.blockmap" windows/latest.yml \
+            "macos/$dmg" "macos/$dmg.sha256" "linux/$deb" "linux/$deb.sha256" \
+            --title "NoQuitLingo Desktop $version" \
+            --notes "Windows x64 (unsigned), macOS Apple Silicon (Developer ID signed and notarized), Linux amd64 (.deb). Source: $GITHUB_SHA."

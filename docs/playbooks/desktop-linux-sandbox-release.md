@@ -291,14 +291,18 @@ and must never skip the positive control.
 ## CI And Release Gates
 
 - Build workflow: `.github/workflows/desktop-build.yml`.
-- Release workflow: `.github/workflows/desktop-release.yml`.
+- Release workflow: `.github/workflows/desktop-release.yml`. A new validated
+  `desktop-v*` tag builds Linux alongside Windows and macOS. Choose `linux`
+  on a manual run for an artifact-only rehearsal. Never let electron-builder
+  publish directly from a tag build.
 - Linux runner: fixed `ubuntu-22.04`.
 - Required repository variable:
   `LUMORALINGO_DESKTOP_LINUX_MAINTAINER=Name <email@example.com>`.
 - Upload only after package verification, sidecar readiness, checksum check, and
   required Chromium sandbox runtime verification pass.
-- Upload `.deb`, `.deb.sha256`, and `latest-linux.yml`; do not publish an
-  AppImage on the stable channel.
+- Stage `.deb`, `.deb.sha256`, and `latest-linux.yml` in Actions. Only the
+  package and checksum go into the shared desktop draft. Publishing requires
+  manual review; do not publish an AppImage on the stable channel.
 
 ## Clean VM Qualification Matrix
 

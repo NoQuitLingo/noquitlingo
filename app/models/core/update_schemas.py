@@ -66,6 +66,11 @@ class UpdateFile(BaseModel):
     sha512: str = Field(pattern=r"^[A-Za-z0-9+/]{86}==$", description="Base64 SHA-512")
 
 
+def release_tag(platform: Platform, version: str) -> str:
+    family = "desktop" if platform == "windows" else "mobile"
+    return f"{family}-v{version}"
+
+
 class UpdateManifest(UpdateTarget):
     version: Version
     build: Build | None = None
@@ -78,8 +83,7 @@ class UpdateManifest(UpdateTarget):
 
     @property
     def tag(self) -> str:
-        prefix = "desktop" if self.platform == "windows" else "android"
-        return f"{prefix}-v{self.version}"
+        return release_tag(self.platform, self.version)
 
     @model_validator(mode="after")
     def verify_assets(self) -> Self:
@@ -105,7 +109,7 @@ class UpdateWithdrawal(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     tag: str = Field(
-        pattern=r"^(desktop|android)-v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$",
+        pattern=r"^(desktop|mobile)-v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$",
         max_length=96,
     )
 

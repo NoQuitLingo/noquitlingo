@@ -42,7 +42,14 @@ export function normalizeElectronDownloadCache(value) {
 }
 
 export function buildElectronBuilderArgs(maintainer, electronDownloadCache) {
-  const args = ["--linux", "deb", `--config.linux.maintainer=${maintainer}`];
+  const args = [
+    "--linux",
+    "deb",
+    "--publish",
+    "never",
+    "--config.detectUpdateChannel=false",
+    `--config.linux.maintainer=${maintainer}`,
+  ];
   if (electronDownloadCache) {
     args.push(`--config.electronDownload.cache=${electronDownloadCache}`);
   }

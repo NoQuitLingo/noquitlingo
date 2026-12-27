@@ -91,7 +91,7 @@ internal class ApkDownload(
     val channel = if (version.contains("-beta.")) "preview" else "stable"
     val name = "noquitlingo-android-v${version}-${build}.apk"
     require(primary == "https://downloads.noquitlingo.com/android/universal/$channel/$version/$name")
-    require(mirror == "https://github.com/NoQuitLingo/noquitlingo/releases/download/android-v$version/$name")
+    require(mirror == "https://github.com/NoQuitLingo/noquitlingo/releases/download/mobile-v$version/$name")
 
     try {
       fetch(primary)

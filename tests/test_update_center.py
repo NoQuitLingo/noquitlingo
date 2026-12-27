@@ -170,10 +170,10 @@ async def test_publication_requires_separate_authority_and_never_reuses_a_withdr
         ).status_code == 409
         offer = (await client.post("check", json=INSTALLED)).json()["recommended"]
         assert offer["installer"]["fallback_url"] == (
-            "https://github.com/NoQuitLingo/noquitlingo/releases/download/android-v1.3.0/noquitlingo-android-v1.3.0-30.apk"
+            "https://github.com/NoQuitLingo/noquitlingo/releases/download/mobile-v1.3.0/noquitlingo-android-v1.3.0-30.apk"
         )
         withdrawn = await client.post(
-            "withdraw", json={"tag": "android-v1.3.0"}, headers=headers
+            "withdraw", json={"tag": "mobile-v1.3.0"}, headers=headers
         )
         assert withdrawn.json()["status"] == "withdrawn"
         assert (await client.post("check", json=INSTALLED)).json()[
