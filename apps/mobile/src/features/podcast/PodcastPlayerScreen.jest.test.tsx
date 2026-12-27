@@ -98,6 +98,7 @@ const mockRouter = {
 let mockParams: Record<string, string>;
 const mockParamsContext = React.createContext<Record<string, string>>({});
 let mockScopeKey: string;
+let mockRuntime = 0;
 const mockPodcastState = {
   currentEpisode: null as PodcastEpisode | null,
   playbackRate: 1,
@@ -140,7 +141,11 @@ jest.mock("@noquitlingo/shared/client-policy", () => ({
 jest.mock("@noquitlingo/api", () => ({
   ...jest.requireActual("@noquitlingo/api"),
   authService: {
-    captureRuntimeGuard: () => () => true,
+    captureRuntimeGuard: () => {
+      const runtime = mockRuntime;
+      return () => runtime === mockRuntime;
+    },
+    subscribeRuntimeRetirement: () => () => undefined,
     getSessionScope: () => mockScopeKey,
     subscribeAccessToken: () => () => undefined,
   },
@@ -206,8 +211,11 @@ jest.mock("@noquitlingo/store", () => ({
   ),
   selectCurrentEpisode: (state: typeof mockPodcastState) =>
     state.currentEpisode,
-  useDownloadStore: (selector: (state: typeof mockDownloadState) => unknown) =>
-    selector(mockDownloadState),
+  useDownloadStore: Object.assign(
+    (selector: (state: typeof mockDownloadState) => unknown) =>
+      selector(mockDownloadState),
+    { getState: () => mockDownloadState },
+  ),
   useSettingsStore: jest
     .requireActual("zustand")
     .create((set: (state: object) => void) => ({
@@ -2345,29 +2353,43 @@ describe("PodcastPlayerScreen", () => {
     expect(audioService.playEpisode).toHaveBeenCalledTimes(1);
   });
 
-  it.each([false, true])(
-    "waits for native download removal confirmation (%s)",
-    async (confirmed) => {
-      mockDownloadState.downloads = {
-        downloaded: {
-          episode,
-          scopeId: "scope-a",
-          localPath: "file:///episode.mp3",
+  it.each(["dismissed", "approved", "replaced", "retired", "unmounted"])(
+    "only removes the same download after native confirmation (%s)",
+    async (decision) => {
+      const saved = {
+        episode: {
+          ...episode,
+          image_url: "https://media.test/episode.jpg",
+          feed: { image_url: "https://media.test/feed.jpg" },
         },
+        scopeId: "scope-a",
+        localPath: "file:///episode.mp3",
+        downloadedAt: 1,
       };
+      mockDownloadState.downloads = { downloaded: saved };
+      jest.mocked(podcastApi.getEpisode).mockResolvedValueOnce(saved.episode);
       let resolveConfirmation!: (value: boolean) => void;
       jest.mocked(confirmNativeDialog).mockReturnValueOnce(
         new Promise((resolve) => {
           resolveConfirmation = resolve;
         }),
       );
-      renderPlayer();
-      fireEvent.press(
-        await screen.findByLabelText("Remove downloaded podcast episode"),
+      const view = renderPlayer();
+      const remove = await screen.findByLabelText(
+        "Remove downloaded podcast episode",
       );
+      fireEvent.press(remove);
+      fireEvent.press(remove);
+      expect(confirmNativeDialog).toHaveBeenCalledTimes(1);
       expect(confirmNativeDialog).toHaveBeenCalledWith(
         expect.objectContaining({
           role: "destructive",
+          coverUri:
+            "https://api.test/api/podcast/episode/42/artwork?variant=large",
+          coverFallbackUris: [
+            "https://media.test/episode.jpg",
+            "https://media.test/feed.jpg",
+          ],
           message: {
             id: "podcast:player.download.deleteMessage",
             values: { title: episode.title },
@@ -2375,13 +2397,26 @@ describe("PodcastPlayerScreen", () => {
         }),
       );
       expect(downloadService.deleteDownload).not.toHaveBeenCalled();
+      if (decision === "replaced") {
+        mockDownloadState.downloads = {
+          downloaded: { ...saved, downloadedAt: 2 },
+        };
+      } else if (decision === "retired") {
+        // Even a round trip to the same account is a different runtime.
+        mockRuntime++;
+      } else if (decision === "unmounted") {
+        view.unmount();
+        expect(
+          jest.mocked(confirmNativeDialog).mock.calls[0][0].signal?.aborted,
+        ).toBe(true);
+      }
       await act(async () => {
-        resolveConfirmation(confirmed);
+        resolveConfirmation(decision !== "dismissed");
       });
       expect(downloadService.deleteDownload).toHaveBeenCalledTimes(
-        confirmed ? 1 : 0,
+        decision === "approved" ? 1 : 0,
       );
-      if (confirmed)
+      if (decision === "approved")
         expect(downloadService.deleteDownload).toHaveBeenCalledWith(42);
     },
   );

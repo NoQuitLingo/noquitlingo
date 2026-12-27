@@ -19,6 +19,15 @@ let mockRuntime: UsageAnalytics | null = null;
 jest.mock("./usageAnalytics", () => ({
   peekMobileUsageAnalytics: () => mockRuntime,
 }));
+
+jest.mock("../components/ui/ConfirmationSheet", () =>
+  jest.requireActual("../components/ui/ConfirmationSheet.tsx"),
+);
+jest.mock(
+  "react-native-safe-area-context",
+  () => require("react-native-safe-area-context/jest/mock").default,
+);
+
 jest.mock("../components/ui/NativeDialogRenderer", () => {
   const React = jest.requireActual("react");
   const { Pressable, Text, View } = jest.requireActual("react-native");

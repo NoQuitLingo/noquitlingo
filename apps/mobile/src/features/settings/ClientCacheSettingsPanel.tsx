@@ -63,6 +63,7 @@ export function ClientCacheSettingsPanel({
         title: describeMessage("settings:clientCache.clearTitle", { category }),
         message: describeMessage(clientCacheClearMessage(target), { category }),
         confirmLabel: describeMessage("common:actions.clear"),
+        role: "destructive",
         signal: controller.signal,
       }).finally(() => {
         if (confirmation.current === controller) confirmation.current = null;

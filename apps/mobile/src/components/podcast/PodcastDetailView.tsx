@@ -33,6 +33,7 @@ import {
   getScopedPodcastActiveDownload,
   selectScopedPodcastDownloads,
 } from "../../features/podcast/downloadScope";
+import { usePodcastDownloadDeletion } from "../../features/podcast/usePodcastDownloadDeletion";
 import { withFeedImageFallback } from "../../features/podcast/episodeMetadata";
 import { PodcastArtworkImage } from "../../features/podcast/PodcastArtworkImage";
 import {
@@ -43,6 +44,7 @@ import {
 import {
   resolvePodcastArtworkImageUrl,
   resolvePodcastArtworkSourceUrl,
+  resolvePodcastEpisodeArtworkImageUrls,
 } from "../../features/podcast/podcastHomeHelpers";
 import * as Linking from "expo-linking";
 import { resolveAssetUrl } from "../../utils/navHelpers";
@@ -67,6 +69,7 @@ import {
 
 interface Props {
   data: FeedDetailResponse;
+  isFocused?: boolean;
   channelAction?: ReactNode;
   isUpdating?: boolean;
   updateFailed?: boolean;
@@ -126,7 +129,9 @@ interface PodcastEpisodeRowProps {
   currentDurationSeconds?: number;
   isOffline: boolean;
   activeDownload?: EpisodeDownloadState;
-  /** Optional presentational action for isolated previews or host-owned downloads. */
+  deletingDownload?: boolean;
+  onDeleteDownload?: (episode: PodcastEpisode) => void;
+  /** Isolated previews and host-owned actions supply their own decision, never a second service call. */
   downloadActionOverride?: SwipeActionItem;
   isFavorite?: boolean;
   isFavoriteLoading?: boolean;
@@ -372,6 +377,8 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   currentDurationSeconds,
   isOffline,
   activeDownload,
+  deletingDownload,
+  onDeleteDownload,
   downloadActionOverride,
   isFavorite,
   isFavoriteLoading,
@@ -544,10 +551,14 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       accessibilityLabel: t("podcast:actions.deleteNamedDownload", {
         title: item.title,
       }),
-      icon: <PodcastDownloadedIcon />,
-      onPress: () => {
-        void downloadService.deleteDownload(item.id);
-      },
+      icon: deletingDownload ? (
+        <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
+      ) : (
+        <PodcastDownloadedIcon />
+      ),
+      busy: deletingDownload,
+      disabled: deletingDownload || !onDeleteDownload,
+      onPress: () => onDeleteDownload?.(item),
     });
   } else if (isDownloading) {
     actions.push({
@@ -695,6 +706,8 @@ function areEpisodeRowsEqual(
     prev.currentDurationSeconds === next.currentDurationSeconds &&
     prev.isOffline === next.isOffline &&
     prev.activeDownload === next.activeDownload &&
+    prev.deletingDownload === next.deletingDownload &&
+    prev.onDeleteDownload === next.onDeleteDownload &&
     prev.downloadActionOverride === next.downloadActionOverride &&
     prev.onDownloadEpisode === next.onDownloadEpisode &&
     prev.onPlayEpisode === next.onPlayEpisode &&
@@ -708,6 +721,7 @@ function areEpisodeRowsEqual(
 
 export const PodcastDetailView = ({
   data,
+  isFocused = true,
   channelAction,
   isUpdating = false,
   updateFailed = false,
@@ -751,6 +765,19 @@ export const PodcastDetailView = ({
   const offlineDownloads = useDownloadStore((s) => s.downloads);
   const activeDownloads = useDownloadStore((s) => s.activeDownloads);
   const downloadScopeKey = useActiveMobilePersistenceScopeKey();
+  const { requestDeletion, deletingDownloads } = usePodcastDownloadDeletion(
+    isFocused && !isUpdating ? downloadScopeKey : null,
+    feed.id,
+  );
+  const handleDeleteDownload = useCallback(
+    (episode: PodcastEpisode) => {
+      void requestDeletion(
+        episode,
+        resolvePodcastEpisodeArtworkImageUrls(episode, feed, resolveAssetUrl),
+      );
+    },
+    [feed, requestDeletion],
+  );
   const scopedOfflineDownloads = useMemo(
     () => selectScopedPodcastDownloads(offlineDownloads, downloadScopeKey),
     [downloadScopeKey, offlineDownloads],
@@ -986,6 +1013,7 @@ export const PodcastDetailView = ({
       isCurrentEpisodePlaying: Boolean(isCurrentEpisodePlaying),
       isCurrentEpisodeBuffering: Boolean(isCurrentEpisodeBuffering),
       offlineEpisodeIds,
+      deletingDownloads,
       activeDownloads,
       favoriteEpisodeIds,
       favoriteLoading,
@@ -994,6 +1022,7 @@ export const PodcastDetailView = ({
     [
       activeDownloads,
       currentEpisodeId,
+      deletingDownloads,
       isUpdating,
       favoriteEpisodeIds,
       favoriteLoading,
@@ -1031,6 +1060,8 @@ export const PodcastDetailView = ({
             currentPositionSeconds={currentPositionSeconds}
             currentDurationSeconds={currentDurationSeconds}
             isOffline={offlineEpisodeIds.has(item.id)}
+            deletingDownload={deletingDownloads[item.id]}
+            onDeleteDownload={handleDeleteDownload}
             activeDownload={getScopedPodcastActiveDownload(
               activeDownloads,
               item.id,
@@ -1061,6 +1092,8 @@ export const PodcastDetailView = ({
       currentPositionSeconds,
       isUpdating,
       downloadScopeKey,
+      deletingDownloads,
+      handleDeleteDownload,
       favoriteEpisodeIds,
       favoriteLoading,
       feedArtworkUrl,

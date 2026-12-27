@@ -390,6 +390,7 @@ export default function PodcastPreviewScreen() {
 
       <PodcastDetailView
         data={filteredData}
+        isFocused={isFocused}
         channelAction={
           <PodcastSubscribeButton
             feed={data.feed}

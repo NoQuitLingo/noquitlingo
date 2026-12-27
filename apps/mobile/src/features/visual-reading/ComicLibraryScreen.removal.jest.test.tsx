@@ -39,6 +39,11 @@ const mockRefresh = jest.fn();
 const mockSuccess = jest.fn();
 const mockReport = jest.fn();
 const mockSyncToken = jest.fn();
+
+jest.mock("../../components/ui/ConfirmationSheet", () =>
+  jest.requireActual("../../components/ui/ConfirmationSheet.tsx"),
+);
+
 jest.mock("@noquitlingo/api", () => ({
   ...jest.requireActual("@noquitlingo/api"),
   readClientCapabilities: jest.fn(),

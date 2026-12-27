@@ -40,6 +40,11 @@ const mockStartListening = jest.fn();
 const mockPause = jest.fn();
 const mockResume = jest.fn();
 const mockPush = jest.fn();
+
+jest.mock("../../../components/ui/ConfirmationSheet", () =>
+  jest.requireActual("../../../components/ui/ConfirmationSheet.tsx"),
+);
+
 jest.mock("@noquitlingo/api", () => ({
   ...jest.requireActual("@noquitlingo/api"),
   libraryEntriesApi: { remove: (...args: unknown[]) => mockRemove(...args) },

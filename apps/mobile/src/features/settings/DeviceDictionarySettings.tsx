@@ -1,6 +1,7 @@
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,6 +24,7 @@ import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { message } from "@noquitlingo/i18n";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
+import { NativeDialogHost } from "../../components/ui/NativeDialogHost";
 import { useI18n } from "@noquitlingo/i18n/react";
 import { useDeviceDictionaryCatalog } from "@noquitlingo/shared/local-dictionaries/view-model";
 import { dictionaryRequestId } from "@noquitlingo/shared/local-dictionaries/reader";
@@ -70,10 +72,7 @@ export function DeviceDictionarySettings({
   const droppedOrder = useRef<string[] | undefined>(undefined);
   const releaseFrame = useRef<number | undefined>(undefined);
   useEffect(() => {
-    const controller = new AbortController();
-    dialogLifetime.current = controller;
     return () => {
-      controller.abort();
       if (releaseFrame.current !== undefined)
         cancelAnimationFrame(releaseFrame.current);
     };
@@ -125,6 +124,13 @@ export function DeviceDictionarySettings({
     selection?.kind === "folder"
       ? catalog?.folders.find((folder) => folder.folderId === selection.id)
       : undefined;
+  // Retire even a queued removal before the root host takes over on dismissal.
+  useLayoutEffect(() => {
+    return () => {
+      dialogLifetime.current?.abort();
+      dialogLifetime.current = undefined;
+    };
+  }, [selectedFolder?.folderId]);
   const optionsTitle =
     selectedSource?.title ??
     selectedFolder?.label ??
@@ -697,7 +703,9 @@ export function DeviceDictionarySettings({
                     refresh(selectedFolder.folderId);
                   })}
                   {button(t("dictionary:linked.remove"), () => {
-                    const signal = dialogLifetime.current?.signal;
+                    if (dialogLifetime.current) return;
+                    const controller = new AbortController();
+                    dialogLifetime.current = controller;
                     void confirmNativeDialog({
                       title: t("dictionary:linked.removeTitle"),
                       message: t("dictionary:linked.removeConfirm", {
@@ -706,15 +714,18 @@ export function DeviceDictionarySettings({
                       cancelLabel: t("common:actions.cancel"),
                       confirmLabel: t("dictionary:linked.remove"),
                       role: "destructive",
-                      signal,
+                      signal: controller.signal,
                     }).then((confirmed) => {
-                      if (confirmed && !signal?.aborted) {
-                        setSelection(undefined);
-                        void perform({
-                          operation: "unlink",
-                          folderId: selectedFolder.folderId,
-                        });
+                      if (controller.signal.aborted) return;
+                      if (!confirmed) {
+                        dialogLifetime.current = undefined;
+                        return;
                       }
+                      setSelection(undefined);
+                      void perform({
+                        operation: "unlink",
+                        folderId: selectedFolder.folderId,
+                      });
                     });
                   })}
                 </>
@@ -728,6 +739,7 @@ export function DeviceDictionarySettings({
                 </Text>
               )}
             </ScrollView>
+            <NativeDialogHost modal />
           </View>
         </NativeBottomSheet>
       )}

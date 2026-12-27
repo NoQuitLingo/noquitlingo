@@ -4,10 +4,17 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { AppState, type AppStateStatus, StyleSheet, View } from "react-native";
+import {
+  AppState,
+  type AppStateStatus,
+  Platform,
+  StyleSheet,
+  View,
+} from "react-native";
 import { isMessageDescriptor } from "@noquitlingo/i18n";
 import { useI18n } from "@noquitlingo/i18n/react";
 
+import { ConfirmationSheet } from "./ConfirmationSheet";
 import { NativeDialogRenderer } from "./NativeDialogRenderer";
 import {
   getActiveNativeDialog,
@@ -57,12 +64,31 @@ export function NativeDialogHost({ modal = false }: { modal?: boolean }) {
   }, []);
 
   if (!request || host !== (modal ? id : undefined)) return null;
-  // Unmount the secure field in the background so its draft is not retained.
-  if (request.kind === "secure-prompt" && appState !== "active") return null;
+  // Leave secure fields, detailed handoffs and informational alerts with the
+  // existing renderer. Only ordinary mobile confirmations use a sheet.
+  const showSheet =
+    (Platform.OS === "ios" || Platform.OS === "android") &&
+    request.kind === "confirm" &&
+    !request.scrollableDetails &&
+    !request.iosDetails;
+  // Do not present sheets in the background or retain a secure draft there.
+  if (appState !== "active" && (showSheet || request.kind === "secure-prompt"))
+    return null;
 
   const localize = (value: NativeDialogText) =>
     isMessageDescriptor(value) ? formatMessage(value) : value;
   const details = request.scrollableDetails;
+  const title = localize(request.title);
+  const message =
+    request.message != null ? localize(request.message) : undefined;
+  const confirmLabel =
+    request.confirmLabel != null
+      ? localize(request.confirmLabel)
+      : t("common:actions.ok");
+  const cancelLabel =
+    request.cancelLabel != null
+      ? localize(request.cancelLabel)
+      : t("common:actions.cancel");
 
   // A native dialog's view is only a presentation anchor. Its measured
   // size must not shrink the app's navigator while the dialog is open.
@@ -72,44 +98,51 @@ export function NativeDialogHost({ modal = false }: { modal?: boolean }) {
       style={StyleSheet.absoluteFill}
       testID="native-dialog-overlay"
     >
-      <NativeDialogRenderer
-        key={request.id}
-        request={{
-          ...request,
-          title: localize(request.title),
-          message:
-            request.message != null ? localize(request.message) : undefined,
-          confirmLabel:
-            request.confirmLabel != null
-              ? localize(request.confirmLabel)
-              : t("common:actions.ok"),
-          cancelLabel:
-            request.kind === "alert"
-              ? undefined
-              : request.cancelLabel != null
-                ? localize(request.cancelLabel)
-                : t("common:actions.cancel"),
-          input: request.input
-            ? { ...request.input, label: localize(request.input.label) }
-            : undefined,
-          scrollableDetails: details
-            ? {
-                content: details.content,
-                actionLabel: localize(details.actionLabel),
-                title: localize(details.title),
-              }
-            : undefined,
-          iosDetails: request.iosDetails
-            ? {
-                ...request.iosDetails,
-                closeLabel:
-                  request.iosDetails.closeLabel ?? t("common:actions.close"),
-              }
-            : undefined,
-        }}
-        visible={appState === "active"}
-        onResolve={(result) => resolveNativeDialog(request.id, result)}
-      />
+      {showSheet ? (
+        <ConfirmationSheet
+          key={request.id}
+          title={title}
+          message={message}
+          confirmLabel={confirmLabel}
+          cancelLabel={cancelLabel}
+          destructive={request.role === "destructive"}
+          cover={request.coverUri ? { uri: request.coverUri } : undefined}
+          coverFallbackUris={request.coverFallbackUris}
+          squareCover
+          onConfirm={() => resolveNativeDialog(request.id, true)}
+          onCancel={() => resolveNativeDialog(request.id, false)}
+        />
+      ) : (
+        <NativeDialogRenderer
+          key={request.id}
+          request={{
+            ...request,
+            title,
+            message,
+            confirmLabel,
+            cancelLabel: request.kind === "alert" ? undefined : cancelLabel,
+            input: request.input
+              ? { ...request.input, label: localize(request.input.label) }
+              : undefined,
+            scrollableDetails: details
+              ? {
+                  content: details.content,
+                  actionLabel: localize(details.actionLabel),
+                  title: localize(details.title),
+                }
+              : undefined,
+            iosDetails: request.iosDetails
+              ? {
+                  ...request.iosDetails,
+                  closeLabel:
+                    request.iosDetails.closeLabel ?? t("common:actions.close"),
+                }
+              : undefined,
+          }}
+          visible={appState === "active"}
+          onResolve={(result) => resolveNativeDialog(request.id, result)}
+        />
+      )}
     </View>
   );
 }
