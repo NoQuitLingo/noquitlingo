@@ -187,6 +187,9 @@ describe("PodcastLibraryView cover actions", () => {
               resolve([{ id: 7, title: "Library Podcast", episode_count: 3 }]);
           }),
       );
+      // Background preparation may reread history after the held first read.
+      // It must see the same library, not the default empty history.
+      mocks.getRecentlyPlayed.mockResolvedValue(recentRows);
       mocks.getRecentlyPlayed.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
