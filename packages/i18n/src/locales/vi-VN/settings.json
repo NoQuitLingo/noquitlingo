@@ -754,6 +754,28 @@
     },
     "podcast": {
       "sectionTitle": "Nội dung & Phát lại",
+      "transcription": {
+        "title": "Phiên âm podcast",
+        "cloud": "Đám mây",
+        "device": "Trên thiết bị này",
+        "model": "Mô hình phiên âm",
+        "accuracy": "Độ chính xác cao hơn",
+        "wordTiming": "Mốc thời gian theo từ",
+        "tokenTiming": "Thời gian theo token",
+        "cpuOnly": "Chỉ CPU",
+        "installed": "Đã cài đặt",
+        "remove": "Gỡ bỏ",
+        "removeTitle": "Gỡ bỏ {{model}}?",
+        "removeMessage": "Mô hình sẽ bị gỡ khỏi thiết bị này. Các bản chép lời đã lưu vẫn được giữ lại.",
+        "hardware": "Phần cứng",
+        "auto": "Tự động",
+        "gpuUnavailable": "GPU đã chọn không khả dụng",
+        "modelsFailed": "Không thể tải danh sách mô hình phiên âm.",
+        "devicesFailed": "Không phát hiện được phần cứng để chuyển lời nói thành văn bản. Hãy kiểm tra xem đã cài đặt Microsoft Visual C++ x64 phiên bản 14.40 trở lên chưa.",
+        "installFailed": "Chưa cài đặt được mô hình. Hãy kiểm tra kết nối và dung lượng đĩa còn trống.",
+        "cancelFailed": "Không thể hủy tải mô hình.",
+        "removeFailed": "Không thể gỡ bỏ mô hình phiên âm."
+      },
       "transcriptionTitle": "Địa chỉ dịch vụ chuyển âm thanh thành văn bản",
       "transcriptionDescription": "Mặc định dùng máy chủ hiện tại.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"

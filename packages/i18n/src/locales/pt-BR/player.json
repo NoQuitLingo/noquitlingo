@@ -147,6 +147,7 @@
     "replayCountA11y_many": "Repetir em um total de {{count}} reproduções",
     "replayCountA11y_other": "Repetir em um total de {{count}} reproduções",
     "revealFinal": "Revelar contexto na repetição final",
+    "highlightSpokenWords": "Destacar as palavras faladas",
     "subtitleOffset": "Deslocamento da legenda",
     "decreaseOffset": "Diminuir deslocamento da legenda",
     "resetOffset": "Redefinir deslocamento da legenda",

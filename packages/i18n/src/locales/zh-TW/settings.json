@@ -754,6 +754,28 @@
     },
     "podcast": {
       "sectionTitle": "內容與播放",
+      "transcription": {
+        "title": "Podcast 轉錄",
+        "cloud": "雲端",
+        "device": "這部裝置",
+        "model": "轉錄模型",
+        "accuracy": "準確度較高",
+        "wordTiming": "逐字時間戳記",
+        "tokenTiming": "詞元級時間戳記",
+        "cpuOnly": "僅限 CPU",
+        "installed": "已安裝",
+        "remove": "移除",
+        "removeTitle": "要移除 {{model}} 嗎？",
+        "removeMessage": "將從這部裝置移除模型，已儲存的逐字稿會保留。",
+        "hardware": "硬體",
+        "auto": "自動",
+        "gpuUnavailable": "所選的 GPU 無法使用",
+        "modelsFailed": "無法載入轉錄模型清單。",
+        "devicesFailed": "無法偵測轉錄硬體。請確認已安裝 Microsoft Visual C++ x64 14.40 或更新版本。",
+        "installFailed": "未安裝模型。請檢查網路連線和可用的磁碟空間。",
+        "cancelFailed": "無法取消下載模型。",
+        "removeFailed": "無法移除轉錄模型。"
+      },
       "transcriptionTitle": "音訊轉文字服務位址",
       "transcriptionDescription": "預設使用目前的伺服器。",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"

@@ -769,6 +769,28 @@
     },
     "podcast": {
       "sectionTitle": "콘텐츠 및 재생",
+      "transcription": {
+        "title": "팟캐스트 받아쓰기",
+        "cloud": "클라우드",
+        "device": "이 기기",
+        "model": "받아쓰기 모델",
+        "accuracy": "더 높은 정확도",
+        "wordTiming": "단어별 시간 정보",
+        "tokenTiming": "토큰별 타이밍",
+        "cpuOnly": "CPU 전용",
+        "installed": "설치됨",
+        "remove": "삭제",
+        "removeTitle": "{{model}} 모델을 삭제할까요?",
+        "removeMessage": "이 기기에서 모델을 삭제합니다. 저장한 받아쓰기 결과는 그대로 남습니다.",
+        "hardware": "하드웨어",
+        "auto": "자동",
+        "gpuUnavailable": "선택한 GPU를 사용할 수 없음",
+        "modelsFailed": "받아쓰기 모델 목록을 불러오지 못했습니다.",
+        "devicesFailed": "받아쓰기용 하드웨어를 감지하지 못했습니다. Microsoft Visual C++ x64 14.40 이상이 설치되어 있는지 확인하세요.",
+        "installFailed": "모델을 설치하지 못했습니다. 네트워크 연결과 디스크 여유 공간을 확인하세요.",
+        "cancelFailed": "모델 다운로드를 취소하지 못했습니다.",
+        "removeFailed": "받아쓰기 모델을 삭제하지 못했습니다."
+      },
       "transcriptionTitle": "음성 텍스트 변환 서비스 주소",
       "transcriptionDescription": "기본적으로 현재 서버를 사용합니다.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"

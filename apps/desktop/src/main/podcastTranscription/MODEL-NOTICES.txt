@@ -1,0 +1,133 @@
+Cohere Transcribe 2 Nano and Cohere Transcribe 2
+
+Developed by Cohere and Cohere Labs. The optional downloads are third-party
+GGUF conversions quantized to Q8_0 by handy-computer for transcribe.cpp,
+not the original weights. The model cards and GGUF files specify the Apache
+License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+Nano — source cited by the converter and GGUF model card:
+https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/blob/f99c59783033a47d6258fc658ed64b6e5be9c2de/README.md
+https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/blob/e964315c3683c5c767418452ccce0819f455ac11/README.md
+
+Full — source cited by the converter and GGUF model card:
+https://huggingface.co/CohereLabs/cohere-transcribe-2.0/blob/2562dea0dd1c526a942d5e5c2b53a2af53d8b401/README.md
+https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/blob/c5ee570b152bafdede71a08da15a10526d889209/README.md
+
+Faster Whisper large-v3 (Systran CTranslate2 conversion, not Turbo)
+https://huggingface.co/Systran/faster-whisper-large-v3/tree/edaa852ec7e145841d8ffdb056a99866b5f0a478
+https://github.com/SYSTRAN/faster-whisper/tree/v1.2.1
+The Windows feature extraction and timing adapters implement the large-v3
+front end and cross-attention alignment using native CTranslate2 4.9.5.
+CTranslate2, ruy, cpuinfo, cpu_features, clog, spdlog, fmt and AVX notices
+are provided in the adjacent licenses directory.
+
+MIT License
+
+Copyright (c) 2022 OpenAI
+Copyright (c) 2023 SYSTRAN (faster-whisper)
+Copyright (c) 2013-2022 Niels Lohmann (JSON for Modern C++)
+Copyright (c) 2021-2026 Barak Shoshany (https://github.com/bshoshany/thread-pool)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Qwen3-ASR 1.7B (Q8_0) and Qwen3-ForcedAligner-0.6B-hf (BF16)
+Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0.txt
+https://huggingface.co/Qwen/Qwen3-ASR-1.7B/tree/7278e1e70fe206f11671096ffdd38061171dd6e5
+https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf/tree/0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f
+https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B-hf/tree/c07281df297b9905d24a508279258cccf987a064
+The native alignment adapter implements the Qwen3 ASR architecture described
+in Hugging Face Transformers 5.17.0 and selects ordered boundaries from model
+logits. It does not ship Transformers code or a Python runtime.
+
+Modifications: handy-computer converted
+https://huggingface.co/Qwen/Qwen3-ASR-1.7B at commit 7278e1e to GGUF for
+transcribe.cpp (https://github.com/handy-computer/transcribe.cpp). Conversion
+repackages the weights, renaming and re-laying-out tensors; the quantized
+files (Q8_0, Q6_K, Q5_K_M, Q4_K_M) also store them at reduced numeric
+precision. The weights were not retrained or fine-tuned.
+
+FunAudioLLM / Alibaba Group — Fun-ASR-Nano-2512 (Q8_0)
+https://huggingface.co/handy-computer/Fun-ASR-Nano-2512-gguf/tree/3f66330195d91d51e9a70703bd21e570bdb19d75
+FunASR Model Open Source License Agreement v1.1:
+https://huggingface.co/handy-computer/Fun-ASR-Nano-2512-gguf/blob/3f66330195d91d51e9a70703bd21e570bdb19d75/LICENSE
+The timing path uses the same model's CTC encoder/head exported by k2-fsa,
+and the original multilingual.tiktoken. No model weights are bundled.
+https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-funasr-nano-int8-2025-12-17/tree/ebb95fbda2a034d9a8f3b2d2cba32c104b60bed3
+https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512/tree/d6fa157fcbb0c19d5caac1db680ab2a00369f3cd
+
+Modifications: handy-computer converted
+https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512 at commit a7088d6 to GGUF
+for transcribe.cpp (https://github.com/handy-computer/transcribe.cpp).
+Conversion repackages the weights, renaming and re-laying-out tensors; the
+quantized files (Q8_0, Q6_K, Q5_K_M, Q4_K_M) also store them at reduced
+numeric precision. The weights were not retrained or fine-tuned.
+
+Microsoft ONNX Runtime Node and Common 1.31.1
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Silero VAD v6.2 (F32, Faster Whisper speech filtering only)
+https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/blob/a9b2d61c20ae4ddf3644edb34969e8185a485448/README.md
+
+Modifications: handy-computer converted https://github.com/snakers4/silero-vad
+at commit 5cd7945 to GGUF for transcribe.cpp
+(https://github.com/handy-computer/transcribe.cpp). Conversion repackages the
+weights, renaming and re-laying-out tensors. The weights were not retrained or
+fine-tuned.
+
+MIT License
+
+Copyright (c) 2020-present Silero Team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

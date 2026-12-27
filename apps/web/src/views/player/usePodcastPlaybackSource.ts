@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { podcastApi, runWithRequestDeadline } from "@noquitlingo/api";
+import { useCacheAdmission } from "@noquitlingo/shared";
 import { cacheReadErrorForStatus } from "@noquitlingo/shared/client-cache";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { InsecurePodcastAudioError } from "@noquitlingo/shared/podcast-media";
@@ -25,23 +26,22 @@ export function usePodcastPlaybackSource({
   const preferBackendAudioProxy =
     desktopRuntime?.desktopRuntimeMode !== "local-only" && proxyPlaybackEnabled;
   const cache = getWebClientCache();
-  const subscribe = useCallback(
-    (listener: () => void) => cache.subscribe(listener),
-    [cache],
-  );
-  const scope = useSyncExternalStore(
-    subscribe,
-    () => cache.getScope(),
-    () => null,
-  );
-  const identity = JSON.stringify([scope, episodeId]);
+  const admission = useCacheAdmission(cache);
+  const { scope, epoch } = admission;
+  const identity = JSON.stringify([
+    scope,
+    epoch,
+    episodeId,
+    preferBackendAudioProxy,
+    reloadVersion,
+  ]);
   const enabled = Boolean(
     scope && Number.isSafeInteger(episodeId) && episodeId! > 0,
   );
   const [audio, setAudio] = useState<{
     identity: string;
     result?: ResolvedPodcastAudioSource;
-    owned?: boolean;
+    resolvingRemote?: boolean;
     error?: unknown;
   }>();
   useEffect(() => {
@@ -52,7 +52,7 @@ export function usePodcastPlaybackSource({
     let unsubscribeFailure: (() => void) | undefined;
     setAudio(undefined);
     const current = () =>
-      !controller.signal.aborted && cache.getScope() === scope;
+      !controller.signal.aborted && cache.getAdmission() === admission;
     const release = () => {
       if (ownedUrl) URL.revokeObjectURL(ownedUrl);
       ownedUrl = undefined;
@@ -85,8 +85,10 @@ export function usePodcastPlaybackSource({
         // Empty remote URL probes only the existing explicit-download owners.
         let resolved = await resolvePodcastAudioSource(episodeId, "");
         if (!adopt(resolved)) return;
-        const owned = Boolean(resolved.audioUrl);
-        if (!owned) {
+        if (!resolved.audioUrl) {
+          // A download miss lets the shared transcript load without waiting
+          // for publisher metadata or a playback credential.
+          setAudio({ identity, resolvingRemote: true });
           const episode = await runWithRequestDeadline(
             (signal) => podcastApi.getEpisode(episodeId, { signal }),
             15_000,
@@ -102,7 +104,7 @@ export function usePodcastPlaybackSource({
           );
           if (!adopt(resolved)) return;
         }
-        if (current()) setAudio({ identity, result: resolved, owned });
+        if (current()) setAudio({ identity, result: resolved });
       } catch (error) {
         release();
         if (!current()) return;
@@ -123,6 +125,7 @@ export function usePodcastPlaybackSource({
       release();
     };
   }, [
+    admission,
     cache,
     enabled,
     scope,
@@ -137,8 +140,12 @@ export function usePodcastPlaybackSource({
     scope,
     identity,
     result: currentAudio?.result,
-    owned: currentAudio?.owned,
+    owned:
+      currentAudio?.result?.source === "desktop-file" ||
+      currentAudio?.result?.source === "cache",
     error: currentAudio?.error,
-    pending: enabled && !currentAudio,
+    probingDownload: enabled && !currentAudio,
+    pending:
+      enabled && (!currentAudio || currentAudio.resolvingRemote === true),
   };
 }

@@ -17,6 +17,7 @@ import {
   useMobileTheme,
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
+import { ExpoSettingsSwitch } from "../settings/ExpoSettingsControls";
 import { PodcastReplayControls } from "./PodcastReplayControls";
 
 interface SessionToolsSheetProps {
@@ -27,6 +28,8 @@ interface SessionToolsSheetProps {
   onChooseTranscript?: () => void;
   replay?: ComponentProps<typeof PodcastReplayControls>;
   podcast?: {
+    wordFocusEnabled: boolean;
+    onWordFocusChange: (enabled: boolean) => void;
     alignmentBusy: boolean;
     onAlign?: () => void;
   };
@@ -84,6 +87,23 @@ export function SessionToolsSheet({
         {replay ? (
           <>
             <PodcastReplayControls {...replay} />
+            <View style={styles.divider} />
+          </>
+        ) : null}
+
+        {podcast ? (
+          <>
+            <View className="flex-row items-center justify-between gap-3">
+              <Text className="flex-1 text-text-primary text-xs">
+                {t("player:session.highlightSpokenWords")}
+              </Text>
+              <ExpoSettingsSwitch
+                label={t("player:session.highlightSpokenWords")}
+                value={podcast.wordFocusEnabled}
+                onValueChange={podcast.onWordFocusChange}
+                testID="player-highlight-spoken-words-switch"
+              />
+            </View>
             <View style={styles.divider} />
           </>
         ) : null}

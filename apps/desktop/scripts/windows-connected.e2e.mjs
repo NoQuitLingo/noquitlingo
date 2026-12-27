@@ -2,7 +2,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -16,6 +22,47 @@ assert(!existsSync(join(resources, "backend")), "Unexpected Python sidecars");
 assert(existsSync(join(resources, "web/index.html")));
 assert(!existsSync(join(resources, "web/sw.js")));
 assert(existsSync(join(resources, "mdict/win32/x64/mdict-host.exe")));
+
+// The native worker and its private node_modules must survive extraResources
+// intact outside app.asar. Model weights are downloaded only on request.
+const transcriber = "podcast-transcriber/win32-x64";
+const worker = join(resources, transcriber);
+const files = (dir) => readdirSync(dir, { recursive: true }).sort();
+assert.deepEqual(
+  files(worker),
+  files(join(import.meta.dirname, "../resources", transcriber)),
+);
+const provider = "node_modules/@transcribe-cpp/win32-x64-cpu-vulkan";
+for (const file of [
+  "utility.mjs",
+  "decode.mjs",
+  "inference.mjs",
+  "alignment.mjs",
+  "whisper.mjs",
+  "funasr.mjs",
+  "fbank.mjs",
+  "qwen-aligner.dll",
+  "podcast-whisper.dll",
+  "node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime.dll",
+  "node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node",
+  "MODEL-NOTICES.txt",
+  "node_modules/@koromix/koffi-win32-x64/win32_x64/koffi.node",
+  `${provider}/transcribe.dll`,
+  `${provider}/ggml-cpu-x64.dll`,
+  `${provider}/ggml-vulkan.dll`,
+]) {
+  assert(existsSync(join(worker, file)), `Missing transcriber file: ${file}`);
+}
+assert(
+  !files(resources).some((file) =>
+    /\.(gguf|safetensors|tiktoken)$|large-v3\.model\.bin$/i.test(file),
+  ),
+);
+assert(
+  !files(worker).some((file) =>
+    /\.(onnx|pyd|py|whl)$|python.*\.dll$/i.test(file),
+  ),
+);
 
 // Check the Windows filter against the installed updater graph, not a second
 // copy of its allowlist. Notice-only directories are not runtime packages.
@@ -37,6 +84,7 @@ function checkRuntimePackages() {
   for (const entry of listPackage(archive)) {
     const path = entry.replaceAll("\\", "/");
     assert(!path.endsWith(".map"), `Unexpected source map: ${path}`);
+    assert(!/\.gguf$/i.test(path), `Unexpected bundled model: ${path}`);
     if (!/\/node_modules\/(?:@[^/]+\/)?[^/]+\/package\.json$/.test(path)) {
       continue;
     }
@@ -63,11 +111,14 @@ const env = Object.fromEntries(
   ),
 );
 
-async function withClient(check) {
-  const profile = mkdtempSync(join(area, "profile-"));
+async function withClient(
+  check,
+  profile = mkdtempSync(join(area, "profile-")),
+  settings = {},
+) {
   writeFileSync(
     join(profile, "desktop-settings.json"),
-    JSON.stringify({ uiLocalePreference: "en-US" }),
+    JSON.stringify({ uiLocalePreference: "en-US", ...settings }),
   );
   // Verify official updater admission without contacting the release catalog.
   writeFileSync(
@@ -273,6 +324,21 @@ try {
     assert.equal(file?.dataBase64, audio.toString("base64"));
     await checkDictionary(page, application);
   });
+
+  // This opt-in gate consumes previously verified test weights. Never fetch a
+  // multi-gigabyte asset implicitly during ordinary Windows acceptance.
+  const models = process.argv.find((arg) =>
+    arg.startsWith("--podcast-models="),
+  );
+  if (models) {
+    const { verifyOfflineTranscription } =
+      await import("./windows-podcast-transcription.mjs");
+    await verifyOfflineTranscription(
+      withClient,
+      area,
+      models.slice("--podcast-models=".length),
+    );
+  }
 
   // The previous instance must release its port. Never trust another listener.
   other.listen(Number(appUrl.port), appUrl.hostname);

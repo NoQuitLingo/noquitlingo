@@ -141,6 +141,7 @@
     "replayCount": "Số lần phát lại",
     "replayCountA11y_other": "Phát lại với tổng cộng {{count}} lượt phát",
     "revealFinal": "Hiện ngữ cảnh ở lần phát lại cuối",
+    "highlightSpokenWords": "Làm nổi bật từ đang được đọc",
     "subtitleOffset": "Độ lệch phụ đề",
     "decreaseOffset": "Giảm độ lệch phụ đề",
     "resetOffset": "Đặt lại độ lệch phụ đề",

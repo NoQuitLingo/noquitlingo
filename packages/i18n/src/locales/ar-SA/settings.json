@@ -839,6 +839,28 @@
     },
     "podcast": {
       "sectionTitle": "المحتوى والتشغيل",
+      "transcription": {
+        "title": "نسخ البودكاست",
+        "cloud": "السحابة",
+        "device": "على هذا الجهاز",
+        "model": "نموذج النسخ",
+        "accuracy": "دقة أعلى",
+        "wordTiming": "توقيت لكل كلمة",
+        "tokenTiming": "توقيت الرموز",
+        "cpuOnly": "المعالج المركزي فقط",
+        "installed": "مثبّت",
+        "remove": "إزالة",
+        "removeTitle": "هل تريد إزالة {{model}}؟",
+        "removeMessage": "سيُزال النموذج من هذا الجهاز. ستبقى النصوص المحفوظة على الجهاز.",
+        "hardware": "المعالج",
+        "auto": "تلقائي",
+        "gpuUnavailable": "معالج الرسومات المحدد غير متاح",
+        "modelsFailed": "تعذّر تحميل نماذج النسخ.",
+        "devicesFailed": "تعذّر اكتشاف أجهزة النسخ الصوتي. تأكد من تثبيت Microsoft Visual C++ x64 بالإصدار 14.40 أو أحدث.",
+        "installFailed": "لم يُثبّت النموذج. تحقّق من اتصالك بالإنترنت والمساحة المتاحة على القرص.",
+        "cancelFailed": "تعذّر إلغاء تنزيل النموذج.",
+        "removeFailed": "تعذّرت إزالة نموذج النسخ."
+      },
       "transcriptionTitle": "عنوان خدمة تحويل الصوت إلى نص",
       "transcriptionDescription": "يُستخدم الخادم الحالي تلقائيًا.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"

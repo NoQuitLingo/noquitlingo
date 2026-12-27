@@ -578,6 +578,13 @@
     "flagged_one": "{{formattedCount}} flagged",
     "flagged_other": "{{formattedCount}} flagged"
   },
+  "device": {
+    "manageHint": "Click to enter intensive listening. Right-click or hold for transcript options.",
+    "installFirst": "Install the selected model in Settings or choose Cloud.",
+    "removeTranscript": "Remove transcript from this device",
+    "removed": "Private transcript removed",
+    "cancel": "Cancel transcription"
+  },
   "transcription": {
     "inProgressTitle": "Transcription in progress",
     "inProgressMessage": "Please wait for the transcript to complete.",

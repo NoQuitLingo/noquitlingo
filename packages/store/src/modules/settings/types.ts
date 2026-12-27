@@ -25,6 +25,7 @@ export interface SettingsState {
   podcastClipShakeEnabled: boolean;
   podcastClipShakeStrength: PodcastClipShakeStrength;
   podcastProxyPlaybackEnabled: boolean;
+  podcastWordFocusEnabled: boolean;
   podcastLiveCaptionLookaheadSeconds: number;
   podcastKeymapMode: "standard" | "vim";
   voiceId: string;
@@ -64,6 +65,7 @@ export interface SettingsState {
   setPodcastClipShakeEnabled: (enabled: boolean) => void;
   setPodcastClipShakeStrength: (strength: PodcastClipShakeStrength) => void;
   setPodcastProxyPlaybackEnabled: (enabled: boolean) => void;
+  setPodcastWordFocusEnabled: (enabled: boolean) => void;
   setPodcastLiveCaptionLookaheadSeconds: (seconds: number) => void;
   setPodcastKeymapMode: (mode: "standard" | "vim") => void;
   setVoiceId: (id: string) => void;

@@ -381,6 +381,7 @@ export type DesktopDirectoryPage =
 
 export type NoQuitLingoDesktopApi = {
   connectedOnly: boolean;
+  podcastTranscription?: import("./podcastTranscription").PodcastTranscriptionApi;
   updates?: {
     getState(): Promise<UpdateState | null>;
     dispatch(command: UpdateCommand): Promise<UpdateState | null>;

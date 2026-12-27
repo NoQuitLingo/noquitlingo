@@ -191,6 +191,7 @@ export default function EpisodeSwipeCard({
             type="button"
             key={index}
             onClick={action.onClick}
+            onContextMenu={action.onContextMenu}
             onPointerDown={action.onPointerDown}
             onPointerUp={action.onPointerUp}
             onPointerLeave={action.onPointerLeave}

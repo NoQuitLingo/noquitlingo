@@ -106,6 +106,7 @@ apps/mobile/build-*.apk
 /apps/mobile/modules/local-dictionaries/android/src/main/jniLibs/
 
 # Generated native desktop sidecars (built per platform/architecture).
+/apps/desktop/resources/podcast-transcriber/
 /apps/desktop/resources/backend/noquitlingo-backend
 /apps/desktop/resources/backend/noquitlingo-dictionary-service
 /apps/desktop/resources/backend/noquitlingo-backend.exe

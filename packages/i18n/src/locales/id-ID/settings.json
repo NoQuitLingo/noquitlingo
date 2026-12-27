@@ -754,6 +754,28 @@
     },
     "podcast": {
       "sectionTitle": "Konten & Pemutaran",
+      "transcription": {
+        "title": "Transkripsi podcast",
+        "cloud": "Di cloud",
+        "device": "Di perangkat ini",
+        "model": "Model transkripsi",
+        "accuracy": "Lebih akurat",
+        "wordTiming": "Waktu per kata",
+        "tokenTiming": "Waktu per token",
+        "cpuOnly": "Hanya CPU",
+        "installed": "Terinstal",
+        "remove": "Hapus",
+        "removeTitle": "Hapus {{model}}?",
+        "removeMessage": "Model akan dihapus dari perangkat ini. Transkrip yang disimpan akan tetap ada.",
+        "hardware": "Perangkat keras",
+        "auto": "Otomatis",
+        "gpuUnavailable": "GPU yang dipilih tidak tersedia",
+        "modelsFailed": "Model transkripsi tidak dapat dimuat.",
+        "devicesFailed": "Perangkat keras transkripsi tidak terdeteksi. Pastikan Microsoft Visual C++ x64 versi 14.40 atau yang lebih baru sudah terinstal.",
+        "installFailed": "Model belum terinstal. Periksa koneksi internet dan ruang penyimpanan yang tersedia.",
+        "cancelFailed": "Unduhan model tidak dapat dibatalkan.",
+        "removeFailed": "Model transkripsi tidak dapat dihapus."
+      },
       "transcriptionTitle": "Alamat layanan transkripsi audio",
       "transcriptionDescription": "Secara default, server saat ini digunakan.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"

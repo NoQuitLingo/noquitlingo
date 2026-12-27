@@ -588,6 +588,13 @@
     "flagged_many": "{{formattedCount}} signalés",
     "flagged_other": "{{formattedCount}} signalés"
   },
+  "device": {
+    "manageHint": "Cliquez pour accéder à l’écoute intensive. Faites un clic droit ou un appui long pour voir les options de transcription.",
+    "installFirst": "Installez le modèle sélectionné dans les paramètres ou choisissez « Dans le cloud ».",
+    "removeTranscript": "Retirer la transcription de cet appareil",
+    "removed": "Transcription privée retirée",
+    "cancel": "Annuler la transcription"
+  },
   "transcription": {
     "inProgressTitle": "Transcription en cours",
     "inProgressMessage": "Attendez que la transcription soit terminée.",

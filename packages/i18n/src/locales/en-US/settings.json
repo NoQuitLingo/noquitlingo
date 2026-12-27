@@ -771,6 +771,28 @@
     },
     "podcast": {
       "sectionTitle": "Content & Playback",
+      "transcription": {
+        "title": "Podcast transcription",
+        "cloud": "Cloud",
+        "device": "On this device",
+        "model": "Transcription model",
+        "accuracy": "Higher accuracy",
+        "wordTiming": "Word timing",
+        "tokenTiming": "Token timing",
+        "cpuOnly": "CPU only",
+        "installed": "Installed",
+        "remove": "Remove",
+        "removeTitle": "Remove {{model}}?",
+        "removeMessage": "The model will be removed from this device. Your saved transcripts will stay here.",
+        "hardware": "Hardware",
+        "auto": "Auto",
+        "gpuUnavailable": "Selected GPU unavailable",
+        "modelsFailed": "Couldn’t load transcription models.",
+        "devicesFailed": "Couldn’t detect transcription hardware. Check that Microsoft Visual C++ x64 14.40 or later is installed.",
+        "installFailed": "Model not installed. Check your connection and free disk space.",
+        "cancelFailed": "Couldn’t cancel the model download.",
+        "removeFailed": "Couldn’t remove the transcription model."
+      },
       "transcriptionTitle": "Audio transcription service URL",
       "transcriptionDescription": "Defaults to the current server.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"

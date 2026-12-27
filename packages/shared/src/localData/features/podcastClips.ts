@@ -15,7 +15,7 @@ import {
   type PodcastClipAudioLease,
 } from "@noquitlingo/api";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
-import type { ClipTimedSpans } from "../../utils/clipTranscriptTiming";
+import { projectTimedSpans } from "../../utils/clipTranscriptTiming";
 import { getPodcastClipPlanScopeKey } from "../../utils/podcastClipPlan";
 import { isLearningLanguage } from "@noquitlingo/language-core";
 import { newLocalEvidenceId } from "../identity";
@@ -340,32 +340,6 @@ function restoreSession(value: unknown): Session {
       })),
     },
   };
-}
-
-function projectTimedSpans(spans: ClipTimedSpans, text: string) {
-  if (!Array.isArray(spans) || !spans.length || spans.length > text.length)
-    return undefined;
-  const length = Array.from(text).length;
-  const projected: NonNullable<ClipTimedSpans> = [];
-  let textEnd = 0;
-  let timeEnd = 0;
-  for (const span of spans) {
-    if (!span) return undefined;
-    const { text_start, text_end, start_ms, end_ms } = span;
-    if (
-      ![text_start, text_end, start_ms, end_ms].every(Number.isSafeInteger) ||
-      text_start < textEnd ||
-      text_end <= text_start ||
-      text_end > length ||
-      start_ms < timeEnd ||
-      end_ms <= start_ms
-    )
-      return undefined;
-    projected.push({ text_start, text_end, start_ms, end_ms });
-    textEnd = text_end;
-    timeEnd = end_ms;
-  }
-  return projected;
 }
 
 function projectPreparation(

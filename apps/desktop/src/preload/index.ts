@@ -63,7 +63,46 @@ const updates: NoQuitLingoDesktopApi["updates"] =
       }
     : undefined;
 
+function podcastDevice(action: string, ...args: unknown[]) {
+  return ipcRenderer.invoke(IPC_CHANNELS.podcastDevice, action, ...args);
+}
+
+const podcastTranscription: NoQuitLingoDesktopApi["podcastTranscription"] =
+  process.isMainFrame &&
+  process.arch === "x64" &&
+  process.platform === "win32" &&
+  process.argv.includes("--noquitlingo-connected-only")
+    ? {
+        setOwner: (scope) => podcastDevice("setOwner", scope),
+        models: () => podcastDevice("models"),
+        devices: () => podcastDevice("devices"),
+        install: (model) => podcastDevice("install", model),
+        cancelInstall: (model) => podcastDevice("cancelInstall", model),
+        removeModel: (model) => podcastDevice("removeModel", model),
+        start: (job) => podcastDevice("start", job),
+        cancel: (requestId) => podcastDevice("cancel", requestId),
+        ready: (scope, ids) => podcastDevice("ready", scope, ids),
+        read: (scope, id) => podcastDevice("read", scope, id),
+        removeTranscript: (scope, id) =>
+          podcastDevice("removeTranscript", scope, id),
+        subscribe: (listener) => {
+          const receive = (
+            _event: Electron.IpcRendererEvent,
+            progress: Parameters<typeof listener>[0],
+          ) => listener(progress);
+          ipcRenderer.on(IPC_CHANNELS.podcastDeviceProgress, receive);
+          return () => {
+            ipcRenderer.removeListener(
+              IPC_CHANNELS.podcastDeviceProgress,
+              receive,
+            );
+          };
+        },
+      }
+    : undefined;
+
 contextBridge.exposeInMainWorld("noQuitLingoDesktop", {
+  ...(podcastTranscription ? { podcastTranscription } : {}),
   ...(updates ? { updates } : {}),
   connectedOnly: process.argv.includes("--noquitlingo-connected-only"),
   bindBackend: process.isMainFrame

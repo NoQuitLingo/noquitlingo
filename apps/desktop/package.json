@@ -30,8 +30,9 @@
     "icons:generate": "pnpm run desktop:runtime:ensure && node scripts/generate-tray-icons.mjs",
     "build:sidecar:backend": "node scripts/build-sidecar-backend.mjs",
     "build:mdict": "node scripts/build-mdict-host.mjs",
-    "build:win": "pnpm build && pnpm build:mdict && pnpm --filter @noquitlingo/web build",
-    "dist": "pnpm build && pnpm build:mdict && node scripts/build-sidecar-backend.mjs --for-package && electron-builder",
+    "build:podcast-transcriber": "node scripts/build-podcast-transcriber.mjs",
+    "build:win": "pnpm build && pnpm build:mdict && pnpm build:podcast-transcriber && pnpm --filter @noquitlingo/web build",
+    "dist": "pnpm build && pnpm build:mdict && node scripts/build-sidecar-backend.mjs --for-package && node scripts/build-podcast-transcriber.mjs --for-package && electron-builder",
     "dist:win": "pnpm build:win && electron-builder --win",
     "dist:win:signed": "pnpm build:win && electron-builder --win --config.win.signExecutable=true",
     "dist:mac": "pnpm build && pnpm build:mdict && pnpm build:sidecar:backend && electron-builder --mac",
@@ -80,7 +81,9 @@
     "electron-builder": "26.15.6",
     "electron-vite": "^5.0.0",
     "esbuild": "0.28.2",
+    "koffi": "3.5.1",
     "playwright": "^1.62.1",
+    "transcribe-cpp": "0.6.0",
     "typescript": "^5.9.3",
     "wait-on": "^9.1.0"
   }

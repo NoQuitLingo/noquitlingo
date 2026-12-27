@@ -30,6 +30,10 @@ const podcastSegments = [
     type: "audio_segment",
     text: "Analytics tracking begins with a clear opening sentence.",
     sentences: ["Analytics tracking begins with a clear opening sentence."],
+    timed_spans: [
+      { text_start: 0, text_end: 9, start_ms: 0, end_ms: 850 },
+      { text_start: 10, text_end: 18, start_ms: 900, end_ms: 1600 },
+    ],
     start_time: 0,
     end_time: 4,
   },
@@ -783,13 +787,31 @@ async function run() {
           exp: 4142444800,
         }),
       );
+      const id = "desktop-player-account";
+      const now = new Date().toISOString();
       window.localStorage.setItem(
-        "access_token",
-        `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${payload}.e2e`,
-      );
-      window.localStorage.setItem(
-        "token_expiry",
-        String(Date.now() + 60 * 60 * 1000),
+        "auth_account_registry_v1",
+        JSON.stringify({
+          version: 1,
+          migratedLegacy: true,
+          activeAccountId: id,
+          accounts: [
+            {
+              id,
+              email: "desktop-e2e@example.com",
+              backendBaseUrl: location.origin,
+              status: "active",
+              createdAt: now,
+              lastUsedAt: now,
+            },
+          ],
+          tokensByAccountId: {
+            [id]: {
+              accessToken: `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${payload}.e2e`,
+              tokenExpiry: Date.now() + 60 * 60 * 1000,
+            },
+          },
+        }),
       );
       return saved === true;
     });
@@ -934,12 +956,33 @@ async function run() {
     await window.keyboard.press("Space");
     await waitForEpisodeAudioPaused(false);
 
-    await window
-      .locator('[data-audio-segment-index="0"] span[data-word]')
-      .first()
-      .waitFor({ state: "visible", timeout: 5000 });
     const activeTranscriptSegment = window.locator(
       '[data-audio-segment-active="true"]',
+    );
+    await activeTranscriptSegment
+      .locator('[data-word="analytics"]')
+      .waitFor({ state: "visible", timeout: 5000 });
+    const activeWord = activeTranscriptSegment.locator(
+      "[data-active-transcript-span]",
+    );
+    assert.equal(
+      await activeWord.count(),
+      0,
+      "The first timed word should not be highlighted by default",
+    );
+    const sessionTools = window.getByRole("button", { name: "Session tools" });
+    await sessionTools.click();
+    const wordFocus = window.getByRole("switch", {
+      name: "Highlight spoken words",
+    });
+    assert.equal(await wordFocus.getAttribute("aria-checked"), "false");
+    await wordFocus.click();
+    assert.equal(await wordFocus.getAttribute("aria-checked"), "true");
+    await sessionTools.click();
+    assert.equal(
+      await activeWord.innerText({ timeout: 5000 }),
+      "Analytics",
+      "Server-provided word times should follow the seek back to the first sentence",
     );
     const readActiveSubtitleMetrics = () =>
       activeTranscriptSegment.evaluate((segment) => {

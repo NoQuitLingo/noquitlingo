@@ -37,6 +37,7 @@ import {
 } from "./inlineExpoAudioPlayerTiming";
 
 const OPTIMISTIC_AUDIO_STATE_MS = 900;
+const SEEK_LANDING_TOLERANCE_MS = 450;
 let nextInlineAudioOwnerId = 0;
 
 type UseInlineExpoAudioPlayerOptions = {
@@ -174,6 +175,29 @@ export function useInlineExpoAudioPlayer({
   }, [isAudioPlaying]);
 
   const hasAudioPlayer = useCallback(() => Boolean(soundRef.current), []);
+  // Read just the native playhead at word boundaries. During a pending seek
+  // the displayed position, not a stale pre-seek native sample, is authoritative.
+  const readPlaybackPosition = useCallback(() => {
+    const seek = optimisticSeekRef.current;
+    const live = soundRef.current?.currentTime;
+    if (
+      seek &&
+      Date.now() <= seek.until &&
+      (live === undefined ||
+        Math.abs(live * 1000 - seek.positionMillis) >=
+          SEEK_LANDING_TOLERANCE_MS)
+    ) {
+      return seek.positionMillis / 1000;
+    }
+    return live;
+  }, []);
+  // A sentence wake updates presentation only. Progress is still owned by native status events.
+  const syncTranscriptPosition = useCallback((seconds: number) => {
+    setAudioClock((previous) => ({
+      ...previous,
+      positionMillis: seconds * 1000,
+    }));
+  }, []);
   const observeAudio = useCallback(() => {
     const player = soundRef.current;
     return {
@@ -652,7 +676,7 @@ export function useInlineExpoAudioPlayer({
             if (seekOverride) {
               const reachedSeekTarget =
                 Math.abs(nativePositionMillis - seekOverride.positionMillis) <
-                450;
+                SEEK_LANDING_TOLERANCE_MS;
               if (reachedSeekTarget || now > seekOverride.until) {
                 optimisticSeekRef.current = null;
               } else {
@@ -906,6 +930,8 @@ export function useInlineExpoAudioPlayer({
     totalAudioSeconds,
     playbackProgressPercent,
     hasAudioPlayer,
+    readPlaybackPosition,
+    syncTranscriptPosition,
     observeAudio,
     pauseAudio,
     resumeAudio,

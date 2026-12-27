@@ -568,6 +568,13 @@
     "clip": "Clip",
     "flagged_other": "已標記 {{formattedCount}} 處"
   },
+  "device": {
+    "manageHint": "按一下進入精聽，按右鍵或長按可管理逐字稿。",
+    "installFirst": "請在設定中安裝所選模型，或選擇「雲端」。",
+    "removeTranscript": "從這部裝置移除逐字稿",
+    "removed": "已移除私人逐字稿",
+    "cancel": "取消轉錄"
+  },
   "transcription": {
     "inProgressTitle": "轉錄進行中",
     "inProgressMessage": "請等待轉錄完成。",

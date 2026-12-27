@@ -788,6 +788,28 @@
     },
     "podcast": {
       "sectionTitle": "Contenido y reproducción",
+      "transcription": {
+        "title": "Transcripción de podcasts",
+        "cloud": "Nube",
+        "device": "En este dispositivo",
+        "model": "Modelo de transcripción",
+        "accuracy": "Mayor precisión",
+        "wordTiming": "Tiempos por palabra",
+        "tokenTiming": "Tiempos por token",
+        "cpuOnly": "Solo CPU",
+        "installed": "Instalado",
+        "remove": "Quitar",
+        "removeTitle": "¿Quitar {{model}}?",
+        "removeMessage": "Se quitará el modelo de este dispositivo. Tus transcripciones guardadas se conservarán.",
+        "hardware": "Procesador",
+        "auto": "Automático",
+        "gpuUnavailable": "La GPU seleccionada no está disponible",
+        "modelsFailed": "No se pudieron cargar los modelos de transcripción.",
+        "devicesFailed": "No se detectó el hardware de transcripción. Comprueba que tengas instalado Microsoft Visual C++ x64 14.40 o posterior.",
+        "installFailed": "No se instaló el modelo. Revisa tu conexión y el espacio libre en el disco.",
+        "cancelFailed": "No se pudo cancelar la descarga del modelo.",
+        "removeFailed": "No se pudo quitar el modelo de transcripción."
+      },
       "transcriptionTitle": "Dirección del servicio de transcripción de audio",
       "transcriptionDescription": "Se usa el servidor actual de forma predeterminada.",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"

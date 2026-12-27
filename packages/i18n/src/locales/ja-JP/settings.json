@@ -769,6 +769,28 @@
     },
     "podcast": {
       "sectionTitle": "コンテンツと再生",
+      "transcription": {
+        "title": "ポッドキャストの文字起こし",
+        "cloud": "クラウド",
+        "device": "このデバイス",
+        "model": "文字起こしモデル",
+        "accuracy": "高精度",
+        "wordTiming": "単語ごとのタイミング",
+        "tokenTiming": "トークン単位のタイミング",
+        "cpuOnly": "CPU のみ",
+        "installed": "インストール済み",
+        "remove": "削除",
+        "removeTitle": "{{model}} を削除しますか？",
+        "removeMessage": "このデバイスからモデルを削除します。保存した文字起こしは残ります。",
+        "hardware": "ハードウェア",
+        "auto": "自動",
+        "gpuUnavailable": "選択した GPU は使用できません",
+        "modelsFailed": "文字起こしモデルの一覧を読み込めませんでした。",
+        "devicesFailed": "文字起こし用のハードウェアを検出できませんでした。Microsoft Visual C++ x64 14.40 以降がインストールされているか確認してください。",
+        "installFailed": "モデルをインストールできませんでした。ネットワーク接続とディスクの空き容量を確認してください。",
+        "cancelFailed": "モデルのダウンロードをキャンセルできませんでした。",
+        "removeFailed": "文字起こしモデルを削除できませんでした。"
+      },
       "transcriptionTitle": "音声文字起こしサービスの URL",
       "transcriptionDescription": "既定では接続中のサーバーを使用します。",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"

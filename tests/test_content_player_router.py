@@ -256,8 +256,23 @@ async def test_get_podcast_player_content_rebuilds_without_retaining_large_bundl
         audio_url="https://example.com/21.mp3",
         transcript_status="completed",
         transcript_segments=[
-            {"text": "first", "start_time": 0.0, "end_time": 1.0},
-            {"text": "second", "start_time": 1.0, "end_time": 2.0},
+            {
+                "text": "first",
+                "start_time": 0.0,
+                "end_time": 1.0,
+                "timed_spans": [
+                    {"text_start": 0, "text_end": 5, "start_ms": 50, "end_ms": 850}
+                ],
+            },
+            {
+                "text": "second",
+                "start_time": 1.0,
+                "end_time": 2.0,
+                # Relative word times do not belong on the episode clock.
+                "timed_spans": [
+                    {"text_start": 0, "text_end": 6, "start_ms": 0, "end_ms": 650}
+                ],
+            },
         ],
         transcript_revision="b" * 64,
         description="episode desc",
@@ -304,6 +319,11 @@ async def test_get_podcast_player_content_rebuilds_without_retaining_large_bundl
     assert core_response.status_code == 200
     core = json.loads(core_response.body)
     assert core["blocks"] == first_bundle["blocks"]
+    assert core["blocks"][0]["timed_spans"] == [
+        {"text_start": 0, "text_end": 5, "start_ms": 50, "end_ms": 850}
+    ]
+    assert "timed_spans" not in core["blocks"][1]
+    assert core["blocks"][1]["text"] == "second"
     assert core["metadata"]["transcript_revision"] == "b" * 64
     assert "audio_url" not in core
     assert (

@@ -578,6 +578,13 @@
     "flagged_one": "{{formattedCount}}件マーク済み",
     "flagged_other": "{{formattedCount}}件マーク済み"
   },
+  "device": {
+    "manageHint": "クリックして集中リスニングに入ります。右クリックまたは長押しで文字起こしのオプションを開きます。",
+    "installFirst": "設定で選択したモデルをインストールするか、「クラウド」を選んでください。",
+    "removeTranscript": "このデバイスから文字起こしを削除",
+    "removed": "非公開の文字起こしを削除しました",
+    "cancel": "文字起こしをキャンセル"
+  },
   "transcription": {
     "inProgressTitle": "文字起こし中",
     "inProgressMessage": "文字起こしが完了するまでお待ちください。",

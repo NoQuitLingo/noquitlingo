@@ -10,7 +10,6 @@ import {
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { authService } from "@noquitlingo/api";
 import { subscribePodcastLists } from "@noquitlingo/shared/local-data";
-import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { message as describeMessage } from "@noquitlingo/i18n";
 import { useI18n } from "@noquitlingo/i18n/react";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
@@ -53,14 +52,12 @@ import {
 } from "../../components/podcast/episodeSwipeShared";
 import { PodcastEpisodeTranscriptIcon } from "../../components/podcast/PodcastEpisodeTranscriptIcon";
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
-import * as podcastApi from "../../api/podcast";
 import { getWebClientCache } from "../../lib/webClientCache";
 import {
   getPodcastFavorites,
   removePodcastFavoriteEpisode,
 } from "../../utils/podcastFavorites";
 import { usePodcast } from "../../context/PodcastContext";
-import { useGlobalState } from "../../context/GlobalContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { Dialog, DialogButton, useToast } from "../../components/ui";
 import {
@@ -68,20 +65,16 @@ import {
   canShowPodcastTranscriptAction,
   getTranscriptActionMeta,
   isTranscriptActiveStatus,
-  resolveTranscriptVisualState,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { cacheDesktopLocalPodcastEpisode } from "../../utils/podcastLocalAdapter";
 import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
 import {
-  runDesktopPodcastTranscription,
-  useDesktopPodcastTranscriptionAvailable,
-} from "./runDesktopPodcastTranscription";
-import {
-  mapActiveTranscriptionJobsToTranscriptStatus,
-  resolveLocalOnlyTranscriptStatus,
-} from "./podcastTranscriptionJobs";
+  usePodcastTranscripts,
+  useSavedPodcastJobCheck,
+} from "./usePodcastTranscripts";
+import { resolveLocalOnlyTranscriptStatus } from "./podcastTranscriptionJobs";
 import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
@@ -284,14 +277,10 @@ export default function PodcastFavoritesView() {
   const navigate = useNavigate();
   const { addToast } = useToast();
   const { formatMessage, formatter, t } = useI18n();
-  const {
-    state: { settings },
-  } = useGlobalState();
   const desktopRuntime = isDesktopRuntime();
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
     desktopRuntime && desktopRuntimeState?.desktopRuntimeMode === "local-only";
-  const canTranscribe = useDesktopPodcastTranscriptionAvailable(localOnlyMode);
   const {
     playEpisode,
     currentEpisode,
@@ -310,9 +299,6 @@ export default function PodcastFavoritesView() {
   const hasFetchedOnce = useRef(false);
   const loadSequence = useRef(0);
   const [removing, setRemoving] = useState<Record<number, boolean>>({});
-  const [transcriptStatus, setTranscriptStatus] = useState<
-    Record<number, string>
-  >({});
   const [playlistDialogEpisode, setPlaylistDialogEpisode] = useState<
     FavoriteItem["episode"] | null
   >(null);
@@ -331,28 +317,22 @@ export default function PodcastFavoritesView() {
     () => new Set(),
   );
   const sortModeSwitchIdRef = useRef(0);
-  const [retranscribingEpisodeIds, setRetranscribingEpisodeIds] = useState<
-    Record<number, boolean>
-  >({});
-  const resolveEpisodeTranscriptStatus = useCallback(
-    (episodeId: number, remoteStatus?: string) =>
-      resolveTranscriptVisualState({
-        remoteStatus,
-        localStatus: transcriptStatus[episodeId],
-        isRetranscribing: retranscribingEpisodeIds[episodeId] === true,
-      }),
-    [retranscribingEpisodeIds, transcriptStatus],
+  const {
+    device,
+    canTranscribe,
+    remoteEpisodeIds,
+    generate,
+    resolveStatus: resolveEpisodeTranscriptStatus,
+    setTranscriptStatus,
+    resetTranscriptStatus,
+  } = usePodcastTranscripts(
+    localOnlyMode,
+    items.map((item) => item.episode.id),
   );
-  const clearRetranscribingEpisode = useCallback((episodeId: number) => {
-    setRetranscribingEpisodeIds((prev) => {
-      if (!prev[episodeId]) {
-        return prev;
-      }
-      const next = { ...prev };
-      delete next[episodeId];
-      return next;
-    });
-  }, []);
+  const checkSavedJobs = useSavedPodcastJobCheck(
+    remoteEpisodeIds,
+    setTranscriptStatus,
+  );
   const playlistDialogItem = useMemo(
     () =>
       playlistDialogEpisode
@@ -509,27 +489,8 @@ export default function PodcastFavoritesView() {
         : data;
       setItems(nextData);
       hasFetchedOnce.current = true;
-      // Jobs are live decoration, not a prerequisite for displaying saved rows.
-      if (!localOnlyMode && nextData.length > 0) {
-        void podcastApi
-          .getPodcastTranscriptionJobsBatch(
-            nextData.map((item) => item.episode.id),
-          )
-          .then((jobs) => {
-            if (!isCurrent()) return;
-            setTranscriptStatus((prev) => ({
-              ...prev,
-              ...mapActiveTranscriptionJobsToTranscriptStatus(jobs),
-            }));
-          })
-          .catch((error: unknown) => {
-            if (isCurrent())
-              reportWebActionFailure(error, {
-                operation: "podcast.favorites.jobs.load",
-                severity: "warning",
-              });
-          });
-      }
+      if (!localOnlyMode)
+        checkSavedJobs({ source: "favorites", current: isCurrent });
     } catch (error: unknown) {
       if (!isCurrent()) return;
       setLoadError(
@@ -542,7 +503,7 @@ export default function PodcastFavoritesView() {
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [localOnlyMode]);
+  }, [localOnlyMode, checkSavedJobs]);
 
   useEffect(() => {
     void loadFavorites();
@@ -551,8 +512,7 @@ export default function PodcastFavoritesView() {
       () => {
         loadSequence.current++;
         setItems([]);
-        setTranscriptStatus({});
-        setRetranscribingEpisodeIds({});
+        resetTranscriptStatus();
         hasFetchedOnce.current = false;
       },
     );
@@ -574,10 +534,10 @@ export default function PodcastFavoritesView() {
       unsubscribeCatalogue?.();
       loadSequence.current++;
     };
-  }, [desktopRuntime, loadFavorites, localOnlyMode]);
+  }, [desktopRuntime, loadFavorites, localOnlyMode, resetTranscriptStatus]);
 
   useEffect(() => {
-    if (!desktopRuntime) {
+    if (!desktopRuntime || device) {
       return;
     }
 
@@ -610,7 +570,7 @@ export default function PodcastFavoritesView() {
         );
       },
     });
-  }, [addToast, desktopRuntime, offlineEpisodes]);
+  }, [addToast, desktopRuntime, device, offlineEpisodes, setTranscriptStatus]);
 
   useEffect(() => {
     if (!showSwipeHint) return;
@@ -719,139 +679,35 @@ export default function PodcastFavoritesView() {
 
       const isRuntimeCurrent = authService.captureRuntimeGuard();
       const isSurfaceCurrent = () => pageActive.current && isRuntimeCurrent();
-      let acceptedExecutor: "publisher_url" | "desktop_local" | undefined;
-      try {
-        const completed = await runDesktopPodcastTranscription({
-          episodeId: episode.id,
-          force: forceRestart,
-          localOnly: localOnlyMode,
-          isSurfaceCurrent,
-          onAccepted: (executor) => {
-            acceptedExecutor = executor;
-            if (forceRestart) {
-              setRetranscribingEpisodeIds((prev) => ({
-                ...prev,
-                [episode.id]: true,
-              }));
-            } else {
-              clearRetranscribingEpisode(episode.id);
-            }
-            setTranscriptStatus((prev) => ({
-              ...prev,
-              [episode.id]: "pending",
-            }));
-            if (executor === "desktop_local")
-              void cacheDesktopLocalPodcastEpisode(
-                { ...episode, transcript_status: "pending" },
-                feed,
-              );
-          },
-          needsDownload: !offlineEpisodes.has(episode.id),
-          ensureDownloaded: async () => {
-            void cacheDesktopLocalPodcastEpisode(episode, feed);
-            await startDownload(episode);
-          },
-          onStage: (stage) => {
-            if (!isSurfaceCurrent()) return;
-            if (stage === "downloading") {
-              addToast(
-                t(
-                  forceRestart
-                    ? "podcast:feed.transcript.downloadingAgain"
-                    : "podcast:feed.transcript.downloading",
-                ),
-                "info",
-              );
-              return;
-            }
-            if (stage === "transcribing") {
-              setTranscriptStatus((prev) => ({
-                ...prev,
-                [episode.id]: "processing",
-              }));
-              addToast(
-                t(
-                  acceptedExecutor === "publisher_url"
-                    ? "podcast:transcription.startedNotice"
-                    : forceRestart
-                      ? "podcast:feed.transcript.regenerating"
-                      : "podcast:feed.transcript.generating",
-                ),
-                "info",
-              );
-            }
-          },
-          transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
-          activity: {
-            episodeTitle: episode.title,
-            operation: forceRestart ? "retranscribe" : "transcribe",
-            resource: {
-              type: "podcast_episode",
-              id: String(episode.id),
-              title: episode.title,
-              sourceId: feed?.id === undefined ? undefined : String(feed.id),
-              sourceTitle: feed?.title,
-            },
-          },
-        });
-
-        if (!completed || !isSurfaceCurrent()) return;
-        clearRetranscribingEpisode(episode.id);
-        setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
-        void cacheDesktopLocalPodcastEpisode(
-          { ...episode, transcript_status: "completed" },
-          feed,
-        );
-        setItems((prev) =>
-          prev.map((item) =>
-            item.episode.id === episode.id
-              ? {
-                  ...item,
-                  episode: { ...item.episode, transcript_status: "completed" },
-                }
-              : item,
-          ),
-        );
-        addToast(
-          t(
-            forceRestart
-              ? "podcast:feed.transcript.regeneratedToast"
-              : "podcast:feed.transcript.readyToast",
-          ),
-          "success",
-        );
-      } catch (error: unknown) {
-        if (!isSurfaceCurrent()) return;
-        clearRetranscribingEpisode(episode.id);
-        if (acceptedExecutor) {
-          setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
-          if (acceptedExecutor === "desktop_local")
-            void cacheDesktopLocalPodcastEpisode(
-              { ...episode, transcript_status: "failed" },
-              feed,
-            );
-        }
-        addToast(
-          getErrorMessage(
-            error,
-            describeMessage("podcast:feed.transcript.startFailed"),
-            "podcast.transcription.start",
-          ),
-          "error",
-        );
-      }
+      await generate({
+        episode,
+        feed,
+        forceRestart,
+        isSurfaceCurrent,
+        onPublished: () => {
+          setItems((prev) =>
+            prev.map((item) =>
+              item.episode.id === episode.id
+                ? {
+                    ...item,
+                    episode: {
+                      ...item.episode,
+                      transcript_status: "completed",
+                    },
+                  }
+                : item,
+            ),
+          );
+        },
+      });
     },
     [
       navigate,
       addToast,
-      clearRetranscribingEpisode,
       desktopRuntime,
+      generate,
       items,
-      localOnlyMode,
-      offlineEpisodes,
       resolveEpisodeTranscriptStatus,
-      settings.transcriptionRemoteUrl,
-      startDownload,
       t,
     ],
   );
@@ -1352,7 +1208,10 @@ export default function PodcastFavoritesView() {
         durationSec: item.episode.duration_seconds,
         progressPercent: item.episode.progress_percent,
         finished: item.episode.is_finished,
-        transcriptStatus: item.episode.transcript_status,
+        transcriptStatus: resolveEpisodeTranscriptStatus(
+          item.episode.id,
+          item.episode.transcript_status,
+        ),
       })),
       currentEpisode: currentEpisode
         ? {

@@ -391,6 +391,7 @@ export function useUnifiedPlayerContent({
         .map((block, index) => ({
           id: `podcast-${index}`,
           text: block.text,
+          timedSpans: "timed_spans" in block ? block.timed_spans : undefined,
           startTime: block.start_time,
           endTime: block.end_time,
           segmentIndex: index,

@@ -26,6 +26,7 @@ import {
   type LegendListRef,
   type OnViewableItemsChangedInfo,
 } from "@legendapp/list/react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CachedCoverImage as Image } from "../../../src/components/CachedCoverImage";
 import {
@@ -68,6 +69,9 @@ import {
   usePodcastClipPlan,
   usePodcastClipPractice,
   usePodcastTranscriptAlignment,
+  PodcastWordFocusContext,
+  usePodcastWordFocus,
+  useTimedSegmentIndex,
   type LookupOrigin,
 } from "@noquitlingo/shared";
 import {
@@ -152,6 +156,7 @@ import {
   UnifiedPlayerSegmentRow,
 } from "../../../src/features/player/UnifiedPlayerPanels";
 import { PlaybackSeekBar } from "../../../src/features/player/PlaybackSeekBar";
+import { PodcastFocusText } from "../../../src/features/player/PodcastFocusText";
 import { SessionToolsSheet } from "../../../src/features/player/SessionToolsSheet";
 import { usePodcastPlayerAdjustment } from "../../../src/features/podcast/usePodcastPlayerAdjustment";
 import { PodcastEpisodeHeaderTitle } from "../../../src/features/player/PodcastEpisodeHeaderTitle";
@@ -346,6 +351,7 @@ function InteractiveSegmentText({
   segment,
   selected,
   playbackActive,
+  focusReading,
   transcriptTextHidden,
   transcriptRevealed,
   collocationPreviewActive,
@@ -366,6 +372,7 @@ function InteractiveSegmentText({
   segment: SegmentItem;
   selected: boolean;
   playbackActive: boolean;
+  focusReading: boolean;
   transcriptTextHidden: boolean;
   transcriptRevealed: boolean;
   collocationPreviewActive: boolean;
@@ -412,6 +419,10 @@ function InteractiveSegmentText({
     getCollocationSnapshot,
   );
 
+  // The visual row can outlive playbackActive during a pause. Keep its
+  // text runs mounted; the context owns the word, never the lookup target.
+  const followWords = selected && focusReading;
+  const primaryText = selected || focusReading;
   if (transcriptTextHidden || !learningLanguage) {
     // Keep real wrapping text under the veil, but don't mount a control per
     // word (or subscribe to its decorations) until the user can see it.
@@ -419,10 +430,14 @@ function InteractiveSegmentText({
       <Text
         accessible={false}
         className={`w-full text-base leading-6 ${
-          selected ? "text-text-primary" : "text-text-secondary"
+          primaryText ? "text-text-primary" : "text-text-secondary"
         }`}
       >
-        {segment.text}
+        {followWords ? (
+          <PodcastFocusText text={segment.text} start={0} />
+        ) : (
+          segment.text
+        )}
       </Text>
     );
   }
@@ -450,15 +465,21 @@ function InteractiveSegmentText({
   return spans.map((span) => {
     const tokenTextClass =
       span.variant === "plain" || span.variant === "word"
-        ? selected
+        ? primaryText
           ? "text-text-primary text-base leading-6"
           : "text-text-secondary text-base leading-6"
         : "text-text-primary text-base leading-6";
 
+    const content =
+      followWords && span.charStart !== undefined && span.text.trim() ? (
+        <PodcastFocusText text={span.text} start={span.charStart} />
+      ) : (
+        span.text
+      );
     if (!span.lookupText) {
       return (
         <Text key={span.key} className={tokenTextClass}>
-          {span.text}
+          {content}
         </Text>
       );
     }
@@ -511,7 +532,7 @@ function InteractiveSegmentText({
           getNativeSentenceTokenJoinStyle(span),
         ]}
       >
-        <Text className={tokenTextClass}>{span.text}</Text>
+        <Text className={tokenTextClass}>{content}</Text>
       </Pressable>
     );
   });
@@ -638,6 +659,12 @@ export default function UnifiedPlayerRoute() {
     (state) => state.audiobookSubtitleOffsetSeconds,
   );
   const podcastSpeed = useSettingsStore((state) => state.podcastSpeed);
+  const podcastWordFocusEnabled = useSettingsStore(
+    (state) => state.podcastWordFocusEnabled,
+  );
+  const setPodcastWordFocusEnabled = useSettingsStore(
+    (state) => state.setPodcastWordFocusEnabled,
+  );
   const unclearMarkAutoReplayCount = useSettingsStore(
     (state) => state.unclearMarkAutoReplayCount,
   );
@@ -1110,6 +1137,8 @@ export default function UnifiedPlayerRoute() {
     currentAudioSeconds,
     totalAudioSeconds,
     hasAudioPlayer,
+    readPlaybackPosition,
+    syncTranscriptPosition,
     observeAudio,
     pauseAudio,
     resumeAudio,
@@ -1406,8 +1435,26 @@ export default function UnifiedPlayerRoute() {
     [adjustedSegments, selectedSegmentId],
   );
 
+  const isPlayerFocused = useIsFocused();
+  const reduceMotion = useReducedMotion();
+  const wordFocusEnabled =
+    normalizedSourceType === "podcast" && podcastWordFocusEnabled === true;
+  const playbackClock = {
+    position: currentAudioSeconds,
+    playing:
+      isPlayerFocused && isAudioPlaying && isAudioReady && !isAudioBuffering,
+    rate: audioPlaybackRate,
+    readPosition: readPlaybackPosition,
+  };
+  const timedIndex = useTimedSegmentIndex(
+    adjustedSegments,
+    playbackClock,
+    syncTranscriptPosition,
+    wordFocusEnabled,
+  );
   const activeSegmentIndex = useMemo(
     () =>
+      timedIndex ??
       findActiveSegmentIndexByTime(adjustedSegments, currentAudioSeconds, {
         previousIndex: getReusableActiveSegmentPreviousIndex(
           adjustedSegments,
@@ -1415,7 +1462,7 @@ export default function UnifiedPlayerRoute() {
           previousActiveSegmentIndexRef.current,
         ),
       }),
-    [adjustedSegments, currentAudioSeconds],
+    [adjustedSegments, currentAudioSeconds, timedIndex],
   );
   useEffect(() => {
     previousActiveSegmentsRef.current = adjustedSegments;
@@ -1472,8 +1519,28 @@ export default function UnifiedPlayerRoute() {
     clearManualPeek();
   }, [clearManualPeek, contentId, transcriptVisibility]);
 
-  const isPlayerFocused = useIsFocused();
-  const activityPlaybackRate = observeAudio().speed;
+  const focusSegment =
+    wordFocusEnabled &&
+    isPlayerFocused &&
+    visualActiveSegment &&
+    visualActiveSegment.id === visualActiveSegmentId &&
+    (transcriptVisibility === "show" ||
+      manuallyRevealedSegmentIds.has(visualActiveSegment.id) ||
+      replayRevealedSegmentIds.has(visualActiveSegment.id))
+      ? unshiftedSegments[visualActiveSegment.segmentIndex]
+      : undefined;
+  const wordFocus = usePodcastWordFocus({
+    text: focusSegment?.text ?? "",
+    spans: focusSegment?.timedSpans,
+    start: focusSegment?.startTime ?? 0,
+    end: focusSegment?.endTime ?? 0,
+    nextStart: focusSegment
+      ? unshiftedSegments[focusSegment.segmentIndex + 1]?.startTime
+      : undefined,
+    reduceMotion,
+    ...playbackClock,
+    offset: subtitleOffsetSeconds,
+  });
   const roundedActivityPositionSeconds = Math.floor(
     Math.max(0, currentAudioSeconds),
   );
@@ -1543,7 +1610,7 @@ export default function UnifiedPlayerRoute() {
               isPlaying: isAudioPlaying,
               positionSec: roundedActivityPositionSeconds,
               durationSec: totalAudioSeconds,
-              playbackRate: activityPlaybackRate,
+              playbackRate: audioPlaybackRate,
             },
             transcriptVisibility,
             manuallyRevealedSegmentIndexes: activityManualReveal,
@@ -1581,7 +1648,7 @@ export default function UnifiedPlayerRoute() {
     [
       activeSegment?.segmentIndex,
       activitySegments,
-      activityPlaybackRate,
+      audioPlaybackRate,
       activityManualReveal,
       activityReplayReveal,
       loopMode,
@@ -2206,6 +2273,7 @@ export default function UnifiedPlayerRoute() {
       _rowIndex: number,
       state: {
         playbackActive: boolean;
+        focusReading: boolean;
         collocationPreviewActive: boolean;
         transcriptTextHidden: boolean;
         transcriptRevealed: boolean;
@@ -2217,6 +2285,7 @@ export default function UnifiedPlayerRoute() {
           segment={segment}
           selected={selected}
           playbackActive={state.playbackActive}
+          focusReading={state.focusReading}
           transcriptTextHidden={state.transcriptTextHidden}
           transcriptRevealed={state.transcriptRevealed}
           collocationPreviewActive={state.collocationPreviewActive}
@@ -3255,6 +3324,7 @@ export default function UnifiedPlayerRoute() {
         segment={segment}
         selected={segment.id === visualActiveSegmentId}
         playbackActive={segment.id === activeSegment?.id}
+        wordFocusEnabled={wordFocusEnabled}
         collocationPreviewActive={
           (transcriptVisibility === "show" &&
             index >= previewStartIndex &&
@@ -3290,6 +3360,7 @@ export default function UnifiedPlayerRoute() {
       replayRevealedSegmentIds,
       transcriptVisibility,
       visualActiveSegmentId,
+      wordFocusEnabled,
     ],
   );
 
@@ -3496,6 +3567,8 @@ export default function UnifiedPlayerRoute() {
         podcast={
           isPodcast
             ? {
+                wordFocusEnabled,
+                onWordFocusChange: setPodcastWordFocusEnabled,
                 alignmentBusy: transcriptAlignment.busy,
                 onAlign: transcriptAlignment.available
                   ? alignSubtitles
@@ -3512,86 +3585,90 @@ export default function UnifiedPlayerRoute() {
       ) : null}
 
       <View style={themedPlayerRouteStyles.transcriptViewport}>
-        <LegendList
-          key={transcriptListKey}
-          testID="intensive-transcript"
-          ref={transcriptListRef}
-          data={adjustedSegments}
-          keyExtractor={(segment) => segment.id}
-          style={themedPlayerRouteStyles.transcriptList}
-          estimatedItemSize={88}
-          recycleItems={false}
-          contentContainerStyle={{
-            paddingHorizontal: TRANSCRIPT_SIDE_INSET,
-            paddingTop: 12,
-            // Let the last sentence scroll above the floating controls.
-            paddingBottom: showTranscriptActions
-              ? transcriptActionsHeight + TRANSCRIPT_ACTION_BUTTON_SIZE / 2 + 12
-              : 24,
-          }}
-          onLayout={flushPendingTranscriptJump}
-          onLoad={flushPendingTranscriptJump}
-          ListEmptyComponent={
-            <View
-              className="rounded-2xl border border-border-default bg-surface-card px-5 py-8 items-center"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-primary font-semibold">
-                {t("player:status.noTranscriptSegments")}
-              </Text>
-              <Text className="text-text-muted text-sm text-center mt-2">
-                {t("player:status.audioStillAvailable")}
-              </Text>
-              {normalizedSourceType === "audiobook" ? (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    transcriptionStatus === "failed"
-                      ? t("common:actions.retry")
-                      : t("content:audiobook.transcribeAction")
-                  }
-                  className="mt-4 min-h-11 flex-row items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-4"
-                  disabled={
-                    isAudiobookTranscribing ||
-                    ["queued", "running", "generating"].includes(
-                      transcriptionStatus ?? "",
-                    )
-                  }
-                  onPress={() => void handleAudiobookTranscribe()}
-                >
-                  {isAudiobookTranscribing ||
-                  ["queued", "running", "generating"].includes(
-                    transcriptionStatus ?? "",
-                  ) ? (
-                    <ActivityIndicator color={colors.action.primaryFg} />
-                  ) : transcriptionStatus === "failed" ? (
-                    <FileWarning size={18} color={colors.action.primaryFg} />
-                  ) : (
-                    <FileWarning size={18} color={colors.action.primaryFg} />
-                  )}
-                  <Text className="font-semibold text-text-inverse">
+        <PodcastWordFocusContext.Provider value={wordFocus}>
+          <LegendList
+            key={transcriptListKey}
+            testID="intensive-transcript"
+            ref={transcriptListRef}
+            data={adjustedSegments}
+            keyExtractor={(segment) => segment.id}
+            style={themedPlayerRouteStyles.transcriptList}
+            estimatedItemSize={88}
+            recycleItems={false}
+            contentContainerStyle={{
+              paddingHorizontal: TRANSCRIPT_SIDE_INSET,
+              paddingTop: 12,
+              // Let the last sentence scroll above the floating controls.
+              paddingBottom: showTranscriptActions
+                ? transcriptActionsHeight +
+                  TRANSCRIPT_ACTION_BUTTON_SIZE / 2 +
+                  12
+                : 24,
+            }}
+            onLayout={flushPendingTranscriptJump}
+            onLoad={flushPendingTranscriptJump}
+            ListEmptyComponent={
+              <View
+                className="rounded-2xl border border-border-default bg-surface-card px-5 py-8 items-center"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <Text className="text-text-primary font-semibold">
+                  {t("player:status.noTranscriptSegments")}
+                </Text>
+                <Text className="text-text-muted text-sm text-center mt-2">
+                  {t("player:status.audioStillAvailable")}
+                </Text>
+                {normalizedSourceType === "audiobook" ? (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      transcriptionStatus === "failed"
+                        ? t("common:actions.retry")
+                        : t("content:audiobook.transcribeAction")
+                    }
+                    className="mt-4 min-h-11 flex-row items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-4"
+                    disabled={
+                      isAudiobookTranscribing ||
+                      ["queued", "running", "generating"].includes(
+                        transcriptionStatus ?? "",
+                      )
+                    }
+                    onPress={() => void handleAudiobookTranscribe()}
+                  >
                     {isAudiobookTranscribing ||
                     ["queued", "running", "generating"].includes(
                       transcriptionStatus ?? "",
-                    )
-                      ? t("content:audiobook.transcribing")
-                      : transcriptionStatus === "failed"
-                        ? t("common:actions.retry")
-                        : t("content:audiobook.transcribeAction")}
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          }
-          renderItem={renderTranscriptSegment}
-          extraData={renderTranscriptSegment}
-          onScrollBeginDrag={beginTranscriptBrowse}
-          onScrollEndDrag={endTranscriptBrowse}
-          onMomentumScrollBegin={beginTranscriptMomentum}
-          onMomentumScrollEnd={endTranscriptMomentum}
-          onViewableItemsChanged={handleTranscriptViewableItemsChanged}
-          viewabilityConfig={transcriptViewabilityConfigRef.current}
-        />
+                    ) ? (
+                      <ActivityIndicator color={colors.action.primaryFg} />
+                    ) : transcriptionStatus === "failed" ? (
+                      <FileWarning size={18} color={colors.action.primaryFg} />
+                    ) : (
+                      <FileWarning size={18} color={colors.action.primaryFg} />
+                    )}
+                    <Text className="font-semibold text-text-inverse">
+                      {isAudiobookTranscribing ||
+                      ["queued", "running", "generating"].includes(
+                        transcriptionStatus ?? "",
+                      )
+                        ? t("content:audiobook.transcribing")
+                        : transcriptionStatus === "failed"
+                          ? t("common:actions.retry")
+                          : t("content:audiobook.transcribeAction")}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            }
+            renderItem={renderTranscriptSegment}
+            extraData={renderTranscriptSegment}
+            onScrollBeginDrag={beginTranscriptBrowse}
+            onScrollEndDrag={endTranscriptBrowse}
+            onMomentumScrollBegin={beginTranscriptMomentum}
+            onMomentumScrollEnd={endTranscriptMomentum}
+            onViewableItemsChanged={handleTranscriptViewableItemsChanged}
+            viewabilityConfig={transcriptViewabilityConfigRef.current}
+          />
+        </PodcastWordFocusContext.Provider>
         {showTranscriptActions ? (
           <View
             pointerEvents="box-none"

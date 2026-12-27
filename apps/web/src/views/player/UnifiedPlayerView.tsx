@@ -47,6 +47,7 @@ import { usePodcast } from "../../context/PodcastContext";
 import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
 import {
   buildActiveSegmentLookup,
+  ReadingTextContext,
   studyBasketLexicalIdentity,
   subtitleLanguage,
   subtitleLookupSource,
@@ -59,7 +60,11 @@ import {
   usePodcastClipPractice,
   usePodcastTranscriptAlignment,
 } from "@noquitlingo/shared";
-import type { AudioLoopReplayEvent, LookupOrigin } from "@noquitlingo/shared";
+import type {
+  AudioLoopReplayEvent,
+  AudioSegment,
+  LookupOrigin,
+} from "@noquitlingo/shared";
 import {
   mediaActivity,
   type LookupSelectionActivityState,
@@ -73,7 +78,8 @@ import {
   snapSegmentRangeToVisibilityBuckets,
   type SegmentRange,
 } from "../../components/content/shared/collocationWindow";
-import type { Collocation, ContentBlock } from "../../components/content/types";
+import type { Collocation } from "../../components/content/types";
+import { buildAudioSegments } from "./segmentText";
 
 // Import the component directly (not the class)
 import {
@@ -170,14 +176,6 @@ import type { WebAudioOwnershipLease } from "../../services/WebAudioOwnership";
 import { claimAudioWithActivity } from "../../telemetry/claimAudioWithActivity";
 import { webUsageActivity } from "../../telemetry/invitationActivity";
 import { useActiveLearning } from "../../telemetry/useActiveLearning";
-
-interface AudioSegment {
-  index: number;
-  text: string;
-  sentences: string[];
-  startTime: number;
-  endTime: number;
-}
 
 interface PodcastBehaviorTrigger {
   inputMethod?: PodcastIntensiveInputMethod;
@@ -445,6 +443,8 @@ function PlayerEntryState({
   );
 }
 
+const PRIVATE_PLAYBACK_TEXT = { learningLanguage: null };
+
 export default function UnifiedPlayerView() {
   const { sourceType, contentId } = useParams();
   const [searchParams] = useSearchParams();
@@ -471,11 +471,12 @@ export default function UnifiedPlayerView() {
       sourceType === "podcast" && desktopRuntime?.isDesktop === true,
   });
 
-  // Landing on or restoring a study URL is not a playback handoff. Mount the
-  // Intensive session, which pauses normal audio, only for a ready chapter.
+  // Do not start shared study owners while checking a private download, or
+  // hand off audiobook playback until the requested chapter is ready.
   if (
-    sourceType === "audiobook" &&
-    (player.loading || player.error || !player.audiobookTranscriptReady)
+    player.checkingPrivatePodcast ||
+    (sourceType === "audiobook" &&
+      (player.loading || player.error || !player.audiobookTranscriptReady))
   ) {
     return (
       <PlayerEntryState
@@ -487,7 +488,7 @@ export default function UnifiedPlayerView() {
     );
   }
 
-  return (
+  const session = (
     <UnifiedPlayerSession
       sourceType={sourceType}
       contentId={contentId}
@@ -495,6 +496,15 @@ export default function UnifiedPlayerView() {
       audiobookOrigin={audiobookOrigin}
       player={player}
     />
+  );
+  // Render private sentences as plain text, not lookup targets. The boundary
+  // also retires any open inspector or queued study work on a source switch.
+  return player.isPrivatePodcast ? (
+    <ReadingTextContext.Provider value={PRIVATE_PLAYBACK_TEXT}>
+      {session}
+    </ReadingTextContext.Provider>
+  ) : (
+    session
   );
 }
 
@@ -569,14 +579,19 @@ function UnifiedPlayerSession({
     ((intent: "play" | "seek") => void) | null
   >(null);
 
+  // Private text belongs only to playback. Keep the regular cloud learning
+  // paths available even on Desktop when the selected transcript is shared.
+  const allowSharedStudy = !player.isPrivatePodcast;
   const { contentLanguage, learningLanguage } = useMemo(
     () =>
-      subtitleLanguage(
-        player.bundle?.metadata,
-        player.bundle?.blocks,
-        settings.learningLanguage,
-      ),
-    [player.bundle, settings.learningLanguage],
+      allowSharedStudy
+        ? subtitleLanguage(
+            player.bundle?.metadata,
+            player.bundle?.blocks,
+            settings.learningLanguage,
+          )
+        : { contentLanguage: "und", learningLanguage: null },
+    [allowSharedStudy, player.bundle, settings.learningLanguage],
   );
   const phrasePermission = useAiFeaturePermission("phrase");
   const { getCollocations, loadCollocations, prefetchCollocations } =
@@ -725,7 +740,7 @@ function UnifiedPlayerSession({
     removeUnclearMark,
     incrementUnclearMarkJump,
   } = useStudyBasket({
-    sourceType,
+    sourceType: allowSharedStudy ? sourceType : undefined,
     contentId: scopedContentId,
     audiobookIdentity: audiobookStudyIdentity,
     transcriptRevision: selectedRevision,
@@ -780,7 +795,10 @@ function UnifiedPlayerSession({
     subtitleOffsetSeconds: manualSubtitleOffset,
     adjustSubtitleOffset: adjustManualOffset,
     resetSubtitleOffset: resetManualOffset,
-  } = useSubtitleOffset({ sourceType, contentId: scopedContentId });
+  } = useSubtitleOffset({
+    sourceType: allowSharedStudy ? sourceType : undefined,
+    contentId: scopedContentId,
+  });
   const alignmentIdentity =
     sourceType === "podcast" && audioUrl && podcastTranscriptRevision
       ? JSON.stringify([scopedContentId, audioUrl, podcastTranscriptRevision])
@@ -789,7 +807,7 @@ function UnifiedPlayerSession({
     identity: alignmentIdentity,
     manualOffset: manualSubtitleOffset,
     episodeId: Number(contentId),
-    download: podcastDesktopDownload,
+    download: allowSharedStudy ? podcastDesktopDownload : undefined,
     transcriptRevision: podcastTranscriptRevision,
   });
   const subtitleOffsetSeconds = alignedOffset.seconds;
@@ -1060,20 +1078,13 @@ function UnifiedPlayerSession({
     [getSentenceText],
   );
 
-  // Convert ContentBlocks to AudioSegments
-  const segments = useMemo(() => {
-    if (!bundle?.blocks) return [];
-    return bundle.blocks
-      .filter((block: ContentBlock) => block.type === "audio_segment")
-      .map((block: ContentBlock, idx: number) => ({
-        index: idx,
-        text: block.text || "",
-        sentences: block.sentences || [block.text || ""],
-        startTime: block.start_time || 0,
-        endTime: block.end_time || 0,
-      })) as AudioSegment[];
-  }, [bundle?.blocks]);
+  const segments = useMemo(
+    () => buildAudioSegments(bundle?.blocks, bundle?.source_type),
+    [bundle?.blocks, bundle?.source_type],
+  );
 
+  const wordFocusEnabled =
+    sourceType === "podcast" && settings.podcastWordFocusEnabled === true;
   const subtitleSyncedSegments = useMemo(() => {
     if (subtitleOffsetSeconds === 0) return segments;
     return segments.map((segment) => {
@@ -1144,7 +1155,7 @@ function UnifiedPlayerSession({
         (entry) => entry.index === segmentIndex,
       );
       const resourceId = activityResourceId.trim();
-      if (!segment || !resourceId) return;
+      if (!allowSharedStudy || !segment || !resourceId) return;
       mediaActivity.segmentReplayed({
         sourceId: "web:unified-player",
         resource: {
@@ -1164,6 +1175,7 @@ function UnifiedPlayerSession({
     [
       activityResourceId,
       activityResourceSourceId,
+      allowSharedStudy,
       bundle?.title,
       sourceType,
       subtitleSyncedSegments,
@@ -1184,6 +1196,7 @@ function UnifiedPlayerSession({
       setManuallyRevealedSegmentIndexes(
         (previous) => new Set([...previous, segmentIndex]),
       );
+      if (!allowSharedStudy) return;
       const canonical = segments[segmentIndex];
       if (canonical)
         clipPractice.reveal({ ...canonical, sentenceIndex: canonical.index });
@@ -1202,6 +1215,7 @@ function UnifiedPlayerSession({
     },
     [
       activityResourceId,
+      allowSharedStudy,
       bundle?.title,
       clipPractice,
       manuallyRevealedSegmentIndexes,
@@ -1215,6 +1229,7 @@ function UnifiedPlayerSession({
 
   const handleAudioLoopReplay = useCallback(
     (event: AudioLoopReplayEvent) => {
+      if (!allowSharedStudy) return;
       if (event.mode === "ab") clipPractice.loop(event);
       if (event.segmentIndex === undefined) return;
       if (event.mode === "segment") {
@@ -1228,7 +1243,7 @@ function UnifiedPlayerSession({
         event.mode === "segment" ? "segment_loop" : "ab_loop",
       );
     },
-    [clipPractice, emitMediaSegmentReplay, segments],
+    [allowSharedStudy, clipPractice, emitMediaSegmentReplay, segments],
   );
 
   const intensivePauseRef = useRef<() => void>(() => undefined);
@@ -1280,6 +1295,7 @@ function UnifiedPlayerSession({
     sourceType === "audiobook" ? "audiobook" : "podcast",
   );
   const canCapturePodcastAudio =
+    allowSharedStudy &&
     sourceType === "podcast" &&
     Boolean(audioUrl) &&
     Boolean(podcastAudioSource) &&
@@ -1294,6 +1310,7 @@ function UnifiedPlayerSession({
   } = useAudioPlayer({
     audioUrl: playerAudioUrl,
     segments: subtitleSyncedSegments,
+    wordFocusEnabled,
     crossOrigin: canCapturePodcastAudio ? "anonymous" : undefined,
     initialPlaybackRate: settings.podcastSpeed || 1,
     autoPlay: shouldAutoPlay,
@@ -1545,6 +1562,7 @@ function UnifiedPlayerSession({
     ],
   );
   useEffect(() => {
+    if (!allowSharedStudy) return;
     const flush = () => {
       void flushPendingPodcastClipUploads({
         onProgress: (progress) => {
@@ -1555,7 +1573,7 @@ function UnifiedPlayerSession({
     flush();
     window.addEventListener("online", flush);
     return () => window.removeEventListener("online", flush);
-  }, []);
+  }, [allowSharedStudy]);
   useEffect(() => {
     setManualClipEvidenceBySegment(new Map());
     if (
@@ -1729,7 +1747,7 @@ function UnifiedPlayerSession({
     trackKeyboardSeek,
     flushPendingSeekBurst,
   } = usePodcastIntensiveBehaviorTracking({
-    sourceType,
+    sourceType: allowSharedStudy ? sourceType : undefined,
     contentId: podcastTrackingContentId,
     sessionId: podcastSessionId,
     source: desktopRuntime ? "desktop" : "web",
@@ -1801,6 +1819,7 @@ function UnifiedPlayerSession({
       fromIndex: number;
       toIndex: number;
     }) => {
+      if (!allowSharedStudy) return;
       const fromSegment = subtitleSyncedSegments[fromIndex];
       const toSegment = subtitleSyncedSegments[toIndex];
       trackPodcastControlNow({
@@ -1823,6 +1842,7 @@ function UnifiedPlayerSession({
       });
     },
     [
+      allowSharedStudy,
       buildSourceId,
       getCurrentTrackingPositionSeconds,
       getSentenceText,
@@ -1865,69 +1885,67 @@ function UnifiedPlayerSession({
   const roundedActivityPositionSec = Math.floor(
     Math.max(0, Number(audioState.currentTime || 0)),
   );
-  const mediaActivityContribution = useMemo(
-    () =>
-      buildMediaActivityContribution({
-        sourceType,
-        contentId,
-        content: bundle,
-        playback: {
-          isPlaying: audioState.isPlaying,
-          positionSec: roundedActivityPositionSec,
-          durationSec: Math.max(0, Number(audioState.duration || 0)),
-          playbackRate: audioState.playbackRate,
-        },
-        activeSegmentIndex: audioState.activeSegmentIndex,
-        segments: subtitleSyncedSegments,
-        transcriptVisibleRange,
-        transcriptVisibility:
-          sourceType === "podcast" ? transcriptVisibility : undefined,
-        manuallyRevealedSegmentIndexes,
-        replayRevealedSegmentIndexes,
-        subtitleOffsetSeconds,
-        intensiveListening: {
-          enabled: sourceType === "podcast",
-          focusedSegmentIndex:
-            audioState.activeSegmentIndex >= 0
-              ? audioState.activeSegmentIndex
-              : undefined,
-          loopMode: audioState.loopMode !== "off",
-        },
-        selectedLookup: activitySelectedLookup,
-        studyBasket: {
-          count:
-            lookupItems.length +
-            bookmarkedSentences.length +
-            unclearMarks.length,
-          recentItems: lookupItems.slice(0, 5).map((item) => ({
-            id: item.key,
-            term: item.text,
-            sentenceIndex: item.sentenceIndex,
-          })),
-        },
-      }),
-    [
-      audioState.activeSegmentIndex,
-      audioState.duration,
-      audioState.isPlaying,
-      audioState.loopMode,
-      audioState.playbackRate,
-      bookmarkedSentences.length,
-      bundle,
-      contentId,
-      activitySelectedLookup,
-      lookupItems,
-      roundedActivityPositionSec,
+  const mediaActivityContribution = useMemo(() => {
+    if (!allowSharedStudy) return null;
+    return buildMediaActivityContribution({
       sourceType,
-      subtitleOffsetSeconds,
-      subtitleSyncedSegments,
+      contentId,
+      content: bundle,
+      playback: {
+        isPlaying: audioState.isPlaying,
+        positionSec: roundedActivityPositionSec,
+        durationSec: Math.max(0, Number(audioState.duration || 0)),
+        playbackRate: audioState.playbackRate,
+      },
+      activeSegmentIndex: audioState.activeSegmentIndex,
+      segments: subtitleSyncedSegments,
       transcriptVisibleRange,
-      transcriptVisibility,
+      transcriptVisibility:
+        sourceType === "podcast" ? transcriptVisibility : undefined,
       manuallyRevealedSegmentIndexes,
       replayRevealedSegmentIndexes,
-      unclearMarks.length,
-    ],
-  );
+      subtitleOffsetSeconds,
+      intensiveListening: {
+        enabled: sourceType === "podcast",
+        focusedSegmentIndex:
+          audioState.activeSegmentIndex >= 0
+            ? audioState.activeSegmentIndex
+            : undefined,
+        loopMode: audioState.loopMode !== "off",
+      },
+      selectedLookup: activitySelectedLookup,
+      studyBasket: {
+        count:
+          lookupItems.length + bookmarkedSentences.length + unclearMarks.length,
+        recentItems: lookupItems.slice(0, 5).map((item) => ({
+          id: item.key,
+          term: item.text,
+          sentenceIndex: item.sentenceIndex,
+        })),
+      },
+    });
+  }, [
+    allowSharedStudy,
+    audioState.activeSegmentIndex,
+    audioState.duration,
+    audioState.isPlaying,
+    audioState.loopMode,
+    audioState.playbackRate,
+    bookmarkedSentences.length,
+    bundle,
+    contentId,
+    activitySelectedLookup,
+    lookupItems,
+    roundedActivityPositionSec,
+    sourceType,
+    subtitleOffsetSeconds,
+    subtitleSyncedSegments,
+    transcriptVisibleRange,
+    transcriptVisibility,
+    manuallyRevealedSegmentIndexes,
+    replayRevealedSegmentIndexes,
+    unclearMarks.length,
+  ]);
   const transcriptPresentationSignature =
     mediaActivityContribution?.state?.type === "media"
       ? `${mediaActivityContribution.state.transcriptVisibility || ""}:${mediaActivityContribution.state.surroundingSegments.map((segment) => `${segment.index}=${segment.textVisible}`).join(",")}`
@@ -2723,7 +2741,7 @@ function UnifiedPlayerSession({
 
   useAssistantPlayback(
     "web:unified-player",
-    !loading && !error && playerAudioUrl
+    allowSharedStudy && !loading && !error && playerAudioUrl
       ? JSON.stringify([activityResourceId, playerAudioUrl, trackKey])
       : null,
     {
@@ -3155,6 +3173,7 @@ function UnifiedPlayerSession({
 
   useEffect(() => {
     if (
+      !allowSharedStudy ||
       sourceType !== "podcast" ||
       transcriptVisibility !== "mask" ||
       !audioState.isPlaying
@@ -3177,6 +3196,7 @@ function UnifiedPlayerSession({
 
     prefetchCollocations(sentences);
   }, [
+    allowSharedStudy,
     sourceType,
     transcriptVisibility,
     audioState.isPlaying,
@@ -3210,7 +3230,7 @@ function UnifiedPlayerSession({
   // Intensive Podcast demand follows playback only. Reading-style surfaces may
   // still use their viewport because visibility is the actual reading position.
   useEffect(() => {
-    if (!segments.length) return;
+    if (!allowSharedStudy || !segments.length) return;
 
     const activeIndex = Math.max(0, audioState.activeSegmentIndex);
     const transcriptMasked =
@@ -3262,6 +3282,7 @@ function UnifiedPlayerSession({
     clearDeferredCollocationLoad();
     void loadCollocations(uniqueSentences);
   }, [
+    allowSharedStudy,
     segments,
     sourceType,
     transcriptVisibility,
@@ -3328,6 +3349,7 @@ function UnifiedPlayerSession({
 
   usePlayerHotkeys({
     sourceType,
+    studyActionsEnabled: allowSharedStudy,
     showHotkeyHelp,
     setShowHotkeyHelp,
     selectedWord,
@@ -3497,6 +3519,11 @@ function UnifiedPlayerSession({
           onCloseMenu={() => setShowSessionSettings(false)}
           onOpenShortcutMap={() => setShowHotkeyHelp(true)}
           onTranscriptVisibilityChange={handleTranscriptVisibilityChange}
+          wordFocus={{
+            enabled: wordFocusEnabled,
+            onChange: (enabled) =>
+              updateSetting("podcastWordFocusEnabled", enabled),
+          }}
           replayEnabled={unclearAutoReplayCount > 0}
           replayCount={unclearAutoReplayCount || lastEnabledReplayCount}
           revealContextOnFinalReplay={revealContextOnFinalReplay}
@@ -3594,7 +3621,9 @@ function UnifiedPlayerSession({
               wordbookPhraseSet={globalWordbookPhraseSet}
               knownWords={sessionKnownWords}
               showHighlights={Boolean(learningLanguage)}
-              getCollocations={getFilteredCollocations}
+              getCollocations={
+                allowSharedStudy ? getFilteredCollocations : undefined
+              }
               onWordClick={learningLanguage ? handleWordClick : undefined}
               transcriptVisibility={
                 sourceType === "podcast" ? transcriptVisibility : "show"
@@ -3606,16 +3635,23 @@ function UnifiedPlayerSession({
               }
               transcriptControlsRef={transcriptControlsRef}
               showPodcastIntensiveControls={sourceType === "podcast"}
+              wordFocusEnabled={wordFocusEnabled}
               podcastKeymapMode={settings.podcastKeymapMode || "vim"}
               podcastUnclearCount={sortedUnclearMarks.length}
               onPodcastMark={
-                sourceType === "podcast" ? handleRendererPodcastMark : undefined
+                allowSharedStudy && sourceType === "podcast"
+                  ? handleRendererPodcastMark
+                  : undefined
               }
               onVisibleSegmentRangeChange={handleVisibleSegmentRangeChange}
               segments={subtitleSyncedSegments}
+              subtitleOffsetSeconds={subtitleOffsetSeconds}
+              audioRef={audioRef}
               bookmarkedSentenceKeys={bookmarkedSentenceKeys}
               getSentenceKey={getSentenceKey}
-              onToggleSentenceBookmark={handleToggleSentenceBookmark}
+              onToggleSentenceBookmark={
+                allowSharedStudy ? handleToggleSentenceBookmark : undefined
+              }
               state={audioState}
               actions={rendererAudioActions}
               audioRecovery={
@@ -3642,38 +3678,42 @@ function UnifiedPlayerSession({
           )}
         </main>
 
-        <StudyBasketPanel
-          key={studyBasketViewKey}
-          presentationKey={studyBasketViewKey}
-          presentationReady={studyBasketHydrated}
-          showStudySidebarDesktop={showStudySidebarDesktop}
-          showStudySidebarMobile={showStudySidebarMobile}
-          openStudySidebarMobile={openStudySidebarMobile}
-          setShowStudySidebarDesktop={setStudySidebarDesktopVisible}
-          closeStudySidebarMobile={closeStudySidebarMobile}
-          lastJumpPosition={lastJumpPosition}
-          returnToLastJumpPosition={returnToLastJumpPosition}
-          lookupItems={lookupItems}
-          removeLookupItem={removeLookupItem}
-          bookmarkedSentences={bookmarkedSentences}
-          removeBookmarkedSentence={removeBookmarkedSentence}
-          sortedUnclearMarks={sortedUnclearMarks}
-          focusTranscriptRevealOnDemand={focusTranscriptRevealOnDemand}
-          revealedUnclearKeys={revealedUnclearKeys}
-          playUnclearMark={playUnclearMark}
-          incrementUnclearMarkJump={incrementUnclearMarkJump}
-          removeUnclearMark={removeUnclearMark}
-          toggleRevealUnclearSentence={toggleRevealUnclearSentence}
-          jumpToSentence={jumpToSentence}
-          defaultUnclearMarkRewindSeconds={DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}
-          showPodcastReviewAction={false}
-          podcastReviewActionSlot={basketClipPlan}
-          podcastClipTrigger={basketClipTrigger}
-          selectedStudyBasketItemKey={selectedStudyBasketItemKey}
-          selectStudyBasketItem={setSelectedStudyBasketItemKey}
-          activeSegmentIndex={audioState.activeSegmentIndex}
-          currentTime={audioState.currentTime}
-        />
+        {allowSharedStudy && (
+          <StudyBasketPanel
+            key={studyBasketViewKey}
+            presentationKey={studyBasketViewKey}
+            presentationReady={studyBasketHydrated}
+            showStudySidebarDesktop={showStudySidebarDesktop}
+            showStudySidebarMobile={showStudySidebarMobile}
+            openStudySidebarMobile={openStudySidebarMobile}
+            setShowStudySidebarDesktop={setStudySidebarDesktopVisible}
+            closeStudySidebarMobile={closeStudySidebarMobile}
+            lastJumpPosition={lastJumpPosition}
+            returnToLastJumpPosition={returnToLastJumpPosition}
+            lookupItems={lookupItems}
+            removeLookupItem={removeLookupItem}
+            bookmarkedSentences={bookmarkedSentences}
+            removeBookmarkedSentence={removeBookmarkedSentence}
+            sortedUnclearMarks={sortedUnclearMarks}
+            focusTranscriptRevealOnDemand={focusTranscriptRevealOnDemand}
+            revealedUnclearKeys={revealedUnclearKeys}
+            playUnclearMark={playUnclearMark}
+            incrementUnclearMarkJump={incrementUnclearMarkJump}
+            removeUnclearMark={removeUnclearMark}
+            toggleRevealUnclearSentence={toggleRevealUnclearSentence}
+            jumpToSentence={jumpToSentence}
+            defaultUnclearMarkRewindSeconds={
+              DEFAULT_UNCLEAR_MARK_REWIND_SECONDS
+            }
+            showPodcastReviewAction={false}
+            podcastReviewActionSlot={basketClipPlan}
+            podcastClipTrigger={basketClipTrigger}
+            selectedStudyBasketItemKey={selectedStudyBasketItemKey}
+            selectStudyBasketItem={setSelectedStudyBasketItemKey}
+            activeSegmentIndex={audioState.activeSegmentIndex}
+            currentTime={audioState.currentTime}
+          />
+        )}
 
         <QuickJumpOverlay
           quickJumpActive={quickJumpActive}
@@ -3718,6 +3758,7 @@ function UnifiedPlayerSession({
         )}
 
         <HotkeyHelpModal
+          studyActionsEnabled={allowSharedStudy}
           showHotkeyHelp={showHotkeyHelp}
           setShowHotkeyHelp={setShowHotkeyHelp}
           keymapMode={

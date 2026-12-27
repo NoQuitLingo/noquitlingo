@@ -101,6 +101,16 @@ export function getWebClientCache(): ClientReadCache {
   const activeRuntime = runtime;
   const cache = runtime.cache;
   const unbindClientPolicy = bindClientPolicyAdmission(cache);
+  // Follow verified/retained admission, not the account picker. A login may
+  // resolve to a different scope; withdrawal must abort native work immediately.
+  const transcriber =
+    typeof window !== "undefined" &&
+    window.noQuitLingoDesktop?.podcastTranscription;
+  if (transcriber) {
+    cache.subscribe(({ kind, scope }) => {
+      if (kind === "scope") void transcriber.setOwner(scope).catch(() => {});
+    });
+  }
   authService.setAccountDeletionHandler(async (scope, result, storage) => {
     const { eraseWebAccount } = await import("./accountDeletion");
     await eraseWebAccount(scope, result, storage);

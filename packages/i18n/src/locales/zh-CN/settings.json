@@ -754,6 +754,28 @@
     },
     "podcast": {
       "sectionTitle": "内容与播放",
+      "transcription": {
+        "title": "播客转录",
+        "cloud": "云端",
+        "device": "此设备",
+        "model": "转录模型",
+        "accuracy": "准确率更高",
+        "wordTiming": "逐词时间戳",
+        "tokenTiming": "词元级时间戳",
+        "cpuOnly": "仅 CPU",
+        "installed": "已安装",
+        "remove": "移除",
+        "removeTitle": "移除 {{model}}？",
+        "removeMessage": "将从此设备移除该模型，已保存的转录文本会保留。",
+        "hardware": "硬件",
+        "auto": "自动",
+        "gpuUnavailable": "所选 GPU 不可用",
+        "modelsFailed": "无法加载转录模型列表。",
+        "devicesFailed": "无法检测转写硬件。请确认已安装 Microsoft Visual C++ x64 14.40 或更高版本。",
+        "installFailed": "模型未安装。请检查网络连接和可用磁盘空间。",
+        "cancelFailed": "无法取消模型下载。",
+        "removeFailed": "无法移除转录模型。"
+      },
       "transcriptionTitle": "音频转写服务地址",
       "transcriptionDescription": "默认使用当前服务器。",
       "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"

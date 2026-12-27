@@ -568,6 +568,13 @@
     "clip": "Clip",
     "flagged_other": "{{formattedCount}} ditandai"
   },
+  "device": {
+    "manageHint": "Klik untuk masuk ke mode mendengarkan intensif. Klik kanan atau tekan lama untuk melihat opsi transkrip.",
+    "installFirst": "Instal model yang dipilih di Pengaturan atau pilih “Di cloud”.",
+    "removeTranscript": "Hapus transkrip dari perangkat ini",
+    "removed": "Transkrip pribadi dihapus",
+    "cancel": "Batalkan transkripsi"
+  },
   "transcription": {
     "inProgressTitle": "Transkripsi sedang berlangsung",
     "inProgressMessage": "Tunggu hingga transkrip selesai.",

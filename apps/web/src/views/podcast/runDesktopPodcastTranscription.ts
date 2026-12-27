@@ -17,6 +17,9 @@ import {
   type PodcastBackgroundTaskActivity,
 } from "@noquitlingo/shared/current-activity";
 import { isConnectedOnlyDesktop } from "../../utils/desktopCapabilities";
+import { getPodcastDevicePreferences } from "../../utils/devicePodcast";
+import { getDesktopPodcastTranscription } from "../../utils/desktopBridge";
+import { runPodcastDeviceTranscription } from "./podcastDeviceTranscription";
 import { subscribeAuthSessionScope } from "../../api/auth";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import {
@@ -29,6 +32,7 @@ import { resolveTranscriptStatus } from "../../components/podcast/transcriptStat
 import {
   assertPodcastLocalTranscriptionCanPersist,
   runPodcastLocalTranscriptionFlow,
+  type PodcastLocalTranscriptionStage,
 } from "./runPodcastLocalTranscriptionFlow";
 import {
   forgetDesktopLocalTranscriptionJob,
@@ -50,22 +54,41 @@ function desktopExecutor(
   return executor === "desktop_local" ? executor : null;
 }
 
-export function useDesktopPodcastTranscriptionAvailable(localOnly: boolean) {
+export function useDesktopPodcastTranscriptionAvailable(
+  localOnly: boolean,
+  device: boolean,
+) {
   const capabilities = useClientCapabilities(!localOnly);
+  if (device) {
+    // A missing server route is not a restriction on the installed engine.
+    return Boolean(
+      !localOnly &&
+      !authService.hasHostLocalSubject() &&
+      authService.getSessionScope() &&
+      getDesktopPodcastTranscription() &&
+      capabilities?.features.podcast_transcription?.state !== "locked",
+    );
+  }
   return desktopExecutor(localOnly, capabilities) !== null;
 }
 
 const active = new Map<number, () => boolean>();
 const POLL_INTERVAL_MS = 2_000;
 
-type TranscriptionInput = Omit<
+export type DesktopTranscriptionExecutor =
+  "publisher_url" | "desktop_local" | "device";
+
+export type TranscriptionInput = Omit<
   Parameters<typeof runPodcastLocalTranscriptionFlow>[0],
-  "jobId"
+  "jobId" | "ensureDownloaded" | "onStage"
 > & {
+  onStage?: (stage: PodcastLocalTranscriptionStage, device?: string) => void;
+  ensureDownloaded: (signal?: AbortSignal) => Promise<void>;
   force: boolean;
   localOnly: boolean;
   isSurfaceCurrent: () => boolean;
-  onAccepted: (executor: "publisher_url" | "desktop_local") => void;
+  onAccepted: (executor: DesktopTranscriptionExecutor) => void;
+  expectedProvider?: "cloud" | "device";
 };
 
 async function trackPublisherTranscription(
@@ -187,9 +210,17 @@ export async function runDesktopPodcastTranscription(
 ) {
   const { episodeId, force, isSurfaceCurrent, localOnly, onAccepted } = input;
   if (active.get(episodeId)?.()) return false;
-  const isCurrent = authService.captureRuntimeGuard();
+  const preferences = getPodcastDevicePreferences();
+  if (input.expectedProvider && preferences.provider !== input.expectedProvider)
+    return false;
+  const device = preferences.provider === "device";
+  const isCurrent = device
+    ? authService.captureLocalAdmissionGuard()
+    : authService.captureRuntimeGuard();
   active.set(episodeId, isCurrent);
   try {
+    if (device)
+      return await runPodcastDeviceTranscription(input, preferences, isCurrent);
     const executor = desktopExecutor(
       localOnly,
       localOnly ? null : await ensureClientCapabilities(),

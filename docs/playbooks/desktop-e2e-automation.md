@@ -27,6 +27,10 @@ linked dictionary lookup, port ownership, retry and updater admission. It does n
 run setup, authenticate a real account or install an update. Run it serially with
 other packaged Windows tests; leave the packaged renderer port free.
 
+The default gate also checks the packaged CPU/Vulkan transcriber and excludes bundled GGUF weights. To exercise real inference, append `--podcast-models=C:/path/to/verified-models` to the command above. The directory must contain `nano.gguf` and `full.gguf` matching the [pinned catalog](../../apps/desktop/src/main/podcastTranscription/models.ts). The test copies them and a short narration into a disposable profile; it does not test live model downloads. It selects CPU in Settings, starts transcription in Downloads with the fixture backend stopped, interrupts replacement jobs, changes owners and audio, and checks offline restarts, seeking and active words after model removal. Add `--podcast-gpu` to also require a detected Vulkan GPU and test manual selection.
+
+To test all five engines, append `--podcast-engines` alongside `--podcast-models=…`. Include every artifact under the exact filename from [the catalog](../../apps/desktop/src/main/podcastTranscription/models.ts), including the Whisper config, vocabulary and VAD, the Fun-ASR CTC graph and tokenizer, and the Qwen aligner checkpoint and tokenizer. Allow about 12 GB for disposable copies. The gate selects each engine separately, checks speech timing and pauses after offline generation, then verifies cold playback, seeking and highlights after removing its files.
+
 ## Standard Flow
 
 1. Build required runtime artifacts before launch: desktop build for every Electron E2E, and Web build for full-page E2E.

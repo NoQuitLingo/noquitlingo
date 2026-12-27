@@ -156,6 +156,7 @@
     "replayCountA11y_many": "إعادة التشغيل {{count}} مرة إجمالًا",
     "replayCountA11y_other": "إعادة التشغيل {{count}} مرة إجمالًا",
     "revealFinal": "إظهار السياق في الإعادة الأخيرة",
+    "highlightSpokenWords": "إبراز الكلمات أثناء نطقها",
     "subtitleOffset": "إزاحة الترجمة النصية",
     "decreaseOffset": "تقليل إزاحة الترجمة النصية",
     "resetOffset": "إعادة ضبط إزاحة الترجمة النصية",
