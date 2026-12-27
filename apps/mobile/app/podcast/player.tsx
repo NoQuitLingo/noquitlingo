@@ -71,7 +71,7 @@ import {
 import { audioService } from "../../src/services/AudioService";
 import { useAssistantPlayback } from "@noquitlingo/shared/assistant";
 import { downloadService } from "../../src/services/DownloadService";
-import { confirmPodcastDownloadDeletion } from "../../src/features/podcast/downloadDeletion";
+import { usePodcastDownloadDeletion } from "../../src/features/podcast/usePodcastDownloadDeletion";
 import {
   shouldRefreshEpisodeMetadata,
   withFeedImageFallback,
@@ -110,9 +110,11 @@ import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
 } from "../../src/features/podcast/downloadScope";
-import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
-import { resolvePodcastArtworkImageUrl } from "../../src/features/podcast/podcastHomeHelpers";
-import { resolveAssetUrl } from "../../src/utils/navHelpers";
+import {
+  resolvePodcastPlayerArtworkUrls,
+  resolvePodcastPlayerDisplayEpisode,
+} from "../../src/features/podcast/playerDisplayEpisode";
+import { getPodcastArtworkPreview } from "../../src/features/podcast/podcastArtworkPreview";
 import { CurrentPodcastArtworkImage } from "../../src/features/podcast/CurrentPodcastArtwork";
 import {
   NowPlayingLayout,
@@ -397,6 +399,10 @@ function PodcastPlayerScreen() {
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
   const download = getScopedPodcastDownload(downloadMap, id, scopeKey);
+  const { requestDeletion, deletingDownloads } = usePodcastDownloadDeletion(
+    isFocused ? scopeKey : null,
+    id,
+  );
   const activeDownload = getScopedPodcastActiveDownload(
     activeDownloadMap,
     id,
@@ -1448,17 +1454,15 @@ function PodcastPlayerScreen() {
   const handleDownload = () => {
     collapseAdjustmentControl();
     if (download) {
-      const isRuntimeCurrent = authService.captureRuntimeGuard();
-      void confirmPodcastDownloadDeletion({
-        episodeTitle: download.episode.title,
-        coverUri: resolvePodcastArtworkImageUrl(
-          displayEpisode ?? download.episode,
-          resolveAssetUrl,
-        ),
-        onConfirm: () => {
-          if (isRuntimeCurrent()) void downloadService.deleteDownload(id);
-        },
-      });
+      const target = displayEpisode ?? download.episode;
+      const preview = getPodcastArtworkPreview(
+        id,
+        typeof artworkPreview === "string" ? artworkPreview : undefined,
+      );
+      void requestDeletion(target, [
+        preview?.uri,
+        ...resolvePodcastPlayerArtworkUrls(target),
+      ]);
     } else if (episode) {
       void downloadService.downloadEpisode(episode, true);
     }
@@ -1612,6 +1616,8 @@ function PodcastPlayerScreen() {
     isDownloaded: Boolean(download),
     status: activeDownload?.status,
   });
+  const downloadBusy =
+    downloadPresentation.busy || Boolean(deletingDownloads[id]);
   const onSwipeToCollapse =
     Platform.OS === "ios" && !Platform.isPad && !Platform.isTV
       ? handleCollapse
@@ -1738,15 +1744,17 @@ function PodcastPlayerScreen() {
             label={t(downloadPresentation.labelKey)}
             accessibilityLabel={t(downloadPresentation.accessibilityLabelKey)}
             accessibilityState={{
-              busy: downloadPresentation.busy,
+              busy: downloadBusy,
               selected: downloadPresentation.selected,
             }}
-            disabled={Boolean(activeDownload) || (!download && !episode)}
+            disabled={
+              downloadBusy || Boolean(activeDownload) || (!download && !episode)
+            }
             onPress={() => {
               handleDownload();
             }}
           >
-            {downloadPresentation.busy ? (
+            {downloadBusy ? (
               <ActivityIndicator size="small" color={colors.text.muted} />
             ) : downloadPresentation.selected ? (
               <CircleCheck

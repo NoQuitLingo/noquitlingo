@@ -28,7 +28,12 @@ import { BookCoverAnimationProvider } from "../../../components/library/BookCove
 import { useCoverGridRows } from "../../../components/library/useCoverGridLayout";
 import { mobileLibraryToolbarRowStyle } from "../../../components/library/MobileLibraryToolbar";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  useFocusEffect,
+  useIsFocused,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
 import { onlineManager, useQuery } from "@tanstack/react-query";
 import {
   canShowPodcastTranscriptAction,
@@ -88,7 +93,7 @@ import {
   selectScopedPodcastActiveDownloads,
   selectScopedPodcastDownloads,
 } from "../downloadScope";
-import { confirmPodcastDownloadDeletion } from "../downloadDeletion";
+import { usePodcastDownloadDeletion } from "../usePodcastDownloadDeletion";
 import { withFeedImageFallback } from "../episodeMetadata";
 import {
   PodcastHomeContinueRail,
@@ -1225,21 +1230,10 @@ function PodcastHomeContent() {
     [handlePlay],
   );
 
-  const handleDeleteDownload = useCallback(async (episodeId: number) => {
-    await downloadService.deleteDownload(episodeId);
-  }, []);
-
-  const handleConfirmDeleteDownload = useCallback(
-    (episodeId: number, episodeTitle: string, coverUri?: string) => {
-      void confirmPodcastDownloadDeletion({
-        episodeTitle,
-        coverUri,
-        onConfirm: () => {
-          void downloadService.deleteDownload(episodeId);
-        },
-      });
-    },
-    [],
+  const isFocused = useIsFocused();
+  const { requestDeletion, deletingDownloads } = usePodcastDownloadDeletion(
+    isFocused ? downloadScopeKey : null,
+    activeTab,
   );
 
   const handleCancelDownload = useCallback(async (episodeId: number) => {
@@ -1605,15 +1599,17 @@ function PodcastHomeContent() {
         item.episode,
         resolvePodcastArtworkImageUrl(item.feed, resolveAssetUrl),
       );
+      const artworkUris = resolvePodcastEpisodeArtworkImageUrls(
+        item.episode,
+        item.feed,
+        resolveAssetUrl,
+      );
 
       return (
         <PodcastHomeFavoritePlaybackRow
           episodeId={episodeId}
-          artworkUris={resolvePodcastEpisodeArtworkImageUrls(
-            item.episode,
-            item.feed,
-            resolveAssetUrl,
-          )}
+          artworkUris={artworkUris}
+          deletingDownload={deletingDownloads[episodeId]}
           favoriteBusy={Boolean(removingFavorite[episodeId])}
           feedTitle={showFeedTitle ? item.feed.title : undefined}
           isFinished={item.episode.is_finished}
@@ -1634,7 +1630,7 @@ function PodcastHomeContent() {
           onRemoveFavorite={() => void handleToggleFavorite(episodeId, false)}
           onToggleDownload={() => {
             if (isOffline) {
-              void handleDeleteDownload(episodeId);
+              void requestDeletion(item.episode, artworkUris);
             } else if (
               activeDownload?.status === "error" ||
               activeDownload?.status === "paused"
@@ -1655,7 +1651,8 @@ function PodcastHomeContent() {
       downloadFavoriteEpisode,
       downloadScopeKey,
       handleAddToPlaylist,
-      handleDeleteDownload,
+      deletingDownloads,
+      requestDeletion,
       canTranscribe,
       handleOpenIntensive,
       handlePlay,
@@ -2110,11 +2107,12 @@ function PodcastHomeContent() {
                       ? () => handleOpenIntensive(item.episode)
                       : undefined
                   }
+                  deletingDownload={deletingDownloads[item.episode.id]}
                   onDelete={() =>
-                    handleConfirmDeleteDownload(
-                      item.episode.id,
-                      item.episode.title,
-                      coverImageUrls[0],
+                    void requestDeletion(
+                      item.episode,
+                      coverImageUrls,
+                      CARD_IMAGE_PLACEHOLDER,
                     )
                   }
                 />
@@ -2133,7 +2131,8 @@ function PodcastHomeContent() {
         formatter,
         handleAddToPlaylist,
         handleCancelDownload,
-        handleConfirmDeleteDownload,
+        deletingDownloads,
+        requestDeletion,
         canTranscribe,
         handleOpenIntensive,
         handlePlay,

@@ -111,6 +111,7 @@ describe("NativeDialogHost", () => {
         title: "Remove item?",
         role: "destructive",
         coverUri: "file:///cover.jpg",
+        coverFallbackUris: ["file:///fallback.jpg"],
       });
     });
 
@@ -120,6 +121,7 @@ describe("NativeDialogHost", () => {
     expect(screen.UNSAFE_getByType(ConfirmationSheet).props).toMatchObject({
       destructive: true,
       cover: { uri: "file:///cover.jpg" },
+      coverFallbackUris: ["file:///fallback.jpg"],
     });
   });
 

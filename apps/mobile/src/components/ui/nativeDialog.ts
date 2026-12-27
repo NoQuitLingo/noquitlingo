@@ -33,6 +33,8 @@ export interface NativeDialogDetails {
 export interface NativeConfirmOptions extends NativeDialogBaseOptions {
   /** A single media item, using the same thumbnail as its row. */
   coverUri?: string;
+  /** Public alternatives in display order; never inherit the primary's headers. */
+  coverFallbackUris?: readonly string[];
   scrollableDetails?: NativeAlertDetails;
   cancelLabel?: NativeDialogText;
   role?: NativeDialogRole;
@@ -60,6 +62,7 @@ export interface NativeDialogRequest {
   cancelLabel?: NativeDialogText;
   role: NativeDialogRole;
   coverUri?: string;
+  coverFallbackUris?: readonly string[];
   dedupeKey?: string;
   scrollableDetails?: NativeAlertDetails;
   iosDetails?: NativeDialogDetails;
@@ -147,6 +150,9 @@ const enqueueDialog = (
     cancelLabel: "cancelLabel" in options ? options.cancelLabel : undefined,
     ...("coverUri" in options && options.coverUri
       ? { coverUri: options.coverUri }
+      : {}),
+    ...("coverFallbackUris" in options && options.coverFallbackUris?.length
+      ? { coverFallbackUris: [...options.coverFallbackUris] }
       : {}),
     ...("inputLabel" in options && {
       input: { label: options.inputLabel, maxLength: options.maxLength },

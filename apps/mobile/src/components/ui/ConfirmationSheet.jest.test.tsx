@@ -1,5 +1,6 @@
 import React from "react";
-import { act, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Image } from "expo-image";
 import {
   Button as MaterialButton,
   FilledTonalButton,
@@ -24,7 +25,9 @@ jest.mock("@expo/ui/jetpack-compose", () => ({
   ...jest.requireActual("@expo/ui/jetpack-compose"),
   Host: jest.requireActual("react-native").View,
 }));
-jest.mock("../CachedCoverImage", () => ({ CachedCoverImage: () => null }));
+jest.mock("../../hooks/useMobileCachedImage", () => ({
+  useMobileCachedImage: jest.fn(),
+}));
 
 const removal = () => ({
   title: "Remove from your library?",
@@ -84,6 +87,47 @@ it("locks Material gestures, system dismissal and both actions only while pendin
   view.rerender(<AndroidSheet {...props} />);
   sheet().onDismissRequest();
   expect(props.onCancel).toHaveBeenCalledTimes(1);
+});
+
+it("advances once per failed native image, then keeps the same decision in compact mode", () => {
+  const props = removal();
+  render(
+    <AndroidSheet
+      {...props}
+      cover={{
+        uri: "file:///first.jpg",
+        headers: { Authorization: "private" },
+      }}
+      coverFallbackUris={["file:///second.jpg", "file:///third.jpg"]}
+    />,
+  );
+  const image = () => screen.UNSAFE_getByType(Image);
+  const firstFailure = image().props.onError;
+  expect(image().props.source.headers).toEqual({ Authorization: "private" });
+  fireEvent(image(), "error");
+  expect(image().props.source).toEqual({ uri: "file:///second.jpg" });
+  act(() => firstFailure());
+  expect(image().props.source.uri).toBe("file:///second.jpg");
+  fireEvent(image(), "error");
+  expect(image().props.source.uri).toBe("file:///third.jpg");
+  fireEvent(image(), "error");
+  expect(screen.UNSAFE_queryByType(Image)).toBeNull();
+  const [, confirm] = screen.UNSAFE_getAllByType(TextButton);
+  expect(props.onCancel).not.toHaveBeenCalled();
+  confirm.props.onClick();
+  expect(props.onConfirm).toHaveBeenCalledTimes(1);
+});
+
+it("does not fall through to a publisher when the cache withdraws the cover", () => {
+  render(
+    <IOSSheet
+      {...removal()}
+      cover={{ uri: "file:///withdrawn.jpg" }}
+      coverFallbackUris={["file:///other.jpg"]}
+    />,
+  );
+  act(() => screen.UNSAFE_getByType(CachedCoverImage).props.onUnavailable());
+  expect(screen.UNSAFE_queryByType(CachedCoverImage)).toBeNull();
 });
 
 it.each(["light", "dark"] as const)(

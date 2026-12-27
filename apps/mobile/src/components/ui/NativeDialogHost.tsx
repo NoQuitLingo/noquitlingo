@@ -107,6 +107,7 @@ export function NativeDialogHost({ modal = false }: { modal?: boolean }) {
           cancelLabel={cancelLabel}
           destructive={request.role === "destructive"}
           cover={request.coverUri ? { uri: request.coverUri } : undefined}
+          coverFallbackUris={request.coverFallbackUris}
           squareCover
           onConfirm={() => resolveNativeDialog(request.id, true)}
           onCancel={() => resolveNativeDialog(request.id, false)}

@@ -784,6 +784,7 @@ export default function PodcastDetailScreen() {
 
       <PodcastDetailView
         data={data}
+        isFocused={isFocused}
         channelAction={
           typeof feedModel.data.isSubscribed === "boolean" ? (
             <PodcastSubscribeButton

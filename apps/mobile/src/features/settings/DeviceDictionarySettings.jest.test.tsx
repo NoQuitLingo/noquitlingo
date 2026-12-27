@@ -1,4 +1,5 @@
 import React from "react";
+import { AppState } from "react-native";
 import {
   act,
   fireEvent,
@@ -16,7 +17,9 @@ import type {
 } from "@noquitlingo/shared/local-dictionaries";
 import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
 import { localDictionaryPort } from "../../../modules/local-dictionaries";
-import { confirmNativeDialog } from "../../components/ui/nativeDialog";
+import * as nativeDialogs from "../../components/ui/nativeDialog";
+import { NativeDialogHost } from "../../components/ui/NativeDialogHost";
+import type { NativeDialogRendererProps } from "../../components/ui/NativeDialogRenderer.types";
 import {
   getActiveNativeNotice,
   resetNativeNoticesForTests,
@@ -29,9 +32,21 @@ jest.mock("../../../modules/local-dictionaries", () => ({
     subscribe: () => () => undefined,
   },
 }));
-jest.mock("../../components/ui/nativeDialog", () => ({
-  confirmNativeDialog: jest.fn(),
-}));
+// Keep the actual queue and hosts; Expo's Jest views omit native text and actions.
+jest.mock("../../components/ui/ConfirmationSheet", () =>
+  jest.requireActual("../../components/ui/ConfirmationSheet.tsx"),
+);
+jest.mock(
+  "react-native-safe-area-context",
+  () => require("react-native-safe-area-context/jest/mock").default,
+);
+jest.mock("../../components/ui/NativeDialogRenderer", () => {
+  const { Text } = jest.requireActual("react-native");
+  return {
+    NativeDialogRenderer: ({ request, visible }: NativeDialogRendererProps) =>
+      visible ? <Text accessibilityRole="alert">{request.title}</Text> : null,
+  };
+});
 jest.mock("@expo/ui/community/bottom-sheet", () => {
   const React = jest.requireActual("react");
   const { View } = jest.requireActual("react-native");
@@ -127,7 +142,11 @@ const makeCatalog = (): DeviceCatalog => ({
 });
 let catalog = makeCatalog();
 const request = jest.mocked(localDictionaryPort.request);
-const confirm = jest.mocked(confirmNativeDialog);
+const confirm = jest.spyOn(nativeDialogs, "confirmNativeDialog");
+const originalAppState = Object.getOwnPropertyDescriptor(
+  AppState,
+  "currentState",
+);
 beforeEach(() => {
   jest.clearAllMocks();
   resetNativeNoticesForTests();
@@ -154,8 +173,13 @@ beforeEach(() => {
       return { status: "ok", data: JSON.parse(JSON.stringify(catalog)) };
     },
   );
-  confirm.mockResolvedValue(false);
 });
+afterEach(() => {
+  act(() => nativeDialogs.resetNativeDialogsForTests());
+  if (originalAppState)
+    Object.defineProperty(AppState, "currentState", originalAppState);
+});
+afterAll(() => confirm.mockRestore());
 const onlineFixtures: DictionarySourceSummary[] = ["one", "two"].map((id) => ({
   source_id: `server-${id}`,
   display_name: `Online ${id}`,
@@ -194,11 +218,27 @@ function UnifiedSettings({
   );
 }
 const folderOptions = async () => {
+  Object.defineProperty(AppState, "currentState", {
+    configurable: true,
+    value: "active",
+  });
+  const { unmount } = render(
+    <>
+      <NativeDialogHost />
+      <DeviceDictionarySettings />
+    </>,
+  );
   await screen.findByText("Local Dictionary");
   fireEvent.press(screen.getByRole("button", { name: "Linked folders" }));
   fireEvent.press(
     screen.getByRole("button", { name: "Options for Dictionary folder" }),
   );
+  const options = within(screen.getByTestId("dictionary-options-sheet"));
+  return {
+    unmount,
+    options,
+    remove: options.getByRole("button", { name: "Remove from app" }),
+  };
 };
 describe("independent device dictionary settings", () => {
   it("leaves the folder picker uncluttered and notices just the newly selected empty folder", async () => {
@@ -283,58 +323,65 @@ describe("independent device dictionary settings", () => {
     );
   });
 
-  it("does not unlink without the scoped native confirmation", async () => {
-    render(<DeviceDictionarySettings />);
-    await folderOptions();
-    fireEvent.press(screen.getByText("Remove from app"));
-    await waitFor(() =>
-      expect(confirm).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "Remove linked folder?",
-          message:
-            "Remove “Dictionary folder” and app-owned indexes. Keep original files and learning records.",
-          role: "destructive",
-          signal: expect.anything(),
-        }),
+  it("presents one removal confirmation inside folder options and stays there on Cancel", async () => {
+    const { options, remove } = await folderOptions();
+    fireEvent.press(remove);
+    fireEvent.press(remove);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(nativeDialogs.getActiveNativeDialog()?.role).toBe("destructive");
+    const dialog = within(options.getByTestId("native-dialog-overlay"));
+    expect(screen.getByText("Remove linked folder?")).toBeVisible();
+    expect(
+      dialog.getByText(
+        "Remove “Dictionary folder” and app-owned indexes. Keep original files and learning records.",
       ),
-    );
-    expect(request.mock.calls.some(([r]) => r.operation === "unlink")).toBe(
-      false,
-    );
-  });
-  it("unlinks only its exact folder after confirmation", async () => {
-    confirm.mockResolvedValue(true);
-    render(<DeviceDictionarySettings />);
-    await folderOptions();
-    fireEvent.press(screen.getByText("Remove from app"));
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith({
-        operation: "unlink",
-        folderId: "folder",
-      }),
-    );
-  });
-  it("cancels a queued confirmation when its screen leaves", async () => {
-    let finish!: (accepted: boolean) => void;
-    confirm.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    const { unmount } = render(<DeviceDictionarySettings />);
-    await folderOptions();
-    fireEvent.press(screen.getByText("Remove from app"));
-    const signal = confirm.mock.calls[0][0].signal!;
-    unmount();
-    expect(signal.aborted).toBe(true);
-    await act(async () => {
-      finish(true);
+    ).toBeVisible();
+    act(() => {
+      void nativeDialogs.showNativeAlert({ title: "Next alert" });
     });
+    fireEvent.press(dialog.getByRole("button", { name: "Cancel" }));
+    expect(await options.findByText("Next alert")).toBeVisible();
+    expect(remove).toBeVisible();
     expect(request.mock.calls.some(([r]) => r.operation === "unlink")).toBe(
       false,
     );
   });
+  it("unlinks only the confirmed folder once and returns the next alert to the root host", async () => {
+    const { options, remove } = await folderOptions();
+    fireEvent.press(remove);
+    const dialog = within(options.getByTestId("native-dialog-overlay"));
+    act(() => {
+      void nativeDialogs.showNativeAlert({ title: "Next alert" });
+    });
+    fireEvent.press(dialog.getByRole("button", { name: "Remove from app" }));
+    expect(await screen.findByText("Next alert")).toBeVisible();
+    expect(screen.queryByTestId("dictionary-options-sheet")).toBeNull();
+    expect(
+      request.mock.calls.filter(([r]) => r.operation === "unlink"),
+    ).toEqual([[{ operation: "unlink", folderId: "folder" }]]);
+  });
+  it.each(["close", "unmount"])(
+    "dismisses only the confirmation on Back and aborts a queued retry on %s",
+    async (action) => {
+      const { options, remove, unmount } = await folderOptions();
+      fireEvent.press(remove);
+      await act(async () => {
+        fireEvent(options.getByTestId("confirmation-modal"), "requestClose");
+      });
+      expect(remove).toBeVisible();
+      fireEvent.press(remove);
+      const signal = confirm.mock.calls[1][0].signal!;
+      if (action === "close") {
+        fireEvent.press(options.getByRole("button", { name: "Close" }));
+      } else {
+        unmount();
+      }
+      expect(signal.aborted).toBe(true);
+      expect(request.mock.calls.some(([r]) => r.operation === "unlink")).toBe(
+        false,
+      );
+    },
+  );
   it("keeps copy concise and opens options outside the page layout", async () => {
     render(<DeviceDictionarySettings />);
     await screen.findByRole("checkbox", { name: "Local Dictionary" });
