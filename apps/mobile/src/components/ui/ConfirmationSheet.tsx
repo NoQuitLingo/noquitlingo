@@ -8,6 +8,7 @@ import { modalSupportedOrientations } from "./modalLayout";
 export function ConfirmationSheet(props: ConfirmationSheetProps) {
   return (
     <Modal
+      accessibilityViewIsModal
       supportedOrientations={modalSupportedOrientations}
       transparent
       animationType="fade"
