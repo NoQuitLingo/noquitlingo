@@ -16,6 +16,9 @@ const webDistDir = join(repoRoot, "apps", "web", "dist");
 // Never freeze optional local GPU/OCR engines from a developer's existing .venv.
 // The standard sidecar contains locked runtime dependencies, not development extras.
 const uvRuntimeArgs = ["run", "--isolated", "--no-default-groups", "--locked"];
+// Keep ad-hoc macOS builds on the release workflow's freezer version.
+const freezer =
+  process.platform === "darwin" ? "pyinstaller==6.22.3" : "pyinstaller";
 
 const buildTargets = [
   {
@@ -62,7 +65,22 @@ function runCommand(command, args, cwd = repoRoot) {
 }
 
 function main() {
-  runCommand("pnpm", ["--filter", "@noquitlingo/web", "build"]);
+  // Release CI builds Web and installs the Python environment before unlocking
+  // the signing key. Embedded --onefile libraries cannot be signed afterwards.
+  const macRelease = process.argv.includes("--mac-release");
+  if (macRelease) {
+    if (
+      process.platform !== "darwin" ||
+      process.arch !== "arm64" ||
+      !/^[0-9A-F]{40}$/.test(process.env.CSC_NAME ?? "")
+    ) {
+      throw new Error(
+        "Mac release requires an ARM64 Mac and a signing identity",
+      );
+    }
+  } else {
+    runCommand("pnpm", ["--filter", "@noquitlingo/web", "build"]);
+  }
   if (!existsSync(webDistDir)) {
     throw new Error(`Web dist directory not found at ${webDistDir}`);
   }
@@ -85,10 +103,11 @@ function main() {
     const outputFileName = isWin ? `${target.name}.exe` : target.name;
     const outputPath = join(sidecarDir, outputFileName);
     const args = [
-      ...uvRuntimeArgs,
-      "--with",
+      ...(macRelease
+        ? ["run", "--no-sync", "--offline"]
+        : [...uvRuntimeArgs, "--with", freezer]),
       "pyinstaller",
-      "pyinstaller",
+      ...(macRelease ? ["--codesign-identity", process.env.CSC_NAME] : []),
       "--noconfirm",
       "--clean",
       "--onefile",
@@ -125,7 +144,8 @@ function main() {
       chmodSync(outputPath, 0o755);
     }
 
-    if (target.name === "noquitlingo-backend") {
+    // Signed packages run this probe on the copied app with the keychain locked.
+    if (!macRelease && target.name === "noquitlingo-backend") {
       runCommand(outputPath, ["--sqlite-runtime-probe"]);
     }
 

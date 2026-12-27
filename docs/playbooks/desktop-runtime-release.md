@@ -138,11 +138,13 @@ clearing are separate operations.
   manually dispatched macOS and Linux jobs). Linux uses the fixed
   `ubuntu-22.04` build baseline; do not replace it with `ubuntu-latest` while
   sidecars remain native, glibc-sensitive PyInstaller executables.
-- `.github/workflows/desktop-release.yml` builds one unsigned Windows x64 NSIS
-  bundle for an exact `desktop-vX.Y.Z` or `desktop-vX.Y.Z-beta.N` tag. The
-  version and notes must match the tagged source. Manual Windows and Linux
-  runs produce rehearsal artifacts only. A successful build is not publication
-  or activation. Linux retains its package, checksum and renderer sandbox gates.
+- `.github/workflows/desktop-release.yml` validates a new `desktop-vX.Y.Z` or
+  `desktop-vX.Y.Z-beta.N` tag against the default branch, source version and
+  release notes before Windows packaging and macOS approval. Windows stages
+  the unsigned x64 NSIS update bundle. The protected macOS job produces an
+  Apple Silicon DMG and checksum for a **draft** GitHub Release. Neither job
+  publishes a public release or activates an update. Manual Windows and Linux
+  runs only rehearse packaging. Linux retains its checksum and sandbox gates.
 - Linux CI requires repository variable
   `LUMORALINGO_DESKTOP_LINUX_MAINTAINER=Name <email@example.com>` and fails
   clearly when it is absent. Never commit a private developer email as a
@@ -154,6 +156,40 @@ clearing are separate operations.
   - `pnpm test:desktop:e2e`
   - `pnpm --filter @noquitlingo/desktop verify:linux-package`
   - `pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime:required` (release CI only)
+
+### macOS direct downloads
+
+- **Rehearsal:** run **Desktop Build** manually with Windows beta publication
+  off. This uses ad-hoc signing, no Apple secrets, and no release upload. The
+  Mac job verifies the mounted image, copied app, ARM64 executables, SQLite
+  runtime and both services. It does not establish Gatekeeper acceptance.
+- **One-time setup:** restrict creation, update and deletion of `desktop-v*`
+  tags to release admins. Configure the `macos-release` environment with a
+  required reviewer, no admin bypass and only the `desktop-v*` **tag** pattern,
+  not branches. A sole reviewer who creates tags must be able to self-review.
+  Store the following as environment secrets only:
+  - `APPLE_CERTIFICATE_BASE64`: Base64 PKCS#12 containing one Developer ID
+    Application identity and private key. `APPLE_CERTIFICATE_PASSWORD` unlocks
+    that export. Do not use an Installer or Apple Development certificate.
+  - `APPLE_API_KEY_BASE64`: Base64 App Store Connect team API key (`.p8`) for
+    notarization, plus `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. A Sign in
+    with Apple key is not a notarization credential.
+- **Signing:** review the exact commit and workflow before approving the
+  environment. Approval permits signing and submission to Apple, not public
+  release. Import the identity before freezing the two PyInstaller `--onefile`
+  services: signing the outer app later cannot sign their embedded libraries.
+  The [release config](../../apps/desktop/electron-builder.mac-release.yml)
+  preserves both services and the signed dictionary host. Only the signed
+  outer DMG goes to `notarytool`. Require `Accepted`, staple, check Developer
+  ID signatures and Gatekeeper and run the packaged probes before hashing.
+- **Publication:** the separate write job creates a draft with the final DMG
+  and SHA-256 only. It refuses to replace a draft or published release. Do not
+  pre-create the release, include pre-stapling blockmaps or put the DMG in the
+  Windows update manifest. Download and verify the draft with
+  `shasum -a 256 -c <filename>.dmg.sha256` and check first launch from a fresh
+  Mac download before separately approving publication. A signed app exposes
+  the certificate's publisher identity. On failure, leave the draft unpublished;
+  correct the source under a new version rather than moving a release tag.
 
 ### Windows release detection
 

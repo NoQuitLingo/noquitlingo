@@ -331,17 +331,15 @@ may be skipped on a known-blocked developer host; release CI uses the separate
 
 - Workflow: `.github/workflows/desktop-release.yml`
 - Windows x64 releases are unsigned. Exact tags `desktop-vX.Y.Z` (Stable) and `desktop-vX.Y.Z-beta.N` (Preview) must match the package version and bundled release notes.
-- The workflow produces a verified installer, blockmap, `latest.yml` and `update-manifest.json`. A manual run is for rehearsal only. Building does not publish or activate an update.
+- Windows stages the verified installer, blockmap, `latest.yml` and `update-manifest.json`. A manual run is for rehearsal only. Building does not publish or activate an update.
+- On a new matching desktop tag, the approved macOS job signs and notarizes the Apple Silicon DMG. A separate job creates a **draft** GitHub Release with the DMG and checksum. Do not pre-create the release. See [macOS direct downloads](../../docs/playbooks/desktop-runtime-release.md#macos-direct-downloads) for environment setup, verification and publication.
 - Required Linux repository variable:
   - `LUMORALINGO_DESKTOP_LINUX_MAINTAINER`: `Name <email@example.com>`
 - Linux release artifacts: verified `.deb`, `*.deb.sha256`, and `latest-linux.yml`
 - Linux builds run on the fixed `ubuntu-22.04` baseline to avoid accidentally
   raising the sidecars' glibc requirement through a floating runner image.
 
-Build workflow `.github/workflows/desktop-build.yml`:
-
-- push: Windows typecheck/build/smoke/package
-- workflow_dispatch: additional macOS and verified Linux `.deb` artifacts
+Run `.github/workflows/desktop-build.yml` manually for Windows checks and packaging, a verified Linux `.deb`, and an ad-hoc Apple Silicon DMG. Leave Windows-only beta publication off for the full rehearsal. The ad-hoc DMG is not notarized and is not for public distribution.
 
 After an initial manual install, use **Settings → About** to check for updates, change channels or turn off startup checks. The official catalog selects a compatible version independently of the connected learning server. **Update** downloads and verifies the installer, closes the app and restarts it. Windows may still prompt for confirmation. The checksums verify content, not publisher identity. See [Windows release detection](../../docs/playbooks/desktop-runtime-release.md#windows-release-detection).
 
