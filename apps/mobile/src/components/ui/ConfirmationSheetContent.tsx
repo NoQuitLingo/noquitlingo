@@ -91,7 +91,8 @@ export function ConfirmationSheetContent({
             style={({ pressed }) => [
               styles.button,
               destructive && styles.destructive,
-              pressed && styles.pressed,
+              pressed &&
+                (destructive ? styles.destructivePressed : styles.pressed),
               busy && styles.disabled,
             ]}
           >
@@ -108,11 +109,15 @@ export function ConfirmationSheetContent({
             onPress={onCancel}
             style={({ pressed }) => [
               styles.button,
-              pressed && styles.pressed,
+              destructive && styles.secondary,
+              pressed &&
+                (destructive ? styles.secondaryPressed : styles.pressed),
               busy && styles.disabled,
             ]}
           >
-            <Text style={styles.label}>{cancelLabel}</Text>
+            <Text style={[styles.label, destructive && styles.secondaryLabel]}>
+              {cancelLabel}
+            </Text>
           </StyledPressable>
         </View>
       </View>
@@ -163,9 +168,16 @@ const sheetStyles = createThemedStyles(({ colors }) => ({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  destructive: { backgroundColor: rgbaToken(colors.status.errorRgb, 0.12) },
+  secondary: { minHeight: 48, backgroundColor: colors.action.secondaryBg },
+  secondaryPressed: { backgroundColor: colors.action.secondaryBgPressed },
+  destructive: {
+    minHeight: 48,
+    backgroundColor: colors.action.destructiveBgHover,
+  },
+  destructivePressed: { backgroundColor: colors.action.destructiveBgPressed },
   pressed: { backgroundColor: colors.surface.cardHover },
   disabled: { opacity: 0.55 },
   label: { color: colors.text.primary, fontSize: 15, fontWeight: "600" },
-  destructiveLabel: { color: colors.status.error, fontWeight: "700" },
+  secondaryLabel: { color: colors.action.secondaryFg },
+  destructiveLabel: { color: colors.action.destructiveFg },
 }));

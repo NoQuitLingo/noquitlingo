@@ -29,24 +29,21 @@ import {
 
 // Material generates a tinted palette even from a neutral seed. Use the app's
 // exact surface and action roles while retaining native button interaction states.
-const buttonColorsByTheme = createThemedValues(
-  ({ colors: { action, status } }) => ({
-    ghost: { contentColor: action.ghostFg },
-    secondary: {
-      containerColor: action.secondaryBg,
-      contentColor: action.secondaryFg,
-    },
-    primary: {
-      containerColor: action.primaryBg,
-      contentColor: action.primaryFg,
-    },
-    destructiveText: { contentColor: status.error },
-    destructive: {
-      containerColor: action.destructiveBgHover,
-      contentColor: action.destructiveFg,
-    },
-  }),
-);
+const buttonColorsByTheme = createThemedValues(({ colors: { action } }) => ({
+  ghost: { contentColor: action.ghostFg },
+  secondary: {
+    containerColor: action.secondaryBg,
+    contentColor: action.secondaryFg,
+  },
+  primary: {
+    containerColor: action.primaryBg,
+    contentColor: action.primaryFg,
+  },
+  destructive: {
+    containerColor: action.destructiveBgHover,
+    contentColor: action.destructiveFg,
+  },
+}));
 
 export function ConfirmationSheet(props: ConfirmationSheetProps) {
   const {
@@ -63,12 +60,12 @@ export function ConfirmationSheet(props: ConfirmationSheetProps) {
   const buttons = useThemedValue(buttonColorsByTheme);
   const [copyHeight, setCopyHeight] = useState(0);
   const align = artwork ? "center" : "start";
-  const wide = Boolean(artwork) || stack;
+  const paired = destructive || Boolean(artwork);
+  const wide = paired || stack;
   const cancel = () => {
     if (!busy) onCancel();
   };
-  const Cancel = artwork ? FilledTonalButton : TextButton;
-  const Confirm = destructive && !artwork ? TextButton : Button;
+  const Cancel = paired ? FilledTonalButton : TextButton;
   const buttonSize = [
     ...(wide ? [stack ? fillMaxWidth() : weight(1)] : []),
     defaultMinSize({ minHeight: 48 }),
@@ -78,27 +75,21 @@ export function ConfirmationSheet(props: ConfirmationSheetProps) {
       <Cancel
         enabled={!busy}
         onClick={cancel}
-        colors={artwork ? buttons.secondary : buttons.ghost}
+        colors={paired ? buttons.secondary : buttons.ghost}
         modifiers={buttonSize}
       >
         <Text style={{ textAlign: "center" }}>{props.cancelLabel}</Text>
       </Cancel>
-      <Confirm
+      <Button
         enabled={!busy}
         onClick={() => {
           if (!busy) onConfirm();
         }}
         modifiers={buttonSize}
-        colors={
-          destructive
-            ? artwork
-              ? buttons.destructive
-              : buttons.destructiveText
-            : buttons.primary
-        }
+        colors={destructive ? buttons.destructive : buttons.primary}
       >
         <Text style={{ textAlign: "center" }}>{props.confirmLabel}</Text>
-      </Confirm>
+      </Button>
     </>
   );
   // Only spend the remaining height on long copy. Weight on a short column

@@ -12,7 +12,7 @@ import {
   Button as SwiftButton,
   ProgressView,
 } from "@expo/ui/swift-ui";
-import { interactiveDismissDisabled } from "@expo/ui/swift-ui/modifiers";
+import { interactiveDismissDisabled, tint } from "@expo/ui/swift-ui/modifiers";
 
 import { getMobileTheme } from "../../theme/mobileTheme";
 import { MobileThemeContext } from "../../theme/mobileThemeContext";
@@ -59,6 +59,9 @@ it("keeps a SwiftUI removal pending through dismissal and restores the actions f
   );
   const [, retry] = screen.UNSAFE_getAllByType(SwiftButton);
   expect(retry.props.role).toBe("destructive");
+  expect(retry.props.modifiers).toContainEqual(
+    tint(getMobileTheme("light").colors.action.destructiveBgHover),
+  );
   retry.props.onPress();
   expect(props.onConfirm).toHaveBeenCalledTimes(1);
   dismiss();
@@ -77,7 +80,10 @@ it("locks Material gestures, system dismissal and both actions only while pendin
     },
   });
   sheet().onDismissRequest();
-  for (const button of screen.UNSAFE_getAllByType(TextButton)) {
+  for (const button of [
+    screen.UNSAFE_getByType(FilledTonalButton),
+    screen.UNSAFE_getByType(MaterialButton),
+  ]) {
     expect(button.props.enabled).toBe(false);
     button.props.onClick();
   }
@@ -112,7 +118,7 @@ it("advances once per failed native image, then keeps the same decision in compa
   expect(image().props.source.uri).toBe("file:///third.jpg");
   fireEvent(image(), "error");
   expect(screen.UNSAFE_queryByType(Image)).toBeNull();
-  const [, confirm] = screen.UNSAFE_getAllByType(TextButton);
+  const confirm = screen.UNSAFE_getByType(MaterialButton);
   expect(props.onCancel).not.toHaveBeenCalled();
   confirm.props.onClick();
   expect(props.onConfirm).toHaveBeenCalledTimes(1);
@@ -130,11 +136,20 @@ it("does not fall through to a publisher when the cache withdraws the cover", ()
   expect(screen.UNSAFE_queryByType(CachedCoverImage)).toBeNull();
 });
 
+it("keeps ordinary compact decisions on the primary and text actions", () => {
+  const props = removal();
+  render(<AndroidSheet {...props} destructive={false} />);
+  screen.UNSAFE_getByType(TextButton).props.onClick();
+  expect(props.onCancel).toHaveBeenCalledTimes(1);
+  screen.UNSAFE_getByType(MaterialButton).props.onClick();
+  expect(props.onConfirm).toHaveBeenCalledTimes(1);
+});
+
 it.each(["light", "dark"] as const)(
-  "uses the %s product palette and falls back to compact actions when artwork fails",
+  "keeps the %s destructive action pair when artwork fails",
   (id) => {
     const theme = getMobileTheme(id);
-    const { action, status, surface, text } = theme.colors;
+    const { action, surface, text } = theme.colors;
     const props = removal();
     render(
       <MobileThemeContext.Provider value={theme}>
@@ -145,23 +160,23 @@ it.each(["light", "dark"] as const)(
       containerColor: surface.card,
       contentColor: text.primary,
     });
-    expect(
-      screen.UNSAFE_getByType(FilledTonalButton).props.colors,
-    ).toMatchObject({
-      containerColor: action.secondaryBg,
-      contentColor: action.secondaryFg,
-    });
-    expect(screen.UNSAFE_getByType(MaterialButton).props.colors).toMatchObject({
-      containerColor: action.destructiveBgHover,
-      contentColor: action.destructiveFg,
-    });
-
+    const expectPair = () => {
+      expect(
+        screen.UNSAFE_getByType(FilledTonalButton).props.colors,
+      ).toMatchObject({
+        containerColor: action.secondaryBg,
+        contentColor: action.secondaryFg,
+      });
+      expect(
+        screen.UNSAFE_getByType(MaterialButton).props.colors,
+      ).toMatchObject({
+        containerColor: action.destructiveBgHover,
+        contentColor: action.destructiveFg,
+      });
+    };
+    expectPair();
     act(() => screen.UNSAFE_getByType(CachedCoverImage).props.onUnavailable());
     expect(screen.UNSAFE_queryByType(CachedCoverImage)).toBeNull();
-    const [cancel, confirm] = screen.UNSAFE_getAllByType(TextButton);
-    expect(cancel.props.colors.contentColor).toBe(action.ghostFg);
-    expect(confirm.props.colors.contentColor).toBe(status.error);
-    confirm.props.onClick();
-    expect(props.onConfirm).toHaveBeenCalledTimes(1);
+    expectPair();
   },
 );

@@ -56,13 +56,7 @@ export function ConfirmationSheet(props: ConfirmationSheetProps) {
   const [copyHeight, setCopyHeight] = useState(0);
   const maxCopyHeight = Math.max(100, height - (stack ? 300 : 210));
   const align = artwork ? "center" : "leading";
-  const wide = Boolean(artwork) || stack;
-  const prominent = !destructive || Boolean(artwork);
-  const confirmTint = destructive
-    ? prominent
-      ? colors.action.destructiveBgHover
-      : colors.status.error
-    : colors.action.primaryBg;
+  const wide = destructive || Boolean(artwork) || stack;
 
   // A ScrollView has no intrinsic height. Let ordinary sheets fit the text;
   // only constrain the copy when it would push the buttons off screen.
@@ -132,6 +126,7 @@ export function ConfirmationSheet(props: ConfirmationSheetProps) {
     fixedSize({ horizontal: false, vertical: true }),
     frame({ minHeight: 20, ...(wide && { maxWidth: width }) }),
   ];
+  const filled = buttonStyle(glass ? "glassProminent" : "borderedProminent");
   const actions = (
     <>
       <Button
@@ -139,9 +134,21 @@ export function ConfirmationSheet(props: ConfirmationSheetProps) {
         onPress={() => {
           if (!busy) onCancel();
         }}
-        modifiers={[buttonStyle(glass ? "glass" : "bordered"), disabled(busy)]}
+        modifiers={
+          destructive
+            ? [filled, tint(colors.action.secondaryBgHover), disabled(busy)]
+            : [buttonStyle(glass ? "glass" : "bordered"), disabled(busy)]
+        }
       >
-        <Text modifiers={labels}>{props.cancelLabel}</Text>
+        <Text
+          modifiers={
+            destructive
+              ? [...labels, foregroundStyle(colors.action.secondaryFg)]
+              : labels
+          }
+        >
+          {props.cancelLabel}
+        </Text>
       </Button>
       {busy ? (
         <HStack
@@ -158,31 +165,23 @@ export function ConfirmationSheet(props: ConfirmationSheetProps) {
           role={destructive ? "destructive" : "default"}
           onPress={onConfirm}
           modifiers={[
-            buttonStyle(
-              prominent
-                ? glass
-                  ? "glassProminent"
-                  : "borderedProminent"
-                : glass
-                  ? "glass"
-                  : "bordered",
+            filled,
+            tint(
+              destructive
+                ? colors.action.destructiveBgHover
+                : colors.action.primaryBg,
             ),
-            tint(confirmTint),
           ]}
         >
           <Text
-            modifiers={
-              prominent
-                ? [
-                    ...labels,
-                    foregroundStyle(
-                      destructive
-                        ? colors.action.destructiveFg
-                        : colors.action.primaryFg,
-                    ),
-                  ]
-                : labels
-            }
+            modifiers={[
+              ...labels,
+              foregroundStyle(
+                destructive
+                  ? colors.action.destructiveFg
+                  : colors.action.primaryFg,
+              ),
+            ]}
           >
             {props.confirmLabel}
           </Text>
